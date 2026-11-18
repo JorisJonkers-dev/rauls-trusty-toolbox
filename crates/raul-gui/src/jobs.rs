@@ -89,9 +89,9 @@ impl Jobs {
         }
     }
 
-    /// Jobs that run the executable of this process, the release `raul`.
+    /// Jobs that run the command line inside this process (ADR-0016): no `raul` or nvmod process is started.
     pub fn real() -> Jobs {
-        Jobs::new(Arc::new(raul_ui_service::ProcessExec::current()))
+        Jobs::new(Arc::new(raul_ui_service::InProcessExec::new()))
     }
 
     /// Asks `ctx` to repaint whenever a job reports.
