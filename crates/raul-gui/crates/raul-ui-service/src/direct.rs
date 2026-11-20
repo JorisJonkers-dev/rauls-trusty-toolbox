@@ -653,6 +653,7 @@ fn sort_document(output: &nvmod_api::loadorder::SortOutput) -> serde_json::Value
     serde_json::json!({
         "profile": proposal.profile,
         "reordered": proposal.reordered(),
+        "times_stale": nvmod_loadorder::times_stale(&proposal.data, &proposal.current),
         "positions": { "changed": proposal.positions_changed(), "total": proposal.proposed.len() },
         "order": order,
         "general_messages": found.general_messages.iter()
@@ -798,6 +799,8 @@ pub fn install_request(
         answers: answers.map(Path::to_path_buf),
         max_extract_bytes: None,
         extract_limits: nvmod_api::install::LimitOverrides::default(),
+        fomod_answers: None,
+        on_conflict: nvmod_api::install::OnConflict::default(),
     }
 }
 
