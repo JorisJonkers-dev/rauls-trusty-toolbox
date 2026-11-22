@@ -100,24 +100,26 @@ usage:
                               compare two reports; slower cases are warnings, never failures
   raul scene run --places <file|mojave-day|mojave-night> [--instance <dir>] [--profile <name>]
                  [--variant <name>=profile|profile-without-lod|game|<folder>]... [--only <place>,<place>]
-                 [--out <dir>] [--resolution WxH] [--grids <n>] [--quick] [--game <dir>] [--no-cap]
+                 [--out <dir>] [--resolution WxH] [--grids <n>] [--quick] [--game <dir>] [--no-cap] [--json]
                               pictures of the places, one game start per variant, then the difference between the
                               variants. With a Profile that has a generated LOD Mod and no --variant: the Profile
                               with it (with-lod) and without it (without-lod). Pictures go under raul's data folder
                               unless --out says otherwise. Open both pictures before you say they are equal
-  raul scene compare <a> <b> [--noise <a2>]
+  raul scene compare <a> <b> [--noise <a2>] [--json]
                               the difference between two pictures, or two folders of pictures by name
-  raul scene soak --places <file> [--frames <n>] [--instance <dir>] [--profile <name>]
+  raul scene soak --places <file> [--frames <n>] [--instance <dir>] [--profile <name>] [--json]
                               hold every place for n frames and count stops, errors and warnings
-  raul scene sweep --places <file> [--instance <dir>] [--profile <name>]
+  raul scene sweep --places <file> [--instance <dir>] [--profile <name>] [--json]
                               the stability sweep: a place that stops or hangs is recorded and the sweep goes on
   raul scene places [--out <dir>]
                               write the place files raul carries (mojave-day, mojave-night) to edit
   raul bench game --suite quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
-                  [--profile <name>]
+                  [--profile <name>] [--json]
                               the in-engine benchmark: starts the game, takes the machine's game lock exclusively and
                               is never run by CI. raul bench game compare <a.json> <b.json> compares two summaries.
-                              `raul bench` and `raul bench compare` (the synthetic suite) are unchanged
+                              `raul bench` and `raul bench compare` (the synthetic suite) are unchanged.
+                              --json (on scene run, compare, soak, sweep and bench game) prints one JSON document with
+                              the results; the progress lines go to the error stream
   raul update check [--json]  look for a newer Toolbox release on GitHub (nothing is downloaded or sent)
   raul update status [--json] whether this install can update itself, and what is downloaded or kept
   raul update download [--tag <tag>] [--allow-older] [--json]

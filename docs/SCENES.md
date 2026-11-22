@@ -56,6 +56,19 @@ lock exclusively and waits until no other game runs; it is never run by CI. `rau
 (the synthetic suite and its history) are unchanged and never start the game. Frame times of a soak are not a
 measurement. Two runs of the same build differ by a few per cent: a change below that is not a finding.
 
+## Results as data
+
+`--json` on `scene run`, `scene compare`, `scene soak`, `scene sweep` and `bench game` prints one JSON document on the
+standard output and nothing else (progress and refusals go to the error stream; the exit code is the same):
+
+```
+{ "command": "scene run", "ok": true, "exit": 0, "results": [ { "kind": "run", ... }, { "kind": "compare", ... } ] }
+```
+
+`results` holds one object per step, each with a `kind` (`run`, `compare`, `soak`, `sweep`, `bench`, `bench-compare`):
+paths of the pictures and logs, the rows of a comparison (`mean`, `max`, `changed_pct`), the frame-time headlines of a
+bench, and `timing_valid` (false while another game ran, when the timing rows are not a measurement).
+
 ## What raul does for you
 
 - The Profile's Mods, Plugins and Load order are resolved by `raul`; no overlay folders or plugin lists by hand.
@@ -71,4 +84,4 @@ measurement. Two runs of the same build differ by a few per cent: a change below
 - Linux only: the tool takes locks with `flock` and limits memory with systemd scopes. Other systems get a plain refusal.
 - The engine's scene library is linked into `raul` and runs in its process (there is no `nv-rs-scene` program to find and
   no `RAUL_SCENE_TOOL`); a sweep therefore has no supervising child, only the game is a child process.
-- No `--json` yet; the window has no Scene page yet.
+- The window has no Scene page yet.

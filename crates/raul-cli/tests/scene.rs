@@ -391,3 +391,59 @@ fn the_synthetic_bench_is_unchanged_and_never_starts_the_game() {
     );
     assert_eq!(f.calls().len(), 0);
 }
+
+/// Stdout of a `--json` run: exactly one JSON document, nothing else.
+fn json_of(o: &Output) -> serde_json::Value {
+    serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|e| panic!("stdout is one JSON document: {e}\n{}", text(o)))
+}
+
+#[test]
+fn json_of_a_picture_pair_is_one_document_with_the_variants_and_the_difference() {
+    let f = Fixture::new("scene-json-run", true);
+    let out = f.scene(&["scene", "run", "--places", "mojave-day", "--json"], &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let doc = json_of(&out);
+    assert_eq!(doc["command"], "scene run");
+    assert_eq!(doc["ok"], true);
+    assert_eq!(doc["exit"], 0);
+    let results = doc["results"].as_array().unwrap();
+    // Two starts (with and without the LOD Mod), then the comparison of the pictures.
+    assert_eq!(results.len(), 3, "{doc}");
+    assert_eq!(results[0]["kind"], "run");
+    assert_eq!(results[0]["variants"][0]["name"], "with-lod");
+    assert_eq!(results[1]["variants"][0]["name"], "without-lod");
+    assert_eq!(results[2]["kind"], "compare");
+    assert_eq!(results[2]["rows"][0]["name"], "goodsprings.png");
+    assert_eq!(results[2]["rows"][0]["pass"], true);
+}
+
+#[test]
+fn json_of_a_failed_start_says_so_and_still_exits_non_zero() {
+    let f = Fixture::new("scene-json-fail", true);
+    let out = f.scene(
+        &["scene", "run", "--places", "mojave-day", "--json"],
+        &[("FAKE_EXIT", "2")],
+    );
+    assert_ne!(out.status.code(), Some(0));
+    let doc = json_of(&out);
+    assert_eq!(doc["ok"], false);
+    assert_eq!(doc["results"][0]["variants"][0]["end"], "exit");
+    assert_eq!(doc["results"][0]["variants"][0]["detail"], 2);
+}
+
+#[test]
+fn json_of_a_compare_and_of_a_refusal() {
+    let f = Fixture::new("scene-json-compare", false);
+    let png = f.path("one.png");
+    std::fs::write(&png, fork_scene::png::encode_rgb(2, 2, &[7; 12]).unwrap()).unwrap();
+    let out = f.raul(&["scene", "compare", s(&png), s(&png), "--json"], &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let doc = json_of(&out);
+    assert_eq!(doc["command"], "scene compare");
+    assert_eq!(doc["results"][0]["rows"][0]["mean"], 0.0);
+    // `places` writes files and says so in words: no JSON for it.
+    let out = f.raul(&["scene", "places", "--json"], &[]);
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(out.stdout.is_empty(), "{}", text(&out));
+}

@@ -14,6 +14,7 @@ use fork_scene::tool;
 use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;
+use serde_json::{Value, json};
 
 const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` or `compare`";
 
@@ -103,11 +104,15 @@ pub enum Request {
 }
 
 /// Runs one request in this process, through the engine's scene library, and writes what the person should read to
-/// `out`. Returns the exit code (0 fine, 1 the run ran and found a problem).
+/// `out`. Returns the exit code (0 fine, 1 the run ran and found a problem) and the result as JSON data.
 ///
 /// # Errors
 /// Why the request could not be carried out at all.
-fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, String> {
+fn execute(
+    request: &Request,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(i32, Value), String> {
     // What the library says while it works (the memory cap, a start's memory, a hang) goes to the person at once.
     let say = |line: &str| {
         let _ = writeln!(std::io::stderr(), "{line}");
@@ -128,7 +133,7 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
             req.quick = s.quick;
             let r = tool::run(&req, &launcher, &say)?;
             let _ = write!(out, "{}", r.summary());
-            Ok(ok(r.ok))
+            Ok((ok(r.ok), json_run(&r)))
         }
         Request::Compare { a, b, noise } => {
             let r = tool::compare(&tool::CompareRequest {
@@ -138,13 +143,13 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
                 ..tool::CompareRequest::default()
             })?;
             let _ = writeln!(out, "{}", r.summary());
-            Ok(ok(r.ok))
+            Ok((ok(r.ok), json_compare(&r)))
         }
         Request::Soak(s) => {
             let launcher = SceneLauncher::new(s);
             let r = tool::soak(&soak_request(s), &launcher, &say)?;
             let _ = write!(out, "{}", r.summary());
-            Ok(ok(r.ok))
+            Ok((ok(r.ok), json_soak(&r)))
         }
         Request::Sweep(s) => {
             let launcher = SceneLauncher::new(s);
@@ -154,7 +159,7 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
             let r = tool::sweep(&req, &launcher, &say)?;
             let _ = writeln!(out, "{}", r.markdown);
             let _ = writeln!(out, "sweep report: {}", r.report.display());
-            Ok(ok(r.ok))
+            Ok((ok(r.ok), json_sweep(&r)))
         }
         Request::Bench(s) => {
             let Some(lock) = s.lock.clone() else {
@@ -175,7 +180,7 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
             let r = tool::bench(&req, &launcher, &say)?;
             let _ = writeln!(out, "{}", r.markdown);
             let _ = writeln!(out, "summary: {}", r.summary.display());
-            Ok(ok(r.ok))
+            Ok((ok(r.ok), json_bench(&r)))
         }
         Request::BenchCompare { a, b } => {
             let r = tool::bench_compare(&tool::BenchCompareRequest {
@@ -183,12 +188,151 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
                 b: b.clone(),
             })?;
             let _ = writeln!(out, "{}", r.summary());
-            Ok(0)
+            Ok((0, json_bench_compare(&r)))
         }
     }
     .inspect(|_| {
         let _ = err.flush();
     })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// `--json`: the results as data. Every result is one object with a `kind`; the command wraps them (see `finish_json`).
+
+fn path_text(p: &Path) -> String {
+    p.display().to_string()
+}
+
+fn json_compare(r: &tool::CompareResult) -> Value {
+    json!({
+        "kind": "compare",
+        "ok": r.ok,
+        "rows": r.rows.iter().map(|row| {
+            let (mean, max, changed_pct) = match &row.outcome {
+                tool::RowOutcome::Compared(d) => (Some(d.mean), Some(d.max), Some(d.changed_pct)),
+                tool::RowOutcome::MissingInB(_) => (None, None, None),
+            };
+            json!({
+                "name": row.name,
+                "pass": row.pass,
+                "mean": mean,
+                "max": max,
+                "changed_pct": changed_pct,
+                "masked_pct": row.masked_pct,
+                "line": row.line(),
+            })
+        }).collect::<Vec<_>>(),
+    })
+}
+
+fn json_run(r: &tool::RunResult) -> Value {
+    json!({
+        "kind": "run",
+        "ok": r.ok,
+        "seconds": r.seconds,
+        "variants": r.variants.iter().map(|v| {
+            let (end, status) = match &v.end {
+                Ok(tool::StartEnd::Exit(code)) => ("exit", json!(code)),
+                Ok(tool::StartEnd::Hung) => ("hung", Value::Null),
+                Ok(tool::StartEnd::Stopped(why)) => ("stopped", json!(why)),
+                Err(why) => ("not started", json!(why)),
+            };
+            json!({
+                "name": v.name,
+                "end": end,
+                "detail": status,
+                "seconds": v.seconds,
+                "pictures": path_text(&v.pictures),
+                "log": path_text(&v.log),
+            })
+        }).collect::<Vec<_>>(),
+        "comparisons": r.comparisons.iter().map(|(name, c)| json!({"against": name, "result": json_compare(c)})).collect::<Vec<_>>(),
+    })
+}
+
+fn json_soak(r: &tool::SoakResult) -> Value {
+    json!({
+        "kind": "soak",
+        "ok": r.ok,
+        "exit_status": r.exit_status,
+        "hung": r.hung,
+        "stopped": r.stopped,
+        "seconds": r.seconds,
+        "places_expected": r.places_expected,
+        "frames": r.frames,
+        "warmup": r.warmup,
+        "passes": r.passes,
+        "folder": path_text(&r.dir),
+        "timing_valid": r.exclusive,
+        "realtime": r.realtime,
+    })
+}
+
+fn json_sweep(r: &tool::SweepResult) -> Value {
+    json!({
+        "kind": "sweep",
+        "ok": r.ok,
+        "places": r.places,
+        "starts": r.starts,
+        "warnings": r.warnings,
+        "seconds": r.seconds,
+        "report": path_text(&r.report),
+        "passed": r.passed.iter().map(|(place, row)| json!({"place": place, "row": row})).collect::<Vec<_>>(),
+        "failed": r.failed.iter().map(|(place, why)| json!({"place": place, "why": why})).collect::<Vec<_>>(),
+    })
+}
+
+fn json_bench(r: &tool::BenchResult) -> Value {
+    json!({
+        "kind": "bench",
+        "ok": r.ok,
+        "name": r.name,
+        "summary": path_text(&r.summary),
+        "folder": path_text(&r.soak.dir),
+        "timing_valid": r.soak.exclusive,
+        "headlines": r.headlines.iter().map(|h| json!({
+            "scenario": h.scenario,
+            "fps": h.fps,
+            "p50_ms": h.p50_ms,
+            "p99_ms": h.p99_ms,
+            "low1_fps": h.low1_fps,
+            "low01_fps": h.low01_fps,
+            "capped": h.capped,
+            "wall_s": h.wall_s,
+            "verdict": h.verdict,
+            "checks_ok": h.checks_ok,
+            "noisy": h.noisy,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn json_bench_compare(r: &tool::BenchCompareResult) -> Value {
+    json!({
+        "kind": "bench-compare",
+        "rows": r.rows.iter().map(|c| json!({
+            "place": c.place,
+            "a_avg_ms": c.a.avg_ms,
+            "b_avg_ms": c.b.map(|b| b.avg_ms),
+            "change_pct": c.change_pct(),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// What `--json` prints: one object for the whole command, with the result of every step in `results`. Everything
+/// else the command says goes to the error stream.
+fn finish_json(command: &str, code: u8, results: &[Value], out: &mut dyn Write) -> u8 {
+    let doc = json!({
+        "command": command,
+        "ok": code == crate::OK,
+        "exit": code,
+        "results": results,
+    });
+    let _ = writeln!(
+        out,
+        "{}",
+        serde_json::to_string_pretty(&doc).unwrap_or_default()
+    );
+    code
 }
 
 /// The library's start for what raul resolved.
@@ -467,6 +611,7 @@ struct Flags {
     baseline: Option<String>,
     save_baseline: Option<String>,
     noise: Option<PathBuf>,
+    json: bool,
     rest: Vec<String>,
 }
 
@@ -516,6 +661,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--baseline" => f.baseline = Some(value()?),
             "--save-baseline" => f.save_baseline = Some(value()?),
             "--noise" => f.noise = Some(PathBuf::from(value()?)),
+            "--json" => f.json = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other => f.rest.push(other.to_owned()),
         }
@@ -543,12 +689,25 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{USAGE_LINE}")),
     };
-    match verb {
-        "places" => places(&flags, out, err),
-        "compare" => compare(&flags, out, err),
-        "run" => run_variants(ctx, &flags, out, err),
-        "soak" | "sweep" => one_start(ctx, verb, &flags, out, err),
+    if flags.json && !matches!(verb, "run" | "compare" | "soak" | "sweep") {
+        return crate::usage(
+            err,
+            "--json is for run, compare, soak, sweep and bench game",
+        );
+    }
+    let mut rec = flags.json.then(Vec::new);
+    let mut sink = std::io::sink();
+    let text: &mut dyn Write = if flags.json { &mut sink } else { out };
+    let code = match verb {
+        "places" => places(&flags, text, err),
+        "compare" => compare(&flags, &mut rec, text, err),
+        "run" => run_variants(ctx, &flags, &mut rec, text, err),
+        "soak" | "sweep" => one_start(ctx, verb, &flags, &mut rec, text, err),
         _ => crate::usage(err, USAGE_LINE),
+    };
+    match rec {
+        Some(results) => finish_json(&format!("scene {verb}"), code, &results, out),
+        None => code,
     }
 }
 
@@ -563,28 +722,48 @@ pub(crate) fn bench_game(
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{USAGE_LINE}")),
     };
-    if flags.rest.first().map(String::as_str) == Some("compare") {
+    let mut rec = flags.json.then(Vec::new);
+    let mut sink = std::io::sink();
+    let text: &mut dyn Write = if flags.json { &mut sink } else { out };
+    let code = if flags.rest.first().map(String::as_str) == Some("compare") {
         let [_, a, b] = flags.rest.as_slice() else {
             return crate::usage(err, "bench game compare needs <a.json> <b.json>");
         };
-        return go(
+        go(
             &Request::BenchCompare {
                 a: a.into(),
                 b: b.into(),
             },
-            out,
+            &mut rec,
+            text,
             err,
-        );
-    }
-    if flags.suite.is_none() {
+        )
+    } else if flags.suite.is_none() {
         return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");
+    } else {
+        one_start(ctx, "bench", &flags, &mut rec, text, err)
+    };
+    match rec {
+        Some(results) => finish_json("bench game", code, &results, out),
+        None => code,
     }
-    one_start(ctx, "bench", &flags, out, err)
 }
 
 /// Runs a request and turns its result into the exit code, saying plainly what went wrong.
-fn go(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let result = execute(request, out, err);
+///
+/// With `--json` (`rec` is `Some`) the result of the step is kept in `rec` for the command's one JSON document.
+fn go(
+    request: &Request,
+    rec: &mut Option<Vec<Value>>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let result = execute(request, out, err).map(|(code, value)| {
+        if let Some(r) = rec {
+            r.push(value);
+        }
+        code
+    });
     finish(err, result)
 }
 
@@ -628,7 +807,12 @@ fn places(flags: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     crate::OK
 }
 
-fn compare(flags: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+fn compare(
+    flags: &Flags,
+    rec: &mut Option<Vec<Value>>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
     let [a, b] = flags.rest.as_slice() else {
         return crate::usage(
             err,
@@ -641,6 +825,7 @@ fn compare(flags: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             b: b.into(),
             noise: flags.noise.clone(),
         },
+        rec,
         out,
         err,
     );
@@ -807,7 +992,13 @@ fn gamerun_present() -> bool {
 }
 
 #[allow(clippy::too_many_lines)]
-fn run_variants(ctx: &Context, f: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+fn run_variants(
+    ctx: &Context,
+    f: &Flags,
+    rec: &mut Option<Vec<Value>>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
     let s = match setup(ctx, "run", f) {
         Ok(s) => s,
         Err(why) => return refused(err, "run", &why),
@@ -876,7 +1067,7 @@ fn run_variants(ctx: &Context, f: &Flags, out: &mut dyn Write, err: &mut dyn Wri
         start.overlays = r.overlays;
         start.plugins = r.plugins;
         let _ = writeln!(out, "raul scene run: {} ...", r.name);
-        let c = go(&Request::Run(start), out, err);
+        let c = go(&Request::Run(start), rec, out, err);
         if c != crate::OK {
             let _ = writeln!(
                 err,
@@ -899,6 +1090,7 @@ fn run_variants(ctx: &Context, f: &Flags, out: &mut dyn Write, err: &mut dyn Wri
                     b: s.run_dir.join(name).join("pictures"),
                     noise: None,
                 },
+                rec,
                 out,
                 err,
             );
@@ -926,7 +1118,14 @@ fn resolve_without(v: &Variant) -> Resolved {
 }
 
 /// A soak, a sweep or a bench: one start over the Profile as it is (or the game's own data without an Instance).
-fn one_start(ctx: &Context, verb: &str, f: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+fn one_start(
+    ctx: &Context,
+    verb: &str,
+    f: &Flags,
+    rec: &mut Option<Vec<Value>>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
     let s = match setup(ctx, verb, f) {
         Ok(s) => s,
         Err(why) => return refused(err, verb, &why),
@@ -965,7 +1164,7 @@ fn one_start(ctx: &Context, verb: &str, f: &Flags, out: &mut dyn Write, err: &mu
         "raul scene {verb}: results under {}",
         s.run_dir.display()
     );
-    go(&request, out, err)
+    go(&request, rec, out, err)
 }
 
 #[cfg(test)]
