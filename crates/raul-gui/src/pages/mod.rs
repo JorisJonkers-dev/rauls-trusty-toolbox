@@ -12,6 +12,7 @@ pub mod lod;
 pub mod lod_settings;
 pub mod mods;
 pub mod mods_install;
+pub mod mods_test;
 pub mod settings;
 pub mod setup;
 pub mod ttw;
@@ -151,6 +152,7 @@ pub fn fixtures() -> Vec<Fixture> {
     [
         home::fixtures(),
         mods::fixtures(),
+        mods_test::fixtures(),
         load_order::fixtures(),
         lod::fixtures(),
         versions::fixtures(),
