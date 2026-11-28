@@ -323,6 +323,7 @@ impl Setup {
                 phase: job.phase.clone(),
                 done: job.done,
                 total: job.total,
+                minutes_left: job.minutes_left,
             };
             self.state.far_percent = progress.percent();
             self.state.far_phase = progress.phase;

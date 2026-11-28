@@ -33,7 +33,8 @@ pub use detect::copies as detect_copies;
 pub use display::answer as display_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
 pub use lod::{
-    Refusal as LodRefusal, mods_document as lod_mods_document, plan_document as lod_plan_document,
+    Refusal as LodRefusal, estimate_document as lod_estimate_document,
+    mods_document as lod_mods_document, plan_document as lod_plan_document,
 };
 pub use lod_settings::answer as lod_settings_answer;
 pub use ttw::{TtwJob, install_job as ttw_install_job, install_job_in as ttw_install_job_in};
@@ -174,6 +175,9 @@ usage:
                               first
   raul lod mods [--instance <dir>] [--profile <name>] [--json]
                               the generated LOD Mods the profile lists, highest priority first; nothing is written
+  raul lod estimate [--instance <dir>] [--profile <name>] [--json]
+                              the size and time lodwright's plan expects for a run (terrain only; objects and trees
+                              are not in the plan); reads the plugins, writes nothing
   raul lod settings show [--instance <dir>] [--profile <name>] [--json]
                               every LOD option of the Profile with its value and default; * marks one its
                               raul-lod.toml sets

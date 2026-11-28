@@ -169,6 +169,8 @@ fn expected(command: &Command) -> i32 {
         Action::Ttw | Action::Run | Action::Profile | Action::InstallMod | Action::Scene => 2,
         // lodwright is linked in: the fixture's plugin defines no worldspace with terrain, so the generation fails.
         Action::Lod if command.words.first() == Some(&"generate") => 4,
+        // The estimate plans the worlds first, and the fixture's game master is not a plugin that can be read: refused.
+        Action::Lod if command.words.first() == Some(&"estimate") => 2,
         // A plugin that is not in the Load order is refused, after the command understood the words.
         Action::Plugins if matches!(command.words.first(), Some(&"enable" | &"disable")) => 2,
         Action::Doctor => 1,

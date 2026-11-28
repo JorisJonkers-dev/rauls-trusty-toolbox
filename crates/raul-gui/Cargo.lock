@@ -213,6 +213,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "anh-nvse"
+version = "0.1.0"
+dependencies = [
+ "engine-core",
+ "nvse",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1476,6 +1484,7 @@ name = "engine-core"
 version = "0.1.0"
 dependencies = [
  "fork-hitch",
+ "libloading",
  "qos",
  "windows 0.58.0",
 ]
@@ -2441,6 +2450,7 @@ dependencies = [
 name = "host"
 version = "0.1.0"
 dependencies = [
+ "anh-nvse",
  "d3d9-wgpu",
  "engine",
  "engine-core",
@@ -4624,6 +4634,7 @@ dependencies = [
  "jsonschema",
  "lodwright-api",
  "lodwright-contract",
+ "lodwright-core",
  "lz4_flex",
  "nvmod-core",
  "nvmod-formats",

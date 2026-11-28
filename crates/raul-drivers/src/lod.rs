@@ -4,6 +4,7 @@
 //! and the manifest lodwright leaves in its output folder. [`generate`] calls lodwright's library API in process with
 //! that request and keeps its output as one Mod per Profile, marked as generated LOD in its `meta.ini`.
 
+mod estimate;
 mod far_shapes;
 mod generate;
 mod include_rules;
@@ -14,6 +15,7 @@ mod run_lock;
 pub mod settings;
 pub mod stale;
 
+pub use estimate::{LodEstimate, estimate};
 pub use generate::{
     LODWRIGHT, LodOutcome, LodRequest, generate, generate_with_cancel, generate_with_stop,
 };
@@ -88,6 +90,8 @@ pub struct Settings {
     pub objects: ObjectOptions,
     /// What terrain LOD leaves out.
     pub terrain: TerrainOptions,
+    /// What tree LOD builds, beyond its switch.
+    pub trees: TreeOptions,
     /// Worker threads; lodwright decides when unset.
     pub threads: Option<u32>,
     /// An advisory memory budget in MiB.
@@ -251,10 +255,15 @@ pub fn request_parts(settings: &Settings) -> Value {
     if !settings.terrain.texture_scales.is_empty() {
         terrain["texture_scales"] = json!(settings.terrain.texture_scales);
     }
+    // written only below 1, so a Profile that sets nothing keeps its request digest
+    let mut trees = json!({ "enabled": o.trees });
+    if (settings.trees.density - 1.0).abs() > f32::EPSILON {
+        trees["density"] = json!(settings.trees.density);
+    }
     let mut request = json!({
         "terrain": terrain,
         "objects": objects,
-        "trees": { "enabled": o.trees },
+        "trees": trees,
         "inclusion": {
             "exclude_plugins": i.exclude_plugins,
             "only_plugins": i.only_plugins,
@@ -311,6 +320,20 @@ pub struct TerrainOptions {
     /// How often a land texture repeats across a cell quadrant in the diffuse maps, by its record id; a texture not
     /// listed repeats once.
     pub texture_scales: std::collections::BTreeMap<String, f32>,
+}
+
+/// How much of the trees tree LOD builds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TreeOptions {
+    /// The share of the trees that are kept, from 0 to 1; 1 keeps every tree (the generator's own default).
+    pub density: f32,
+}
+
+impl Default for TreeOptions {
+    fn default() -> TreeOptions {
+        TreeOptions { density: 1.0 }
+    }
 }
 
 /// What object LOD leaves out of what it builds, and what it adds (options the generator added after its first

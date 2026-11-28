@@ -19,7 +19,8 @@ use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};
 use raul_drivers::lod::settings::{catalogue as opt, descriptor};
 use raul_ui_model::pages::lod_quality::{
-    TEXTURE_SIZES, preset_of, size_text, texture_commands, texture_size,
+    TEXTURE_SIZES, TREE_DENSITIES, TREE_DENSITY_KEY, density_choice, density_text, preset_of,
+    size_text, texture_commands, texture_size, tree_density,
 };
 use raul_ui_model::pages::lod_settings::{
     Busy, Doc, Field, Kind, OptionRow, State, Warning, parse, reset_command, show_command, text_of,
@@ -39,6 +40,9 @@ crate::texts!(TEXTS {
     TEXTURE_SUB = "Bigger looks sharper and uses more video memory.";
     TEXTURE_SUMMARY = "{help} · {value}";
     CUSTOM = "Custom";
+    TREES_TITLE = "Tree density";
+    TREES_SUB = "Trees and big shrubs in the distance. Fewer trees make the LOD smaller and quicker to build.";
+    TREES_SUMMARY = "{help} · {value}";
     DONE = "Done";
     TEXTURE_SET = "Texture size set to {value}.";
     TEXTURE_NOT_SET = "The texture size was not changed";
@@ -694,6 +698,7 @@ impl LodSettings {
         if let Some(why) = &self.texture_problem {
             error_block(ui, t, &TEXTURE_FAILED, Some(why));
         }
+        self.tree_density(ui, cx, instance, doc);
         if let Some(i) = picked
             && let Some(size) = TEXTURE_SIZES.get(i)
             && now != Some(*size)
@@ -701,6 +706,46 @@ impl LodSettings {
             self.set_texture(cx, instance, *size);
         }
         ui.add_space(10.0);
+    }
+
+    /// The Tree density card: sparse, normal or dense, as lodwright's `trees.density`. Hidden when the generator does
+    /// not list the option. The two other settings of the design, how far LOD reaches and the far desert plants, are
+    /// placeholders in lodwright (they change no file), so they are not offered.
+    fn tree_density(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: &str, doc: &Doc) {
+        let Some(now) = tree_density(doc) else {
+            return;
+        };
+        let busy = self.state.saving() || self.texture.is_some();
+        let mut picked = None;
+        ui.add_space(6.0);
+        widgets::card(ui, |ui| {
+            let sub = TREES_SUMMARY
+                .replace("{help}", TREES_SUB.trim_end_matches('.'))
+                .replace("{value}", &density_text(now));
+            widgets::Row {
+                title: TREES_TITLE,
+                sub: Some(&sub),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                let labels: Vec<String> = TREE_DENSITIES
+                    .iter()
+                    .map(|(n, _)| (*n).to_owned())
+                    .collect();
+                ui.add_enabled_ui(!busy, |ui| {
+                    picked =
+                        widgets::segmented(ui, &labels, density_choice(now).unwrap_or(usize::MAX));
+                });
+            });
+        });
+        if let Some(i) = picked
+            && density_choice(now) != Some(i)
+            && let Some((_, share)) = TREE_DENSITIES.get(i)
+            && let Some(at) = self.index(TREE_DENSITY_KEY)
+        {
+            self.state.fields[at].draft = share.to_string();
+            self.save(cx, at, instance);
+        }
     }
 
     fn index(&self, key: &str) -> Option<usize> {
@@ -1068,6 +1113,56 @@ mod tests {
             .unwrap_or_else(|| panic!("no set in {calls:?}"));
         assert_eq!(set[3], "threads");
         assert_eq!(set[4], "4");
+    }
+
+    #[test]
+    fn choosing_a_tree_density_saves_trees_density() {
+        let exec = Arc::new(Recording::default());
+        let shown = fixture(
+            "density",
+            State::loaded(INSTANCE, doc(&[("trees.density", json!(1.0))])),
+        );
+        let app = App::fixture(
+            shown,
+            Jobs::new(exec.clone()).scripted(&[
+                "lod-settings-show",
+                "lod-settings-set",
+                "lod-settings-unset",
+                "lod-settings-reset",
+                "lod-settings-undo",
+            ]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 3200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label(TREES_TITLE).is_some());
+        h.get_by_label("Sparse").click();
+        for _ in 0..50 {
+            h.run_steps(2);
+            if exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(2).is_some_and(|w| w == "set"))
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let calls = exec.calls.lock().unwrap().clone();
+        let set = calls
+            .iter()
+            .find(|c| c.get(2).is_some_and(|w| w == "set"))
+            .unwrap_or_else(|| panic!("no set in {calls:?}"));
+        assert_eq!(
+            (set[3].as_str(), set[4].as_str()),
+            ("trees.density", "0.35")
+        );
     }
 
     #[test]

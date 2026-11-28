@@ -79,6 +79,7 @@ fn map(event: &ProgressEvent) -> Event {
             done,
             of,
             message,
+            minutes_left: event.minutes_left,
         };
     }
     match (event.done, event.total) {
@@ -93,6 +94,7 @@ fn map(event: &ProgressEvent) -> Event {
                 done,
                 of,
                 message: Some(message),
+                minutes_left: event.minutes_left,
             }
         }
         _ => Event::Phase { phase },
@@ -207,8 +209,18 @@ mod tests {
                 done: 4200,
                 of: 10_000,
                 message: Some("Island".to_owned()),
+                minutes_left: None,
             }
         );
+        // The estimate of the library goes along, once it has one.
+        event.minutes_left = Some(7);
+        assert!(matches!(
+            map(&event),
+            Event::Progress {
+                minutes_left: Some(7),
+                ..
+            }
+        ));
         // A step that has only started stays a phase.
         let mut start = ProgressEvent::start(Step::Trees, None);
         start.run_done = Some(7000);
@@ -246,6 +258,7 @@ mod tests {
                 done: 1,
                 of: 2,
                 message: Some("Island level 4".to_owned()),
+                minutes_left: None,
             }
         );
         for (step, phase) in [(Step::Objects, "objects"), (Step::Trees, "trees")] {
@@ -265,6 +278,7 @@ mod tests {
                     done: 2,
                     of: 3,
                     message: Some("Island".to_owned()),
+                    minutes_left: None,
                 }
             );
             assert_eq!(

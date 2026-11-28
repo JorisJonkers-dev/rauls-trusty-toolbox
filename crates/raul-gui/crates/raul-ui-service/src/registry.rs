@@ -538,6 +538,15 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The size and time lodwright's plan expects (terrain only), shown on the LOD page.
+        id: "lod-estimate",
+        action: Action::Lod,
+        words: &["estimate"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
         id: "lod-generate",
         action: Action::Lod,
         words: &["generate"],

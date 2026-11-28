@@ -2261,6 +2261,7 @@ dependencies = [
  "jsonschema",
  "lodwright-api",
  "lodwright-contract",
+ "lodwright-core",
  "lodwright-testkit",
  "lz4_flex",
  "nvmod-core",

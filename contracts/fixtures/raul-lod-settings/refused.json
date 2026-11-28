@@ -79,6 +79,17 @@
       "value": true
     },
     {
+      "default": 1.0,
+      "key": "trees.density",
+      "kind": "number",
+      "max": 1.0,
+      "min": 0.0,
+      "overridden": false,
+      "restores": true,
+      "tier": 2,
+      "value": 1.0
+    },
+    {
       "default": [],
       "key": "inclusion.exclude_plugins",
       "kind": "names",

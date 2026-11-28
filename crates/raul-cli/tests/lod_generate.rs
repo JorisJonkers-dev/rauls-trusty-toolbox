@@ -1353,3 +1353,34 @@ fn include_rules_are_requested_only_for_a_load_order_with_their_plugin() {
         "{request}"
     );
 }
+
+#[test]
+fn lod_estimate_says_the_size_and_time_of_the_terrain_plan_and_is_refused_without_terrain() {
+    let f = Fixture::new("raul-lodgen-estimate");
+    let inst = f.instance();
+    let out = f.raul(&["lod", "estimate", "--json", "--instance", s(&inst)]);
+    assert!(out.status.success(), "{out:?}");
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["worlds"], serde_json::json!(["Island"]));
+    assert_eq!(doc["covers"], serde_json::json!(["terrain"]));
+    assert!(doc["output_bytes"].as_u64().unwrap() > 0, "{doc}");
+    assert!(doc["expected_seconds"].as_u64().unwrap() > 0, "{doc}");
+    let text = f.raul(&["lod", "estimate", "--instance", s(&inst)]);
+    assert!(
+        String::from_utf8_lossy(&text.stdout).contains("Island"),
+        "{text:?}"
+    );
+    let world = f.raul(&[
+        "lod",
+        "estimate",
+        "--world",
+        "Island",
+        "--instance",
+        s(&inst),
+    ]);
+    assert_eq!(world.status.code(), Some(5), "--world is not an option");
+    f.settings("[output]\nterrain = false\n");
+    let off = f.raul(&["lod", "estimate", "--instance", s(&inst)]);
+    assert_eq!(off.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&off.stderr).contains("switched off"));
+}
