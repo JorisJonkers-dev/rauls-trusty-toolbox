@@ -135,12 +135,12 @@ pub struct Home {
     watching: Option<Watch>,
     /// Stop was asked for the game that runs.
     stop_asked: bool,
-    /// The profiles, once known; the active one is named on the status card. Kept in memory: no store of profiles
-    /// reaches this page yet, so it names "Default" until the shell hands it the real list.
+    /// The profiles, once known; the active one is named on the status card. Saved in the state file; it names
+    /// "Default" while no list exists.
     pub profiles: Option<Profiles>,
-    /// Known-stable setups and dismissed banners. In memory only: not saved between runs yet.
+    /// Known-stable setups and dismissed banners of the active profile; saved in the state file.
     pub stability: Stability,
-    /// Finished play sessions. In memory only: not saved between runs yet.
+    /// Finished play sessions; saved in the state file.
     pub playtime: Playtime,
     /// The Instance's mods in order with their enabled state, once read.
     mod_list: Option<Vec<(String, bool)>>,
@@ -483,6 +483,18 @@ pub(crate) fn block_text(block: Block) -> ErrorText {
 }
 
 impl Page for Home {
+    fn restore(&mut self, state: &crate::store::AppState) {
+        self.profiles.clone_from(&state.shared.profiles);
+        self.playtime.clone_from(&state.shared.playtime);
+        self.stability = state.stability();
+    }
+
+    fn capture(&self, state: &mut crate::store::AppState) {
+        state.shared.profiles.clone_from(&self.profiles);
+        state.shared.playtime.clone_from(&self.playtime);
+        state.set_stability(self.stability.clone());
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Home)
     }

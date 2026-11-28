@@ -68,7 +68,8 @@ fn every_page_fixture_matches_its_snapshot() {
                 "update-rollback",
             ]),
         ));
-        h.run();
+        // A page with a moving progress bar never settles; take the frame after the allowed steps.
+        let _ = h.try_run();
         h.snapshot_options(&name, &options(slug));
         results.extend_harness(&mut h);
     }

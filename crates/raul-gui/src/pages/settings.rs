@@ -398,7 +398,7 @@ impl Settings {
                 HINT_REDUCE_MOTION,
                 &mut now.reduce_motion,
             );
-            // Not saved to disk: the app has no settings file for the window yet, so these last until it closes.
+            // The shell saves the display in the state file after the frame.
             if now != before {
                 theme::apply(ui.ctx(), now);
             }
@@ -434,11 +434,27 @@ impl Settings {
     }
 }
 
-/// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The fold lives in the
-/// window's memory only.
+/// Which Settings sections are folded, by section id (`false` is folded; a section not named is open).
+type Folds = std::collections::BTreeMap<String, bool>;
+
+fn folds_id() -> egui::Id {
+    egui::Id::unique("settings-folds")
+}
+
+/// The Settings section folds in `ctx`, for the state file.
+pub fn folds(ctx: &egui::Context) -> Folds {
+    ctx.data(|d| d.get_temp::<Folds>(folds_id()).unwrap_or_default())
+}
+
+/// Puts the folds read from the state file into `ctx`.
+pub fn set_folds(ctx: &egui::Context, folds: Folds) {
+    ctx.data_mut(|d| d.insert_temp(folds_id(), folds));
+}
+
+/// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The folds are kept in
+/// the window and saved in the state file.
 fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-    let key = ui.make_persistent_id(("settings-section", id));
-    let mut open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(true);
+    let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
     widgets::card(ui, |ui| {
         if widgets::section_header(ui, title).clicked() {
             open = !open;
@@ -448,7 +464,11 @@ fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui
             body(ui);
         }
     });
-    ui.data_mut(|d| d.insert_temp(key, open));
+    let mut all = folds(ui.ctx());
+    if all.get(id).copied().unwrap_or(true) != open {
+        all.insert(id.to_owned(), open);
+        set_folds(ui.ctx(), all);
+    }
 }
 
 /// A row with a muted, truncated value at its end (the instance, the settings file).

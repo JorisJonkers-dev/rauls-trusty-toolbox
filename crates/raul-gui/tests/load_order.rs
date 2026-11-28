@@ -295,16 +295,16 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
     settle(&mut h);
     let switches =
         |h: &Harness<'static, App>| h.get_all_by_role(egui::accesskit::Role::CheckBox).count();
-    assert_eq!(switches(&h), 5, "one switch for each plugin");
+    assert_eq!(switches(&h), 4, "one switch for each plugin of the mods");
 
-    // Rows: FalloutNV.esm, Patch.esp, Base.esp, Other.esp, Lodwright LOD.esp.
+    // Switches (FalloutNV.esm is locked and has none): Patch.esp, Base.esp, Other.esp, Lodwright LOD.esp.
     let click = |h: &mut Harness<'static, App>, row: usize| {
         h.get_all_by_role(egui::accesskit::Role::CheckBox)
             .nth(row)
             .unwrap()
             .click();
     };
-    click(&mut h, 3);
+    click(&mut h, 2);
     settle(&mut h);
     assert!(
         !active(&f).contains(&"Other.esp".to_owned()),
@@ -316,7 +316,7 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
         Some(DISABLED_STATUS.replace("{name}", "Other.esp").as_str())
     );
     assert!(h.query_by_label("5 plugins, 4 active").is_some());
-    click(&mut h, 3);
+    click(&mut h, 2);
     settle(&mut h);
     assert!(active(&f).contains(&"Other.esp".to_owned()));
     assert_eq!(
@@ -326,7 +326,7 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
 
     // The stub: the question first, and Cancel changes nothing.
     let before = f.lists();
-    click(&mut h, 4);
+    click(&mut h, 3);
     h.run_steps(4);
     assert!(
         h.state().dialogs().is_open(),
@@ -335,7 +335,7 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
     h.get_by_label(msg::CANCEL).click();
     settle(&mut h);
     assert_eq!(f.lists(), before, "Cancel writes nothing");
-    click(&mut h, 4);
+    click(&mut h, 3);
     h.run_steps(4);
     h.get_all_by_label(SWITCH_ACTION).last().unwrap().click();
     settle(&mut h);
@@ -345,7 +345,7 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
         "only the stub went off"
     );
     // Turning it on needs no question.
-    click(&mut h, 4);
+    click(&mut h, 3);
     settle(&mut h);
     assert!(active(&f).contains(&"Lodwright LOD.esp".to_owned()));
     assert!(!h.state().dialogs().is_open());
@@ -374,12 +374,12 @@ fn turning_on_a_plugin_whose_master_is_off_says_what_to_turn_on_first_and_names_
             .unwrap()
             .click();
     };
-    // Rows: FalloutNV.esm, Patch.esp, Base.esp, Other.esp. Patch needs Base: turn both off, then Patch on again.
-    click(&mut h, 1);
-    settle(&mut h);
-    click(&mut h, 2);
+    // Switches (FalloutNV.esm is locked): Patch.esp, Base.esp, Other.esp. Patch needs Base: turn both off, then Patch on again.
+    click(&mut h, 0);
     settle(&mut h);
     click(&mut h, 1);
+    settle(&mut h);
+    click(&mut h, 0);
     settle(&mut h);
     assert!(
         h.query_all_by_label_contains("Turn those plugins on first")

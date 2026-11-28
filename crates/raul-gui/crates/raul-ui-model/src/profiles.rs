@@ -8,7 +8,7 @@
 use crate::dialog::{NameError, validate_name};
 
 /// One saved profile.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Profile {
     /// Stable identifier, independent of the display name.
     pub id: String,
@@ -19,12 +19,40 @@ pub struct Profile {
 }
 
 /// All profiles and the currently active one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Read back from a file it is checked: an empty list or an active id that names no profile is refused, so a
+/// damaged file never builds a model that panics.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "RawProfiles")]
 pub struct Profiles {
     /// Profiles in display order.
     list: Vec<Profile>,
     /// `id` of the active profile. Kept in sync with `list` by every mutation.
     active: String,
+}
+
+/// The stored shape of [`Profiles`], before it is checked.
+#[derive(serde::Deserialize)]
+struct RawProfiles {
+    list: Vec<Profile>,
+    active: String,
+}
+
+impl TryFrom<RawProfiles> for Profiles {
+    type Error = &'static str;
+
+    fn try_from(raw: RawProfiles) -> Result<Self, Self::Error> {
+        if raw.list.is_empty() {
+            return Err("a profile list is never empty");
+        }
+        if !raw.list.iter().any(|p| p.id == raw.active) {
+            return Err("the active profile is not in the list");
+        }
+        Ok(Profiles {
+            list: raw.list,
+            active: raw.active,
+        })
+    }
 }
 
 /// Action carried by a profile menu item.
