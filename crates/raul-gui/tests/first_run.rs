@@ -191,7 +191,11 @@ fn first_run_sorts_the_load_order_with_no_profile_action() {
     h.get_by_label(SORT).click();
     settle(&mut h);
     // The list is in the masterlist's order already, and the masterlist's message is shown beside its plugin.
-    assert!(h.query_by_label("Already sorted").is_some(), "the sort ran");
+    // The header's state line and the preview card's title (the demo's "Already sorted") both say it.
+    assert!(
+        h.query_all_by_label("Already sorted").count() >= 1,
+        "the sort ran"
+    );
     assert!(h.query_by_label("A synthetic warning").is_some());
     assert!(
         h.query_by_label_contains("rofile").is_none(),
