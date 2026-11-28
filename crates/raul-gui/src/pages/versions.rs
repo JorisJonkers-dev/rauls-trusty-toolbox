@@ -10,7 +10,7 @@
 
 use super::home::Mark;
 use super::settings::{Pending, WAITING, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx};
+use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
 use crate::theme::Tokens;
@@ -257,6 +257,14 @@ impl Versions {
 }
 
 impl Page for Versions {
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
+        if *task == Task::CheckForUpdates && self.state.can_check_updates() && !self.state.busy() {
+            self.check_updates(cx);
+            return true;
+        }
+        false
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Versions)
     }

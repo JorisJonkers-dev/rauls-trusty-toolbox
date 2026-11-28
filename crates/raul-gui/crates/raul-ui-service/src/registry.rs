@@ -66,11 +66,14 @@ pub enum Action {
     /// `raul nexus key`: the Nexus Mods API key. The GUI runs it as a typed job in process ([`crate::nexus`]); the key
     /// is read from standard input on the command line and is never an argument.
     Nexus,
+    /// `raul display`: a Profile's game display settings (the window size and mode, V-sync and the frame rate cap).
+    /// The GUI runs it as a typed job in process ([`crate::direct::display`]).
+    Display,
 }
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 25] = [
+    pub const ALL: [Action; 26] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -96,6 +99,7 @@ impl Action {
         Action::Space,
         Action::Profile,
         Action::Nexus,
+        Action::Display,
     ];
 
     /// The subcommand word of the command line.
@@ -126,6 +130,7 @@ impl Action {
             Self::Space => "space",
             Self::Profile => "profile",
             Self::Nexus => "nexus",
+            Self::Display => "display",
         }
     }
 
@@ -167,6 +172,7 @@ impl Action {
             Self::Space => "Check the free space",
             Self::Profile => "Make the default profile",
             Self::Nexus => "Nexus Mods API key",
+            Self::Display => "Game display settings",
         }
     }
 
@@ -576,6 +582,31 @@ pub const COMMANDS: &[Command] = &[
         action: Action::Lod,
         words: &["settings", "undo"],
         flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // The Settings page's Game settings card: the Profile's window size, V-sync and frame rate cap.
+        id: "display-show",
+        action: Action::Display,
+        words: &["show"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "display-set",
+        action: Action::Display,
+        words: &["set"],
+        flags: &[
+            "--instance",
+            "--profile",
+            "--resolution",
+            "--window",
+            "--vsync",
+            "--frame-rate",
+            "--json",
+        ],
         writes: true,
         awaits: None,
     },

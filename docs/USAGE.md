@@ -62,6 +62,19 @@ raul nexus key set < my-key.txt
 raul nexus key status
 ```
 
+## Game display settings
+
+`raul display show` prints a Profile's window size, window mode, V-sync and frame rate cap; `raul display set` changes
+only the settings it is given and keeps every other line and comment of the game's files. They are read from and written
+to the Profile's `Fallout.ini` (`iPresentInterval`, and `iFrameLimit` in `[nv-rs Display]`, 0 for no limit) and
+`FalloutPrefs.ini` (`iSize W`, `iSize H`, `bFull Screen`) in its run folder. A file the game has not made yet is not
+made for you: start the game once from the Profile first. The Settings page has the same three controls.
+
+```sh
+raul display show --profile Hardcore
+raul display set --resolution 2560x1440 --vsync off --frame-rate unlimited
+```
+
 ## Add-ons
 
 An add-on is a small Mod raul makes on your computer for a mod you installed, from numbers and from your own copy of
