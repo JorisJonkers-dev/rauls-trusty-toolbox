@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795877974741,
+  "lastUpdate": 1795878885450,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -13817,6 +13817,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.603097,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a42c3c1004f2f983401e70bd801459dbef2ba67c",
+          "message": "feat(gui): profile rules for the menu, new, duplicate, rename and delete (GUI-16) (#739)\n\nPure model for the profile menu and its dialogs, following the demo's\nhandlers. Deleting a profile moves to the neighbouring profile, as the\nowner decided on 2026-11-28. Names are checked with the shared dialog\nvalidation, ignoring case.",
+          "timestamp": "2026-11-28T15:12:29Z",
+          "tree_id": "a175bcc91268a2e16a51c16429ecaaa1ba5cba58",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a42c3c1004f2f983401e70bd801459dbef2ba67c"
+        },
+        "date": 1795878884359,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.909731,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.790281,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.979478,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.108416,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.719576,
             "unit": "ms"
           }
         ]
