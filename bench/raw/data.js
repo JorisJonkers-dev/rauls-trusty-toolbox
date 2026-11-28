@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795904668138,
+  "lastUpdate": 1795905773291,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14846,6 +14846,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.997457000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "63e9fcd5e10e6b2e9c85c397536c113f1dc6e102",
+          "message": "feat(gui): exact stability progress, LOD minutes left, plan estimate and tree density (#763)\n\n* feat(gui): exact stability progress, LOD minutes left, plan estimate and tree density\n\nBump nv-rs (sweep observer) and lodwright-rs (tree density, minutes left, plan estimate).\n\n- The stability sweep reads the place the engine is loading from the sweep observer instead of guessing it from the\n  report file, and stops between places through the observer.\n- A LOD build shows which of five steps it is in and the minutes lodwright says are left; raul-events progress lines\n  carry an optional minutes_left.\n- `raul lod estimate` and the LOD page show the size and time of the terrain plan.\n- Tree density is a LOD setting (trees.density) and a Sparse/Normal/Dense row on the fine-tune page. The view\n  distance and far desert plants of lodwright are placeholders and are not offered.\n- Run stability test works from the Home banner and the command palette.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T22:40:51Z",
+          "tree_id": "cf36140eadc4be8c8e468021bf12a3f7a6aee472",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/63e9fcd5e10e6b2e9c85c397536c113f1dc6e102"
+        },
+        "date": 1795905772072,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.120025,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.758885,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 23.714153000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.6937110000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.577673,
             "unit": "ms"
           }
         ]
