@@ -119,6 +119,10 @@ impl Fixture {
             (Action::Profile, _) => vec!["--name", "Default", "--instance", &instance],
             // A dry run: the launch plan is printed and nothing is started.
             (Action::Run, _) => vec!["nv-rs", "--instance", &instance, "--dry-run"],
+            // A change to a file the Profile does not have yet is refused, which the command understands.
+            (Action::Display, _) if command.writes => {
+                vec!["--vsync", "on", "--instance", &instance]
+            }
             (Action::Config | Action::Version | Action::Update | Action::Tools, _) => vec![],
             _ => vec!["--instance", &instance],
         };
@@ -168,6 +172,8 @@ fn expected(command: &Command) -> i32 {
         // A plugin that is not in the Load order is refused, after the command understood the words.
         Action::Plugins if matches!(command.words.first(), Some(&"enable" | &"disable")) => 2,
         Action::Doctor => 1,
+        // The fixture's Profile has no `FalloutPrefs.ini` yet, so the change is refused.
+        Action::Display if command.writes => 2,
         // No engine is installed in the fixture, so the install does not verify.
         Action::Verify => 3,
         _ => 0,

@@ -69,6 +69,9 @@ pub enum Action {
     /// `raul scene sweep`: the stability sweep over the place lists raul carries. The GUI runs it as a typed job in
     /// process ([`crate::stability`]); the command line is its equivalent.
     Scene,
+    /// `raul display`: a Profile's game display settings (the window size and mode, V-sync and the frame rate cap).
+    /// The GUI runs it as a typed job in process ([`crate::direct::display`]).
+    Display,
 }
 
 impl Action {
@@ -100,6 +103,7 @@ impl Action {
         Action::Profile,
         Action::Nexus,
         Action::Scene,
+        Action::Display,
     ];
 
     /// The subcommand word of the command line.
@@ -131,6 +135,7 @@ impl Action {
             Self::Profile => "profile",
             Self::Nexus => "nexus",
             Self::Scene => "scene",
+            Self::Display => "display",
         }
     }
 
@@ -179,6 +184,7 @@ impl Action {
             Self::Profile => "Make the default profile",
             Self::Nexus => "Nexus Mods API key",
             Self::Scene => "Stability test",
+            Self::Display => "Game display settings",
         }
     }
 
@@ -588,6 +594,31 @@ pub const COMMANDS: &[Command] = &[
         action: Action::Lod,
         words: &["settings", "undo"],
         flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // The Settings page's Game settings card: the Profile's window size, V-sync and frame rate cap.
+        id: "display-show",
+        action: Action::Display,
+        words: &["show"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "display-set",
+        action: Action::Display,
+        words: &["set"],
+        flags: &[
+            "--instance",
+            "--profile",
+            "--resolution",
+            "--window",
+            "--vsync",
+            "--frame-rate",
+            "--json",
+        ],
         writes: true,
         awaits: None,
     },

@@ -8,6 +8,7 @@
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
 //! fill, so adding a page's state never needs an edit outside it.
 
+pub mod display;
 pub mod home;
 pub mod load_order;
 pub mod lod;

@@ -6,6 +6,7 @@ pub mod addons;
 mod bench;
 mod config;
 mod detect;
+mod display;
 mod lod;
 mod lod_settings;
 mod modlist;
@@ -29,6 +30,7 @@ mod version;
 
 pub use config::json_answer as config_answer;
 pub use detect::copies as detect_copies;
+pub use display::answer as display_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
 pub use lod::{
     Refusal as LodRefusal, mods_document as lod_mods_document, plan_document as lod_plan_document,
@@ -66,6 +68,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "setup",
     "ttw",
     "lod",
+    "display",
     "addons",
     "modlist",
     "nexus",
@@ -229,6 +232,9 @@ usage:
                               the Nexus Mods API key: set reads it from standard input (never the command line) and keeps it
                               in the OS keyring, or with --file in a file only you can read; NEXUS_API_KEY overrides both.
                               status asks Nexus who the key belongs to and whether the account is premium
+  raul display show|set [--resolution <w>x<h>] [--window fullscreen|windowed] [--vsync on|off] [--frame-rate <n>|unlimited] [--instance <dir>] [--profile <name>] [--json]
+                              a Profile's game display settings: the window size and mode, V-sync and the frame rate
+                              cap, in the files the game reads. set changes only what it is given
   raul support-bundle [--instance <dir>] [--hide-names] [--out <file>] [--apply] [--json]
                               what a bug report needs, in one zip: versions, system, the folders of `raul config`,
                               the Instance's Mods, plugins and Doctor report, and the last run logs. Without --apply
@@ -264,6 +270,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("setup") => setup::run(&args[1..], out, err),
         Some("ttw") => ttw::run(ctx, &args[1..], out, err),
         Some("lod") => lod::run(ctx, &args[1..], out, err),
+        Some("display") => display::run(ctx, &args[1..], out, err),
         Some("addons") => addons::run(ctx, &args[1..], out, err),
         Some("modlist") => modlist::run(ctx, &args[1..], out, err),
 
