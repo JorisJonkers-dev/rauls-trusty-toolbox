@@ -1,38 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The toolkit-free state of the setup wizard (UI-RULES P2): New Vegas folder, TTW, Instance, Quick check, Ready.
+//! The toolkit-free state of the setup wizard (UI-RULES P2): the eight steps of the demo, Welcome, Game, Storage,
+//! Engine, TTW, Profile, LOD and Done.
 //!
-//! The wizard writes nothing to a game folder. It saves the paths with `raul config set`, makes the Instance with
-//! `raul init` in the storage folder when there is none, points it at the engine built into raul with
-//! `raul target nv-rs` (there is nothing to install or download) and runs the read-only `raul doctor`. It can be skipped, and run again from Settings. TTW itself is
-//! set up in its own flow; the wizard only asks whether it is wanted and for the Fallout 3 folder.
+//! The wizard writes nothing to a game folder. It saves the paths with `raul config set`, reads the free space of the
+//! storage folder with `raul space`, makes the Instance with `raul init` in the storage folder when there is none and
+//! points it at the engine built into raul with `raul target nv-rs` (there is nothing to download, so the Engine step
+//! has no download stages), asks the profile's name, and offers the first LOD build as the LOD page runs it. It can
+//! be skipped, and what it decided is remembered ([`Progress`]) so it resumes at the step it was left on. TTW itself
+//! is set up in its own flow; the wizard only asks whether it is wanted and for the Fallout 3 folder.
 
 use super::settings::{Command, Config, Fetch, Field, Key, Save};
+use crate::dialog::{NameError, validate_name};
 use crate::wizard::DEFAULT_PROFILE;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A step of the wizard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub enum Step {
-    /// Where the game is, and where the Toolbox keeps its files.
-    NewVegas,
+    /// What the setup does.
+    #[default]
+    Welcome,
+    /// Where the game is.
+    Game,
+    /// Where the Toolbox keeps its files, and the space there.
+    Storage,
+    /// The Instance: made when there is none, and pointed at the engine built into raul.
+    Engine,
     /// Whether TTW is wanted, and the Fallout 3 folder if so.
     Ttw,
-    /// The Instance: made when there is none, and pointed at the engine built into raul.
-    Instance,
-    /// The read-only checks.
-    Check,
+    /// The name of the first profile.
+    Profile,
+    /// The first far-view (LOD) build, or later.
+    Lod,
     /// What was set up.
-    Ready,
+    Done,
 }
 
 impl Step {
     /// Every step, in order.
-    pub const ALL: [Step; 5] = [
-        Step::NewVegas,
+    pub const ALL: [Step; 8] = [
+        Step::Welcome,
+        Step::Game,
+        Step::Storage,
+        Step::Engine,
         Step::Ttw,
-        Step::Instance,
-        Step::Check,
-        Step::Ready,
+        Step::Profile,
+        Step::Lod,
+        Step::Done,
     ];
 
     /// Its number, from 1.
@@ -47,6 +63,34 @@ impl Step {
     fn previous(self) -> Option<Step> {
         self.number().checked_sub(2).map(|i| Step::ALL[i])
     }
+}
+
+/// A choice the wizard asks once and remembers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Choice {
+    /// Not asked yet.
+    #[default]
+    Undecided,
+    /// Taken: TTW wanted, or the far view built.
+    Chosen,
+    /// Left for later: it shows on Home as not set up.
+    Skipped,
+}
+
+/// What the wizard remembers between runs, in the state file, so it resumes where it was left (CORE-06).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Progress {
+    /// The step it was left on.
+    pub step: Step,
+    /// TTW: wanted, or skipped for now.
+    pub ttw: Choice,
+    /// The far view: built, or later.
+    pub lod: Choice,
+    /// The name given to the first profile, once the Profile step went on.
+    pub profile: Option<String>,
+    /// The wizard reached its end; opening it again starts over.
+    pub finished: bool,
 }
 
 /// `raul target nv-rs --instance <dir>`: makes the Instance run on the engine that is built into raul. Nothing is
@@ -86,56 +130,14 @@ pub enum Missing {
     Saving,
     /// The Instance is not made yet.
     Instance,
-    /// The checks still run.
-    Checks,
-}
-
-/// One finding of the Doctor.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Finding {
-    /// `info`, `warning` or `error`.
-    pub severity: String,
-    /// What it is about.
-    pub subject: String,
-    /// What was found.
-    pub message: String,
-}
-
-/// What the Doctor found.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Checks {
-    /// Findings of severity error.
-    pub errors: usize,
-    /// Findings of severity warning.
-    pub warnings: usize,
-    /// The findings, in the order printed.
-    pub findings: Vec<Finding>,
-}
-
-#[derive(Deserialize)]
-struct DoctorDoc {
-    findings: Vec<Finding>,
-    summary: DoctorSummary,
-}
-
-#[derive(Deserialize)]
-struct DoctorSummary {
-    errors: usize,
-    warnings: usize,
-}
-
-/// Reads what `raul doctor --instance <dir> --json` printed.
-///
-/// # Errors
-/// When it is not that document.
-pub fn parse_doctor(stdout: &str) -> Result<Checks, String> {
-    let doc: DoctorDoc = serde_json::from_str(stdout.trim())
-        .map_err(|e| format!("not a raul doctor report: {e}"))?;
-    Ok(Checks {
-        errors: doc.summary.errors,
-        warnings: doc.summary.warnings,
-        findings: doc.findings,
-    })
+    /// TTW is neither added nor skipped.
+    Ttw,
+    /// The profile's name is empty, too long or taken.
+    ProfileName,
+    /// The far view is neither built nor left for later.
+    Far,
+    /// The far view is being built.
+    Building,
 }
 
 #[derive(Deserialize)]
@@ -198,11 +200,6 @@ pub fn init_and_profile_command(base: &str, instance: &str) -> Command {
     Command { words, ..init }
 }
 
-/// `raul doctor --instance <dir>`: read only.
-pub fn doctor_command(instance: &str) -> Command {
-    Command::read("doctor", 1, &["doctor", "--instance", instance])
-}
-
 /// A storage folder to suggest when none is set: the user's data folder, then `raul`.
 pub fn suggest_storage(
     xdg_data_home: Option<&str>,
@@ -220,6 +217,34 @@ pub fn suggest_storage(
         .map(|h| format!("{}/.local/share/raul", trim(h)))
 }
 
+/// Where the first far-view build is.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Far {
+    /// Not decided.
+    #[default]
+    Undecided,
+    /// `raul lod generate` runs.
+    Building,
+    /// Built.
+    Built,
+    /// Left for later.
+    Later,
+    /// The build did not finish; what it said.
+    Failed(String),
+}
+
+/// How many bytes make a gigabyte on the Storage step.
+pub const GB: u64 = 1_000_000_000;
+
+/// What the mods, LOD and TTW need together, in GB, said on the Storage step.
+pub const NEEDED_GB: u64 = 30;
+
+/// Below this many GB free the Storage step warns.
+pub const LOW_GB: u64 = 20;
+
+/// The name the first profile starts with when none was given.
+pub const FIRST_PROFILE: &str = "My profile";
+
 /// The state of the wizard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
@@ -231,36 +256,60 @@ pub struct State {
     pub game: Field,
     /// The storage folder.
     pub storage: Field,
-    /// Whether TTW is wanted.
-    pub want_ttw: bool,
+    /// The free bytes where the storage folder is (or would be made).
+    pub space: Fetch<u64>,
+    /// TTW: wanted, or skipped for now.
+    pub ttw: Choice,
     /// The Fallout 3 folder, asked only when TTW is wanted.
     pub fallout3: Field,
+    /// Add TTW was pressed and waits for the save of the Fallout 3 folder.
+    pub adding: bool,
     /// Next was pressed and waits for the saves of the step.
     pub advancing: bool,
+    /// The folder a Find is looking for now.
+    pub finding: Option<Key>,
     /// The last Find: `Some(None)` when it found nothing.
     pub found: Option<Option<String>>,
     /// Why Find failed, when it did.
     pub find_failed: Option<String>,
-    /// The Instance step.
+    /// The Engine step.
     pub instance_step: InstanceStep,
-    /// The checks.
-    pub checks: Fetch<Checks>,
+    /// The name typed for the first profile.
+    pub profile: String,
+    /// The names of the other profiles, which the first one may not take.
+    pub other_profiles: Vec<String>,
+    /// The far view.
+    pub far: Far,
+    /// The far-view build's share done, 0 to 100, once known.
+    pub far_percent: Option<u8>,
+    /// What the far-view build is doing, as the LOD page names its phases.
+    pub far_phase: String,
+    /// The wizard reached its end.
+    pub finished: bool,
 }
 
 impl Default for State {
     fn default() -> Self {
         State {
-            step: Step::NewVegas,
+            step: Step::Welcome,
             config: Fetch::Idle,
             game: Field::new(Key::NewVegas, None),
             storage: Field::new(Key::StorageRoot, None),
-            want_ttw: false,
+            space: Fetch::Idle,
+            ttw: Choice::Undecided,
             fallout3: Field::new(Key::Fallout3, None),
+            adding: false,
             advancing: false,
+            finding: None,
             found: None,
             find_failed: None,
             instance_step: InstanceStep::Idle,
-            checks: Fetch::Idle,
+            profile: FIRST_PROFILE.to_owned(),
+            other_profiles: Vec::new(),
+            far: Far::Undecided,
+            far_percent: None,
+            far_phase: String::new(),
+            finished: false,
         }
     }
 }
@@ -278,18 +327,73 @@ impl State {
         State {
             game: Field::new(Key::NewVegas, config.get(Key::NewVegas)),
             fallout3: Field::new(Key::Fallout3, config.get(Key::Fallout3)),
-            want_ttw: config.get(Key::Fallout3).is_some(),
             storage,
             config: Fetch::Ready(config),
             ..State::default()
         }
     }
 
+    /// What the wizard remembers.
+    pub fn progress(&self) -> Progress {
+        Progress {
+            step: self.step,
+            ttw: self.ttw,
+            lod: match self.far {
+                Far::Built => Choice::Chosen,
+                Far::Later => Choice::Skipped,
+                _ => Choice::Undecided,
+            },
+            profile: Some(self.profile.trim().to_owned())
+                .filter(|p| !p.is_empty() && self.step > Step::Profile),
+            finished: self.finished,
+        }
+    }
+
+    /// Takes up what was remembered: the step, the choices and the profile's name. A wizard that reached its end
+    /// starts over. The step is held back to the first one whose earlier work is not there ([`State::clamp`]).
+    pub fn resume(&mut self, progress: &Progress) {
+        if progress.finished {
+            return;
+        }
+        self.step = progress.step;
+        self.ttw = progress.ttw;
+        self.far = match progress.lod {
+            Choice::Chosen => Far::Built,
+            Choice::Skipped => Far::Later,
+            Choice::Undecided => Far::Undecided,
+        };
+        if let Some(name) = &progress.profile {
+            name.clone_into(&mut self.profile);
+        }
+        self.clamp();
+    }
+
+    /// Holds the step back to the first one whose earlier work is missing: no game folder, no storage folder or no
+    /// Instance on the engine.
+    pub fn clamp(&mut self) {
+        let have_game = self.game.saved.is_some();
+        let have_storage = self.storage.saved.is_some();
+        let have_engine = self.instance_step == InstanceStep::Made;
+        let limit = if self.step <= Step::Game || !have_game {
+            Step::Game
+        } else if !have_storage {
+            Step::Storage
+        } else if !have_engine {
+            Step::Engine
+        } else {
+            Step::Done
+        };
+        if self.step > limit {
+            self.step = limit;
+        }
+    }
+
     /// The fields of the step shown, in the order they are saved.
     pub fn step_fields(&self) -> Vec<Key> {
         match self.step {
-            Step::NewVegas => vec![Key::NewVegas, Key::StorageRoot],
-            Step::Ttw if self.want_ttw => vec![Key::Fallout3],
+            Step::Game => vec![Key::NewVegas],
+            Step::Storage => vec![Key::StorageRoot],
+            Step::Ttw if self.adding || self.ttw == Choice::Chosen => vec![Key::Fallout3],
             _ => Vec::new(),
         }
     }
@@ -337,6 +441,25 @@ impl State {
             .map(|root| format!("{}/instance", root.trim_end_matches(['/', '\\'])))
     }
 
+    /// The free space as the Storage step words it: `None` while it is not read.
+    pub fn free_gb(&self) -> Option<u64> {
+        self.space.ready().map(|b| *b / GB)
+    }
+
+    /// Whether the storage folder has less room than [`LOW_GB`].
+    pub fn low_space(&self) -> bool {
+        self.free_gb().is_some_and(|g| g < LOW_GB)
+    }
+
+    /// The first profile's name as it will be saved, or why it cannot be.
+    ///
+    /// # Errors
+    /// The [`NameError`] of the first rule the name breaks.
+    pub fn profile_name(&self) -> Result<String, NameError> {
+        let others: Vec<&str> = self.other_profiles.iter().map(String::as_str).collect();
+        validate_name(&self.profile, &others, None)
+    }
+
     /// What keeps Next from moving on, if anything. A change Next would save does not keep it.
     pub fn missing(&self) -> Option<Missing> {
         if self.saving() {
@@ -344,10 +467,13 @@ impl State {
         }
         let ready = |f: &Field| f.saved.is_some() || (f.changed() && f.save == Save::Idle);
         match self.step {
-            Step::NewVegas if !ready(&self.game) => Some(Missing::Game),
-            Step::NewVegas if !ready(&self.storage) => Some(Missing::Storage),
-            Step::Instance if self.instance_step != InstanceStep::Made => Some(Missing::Instance),
-            Step::Check if self.checks.is_pending() => Some(Missing::Checks),
+            Step::Game if !ready(&self.game) => Some(Missing::Game),
+            Step::Storage if !ready(&self.storage) => Some(Missing::Storage),
+            Step::Engine if self.instance_step != InstanceStep::Made => Some(Missing::Instance),
+            Step::Ttw if self.ttw == Choice::Undecided => Some(Missing::Ttw),
+            Step::Profile if self.profile_name().is_err() => Some(Missing::ProfileName),
+            Step::Lod if self.far == Far::Building => Some(Missing::Building),
+            Step::Lod if !matches!(self.far, Far::Built | Far::Later) => Some(Missing::Far),
             _ => None,
         }
     }
@@ -378,19 +504,25 @@ impl State {
         }
     }
 
-    /// Goes back a step; the Instance and Check steps keep what they did.
+    /// Goes back a step; the Engine and LOD steps keep what they did.
     pub fn back(&mut self) {
         if let Some(previous) = self.step.previous() {
             self.step = previous;
             self.advancing = false;
+            self.adding = false;
             self.found = None;
             self.find_failed = None;
         }
     }
 
-    /// Whether the checks found something to look at.
-    pub fn to_look_at(&self) -> usize {
-        self.checks.ready().map_or(0, |c| c.errors + c.warnings)
+    /// Skipping TTW is undone: the choice is open again.
+    pub fn ask_ttw_again(&mut self) {
+        self.ttw = Choice::Undecided;
+    }
+
+    /// Whether TTW is wanted.
+    pub fn want_ttw(&self) -> bool {
+        self.ttw == Choice::Chosen
     }
 }
 
@@ -403,6 +535,13 @@ mod tests {
     fn saved(state: &mut State, key: Key, value: &str) {
         if let Some(f) = state.field_mut(key) {
             f.saved_as(&Answer::Entries(Config::with("", &[(key, value)])));
+        }
+    }
+
+    fn at(step: Step) -> State {
+        State {
+            step,
+            ..State::default()
         }
     }
 
@@ -419,41 +558,60 @@ mod tests {
     }
 
     #[test]
-    fn steps_run_in_order_and_back() {
-        assert_eq!(Step::NewVegas.number(), 1);
-        assert_eq!(Step::Ready.number(), 5);
-        assert_eq!(Step::Ready.next(), None);
-        assert_eq!(Step::NewVegas.previous(), None);
-        assert_eq!(Step::Check.previous(), Some(Step::Instance));
+    fn there_are_eight_steps_in_the_demos_order() {
+        let names: Vec<_> = Step::ALL.iter().map(|s| format!("{s:?}")).collect();
+        assert_eq!(
+            names,
+            [
+                "Welcome", "Game", "Storage", "Engine", "Ttw", "Profile", "Lod", "Done"
+            ]
+        );
+        assert_eq!(Step::Welcome.number(), 1);
+        assert_eq!(Step::Done.number(), 8);
+        assert_eq!(Step::Done.next(), None);
+        assert_eq!(Step::Welcome.previous(), None);
+        assert_eq!(Step::Storage.previous(), Some(Step::Game));
     }
 
     #[test]
-    fn the_first_step_needs_the_game_and_the_storage_folder() {
+    fn welcome_needs_nothing_and_the_game_step_needs_the_game_folder() {
         let mut s = State::opened(Config::with("", &[]), None);
+        assert_eq!(s.missing(), None);
+        assert!(s.advance());
+        assert_eq!(s.step, Step::Game);
         assert_eq!(s.missing(), Some(Missing::Game));
         assert!(!s.advance());
         s.game.draft = "/games/nv".into();
-        assert_eq!(s.missing(), Some(Missing::Storage));
-        s.storage.draft = "/s".into();
         assert_eq!(s.missing(), None, "Next saves what is typed");
         assert_eq!(s.next_save(), Some(Key::NewVegas));
-        assert!(!s.advance(), "not before the saves");
+        assert!(!s.advance(), "not before the save");
         saved(&mut s, Key::NewVegas, "/games/nv");
+        assert!(s.advance());
+        assert_eq!(s.step, Step::Storage);
+    }
+
+    #[test]
+    fn the_storage_step_needs_the_storage_folder_and_names_the_instance() {
+        let mut s = State::opened(Config::with("", &[(Key::NewVegas, "/g")]), None);
+        s.step = Step::Storage;
+        assert_eq!(s.missing(), Some(Missing::Storage));
+        s.storage.draft = "/s".into();
         assert_eq!(s.next_save(), Some(Key::StorageRoot));
         saved(&mut s, Key::StorageRoot, "/s");
         assert!(s.advance());
-        assert_eq!(s.step, Step::Ttw);
+        assert_eq!(s.step, Step::Engine);
         assert_eq!(s.instance().as_deref(), Some("/s/instance"));
     }
 
     #[test]
     fn a_refused_path_stops_next_until_it_is_changed() {
-        let mut s = State::opened(Config::with("", &[(Key::StorageRoot, "/s")]), None);
+        let mut s = State::opened(Config::with("", &[]), None);
+        s.step = Step::Game;
         s.game.draft = "/downloads".into();
         s.game.save = Save::Refused("not a New Vegas folder".into());
         assert_eq!(s.next_save(), None);
         assert!(!s.advance());
-        assert_eq!(s.step, Step::NewVegas);
+        assert_eq!(s.step, Step::Game);
     }
 
     #[test]
@@ -467,45 +625,172 @@ mod tests {
     }
 
     #[test]
-    fn ttw_is_optional_and_asks_for_fallout3_only_when_wanted() {
-        let mut s = State {
-            step: Step::Ttw,
-            ..State::default()
-        };
-        assert!(s.step_fields().is_empty());
-        assert_eq!(s.missing(), None);
-        s.want_ttw = true;
-        assert_eq!(s.step_fields(), [Key::Fallout3]);
-        assert_eq!(s.missing(), None, "the Fallout 3 folder can be set later");
-        assert!(s.advance());
-        assert_eq!(s.step, Step::Instance);
+    fn the_free_space_is_low_under_twenty_gb() {
+        let mut s = State::default();
+        assert_eq!(s.free_gb(), None);
+        assert!(!s.low_space(), "an unread space is not low");
+        s.space = Fetch::Ready(19 * GB + 5);
+        assert_eq!((s.free_gb(), s.low_space()), (Some(19), true));
+        s.space = Fetch::Ready(20 * GB);
+        assert!(!s.low_space());
     }
 
     #[test]
-    fn the_instance_and_the_checks_hold_next() {
-        let mut s = State {
-            step: Step::Instance,
-            ..State::default()
-        };
+    fn the_engine_step_holds_next_until_the_instance_runs_on_the_engine() {
+        let mut s = at(Step::Engine);
+        assert_eq!(s.missing(), Some(Missing::Instance));
+        s.instance_step = InstanceStep::Failed("no".into());
         assert_eq!(s.missing(), Some(Missing::Instance));
         s.instance_step = InstanceStep::Made;
         assert!(s.advance());
-        assert_eq!(s.missing(), Some(Missing::Checks));
-        s.checks = Fetch::Failed("could not run".into());
-        assert!(s.advance(), "a failed check does not trap the wizard");
-        assert_eq!(s.step, Step::Ready);
-        s.back();
-        assert_eq!(s.step, Step::Check);
+        assert_eq!(s.step, Step::Ttw);
     }
 
     #[test]
-    fn doctor_and_detect_are_read() {
-        let c = parse_doctor(
-            r#"{"base":"/g","findings":[{"code":"a.b","severity":"warning","subject":"x","message":"y"}],"summary":{"info":0,"warnings":1,"errors":0}}"#,
-        )
-        .unwrap();
-        assert_eq!((c.errors, c.warnings, c.findings.len()), (0, 1, 1));
-        assert!(parse_doctor("{}").is_err());
+    fn ttw_is_decided_before_next_and_asks_for_fallout3_only_when_added() {
+        let mut s = at(Step::Ttw);
+        assert!(s.step_fields().is_empty());
+        assert_eq!(s.missing(), Some(Missing::Ttw));
+        s.adding = true;
+        assert_eq!(s.step_fields(), [Key::Fallout3]);
+        s.adding = false;
+        s.ttw = Choice::Chosen;
+        assert_eq!(s.step_fields(), [Key::Fallout3]);
+        assert_eq!(s.missing(), None, "the Fallout 3 folder can be set later");
+        assert!(s.advance());
+        assert_eq!(s.step, Step::Profile);
+        let mut skipped = at(Step::Ttw);
+        skipped.ttw = Choice::Skipped;
+        assert!(skipped.step_fields().is_empty());
+        assert!(skipped.advance());
+        skipped.back();
+        skipped.ask_ttw_again();
+        assert_eq!(skipped.missing(), Some(Missing::Ttw));
+    }
+
+    #[test]
+    fn the_profile_name_follows_the_rules_of_the_name_dialog() {
+        let mut s = at(Step::Profile);
+        assert_eq!(s.profile, "My profile");
+        assert_eq!(s.profile_name().as_deref(), Ok("My profile"));
+        s.profile = "   ".into();
+        assert_eq!(s.profile_name(), Err(NameError::Empty));
+        assert_eq!(s.missing(), Some(Missing::ProfileName));
+        s.profile = "x".repeat(41);
+        assert_eq!(s.profile_name(), Err(NameError::TooLong));
+        s.other_profiles = vec!["Hardcore".into()];
+        s.profile = " hardcore ".into();
+        assert_eq!(s.profile_name(), Err(NameError::Duplicate));
+        s.profile = " Beautiful ".into();
+        assert_eq!(s.profile_name().as_deref(), Ok("Beautiful"));
+        assert!(s.advance());
+        assert_eq!(s.step, Step::Lod);
+    }
+
+    #[test]
+    fn the_far_view_is_built_or_left_for_later_before_next() {
+        let mut s = at(Step::Lod);
+        assert_eq!(s.missing(), Some(Missing::Far));
+        s.far = Far::Building;
+        assert_eq!(s.missing(), Some(Missing::Building));
+        s.far = Far::Failed("it stopped".into());
+        assert_eq!(
+            s.missing(),
+            Some(Missing::Far),
+            "a failed build can be left for later"
+        );
+        s.far = Far::Later;
+        assert_eq!(s.missing(), None);
+        assert!(s.advance());
+        assert_eq!(s.step, Step::Done);
+        assert_eq!(s.missing(), None);
+        assert!(!s.advance(), "Done is the end");
+        s.back();
+        assert_eq!(s.step, Step::Lod);
+    }
+
+    #[test]
+    fn the_wizard_remembers_its_step_and_what_it_skipped_and_resumes_there() {
+        let mut s = State::opened(
+            Config::with("", &[(Key::NewVegas, "/g"), (Key::StorageRoot, "/s")]),
+            None,
+        );
+        s.instance_step = InstanceStep::Made;
+        s.step = Step::Lod;
+        s.ttw = Choice::Skipped;
+        s.far = Far::Later;
+        s.profile = " Mine ".into();
+        let p = s.progress();
+        assert_eq!(
+            p,
+            Progress {
+                step: Step::Lod,
+                ttw: Choice::Skipped,
+                lod: Choice::Skipped,
+                profile: Some("Mine".into()),
+                finished: false,
+            }
+        );
+        let json = serde_json::to_string(&p).unwrap();
+        let back: Progress = serde_json::from_str(&json).unwrap();
+        let mut fresh = State::opened(
+            Config::with("", &[(Key::NewVegas, "/g"), (Key::StorageRoot, "/s")]),
+            None,
+        );
+        fresh.instance_step = InstanceStep::Made;
+        fresh.resume(&back);
+        assert_eq!(fresh.step, Step::Lod);
+        assert_eq!(
+            (fresh.ttw, fresh.far.clone()),
+            (Choice::Skipped, Far::Later)
+        );
+        assert_eq!(fresh.profile, "Mine");
+        assert_eq!(
+            serde_json::from_str::<Progress>("{}").unwrap(),
+            Progress::default(),
+            "a state file from before the wizard remembered anything reads as a fresh start"
+        );
+    }
+
+    #[test]
+    fn a_resume_stops_at_the_first_step_whose_earlier_work_is_gone() {
+        let remembered = Progress {
+            step: Step::Profile,
+            ..Progress::default()
+        };
+        let mut no_game = State::opened(Config::with("", &[]), None);
+        no_game.resume(&remembered);
+        assert_eq!(no_game.step, Step::Game);
+        let mut no_storage = State::opened(Config::with("", &[(Key::NewVegas, "/g")]), None);
+        no_storage.resume(&remembered);
+        assert_eq!(no_storage.step, Step::Storage);
+        let mut no_instance = State::opened(
+            Config::with("", &[(Key::NewVegas, "/g"), (Key::StorageRoot, "/s")]),
+            None,
+        );
+        no_instance.resume(&remembered);
+        assert_eq!(no_instance.step, Step::Engine);
+        no_instance.instance_step = InstanceStep::Made;
+        no_instance.step = Step::Profile;
+        no_instance.clamp();
+        assert_eq!(no_instance.step, Step::Profile);
+    }
+
+    #[test]
+    fn a_finished_wizard_starts_over_and_forgets_nothing_it_never_saved() {
+        let mut s = State::opened(Config::with("", &[(Key::NewVegas, "/g")]), None);
+        s.resume(&Progress {
+            step: Step::Done,
+            ttw: Choice::Chosen,
+            finished: true,
+            ..Progress::default()
+        });
+        assert_eq!(s.step, Step::Welcome);
+        assert_eq!(s.ttw, Choice::Undecided);
+    }
+
+    #[test]
+    fn detect_is_read() {
         let list = r#"[{"game":"fallout3","path":"/g/fo3","storefront":"Steam","version":null,"supported_version":null,"missing_dlc":[]},{"game":"new-vegas","path":"/g/nv","storefront":"GOG","version":"1.4.0.525","supported_version":true,"missing_dlc":[]}]"#;
         assert_eq!(
             parse_detect(list, "new-vegas").unwrap().as_deref(),
@@ -525,9 +810,8 @@ mod tests {
             init_command("/g/nv", "/s/instance").shown(),
             "raul init --base /g/nv --instance /s/instance"
         );
-        assert_eq!(doctor_command("/i").shown(), "raul doctor --instance /i");
         assert_eq!(detect_command().shown(), "raul detect");
-        assert!(init_command("/a", "/b").writes && !doctor_command("/i").writes);
+        assert!(init_command("/a", "/b").writes);
     }
 
     #[test]

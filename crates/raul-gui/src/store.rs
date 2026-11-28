@@ -14,6 +14,7 @@
 use crate::theme::Display;
 use raul_core::playtime::Playtime;
 use raul_core::stability::Stability;
+use raul_ui_model::pages::setup::Progress;
 use raul_ui_model::profiles::Profiles;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -53,6 +54,8 @@ pub struct Shared {
     pub profiles: Option<Profiles>,
     /// The finished play sessions of every profile.
     pub playtime: Playtime,
+    /// Where the first-run setup wizard was left and what it skipped, so it resumes there.
+    pub setup: Progress,
 }
 
 /// The data of one profile.
