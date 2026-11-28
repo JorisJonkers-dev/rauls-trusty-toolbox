@@ -942,10 +942,8 @@ impl App {
         // The header (product rule 7): title and one status phrase; the page's buttons are in the action bar.
         let mut shown_line = String::new();
         let mut chip = None;
-        let header = egui::Rect::from_min_max(
-            full.min + egui::vec2(gutter, CONTENT_TOP),
-            full.max - side,
-        );
+        let header =
+            egui::Rect::from_min_max(full.min + egui::vec2(gutter, CONTENT_TOP), full.max - side);
         let used = ui
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
                 shown_line = page.state_line();
