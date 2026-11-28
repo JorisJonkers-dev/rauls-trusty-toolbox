@@ -6,6 +6,7 @@
 //! has its own file that its owner fills: the [`Page`] implementation, its strings and errors (with
 //! [`crate::texts!`] and [`crate::errors!`]) and its [`Fixture`]s. Nothing else needs an edit to change a page.
 
+pub mod game_display;
 pub mod home;
 pub mod load_order;
 pub mod lod;

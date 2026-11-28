@@ -131,6 +131,8 @@ crate::errors!(ERRORS {
 pub struct Settings {
     /// Its toolkit-free state.
     pub state: State,
+    /// The Game settings card: the Profile's window size, V-sync and frame rate cap.
+    pub display: super::game_display::GameDisplay,
     /// The Nexus API key section: its status, what is typed and what runs.
     pub nexus: nexus::State,
     pending: Pending<Job>,
@@ -155,6 +157,7 @@ impl Settings {
         Settings {
             state,
             nexus,
+            display: super::game_display::GameDisplay::with(fixture_display()),
             ..Settings::default()
         }
     }
@@ -313,6 +316,7 @@ impl Page for Settings {
         if self.visits.returned(ui.ctx()) && !self.state.saving() && !self.state.config.is_pending()
         {
             self.state.config = Fetch::Idle;
+            self.display.refresh();
             if !self.nexus.busy() && !self.nexus.status.is_pending() {
                 self.nexus.status = Fetch::Idle;
             }
@@ -381,6 +385,7 @@ impl Settings {
         if let Some(key) = leave {
             self.save(cx, key);
         }
+        self.display.ui(ui, cx, instance);
         self.nexus_section(ui, cx);
         section(ui, "appearance", SECTION_APPEARANCE, |ui| {
             let before = theme::display(ui.ctx());
@@ -453,7 +458,7 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
 
 /// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The folds are kept in
 /// the window and saved in the state file.
-fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
     widgets::card(ui, |ui| {
         if widgets::section_header(ui, title).clicked() {
@@ -501,7 +506,7 @@ fn quiet_edit(ui: &mut egui::Ui) {
 }
 
 /// A row with a switch at its end.
-fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut bool) {
+pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut bool) {
     Row {
         title,
         sub: (!sub.is_empty()).then_some(sub),
@@ -738,6 +743,23 @@ fn nexus_text(op: Op, status: &KeyStatus) -> String {
 }
 
 /// The key section of the fixtures: a keyring, and no key yet.
+/// The Game settings card as a fixture shows it: a Profile at 1920 x 1080 with V-sync on and the frame rate at 60.
+fn fixture_display() -> raul_ui_model::pages::display::Doc {
+    use raul_ui_model::pages::display::{Doc, Settings};
+    Doc {
+        profile: Some("Hardcore".to_owned()),
+        settings: Some(Settings {
+            width: Some(1920),
+            height: Some(1080),
+            fullscreen: Some(true),
+            vsync: Some(true),
+            frame_rate_cap: Some(60),
+        }),
+        changed: false,
+        error: None,
+    }
+}
+
 fn fixture_status() -> KeyStatus {
     KeyStatus {
         source: None,
@@ -1357,6 +1379,61 @@ mod tests {
         );
     }
 
+    /// `raul display set` answering with the settings it was given.
+    #[derive(Default)]
+    struct Displaying {
+        calls: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl Exec for Displaying {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            Ok(Output {
+                code: Some(0),
+                stdout: r#"{"contract":"raul-display","profile":"Hardcore","settings":{"width":1920,"height":1080,"fullscreen":true,"vsync":false,"frame_rate_cap":60},"changed":true,"error":null}"#.into(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn a_game_setting_saves_when_it_is_changed_through_raul_display_set() {
+        let exec = Arc::new(Displaying::default());
+        let fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
+        let app = App::fixture(
+            fixture,
+            Jobs::new(exec.clone()).scripted(&["display-show", "display-set"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        assert!(h.query_by_label("Game settings for Hardcore").is_some());
+        h.get_by_role_and_label(egui::Role::Switch, "V-sync")
+            .click();
+        until(&mut h, |h| h.query_by_label("V-sync turned off.").is_some());
+        let calls = exec.calls.lock().unwrap().clone();
+        let set = calls
+            .iter()
+            .find(|c| c.first().map(String::as_str) == Some("display"))
+            .unwrap();
+        assert_eq!(&set[..4], ["display", "set", "--vsync", "off"]);
+        h.get_by_label("Unlimited").click();
+        until(&mut h, |h| {
+            h.query_by_label("Frame rate set to Unlimited.").is_some()
+        });
+        assert!(
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.windows(2).any(|w| w == ["--frame-rate", "unlimited"]))
+        );
+    }
+
     /// A keyring in memory; `broken` is a machine with no Secret Service.
     #[derive(Default)]
     struct Memory {
@@ -1428,7 +1505,7 @@ mod tests {
         );
         let app = App::fixture(fixture, jobs);
         let mut h = Harness::builder()
-            .with_size([1280.0, 1100.0])
+            .with_size([1280.0, 1400.0])
             .build_eframe(|cc| {
                 crate::set_up(&cc.egui_ctx);
                 app
