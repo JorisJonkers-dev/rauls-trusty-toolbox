@@ -10,7 +10,7 @@
 //! as Not checked, Checking and a result, with Cancel) and results (the groups, each item with a tone tag and the
 //! way to fix it: its page, as the check names it).
 
-use super::settings::{Pending, failure_of, section, start};
+use super::settings::{Pending, failure_of, section_counted, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::widgets::{self, ButtonKind, Row, Tone};
@@ -92,6 +92,16 @@ pub struct Findings {
     pub setup: SetupState,
     /// Why the load order could not be read, when it could not.
     pub note: Option<String>,
+}
+
+impl Findings {
+    #[cfg(test)]
+    fn default_setup() -> Findings {
+        Findings {
+            setup: SetupState::default(),
+            note: None,
+        }
+    }
 }
 
 /// A run that is on its way.
@@ -477,7 +487,7 @@ impl Page for Doctor {
         for (n, (title, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
             let first = index;
             index += items.len();
-            section(ui, GROUP_IDS[n], title, |ui| {
+            section_counted(ui, GROUP_IDS[n], title, Some(items.len()), |ui| {
                 for (i, check) in items.iter().enumerate() {
                     let position = first + i;
                     let shown = if position < revealed {
@@ -694,6 +704,22 @@ mod tests {
         h.get_by_label(FIX_SHOW_LOAD_ORDER).click();
         h.run_steps(3);
         assert_eq!(h.state().view(), View::Page(PageId::LoadOrder));
+    }
+
+    #[test]
+    fn each_group_header_shows_how_many_items_it_holds() {
+        let mut h = harness("results");
+        h.run_steps(2);
+        let list = checks::checks(&Findings::default_setup().setup);
+        for (_, items) in checks::doctor_groups(&list) {
+            assert!(
+                h.query_all_by_label(&items.len().to_string())
+                    .next()
+                    .is_some(),
+                "{}",
+                items.len()
+            );
+        }
     }
 
     #[test]
