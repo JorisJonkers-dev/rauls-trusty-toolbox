@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795905773291,
+  "lastUpdate": 1795907782787,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14895,6 +14895,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.577673,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8901af897edf890d1887e8535405741966bf68e",
+          "message": "feat(gui): first-run wizard fills the window without the sidebar (#764)\n\n* feat(gui): first-run wizard fills the window without the sidebar\n\nThe shell hides the sidebar while setup is shown and centres the wizard\ncolumn at 900 px, as in the design demo. Removes 17 snapshots no fixture\nproduces and adds snapshot cases for the profile menu, the command palette\nand the Shortcuts overlay.\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(gui): leave the full-window wizard before reaching pages from the sidebar\n\n* style(gui): format the wizard gutter",
+          "timestamp": "2026-11-28T23:14:15Z",
+          "tree_id": "0cbae89055320bd0f5b96b6987f877e2bde30b75",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b8901af897edf890d1887e8535405741966bf68e"
+        },
+        "date": 1795907781280,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.88911,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.666359,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.808788,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.179525,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.560398999999999,
             "unit": "ms"
           }
         ]
