@@ -2256,11 +2256,13 @@ dependencies = [
 name = "raul-drivers"
 version = "0.0.0"
 dependencies = [
+ "ba2",
  "flate2",
  "jsonschema",
  "lodwright-api",
  "lodwright-contract",
  "lodwright-testkit",
+ "lz4_flex",
  "nvmod-core",
  "nvmod-formats",
  "nvmod-instance",
@@ -2278,6 +2280,7 @@ dependencies = [
  "toml",
  "ttwright-contract",
  "ttwright-core",
+ "ttwright-testkit",
  "zip",
 ]
 

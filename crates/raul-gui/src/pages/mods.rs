@@ -512,7 +512,7 @@ impl Mods {
             let mut clicked = None;
             for m in &rows {
                 let open = self.state.selected.as_deref() == Some(m.name.as_str());
-                let response = widgets::row_frame(
+                let response = widgets::fold_row(
                     ui,
                     &m.name,
                     open,
