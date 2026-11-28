@@ -12,8 +12,8 @@ use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
-use crate::shell;
-use crate::theme::Tokens;
+use crate::theme::{self, Tokens};
+use crate::widgets::{self, ButtonKind, Tone, segmented, small_button, tag};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::mods::{
     Filter, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, StaleRow, Staleness, State,
@@ -40,14 +40,12 @@ crate::texts!(TEXTS {
     READING = "Reading the mod list";
     SEARCH_HINT = "Search Mods";
     FILTER_ALL = "All";
-    FILTER_ENABLED = "Enabled";
-    FILTER_DISABLED = "Disabled";
+    FILTER_ENABLED = "On";
+    FILTER_DISABLED = "Off";
     SHOWING = "Showing {n} of {m}";
     CLEAR = "Clear";
     NO_MATCH = "No Mod matches the search and the filter.";
     SECTION_MODS = "Mods";
-    SECTION_SELECTED = "Selected Mod";
-    SELECT_HINT = "Select a Mod to change it.";
     ENABLE_HOVER = "Turns the Mod on or off.";
     TAG_GENERATED = "Generated";
     TAG_ADDON = "Made by raul";
@@ -160,9 +158,6 @@ fn plain_refusal(cause: &str) -> String {
     )
 }
 
-/// The width from which the selected Mod shows beside the list instead of under it (UI-RULES A3).
-const TWO_PANES: f32 = 860.0;
-
 /// The Mods page.
 #[derive(Debug, Default)]
 pub struct Mods {
@@ -181,6 +176,8 @@ pub struct Mods {
     with_lod: bool,
     /// Installing a Mod from an archive.
     install: Panel,
+    /// The section is folded to its header.
+    folded: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -408,7 +405,8 @@ impl Mods {
         let mut clicked = false;
         ui.horizontal_wrapped(|ui| {
             clicked = ui
-                .add_enabled(can, egui::Button::new(UNDO))
+                .add_enabled_ui(can, |ui| small_button(ui, ButtonKind::Ghost, UNDO))
+                .inner
                 .on_hover_text(UNDO_HOVER)
                 .on_hover_text(undo_command(instance).shown())
                 .clicked();
@@ -421,106 +419,136 @@ impl Mods {
         }
     }
 
-    /// The search, the filter, and what they hide (UI-RULES T7).
+    /// The search field and the filter with its counts (F-MODS-02), and what they hide (UI-RULES T7).
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         ui.horizontal_wrapped(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.state.query)
-                    .hint_text(SEARCH_HINT)
-                    .desired_width(180.0),
-            );
-            for f in Filter::ALL {
-                let label = match f {
-                    Filter::All => FILTER_ALL,
-                    Filter::Enabled => FILTER_ENABLED,
-                    Filter::Disabled => FILTER_DISABLED,
-                };
-                if ui.selectable_label(self.state.filter == f, label).clicked() {
-                    self.state.filter = f;
-                }
+            egui::Frame::new()
+                .fill(t.raise2.color())
+                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
+                .inner_margin(egui::Margin::symmetric(16, 0))
+                .show(ui, |ui| {
+                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
+                    ui.set_width(240.0);
+                    ui.horizontal_centered(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                        magnifier(ui, rect.center(), t);
+                        let width = ui.available_width();
+                        ui.add_sized(
+                            [width, 24.0],
+                            egui::TextEdit::singleline(&mut self.state.query)
+                                .hint_text(SEARCH_HINT)
+                                .frame(egui::Frame::NONE)
+                                .align(egui::Align2::LEFT_CENTER),
+                        );
+                    });
+                });
+            let all = self.state.mod_count();
+            let on = self.state.enabled_count();
+            let labels: Vec<String> = Filter::ALL
+                .iter()
+                .map(|f| match f {
+                    Filter::All => format!("{FILTER_ALL} {all}"),
+                    Filter::Enabled => format!("{FILTER_ENABLED} {on}"),
+                    Filter::Disabled => format!("{FILTER_DISABLED} {}", all - on),
+                })
+                .collect();
+            let at = Filter::ALL
+                .iter()
+                .position(|f| *f == self.state.filter)
+                .unwrap_or(0);
+            if let Some(i) = segmented(ui, &labels, at) {
+                self.state.filter = Filter::ALL[i];
             }
             if self.state.is_filtered() {
                 let shown = SHOWING
                     .replace("{n}", &self.state.visible_mods().to_string())
                     .replace("{m}", &self.state.mod_count().to_string());
                 ui.label(RichText::new(shown).color(t.muted.color()));
-                if ui.button(CLEAR).clicked() {
+                if small_button(ui, ButtonKind::Ghost, CLEAR).clicked() {
                     self.state.clear_filter();
                 }
             }
         });
     }
 
-    /// The list: whether each Mod is on, its place and its name, tagged when it is generated, a separator, missing
-    /// or the game's own. A click selects; the box turns a Mod on or off at once (reversible, so it does not ask).
-    fn list(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+    /// The list as one section: a header with the count that folds it, then a row per entry. A row shows its place,
+    /// the box that turns a Mod on or off at once (reversible, so it does not ask), its name and a tag when it is
+    /// generated, a separator, missing or the game's own; a click on the row folds its details open below it.
+    fn list(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let rows: Vec<ModEntry> = self.state.visible().into_iter().cloned().collect();
-        if rows.is_empty() {
-            ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
-            return;
-        }
-        let busy = self.state.busy();
-        let name_width = (ui.available_width() - 180.0).clamp(64.0, 420.0);
-        let mut toggled = None;
-        egui::Grid::new("mods-list")
-            .num_columns(4)
-            .spacing([10.0, 8.0])
-            .min_row_height(28.0)
-            .show(ui, |ui| {
-                for m in &rows {
-                    ui.label(RichText::new(m.position.to_string()).color(t.muted.color()));
-                    if m.changeable() {
-                        let mut on = m.enabled;
-                        let r = ui
-                            .add_enabled(!busy, egui::Checkbox::without_text(&mut on))
-                            .on_hover_text(ENABLE_HOVER);
-                        if r.changed() {
-                            toggled = Some((m.name.clone(), on));
-                        }
-                    } else {
-                        ui.label("");
-                    }
-                    let selected = self.state.selected.as_deref() == Some(m.name.as_str());
-                    let text = if m.separator {
-                        RichText::new(&m.name).color(t.muted.color()).strong()
-                    } else if m.enabled {
-                        RichText::new(&m.name).color(t.text.color())
-                    } else {
-                        RichText::new(&m.name).color(t.muted.color())
-                    };
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(name_width, 20.0),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.set_width(name_width);
-                            let r = ui
-                                .add(egui::Button::selectable(selected, text).truncate())
-                                .on_hover_text(&m.name);
-                            if r.clicked() {
-                                self.state.select(&m.name);
-                            }
-                        },
-                    );
-                    tag(ui, t, m);
-                    ui.end_row();
+        let count = self.state.visible_mods();
+        widgets::card(ui, |ui| {
+            let head = widgets::section_header(ui, SECTION_MODS);
+            let rect = head.rect;
+            let open = !self.folded || self.state.is_filtered();
+            ui.painter().text(
+                egui::pos2(rect.right() - 52.0, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                count.to_string(),
+                egui::FontId::proportional(theme::base(ui.ctx())),
+                t.muted.color(),
+            );
+            chevron(
+                ui,
+                egui::pos2(rect.right() - 28.0, rect.center().y),
+                open,
+                t,
+            );
+            if head.clicked() {
+                self.folded = !self.folded;
+            }
+            if !open {
+                return;
+            }
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            if rows.is_empty() {
+                ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
+                return;
+            }
+            ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
+            let busy = self.state.busy();
+            let mut toggled = None;
+            let mut clicked = None;
+            for m in &rows {
+                let open = self.state.selected.as_deref() == Some(m.name.as_str());
+                let response = widgets::row_frame(
+                    ui,
+                    &m.name,
+                    open,
+                    |ui| {
+                        mod_header(ui, t, m, open, busy, &mut toggled);
+                    },
+                    |ui| self.detail(ui, cx, t, instance, m),
+                );
+                if response.clicked() {
+                    clicked = Some(m.name.clone());
                 }
-            });
-        if let Some((name, on)) = toggled {
-            let job = if on { Job::Enable } else { Job::Disable };
-            self.change(cx, job, name, 0);
-        }
+            }
+            if let Some(name) = clicked {
+                if self.state.selected.as_deref() == Some(name.as_str()) {
+                    self.state.selected = None;
+                } else {
+                    self.state.select(&name);
+                }
+            }
+            if let Some((name, on)) = toggled {
+                let job = if on { Job::Enable } else { Job::Disable };
+                self.change(cx, job, name, 0);
+            }
+        });
     }
 
-    /// What can be done with the selected Mod.
+    /// What can be done with the open Mod: its facts, its changes, and the generated treatment.
     #[allow(clippy::too_many_lines)] // one panel: the Mod's facts, its changes, and the generated treatment
-    fn detail(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        shell::section_label(ui, t, SECTION_SELECTED, true);
-        let Some(m) = self.state.selected().cloned() else {
-            ui.label(RichText::new(SELECT_HINT).color(t.muted.color()));
-            return;
-        };
-        ui.add(egui::Label::new(RichText::new(&m.name).strong()).truncate())
-            .on_hover_text(&m.name);
+    fn detail(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        instance: &str,
+        m: &ModEntry,
+    ) {
         ui.horizontal_wrapped(|ui| {
             if m.enabled {
                 super::home::mark(ui, t, Mark::Ok, WORD_ENABLED);
@@ -532,23 +560,28 @@ impl Mods {
                 .replace("{m}", &self.state.mods.len().to_string());
             ui.label(RichText::new(priority).color(t.muted.color()));
         });
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         if !m.changeable() {
             return;
         }
         let busy = self.state.busy();
         let mut next = None;
         ui.horizontal_wrapped(|ui| {
-            let toggle = if m.enabled { DISABLE } else { ENABLE };
-            if ui.add_enabled(!busy, egui::Button::new(toggle)).clicked() {
-                next = Some((if m.enabled { Job::Disable } else { Job::Enable }, 0));
-            }
+            ui.add_enabled_ui(!busy, |ui| {
+                let toggle = if m.enabled { DISABLE } else { ENABLE };
+                if small_button(ui, ButtonKind::Ghost, toggle).clicked() {
+                    next = Some((if m.enabled { Job::Disable } else { Job::Enable }, 0));
+                }
+            });
             for (label, up) in [(MOVE_UP, true), (MOVE_DOWN, false)] {
                 let to = self.state.step(&m.name, up);
-                if ui
-                    .add_enabled(!busy && to.is_some(), egui::Button::new(label))
-                    .on_hover_text(MOVE_HOVER)
-                    .clicked()
+                let r = ui
+                    .add_enabled_ui(!busy && to.is_some(), |ui| {
+                        small_button(ui, ButtonKind::Ghost, label)
+                    })
+                    .inner
+                    .on_hover_text(MOVE_HOVER);
+                if r.clicked()
                     && let Some(to) = to
                 {
                     next = Some((Job::Move, to));
@@ -563,11 +596,11 @@ impl Mods {
             Some(g) => {
                 if let Some(stale) = g.stale {
                     ui.horizontal_wrapped(|ui| {
-                        let (mark, word) = match stale {
-                            Staleness::Must => (Mark::Problem, STALE_MUST),
-                            Staleness::May => (Mark::Warning, STALE_MAY),
+                        let (tone, word) = match stale {
+                            Staleness::Must => (Tone::Err, STALE_MUST),
+                            Staleness::May => (Tone::Warn, STALE_MAY),
                         };
-                        super::home::mark(ui, t, mark, word);
+                        tag(ui, tone, word);
                         if let Some(why) = &g.stale_reason {
                             ui.label(RichText::new(why).color(t.muted.color()));
                         }
@@ -599,8 +632,7 @@ impl Mods {
                 }
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
-                    let regenerate = ui
-                        .button(REGENERATE)
+                    let regenerate = small_button(ui, ButtonKind::Ghost, REGENERATE)
                         .on_hover_text(REGENERATE_HOVER)
                         .clicked();
                     let link = ui.link(OPEN_LOD).clicked();
@@ -608,7 +640,8 @@ impl Mods {
                         cx.shell.go_to = Some(View::Page(PageId::Lod));
                     }
                     if ui
-                        .add_enabled(!busy, shell::danger_button(t, DELETE))
+                        .add_enabled_ui(!busy, |ui| small_button(ui, ButtonKind::Danger, DELETE))
+                        .inner
                         .clicked()
                     {
                         self.ask_remove(cx, instance, &m.name, true);
@@ -617,7 +650,8 @@ impl Mods {
             }
             None => {
                 if ui
-                    .add_enabled(!busy, shell::danger_button(t, REMOVE))
+                    .add_enabled_ui(!busy, |ui| small_button(ui, ButtonKind::Danger, REMOVE))
+                    .inner
                     .clicked()
                 {
                     self.ask_remove(cx, instance, &m.name, false);
@@ -627,23 +661,107 @@ impl Mods {
     }
 }
 
-/// The tag after a name: Generated, Made by raul, Separator, Folder missing, or Managed by the game.
-fn tag(ui: &mut egui::Ui, t: &Tokens, m: &ModEntry) {
-    let (text, colour) = if m.generated.is_some() {
-        (TAG_GENERATED, t.info.color())
-    } else if m.addon {
-        (TAG_ADDON, t.info.color())
-    } else if m.separator {
-        (TAG_SEPARATOR, t.muted.color())
-    } else if !m.installed {
-        (TAG_MISSING, t.warn.color())
-    } else if m.foreign {
-        (TAG_GAME, t.muted.color())
+/// The header of a Mod's row: its place, the box, the name, the tag, and the chevron. `toggled` takes the box's
+/// change.
+fn mod_header(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    m: &ModEntry,
+    open: bool,
+    busy: bool,
+    toggled: &mut Option<(String, bool)>,
+) {
+    ui.add_sized(
+        [28.0, 20.0],
+        egui::Label::new(RichText::new(m.position.to_string()).color(t.muted.color()))
+            .selectable(false),
+    );
+    if m.changeable() {
+        let mut on = m.enabled;
+        let r = ui
+            .add_enabled(!busy, egui::Checkbox::without_text(&mut on))
+            .on_hover_text(ENABLE_HOVER);
+        if r.changed() {
+            *toggled = Some((m.name.clone(), on));
+        }
     } else {
-        ui.label("");
+        ui.add_space(ui.spacing().icon_width);
+    }
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        chevron(ui, rect.center(), open, t);
+        mod_tag(ui, m);
+        let text = if m.separator || !m.enabled {
+            t.muted
+        } else {
+            t.text
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            m.name.clone(),
+            egui::FontId::proportional(theme::base(ui.ctx())),
+            text.color(),
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(ui.available_width().max(1.0));
+        let galley = ui.painter().layout_job(job);
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().max(1.0), galley.size().y),
+            egui::Sense::hover(),
+        );
+        ui.painter()
+            .galley(egui::pos2(rect.left(), rect.top()), galley, text.color());
+        response.on_hover_text(&m.name);
+    });
+}
+
+/// A magnifying glass at `centre`.
+fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
+    let stroke = egui::Stroke::new(1.6, t.muted.color());
+    let lens = centre + egui::vec2(-1.5, -1.5);
+    ui.painter().circle_stroke(lens, 4.5, stroke);
+    ui.painter().line_segment(
+        [lens + egui::vec2(3.2, 3.2), centre + egui::vec2(6.0, 6.0)],
+        stroke,
+    );
+}
+
+/// A chevron at `centre`: pointing right when folded, down when open.
+fn chevron(ui: &egui::Ui, centre: egui::Pos2, open: bool, t: &Tokens) {
+    let d = 4.0;
+    let points = if open {
+        [
+            centre + egui::vec2(-d, -d / 2.0),
+            centre + egui::vec2(0.0, d / 2.0),
+            centre + egui::vec2(d, -d / 2.0),
+        ]
+    } else {
+        [
+            centre + egui::vec2(-d / 2.0, -d),
+            centre + egui::vec2(d / 2.0, 0.0),
+            centre + egui::vec2(-d / 2.0, d),
+        ]
+    };
+    ui.painter().add(egui::Shape::line(
+        points.to_vec(),
+        egui::Stroke::new(1.8, t.muted.color()),
+    ));
+}
+
+/// The tag after a name: Generated, Made by raul, Separator, Folder missing, or Managed by the game.
+fn mod_tag(ui: &mut egui::Ui, m: &ModEntry) {
+    let (tone, text) = if m.generated.is_some() {
+        (Tone::Info, TAG_GENERATED)
+    } else if m.addon {
+        (Tone::Info, TAG_ADDON)
+    } else if m.separator {
+        (Tone::Neutral, TAG_SEPARATOR)
+    } else if !m.installed {
+        (Tone::Warn, TAG_MISSING)
+    } else if m.foreign {
+        (Tone::Neutral, TAG_GAME)
+    } else {
         return;
     };
-    ui.label(RichText::new(text).small().color(colour));
+    tag(ui, tone, text);
 }
 
 /// The add-on Mods `raul addons list` named. An older raul without add-ons, or an answer that cannot be read, names
@@ -741,23 +859,9 @@ impl Page for Mods {
             ui.label(RichText::new(EMPTY).color(t.muted.color()));
             return;
         }
-        let wide = ui.available_width() >= TWO_PANES;
-        if wide {
-            ui.columns(2, |cols| {
-                shell::section_label(&mut cols[0], &t, SECTION_MODS, true);
-                self.search(&mut cols[0], &t);
-                cols[0].add_space(8.0);
-                self.list(&mut cols[0], cx, &t);
-                self.detail(&mut cols[1], cx, &t, &instance);
-            });
-        } else {
-            shell::section_label(ui, &t, SECTION_MODS, true);
-            self.search(ui, &t);
-            ui.add_space(8.0);
-            self.list(ui, cx, &t);
-            ui.add_space(16.0);
-            self.detail(ui, cx, &t, &instance);
-        }
+        self.search(ui, &t);
+        ui.add_space(12.0);
+        self.list(ui, cx, &t, &instance);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
