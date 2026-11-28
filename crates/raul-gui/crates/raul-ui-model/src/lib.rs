@@ -29,6 +29,7 @@ pub mod events;
 pub mod job;
 pub mod keymap;
 pub mod menu;
+pub mod mod_groups;
 pub mod mods;
 pub mod pages;
 pub mod palette;
