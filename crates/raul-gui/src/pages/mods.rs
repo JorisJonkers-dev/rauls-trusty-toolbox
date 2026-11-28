@@ -15,8 +15,13 @@ use crate::dialog::{Answer, Dialog};
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Tone, segmented, small_button, tag};
 use eframe::egui::{self, RichText};
+use raul_ui_model::dialog::{NAME_MAX, Named};
+use raul_ui_model::mod_groups::{
+    self as grouping, Filter as GroupFilter, GroupError, Groups, Section, Tri,
+};
+use raul_ui_model::mods::ModRow;
 use raul_ui_model::pages::mods::{
-    Filter, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, StaleRow, Staleness, State,
+    GeneratedList, GeneratedRow, ModEntry, Phase, Problem, StaleRow, Staleness, State,
     addons_command, disable_command, enable_command, generated_command, list_command, move_command,
     parse_addons, parse_generated, parse_list, remove_command, undo_command,
 };
@@ -26,6 +31,7 @@ use raul_ui_model::pages::{PageId, View};
 use raul_ui_model::wizard::{FomodOption, FomodQuestion, FomodWizard, GroupRule, OptionKind};
 use raul_ui_service::Output;
 use raul_ui_service::dto::RollbackReport;
+use std::collections::{HashSet, VecDeque};
 
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
@@ -42,10 +48,15 @@ crate::texts!(TEXTS {
     FILTER_ALL = "All";
     FILTER_ENABLED = "On";
     FILTER_DISABLED = "Off";
+    FILTER_ATTENTION = "Attention";
+    GROUP_NAME_HINT = "Group name";
+    GROUP_CANCEL = "Cancel";
+    GROUP_MENU = "Group options";
+    GROUP_SWITCH = "All Mods in {name}";
+    GROUP_DRAG = "Drag to move to another group.";
     SHOWING = "Showing {n} of {m}";
     CLEAR = "Clear";
     NO_MATCH = "No Mod matches the search and the filter.";
-    SECTION_MODS = "Mods";
     ENABLE_HOVER = "Turns the Mod on or off.";
     TAG_GENERATED = "Generated";
     TAG_ADDON = "Made by raul";
@@ -123,6 +134,7 @@ crate::errors!(ERRORS {
 });
 
 const REMOVE_DIALOG: &str = "mods-remove";
+const GROUP_DIALOG: &str = "mods-group-delete";
 
 /// What a refused Remove names as the active plugins that need a plugin of the Mod: the list after the Mod's name, up
 /// to the hint, as nvmod words it (need a plugin of `X`: A.esp, B.esp; pass --force to remove it anyway).
@@ -176,8 +188,25 @@ pub struct Mods {
     with_lod: bool,
     /// Installing a Mod from an archive.
     install: Panel,
-    /// The section is folded to its header.
-    folded: bool,
+    /// The groups of the list. They live in memory only: nothing stores them between runs yet (F-PROF-04).
+    groups: Groups,
+    /// Which Mods the page lists.
+    filter: GroupFilter,
+    /// The inline name field of a new or renamed group (no name dialog is drawn in the app yet).
+    edit: Option<NameEdit>,
+    /// The group the open Delete dialog names.
+    asked_group: Option<String>,
+    /// The enable changes a group switch still has to make, one command at a time.
+    queue: VecDeque<(String, bool)>,
+}
+
+/// The name field of a group being created (`target` is `None`) or renamed.
+#[derive(Debug, Default)]
+struct NameEdit {
+    target: Option<String>,
+    text: String,
+    error: Option<&'static str>,
+    fresh: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -419,7 +448,109 @@ impl Mods {
         }
     }
 
-    /// The search field and the filter with its counts (F-MODS-02), and what they hide (UI-RULES T7).
+    /// The Mods as the groups model sees them. `changeable` keeps only the ones a switch can turn on or off; a
+    /// search or a filter leaves out separators.
+    fn model_rows(&self, changeable: bool) -> Vec<ModRow> {
+        let hide_separators = self.filtering();
+        self.state
+            .mods
+            .iter()
+            .filter(|m| (!changeable || m.changeable()) && !(hide_separators && m.separator))
+            .map(|m| ModRow {
+                name: m.name.clone(),
+                enabled: m.enabled,
+            })
+            .collect()
+    }
+
+    /// Whether a search or a filter other than All is set.
+    fn filtering(&self) -> bool {
+        !self.state.query.trim().is_empty() || self.filter != GroupFilter::All
+    }
+
+    /// The Mods that need a look: a folder that is missing, or a generated LOD that is out of date.
+    fn attention(&self) -> HashSet<String> {
+        self.state
+            .mods
+            .iter()
+            .filter(|m| {
+                !m.separator
+                    && (!m.installed || m.generated.as_ref().is_some_and(|g| g.stale.is_some()))
+            })
+            .map(|m| m.name.clone())
+            .collect()
+    }
+
+    /// The sections the page draws for the search and the filter.
+    fn sections(&self) -> Vec<Section> {
+        let needs = self.attention();
+        self.groups.sections(
+            &self.model_rows(false),
+            self.filter,
+            self.state.query.trim(),
+            |r| needs.contains(&r.name),
+        )
+    }
+
+    /// The group switch: every Mod of the group goes on, or all go off when they all were on. The changes run one
+    /// after another through the page's own enable and disable commands.
+    fn toggle_group(&mut self, group: &str) {
+        let rows = self.model_rows(true);
+        let changes = self.groups.toggle_group(&rows, group);
+        self.queue.extend(changes);
+    }
+
+    /// Starts the next change of a group switch, when nothing else runs. A problem drops the rest.
+    fn run_queue(&mut self, cx: &mut PageCx<'_>) {
+        if self.state.problem.is_some() {
+            self.queue.clear();
+        }
+        if self.state.phase != Phase::Listed {
+            return;
+        }
+        while let Some((name, on)) = self.queue.pop_front() {
+            if self
+                .state
+                .mods
+                .iter()
+                .any(|m| m.name == name && m.enabled != on)
+            {
+                self.change(cx, if on { Job::Enable } else { Job::Disable }, name, 0);
+                break;
+            }
+        }
+    }
+
+    /// Drops a Mod into a group: it goes last among the group's members.
+    fn drop_mod(&mut self, name: &str, group: &str) {
+        // The group is one of the sections just drawn, so it exists.
+        let _ = self.groups.move_member(name, group, usize::MAX);
+    }
+
+    /// Opens the name field for a new group (`None`) or for renaming `target`.
+    fn start_edit(&mut self, target: Option<String>) {
+        self.edit = Some(NameEdit {
+            text: target.clone().unwrap_or_default(),
+            target,
+            error: None,
+            fresh: true,
+        });
+    }
+
+    /// Applies the name field: the group is created or renamed, or the field says what is wrong.
+    fn finish_edit(&mut self) {
+        let Some(edit) = &mut self.edit else { return };
+        let done = match &edit.target {
+            None => self.groups.create(&edit.text),
+            Some(from) => self.groups.rename(from, &edit.text),
+        };
+        match done {
+            Err(GroupError::Name(e)) => edit.error = e.text(Named::Group),
+            Ok(_) | Err(_) => self.edit = None,
+        }
+    }
+
+    /// The search field, the filter with its counts (F-MODS-02), and what they hide (UI-RULES T7).
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         ui.horizontal_wrapped(|ui| {
             egui::Frame::new()
@@ -445,96 +576,258 @@ impl Mods {
                 });
             let all = self.state.mod_count();
             let on = self.state.enabled_count();
-            let labels: Vec<String> = Filter::ALL
+            let attention = self
+                .state
+                .mods
                 .iter()
-                .map(|f| match f {
-                    Filter::All => format!("{FILTER_ALL} {all}"),
-                    Filter::Enabled => format!("{FILTER_ENABLED} {on}"),
-                    Filter::Disabled => format!("{FILTER_DISABLED} {}", all - on),
-                })
-                .collect();
-            let at = Filter::ALL
+                .filter(|m| self.attention().contains(&m.name))
+                .count();
+            let filters = [
+                (GroupFilter::All, format!("{FILTER_ALL} {all}")),
+                (GroupFilter::On, format!("{FILTER_ENABLED} {on}")),
+                (GroupFilter::Off, format!("{FILTER_DISABLED} {}", all - on)),
+                (
+                    GroupFilter::Attention,
+                    format!("{FILTER_ATTENTION} {attention}"),
+                ),
+            ];
+            let labels: Vec<String> = filters.iter().map(|(_, l)| l.clone()).collect();
+            let at = filters
                 .iter()
-                .position(|f| *f == self.state.filter)
+                .position(|(f, _)| *f == self.filter)
                 .unwrap_or(0);
             if let Some(i) = segmented(ui, &labels, at) {
-                self.state.filter = Filter::ALL[i];
+                self.filter = filters[i].0;
             }
-            if self.state.is_filtered() {
-                let shown = SHOWING
-                    .replace("{n}", &self.state.visible_mods().to_string())
-                    .replace("{m}", &self.state.mod_count().to_string());
-                ui.label(RichText::new(shown).color(t.muted.color()));
-                if small_button(ui, ButtonKind::Ghost, CLEAR).clicked() {
-                    self.state.clear_filter();
-                }
+            if small_button(ui, ButtonKind::Ghost, grouping::NEW_GROUP_BUTTON).clicked() {
+                self.start_edit(None);
             }
         });
     }
 
-    /// The list as one section: a header with the count that folds it, then a row per entry. A row shows its place,
-    /// the box that turns a Mod on or off at once (reversible, so it does not ask), its name and a tag when it is
-    /// generated, a separator, missing or the game's own; a click on the row folds its details open below it.
+    /// The name field of a new group (above the cards) or of the group being renamed (inside its card).
+    fn name_field(&mut self, ui: &mut egui::Ui, t: &Tokens) {
+        let Some(edit) = &mut self.edit else { return };
+        let renaming = edit.target.is_some();
+        let (mut confirm, mut cancel) = (false, false);
+        ui.horizontal_wrapped(|ui| {
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut edit.text)
+                    .hint_text(GROUP_NAME_HINT)
+                    .char_limit(NAME_MAX)
+                    .desired_width(220.0),
+            );
+            if edit.fresh {
+                field.request_focus();
+                edit.fresh = false;
+            }
+            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                confirm = true;
+            }
+            if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                cancel = true;
+            }
+            let ok = if renaming {
+                grouping::RENAME_OK
+            } else {
+                grouping::NEW_GROUP_OK
+            };
+            let can = !edit.text.trim().is_empty();
+            ui.add_enabled_ui(can, |ui| {
+                confirm |= small_button(ui, ButtonKind::Primary, ok).clicked();
+            });
+            cancel |= small_button(ui, ButtonKind::Ghost, GROUP_CANCEL).clicked();
+        });
+        if let Some(error) = edit.error {
+            ui.label(RichText::new(error).color(t.err.color()));
+        }
+        if confirm {
+            self.finish_edit();
+        } else if cancel {
+            self.edit = None;
+        }
+    }
+
+    /// The list as one card per group (F-MODS-06): a header with the group's name, its count, its switch, its menu
+    /// and its chevron, then a row per Mod. A row shows its grip, place, the box that turns the Mod on or off at once
+    /// (reversible, so it does not ask), its name and a tag; a click on the row folds its details open below it.
+    /// Dragging a row's grip onto another card moves the Mod into that group (F-MODS-09).
     fn list(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        let rows: Vec<ModEntry> = self.state.visible().into_iter().cloned().collect();
-        let count = self.state.visible_mods();
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, SECTION_MODS);
-            let rect = head.rect;
-            let open = !self.folded || self.state.is_filtered();
-            ui.painter().text(
-                egui::pos2(rect.right() - 52.0, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                count.to_string(),
-                egui::FontId::proportional(theme::base(ui.ctx())),
-                t.muted.color(),
-            );
-            chevron(
-                ui,
-                egui::pos2(rect.right() - 28.0, rect.center().y),
-                open,
-                t,
-            );
-            if head.clicked() {
-                self.folded = !self.folded;
-            }
-            if !open {
-                return;
-            }
-            ui.add_space(widgets::sizes::ROWS_GAP);
-            if rows.is_empty() {
-                ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
-                return;
-            }
-            ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
-            let busy = self.state.busy();
-            let mut toggled = None;
-            let mut clicked = None;
-            for m in &rows {
-                let open = self.state.selected.as_deref() == Some(m.name.as_str());
-                let response = widgets::fold_row(
-                    ui,
-                    &m.name,
-                    open,
-                    |ui| {
-                        mod_header(ui, t, m, open, busy, &mut toggled);
-                    },
-                    |ui| self.detail(ui, cx, t, instance, m),
+        if self.edit.as_ref().is_some_and(|e| e.target.is_none()) {
+            widgets::card(ui, |ui| self.name_field(ui, t));
+        }
+        let sections = self.sections();
+        if sections.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(grouping::no_match_text(self.state.query.trim()))
+                        .color(t.muted.color()),
                 );
-                if response.clicked() {
-                    clicked = Some(m.name.clone());
+                if small_button(ui, ButtonKind::Ghost, grouping::CLEAR_FILTERS).clicked() {
+                    self.state.clear_filter();
+                    self.filter = GroupFilter::All;
                 }
+            });
+            return;
+        }
+        if self.filtering() {
+            let shown: usize = sections.iter().map(|s| s.rows.len()).sum();
+            let line = SHOWING
+                .replace("{n}", &shown.to_string())
+                .replace("{m}", &self.state.mods.len().to_string());
+            ui.label(RichText::new(line).color(t.muted.color()));
+            ui.add_space(4.0);
+        }
+        for s in &sections {
+            // The frame is nearly clear: a drop zone with no styling of its own would paint over the card.
+            let frame = egui::Frame::new()
+                .fill(egui::Color32::from_black_alpha(1))
+                .corner_radius(widgets::sizes::CARD_RADIUS);
+            let (_, dropped) = ui.dnd_drop_zone::<String, _>(frame, |ui| {
+                widgets::card(ui, |ui| self.group_card(ui, cx, t, instance, s));
+            });
+            if let Some(name) = dropped {
+                self.drop_mod(&name, &s.title);
             }
-            if let Some(name) = clicked {
-                if self.state.selected.as_deref() == Some(name.as_str()) {
-                    self.state.selected = None;
-                } else {
-                    self.state.select(&name);
-                }
+        }
+    }
+
+    /// The inside of one group's card.
+    fn group_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        instance: &str,
+        s: &Section,
+    ) {
+        let busy = self.state.busy();
+        let head = widgets::section_header(ui, &s.title);
+        let rect = head.rect;
+        let mut ctl = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(egui::Rect::from_min_max(
+                    egui::pos2(rect.left() + 24.0, rect.top()),
+                    egui::pos2(rect.right() - 48.0, rect.bottom()),
+                ))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        if !s.ungrouped {
+            let menu = widgets::icon_button(&mut ctl, "…").on_hover_text(GROUP_MENU);
+            self.group_menu(cx, &menu, &s.title);
+        }
+        if let Some(tri) = s.toggle {
+            let mut on = tri == Tri::On;
+            let label = GROUP_SWITCH.replace("{name}", &s.title);
+            let r = ctl
+                .add_enabled_ui(!busy, |ui| widgets::switch(ui, &mut on, &label))
+                .inner;
+            if r.changed() {
+                self.toggle_group(&s.title);
             }
-            if let Some((name, on)) = toggled {
-                let job = if on { Job::Enable } else { Job::Disable };
-                self.change(cx, job, name, 0);
+        }
+        ctl.label(RichText::new(&s.count).color(t.muted.color()));
+        chevron(
+            ui,
+            egui::pos2(rect.right() - 28.0, rect.center().y),
+            s.open,
+            t,
+        );
+        if head.clicked() && !self.filtering() {
+            let _ = self.groups.set_open(&s.title, !s.open);
+        }
+        if !s.open {
+            return;
+        }
+        if self
+            .edit
+            .as_ref()
+            .is_some_and(|e| e.target.as_deref() == Some(s.title.as_str()))
+        {
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            self.name_field(ui, t);
+        }
+        ui.add_space(widgets::sizes::ROWS_GAP);
+        if let Some(text) = s.empty_text {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(widgets::sizes::ROW_PADDING_X);
+                ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+            });
+            return;
+        }
+        ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
+        let mut toggled = None;
+        let mut clicked = None;
+        for row in &s.rows {
+            let Some(m) = self.state.mods.iter().find(|m| m.name == row.name).cloned() else {
+                continue;
+            };
+            let open = self.state.selected.as_deref() == Some(m.name.as_str());
+            let response = widgets::fold_row(
+                ui,
+                &m.name,
+                open,
+                |ui| mod_header(ui, t, &m, open, busy, &mut toggled),
+                |ui| self.detail(ui, cx, t, instance, &m),
+            );
+            if response.clicked() {
+                clicked = Some(m.name.clone());
+            }
+        }
+        if let Some(name) = clicked {
+            if self.state.selected.as_deref() == Some(name.as_str()) {
+                self.state.selected = None;
+            } else {
+                self.state.select(&name);
+            }
+        }
+        if let Some((name, on)) = toggled {
+            let job = if on { Job::Enable } else { Job::Disable };
+            self.change(cx, job, name, 0);
+        }
+    }
+
+    /// The group's "⋯" menu: Rename, Move up, Move down and Delete.
+    fn group_menu(&mut self, cx: &mut PageCx<'_>, button: &egui::Response, group: &str) {
+        let at = self.groups.list().iter().position(|g| g.name == group);
+        let last = self.groups.list().len().saturating_sub(1);
+        egui::Popup::menu(button).show(|ui| {
+            if ui.button(grouping::MENU_RENAME).clicked() {
+                self.start_edit(Some(group.to_owned()));
+            }
+            if ui
+                .add_enabled(
+                    at.is_some_and(|i| i > 0),
+                    egui::Button::new(grouping::MENU_MOVE_UP),
+                )
+                .clicked()
+            {
+                let _ = self.groups.move_group(group, -1);
+            }
+            if ui
+                .add_enabled(
+                    at.is_some_and(|i| i < last),
+                    egui::Button::new(grouping::MENU_MOVE_DOWN),
+                )
+                .clicked()
+            {
+                let _ = self.groups.move_group(group, 1);
+            }
+            if ui
+                .button(grouping::MENU_DELETE)
+                .on_hover_text(grouping::MENU_DELETE_HINT)
+                .clicked()
+            {
+                self.asked_group = Some(group.to_owned());
+                cx.dialogs.open(
+                    Dialog::confirm(
+                        GROUP_DIALOG,
+                        grouping::delete_title(group),
+                        grouping::DELETE_BODY,
+                        grouping::DELETE_OK,
+                    )
+                    .danger(),
+                );
             }
         });
     }
@@ -672,6 +965,11 @@ fn mod_header(
     busy: bool,
     toggled: &mut Option<(String, bool)>,
 ) {
+    ui.dnd_drag_source(drag_id(&m.name), m.name.clone(), |ui| {
+        grip(ui, t, &m.name);
+    })
+    .response
+    .on_hover_text(GROUP_DRAG);
     ui.add_sized(
         [28.0, 20.0],
         egui::Label::new(RichText::new(m.position.to_string()).color(t.muted.color()))
@@ -714,8 +1012,28 @@ fn mod_header(
     });
 }
 
+/// The id of the drag of the row of the Mod `name`.
+fn drag_id(name: &str) -> egui::Id {
+    egui::Id::unique(("mod-drag", name))
+}
+
+/// The grip a row is dragged by: six dots; while dragged, the Mod's name goes with the pointer.
+fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
+    if ui.ctx().is_being_dragged(drag_id(name)) {
+        ui.label(RichText::new(name).color(t.text.color()));
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
+    for col in [-3.0, 3.0] {
+        for row in [-5.0, 0.0, 5.0] {
+            ui.painter()
+                .circle_filled(rect.center() + egui::vec2(col, row), 1.2, t.muted.color());
+        }
+    }
+}
+
 /// A magnifying glass at `centre`.
-fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
+pub(super) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
     let stroke = egui::Stroke::new(1.6, t.muted.color());
     let lens = centre + egui::vec2(-1.5, -1.5);
     ui.painter().circle_stroke(lens, 4.5, stroke);
@@ -726,7 +1044,7 @@ fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
 }
 
 /// A chevron at `centre`: pointing right when folded, down when open.
-fn chevron(ui: &egui::Ui, centre: egui::Pos2, open: bool, t: &Tokens) {
+pub(super) fn chevron(ui: &egui::Ui, centre: egui::Pos2, open: bool, t: &Tokens) {
     let d = 4.0;
     let points = if open {
         [
@@ -828,6 +1146,15 @@ impl Page for Mods {
                 self.change(cx, Job::Remove, name, 0);
             }
         }
+        if let Some(answer) = cx.dialogs.take_answer(GROUP_DIALOG)
+            && let (Answer::Confirmed, Some(name)) = (answer, self.asked_group.take())
+        {
+            let _ = self.groups.delete(&name);
+        }
+        self.run_queue(cx);
+        if !self.queue.is_empty() {
+            ui.ctx().request_repaint();
+        }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
@@ -922,6 +1249,32 @@ fn install_fixture(name: &'static str, state: State, install: install_model::Sta
     }
 }
 
+/// [`listed`] with its Mods in groups: one unfolded, one folded, one empty, and one Mod left over.
+fn grouped_fixture(name: &'static str, state: State) -> Fixture {
+    let group = |name: &str, members: &[&str], open: bool| grouping::Group {
+        name: name.to_owned(),
+        members: members.iter().map(|m| (*m).to_owned()).collect(),
+        open,
+    };
+    let mut f = fixture(name, state);
+    f.page = Box::new(Mods {
+        groups: Groups::new(vec![
+            group(
+                "Textures",
+                &["Sample Texture Pack", "Sample Interface"],
+                true,
+            ),
+            group("Gameplay", &["Sample Weapons", "Sample Radio"], false),
+            group("Fixes", &[], true),
+        ]),
+        ..Mods::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..listed()
+        })
+    });
+    f
+}
+
 fn entries(names: &[&str]) -> Vec<ModEntry> {
     names
         .iter()
@@ -985,7 +1338,6 @@ pub fn fixtures() -> Vec<Fixture> {
     off.mods[1].enabled = false;
     off.select("Generated LOD (Default)");
     let mut filtered = listed();
-    filtered.filter = Filter::Enabled;
     "sample".clone_into(&mut filtered.query);
     let mut changing = selected.clone();
     changing.changing();
@@ -1099,7 +1451,17 @@ pub fn fixtures() -> Vec<Fixture> {
         fixture("generated-stale", stale),
         fixture("generated-maybe-stale", maybe),
         fixture("generated-off", off),
-        fixture("filtered", filtered),
+        Fixture {
+            page: Box::new(Mods {
+                filter: GroupFilter::On,
+                ..Mods::with(State {
+                    instance: Some(INSTANCE.to_owned()),
+                    ..filtered
+                })
+            }),
+            ..fixture("filtered", State::default())
+        },
+        grouped_fixture("groups", listed()),
         fixture("changing", changing),
         fixture("undo-available", undoable),
         fixture("error", failed),
@@ -1120,6 +1482,71 @@ mod tests {
         one.listed("Default".into(), entries(&["Only"]));
         assert_eq!(Mods::with(one).state_line(), "1 Mod, 1 enabled");
         assert_eq!(Mods::default().state_line(), STATE_NO_INSTANCE);
+    }
+
+    fn grouped() -> Mods {
+        let mut page = Mods::with(listed());
+        page.groups = Groups::new(vec![grouping::Group {
+            name: "Textures".to_owned(),
+            members: vec![
+                "Sample Texture Pack".to_owned(),
+                "Sample Weapons".to_owned(),
+            ],
+            open: true,
+        }]);
+        page
+    }
+
+    #[test]
+    fn the_group_switch_queues_the_changes_the_model_names() {
+        let mut page = grouped();
+        page.state.mods[1].enabled = false;
+        // Sample Weapons is on, Sample Texture Pack is on: all on, so all go off.
+        page.toggle_group("Textures");
+        assert_eq!(
+            page.queue,
+            [
+                ("Sample Texture Pack".to_owned(), false),
+                ("Sample Weapons".to_owned(), false)
+            ]
+        );
+        page.queue.clear();
+        // One off: every Mod of the group goes on, and only the one that is off changes.
+        page.state.mods[0].enabled = false;
+        page.toggle_group("Textures");
+        assert_eq!(page.queue, [("Sample Texture Pack".to_owned(), true)]);
+    }
+
+    #[test]
+    fn a_dropped_row_moves_into_the_group_and_out_of_the_other() {
+        let mut page = grouped();
+        page.groups
+            .create("Gameplay")
+            .expect("a new group name is accepted");
+        page.drop_mod("Sample Weapons", "Gameplay");
+        assert_eq!(page.groups.group_of("Sample Weapons"), Some("Gameplay"));
+        assert_eq!(
+            page.groups.group_of("Sample Texture Pack"),
+            Some("Textures")
+        );
+        page.drop_mod("Sample Weapons", grouping::UNGROUPED);
+        assert_eq!(page.groups.group_of("Sample Weapons"), None);
+    }
+
+    #[test]
+    fn the_name_field_creates_and_renames_and_names_a_taken_name() {
+        let mut page = grouped();
+        page.start_edit(None);
+        "gameplay".clone_into(&mut page.edit.as_mut().unwrap().text);
+        page.finish_edit();
+        assert!(page.edit.is_none());
+        page.start_edit(Some("gameplay".to_owned()));
+        "Textures".clone_into(&mut page.edit.as_mut().unwrap().text);
+        page.finish_edit();
+        assert_eq!(
+            page.edit.as_ref().unwrap().error,
+            Some("A group with that name exists.")
+        );
     }
 
     #[test]

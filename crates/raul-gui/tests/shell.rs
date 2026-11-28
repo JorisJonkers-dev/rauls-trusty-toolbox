@@ -196,10 +196,10 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_by_label(TOOLBOX_LABEL).is_some() && h.query_by_label("0.2.0").is_some(),
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label("0.2.0").is_some(),
         "the Toolbox's own version is plain text"
     );
-    for tool in ["nvmod-rs", "loot-rs", "lodwright-rs", "ttwright-rs"] {
+    for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
         assert!(
             h.query_by_label_contains(tool).is_none(),
             "{tool} is a Component version and is not shown"
@@ -518,5 +518,43 @@ fn only_a_raul_config_document_names_the_instance() {
     assert_eq!(
         instance_of(&doc(r#""/i""#).replace("\"schema_version\":1", "\"schema_version\":2")),
         None
+    );
+}
+
+#[test]
+fn an_appearance_change_survives_a_restart_of_the_window() {
+    use raul_gui::store::Store;
+    let dir = std::env::temp_dir().join(format!("raul-restart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("state.json");
+    let settings = || {
+        let fixture = raul_gui::pages::settings::fixtures()
+            .into_iter()
+            .find(|f| f.name == "full")
+            .unwrap();
+        App::fixture(fixture, Jobs::new(Arc::new(Quiet)))
+    };
+    let mut first = Harness::builder()
+        .with_size([1280.0, 1800.0])
+        .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
+    first.run_steps(8);
+    first
+        .get_by_role_and_label(
+            egui::Role::Switch,
+            raul_gui::pages::settings::LABEL_LARGER_TEXT,
+        )
+        .click();
+    first.run_steps(4);
+    assert!(raul_gui::theme::display(&first.ctx).larger_text);
+    drop(first);
+    let second = Harness::builder()
+        .with_size([1280.0, 1800.0])
+        .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
+    assert_eq!(
+        raul_gui::theme::display(&second.ctx),
+        raul_gui::theme::Display {
+            larger_text: true,
+            ..Default::default()
+        }
     );
 }

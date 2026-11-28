@@ -20,6 +20,7 @@ pub mod jobs;
 pub mod pages;
 pub mod shell;
 pub mod stepper;
+pub mod store;
 pub mod theme;
 pub mod widgets;
 
@@ -49,8 +50,13 @@ fn enable_play_mode_if(engine_linked: bool) {
 /// frame, so a host calls this before the first one (eframe's creation closure, a test harness's context setup);
 /// [`shell::App`] does it itself otherwise.
 pub fn set_up(ctx: &eframe::egui::Context) {
+    set_up_with(ctx, theme::Display::default());
+}
+
+/// [`set_up`] with the display the person left on, as the state file holds it.
+pub fn set_up_with(ctx: &eframe::egui::Context, display: theme::Display) {
     fonts::install(ctx);
-    theme::apply(ctx, theme::Display::default());
+    theme::apply(ctx, display);
     ctx.data_mut(|d| d.insert_temp(set_up_id(), true));
 }
 
@@ -84,8 +90,13 @@ pub fn open() -> ExitCode {
         catalogue::BRAND,
         native_options(),
         Box::new(move |cc| {
-            set_up(&cc.egui_ctx);
             let app = shell::App::new(jobs::Jobs::real());
+            let app = if let Some(store) = store::Store::standard() {
+                app.with_store(store, &cc.egui_ctx)
+            } else {
+                set_up(&cc.egui_ctx);
+                app
+            };
             Ok(Box::new(if smoke { app.closing_after(3) } else { app }))
         }),
     );

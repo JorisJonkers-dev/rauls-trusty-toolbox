@@ -158,7 +158,8 @@ impl Tokens {
 }
 
 /// The display options of Settings > Appearance (`docs/redesign/SPEC.md` sections 2, 3 and 6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Display {
     /// High contrast: the colours of section 2's high contrast column, plus a 1 px line border.
     pub high_contrast: bool,

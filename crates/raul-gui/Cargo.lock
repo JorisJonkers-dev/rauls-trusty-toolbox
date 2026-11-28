@@ -4670,6 +4670,7 @@ dependencies = [
  "raul-testkit",
  "raul-ui-model",
  "raul-ui-service",
+ "serde",
  "serde_json",
  "ttwright-testkit",
 ]
