@@ -279,6 +279,13 @@ impl Page for Versions {
         None
     }
 
+    fn nav_facts(&self) -> super::NavFacts {
+        super::NavFacts {
+            update_available: matches!(self.state.update, Update::Checked { newer: Some(_), .. }),
+            ..super::NavFacts::default()
+        }
+    }
+
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let (label, step, primary) = self.primary();
         let can = self.state.can_check_updates() && !self.state.busy();
