@@ -9,14 +9,19 @@
 use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
-use crate::pages::{self, NavFacts, Page, PageCx, ShellState};
+use crate::overlays::Overlays;
+use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
 use raul_ui_model::dialog::Named;
 use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::keymap::Keymap;
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
+use raul_ui_model::palette::{
+    self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
+};
 use raul_ui_model::profiles::{
     DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
 };
@@ -55,6 +60,8 @@ pub struct App {
     view: View,
     shell: ShellState,
     dialogs: Dialogs,
+    /// The command palette and the Shortcuts overlay.
+    overlays: Overlays,
     jobs: Jobs,
     styled: bool,
     smoke: Option<u32>,
@@ -101,6 +108,7 @@ impl App {
             view: View::Page(PageId::Home),
             shell: ShellState::default(),
             dialogs: Dialogs::default(),
+            overlays: Overlays::default(),
             jobs,
             styled: false,
             smoke: None,
@@ -242,6 +250,7 @@ impl App {
             return;
         }
         self.shell.now = ctx.input(|i| i.time);
+        self.overlay_keys(&ctx);
         self.jobs.poll();
         self.track_instance();
         let narrow = ctx.content_rect().width() < NARROW;
@@ -281,6 +290,10 @@ impl App {
             .frame(page_bg.inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
+        self.overlays.shortcuts(&ctx, &t);
+        if let Some(pick) = self.overlays.palette(&ctx, &t) {
+            self.run_pick(pick);
+        }
         self.answers();
         self.toast_layer(&ctx);
         self.route_stability(&ctx);
@@ -362,9 +375,114 @@ impl App {
         }
     }
 
+    /// Ctrl K (Cmd K on macOS) opens the palette, or closes it again, wherever the keyboard is; "?" opens the
+    /// Shortcuts overlay unless a text field or an overlay has the keyboard. A dialog holds both back.
+    fn overlay_keys(&mut self, ctx: &egui::Context) {
+        if self.dialogs.is_open() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
+            if self.overlays.palette_open() {
+                self.overlays.close_palette();
+            } else {
+                self.open_palette();
+            }
+            return;
+        }
+        let question = ctx.input(|i| {
+            i.key_pressed(egui::Key::Questionmark)
+                || i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
+        });
+        if question && !self.overlays.is_open() && !ctx.egui_wants_keyboard_input() {
+            self.overlays.open_shortcuts();
+        }
+    }
+
+    /// The palette's rows (F-OVERLAY-08): the pages and actions this window can open or run, "Switch to" each
+    /// profile, and every mod. A page the window has no screen for (Doctor, Real data) and the actions that need
+    /// the stability test or the benchmark, which cannot be started yet, are left out.
+    fn palette_entries(&self) -> Vec<Entry> {
+        let mut all: Vec<Entry> = palette::entries(&Keymap::default(), false)
+            .into_iter()
+            .filter(|e| match &e.action {
+                Do::Page(p) => page_view(*p).is_some(),
+                Do::Action(a) => !matches!(
+                    a,
+                    PaletteAction::RunStabilityTest | PaletteAction::RunBenchmark
+                ),
+                _ => true,
+            })
+            .collect();
+        let profiles: Vec<(String, String)> = self
+            .profiles
+            .list()
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect();
+        all.extend(palette::profile_entries(&profiles));
+        let mods: Vec<_> = self.pages.iter().flat_map(|p| p.palette_mods()).collect();
+        all.extend(palette::mod_entries(&mods));
+        all
+    }
+
+    /// Opens the palette with an empty query.
+    fn open_palette(&mut self) {
+        let all = self.palette_entries();
+        self.overlays.open_palette(Palette::new(all));
+    }
+
+    /// Runs the row the person picked, through the same handlers the buttons use.
+    fn run_pick(&mut self, pick: Do) {
+        let open = |app: &mut App, page: PageId, task: Option<Task>| {
+            app.view = View::Page(page);
+            app.shell.task = task;
+        };
+        match pick {
+            Do::Page(p) => {
+                if let Some(view) = page_view(p) {
+                    self.view = view;
+                }
+            }
+            Do::Profile(id) => {
+                if let Some(toast) = self.profiles.switch(&id) {
+                    self.shell.toast(toast);
+                }
+            }
+            Do::OpenMod(name) => open(self, PageId::Mods, Some(Task::OpenMod(name))),
+            Do::Action(action) => match action {
+                PaletteAction::Play => self.play(self.play_block()),
+                PaletteAction::InstallMod => open(self, PageId::Mods, Some(Task::InstallMod)),
+                PaletteAction::SortLoadOrder => {
+                    open(self, PageId::LoadOrder, Some(Task::SortLoadOrder));
+                }
+                PaletteAction::BuildLod => open(self, PageId::Lod, Some(Task::BuildLod)),
+                PaletteAction::CheckForUpdates => {
+                    open(self, PageId::Versions, Some(Task::CheckForUpdates));
+                }
+                PaletteAction::NewProfile => self.open_new_profile(),
+                // Not offered by the palette: no run can be started from this window yet.
+                PaletteAction::RunStabilityTest | PaletteAction::RunBenchmark => {}
+            },
+        }
+    }
+
+    /// The New profile dialog.
+    fn open_new_profile(&mut self) {
+        self.dialogs.open(self.name_dialog(
+            PROFILE_NEW,
+            "New profile",
+            NEW_PROFILE_BODY,
+            "Create",
+            String::new(),
+            None,
+        ));
+    }
+
     /// Number keys open the pages, unless a text field or a dialog has the keyboard (UI-RULES P1, K1).
     fn keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() {
+        if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
         let keys = [
@@ -428,6 +546,7 @@ impl App {
             let chip = widgets::profile_chip(ui, msg::PROFILE, &name, false);
             self.profile_menu(&chip);
         }
+        let mut open_search = false;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let blocked = self.play_block();
@@ -438,10 +557,13 @@ impl App {
             if play.clicked() {
                 self.play(blocked);
             }
-            if width >= 1000.0 {
-                search_pill(ui, &t);
+            if width >= 1000.0 && search_pill(ui, &t).clicked() {
+                open_search = true;
             }
         });
+        if open_search {
+            self.open_palette();
+        }
     }
 
     /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins.
@@ -503,16 +625,7 @@ impl App {
                     self.shell.toast(toast);
                 }
             }
-            Some(ProfileAction::New) => {
-                self.dialogs.open(self.name_dialog(
-                    PROFILE_NEW,
-                    "New profile",
-                    NEW_PROFILE_BODY,
-                    "Create",
-                    String::new(),
-                    None,
-                ));
-            }
+            Some(ProfileAction::New) => self.open_new_profile(),
             Some(ProfileAction::Duplicate) => {
                 let name = self.profiles.active().name.clone();
                 self.dialogs.open(self.name_dialog(
@@ -796,6 +909,9 @@ impl App {
             jobs: &mut self.jobs,
             repaint: Some(ui.ctx().clone()),
         };
+        if let Some(task) = cx.shell.task.take() {
+            page.palette_task(&task, &mut cx);
+        }
         let full = ui.max_rect();
         let side = egui::vec2(CONTENT_SIDE, 0.0);
         // The header (product rule 7): title and one status phrase; the page's buttons are in the action bar.
@@ -866,6 +982,9 @@ impl App {
         let failed = self.shell.status_error;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
+            if shortcuts_button(ui, &t).clicked() {
+                self.overlays.open_shortcuts();
+            }
             if ui
                 .add(
                     egui::Button::new(RichText::new(msg::ABOUT).size(13.8).color(t.muted.color()))
@@ -1398,8 +1517,64 @@ fn top_chip(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> e
     response
 }
 
+/// The palette page of a window page, `None` when the window has no screen for it yet.
+fn page_view(page: PalettePage) -> Option<View> {
+    let id = match page {
+        PalettePage::Home => PageId::Home,
+        PalettePage::Mods => PageId::Mods,
+        PalettePage::LoadOrder => PageId::LoadOrder,
+        PalettePage::Lod => PageId::Lod,
+        PalettePage::System => PageId::Versions,
+        PalettePage::Settings => PageId::Settings,
+        PalettePage::Doctor | PalettePage::RealData => return None,
+    };
+    Some(View::Page(id))
+}
+
+/// The footer's "? Shortcuts" button (`.btn.ghost.sm` with a `.kbd`).
+fn shortcuts_button(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
+    let label = ui.painter().layout_no_wrap(
+        msg::SHORTCUTS.to_owned(),
+        egui::FontId::proportional(13.8),
+        t.muted.color(),
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(label.size().x + 8.0 + 22.0 + 8.0, 26.0),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, msg::SHORTCUTS));
+    let colour = if response.hovered() {
+        t.text.color()
+    } else {
+        t.muted.color()
+    };
+    let kbd = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 11.0, rect.center().y),
+        egui::vec2(22.0, 22.0),
+    );
+    ui.painter().rect_stroke(
+        kbd,
+        6.0,
+        Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        kbd.center(),
+        egui::Align2::CENTER_CENTER,
+        "?",
+        egui::FontId::monospace(12.5),
+        colour,
+    );
+    ui.painter().galley(
+        egui::pos2(kbd.right() + 8.0, rect.center().y - label.size().y / 2.0),
+        label,
+        colour,
+    );
+    response
+}
+
 /// The search pill (`.srchbtn`): 40 high, at least 240 wide, `bg` fill, the placeholder and the key hint. It is a
-/// button that will open the palette; it does nothing yet.
+/// button that opens the palette.
 fn search_pill(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
     let base = theme::base(ui.ctx());
     let label = ui.painter().layout_no_wrap(

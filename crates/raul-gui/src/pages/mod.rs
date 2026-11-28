@@ -62,6 +62,8 @@ pub struct ShellState {
     pub play_requested: bool,
     /// A view a page asks the shell to open next.
     pub go_to: Option<View>,
+    /// What the palette asked the page that is now open to do; the shell hands it to the page once.
+    pub task: Option<Task>,
     /// The engine build the top bar shows beside "Engine"; `None` while nothing has told the shell, and then the
     /// bar shows no version.
     pub engine_version: Option<String>,
@@ -76,6 +78,22 @@ impl ShellState {
     pub fn toast(&mut self, text: impl Into<String>) {
         self.toasts.push(text, None, self.now);
     }
+}
+
+/// What the command palette asks a page to do once the shell has opened it (F-OVERLAY-08): the page runs it the way
+/// its own button does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Task {
+    /// Open the install panel of the Mods page.
+    InstallMod,
+    /// Show the sort preview of the Load order page.
+    SortLoadOrder,
+    /// Ask to build the LOD.
+    BuildLod,
+    /// Check for updates on the Versions page.
+    CheckForUpdates,
+    /// Open this mod's details with the filters cleared.
+    OpenMod(String),
 }
 
 /// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field
@@ -157,6 +175,18 @@ pub trait Page {
     /// page and the owner records them.
     fn record_passes(&mut self, passes: &[StabilityPass]) {
         let _ = passes;
+    }
+
+    /// The mods the palette lists (F-OVERLAY-08); only the Mods page has any.
+    fn palette_mods(&self) -> Vec<raul_ui_model::palette::ModRef> {
+        Vec::new()
+    }
+
+    /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot
+    /// right now (nothing to sort, no Instance) does nothing.
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
+        let _ = (task, cx);
+        false
     }
 
     /// Its strings, for the catalogue checks.
