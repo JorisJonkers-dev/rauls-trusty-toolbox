@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795886534770,
+  "lastUpdate": 1795886686491,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14111,6 +14111,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.022871,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "18d921a178ab3b5673f8276f8e63d40b8b639cae",
+          "message": "feat(gui): untested-setup banner, profile and playtime facts and a Mods row on Home (#746)\n\n* feat(gui): colour tokens of the redesign spec, with a high contrast theme\n\nTokens follow docs/redesign/SPEC.md section 2: new raise2, sunk and choice\ntokens, the default values updated, and HIGH_CONTRAST added. Inputs use the\nsunk fill. The contrast tests run over both themes. Part of #641.\n\n* style(gui): rustfmt the theme tests\n\n* test(gui): page snapshots in the redesign colours\n\nRendered by the Linux CI run of this branch (lavapipe), from its\nsnapshot-differences artifact.\n\n* feat(gui): display options (high contrast, larger text, reduce motion) and motion timings\n\ntheme::Display picks the tokens, the base text size (14 or 15.5 px) and the\nmotion timings of docs/redesign/SPEC.md section 6; reduce motion keeps\nspinners pulsing and parks the indeterminate bar at 35 %. apply() takes a\nDisplay, adds the 1 px line border in high contrast, and stores the display\nso pages read the base size from it. Part of #641.\n\n* style(gui): rustfmt the display options\n\n* feat(gui): widget kit of the redesign (card, section header, row, buttons, tag, badge, progress)\n\n* fix(gui): widget kit compiles on egui 0.37 and passes clippy\n\n* fix(gui): button labels draw in on_accent, not the theme's text colour\n\nThe label galley was laid out with a fixed colour, so the fallback colour\npassed to the painter never applied and primary and danger buttons showed\nwhite text.\n\n* feat(gui): app shell frame with top bar, sidebar, status line and floating action bar\n\nThe top bar is a raised rounded bar with brand, chips, search pill and Play.\nThe sidebar has 42 high rounded items with icons, group labels and badge\nwidgets. The status line has a state dot. Page tools move from the header\ninto a floating action bar at the bottom right; content keeps 84 px bottom\npadding and uses the real window size.\n\n* feat(gui): home page as a status card and a setup card in one column\n\n* feat(gui): widget kit of the redesign (card, section header, row, buttons, tag, badge, progress)\n\n* fix(gui): widget kit compiles on egui 0.37 and passes clippy\n\n* fix(gui): button labels draw in on_accent, not the theme's text colour\n\nThe label galley was laid out with a fixed colour, so the fallback colour\npassed to the painter never applied and primary and danger buttons showed\nwhite text.\n\n* test(gui): refresh snapshots for the redesigned page\n\n* feat(gui): untested-setup banner, profile and playtime facts and a Mods row on Home\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T17:22:48Z",
+          "tree_id": "c6664190fbe1e499c84de1a2aa79021d4b969b7f",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/18d921a178ab3b5673f8276f8e63d40b8b639cae"
+        },
+        "date": 1795886686025,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.05639,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.614891,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.158043000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.492402,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.023770000000001,
             "unit": "ms"
           }
         ]
