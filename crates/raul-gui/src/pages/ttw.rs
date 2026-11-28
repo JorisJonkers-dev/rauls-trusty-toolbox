@@ -7,12 +7,14 @@
 //! percentage, it keeps going when the page is left, and Cancel stops it. A failed or cancelled run leaves the
 //! Instance as it was; Resume continues a stopped one with `--resume`.
 
-use super::home::{Mark, icon, mark};
+use super::home::{Mark, icon};
 use super::settings::{Pending, Visits, error_block, read_config, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::shell;
-use crate::theme::{self, Tokens};
+use crate::stepper;
+use crate::theme::Tokens;
+use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState, Outcome};
@@ -625,39 +627,27 @@ impl Ttw {
     fn sources(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>, s: &Sources) {
         ui.label(RichText::new(INTRO).color(t.muted.color()));
         ui.add_space(12.0);
-        shell::section_label(ui, t, SECTION_SOURCES, true);
-        let width = ui.available_width();
         let rows = [
             (LABEL_FALLOUT3, s.fallout3.as_deref(), false),
             (LABEL_NEW_VEGAS, s.newvegas.as_deref(), true),
             (LABEL_PACKAGE, s.package.as_deref(), false),
         ];
-        if width < 480.0 {
-            // Too narrow for three columns: each source is its own wrapped line (UI-RULES A6).
-            for (label, value, defaults) in rows {
-                source_line(ui, t, label, value, defaults);
+        // Each source is a card row: what it is and where, then whether it is set and how to change it.
+        for (label, value, defaults) in rows {
+            if source_card(ui, t, label, value, defaults) {
+                cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
-        } else {
-            egui::Grid::new("ttw-sources")
-                .num_columns(3)
-                .spacing([18.0, 10.0])
-                .min_row_height(28.0)
-                .show(ui, |ui| {
-                    for (label, value, defaults) in rows {
-                        source_row(ui, t, width, label, value, defaults);
-                    }
-                });
         }
-        ui.add_space(12.0);
-        if ui.button(CHANGE).clicked() {
-            cx.shell.go_to = Some(View::Page(PageId::Settings));
-        }
-        ui.add_space(16.0);
+        ui.add_space(8.0);
         self.package(ui, t, cx);
     }
 
     /// Where the package comes from (the download page) and how to find it on this machine once it is there.
     fn package(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
+        widgets::card(ui, |ui| self.package_body(ui, t, cx));
+    }
+
+    fn package_body(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
         shell::section_label(ui, t, SECTION_PACKAGE, true);
         ui.scope(|ui| {
             ui.set_max_width(ui.available_width().min(560.0));
@@ -665,17 +655,21 @@ impl Ttw {
         });
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.button(OPEN_DOWNLOAD).clicked() {
+            if widgets::small_button(ui, ButtonKind::Ghost, OPEN_DOWNLOAD).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
             }
             let finding = self.state.found == Found::Searching;
             if ui
-                .add_enabled(!finding, egui::Button::new(FIND_IT))
+                .add_enabled_ui(!finding, |ui| {
+                    widgets::small_button(ui, ButtonKind::Ghost, FIND_IT)
+                })
+                .inner
                 .clicked()
             {
                 self.find(cx);
             }
         });
+        ui.add_space(4.0);
         // Off until the user agrees; it stops when the box is cleared, a package arrives or the flow starts over.
         let mut watching = self.watch.is_some();
         if ui.checkbox(&mut watching, WATCH).changed() {
@@ -700,7 +694,7 @@ impl Ttw {
                 };
                 note(ui, t, Mark::Ok, FOUND, Some(&detail));
                 ui.add_space(4.0);
-                if ui.button(USE_THIS).clicked() {
+                if widgets::small_button(ui, ButtonKind::Primary, USE_THIS).clicked() {
                     self.use_found(cx);
                 }
             }
@@ -723,7 +717,6 @@ impl Ttw {
         if let Some(why) = &self.save_failed {
             error_block(ui, t, &PACKAGE_NOT_SAVED, Some(why));
         }
-        ui.add_space(12.0);
     }
 
     /// The line of the Space row: what is free and what the install needs.
@@ -744,6 +737,10 @@ impl Ttw {
     }
 
     fn output(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+        widgets::card(ui, |ui| self.output_body(ui, t, instance));
+    }
+
+    fn output_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
         shell::section_label(ui, t, SECTION_OUTPUT, true);
         let space = self.space_line();
         facts(
@@ -767,6 +764,13 @@ impl Ttw {
         if self.state.problem.is_some() {
             return;
         }
+        if self.state.check.is_none() {
+            return;
+        }
+        widgets::card(ui, |ui| self.review_body(ui, t, instance));
+    }
+
+    fn review_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
         let Some(check) = &self.state.check else {
             return;
         };
@@ -800,21 +804,24 @@ impl Ttw {
     }
 
     fn install(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+        if self.state.done() && self.state.outcome() != Some(Outcome::Completed) {
+            return;
+        }
+        widgets::card(ui, |ui| self.install_body(ui, t, instance));
+    }
+
+    fn install_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
         if !self.state.done() {
             let p = self.state.progress.clone().unwrap_or_default();
-            let bar = egui::ProgressBar::new(p.fraction().unwrap_or(0.0))
-                .desired_width(ui.available_width().min(560.0))
-                .fill(t.info.color());
             // Without an estimate the bar stays empty and the phase says what runs; it does not animate, so the
             // window only repaints when the job reports.
-            let bar = if p.fraction().is_some() {
-                bar.show_percentage()
-            } else {
-                bar
-            };
-            ui.add(bar);
+            widgets::progress(ui, Some(p.fraction().unwrap_or(0.0)));
+            ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(phase_words(&p.phase)).color(t.text.color()));
+                if let Some(f) = p.fraction() {
+                    ui.label(RichText::new(format!("{}%", percent(f))).color(t.muted.color()));
+                }
                 if let Some(total) = p.total {
                     ui.label(
                         RichText::new(
@@ -847,7 +854,7 @@ impl Ttw {
         if let Some((line, list)) = redirected_note(r) {
             ui.add_space(12.0);
             note(ui, t, Mark::Warning, &line, None);
-            if ui.button(msg::COPY_DETAILS).clicked() {
+            if widgets::small_button(ui, ButtonKind::Ghost, msg::COPY_DETAILS).clicked() {
                 ui.ctx()
                     .copy_text(shell::copy_text(REDIRECTED_DOING, &line, &list));
             }
@@ -873,19 +880,24 @@ impl Ttw {
         }
     }
 
-    /// The footer of the flow: the line that says what Next waits for, then Back and the step's one primary
-    /// button (UI-RULES A1, G3).
-    fn footer(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
-        ui.add_space(16.0);
-        shell::hairline(ui, t);
-        ui.add_space(10.0);
-        let why = self.waits_line();
-        // What Next waits for gets a line of its own, so the buttons below keep their room (UI-RULES A6).
-        if let Some(why) = why {
+    /// The line that says what Next waits for, under the step's content (UI-RULES G3).
+    fn waits(&self, ui: &mut egui::Ui, t: &Tokens) {
+        // What Next waits for gets a line of its own, so the buttons keep their room (UI-RULES A6).
+        if let Some(why) = self.waits_line() {
+            ui.add_space(4.0);
             ui.add(egui::Label::new(RichText::new(why.as_str()).color(t.muted.color())).wrap());
         }
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    }
+
+    /// The buttons of the flow, for the floating action bar: Back and the step's one primary button, drawn right
+    /// to left, so the primary button comes first (UI-RULES A1, G3).
+    fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        if self.state.instance.is_none() || self.state.sources.ready().is_none() {
+            return;
+        }
+        {
+            {
                 // The layout runs right to left: the primary button comes first.
                 match self.state.step {
                     Step::Install if !self.state.done() => {
@@ -899,14 +911,14 @@ impl Ttw {
                     }
                     Step::Install => {
                         if self.state.resumable() {
-                            if ui.add(shell::primary_button(t, RESUME)).clicked() {
+                            if ui.add(shell::primary_button(&t, RESUME)).clicked() {
                                 self.state.again(true);
                             }
                         } else if self.state.outcome() == Some(Outcome::Completed) {
-                            if ui.add(shell::primary_button(t, DONE)).clicked() {
+                            if ui.add(shell::primary_button(&t, DONE)).clicked() {
                                 cx.shell.go_to = Some(View::Page(PageId::Home));
                             }
-                        } else if ui.add(shell::primary_button(t, TRY_AGAIN)).clicked() {
+                        } else if ui.add(shell::primary_button(&t, TRY_AGAIN)).clicked() {
                             self.state.again(false);
                         }
                     }
@@ -917,7 +929,7 @@ impl Ttw {
                             _ => NEXT,
                         };
                         let next =
-                            ui.add_enabled(self.state.can_next(), shell::primary_button(t, label));
+                            ui.add_enabled(self.state.can_next(), shell::primary_button(&t, label));
                         if next.clicked() {
                             if step == Step::Review {
                                 self.run(cx, Job::Install);
@@ -940,8 +952,8 @@ impl Ttw {
                         }
                     }
                 }
-            });
-        });
+            }
+        }
     }
 
     /// The line shown above the buttons: what a disabled Next waits for, and on Output the space still missing.
@@ -1015,12 +1027,22 @@ impl Page for Ttw {
     }
 
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        // The step tabs stay under the page header when the content scrolls.
+        // The step bar stays under the page header when the content scrolls.
         if self.state.instance.is_some() && self.state.sources.ready().is_some() {
             let installed = self.state.outcome() == Some(Outcome::Completed);
-            steps(ui, cx.tokens, self.state.step, installed);
-            ui.add_space(14.0);
+            let names = Step::ALL.map(step_name);
+            stepper::stepper(
+                ui,
+                cx.tokens,
+                &names,
+                self.state.step.number() - 1,
+                installed,
+            );
         }
+    }
+
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        self.buttons(ui, cx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1083,7 +1105,7 @@ impl Page for Ttw {
             Step::Review => self.review(ui, &t, &instance),
             Step::Install => self.install(ui, &t, &instance),
         }
-        self.footer(ui, &t, cx);
+        self.waits(ui, &t);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -1207,39 +1229,6 @@ fn phase_words(phase: &str) -> &'static str {
     }
 }
 
-/// The four steps in a row that wraps: the one shown is marked, the ones before it are checked, and all four once
-/// TTW is `installed`.
-fn steps(ui: &mut egui::Ui, t: &Tokens, current: Step, installed: bool) {
-    ui.horizontal_wrapped(|ui| {
-        for step in Step::ALL {
-            let here = step == current && !installed;
-            let past = step.number() < current.number() || installed;
-            let frame = egui::Frame::new()
-                .fill(if here {
-                    t.sel.color()
-                } else {
-                    egui::Color32::TRANSPARENT
-                })
-                .corner_radius(6)
-                .inner_margin(egui::Margin::symmetric(10, 6));
-            frame.show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    if past {
-                        icon(ui, t, Mark::Ok);
-                    }
-                    let colour = if here || past { t.text } else { t.muted };
-                    let mut name = RichText::new(step_name(step)).color(colour.color());
-                    if here {
-                        name = name.family(egui::FontFamily::Name(theme::SEMIBOLD.into()));
-                    }
-                    ui.label(name);
-                });
-            });
-        }
-    });
-}
-
 /// A size in bytes as megabytes or gigabytes, for the package found.
 fn size_text(bytes: u64) -> String {
     const MB: u64 = 1_000_000;
@@ -1254,69 +1243,54 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
-/// One source on a narrow page: its label, then its value and mark, wrapping onto the next line when they do not fit.
-fn source_line(ui: &mut egui::Ui, t: &Tokens, label: &str, value: Option<&str>, defaults: bool) {
-    ui.label(RichText::new(label).color(t.text.color()));
-    // A path takes the width the page has and truncates; the mark goes on the line below it.
-    match value {
-        Some(v) => {
-            ui.add(egui::Label::new(RichText::new(v).monospace().color(t.text.color())).truncate())
-                .on_hover_text(v);
-        }
-        None if defaults => {
-            ui.label(RichText::new(NEW_VEGAS_DEFAULT).color(t.muted.color()));
-        }
-        None => {
-            ui.label(RichText::new(NOT_SET).color(t.muted.color()));
-        }
-    }
-    match (value, defaults) {
-        (Some(_), _) => mark(ui, t, Mark::Ok, SET),
-        (None, true) => mark(ui, t, Mark::Unset, FROM_INSTANCE),
-        (None, false) => mark(ui, t, Mark::Warning, NOT_SET),
-    }
-    ui.add_space(6.0);
-}
-
-/// One source: its label, its value (a path, truncated with the whole in a tooltip) and its mark.
-fn source_row(
+/// One source as a card row: its label and value (a path, truncated with the whole in a tooltip), then whether it
+/// is set and a button to change it. Returns whether that button was pressed.
+fn source_card(
     ui: &mut egui::Ui,
     t: &Tokens,
-    width: f32,
     label: &str,
     value: Option<&str>,
     defaults: bool,
-) {
-    ui.label(RichText::new(label).color(t.text.color()));
-    let value_width = (width * 0.5).clamp(120.0, 520.0);
-    ui.allocate_ui_with_layout(
-        egui::vec2(value_width, 20.0),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.set_width(value_width);
-            match value {
-                Some(v) => {
-                    ui.add(
-                        egui::Label::new(RichText::new(v).monospace().color(t.text.color()))
-                            .truncate(),
-                    )
-                    .on_hover_text(v);
-                }
-                None if defaults => {
-                    ui.label(RichText::new(NEW_VEGAS_DEFAULT).color(t.muted.color()));
-                }
-                None => {
-                    ui.label(RichText::new(NOT_SET).color(t.muted.color()));
-                }
-            }
-        },
-    );
-    match (value, defaults) {
-        (Some(_), _) => mark(ui, t, Mark::Ok, SET),
-        (None, true) => mark(ui, t, Mark::Unset, FROM_INSTANCE),
-        (None, false) => mark(ui, t, Mark::Warning, NOT_SET),
-    }
-    ui.end_row();
+) -> bool {
+    let mut change = false;
+    widgets::row_frame(ui, false, |ui| {
+        let size = egui::vec2(ui.available_width(), 40.0);
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                change = widgets::small_button(ui, ButtonKind::Ghost, CHANGE).clicked();
+                match (value, defaults) {
+                    (Some(_), _) => widgets::tag(ui, Tone::Ok, SET),
+                    (None, true) => widgets::tag(ui, Tone::Neutral, FROM_INSTANCE),
+                    (None, false) => widgets::tag(ui, Tone::Warn, NOT_SET),
+                };
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(label).color(t.text.color()));
+                        match value {
+                            Some(v) => {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(v).monospace().color(t.muted.color()),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(v);
+                            }
+                            None if defaults => {
+                                ui.label(RichText::new(NEW_VEGAS_DEFAULT).color(t.muted.color()));
+                            }
+                            None => {
+                                ui.label(RichText::new(NOT_SET).color(t.muted.color()));
+                            }
+                        }
+                    });
+                });
+            },
+        );
+    });
+    change
 }
 
 /// Label and value rows; a path value is monospace and truncates with the whole in a tooltip.
