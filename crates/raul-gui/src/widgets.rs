@@ -97,6 +97,12 @@ pub mod sizes {
     pub const PROGRESS_RADIUS: u8 = 4;
     /// The indeterminate bar's block width, as a share of the track (section 6's `slide`).
     pub const PROGRESS_SLIDE_WIDTH: f32 = 0.3;
+    /// A switch's track width (`.sw`).
+    pub const SWITCH_WIDTH: f32 = 44.0;
+    /// A switch's track height.
+    pub const SWITCH_HEIGHT: f32 = 24.0;
+    /// The gap between a switch's knob and its track edge.
+    pub const SWITCH_KNOB_GAP: f32 = 3.0;
     /// The stroke high contrast draws around a filled shape (section 2's 1 px `line` border).
     pub const HC_STROKE: f32 = 1.0;
 }
@@ -454,6 +460,7 @@ pub fn tag(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response {
         ),
         egui::Sense::hover(),
     );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     // The kit's one literal colour value (section 2: a tag fill is its status colour at 14 % alpha).
     let fill = if tone == Tone::Neutral {
         t.raise2.color()
@@ -540,6 +547,46 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
         sizes::PROGRESS_RADIUS,
         t.accent.color(),
     );
+    response
+}
+
+/// A switch (`.sw`): a 44 x 24 pill track, `accent` when on and `ctl` when off, with a round knob at its
+/// right end when on and its left when off. A click flips `on`; the returned response reports `changed`.
+/// `label` names it for screen readers.
+pub fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let enabled = ui.is_enabled();
+    let (rect, mut response) = ui.allocate_exact_size(
+        egui::vec2(sizes::SWITCH_WIDTH, sizes::SWITCH_HEIGHT),
+        egui::Sense::click(),
+    );
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let value = *on;
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, enabled, value, label));
+    let dim = |c: egui::Color32| {
+        if enabled {
+            c
+        } else {
+            c.gamma_multiply(sizes::DISABLED_ALPHA)
+        }
+    };
+    let radius = sizes::SWITCH_HEIGHT / 2.0;
+    let track = if value { t.accent } else { t.ctl };
+    ui.painter().rect_filled(rect, radius, dim(track.color()));
+    hc_border(display, ui.painter(), rect, radius);
+    let knob_r = radius - sizes::SWITCH_KNOB_GAP;
+    let x = if value {
+        rect.right() - radius
+    } else {
+        rect.left() + radius
+    };
+    let knob = if value { t.on_accent } else { t.text };
+    ui.painter()
+        .circle_filled(egui::pos2(x, rect.center().y), knob_r, dim(knob.color()));
     response
 }
 
@@ -757,5 +804,28 @@ mod tests {
             clicked.load(Ordering::Relaxed),
             "the click reported on the row's response"
         );
+    }
+
+    #[test]
+    fn a_switch_flips_on_click_and_is_44_by_24() {
+        let seen = Arc::new(Mutex::new(None::<(bool, egui::Vec2)>));
+        let mut h = {
+            let seen = seen.clone();
+            let mut on = false;
+            Harness::builder()
+                .with_size([200.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let r = switch(ui, &mut on, "High contrast");
+                    *seen.lock().unwrap() = Some((on, r.rect.size()));
+                })
+        };
+        h.run();
+        let (on, size) = drawn(&seen);
+        assert!(!on);
+        assert_eq!(size, egui::vec2(sizes::SWITCH_WIDTH, sizes::SWITCH_HEIGHT));
+        h.get_by_label("High contrast").click();
+        h.run();
+        assert!(drawn(&seen).0, "the click turned the switch on");
     }
 }
