@@ -489,6 +489,17 @@ impl Page for Home {
         self.stability = state.stability();
     }
 
+    fn stability(&self) -> Option<&Stability> {
+        Some(&self.stability)
+    }
+
+    fn record_passes(&mut self, passes: &[super::StabilityPass]) {
+        for p in passes {
+            self.stability
+                .record_pass(p.signature.clone(), p.label.clone(), p.at_secs);
+        }
+    }
+
     fn capture(&self, state: &mut crate::store::AppState) {
         state.shared.profiles.clone_from(&self.profiles);
         state.shared.playtime.clone_from(&self.playtime);

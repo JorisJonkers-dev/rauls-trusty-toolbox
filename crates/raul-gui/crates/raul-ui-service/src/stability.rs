@@ -1,0 +1,454 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The stability test as a typed job of the window (ADR-0016): `raul scene sweep` over the place lists nv-rs keeps, in
+//! this process, with the place it is at as progress, a Cancel that ends the game start, and one result document.
+//!
+//! The run is the Mojave sweep (80 places) and, when Tale of Two Wastelands is in, the Capital Wasteland sweep (42). The
+//! sweep goes on past a place that stops the game and reports each one; the Capital Wasteland sweep is not started after
+//! a Mojave sweep that found a stop, since the setup has failed already. The job prints `raul-events` lines (a progress
+//! line when the place moves, then `result` and `finished`) so the job table follows it like the driver commands; the
+//! `result` line is a [`StabilityResult`].
+//!
+//! The sweep is behind [`SweepRunner`], so a test runs the job with a script and no game.
+
+use crate::direct::DirectJob;
+use raul_cli::scene::{SweepEnd, SweepList, SweepWhere};
+use raul_core::context::Context;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
+
+/// What the stability test is asked: which setup, and whether the Capital Wasteland places are in.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StabilityRequest {
+    /// The Instance; `None`: the one `raul config` names.
+    pub instance: Option<PathBuf>,
+    /// The Profile; `None`: the Instance's own.
+    pub profile: Option<String>,
+    /// Tale of Two Wastelands is in: the Capital Wasteland places are swept too.
+    pub ttw: bool,
+}
+
+impl StabilityRequest {
+    /// The sweeps the run makes, in order.
+    pub fn lists(&self) -> Vec<SweepList> {
+        let mut lists = vec![SweepList::Mojave];
+        if self.ttw {
+            lists.push(SweepList::CapitalWasteland);
+        }
+        lists
+    }
+
+    /// How many places the run loads.
+    pub fn places(&self) -> usize {
+        self.lists().iter().map(|l| l.places().len()).sum()
+    }
+}
+
+/// How the stability test ended: the `result` line of the stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StabilityResult {
+    /// Every place loaded and the game left cleanly.
+    pub passed: bool,
+    /// The places the run loads.
+    pub places: u32,
+    /// The first place that stopped the game, hung it or was put back; `None` when it passed.
+    pub crashed_at: Option<String>,
+    /// What went wrong, for the log: why, the engine's log file and its last lines. Empty when it passed.
+    pub lines: Vec<String>,
+    /// Hitches the game logged.
+    pub hitches: u32,
+    /// Minutes the run took, rounded.
+    pub minutes: u32,
+}
+
+/// The result a finished job printed, if it printed one.
+pub fn parse_result(stdout: &str) -> Option<StabilityResult> {
+    stdout.lines().find_map(|line| {
+        let value: serde_json::Value = serde_json::from_str(line).ok()?;
+        (value.get("event")?.as_str()? == "result")
+            .then(|| serde_json::from_value(value.get("result")?.clone()).ok())?
+    })
+}
+
+/// What runs one sweep.
+pub trait SweepRunner: Send + Sync {
+    /// Runs the sweep `list`, calling `on_place` whenever it moves to another place, and ending it early when `stop`
+    /// says so (then the end is [`SweepEnd::stopped`]).
+    ///
+    /// # Errors
+    /// Why the sweep could not run at all (no game, no engine, the Instance in use).
+    fn sweep(
+        &self,
+        list: SweepList,
+        stop: &(dyn Fn() -> bool + Sync),
+        on_place: &mut dyn FnMut(&SweepWhere),
+    ) -> Result<SweepEnd, String>;
+}
+
+/// The real sweep: the engine's tool, linked into `raul`, over the Profile of the Instance.
+#[derive(Debug, Clone)]
+pub struct EngineSweep {
+    context: Context,
+    instance: Option<PathBuf>,
+    profile: Option<String>,
+}
+
+impl EngineSweep {
+    /// The sweep over what `request` names, reading `raul config` from `context`.
+    pub fn new(context: Context, request: &StabilityRequest) -> Self {
+        Self {
+            context,
+            instance: request.instance.clone(),
+            profile: request.profile.clone(),
+        }
+    }
+}
+
+impl SweepRunner for EngineSweep {
+    fn sweep(
+        &self,
+        list: SweepList,
+        stop: &(dyn Fn() -> bool + Sync),
+        on_place: &mut dyn FnMut(&SweepWhere),
+    ) -> Result<SweepEnd, String> {
+        raul_cli::scene::sweep_built_in(
+            &self.context,
+            self.instance.as_deref(),
+            self.profile.as_deref(),
+            list,
+            stop,
+            on_place,
+        )
+    }
+}
+
+/// The job that runs `request` with `runner`.
+pub fn job(request: StabilityRequest, runner: Arc<dyn SweepRunner>) -> DirectJob {
+    DirectJob::streaming(None, move |sink, cancel| {
+        let stop = || cancel.is_cancelled();
+        run(&request, runner.as_ref(), &stop, sink)
+    })
+}
+
+/// The `raul-events` lines of the run, and its exit code and the reason when it did not end well.
+fn run(
+    request: &StabilityRequest,
+    runner: &dyn SweepRunner,
+    stop: &(dyn Fn() -> bool + Sync),
+    sink: &mut dyn FnMut(&str),
+) -> (u8, Option<String>) {
+    let started = Instant::now();
+    let total = request.places();
+    let mut events = Events { seq: 0 };
+    let mut done = 0usize;
+    let mut failed: Vec<(String, String)> = Vec::new();
+    let mut hitches = 0u32;
+    for list in request.lists() {
+        let size = list.places().len();
+        let before = done;
+        let ended = runner.sweep(list, stop, &mut |at: &SweepWhere| {
+            events.say(
+                sink,
+                &serde_json::json!({
+                    "event": "progress", "phase": "places",
+                    "done": before + at.place.saturating_sub(1), "of": total, "message": at.name,
+                }),
+            );
+        });
+        match ended {
+            Err(why) => {
+                events.finish(sink, "failed", 4, Some(&why));
+                return (4, Some(why));
+            }
+            Ok(end) if end.stopped => {
+                let why = "the stability test was stopped";
+                events.finish(sink, "cancelled", 4, Some(why));
+                return (4, Some(why.to_owned()));
+            }
+            Ok(end) => {
+                hitches += end.hitches;
+                failed.extend(end.failed);
+            }
+        }
+        done += size;
+        if !failed.is_empty() {
+            break;
+        }
+    }
+    let secs = started.elapsed().as_secs();
+    let result = StabilityResult {
+        passed: failed.is_empty(),
+        places: u32::try_from(total).unwrap_or(u32::MAX),
+        crashed_at: failed.first().map(|(place, _)| place.clone()),
+        lines: failed
+            .iter()
+            .flat_map(|(place, why)| lines_of(place, why))
+            .collect(),
+        hitches,
+        minutes: u32::try_from((secs + 30) / 60).unwrap_or(u32::MAX),
+    };
+    let code = u8::from(!result.passed);
+    events.say(
+        sink,
+        &serde_json::json!({ "event": "result", "result": result }),
+    );
+    events.finish(sink, "success", code, None);
+    (code, None)
+}
+
+/// The numbered lines of the stream.
+struct Events {
+    seq: u64,
+}
+
+impl Events {
+    /// Prints `event` as the next line of the stream.
+    fn say(&mut self, sink: &mut dyn FnMut(&str), event: &serde_json::Value) {
+        self.seq += 1;
+        let mut line = serde_json::json!({
+            "schema_version": 1,
+            "contract": "raul-events",
+            "seq": self.seq,
+            "command": "scene",
+        });
+        if let (Some(line), Some(event)) = (line.as_object_mut(), event.as_object()) {
+            line.extend(event.clone());
+        }
+        sink(&line.to_string());
+    }
+
+    /// Prints the last line: how the run ended.
+    fn finish(
+        &mut self,
+        sink: &mut dyn FnMut(&str),
+        status: &str,
+        exit: u8,
+        message: Option<&str>,
+    ) {
+        self.say(
+            sink,
+            &serde_json::json!({
+                "event": "finished", "status": status, "exit_code": exit, "code": null,
+                "message": message, "resumable": false, "changed": false,
+            }),
+        );
+    }
+}
+
+/// The log lines of one failed place: where, why, the engine's log file and what it said last.
+fn lines_of(place: &str, why: &str) -> Vec<String> {
+    let (head, tail) = why.split_once("; last lines: ").unwrap_or((why, ""));
+    let mut lines = vec![format!("Stopped in {place}")];
+    lines.extend(head.split("; ").map(str::to_owned));
+    lines.extend(tail.split(" | ").map(str::to_owned));
+    lines.retain(|l| !l.trim().is_empty());
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::exec::CancelHandle;
+    use crate::jobs::JobSpec;
+    use crate::registry::Action;
+    use raul_ui_model::job::{JobId, JobState, JobTable, Outcome};
+    use std::sync::Mutex;
+
+    /// What a scripted sweep of one list does.
+    #[derive(Clone)]
+    enum Script {
+        /// Every place loads.
+        Pass,
+        /// The game stops in the place at this index; the rest load.
+        Stop { at: usize, why: String },
+        /// The sweep cannot start.
+        Refuse(String),
+        /// The sweep waits for the stop request in the place at this index.
+        WaitForStop { at: usize },
+    }
+
+    struct Fake {
+        script: Script,
+        asked: Mutex<Vec<SweepList>>,
+    }
+
+    impl Fake {
+        fn new(script: Script) -> Arc<Fake> {
+            Arc::new(Fake {
+                script,
+                asked: Mutex::new(Vec::new()),
+            })
+        }
+    }
+
+    impl SweepRunner for Fake {
+        fn sweep(
+            &self,
+            list: SweepList,
+            stop: &(dyn Fn() -> bool + Sync),
+            on_place: &mut dyn FnMut(&SweepWhere),
+        ) -> Result<SweepEnd, String> {
+            self.asked.lock().unwrap().push(list);
+            let names = list.places();
+            let mut end = SweepEnd {
+                places: names.len(),
+                ..SweepEnd::default()
+            };
+            for (i, name) in names.iter().enumerate() {
+                on_place(&SweepWhere {
+                    place: i + 1,
+                    of: names.len(),
+                    name: name.clone(),
+                });
+                match &self.script {
+                    Script::Refuse(why) => return Err(why.clone()),
+                    Script::WaitForStop { at } if i == *at => {
+                        while !stop() {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                        }
+                        end.stopped = true;
+                        return Ok(end);
+                    }
+                    Script::Stop { at, why } if i == *at => {
+                        end.failed.push((name.clone(), why.clone()));
+                        continue;
+                    }
+                    _ => {}
+                }
+                end.passed += 1;
+            }
+            Ok(end)
+        }
+    }
+
+    fn run_job(
+        request: StabilityRequest,
+        fake: &Arc<Fake>,
+        cancel: &CancelHandle,
+    ) -> (JobTable, crate::exec::Output) {
+        let mut table = JobTable::default();
+        let spec = JobSpec::new(JobId(1), Action::Scene, Vec::new());
+        let runner: Arc<dyn SweepRunner> = fake.clone();
+        let out = crate::direct::run_direct(
+            &spec,
+            job(request, runner),
+            &mut |e| {
+                table.apply(e);
+            },
+            cancel,
+        );
+        (table, out)
+    }
+
+    fn request(ttw: bool) -> StabilityRequest {
+        StabilityRequest {
+            ttw,
+            ..StabilityRequest::default()
+        }
+    }
+
+    #[test]
+    fn the_lists_are_eighty_mojave_places_and_forty_two_capital_ones_with_ttw() {
+        assert_eq!(request(false).places(), 80);
+        assert_eq!(request(true).places(), 122);
+        assert_eq!(
+            request(true).lists(),
+            [SweepList::Mojave, SweepList::CapitalWasteland]
+        );
+    }
+
+    #[test]
+    fn a_passing_run_reports_each_place_and_ends_as_passed() {
+        let fake = Fake::new(Script::Pass);
+        let (table, out) = run_job(request(false), &fake, &CancelHandle::new());
+        let job = table.get(JobId(1)).unwrap();
+        assert_eq!(job.state, JobState::Finished(Outcome::Completed));
+        assert_eq!(
+            (job.done, job.total),
+            (79, Some(80)),
+            "the last place of 80"
+        );
+        let first = SweepList::Mojave.places();
+        assert_eq!(job.log_tail.last(), first.last());
+        let result = parse_result(&out.stdout).unwrap();
+        assert!(result.passed);
+        assert_eq!(
+            (result.places, result.crashed_at, result.lines.len()),
+            (80, None, 0)
+        );
+        assert_eq!(out.code, Some(0));
+        assert_eq!(*fake.asked.lock().unwrap(), [SweepList::Mojave]);
+    }
+
+    #[test]
+    fn ttw_adds_the_capital_wasteland_places_after_the_mojave_ones() {
+        let fake = Fake::new(Script::Pass);
+        let (table, out) = run_job(request(true), &fake, &CancelHandle::new());
+        assert_eq!(
+            *fake.asked.lock().unwrap(),
+            [SweepList::Mojave, SweepList::CapitalWasteland]
+        );
+        let job = table.get(JobId(1)).unwrap();
+        assert_eq!((job.done, job.total), (121, Some(122)));
+        assert_eq!(parse_result(&out.stdout).unwrap().places, 122);
+    }
+
+    #[test]
+    fn a_place_that_stops_the_game_is_the_result_with_the_log_lines_and_ends_the_run() {
+        let why = "exit status 1, 1 stops, 2 error lines; log /out/run.log; last lines: access violation | main stopped";
+        let fake = Fake::new(Script::Stop {
+            at: 12,
+            why: why.to_owned(),
+        });
+        let (table, out) = run_job(request(true), &fake, &CancelHandle::new());
+        let result = parse_result(&out.stdout).unwrap();
+        let place = SweepList::Mojave.places()[12].clone();
+        assert!(!result.passed);
+        assert_eq!(result.crashed_at.as_deref(), Some(place.as_str()));
+        assert_eq!(result.lines[0], format!("Stopped in {place}"));
+        assert!(result.lines.contains(&"access violation".to_owned()));
+        assert!(result.lines.contains(&"log /out/run.log".to_owned()));
+        assert_eq!(out.code, Some(1));
+        assert_eq!(
+            table.get(JobId(1)).unwrap().state,
+            JobState::Finished(Outcome::Completed)
+        );
+        assert_eq!(
+            *fake.asked.lock().unwrap(),
+            [SweepList::Mojave],
+            "the Capital Wasteland sweep is not started after a stop"
+        );
+    }
+
+    #[test]
+    fn a_stop_ends_the_run_cancelled_with_no_result() {
+        let fake = Fake::new(Script::WaitForStop { at: 5 });
+        let cancel = CancelHandle::new();
+        let asker = cancel.clone();
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            asker.request();
+        });
+        let (table, out) = run_job(request(false), &fake, &cancel);
+        stopper.join().unwrap();
+        assert_eq!(
+            table.get(JobId(1)).unwrap().state,
+            JobState::Finished(Outcome::Cancelled)
+        );
+        assert_eq!(parse_result(&out.stdout), None);
+        assert_eq!(table.get(JobId(1)).unwrap().done, 5);
+    }
+
+    #[test]
+    fn a_sweep_that_cannot_start_fails_the_job_with_the_reason() {
+        let fake = Fake::new(Script::Refuse("no game folder".to_owned()));
+        let (table, out) = run_job(request(false), &fake, &CancelHandle::new());
+        assert_eq!(parse_result(&out.stdout), None);
+        assert!(out.stderr.contains("no game folder"), "{}", out.stderr);
+        assert!(matches!(
+            table.get(JobId(1)).unwrap().state,
+            JobState::Finished(o) if o != Outcome::Completed
+        ));
+    }
+}

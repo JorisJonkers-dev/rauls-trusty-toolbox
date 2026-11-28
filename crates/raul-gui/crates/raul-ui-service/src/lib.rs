@@ -28,6 +28,7 @@ pub mod lifecycle;
 pub mod nexus;
 pub mod registry;
 pub mod service;
+pub mod stability;
 pub mod wiring;
 
 pub use conflicts::{

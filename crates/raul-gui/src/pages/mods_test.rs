@@ -2,17 +2,22 @@
 //! The "Test your setup" tab of the Mods page (F-TEST-01, F-TEST-03, F-TEST-04, F-TEST-06): the stability test
 //! card with its states, the benchmark and location pictures cards, and the log.
 //!
-//! The tab shows states. No command of `raul` or the engine runs a stability test, a benchmark or a picture set
-//! with live progress yet (the engine's `scene sweep` and `bench game` exist on the command line but report no
-//! progress the window can follow), so every Run button here is disabled and nothing is faked. A run that is handed
-//! to the state (a fixture or a test) shows as it will; a pass is recorded in the Known stable list.
+//! The stability test runs: Run starts `raul scene sweep` over the Mojave places (and the Capital Wasteland ones with
+//! Tale of Two Wastelands) as a job in this process ([`raul_ui_service::stability`]), the card follows the place it is
+//! at, and Cancel ends it. A pass is handed to the shell, which gives it to the page that owns the Known stable record
+//! (Home); this tab keeps no record of its own. The benchmark and the pictures have no job yet, so their buttons are
+//! disabled and nothing is faked there. A run that is handed to the state (a fixture) shows as it will.
 
 use super::mods::magnifier;
+use super::{PageCx, StabilityPass};
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone, section_header, segmented, tag};
 use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
+use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_test::{Chip, Level, LogFilter, LogLine, State, Tab, place_count};
+use raul_ui_service::stability::{StabilityRequest, StabilityResult, parse_result};
+use std::time::{Duration, Instant};
 
 crate::texts!(TEXTS {
     BENCHMARK = "Benchmark";
@@ -24,7 +29,12 @@ crate::texts!(TEXTS {
     CANCEL_RUN = "Cancel";
     STABLE_NOW = "This exact mod set and order passed a stability test.";
     NOT_STABLE = "This exact mod set and order has no passed test yet.";
-    STABILITY_HOVER = "The Toolbox cannot start a stability test yet.";
+    STABILITY_HOVER = "Switch on at least one mod to test.";
+    NO_INSTANCE_HOVER = "There is no Instance to test.";
+    STARTED = "Stability test started";
+    STOPPING_TEST = "Stopping the test";
+    STOPPED_IN = "The game stopped in {place}";
+    COULD_NOT_RUN = "The stability test could not run";
     PASSED = "Passed";
     CRASHED = "Crashed";
     SHOW_IN_LOG = "Show in log";
@@ -53,6 +63,14 @@ pub struct TestTab {
     pub stability: Stability,
     /// Whether Tale of Two Wastelands is in, so the run covers the Capital Wasteland places too.
     pub ttw: bool,
+    /// The job that runs the stability test, while one does.
+    job: Option<JobId>,
+    /// When the run started.
+    started: Option<Instant>,
+    /// The setup the run tests: the one at its start, whatever the lists become while it runs.
+    run_setup: Option<Setup>,
+    /// Cancel was pressed; the job has not ended yet.
+    stopping: bool,
 }
 
 impl TestTab {
@@ -91,12 +109,163 @@ impl TestTab {
         segmented(ui, &labels, at).map(|i| Tab::ALL[i])
     }
 
-    /// Draws the tab's content for `setup`.
-    pub fn ui(&mut self, ui: &mut egui::Ui, t: &Tokens, setup: &Setup) {
-        Self::benchmark(ui, t);
-        self.stability_card(ui, t, setup);
-        Self::pictures(ui, t);
-        self.log(ui, t);
+    /// Draws the tab's content for `setup`, which is the setup of the Instance `instance` and its Profile `profile`.
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        setup: &Setup,
+        instance: Option<&str>,
+        profile: Option<&str>,
+    ) {
+        let t = *cx.tokens;
+        // The record has one owner; this is its latest state, for the chip.
+        if let Some(known) = &cx.shell.stability {
+            self.stability.clone_from(known);
+        }
+        self.follow_run(ui, cx);
+        Self::benchmark(ui, &t);
+        let request = instance.map(|i| StabilityRequest {
+            instance: Some(i.into()),
+            profile: profile.map(str::to_owned),
+            ttw: setup.ttw,
+        });
+        let run = self.stability_card(ui, &t, setup, request.is_some());
+        match run {
+            Click::Run => {
+                if let Some(request) = request {
+                    self.start_run(ui, cx, setup, request);
+                }
+            }
+            Click::Cancel => self.stop_run(cx),
+            Click::None => {}
+        }
+        Self::pictures(ui, &t);
+        self.log(ui, &t);
+    }
+
+    /// Starts the stability test of `setup` as a job.
+    fn start_run(
+        &mut self,
+        ui: &egui::Ui,
+        cx: &mut PageCx<'_>,
+        setup: &Setup,
+        request: StabilityRequest,
+    ) {
+        if self.job.is_some() || !self.state.start(place_count(request.ttw)) {
+            return;
+        }
+        match cx.jobs.start_stability(request) {
+            Ok(id) => {
+                self.job = Some(id);
+                self.started = Some(Instant::now());
+                self.run_setup = Some(setup.clone());
+                self.stopping = false;
+                self.state.log.push(LogLine::new(
+                    Level::Info,
+                    "00:00",
+                    STARTED,
+                    &format!("{} mods", setup.mods.iter().filter(|(_, on)| *on).count()),
+                ));
+                ui.ctx().request_repaint();
+            }
+            Err(e) => {
+                self.state.cancel();
+                self.state.log.push(LogLine::new(
+                    Level::Error,
+                    "00:00",
+                    COULD_NOT_RUN,
+                    &format!("{e:?}"),
+                ));
+            }
+        }
+    }
+
+    /// Cancel: the card goes back to its last result at once; the job ends at its next safe point.
+    fn stop_run(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(id) = self.job {
+            let _ = cx.jobs.cancel(id);
+            self.stopping = true;
+            self.state.cancel();
+            cx.shell.status = Some(STOPPING_TEST.to_owned());
+        }
+    }
+
+    /// Follows the job: the place it is at while it runs, its end when it has one.
+    fn follow_run(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>) {
+        let Some(id) = self.job else {
+            return;
+        };
+        let elapsed = self.started.map_or(0, |at| at.elapsed().as_secs());
+        let minutes = u32::try_from(elapsed / 60).unwrap_or(u32::MAX);
+        if let Some(job) = cx.jobs.table().get(id) {
+            let place = u32::try_from(job.done)
+                .unwrap_or(u32::MAX)
+                .saturating_add(1);
+            self.state.advance(place, minutes, 0);
+        }
+        if !cx.jobs.is_over(id) {
+            ui.ctx().request_repaint_after(Duration::from_millis(500));
+            return;
+        }
+        self.job = None;
+        self.started = None;
+        let setup = self.run_setup.take();
+        if std::mem::take(&mut self.stopping) {
+            return;
+        }
+        let at = now_secs();
+        let clock = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
+        let result = cx
+            .jobs
+            .output(id)
+            .filter(|o| o.code.is_some_and(|c| c <= 1))
+            .and_then(|o| parse_result(&o.stdout));
+        match (result, setup) {
+            (Some(r), Some(setup)) if r.passed => {
+                self.passed(cx, &setup, &r, at);
+            }
+            (Some(r), _) => self.crashed(&r, at, &clock),
+            (None, _) => {
+                let why = cx.jobs.output(id).map_or_else(
+                    || {
+                        cx.jobs
+                            .failure(id)
+                            .map_or_else(String::new, |f| f.what.clone())
+                    },
+                    super::settings::failure_of,
+                );
+                self.state.cancel();
+                self.state
+                    .log
+                    .push(LogLine::new(Level::Error, &clock, COULD_NOT_RUN, &why));
+            }
+        }
+    }
+
+    /// The run passed: the card says so and the pass goes to the owner of the Known stable record.
+    fn passed(&mut self, cx: &mut PageCx<'_>, setup: &Setup, r: &StabilityResult, at: u64) {
+        let Some(label) = self.state.finish_passed(at, r.minutes, r.hitches) else {
+            return;
+        };
+        cx.shell.stability_passes.push(StabilityPass {
+            signature: signature(setup),
+            label,
+            at_secs: at,
+        });
+    }
+
+    /// The game stopped in a place: the card says where, the log has what the engine said.
+    fn crashed(&mut self, r: &StabilityResult, at: u64, clock: &str) {
+        let place = r.crashed_at.clone().unwrap_or_default();
+        self.state.finish_crashed(at, &place, r.minutes);
+        let detail = r.lines.join("\n");
+        self.state.log.push(LogLine::new(
+            Level::Error,
+            clock,
+            &STOPPED_IN.replace("{place}", &place),
+            &detail,
+        ));
     }
 
     fn benchmark(ui: &mut egui::Ui, t: &Tokens) {
@@ -109,11 +278,19 @@ impl TestTab {
         });
     }
 
-    fn stability_card(&mut self, ui: &mut egui::Ui, t: &Tokens, setup: &Setup) {
+    fn stability_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        setup: &Setup,
+        has_instance: bool,
+    ) -> Click {
         let chip = self.chip(setup);
         let mut show_in_log = false;
-        let mut cancel = false;
-        let ttw = self.ttw;
+        let mut click = Click::None;
+        let any_on = setup.mods.iter().any(|(_, on)| *on);
+        let idle = self.job.is_none();
+        let ttw = self.ttw || setup.ttw;
         widgets::card(ui, |ui| {
             card_header(ui, STABILITY, |ui| {
                 match chip {
@@ -160,26 +337,36 @@ impl TestTab {
                 ui.label(RichText::new(self.state.note(ttw)).color(t.muted.color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.state.running.is_some() {
-                        cancel = widgets::button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked();
+                        if widgets::button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked() {
+                            click = Click::Cancel;
+                        }
                     } else {
                         let kind = if chip == Some(Chip::TestedStable) {
                             ButtonKind::Ghost
                         } else {
                             ButtonKind::Primary
                         };
-                        ui.add_enabled_ui(false, |ui| widgets::button(ui, kind, RUN_STABILITY))
-                            .response
-                            .on_disabled_hover_text(STABILITY_HOVER);
+                        let can = idle && any_on && has_instance;
+                        let hover = if has_instance {
+                            STABILITY_HOVER
+                        } else {
+                            NO_INSTANCE_HOVER
+                        };
+                        let button =
+                            ui.add_enabled_ui(can, |ui| widgets::button(ui, kind, RUN_STABILITY));
+                        let clicked = button.inner.clicked();
+                        button.response.on_disabled_hover_text(hover);
+                        if can && clicked {
+                            click = Click::Run;
+                        }
                     }
                 });
             });
         });
-        if cancel {
-            self.state.cancel();
-        }
         if show_in_log {
             self.state.show_crash_in_log();
         }
+        click
     }
 
     fn pictures(ui: &mut egui::Ui, t: &Tokens) {
@@ -288,6 +475,20 @@ impl TestTab {
             }
         }
     }
+}
+
+/// What the stability card was asked.
+enum Click {
+    None,
+    Run,
+    Cancel,
+}
+
+/// Seconds since the Unix epoch.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// "3 warnings", "1 error".

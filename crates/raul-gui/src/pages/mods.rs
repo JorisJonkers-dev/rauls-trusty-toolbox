@@ -243,11 +243,16 @@ impl Mods {
                 .state
                 .mods
                 .iter()
-                .filter(|m| !m.separator)
+                .filter(|m| !m.separator && !m.foreign)
                 .map(|m| (m.name.clone(), m.enabled))
                 .collect(),
             plugins: Vec::new(),
-            ttw: self.test.ttw,
+            ttw: self.test.ttw
+                || self
+                    .state
+                    .mods
+                    .iter()
+                    .any(|m| m.name == raul_ui_model::pages::home::TTW_MOD),
         }
     }
 
@@ -1123,8 +1128,8 @@ fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
 }
 
 impl Page for Mods {
-    // The known stable setups are read here for the tab's chip, and not handed back: Home owns the record while no
-    // stability run exists, and a second copy written at the end of each frame would undo its changes.
+    // The known stable setups are read here for the tab's chip, and not handed back: Home owns the record, a pass goes
+    // to it through the shell, and a second copy written at the end of each frame would undo its changes.
     fn restore(&mut self, state: &crate::store::AppState) {
         self.test.stability = state.stability();
     }
@@ -1195,7 +1200,14 @@ impl Page for Mods {
         ui.add_space(12.0);
         if self.test.state.tab == Tab::TestSetup {
             let setup = self.setup();
-            self.test.ui(ui, &t, &setup);
+            let profile = self.state.profile.clone();
+            self.test.ui(
+                ui,
+                cx,
+                &setup,
+                self.state.instance.clone().as_deref(),
+                profile.as_deref(),
+            );
             return;
         }
         let Some(instance) = self.state.instance.clone() else {

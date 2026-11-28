@@ -25,9 +25,25 @@ use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::pages::{Attention, View};
 
+/// A stability test that passed, handed to the page that owns the Known stable record (Home).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StabilityPass {
+    /// The signature of the setup that was tested (`raul_core::stability::signature`).
+    pub signature: String,
+    /// What the record says: "80 places, 40 min, 1 hitch".
+    pub label: String,
+    /// Unix seconds when it passed.
+    pub at_secs: u64,
+}
+
 /// What the shell shares with the page it draws.
 #[derive(Debug, Default)]
 pub struct ShellState {
+    /// The Known stable record of the active profile as its owner holds it, for the pages that show it; `None` while no
+    /// page owns one (a fixture). Read only: a pass goes to the owner through [`ShellState::stability_passes`].
+    pub stability: Option<raul_core::stability::Stability>,
+    /// Passed stability tests the shell has not handed to the owner of the record yet.
+    pub stability_passes: Vec<StabilityPass>,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
@@ -117,6 +133,17 @@ pub trait Page {
     /// Puts what the page keeps between runs into `state`, for the save after a frame that changed it.
     fn capture(&self, state: &mut crate::store::AppState) {
         let _ = state;
+    }
+
+    /// The Known stable record this page owns, if it is the one that does; the shell shares it with the other pages.
+    fn stability(&self) -> Option<&raul_core::stability::Stability> {
+        None
+    }
+
+    /// Takes the stability tests that passed, if this page owns the Known stable record; the shell offers them to every
+    /// page and the owner records them.
+    fn record_passes(&mut self, passes: &[StabilityPass]) {
+        let _ = passes;
     }
 
     /// Its strings, for the catalogue checks.
