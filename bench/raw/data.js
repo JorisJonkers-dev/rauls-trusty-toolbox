@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795884622572,
+  "lastUpdate": 1795886534770,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14062,6 +14062,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.129132,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "31b7a07ccdccbedf4e1762bf81977e33717cbfd3",
+          "message": "feat(gui): Settings page body as foldable section cards with Appearance switches (GUI-22) (#743)\n\n* feat(gui): Settings page body as foldable section cards with Appearance switches (GUI-22)\n\nThe Settings page is drawn with the widget kit: one card per section with a\nfoldable header (open at the start), rows for the game folders, storage, the\nNexus Mods key, setup and about, and a new Appearance section with High\ncontrast, Larger text and Reduce motion switches that change the display live.\nA switch widget joins the kit. Behaviour, events and model are unchanged.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T17:20:16Z",
+          "tree_id": "606b6deab1735165537fcfd33eba9dce38c8aaf9",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/31b7a07ccdccbedf4e1762bf81977e33717cbfd3"
+        },
+        "date": 1795886533506,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.891152,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.612615,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.362499,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.948081,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.022871,
             "unit": "ms"
           }
         ]
