@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795907782787,
+  "lastUpdate": 1795909716240,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14944,6 +14944,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.560398999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "501f4c2cd6e75426442cdde07e9629d45ad10937",
+          "message": "feat(gui): TTW flow follows the design demo steps (#765)\n\n* feat(gui): TTW flow follows the design demo: Fallout 3, TTW file, Install, Done\n\nThe rail shows the demo's four steps with a status line under each. Step 1 is one\nFallout 3 row with Found status, Browse and Find; the TTW file row and the package\ndownload card move to step 2; the space and checks come with Install, and the\naction bar has Close beside Back and Next.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T23:46:34Z",
+          "tree_id": "d2eaa5ad8e80a7a91900b0a85419da3cec2a1278",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/501f4c2cd6e75426442cdde07e9629d45ad10937"
+        },
+        "date": 1795909715406,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.883524,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.635798,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.076117999999994,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.077884,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.484836,
             "unit": "ms"
           }
         ]
