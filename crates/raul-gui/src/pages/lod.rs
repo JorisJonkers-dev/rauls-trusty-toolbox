@@ -22,6 +22,10 @@ use raul_ui_model::pages::lod::{
     BlockStatus, Outcome, Phase, Plan, Problem, Progress, State, Written, elapsed_words,
     generate_command, parse_plan, plan_command, read_result,
 };
+use raul_ui_model::pages::lod_quality::{
+    PRESETS, Preset, custom_texture, preset_commands, preset_of,
+};
+use raul_ui_model::pages::lod_settings::{Doc, parse as parse_settings, show_command};
 use raul_ui_model::pages::mods::{GeneratedRow, generated_command, parse_generated};
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{Attention, Flow, PageId, Severity, View};
@@ -116,9 +120,31 @@ crate::texts!(TEXTS {
     STEP_ADD_MOD = "Adding the LOD Mod";
     STEP_WORKING = "Working";
     UNREADABLE = "The command finished, but what it printed could not be read.";
+    BUILD_LOD = "Build LOD";
+    REBUILD_LOD = "Rebuild LOD";
+    FINE_TUNE = "Fine-tune";
+    SECTION_QUALITY = "Quality";
+    SECTION_DETAILS = "Details";
+    QUALITY_PERFORMANCE = "Smaller textures.";
+    QUALITY_BALANCED = "Sharper textures than Performance.";
+    QUALITY_HIGH = "The sharpest textures.";
+    QUALITY_CUSTOM = "Custom values from Fine-tune.";
+    QUALITY_UNKNOWN = "Reading the quality settings.";
+    SUB_STALE_QUALITY = "Quality changed since the last build.";
+    BUILT_JUST_NOW = "Built just now";
+    BUILT_AT = "Built {when}";
+    CUSTOM = "Custom";
+    PRESET_TITLE = "Replace your fine-tune settings?";
+    PRESET_COST = "Your own texture size is replaced by the {name} preset. Fine-tune shows it again; the next build uses it.";
+    PRESET_ACTION = "Replace";
+    PRESET_SET = "Quality set to {name}. Rebuild LOD to use it.";
 });
 
 crate::errors!(ERRORS {
+    PRESET_FAILED = (
+        "The quality was not changed",
+        "Some settings may have changed. The line below says why."
+    );
     PLAN_FAILED = (
         "The LOD plan could not be read",
         "Nothing changed. The line below says why."
@@ -142,6 +168,7 @@ crate::errors!(ERRORS {
 });
 
 const GENERATE_DIALOG: &str = "lod-generate";
+const PRESET_DIALOG: &str = "lod-preset";
 
 /// What the mod list says about the generated LOD Mod: the generator that made it and whether it is current.
 fn existing_line(row: &GeneratedRow) -> String {
@@ -188,6 +215,20 @@ pub struct Lod {
     existing: Option<GeneratedRow>,
     /// When the running Generate started, for the time it has taken.
     started: Option<std::time::Instant>,
+    /// The LOD settings of the Profile as last read: what the quality row shows.
+    settings: Option<Doc>,
+    /// The settings still to write for the preset being applied, in order.
+    queue: std::collections::VecDeque<Command>,
+    /// The preset being applied.
+    applying: Option<Preset>,
+    /// The preset the open dialog asks about.
+    asked_preset: Option<Preset>,
+    /// The preset the settings stood for when the running Generate started, and the one the last run of this
+    /// session built with.
+    run_preset: Option<Preset>,
+    built_preset: Option<Preset>,
+    /// The Details section is open.
+    details_open: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +236,8 @@ enum Job {
     Plan,
     Generate,
     Existing,
+    Settings,
+    Apply,
 }
 
 impl Lod {
@@ -212,6 +255,8 @@ impl Lod {
             Job::Plan => i.map(plan_command),
             Job::Generate => i.map(generate_command),
             Job::Existing => i.map(generated_command),
+            Job::Settings => i.map(show_command),
+            Job::Apply => None,
         }
     }
 
@@ -227,11 +272,12 @@ impl Lod {
             Job::Plan => self.state.planning(),
             Job::Generate => {
                 self.state.generating();
+                self.run_preset = self.settings.as_ref().and_then(preset_of);
                 self.started = Some(std::time::Instant::now());
             }
-            Job::Existing => {}
+            Job::Existing | Job::Settings | Job::Apply => {}
         }
-        if job == Job::Existing {
+        if matches!(job, Job::Existing | Job::Settings) {
             // A read for the page's note: when it cannot be made the note is simply not shown.
             if let Ok(id) = start(cx, &command) {
                 self.pending.add(job, id);
@@ -294,8 +340,62 @@ impl Lod {
             instance: cx.shell.instance.clone(),
             ..State::default()
         };
+        self.settings = None;
+        self.built_preset = None;
         self.run(cx, Job::Plan);
         self.run(cx, Job::Existing);
+        self.run(cx, Job::Settings);
+    }
+
+    /// Whether the quality settings are being written.
+    fn applying_now(&self) -> bool {
+        self.applying.is_some()
+    }
+
+    /// Writes `preset`: the settings of its row, one command after the other.
+    fn apply_preset(&mut self, cx: &mut PageCx<'_>, preset: Preset) {
+        let Some(instance) = self.state.instance.clone() else {
+            return;
+        };
+        if self.state.busy() || self.applying_now() {
+            return;
+        }
+        self.queue = preset_commands(&instance, preset).into();
+        self.applying = Some(preset);
+        self.next_apply(cx);
+    }
+
+    fn next_apply(&mut self, cx: &mut PageCx<'_>) {
+        let Some(command) = self.queue.pop_front() else {
+            return;
+        };
+        match start(cx, &command) {
+            Ok(id) => self.pending.add(Job::Apply, id),
+            Err(e) => {
+                self.queue.clear();
+                self.applying = None;
+                self.state.problem = Some(Problem {
+                    id: PRESET_FAILED.id,
+                    cause: e.what.to_owned(),
+                    command: Some(command.shown()),
+                });
+            }
+        }
+    }
+
+    /// A preset was chosen: written at once, or after a question when it would replace a custom texture size.
+    fn choose_preset(&mut self, cx: &mut PageCx<'_>, preset: Preset) {
+        if self.settings.as_ref().is_some_and(custom_texture) {
+            self.asked_preset = Some(preset);
+            cx.dialogs.open(Dialog::confirm(
+                PRESET_DIALOG,
+                PRESET_TITLE,
+                PRESET_COST.replace("{name}", preset.name()),
+                PRESET_ACTION,
+            ));
+        } else {
+            self.apply_preset(cx, preset);
+        }
     }
 
     fn track_progress(&mut self, cx: &PageCx<'_>) {
@@ -334,6 +434,41 @@ impl Lod {
             let command = self.command(job).map(|c| c.shown());
             match job {
                 Job::Existing => self.read_existing(&result),
+                Job::Settings => {
+                    if let Ok(out) = &result
+                        && let Ok(doc) = parse_settings(&out.stdout)
+                        && doc.error.is_none()
+                    {
+                        self.settings = Some(doc);
+                    }
+                }
+                Job::Apply => match &result {
+                    Ok(out) if out.code == Some(0) => {
+                        if self.queue.is_empty() {
+                            if let Some(p) = self.applying.take() {
+                                cx.shell.status = Some(PRESET_SET.replace("{name}", p.name()));
+                            }
+                            self.run(cx, Job::Settings);
+                            self.run(cx, Job::Existing);
+                        } else {
+                            self.next_apply(cx);
+                        }
+                    }
+                    other => {
+                        self.queue.clear();
+                        self.applying = None;
+                        let cause = match other {
+                            Ok(out) => failure_of(out),
+                            Err(why) => why.clone(),
+                        };
+                        self.state.problem = Some(Problem {
+                            id: PRESET_FAILED.id,
+                            cause,
+                            command: None,
+                        });
+                        self.run(cx, Job::Settings);
+                    }
+                },
                 Job::Plan => match plan_answer(&result) {
                     Ok(plan) => self.state.planned(plan),
                     Err(cause) => self.state.failed(Problem {
@@ -402,6 +537,9 @@ impl Lod {
             .error
             .as_ref()
             .map_or_else(String::new, |(_, message)| message.clone());
+        if o.status == Status::Success && !o.dry_run && !o.up_to_date {
+            self.built_preset = self.run_preset;
+        }
         self.state.generated(o);
         if let Some(e) = problem {
             self.state.problem = Some(Problem {
@@ -474,6 +612,60 @@ impl Lod {
                     ui.end_row();
                 });
         });
+    }
+
+    /// The Quality card: the presets as one segmented control with what the chosen one means. Settings that stand
+    /// for no preset show as Custom, with none selected.
+    fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        widgets::section_header(ui, SECTION_QUALITY);
+        ui.add_space(6.0);
+        let chosen = self.settings.as_ref().map(preset_of);
+        let mut clicked = None;
+        widgets::card(ui, |ui| {
+            let labels: Vec<String> = PRESETS.iter().map(|r| r.name.to_owned()).collect();
+            let at = chosen
+                .flatten()
+                .and_then(|p| PRESETS.iter().position(|r| r.preset == p))
+                .unwrap_or(usize::MAX);
+            let enabled = chosen.is_some() && !self.state.busy() && !self.applying_now();
+            ui.add_enabled_ui(enabled, |ui| {
+                clicked = widgets::segmented(ui, &labels, at);
+            });
+            let blurb = match chosen {
+                None => QUALITY_UNKNOWN,
+                Some(None) => QUALITY_CUSTOM,
+                Some(Some(Preset::Performance)) => QUALITY_PERFORMANCE,
+                Some(Some(Preset::Balanced)) => QUALITY_BALANCED,
+                Some(Some(Preset::High)) => QUALITY_HIGH,
+            };
+            ui.add_space(6.0);
+            ui.label(RichText::new(blurb).color(t.muted.color()));
+        });
+        if let Some(i) = clicked
+            && let Some(row) = PRESETS.get(i)
+            && chosen != Some(Some(row.preset))
+        {
+            self.choose_preset(cx, row.preset);
+        }
+    }
+
+    /// The Details section: what a run does and its blocks, folded until opened.
+    fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, plan: &Plan, mod_name: Option<&str>) {
+        let head = widgets::section_header(ui, SECTION_DETAILS);
+        let p = ui.painter();
+        let c = egui::pos2(head.rect.right() - 28.0, head.rect.center().y);
+        let d = if self.details_open { -3.0 } else { 3.0 };
+        let stroke = egui::Stroke::new(2.0, t.muted.color());
+        p.line_segment([c + egui::vec2(-5.0, -d), c + egui::vec2(0.0, d)], stroke);
+        p.line_segment([c + egui::vec2(0.0, d), c + egui::vec2(5.0, -d)], stroke);
+        if head.clicked() {
+            self.details_open = !self.details_open;
+        }
+        if self.details_open {
+            ui.add_space(6.0);
+            Self::plan_section(ui, t, plan, mod_name, self.existing.as_ref());
+            self.blocks(ui, t);
+        }
     }
 
     fn blocks(&self, ui: &mut egui::Ui, t: &Tokens) {
@@ -612,25 +804,31 @@ impl Page for Lod {
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
-        if self.state.phase != Phase::Generating && ui.button(OPEN_LOD_SETTINGS).clicked() {
-            cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
-        }
+        // The layout runs right to left: the primary button comes first, Fine-tune beside it.
         match self.state.phase {
             Phase::Generating => {
                 if ui.button(STOP).on_hover_text(STOP_HOVER).clicked() {
                     self.stop(cx);
                 }
             }
-            Phase::Planned
-                if self.state.plan.is_some()
-                    && ui
-                        .add(shell::primary_button(&t, GENERATE))
-                        .on_hover_text(GENERATE_HOVER)
-                        .clicked() =>
-            {
-                self.ask_generate(cx, &instance);
+            Phase::Planned if self.state.plan.is_some() => {
+                let label = if self.far_state() == FarState::Never {
+                    BUILD_LOD
+                } else {
+                    REBUILD_LOD
+                };
+                if ui
+                    .add_enabled(!self.applying_now(), shell::primary_button(&t, label))
+                    .on_hover_text(GENERATE_HOVER)
+                    .clicked()
+                {
+                    self.ask_generate(cx, &instance);
+                }
             }
             _ => {}
+        }
+        if self.state.phase != Phase::Generating && ui.button(FINE_TUNE).clicked() {
+            cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
         }
     }
 
@@ -641,6 +839,7 @@ impl Page for Lod {
         if back && self.state.phase == Phase::Planned {
             self.run(cx, Job::Plan);
             self.run(cx, Job::Existing);
+            self.run(cx, Job::Settings);
         }
         self.take_answers(cx);
         // The answer counts only for the Instance the dialog named, and only while nothing runs.
@@ -653,6 +852,11 @@ impl Page for Lod {
             {
                 self.run(cx, Job::Generate);
             }
+        }
+        if cx.dialogs.take_answer(PRESET_DIALOG) == Some(Answer::Confirmed)
+            && let Some(preset) = self.asked_preset.take()
+        {
+            self.apply_preset(cx, preset);
         }
         self.track_progress(cx);
         let Some(instance) = self.state.instance.clone() else {
@@ -699,8 +903,8 @@ impl Page for Lod {
                 .as_ref()
                 .and_then(|o| o.mod_name.clone())
                 .or_else(|| self.existing.as_ref().map(|e| e.name.clone()));
-            Self::plan_section(ui, &t, &plan, mod_name.as_deref(), self.existing.as_ref());
-            self.blocks(ui, &t);
+            self.quality(ui, cx, &t);
+            self.details(ui, &t, &plan, mod_name.as_deref());
         }
         self.footer(ui, cx);
     }
@@ -827,6 +1031,15 @@ impl Lod {
                 (None, Some(n)) => SUB_MATCHES.replace("{n}", &n.to_string()),
                 (None, None) => CURRENT_STATUS.to_owned(),
             },
+            FarState::Stale
+                if self
+                    .existing
+                    .as_ref()
+                    .and_then(|e| e.stale.as_ref())
+                    .is_some_and(|st| st.state == "must" && st.reason.contains("settings")) =>
+            {
+                SUB_STALE_QUALITY.to_owned()
+            }
             FarState::Stale => SUB_STALE_MUST.to_owned(),
             FarState::MayBeStale => SUB_STALE_MAY.to_owned(),
             FarState::Unfinished => SUB_UNFINISHED.to_owned(),
@@ -843,27 +1056,63 @@ impl Lod {
             sub
         };
         ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
-        let name = s
+        self.chips(ui, state);
+    }
+
+    /// The chips under the status: when it was built, how big it is, and the quality it was built with. What is not
+    /// known is left out: lodwright gives no estimate and the mod list no size.
+    fn chips(&self, ui: &mut egui::Ui, state: FarState) {
+        let s = &self.state;
+        let run = s
             .outcome
             .as_ref()
-            .and_then(|o| o.mod_name.clone())
-            .or_else(|| self.existing.as_ref().map(|e| e.name.clone()));
-        let files = s
-            .outcome
-            .as_ref()
-            .and_then(|o| o.files)
-            .or_else(|| self.existing.as_ref().and_then(|e| e.files));
-        if name.is_some() || files.is_some() {
+            .filter(|o| o.status == Status::Success && !o.dry_run);
+        let built = match (run.filter(|o| !o.up_to_date), self.existing.as_ref()) {
+            (Some(_), _) => Some(BUILT_JUST_NOW.to_owned()),
+            (None, Some(e)) => e
+                .generated_at
+                .map(|at| BUILT_AT.replace("{when}", &raul_drivers::lod::utc_minute(at))),
+            (None, None) => None,
+        };
+        let bytes: u64 = run.map_or(0, |o| o.written.iter().map(|w| w.bytes).sum());
+        let size = if bytes > 0 {
+            Some(size_words(bytes))
+        } else {
+            run.and_then(|o| o.files)
+                .or_else(|| self.existing.as_ref().and_then(|e| e.files))
+                .map(|n| TAG_FILES.replace("{n}", &n.to_string()))
+        };
+        // The quality the LOD was built with: this session's run, else what the settings stand for while the LOD
+        // is current; once they changed the built one is not known.
+        let quality = self.built_preset.or_else(|| {
+            (state == FarState::Done)
+                .then(|| self.settings.as_ref().and_then(preset_of))
+                .flatten()
+        });
+        let chips: Vec<String> = built
+            .into_iter()
+            .chain(size)
+            .chain(quality.map(|p| p.name().to_owned()))
+            .collect();
+        if !chips.is_empty() {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                if let Some(name) = &name {
-                    widgets::tag(ui, Tone::Neutral, name);
-                }
-                if let Some(n) = files {
-                    widgets::tag(ui, Tone::Neutral, &TAG_FILES.replace("{n}", &n.to_string()));
+                for c in &chips {
+                    widgets::tag(ui, Tone::Neutral, c);
                 }
             });
         }
+    }
+}
+
+/// A size in plain words: `2.2 GB`, `640 MB`.
+#[allow(clippy::cast_precision_loss)] // a figure for people, rounded to a tenth
+fn size_words(bytes: u64) -> String {
+    let mb = bytes as f64 / 1_000_000.0;
+    if mb >= 1000.0 {
+        format!("{:.1} GB", mb / 1000.0)
+    } else {
+        format!("{:.0} MB", mb.max(1.0))
     }
 }
 
@@ -1141,7 +1390,56 @@ fn step_text(phase: &str) -> &'static str {
     }
 }
 
+/// The LOD settings of a fixture Profile: every terrain level at `texture` pixels (set when it is not 256).
+fn quality_doc(texture: u32) -> Doc {
+    use raul_ui_model::pages::lod_quality::texture_keys;
+    use raul_ui_model::pages::lod_settings::{Kind, OptionRow};
+    Doc {
+        options: texture_keys()
+            .into_iter()
+            .map(|key| OptionRow {
+                key,
+                tier: 2,
+                kind: Kind::TextureSize,
+                value: texture.into(),
+                default: 256.into(),
+                overridden: texture != 256,
+                restores: true,
+            })
+            .collect(),
+        restore_point: None,
+        warnings: Vec::new(),
+        run_in_progress: false,
+        change: None,
+        error: None,
+    }
+}
+
+/// A fixture page whose Profile has LOD settings and a generated LOD Mod in the state `stale`.
+fn with_mod(state: State, texture: u32, freshness: Option<(&str, &str)>) -> Lod {
+    Lod {
+        settings: Some(quality_doc(texture)),
+        existing: Some(GeneratedRow {
+            name: FIXTURE_MOD.to_owned(),
+            own: true,
+            legacy: false,
+            lodwright_version: Some("0.21.0".to_owned()),
+            stale: freshness.map(|(word, reason)| raul_ui_model::pages::mods::StaleRow {
+                state: word.to_owned(),
+                reason: reason.to_owned(),
+            }),
+            generated_at: Some(1_795_221_599),
+            files: Some(26_921),
+        }),
+        ..Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        })
+    }
+}
+
 /// The states the snapshot tests render.
+#[allow(clippy::too_many_lines)] // one list of states
 pub fn fixtures() -> Vec<Fixture> {
     const WORLDS: &[&str] = &["NorthRidge", "OldHighway"];
     let mut generating = planned(WORLDS);
@@ -1204,6 +1502,33 @@ pub fn fixtures() -> Vec<Fixture> {
             },
         ),
         fixture("planned", planned(&[])),
+        {
+            let mut f = fixture("never-built", planned(&["NorthRidge"]));
+            f.page = Box::new(Lod {
+                settings: Some(quality_doc(1024)),
+                ..Lod::with(State {
+                    instance: Some(INSTANCE.to_owned()),
+                    ..planned(&["NorthRidge"])
+                })
+            });
+            f
+        },
+        {
+            let mut f = fixture("far-current", planned(&["NorthRidge"]));
+            let mut s = planned(&["NorthRidge"]);
+            s.generated(outcome(Status::Success, false, &["NorthRidge"]));
+            f.page = Box::new(with_mod(s, 512, Some(("current", "nothing changed"))));
+            f
+        },
+        {
+            let mut f = fixture("far-stale-quality", planned(&["NorthRidge"]));
+            f.page = Box::new(with_mod(
+                planned(&["NorthRidge"]),
+                1024,
+                Some(("must", "The LOD settings changed since the last run.")),
+            ));
+            f
+        },
         {
             let mut f = fixture("existing-mod", planned(&["NorthRidge"]));
             f.page = Box::new(Lod {

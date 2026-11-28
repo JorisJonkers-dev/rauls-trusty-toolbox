@@ -10,6 +10,7 @@
 
 use crate::theme;
 use eframe::egui::{self, Color32};
+use raul_ui_model::pages::PageId;
 
 /// The sizes of `docs/redesign/SPEC.md` section 4 in egui points (the spec's CSS pixels at window scale 1), one
 /// named constant per size the kit draws, so the spec changes in one place.
@@ -834,6 +835,154 @@ pub fn action_bar(
     if prep.content_ui.min_rect().width() > 1.0 {
         let _ = prep.end(&mut bar);
     }
+}
+
+/// Height of the page header row (`.phdr`): the icon tile's size.
+pub const HEADER_HEIGHT: f32 = 48.0;
+
+/// What a page header shows (`.phdr`): the page's icon tile, its title and sub line, and at the right an optional
+/// status pill and the profile chip.
+#[derive(Debug, Clone, Copy)]
+pub struct PageHeader<'a> {
+    /// The page whose icon the tile draws.
+    pub page: PageId,
+    /// The title.
+    pub title: &'a str,
+    /// The muted sub line after the title.
+    pub sub: &'a str,
+    /// A status pill at the right, such as "Not tested yet".
+    pub pill: Option<(Tone, &'a str)>,
+    /// The active profile's name, when the header carries the profile chip.
+    pub profile: Option<&'a str>,
+}
+
+/// The user glyph of the profile chip: a head over shoulders, `16` points across, centred in `rect`.
+fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
+    let c = rect.center();
+    let s = egui::Stroke::new(1.5, colour);
+    p.circle_stroke(c - egui::vec2(0.0, 3.0), 3.2, s);
+    let pts = vec![
+        egui::pos2(c.x - 5.5, c.y + 6.5),
+        egui::pos2(c.x - 4.5, c.y + 3.0),
+        egui::pos2(c.x + 4.5, c.y + 3.0),
+        egui::pos2(c.x + 5.5, c.y + 6.5),
+    ];
+    p.add(egui::Shape::line(pts, s));
+}
+
+/// A downward chevron, `14` points across, centred in `rect`.
+fn chevron_down(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
+    let c = rect.center();
+    let s = egui::Stroke::new(1.5, colour);
+    p.add(egui::Shape::line(
+        vec![
+            egui::pos2(c.x - 4.0, c.y - 2.0),
+            egui::pos2(c.x, c.y + 2.0),
+            egui::pos2(c.x + 4.0, c.y - 2.0),
+        ],
+        s,
+    ));
+}
+
+/// The profile chip (`.tchip` in the top bar, `.ppill` in a page header): a user glyph, the muted word "Profile",
+/// the profile's name and a chevron. `filled` draws the header's resting `raise2` fill; the top bar's chip only
+/// fills on hover. The caller opens the profile menu from the returned response.
+pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let base = theme::base(ui.ctx());
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        label,
+        0.0,
+        egui::TextFormat::simple(egui::FontId::proportional(base), t.muted.color()),
+    );
+    job.append(
+        name,
+        7.0,
+        egui::TextFormat::simple(semibold(base), t.text.color()),
+    );
+    let galley = ui.painter().layout_job(job);
+    let height = if filled { 32.0 } else { 36.0 };
+    let width = 12.0 + 16.0 + 6.0 + galley.size().x + 6.0 + 14.0 + 10.0;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label} {name}"))
+    });
+    let p = ui.painter();
+    if filled {
+        let fill = if response.hovered() {
+            t.hover
+        } else {
+            t.raise2
+        };
+        p.rect_filled(rect, height / 2.0, fill.color());
+    } else if response.hovered() || response.has_focus() {
+        p.rect_filled(rect, 10.0, t.raise2.color());
+    }
+    user_icon(
+        p,
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 12.0 + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        t.muted.color(),
+    );
+    let text_x = rect.left() + 12.0 + 16.0 + 6.0;
+    let text_size = galley.size();
+    p.galley(
+        egui::pos2(text_x, rect.center().y - text_size.y / 2.0),
+        galley,
+        t.muted.color(),
+    );
+    chevron_down(
+        p,
+        egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 10.0 - 7.0, rect.center().y),
+            egui::vec2(14.0, 14.0),
+        ),
+        t.muted.color(),
+    );
+    response
+}
+
+/// A page's header (`.phdr`): the icon tile, the title, the muted sub line, and at the right the status pill and the
+/// profile chip. Returns the chip's response when the header carries one, so the caller can open the profile menu.
+pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::Response> {
+    let t = theme::display(ui.ctx()).tokens();
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, HEADER_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let (tile, _) = ui.allocate_exact_size(
+                egui::vec2(HEADER_HEIGHT, HEADER_HEIGHT),
+                egui::Sense::hover(),
+            );
+            ui.painter().rect_filled(tile, 14.0, t.raise.color());
+            crate::shell::nav_icon(ui.painter(), tile, header.page, t.accent.color());
+            ui.add_space(6.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let chip = header
+                    .profile
+                    .map(|name| profile_chip(ui, crate::catalogue::PROFILE, name, true));
+                if let Some((tone, text)) = header.pill {
+                    tag(ui, tone, text);
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(header.title).text_style(theme::title_style()));
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(header.sub).color(t.muted.color()))
+                            .truncate(),
+                    );
+                });
+                chip
+            })
+            .inner
+        },
+    )
+    .inner
 }
 
 #[cfg(test)]

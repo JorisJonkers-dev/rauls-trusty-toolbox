@@ -19,6 +19,7 @@ pub mod fonts;
 pub mod jobs;
 pub mod pages;
 pub mod shell;
+pub mod stepper;
 pub mod store;
 pub mod theme;
 pub mod widgets;

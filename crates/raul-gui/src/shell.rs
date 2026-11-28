@@ -7,15 +7,20 @@
 //! "Copy details" button whose text [`copy_text`] builds.
 
 use crate::catalogue as msg;
-use crate::dialog::{Answer, Dialog, Dialogs};
+use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
-use crate::pages::{self, Page, PageCx, ShellState};
+use crate::pages::{self, NavFacts, Page, PageCx, ShellState};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
+use raul_ui_model::dialog::Named;
 use raul_ui_model::job::{JobId, JobState};
-use raul_ui_model::pages::{Group, PageId, Severity, View};
+use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
+use raul_ui_model::profiles::{
+    DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
+};
+use raul_ui_model::toast::UndoTarget;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -38,6 +43,11 @@ const CONTENT_TOP: f32 = 18.0;
 /// The content's bottom padding, which clears the action bar.
 const CONTENT_BOTTOM: f32 = 84.0;
 
+const PROFILE_NEW: &str = "profile-new";
+const PROFILE_DUPLICATE: &str = "profile-duplicate";
+const PROFILE_RENAME: &str = "profile-rename";
+const PROFILE_DELETE: &str = "profile-delete";
+
 /// The whole window.
 pub struct App {
     tokens: Tokens,
@@ -49,6 +59,10 @@ pub struct App {
     styled: bool,
     smoke: Option<u32>,
     instance: InstanceLookup,
+    /// The profiles; [`App::with_store`] reads them and every change is saved.
+    profiles: Profiles,
+    /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
+    undone: Vec<UndoTarget>,
     store: Option<Store>,
     /// The state of the last frame, which the exit saves again when a write failed.
     latest: Option<AppState>,
@@ -91,6 +105,8 @@ impl App {
             styled: false,
             smoke: None,
             instance: InstanceLookup::default(),
+            profiles: default_profiles(),
+            undone: Vec::new(),
             store: None,
             latest: None,
         }
@@ -107,6 +123,9 @@ impl App {
         for page in &mut self.pages {
             page.restore(&state);
         }
+        if let Some(profiles) = state.shared.profiles.clone() {
+            self.profiles = profiles;
+        }
         self.store = Some(store);
         self
     }
@@ -119,6 +138,7 @@ impl App {
         for page in &self.pages {
             page.capture(&mut state);
         }
+        state.shared.profiles = Some(self.profiles.clone());
         state
     }
 
@@ -193,6 +213,16 @@ impl App {
         &self.dialogs
     }
 
+    /// The profiles of this session; [`App::with_store`] reads them and every change is saved.
+    pub fn profiles(&self) -> &Profiles {
+        &self.profiles
+    }
+
+    /// The profiles of this session, for a caller that adds some.
+    pub fn profiles_mut(&mut self) -> &mut Profiles {
+        &mut self.profiles
+    }
+
     /// The shared shell state.
     pub fn shell_mut(&mut self) -> &mut ShellState {
         &mut self.shell
@@ -211,6 +241,7 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        self.shell.now = ctx.input(|i| i.time);
         self.jobs.poll();
         self.track_instance();
         let narrow = ctx.content_rect().width() < NARROW;
@@ -251,6 +282,7 @@ impl App {
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
         self.answers();
+        self.toast_layer(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.persist(&ctx);
@@ -373,9 +405,15 @@ impl App {
             if setup_entry(ui, &t, msg::NEW_VEGAS, nv.as_deref()).clicked() {
                 self.view = View::Page(PageId::Settings);
             }
-            if top_chip(ui, &t, msg::ENGINE, None).clicked() {
+            let engine = self.shell.engine_version.clone();
+            if top_chip(ui, &t, msg::ENGINE, engine.as_deref()).clicked() {
                 self.view = View::Page(PageId::Versions);
             }
+        }
+        if width >= 780.0 {
+            let name = self.profiles.active().name.clone();
+            let chip = widgets::profile_chip(ui, msg::PROFILE, &name, false);
+            self.profile_menu(&chip);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -391,6 +429,272 @@ impl App {
                 search_pill(ui, &t);
             }
         });
+    }
+
+    /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins.
+    fn facts(&self) -> NavFacts {
+        self.pages
+            .iter()
+            .map(|p| p.nav_facts())
+            .fold(NavFacts::default(), |all, f| NavFacts {
+                order_errors: all.order_errors.or(f.order_errors),
+                update_available: all.update_available || f.update_available,
+                enabled_mods: all.enabled_mods.or(f.enabled_mods),
+            })
+    }
+
+    /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
+    /// Duplicate, Rename and Delete.
+    /// Switching calls [`Profiles::switch`] and shows its text as a toast; the other four open their dialog.
+    fn profile_menu(&mut self, anchor: &egui::Response) {
+        let t = self.tokens;
+        let busy = self
+            .jobs
+            .table()
+            .jobs()
+            .iter()
+            .any(|j| matches!(j.state, JobState::Running));
+        // No profile has a recorded stability test yet, so every one is not tested.
+        let items = self.profiles.menu(busy, |_| true);
+        let mut chosen = None;
+        egui::Popup::menu(anchor)
+            .align(egui::RectAlign::BOTTOM_START)
+            .width(250.0)
+            .gap(6.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(t.raise.color())
+                    .corner_radius(14)
+                    .inner_margin(egui::Margin::same(6)),
+            )
+            .show(|ui| {
+                ui.set_width(238.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                nav_group_label(ui, &t, msg::PROFILES);
+                let mut after_profiles = false;
+                for item in &items {
+                    if !after_profiles && !matches!(item.action, ProfileAction::Switch(_)) {
+                        after_profiles = true;
+                        ui.add_space(4.0);
+                        hairline(ui, &t);
+                        ui.add_space(4.0);
+                    }
+                    if menu_row(ui, &t, item).clicked() {
+                        chosen = Some(item.action.clone());
+                    }
+                }
+            });
+        match chosen {
+            Some(ProfileAction::Switch(id)) => {
+                if let Some(toast) = self.profiles.switch(&id) {
+                    self.shell.toast(toast);
+                }
+            }
+            Some(ProfileAction::New) => {
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_NEW,
+                    "New profile",
+                    NEW_PROFILE_BODY,
+                    "Create",
+                    String::new(),
+                    None,
+                ));
+            }
+            Some(ProfileAction::Duplicate) => {
+                let name = self.profiles.active().name.clone();
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_DUPLICATE,
+                    &format!("Duplicate “{name}”"),
+                    DUPLICATE_PROFILE_BODY,
+                    "Duplicate",
+                    format!("{name} copy"),
+                    None,
+                ));
+            }
+            Some(ProfileAction::Rename) => {
+                let name = self.profiles.active().name.clone();
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_RENAME,
+                    "Rename profile",
+                    "",
+                    "Rename",
+                    name.clone(),
+                    Some(name),
+                ));
+            }
+            Some(ProfileAction::Delete) => {
+                let (title, body, action) = self.profiles.delete_confirm_text();
+                self.dialogs
+                    .open(Dialog::confirm(PROFILE_DELETE, title, body, action).danger());
+            }
+            None => {}
+        }
+    }
+
+    /// A name dialog for a profile, checked against the profiles' names.
+    fn name_dialog(
+        &self,
+        id: &'static str,
+        title: &str,
+        body: &str,
+        action: &str,
+        value: String,
+        current: Option<String>,
+    ) -> Dialog {
+        let field = NameField {
+            label: "Name".to_owned(),
+            value,
+            existing: self
+                .profiles
+                .list()
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
+            current,
+            named: Named::Profile,
+        };
+        Dialog::name(
+            id,
+            title,
+            Some(body).filter(|b| !b.is_empty()),
+            action,
+            field,
+        )
+    }
+
+    /// Acts on the answers of the profile dialogs, each with its toast.
+    fn profile_answers(&mut self) {
+        if let Some(name) = self.dialogs.take_name(PROFILE_NEW) {
+            let id = fresh_profile_id(&self.profiles);
+            if self.profiles.create(&name, id).is_ok() {
+                self.shell.toast(format!("Created {name}"));
+            }
+        }
+        if let Some(name) = self.dialogs.take_name(PROFILE_DUPLICATE) {
+            let id = fresh_profile_id(&self.profiles);
+            if self.profiles.duplicate(&name, id).is_ok() {
+                self.shell.toast(format!("Duplicated as {name}"));
+            }
+        }
+        if let Some(name) = self.dialogs.take_name(PROFILE_RENAME)
+            && self.profiles.rename(&name).is_ok()
+        {
+            self.shell.toast("Renamed");
+        }
+        if self.dialogs.take_answer(PROFILE_DELETE) == Some(Answer::Confirmed)
+            && let Some(toast) = self.profiles.delete_active()
+        {
+            self.shell.toast(toast);
+        }
+        for id in [PROFILE_NEW, PROFILE_DUPLICATE, PROFILE_RENAME] {
+            let _ = self.dialogs.take_answer(id);
+        }
+    }
+
+    /// The toast layer (F-OVERLAY-01): the visible toasts stacked at the bottom centre, ticked by the frame's time.
+    /// The next frame is asked for at the next deadline, so nothing repaints while the toasts are still.
+    fn toast_layer(&mut self, ctx: &egui::Context) {
+        let now = self.shell.now;
+        let toasts = &mut self.shell.toasts;
+        toasts.set_dialog_open(self.dialogs.is_open(), now);
+        toasts.tick(now);
+        let t = self.tokens;
+        let items: Vec<(u64, String, Option<String>)> = toasts
+            .visible()
+            .iter()
+            .map(|x| {
+                (
+                    x.id,
+                    x.text.clone(),
+                    x.undo.as_ref().map(|u| u.label.clone()),
+                )
+            })
+            .collect();
+        let mut dismissed = None;
+        let mut undone = None;
+        if !items.is_empty() {
+            egui::Area::new(egui::Id::unique("toasts"))
+                .order(egui::Order::Tooltip)
+                .anchor(
+                    egui::Align2::CENTER_BOTTOM,
+                    egui::vec2(0.0, -(FOOT_HEIGHT + 8.0)),
+                )
+                .show(ctx, |ui| {
+                    ui.set_width(440.0_f32.min(ctx.content_rect().width() - 32.0));
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    for (id, text, undo) in &items {
+                        egui::Frame::new()
+                            .fill(t.sel.color())
+                            .corner_radius(14)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 8,
+                                top: 8,
+                                bottom: 8,
+                            })
+                            .shadow(egui::Shadow {
+                                offset: [0, 8],
+                                blur: 24,
+                                spread: 0,
+                                color: egui::Color32::from_black_alpha(120),
+                            })
+                            .show(ui, |ui| {
+                                ui.set_min_height(36.0);
+                                ui.set_width(ui.available_width());
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .add(
+                                                egui::Button::new("×")
+                                                    .frame(false)
+                                                    .min_size(egui::vec2(32.0, 32.0)),
+                                            )
+                                            .on_hover_text("Dismiss")
+                                            .clicked()
+                                        {
+                                            dismissed = Some(*id);
+                                        }
+                                        if undo.is_some()
+                                            && widgets::small_button(
+                                                ui,
+                                                widgets::ButtonKind::Ghost,
+                                                "Undo",
+                                            )
+                                            .clicked()
+                                        {
+                                            undone = Some(*id);
+                                        }
+                                        ui.with_layout(
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            |ui| {
+                                                ui.add(egui::Label::new(text).wrap());
+                                            },
+                                        );
+                                    },
+                                );
+                            });
+                    }
+                });
+        }
+        if let Some(id) = dismissed {
+            self.shell.toasts.dismiss(id);
+        }
+        if let Some(id) = undone {
+            self.undone.extend(self.shell.toasts.undo(id));
+        }
+        if let Some(deadline) = self.shell.toasts.next_deadline() {
+            let wait = (deadline - now).max(0.0) + 0.02;
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        }
+        if dismissed.is_some() || undone.is_some() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The undo targets of toasts whose Undo was pressed and which nothing has read yet.
+    pub fn take_undone(&mut self) -> Vec<UndoTarget> {
+        std::mem::take(&mut self.undone)
     }
 
     /// Why Play is blocked: what a page said, or that there is no game folder.
@@ -428,10 +732,12 @@ impl App {
             self.view = View::Page(PageId::Settings);
         }
         let _ = self.dialogs.take_answer("about");
+        self.profile_answers();
     }
 
     fn nav(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let t = self.tokens;
+        let facts = self.facts();
         let draw = |ui: &mut egui::Ui, app: &mut App| {
             for group in [Group::Play, Group::System] {
                 if !narrow {
@@ -444,18 +750,9 @@ impl App {
                         .iter()
                         .find(|p| p.view() == view)
                         .and_then(|p| p.attention());
+                    let badge = nav_badge(page, attention.as_ref(), &facts);
                     let title = page_title(page);
-                    if nav_entry(
-                        ui,
-                        &t,
-                        title,
-                        page,
-                        app.view == view,
-                        attention.as_ref(),
-                        !narrow,
-                    )
-                    .clicked()
-                    {
+                    if nav_entry(ui, &t, title, page, app.view == view, badge, !narrow).clicked() {
                         app.view = view;
                     }
                 }
@@ -474,6 +771,8 @@ impl App {
     fn content(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens;
         let view = self.view;
+        let facts = self.facts();
+        let profile = self.profiles.active().name.clone();
         let Some(page) = self.pages.iter_mut().find(|p| p.view() == view) else {
             return;
         };
@@ -488,17 +787,25 @@ impl App {
         let side = egui::vec2(CONTENT_SIDE, 0.0);
         // The header (product rule 7): title and one status phrase; the page's buttons are in the action bar.
         let mut shown_line = String::new();
+        let mut chip = None;
         let header = egui::Rect::from_min_max(
             full.min + egui::vec2(CONTENT_SIDE, CONTENT_TOP),
             full.max - side,
         );
         let used = ui
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(page.title()).text_style(theme::title_style()));
-                    shown_line = page.state_line();
-                    ui.label(RichText::new(&shown_line).color(t.muted.color()));
-                });
+                shown_line = page.state_line();
+                let icon = header_icon(view);
+                chip = widgets::page_header(
+                    ui,
+                    &widgets::PageHeader {
+                        page: icon,
+                        title: page.title(),
+                        sub: &shown_line,
+                        pill: header_pill(view, &facts),
+                        profile: (icon != PageId::Home).then_some(profile.as_str()),
+                    },
+                );
                 ui.add_space(16.0);
                 page.pinned(ui, &mut cx);
             })
@@ -517,10 +824,14 @@ impl App {
                 });
         });
         widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
+
         // The header is drawn before the page, so a state the page changed while drawing shows in the next frame:
         // ask for it, or the line under the title keeps the old state until the person moves the mouse.
         if page.state_line() != shown_line {
             ui.ctx().request_repaint();
+        }
+        if let Some(chip) = chip {
+            self.profile_menu(&chip);
         }
     }
 
@@ -645,6 +956,159 @@ pub fn instance_of(stdout: &str) -> Option<Option<String>> {
     }
 }
 
+/// An id no profile has yet.
+fn fresh_profile_id(profiles: &Profiles) -> String {
+    let mut n = profiles.list().len();
+    loop {
+        let id = format!("profile-{n}");
+        if profiles.get(&id).is_none() {
+            return id;
+        }
+        n += 1;
+    }
+}
+
+/// The profiles a session starts with: the one setup makes, in memory only.
+fn default_profiles() -> Profiles {
+    Profiles::new(
+        vec![Profile {
+            id: "default".to_owned(),
+            name: msg::DEFAULT_PROFILE.to_owned(),
+            copied_from: None,
+        }],
+        "default".to_owned(),
+    )
+}
+
+/// What a sidebar item's badge shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavBadge {
+    /// A count pill in a tone.
+    Count(widgets::Tone, usize),
+    /// The icon-only dot of an available update.
+    Update,
+}
+
+/// The badge of a sidebar page (F-SHELL-05), from what the app really knows and nothing else.
+///
+/// * System: the update dot once the update check found a newer release.
+/// * Load order: the plugins the load order check reports out of order, when that check was read; otherwise what
+///   the page itself reports.
+/// * Every other page: what the page reports as needing attention; a count of zero shows nothing.
+pub fn nav_badge(
+    page: PageId,
+    attention: Option<&Attention>,
+    facts: &NavFacts,
+) -> Option<NavBadge> {
+    if page == PageId::Versions && facts.update_available {
+        return Some(NavBadge::Update);
+    }
+    if page == PageId::LoadOrder
+        && let Some(n) = facts.order_errors.filter(|n| *n > 0)
+    {
+        return Some(NavBadge::Count(widgets::Tone::Warn, n));
+    }
+    attention.filter(|a| a.count > 0).map(|a| {
+        NavBadge::Count(
+            severity_tone(a.severity),
+            usize::try_from(a.count).unwrap_or(usize::MAX),
+        )
+    })
+}
+
+/// The status pill at the right of a page header: "Not tested yet" on the pages about the mod setup once a mod is
+/// switched on. No stability test result is recorded anywhere yet, so every setup with a mod on is untested.
+pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'static str)> {
+    let about_setup = matches!(view, View::Page(PageId::Mods | PageId::LoadOrder));
+    (about_setup && facts.enabled_mods.is_some_and(|n| n > 0))
+        .then_some((widgets::Tone::Warn, msg::NOT_TESTED_YET))
+}
+
+/// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
+fn header_icon(view: View) -> PageId {
+    match view {
+        View::Page(page) => page,
+        View::Flow(Flow::Setup) => PageId::Home,
+        View::Flow(Flow::Ttw) => PageId::Mods,
+        View::Flow(Flow::LodSettings) => PageId::Lod,
+    }
+}
+
+/// The icon-only update badge (`.bdg` with an up arrow): a 22 point `info` disc with an arrow.
+fn update_dot(ui: &mut egui::Ui, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.circle_filled(rect.center(), 11.0, t.info.color());
+    let s = Stroke::new(1.6, t.bg.color());
+    let c = rect.center();
+    p.line_segment([c + egui::vec2(0.0, 5.0), c + egui::vec2(0.0, -5.0)], s);
+    p.line_segment([c + egui::vec2(-4.0, -1.0), c + egui::vec2(0.0, -5.0)], s);
+    p.line_segment([c + egui::vec2(4.0, -1.0), c + egui::vec2(0.0, -5.0)], s);
+}
+
+/// One row of the profile menu: a check at the left for the active profile, the label, and the muted note at the
+/// right. A row that is not offered (disabled) is dimmed and explains itself.
+fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
+    let base = theme::base(ui.ctx());
+    let offered = !item.disabled;
+    let colour = if item.danger {
+        t.err
+    } else if offered || item.checked {
+        t.text
+    } else {
+        t.muted
+    };
+    let label = ui.painter().layout_no_wrap(
+        item.label.clone(),
+        egui::FontId::proportional(base),
+        colour.color(),
+    );
+    let note = item.note.map(|n| {
+        ui.painter().layout_no_wrap(
+            n.to_owned(),
+            egui::FontId::proportional(base * 0.9),
+            t.muted.color(),
+        )
+    });
+    let width = ui.available_width();
+    let sense = if offered {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 38.0), sense);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, offered, item.checked, &item.label)
+    });
+    if offered && (response.hovered() || response.has_focus()) {
+        ui.painter().rect_filled(rect, 10.0, t.raise2.color());
+    }
+    let p = ui.painter();
+    if item.checked {
+        let c = egui::pos2(rect.left() + 17.0, rect.center().y);
+        let s = Stroke::new(1.7, t.ok.color());
+        p.line_segment([c + egui::vec2(-4.0, 0.5), c + egui::vec2(-1.0, 3.5)], s);
+        p.line_segment([c + egui::vec2(-1.0, 3.5), c + egui::vec2(4.5, -3.0)], s);
+    }
+    let dim = if offered || item.checked { 1.0 } else { 0.6 };
+    p.galley(
+        egui::pos2(rect.left() + 34.0, rect.center().y - label.size().y / 2.0),
+        label,
+        colour.color().gamma_multiply(dim),
+    );
+    if let Some(note) = note {
+        p.galley(
+            egui::pos2(
+                rect.right() - 14.0 - note.size().x,
+                rect.center().y - note.size().y / 2.0,
+            ),
+            note,
+            t.muted.color(),
+        );
+    }
+    response
+}
+
 /// The title of a sidebar page.
 pub fn page_title(page: PageId) -> &'static str {
     match page {
@@ -734,7 +1198,7 @@ fn severity_tone(s: Severity) -> widgets::Tone {
 }
 
 /// The page's small drawn icon (Inter has no icon glyphs), `18` points across, centred in `rect`.
-fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour: Color32) {
+pub(crate) fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour: Color32) {
     let c = rect.center();
     let s = Stroke::new(1.6, colour);
     match page {
@@ -828,7 +1292,7 @@ fn nav_entry(
     title: &str,
     page: PageId,
     current: bool,
-    attention: Option<&raul_ui_model::pages::Attention>,
+    badge: Option<NavBadge>,
     full_width: bool,
 ) -> egui::Response {
     let base = theme::base(ui.ctx());
@@ -847,7 +1311,7 @@ fn nav_entry(
             egui::Sense::click(),
         )
     } else {
-        let badge = if attention.is_some() { 34.0 } else { 0.0 };
+        let badge = if badge.is_some() { 34.0 } else { 0.0 };
         ui.allocate_exact_size(
             egui::vec2(galley.size().x + 24.0 + badge, 34.0),
             egui::Sense::click(),
@@ -883,13 +1347,21 @@ fn nav_entry(
         galley,
         colour.color(),
     );
-    if let Some(a) = attention {
+    if let Some(badge) = badge {
         let mut at = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(rect.shrink2(egui::vec2(10.0, 0.0)))
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
-        widgets::badge(&mut at, severity_tone(a.severity), a.count as usize);
+        match badge {
+            NavBadge::Count(tone, count) => {
+                widgets::badge(&mut at, tone, count);
+            }
+            NavBadge::Update => update_dot(&mut at, t),
+        }
+        if badge == NavBadge::Update {
+            return response.on_hover_text(msg::UPDATE_AVAILABLE);
+        }
     }
     response
 }
@@ -916,10 +1388,7 @@ fn top_chip(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> e
         job.append(
             v,
             7.0,
-            egui::TextFormat::simple(
-                egui::FontId::new(base, egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                t.text.color(),
-            ),
+            egui::TextFormat::simple(egui::FontId::monospace(base * 0.9), t.text.color()),
         );
     }
     let galley = ui.painter().layout_job(job);
@@ -1150,4 +1619,89 @@ pub fn raul_line(ui: &mut egui::Ui, t: &Tokens, line: &str) {
         );
         ui.label(RichText::new(line).color(t.muted.color()));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use widgets::Tone;
+
+    fn warn(count: u32) -> Attention {
+        Attention {
+            severity: Severity::Warning,
+            count,
+        }
+    }
+
+    #[test]
+    fn the_load_order_badge_prefers_the_checked_count() {
+        let facts = NavFacts {
+            order_errors: Some(4),
+            ..NavFacts::default()
+        };
+        assert_eq!(
+            nav_badge(PageId::LoadOrder, Some(&warn(2)), &facts),
+            Some(NavBadge::Count(Tone::Warn, 4))
+        );
+    }
+
+    #[test]
+    fn the_load_order_badge_falls_back_to_the_page_and_never_shows_zero() {
+        let none = NavFacts::default();
+        assert_eq!(
+            nav_badge(PageId::LoadOrder, Some(&warn(2)), &none),
+            Some(NavBadge::Count(Tone::Warn, 2))
+        );
+        let clean = NavFacts {
+            order_errors: Some(0),
+            ..NavFacts::default()
+        };
+        assert_eq!(nav_badge(PageId::LoadOrder, None, &clean), None);
+        assert_eq!(nav_badge(PageId::Lod, Some(&warn(0)), &none), None);
+    }
+
+    #[test]
+    fn the_system_badge_is_the_update_dot_only_when_an_update_is_known() {
+        let known = NavFacts {
+            update_available: true,
+            ..NavFacts::default()
+        };
+        assert_eq!(
+            nav_badge(PageId::Versions, None, &known),
+            Some(NavBadge::Update)
+        );
+        assert_eq!(
+            nav_badge(PageId::Versions, None, &NavFacts::default()),
+            None
+        );
+        assert_eq!(nav_badge(PageId::Mods, None, &known), None);
+    }
+
+    #[test]
+    fn the_pill_shows_for_the_setup_pages_once_a_mod_is_on() {
+        let on = NavFacts {
+            enabled_mods: Some(3),
+            ..NavFacts::default()
+        };
+        let off = NavFacts {
+            enabled_mods: Some(0),
+            ..NavFacts::default()
+        };
+        let want = Some((Tone::Warn, msg::NOT_TESTED_YET));
+        assert_eq!(header_pill(View::Page(PageId::Mods), &on), want);
+        assert_eq!(header_pill(View::Page(PageId::LoadOrder), &on), want);
+        assert_eq!(header_pill(View::Page(PageId::Lod), &on), None);
+        assert_eq!(header_pill(View::Page(PageId::Mods), &off), None);
+        assert_eq!(
+            header_pill(View::Page(PageId::Mods), &NavFacts::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_session_starts_with_the_one_default_profile() {
+        let p = default_profiles();
+        assert_eq!(p.active().name, msg::DEFAULT_PROFILE);
+        assert_eq!(p.list().len(), 1);
+    }
 }
