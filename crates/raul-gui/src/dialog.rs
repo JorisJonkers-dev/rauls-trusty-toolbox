@@ -7,6 +7,7 @@
 
 use crate::catalogue::ErrorText;
 use eframe::egui;
+use raul_ui_model::dialog::{NAME_MAX, Named, validate_name};
 
 /// How a dialog was answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +38,41 @@ pub struct Dialog {
     /// The error it shows, when it is one: what went wrong and its detail, drawn as selectable text with a "Copy
     /// details" button.
     pub error: Option<ErrorText>,
+    /// The name field of a name dialog; its action stays disabled while the name is not acceptable.
+    pub name: Option<NameField>,
+}
+
+/// The text field of a name dialog (F-OVERLAY-02): the value being typed and what it is checked against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameField {
+    /// The caption above the field.
+    pub label: String,
+    /// What is typed so far.
+    pub value: String,
+    /// The names already taken.
+    pub existing: Vec<String>,
+    /// The name being edited, which may stay as it is (a rename).
+    pub current: Option<String>,
+    /// What is being named, for the wording of the duplicate error.
+    pub named: Named,
+}
+
+impl NameField {
+    /// The trimmed name when it is acceptable, otherwise the reason.
+    ///
+    /// # Errors
+    /// The model's [`raul_ui_model::dialog::NameError`].
+    pub fn check(&self) -> Result<String, raul_ui_model::dialog::NameError> {
+        let existing: Vec<&str> = self.existing.iter().map(String::as_str).collect();
+        validate_name(&self.value, &existing, self.current.as_deref())
+    }
+}
+
+/// The text of a dialog paragraph without the `<p>` markup the profile model's texts carry.
+fn plain(text: &str) -> &str {
+    text.trim()
+        .trim_start_matches("<p>")
+        .trim_end_matches("</p>")
 }
 
 impl Dialog {
@@ -57,6 +93,26 @@ impl Dialog {
             danger: false,
             busy: false,
             error: None,
+            name: None,
+        }
+    }
+
+    /// A dialog that asks for a name (F-OVERLAY-02): a field holding `value`, checked live against `existing`.
+    pub fn name(
+        id: &'static str,
+        title: impl Into<String>,
+        body: Option<&str>,
+        action: impl Into<String>,
+        field: NameField,
+    ) -> Dialog {
+        Dialog {
+            action: Some(action.into()),
+            name: Some(field),
+            ..Dialog::info(
+                id,
+                title,
+                body.map(plain).map(str::to_owned).into_iter().collect(),
+            )
         }
     }
 
@@ -103,6 +159,10 @@ impl Dialog {
 pub struct Dialogs {
     open: Option<Dialog>,
     answers: Vec<(&'static str, Answer)>,
+    /// The names typed into confirmed name dialogs and not read yet.
+    names: Vec<(&'static str, String)>,
+    /// Whether the open dialog still has to put the keyboard focus on its name field.
+    focus_pending: bool,
 }
 
 impl Dialogs {
@@ -117,6 +177,13 @@ impl Dialogs {
             self.answers.push((old.id, Answer::Closed));
         }
         self.open = Some(dialog);
+        self.focus_pending = true;
+    }
+
+    /// The name typed into the confirmed name dialog `id`, once.
+    pub fn take_name(&mut self, id: &str) -> Option<String> {
+        let at = self.names.iter().position(|(i, _)| *i == id)?;
+        Some(self.names.remove(at).1)
     }
 
     /// The open dialog.
@@ -140,71 +207,154 @@ impl Dialogs {
         if let Some(d) = &self.open
             && (answer == Answer::Confirmed || !d.holds())
         {
+            if answer == Answer::Confirmed
+                && let Some(field) = &d.name
+            {
+                // A name that is not acceptable keeps the dialog open.
+                let Ok(name) = field.check() else {
+                    return;
+                };
+                self.names.push((d.id, name));
+            }
             self.answers.push((d.id, answer));
             self.open = None;
         }
     }
 
-    /// Draws the open dialog, if any, over everything else.
+    /// Draws the open dialog, if any, over everything else (the demo's `.scrim` and `.dlg`).
     pub fn show(&mut self, ctx: &egui::Context, tokens: &crate::theme::Tokens) {
-        let Some(dialog) = self.open.clone() else {
+        use crate::widgets::{ButtonKind, button};
+        let Some(mut dialog) = self.open.clone() else {
             return;
         };
+        let focus = std::mem::take(&mut self.focus_pending);
         let frame = egui::Frame::new()
             .fill(tokens.raise.color())
-            .stroke(egui::Stroke::new(1.0, tokens.line.color()))
-            .corner_radius(12)
-            .inner_margin(egui::Margin::symmetric(22, 20));
+            .corner_radius(20)
+            .inner_margin(egui::Margin::symmetric(22, 20))
+            .shadow(egui::Shadow {
+                offset: [0, 12],
+                blur: 40,
+                spread: 0,
+                color: egui::Color32::from_black_alpha(150),
+            });
         let mut chosen = None;
         let response = egui::Modal::new(egui::Id::unique(("dialog", dialog.id)))
             .frame(frame)
-            .backdrop_color(egui::Color32::from_black_alpha(184))
+            .backdrop_color(egui::Color32::from_black_alpha(140))
             .show(ctx, |ui| {
-                ui.set_max_width(560.0);
+                ui.set_width(476.0_f32.min(ui.ctx().content_rect().width() - 70.0));
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&dialog.title)
                             .text_style(crate::theme::title_style())
-                            .size(crate::theme::base(ctx) * 1.1),
+                            .size(crate::theme::base(ctx) * 1.25),
                     )
                     .wrap()
                     .selectable(true),
                 );
                 ui.add_space(6.0);
+                let mut valid = true;
+                if let Some(field) = &mut dialog.name {
+                    let check = field.check();
+                    valid = check.is_ok();
+                    let enter = Self::name_field(ui, tokens, field, &check, focus);
+                    if enter && valid {
+                        chosen = Some(Answer::Confirmed);
+                    }
+                    ui.add_space(12.0);
+                }
                 if let Some(error) = &dialog.error {
                     // The dialog's own paragraphs are the detail; the shared widget adds the copy button.
                     let detail = dialog.body.join("\n");
                     crate::shell::error_widget(ui, tokens, error.detail, error.what, &detail);
                 } else {
                     for paragraph in &dialog.body {
-                        ui.add(egui::Label::new(paragraph).wrap().selectable(true));
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(paragraph).color(tokens.muted.color()),
+                            )
+                            .wrap()
+                            .selectable(true),
+                        );
                     }
                 }
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(action) = &dialog.action {
-                        let button = if dialog.danger {
-                            crate::shell::danger_button(tokens, action)
+                        let kind = if dialog.danger {
+                            ButtonKind::Danger
                         } else {
-                            crate::shell::primary_button(tokens, action)
+                            ButtonKind::Primary
                         };
-                        if ui.add(button).clicked() {
+                        let primary = ui.add_enabled_ui(valid, |ui| button(ui, kind, action));
+                        if primary.inner.clicked() {
                             chosen = Some(Answer::Confirmed);
                         }
-                        if !dialog.busy && ui.button(crate::catalogue::CANCEL).clicked() {
+                        // Cancel is plain text beside the action, as the demo draws it.
+                        let cancel = egui::Button::new(
+                            egui::RichText::new(crate::catalogue::CANCEL)
+                                .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
+                        )
+                        .frame(false)
+                        .min_size(egui::vec2(0.0, 40.0));
+                        if !dialog.busy && ui.add(cancel).clicked() {
                             chosen = Some(Answer::Closed);
                         }
-                    } else if ui.button(crate::catalogue::CLOSE).clicked() {
+                    } else if button(ui, ButtonKind::Primary, crate::catalogue::CLOSE).clicked() {
                         chosen = Some(Answer::Closed);
                     }
                 });
             });
+        if let (Some(open), Some(field)) = (&mut self.open, dialog.name.take()) {
+            open.name = Some(field);
+        }
         if chosen.is_none() && response.should_close() {
             chosen = Some(Answer::Closed);
         }
         if let Some(answer) = chosen {
             self.answer(answer);
         }
+    }
+
+    /// The name field: its caption, the input, and the live error under it. Returns whether Enter was pressed in it.
+    fn name_field(
+        ui: &mut egui::Ui,
+        t: &crate::theme::Tokens,
+        field: &mut NameField,
+        check: &Result<String, raul_ui_model::dialog::NameError>,
+        focus: bool,
+    ) -> bool {
+        ui.add(egui::Label::new(
+            egui::RichText::new(&field.label)
+                .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
+        ));
+        ui.add_space(4.0);
+        let input = egui::Frame::new()
+            .fill(t.bg.color())
+            .corner_radius(10)
+            .inner_margin(egui::Margin::symmetric(12, 7))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut field.value)
+                        .frame(egui::Frame::NONE)
+                        .desired_width(f32::INFINITY)
+                        .char_limit(NAME_MAX),
+                )
+            })
+            .inner;
+        if focus {
+            input.request_focus();
+        }
+        if let Err(e) = check
+            && let Some(text) = e.text(field.named)
+        {
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(
+                egui::RichText::new(text).color(t.err.color()),
+            ));
+        }
+        input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
     }
 }
 

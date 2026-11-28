@@ -2,7 +2,7 @@
 //! The setup wizard on the shell (UI-RULES P2, G3, G5): a step rail, the step's page with one Raul line, and a
 //! footer with Back and Next. Every action shows its `raul` command; nothing changes in a game folder.
 
-use super::home::{Mark, icon, mark};
+use super::home::{Mark, mark};
 use super::settings::{
     Pending, Visits, WAITING, available, config_answer, error_block, failure_of, label_width,
     path_field, read_config, settle, share_config, start, start_then, waiting,
@@ -10,7 +10,9 @@ use super::settings::{
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::shell;
+use crate::stepper;
 use crate::theme::{self, Tokens};
+use crate::widgets;
 use eframe::egui::{self, RichText, Stroke};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
 use raul_ui_model::pages::setup::{
@@ -28,16 +30,10 @@ crate::texts!(TEXTS {
     FINISH = "Open the Toolbox";
     RAIL_HINT = "Nothing in your game folder changes during setup.";
     RAIL_NEW_VEGAS = "New Vegas";
-    RAIL_NEW_VEGAS_SUB = "Find your game";
     RAIL_TTW = "TTW";
-    RAIL_TTW_SUB = "Optional";
     RAIL_INSTANCE = "Instance";
-    RAIL_INSTANCE_SUB = "Set up your files";
     RAIL_CHECK = "Check";
-    RAIL_CHECK_SUB = "Quick health check";
     RAIL_READY = "Ready";
-    RAIL_READY_SUB = "What was set up";
-    DONE = "Done";
     TITLE_NEW_VEGAS = "Where's New Vegas?";
     SUB_NEW_VEGAS = "Point the Toolbox at your game folder, and pick where it keeps its own files.";
     RAUL_NEW_VEGAS = "Let's find your game. I won't touch anything yet.";
@@ -363,10 +359,20 @@ impl Page for Setup {
         STATE_STEP.replace("{n}", &self.state.step.number().to_string())
     }
 
+    fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        // The step bar stays under the header while the step scrolls.
+        if self.state.config.ready().is_some() {
+            let names = Step::ALL.map(rail_name);
+            stepper::stepper(ui, cx.tokens, &names, self.state.step.number() - 1, false);
+        }
+    }
+
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let skip = egui::Button::new(RichText::new(SKIP).color(t.accent.color())).frame(false);
-        if ui.add(skip).clicked() {
+        if self.state.config.ready().is_none() {
+            return;
+        }
+        self.buttons(ui, cx);
+        if ui.button(SKIP).clicked() {
             cx.shell.go_to = Some(View::Page(PageId::Home));
         }
     }
@@ -398,32 +404,12 @@ impl Page for Setup {
             }
             Fetch::Ready(_) => {}
         }
-        let wide = ui.available_width() >= 760.0;
-        if wide {
-            ui.horizontal_top(|ui| {
-                ui.allocate_ui_with_layout(
-                    egui::vec2(200.0, 0.0),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.set_width(200.0);
-                        rail(ui, &t, self.state.step);
-                    },
-                );
-                ui.add(egui::Separator::default().vertical());
-                ui.add_space(16.0);
-                ui.vertical(|ui| {
-                    ui.set_max_width(760.0);
-                    self.step_page(ui, cx);
-                });
-            });
-        } else {
-            // The page never asks for more than the window has, so a long line wraps instead of widening it.
-            let room = (ui.ctx().content_rect().width() - 48.0).max(200.0);
-            ui.scope(|ui| {
-                ui.set_max_width(ui.available_width().min(room));
-                self.step_page(ui, cx);
-            });
-        }
+        // The page never asks for more than the window has, so a long line wraps instead of widening it.
+        let room = (ui.ctx().content_rect().width() - 48.0).max(200.0);
+        ui.scope(|ui| {
+            ui.set_max_width(ui.available_width().min(room).min(760.0));
+            self.step_page(ui, cx);
+        });
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -466,25 +452,28 @@ impl Setup {
         ui.label(RichText::new(sub).color(t.muted.color()));
         ui.add_space(4.0);
         shell::raul_line(ui, &t, line);
-        ui.add_space(8.0);
-        shell::hairline(ui, &t);
         ui.add_space(12.0);
-        match self.state.step {
+        let mut retry = false;
+        widgets::card(ui, |ui| match self.state.step {
             Step::NewVegas => self.new_vegas(ui, cx),
             Step::Ttw => self.ttw(ui, cx),
             Step::Instance => self.instance(ui, cx),
-            Step::Check => {
-                if checks(ui, &t, &self.state) {
-                    self.state.checks = Fetch::Idle;
-                    self.entered_step(cx);
-                }
-            }
+            Step::Check => retry = checks(ui, &t, &self.state),
             Step::Ready => self.ready(ui, cx),
+        });
+        if retry {
+            self.state.checks = Fetch::Idle;
+            self.entered_step(cx);
         }
-        ui.add_space(16.0);
-        shell::hairline(ui, &t);
-        ui.add_space(10.0);
-        self.footer(ui, cx);
+        // What Next waits for gets a line of its own under the step (UI-RULES A6).
+        if let Some(why) = self.waits() {
+            ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
+        }
+        ui.label(
+            RichText::new(RAIL_HINT)
+                .text_style(theme::secondary_style())
+                .color(t.muted.color()),
+        );
     }
 
     fn find_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, key: Key) {
@@ -667,15 +656,14 @@ impl Setup {
         }
     }
 
-    fn footer(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let step = self.state.step;
+    /// What a disabled Next waits for, in one line.
+    fn waits(&self) -> Option<&'static str> {
         let refused = self.state.step_fields().iter().any(|k| {
             self.state
                 .field(*k)
                 .is_some_and(|f| matches!(f.save, Save::Refused(_) | Save::Failed(_)))
         });
-        let why = match self.state.missing() {
+        match self.state.missing() {
             Some(Missing::Game) => Some(MISSING_GAME),
             Some(Missing::Storage) => Some(MISSING_STORAGE),
             Some(Missing::Saving) => Some(MISSING_SAVING),
@@ -683,49 +671,42 @@ impl Setup {
             Some(Missing::Checks) => Some(MISSING_CHECKS),
             None if refused => Some(MISSING_REFUSED),
             None => None,
-        };
-        // What the step is doing and what Next waits for get lines of their own above the buttons, so the buttons
-        // keep their room at the smallest window (UI-RULES A6).
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(self.state_line()).color(t.muted.color()));
-            progress(ui, &t, step);
-        });
-        if let Some(why) = why {
-            ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
         }
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // The Instance step's Set up is its primary button until the Instance is ready.
-                let primary =
-                    !(step == Step::Instance && self.state.instance_step != InstanceStep::Made);
-                let label = if step == Step::Ready { FINISH } else { NEXT };
-                let button = if primary {
-                    shell::primary_button(&t, label)
-                } else {
-                    egui::Button::new(label)
-                };
-                let next = ui.add_enabled(why.is_none() && !self.state.advancing, button);
-                if next.clicked() {
-                    if step == Step::Ready {
-                        cx.shell.go_to = Some(View::Page(PageId::Home));
-                    } else {
-                        self.state.advancing = true;
-                    }
-                }
-                // Back waits for a running install or save, so it never runs against a changed folder.
-                let busy = self.state.saving()
-                    || matches!(
-                        self.state.instance_step,
-                        InstanceStep::Initialising | InstanceStep::Targeting
-                    );
-                if step != Step::NewVegas
-                    && step != Step::Ready
-                    && ui.add_enabled(!busy, egui::Button::new(BACK)).clicked()
-                {
-                    self.state.back();
-                }
-            });
-        });
+    }
+
+    /// Next (or Open the Toolbox) and Back, for the floating action bar; drawn right to left.
+    fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        let step = self.state.step;
+        let why = self.waits();
+        // The Instance step's Set up is its primary button until the Instance is ready.
+        let primary = !(step == Step::Instance && self.state.instance_step != InstanceStep::Made);
+        let label = if step == Step::Ready { FINISH } else { NEXT };
+        let button = if primary {
+            shell::primary_button(&t, label)
+        } else {
+            egui::Button::new(label)
+        };
+        let next = ui.add_enabled(why.is_none() && !self.state.advancing, button);
+        if next.clicked() {
+            if step == Step::Ready {
+                cx.shell.go_to = Some(View::Page(PageId::Home));
+            } else {
+                self.state.advancing = true;
+            }
+        }
+        // Back waits for a running install or save, so it never runs against a changed folder.
+        let busy = self.state.saving()
+            || matches!(
+                self.state.instance_step,
+                InstanceStep::Initialising | InstanceStep::Targeting
+            );
+        if step != Step::NewVegas
+            && step != Step::Ready
+            && ui.add_enabled(!busy, egui::Button::new(BACK)).clicked()
+        {
+            self.state.back();
+        }
     }
 }
 
@@ -737,78 +718,15 @@ fn runs_on_engine(instance: &str) -> bool {
         .is_some_and(|record| record["target"] == "nv-rs")
 }
 
-fn rail(ui: &mut egui::Ui, t: &Tokens, current: Step) {
-    for step in Step::ALL {
-        let (name, sub) = match step {
-            Step::NewVegas => (RAIL_NEW_VEGAS, RAIL_NEW_VEGAS_SUB),
-            Step::Ttw => (RAIL_TTW, RAIL_TTW_SUB),
-            Step::Instance => (RAIL_INSTANCE, RAIL_INSTANCE_SUB),
-            Step::Check => (RAIL_CHECK, RAIL_CHECK_SUB),
-            Step::Ready => (RAIL_READY, RAIL_READY_SUB),
-        };
-        let here = step == current;
-        let done = step.number() < current.number();
-        let frame = egui::Frame::new()
-            .fill(if here {
-                t.sel.color()
-            } else {
-                egui::Color32::TRANSPARENT
-            })
-            .corner_radius(6)
-            .inner_margin(egui::Margin::symmetric(10, 7));
-        let response = frame
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        let colour = if here || done { t.text } else { t.muted };
-                        let mut name = RichText::new(name).color(colour.color());
-                        if here {
-                            name = name.family(egui::FontFamily::Name(theme::SEMIBOLD.into()));
-                        }
-                        ui.label(name);
-                        ui.label(
-                            RichText::new(sub)
-                                .text_style(theme::secondary_style())
-                                .color(t.muted.color()),
-                        );
-                    });
-                    if done {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                            icon(ui, t, Mark::Ok);
-                        })
-                        .response
-                        .on_hover_text(DONE);
-                    }
-                });
-            })
-            .response;
-        if here {
-            let bar = egui::Rect::from_min_max(
-                egui::pos2(response.rect.left() - 4.0, response.rect.top() + 8.0),
-                egui::pos2(response.rect.left() - 1.0, response.rect.bottom() - 8.0),
-            );
-            ui.painter().rect_filled(bar, 2.0, t.accent.color());
-        }
+/// The name of a step in the step bar.
+fn rail_name(step: Step) -> &'static str {
+    match step {
+        Step::NewVegas => RAIL_NEW_VEGAS,
+        Step::Ttw => RAIL_TTW,
+        Step::Instance => RAIL_INSTANCE,
+        Step::Check => RAIL_CHECK,
+        Step::Ready => RAIL_READY,
     }
-    ui.add_space(12.0);
-    ui.label(
-        RichText::new(RAIL_HINT)
-            .text_style(theme::secondary_style())
-            .color(t.muted.color()),
-    );
-}
-
-/// The wizard's progress as a short bar (decorative; the step count is the text).
-fn progress(ui: &mut egui::Ui, t: &Tokens, step: Step) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(120.0, 6.0), egui::Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(rect, 3.0, t.line.color());
-    #[allow(clippy::cast_precision_loss)]
-    let share = (step.number() - 1) as f32 / (Step::ALL.len() - 1) as f32;
-    let filled =
-        egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * share, rect.height()));
-    p.rect_filled(filled, 3.0, t.accent.color());
 }
 
 /// One of two choices drawn as a card with a radio; clicking anywhere on it chooses it.
