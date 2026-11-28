@@ -14,6 +14,7 @@ use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
 use crate::theme::Tokens;
+use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
@@ -77,6 +78,24 @@ crate::texts!(TEXTS {
     EVERY_WORLD = "Every world with terrain";
     STATUS_NOT_GENERATED = "Not set";
     STATUS_BUILDING = "Building";
+    STATUS_NEVER = "Not built";
+    STATUS_STALE = "Out of date";
+    STATUS_UNFINISHED = "Not finished";
+    STATUS_STOPPING = "Stopping";
+    SUB_NEVER = "Far away looks flat until you build it.";
+    SUB_MATCHES = "Matches your {n} active plugins.";
+    SUB_MATCHES_ONE = "Matches your 1 active plugin.";
+    SUB_STALE_MUST = "Mods changed since the last build.";
+    SUB_STALE_MAY = "Something changed since the last build that may show.";
+    SUB_STALE_BLOCKS = "Not every block is generated yet: {n} of {m}.";
+    SUB_UNFINISHED = "The last run stopped with a problem. The LOD Mod was not touched.";
+    TAG_FILES = "{n} files";
+    HERO_NEAR = "Near · full detail";
+    HERO_FAR = "LOD";
+    HERO_FAR_NEVER = "LOD · not built";
+    HERO_FAR_BUILDING = "LOD · building";
+    HERO_FAR_STALE = "LOD · out of date";
+    HERO_FAR_OK = "LOD · matches your mods";
     STATUS_BUILT = "Generated";
     STATUS_CURRENT = "Up to date";
     STATUS_FAILED = "Problem";
@@ -400,7 +419,8 @@ impl Lod {
         mod_name: Option<&str>,
         existing: Option<&GeneratedRow>,
     ) {
-        shell::section_label(ui, t, SECTION_PLAN, true);
+        widgets::section_header(ui, SECTION_PLAN);
+        ui.add_space(6.0);
         let kinds: Vec<&str> = [
             (plan.terrain, KIND_TERRAIN),
             (plan.objects, KIND_OBJECTS),
@@ -419,43 +439,50 @@ impl Lod {
         } else {
             READS_VALUE.replace("{n}", &plan.plugins.to_string())
         };
-        egui::Grid::new("lod-plan")
-            .num_columns(2)
-            .spacing([18.0, 8.0])
-            .show(ui, |ui| {
-                let label = |ui: &mut egui::Ui, text: &str| {
-                    ui.label(RichText::new(text).color(t.muted.color()));
-                };
-                label(ui, READS);
-                ui.vertical(|ui| {
-                    ui.label(reads);
-                    path(ui, t, &plan.data_folder);
-                });
-                ui.end_row();
-                label(ui, WRITES);
-                ui.label(writes);
-                ui.end_row();
-                label(ui, KEEPS);
-                ui.vertical(|ui| {
-                    if let Some(name) = mod_name {
-                        ui.label(RichText::new(name).strong());
-                    }
-                    ui.label(RichText::new(KEEPS_VALUE).color(t.muted.color()));
-                });
-                ui.end_row();
-                if let Some(e) = existing {
-                    label(ui, EXISTING);
-                    ui.add(egui::Label::new(existing_line(e)).wrap());
+        widgets::card(ui, |ui| {
+            egui::Grid::new("lod-plan")
+                .num_columns(2)
+                .spacing([18.0, 8.0])
+                .show(ui, |ui| {
+                    let label = |ui: &mut egui::Ui, text: &str| {
+                        ui.label(RichText::new(text).color(t.muted.color()));
+                    };
+                    label(ui, READS);
+                    ui.vertical(|ui| {
+                        ui.label(reads);
+                        path(ui, t, &plan.data_folder);
+                    });
                     ui.end_row();
-                }
-                label(ui, WORK_FOLDER);
-                path(ui, t, &plan.output_dir);
-                ui.end_row();
-            });
+                    label(ui, WRITES);
+                    ui.label(writes);
+                    ui.end_row();
+                    label(ui, KEEPS);
+                    ui.vertical(|ui| {
+                        if let Some(name) = mod_name {
+                            ui.label(RichText::new(name).strong());
+                        }
+                        ui.label(RichText::new(KEEPS_VALUE).color(t.muted.color()));
+                    });
+                    ui.end_row();
+                    if let Some(e) = existing {
+                        label(ui, EXISTING);
+                        ui.add(egui::Label::new(existing_line(e)).wrap());
+                        ui.end_row();
+                    }
+                    label(ui, WORK_FOLDER);
+                    path(ui, t, &plan.output_dir);
+                    ui.end_row();
+                });
+        });
     }
 
     fn blocks(&self, ui: &mut egui::Ui, t: &Tokens) {
-        shell::section_label(ui, t, SECTION_BLOCKS, true);
+        widgets::section_header(ui, SECTION_BLOCKS);
+        ui.add_space(6.0);
+        widgets::card(ui, |ui| self.block_rows(ui, t));
+    }
+
+    fn block_rows(&self, ui: &mut egui::Ui, t: &Tokens) {
         let progress = self.state.progress.percent();
         let width = ui.available_width();
         let narrow = width < 480.0;
@@ -652,48 +679,19 @@ impl Page for Lod {
             );
             ui.add_space(12.0);
         }
-        match self.state.phase {
-            Phase::Planning if self.state.plan.is_none() => {
-                waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
-                return;
-            }
-            Phase::Generating | Phase::Stopping => {
-                let what = if self.state.progress.phase.is_empty() {
-                    STATE_GENERATING_START.to_owned()
-                } else {
-                    let mut what = step_text(&self.state.progress.phase).to_owned();
-                    if let Some(at) = self.started {
-                        what.push_str(" · ");
-                        what.push_str(&elapsed_words(at.elapsed().as_secs()));
-                    }
-                    what
-                };
-                waiting(ui, &t, &what, &generate_command(&instance));
-                // The time on screen moves once a second.
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs(1));
-            }
-            _ if self.state.problem.is_some() => {}
-            _ => {
-                if let Some(o) = self
-                    .state
-                    .outcome
-                    .as_ref()
-                    .filter(|o| o.status == Status::Success)
-                {
-                    let line = if o.up_to_date {
-                        DONE_CURRENT.to_owned()
-                    } else {
-                        DONE_BUILT.replace("{n}", &o.files.unwrap_or_default().to_string())
-                    };
-                    ui.horizontal(|ui| {
-                        icon(ui, &t, Mark::Ok);
-                        ui.label(line);
-                    });
-                }
-            }
+        if self.state.phase == Phase::Planning && self.state.plan.is_none() {
+            waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
+            return;
         }
-        ui.add_space(12.0);
+        let running = matches!(self.state.phase, Phase::Generating | Phase::Stopping);
+        if running || self.state.problem.is_none() {
+            self.status_card(ui, &t);
+        }
+        if running {
+            // The time on screen moves once a second.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
+        }
         if let Some(plan) = self.state.plan.clone() {
             let mod_name = self
                 .state
@@ -702,9 +700,7 @@ impl Page for Lod {
                 .and_then(|o| o.mod_name.clone())
                 .or_else(|| self.existing.as_ref().map(|e| e.name.clone()));
             Self::plan_section(ui, &t, &plan, mod_name.as_deref(), self.existing.as_ref());
-            ui.add_space(16.0);
             self.blocks(ui, &t);
-            ui.add_space(14.0);
         }
         self.footer(ui, cx);
     }
@@ -727,11 +723,300 @@ impl Lod {
                 ui.label(RichText::new(OUTPUT_LABEL).color(t.muted.color()));
                 path(ui, &t, &plan.output_dir);
             }
-            if ui.small_button(OPEN_SETTINGS).clicked() {
+            if widgets::small_button(ui, ButtonKind::Ghost, OPEN_SETTINGS).clicked() {
                 cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
         });
     }
+
+    /// Which of the demo's four states the LOD is in: never built, building, up to date, or out of date (and the
+    /// last run that did not finish).
+    fn far_state(&self) -> FarState {
+        let s = &self.state;
+        if matches!(s.phase, Phase::Generating | Phase::Stopping) {
+            return FarState::Building;
+        }
+        if s.blocks().iter().any(|b| b.status == BlockStatus::Failed) {
+            return FarState::Unfinished;
+        }
+        if s.not_current() == 0 {
+            return match self
+                .existing
+                .as_ref()
+                .and_then(|e| e.stale.as_ref())
+                .map(|st| st.state.as_str())
+            {
+                Some("must") => FarState::Stale,
+                Some("may") => FarState::MayBeStale,
+                _ => FarState::Done,
+            };
+        }
+        if self.existing.is_none() && s.outcome.is_none() {
+            FarState::Never
+        } else {
+            FarState::Stale
+        }
+    }
+
+    /// The status card (`.card.farhero`): the picture of near detail and the LOD on the left, the state, why, and
+    /// the build or its progress on the right.
+    fn status_card(&self, ui: &mut egui::Ui, t: &Tokens) {
+        let state = self.far_state();
+        widgets::card(ui, |ui| {
+            let wide = ui.available_width() >= 560.0;
+            if wide {
+                ui.columns(2, |cols| {
+                    hero(&mut cols[0], t, state);
+                    self.status_text(&mut cols[1], t, state);
+                });
+            } else {
+                hero(ui, t, state);
+                ui.add_space(8.0);
+                self.status_text(ui, t, state);
+            }
+        });
+    }
+
+    fn status_text(&self, ui: &mut egui::Ui, t: &Tokens, state: FarState) {
+        let s = &self.state;
+        let stopping = s.phase == Phase::Stopping;
+        let (mark, title) = match state {
+            FarState::Never => (Mark::Warning, STATUS_NEVER),
+            FarState::Building if stopping => (Mark::Info, STATUS_STOPPING),
+            FarState::Building => (Mark::Info, STATUS_BUILDING),
+            FarState::Done => (Mark::Ok, STATUS_CURRENT),
+            FarState::Stale | FarState::MayBeStale => (Mark::Warning, STATUS_STALE),
+            FarState::Unfinished => (Mark::Problem, STATUS_UNFINISHED),
+        };
+        ui.horizontal(|ui| {
+            icon(ui, t, mark);
+            let mut text = title.to_owned();
+            if state == FarState::Building
+                && let Some(p) = s.progress.percent()
+            {
+                text = format!("{text} · {p} %");
+            }
+            ui.label(RichText::new(text).size(theme_base(ui) * 1.4).strong());
+        });
+        if state == FarState::Building {
+            let what = if s.progress.phase.is_empty() {
+                PROGRESS_WAITING.to_owned()
+            } else {
+                let mut what = step_text(&s.progress.phase).to_owned();
+                if let Some(at) = self.started {
+                    what.push_str(" · ");
+                    what.push_str(&elapsed_words(at.elapsed().as_secs()));
+                }
+                what
+            };
+            ui.label(RichText::new(what).color(t.muted.color()));
+            ui.add_space(8.0);
+            widgets::progress(ui, s.progress.percent().map(|p| f32::from(p) / 100.0));
+            return;
+        }
+        let plugins = s.plan.as_ref().map(|p| p.plugins);
+        let sub = match state {
+            FarState::Never => SUB_NEVER.to_owned(),
+            FarState::Done => match (
+                s.outcome.as_ref().filter(|o| o.status == Status::Success),
+                plugins,
+            ) {
+                (Some(o), _) if o.up_to_date => DONE_CURRENT.to_owned(),
+                (Some(o), _) => DONE_BUILT.replace("{n}", &o.files.unwrap_or_default().to_string()),
+                (None, Some(1)) => SUB_MATCHES_ONE.to_owned(),
+                (None, Some(n)) => SUB_MATCHES.replace("{n}", &n.to_string()),
+                (None, None) => CURRENT_STATUS.to_owned(),
+            },
+            FarState::Stale => SUB_STALE_MUST.to_owned(),
+            FarState::MayBeStale => SUB_STALE_MAY.to_owned(),
+            FarState::Unfinished => SUB_UNFINISHED.to_owned(),
+            FarState::Building => String::new(),
+        };
+        let sub = if state == FarState::Stale
+            && s.not_current() > 0
+            && self.existing.as_ref().is_none_or(|e| e.stale.is_none())
+        {
+            SUB_STALE_BLOCKS
+                .replace("{n}", &s.not_current().to_string())
+                .replace("{m}", &s.blocks().len().to_string())
+        } else {
+            sub
+        };
+        ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
+        let name = s
+            .outcome
+            .as_ref()
+            .and_then(|o| o.mod_name.clone())
+            .or_else(|| self.existing.as_ref().map(|e| e.name.clone()));
+        let files = s
+            .outcome
+            .as_ref()
+            .and_then(|o| o.files)
+            .or_else(|| self.existing.as_ref().and_then(|e| e.files));
+        if name.is_some() || files.is_some() {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if let Some(name) = &name {
+                    widgets::tag(ui, Tone::Neutral, name);
+                }
+                if let Some(n) = files {
+                    widgets::tag(ui, Tone::Neutral, &TAG_FILES.replace("{n}", &n.to_string()));
+                }
+            });
+        }
+    }
+}
+
+/// The states of the status card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FarState {
+    Never,
+    Building,
+    Done,
+    Stale,
+    MayBeStale,
+    Unfinished,
+}
+
+fn theme_base(ui: &egui::Ui) -> f32 {
+    crate::theme::base(ui.ctx())
+}
+
+/// The picture of the status card (`farHero`): near objects at full detail on the left, the LOD on the right,
+/// drawn in the colour of the state (dashed and bare when nothing is built).
+#[allow(clippy::many_single_char_names, clippy::too_many_lines)] // one drawing in the demo's own coordinates
+fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
+    const W: f32 = 560.0;
+    const H: f32 = 140.0;
+    let width = ui.available_width().min(W);
+    let k = width / W;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, H * k), egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    let at = |x: f32, y: f32| rect.min + egui::vec2(x * k, y * k);
+    let line = |pts: &[(f32, f32)], stroke: egui::Stroke| {
+        let pts: Vec<egui::Pos2> = pts.iter().map(|&(x, y)| at(x, y)).collect();
+        p.add(egui::Shape::line(pts, stroke));
+    };
+    let near = egui::Stroke::new(2.0, t.text.color());
+    let far_colour = match state {
+        FarState::Done => t.accent,
+        FarState::Never => t.ctl,
+        FarState::Building => t.info,
+        _ => t.warn,
+    }
+    .color();
+    let far = egui::Stroke::new(2.0, far_colour);
+    let small = egui::FontId::proportional(12.0 * k.max(0.8));
+    p.text(
+        at(22.0, 22.0),
+        egui::Align2::LEFT_CENTER,
+        HERO_NEAR,
+        small.clone(),
+        t.muted.color(),
+    );
+    let label = match state {
+        FarState::Done => HERO_FAR_OK,
+        FarState::Never => HERO_FAR_NEVER,
+        FarState::Building => HERO_FAR_BUILDING,
+        _ => HERO_FAR_STALE,
+    };
+    p.text(
+        at(300.0, 22.0),
+        egui::Align2::LEFT_CENTER,
+        label,
+        small.clone(),
+        t.text.color(),
+    );
+    // Near: a person, a pole and a house.
+    p.circle_stroke(at(40.0, 80.0), 6.0 * k, near);
+    line(&[(40.0, 86.0), (40.0, 104.0)], near);
+    line(&[(33.0, 118.0), (40.0, 104.0), (47.0, 118.0)], near);
+    line(&[(31.0, 98.0), (40.0, 92.0), (52.0, 88.0)], near);
+    line(&[(86.0, 118.0), (86.0, 80.0)], near);
+    line(
+        &[(78.0, 84.0), (78.0, 92.0), (94.0, 92.0), (94.0, 84.0)],
+        near,
+    );
+    line(
+        &[
+            (124.0, 118.0),
+            (124.0, 90.0),
+            (156.0, 66.0),
+            (188.0, 90.0),
+            (188.0, 118.0),
+        ],
+        near,
+    );
+    line(
+        &[
+            (142.0, 118.0),
+            (142.0, 100.0),
+            (156.0, 100.0),
+            (156.0, 118.0),
+        ],
+        near,
+    );
+    line(
+        &[
+            (166.0, 92.0),
+            (178.0, 92.0),
+            (178.0, 102.0),
+            (166.0, 102.0),
+            (166.0, 92.0),
+        ],
+        near,
+    );
+    // The divide.
+    let mut y = 32.0;
+    while y < 128.0 {
+        line(
+            &[(276.0, y), (276.0, (y + 4.0).min(128.0))],
+            egui::Stroke::new(1.0, t.muted.color()),
+        );
+        y += 9.0;
+    }
+    // The LOD.
+    if state == FarState::Never {
+        let mut x = 300.0;
+        while x < 540.0 {
+            line(&[(x, 118.0), ((x + 4.0).min(540.0), 118.0)], far);
+            x += 9.0;
+        }
+    } else {
+        line(
+            &[(300.0, 118.0), (330.0, 84.0), (372.0, 84.0), (396.0, 118.0)],
+            far,
+        );
+        line(
+            &[
+                (412.0, 118.0),
+                (412.0, 92.0),
+                (424.0, 92.0),
+                (424.0, 82.0),
+                (434.0, 82.0),
+                (434.0, 118.0),
+            ],
+            far,
+        );
+        line(
+            &[(440.0, 118.0), (440.0, 96.0), (452.0, 96.0), (452.0, 118.0)],
+            far,
+        );
+        line(
+            &[
+                (462.0, 118.0),
+                (480.0, 104.0),
+                (498.0, 118.0),
+                (514.0, 106.0),
+                (528.0, 118.0),
+            ],
+            far,
+        );
+    }
+    line(
+        &[(14.0, 120.0), (546.0, 120.0)],
+        egui::Stroke::new(2.0, t.line.color()),
+    );
 }
 
 /// The plan a finished `raul lod plan` printed, or why there is none: the command failed, or its answer is not a
