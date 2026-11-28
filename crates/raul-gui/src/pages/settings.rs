@@ -458,7 +458,7 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
 
 /// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The folds are kept in
 /// the window and saved in the state file.
-pub(super) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
     widgets::card(ui, |ui| {
         if widgets::section_header(ui, title).clicked() {
