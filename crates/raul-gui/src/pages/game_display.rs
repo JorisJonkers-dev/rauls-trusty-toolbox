@@ -2,8 +2,7 @@
 //! The "Game settings for <profile>" card of Settings: the Profile's window size, V-sync and frame rate cap.
 //!
 //! Each control saves when it is changed (UI-RULES T6), through `raul display set`; the card reads the settings with
-//! `raul display show` and shows what the game files have. The status line says what was saved, since the shell draws
-//! no toasts yet. The history model (`raul_core::history`) keeps the Profile's mod and plugin files in its journal and
+//! `raul display show` and shows what the game files have. A toast says what was saved. The history model (`raul_core::history`) keeps the Profile's mod and plugin files in its journal and
 //! has no place for the game's ini files, so a display change is not a version of its own.
 
 use super::PageCx;
@@ -125,7 +124,7 @@ impl GameDisplay {
                 (Job::Read, Ok(doc)) => self.doc = Fetch::Ready(doc),
                 (Job::Read, Err(why)) => self.doc = Fetch::Failed(why),
                 (job, Ok(doc)) => {
-                    cx.shell.status = Some(saved_text(job));
+                    cx.shell.toast(saved_text(job));
                     self.failed = None;
                     self.doc = Fetch::Ready(doc);
                 }
