@@ -122,8 +122,9 @@ usage:
                               the difference between two pictures, or two folders of pictures by name
   raul scene soak --places <file> [--frames <n>] [--instance <dir>] [--profile <name>]
                               hold every place for n frames and count stops, errors and warnings
-  raul scene sweep --places <file> [--instance <dir>] [--profile <name>]
-                              the stability sweep: a place that stops or hangs is recorded and the sweep goes on
+  raul scene sweep --places <file|sweep-mojave|sweep-capital> [--instance <dir>] [--profile <name>]
+                              the stability sweep: a place that stops or hangs is recorded and the sweep goes on (sweep-mojave: 80
+                              places; sweep-capital: 42 Capital Wasteland places for Tale of Two Wastelands)
   raul scene places [--out <dir>]
                               write the place files raul carries (mojave-day, mojave-night) to edit
   raul bench game --suite quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]

@@ -72,6 +72,8 @@ pub struct Jobs {
     hold_ttw: Option<Arc<raul_ui_service::Hold>>,
     /// What the Nexus key jobs read from outside; `None` is the real keyring, `curl` and environment.
     nexus: Option<raul_ui_service::nexus::NexusDeps>,
+    /// What runs the stability sweeps; `None` is the engine's own tool, linked into this program.
+    sweep: Option<Arc<dyn raul_ui_service::stability::SweepRunner>>,
 }
 
 impl std::fmt::Debug for Jobs {
@@ -101,6 +103,7 @@ impl Jobs {
             context: raul_core::context::Context::default(),
             hold_ttw: None,
             nexus: None,
+            sweep: None,
         }
     }
 
@@ -126,6 +129,33 @@ impl Jobs {
     pub fn with_nexus(mut self, deps: raul_ui_service::nexus::NexusDeps) -> Jobs {
         self.nexus = Some(deps);
         self
+    }
+
+    /// Gives the stability test a sweep of its own, so a test runs it with no game.
+    #[must_use]
+    pub fn with_sweep(mut self, runner: Arc<dyn raul_ui_service::stability::SweepRunner>) -> Jobs {
+        self.sweep = Some(runner);
+        self
+    }
+
+    /// Starts the stability test (`raul scene sweep` over the place lists nv-rs keeps) as a job that runs in this
+    /// process. Its progress is the place it is at; its result is read with [`raul_ui_service::stability::parse_result`]
+    /// from [`Jobs::output`]. It reads the Profile and holds no Instance lock itself, so it is no writing job.
+    ///
+    /// # Errors
+    /// Never in practice; the signature is the one of the other starts.
+    pub fn start_stability(
+        &mut self,
+        request: raul_ui_service::stability::StabilityRequest,
+    ) -> Result<JobId, JobError> {
+        let runner = self.sweep.clone().unwrap_or_else(|| {
+            Arc::new(raul_ui_service::stability::EngineSweep::new(
+                self.context.clone(),
+                &request,
+            ))
+        });
+        let job = raul_ui_service::stability::job(request, runner);
+        self.start_direct(Action::Scene, job, false)
     }
 
     /// Starts `op` on the Nexus API key as a job that runs in this process (docs/adr/0024). The key of a save is held
