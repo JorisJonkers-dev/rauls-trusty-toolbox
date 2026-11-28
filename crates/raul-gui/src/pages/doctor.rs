@@ -30,7 +30,7 @@ crate::texts!(TEXTS {
     STATE_PROBLEMS = "{n} problems";
     STATE_WARNING = "1 warning";
     STATE_WARNINGS = "{n} warnings";
-    STATE_RAN = "Ran {ago} · {profile}";
+    STATE_RAN = "Ran {ago}";
     AGO_NOW = "just now";
     AGO_MINUTES = "{n} min ago";
     AGO_HOURS = "{n} h ago";
@@ -38,7 +38,7 @@ crate::texts!(TEXTS {
     RUN_AGAIN = "Run all checks again";
     CANCEL = "Cancel";
     INTRO_TITLE = "Check the whole setup";
-    INTRO_BODY = "The Doctor looks at the game folder, the storage, the engine, the load order, LOD and the rest of this profile, and tells you what to fix and where. It only reads: nothing changes until you press a fix.";
+    INTRO_BODY = "The Doctor looks at the game folder, the storage, the engine, the load order, LOD and the rest of the setup, and tells you what to fix and where. It only reads: nothing changes until you press a fix.";
     NOT_CHECKED = "Not checked";
     CHECKING = "Checking";
     FOUND = "Found";
@@ -143,7 +143,7 @@ impl Doctor {
                 found: Some(found),
                 revealed,
                 // The reveal waits: a fixture shows the same picture every time.
-                last: Some(Instant::now() + Duration::from_secs(3600)),
+                last: Some(Instant::now() + Duration::from_hours(1)),
             }),
             ..Doctor::default()
         }
@@ -168,19 +168,16 @@ impl Doctor {
             revealed: 0,
             last: None,
         };
-        match cx.shell.instance.clone() {
-            Some(instance) => match start(cx, &doctor_command(&instance)) {
+        if let Some(instance) = cx.shell.instance.clone() {
+            match start(cx, &doctor_command(&instance)) {
                 Ok(id) => {
                     self.pending.add((), id);
                     run.job = Some(id);
                 }
                 Err(e) => run.found = Some(known_facts(cx, Some(e.what.to_owned()))),
-            },
-            None => {
-                let mut found = known_facts(cx, None);
-                found.note = Some(NOTE_NO_INSTANCE.to_owned());
-                run.found = Some(found);
             }
+        } else {
+            run.found = Some(known_facts(cx, Some(NOTE_NO_INSTANCE.to_owned())));
         }
         self.running = Some(run);
     }
@@ -393,10 +390,8 @@ impl Page for Doctor {
         if parts.is_empty() {
             parts.push(STATE_ALL_GOOD.to_owned());
         }
-        let ran = STATE_RAN
-            .replace("{ago}", &ago(done.at.elapsed()))
-            .replace("{profile}", self.profile_name());
-        format!("{} · {ran}", parts.join(", "))
+        let ran = STATE_RAN.replace("{ago}", &ago(done.at.elapsed()));
+        format!("{} · {ran} · {}", parts.join(", "), self.profile_name())
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -787,7 +782,7 @@ mod tests {
     #[test]
     fn ago_counts_minutes_and_hours() {
         assert_eq!(ago(Duration::from_secs(5)), AGO_NOW);
-        assert_eq!(ago(Duration::from_secs(5 * 60)), "5 min ago");
-        assert_eq!(ago(Duration::from_secs(3 * 3600)), "3 h ago");
+        assert_eq!(ago(Duration::from_mins(5)), "5 min ago");
+        assert_eq!(ago(Duration::from_hours(3)), "3 h ago");
     }
 }

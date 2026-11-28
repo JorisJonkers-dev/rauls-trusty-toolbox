@@ -788,19 +788,25 @@ fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour: Color32) 
         }
         PageId::Doctor => {
             // A syringe: a barrel on the diagonal with a plunger and a needle.
-            let (a, b) = (
+            let (along, across) = (
                 egui::vec2(1.0, -1.0).normalized(),
                 egui::vec2(1.0, 1.0).normalized(),
             );
             let barrel = [
-                c - a * 6.0 - b * 3.0,
-                c + a * 3.0 - b * 3.0,
-                c + a * 3.0 + b * 3.0,
-                c - a * 6.0 + b * 3.0,
+                c - along * 6.0 - across * 3.0,
+                c + along * 3.0 - across * 3.0,
+                c + along * 3.0 + across * 3.0,
+                c - along * 6.0 + across * 3.0,
             ];
             p.add(egui::Shape::closed_line(barrel.to_vec(), s));
-            p.line_segment([c + a * 3.0, c + a * 8.0], s);
-            p.line_segment([c - a * 6.0 - b * 5.0, c - a * 6.0 + b * 5.0], s);
+            p.line_segment([c + along * 3.0, c + along * 8.0], s);
+            p.line_segment(
+                [
+                    c - along * 6.0 - across * 5.0,
+                    c - along * 6.0 + across * 5.0,
+                ],
+                s,
+            );
         }
         PageId::Settings => {
             p.circle_stroke(c, 7.5, s);
