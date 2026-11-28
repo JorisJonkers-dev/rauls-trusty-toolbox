@@ -123,7 +123,7 @@ impl Fixture {
         let exec = self.exec();
         let app = App::new(Jobs::new(Arc::new(exec)).with_context(self.context()));
         let mut h = Harness::builder()
-            .with_size([1280.0, 800.0])
+            .with_size([1280.0, 1000.0])
             .build_eframe(|cc| {
                 raul_gui::set_up(&cc.egui_ctx);
                 app

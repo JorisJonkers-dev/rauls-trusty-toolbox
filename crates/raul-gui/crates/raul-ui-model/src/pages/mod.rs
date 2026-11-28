@@ -15,6 +15,7 @@ pub mod lod_quality;
 pub mod lod_settings;
 pub mod mods;
 pub mod mods_install;
+pub mod mods_test;
 pub mod nexus;
 pub mod settings;
 pub mod setup;
