@@ -13,7 +13,8 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::lod::{
-    CURRENT_STATUS, DONE_STATUS, GENERATE, STATE_CURRENT, STOP, STOPPED_STATUS,
+    BUILD_LOD, CURRENT_STATUS, DONE_STATUS, GENERATE, REBUILD_LOD, STATE_CURRENT, STOP,
+    STOPPED_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -134,10 +135,15 @@ fn settle(h: &mut Harness<'static, App>) {
 
 /// Presses Generate and confirms the dialog it opens.
 fn generate(h: &mut Harness<'static, App>) {
-    h.get_by_label(GENERATE).click();
+    let page_button = if h.query_by_label(BUILD_LOD).is_some() {
+        BUILD_LOD
+    } else {
+        REBUILD_LOD
+    };
+    h.get_by_label(page_button).click();
     h.run_steps(4);
     assert!(h.state().dialogs().is_open(), "Generate asks first");
-    // The dialog's action is the second button labelled Generate; the page's own is under the backdrop.
+    // The dialog's action is the only button labelled Generate; the page's own is Build LOD or Rebuild LOD.
     h.get_all_by_label(GENERATE).last().unwrap().click();
 }
 
@@ -155,7 +161,7 @@ fn generate_keeps_one_enabled_mod_and_a_second_run_finds_it_current() {
         "the plan is read and its block shown"
     );
 
-    h.get_by_label(GENERATE).click();
+    h.get_by_label(BUILD_LOD).click();
     h.run_steps(4);
     assert!(h.state().dialogs().is_open(), "Generate asks first");
     h.get_by_label(msg::CANCEL).click();
@@ -231,5 +237,5 @@ fn stop_ends_the_run_and_adds_nothing() {
             f.modlist()
         );
     }
-    assert!(h.query_by_label(GENERATE).is_some(), "it can run again");
+    assert!(h.query_by_label(REBUILD_LOD).is_some(), "it can run again");
 }
