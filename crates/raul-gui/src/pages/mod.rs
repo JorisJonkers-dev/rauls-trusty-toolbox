@@ -108,6 +108,16 @@ pub trait Page {
     /// Draws the page's content.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
 
+    /// Takes the state the window read at start; a page that keeps something between runs overrides it.
+    fn restore(&mut self, state: &crate::store::AppState) {
+        let _ = state;
+    }
+
+    /// Puts what the page keeps between runs into `state`, for the save after a frame that changed it.
+    fn capture(&self, state: &mut crate::store::AppState) {
+        let _ = state;
+    }
+
     /// Its strings, for the catalogue checks.
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
         &[]

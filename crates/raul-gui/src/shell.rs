@@ -10,6 +10,7 @@ use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, Dialogs};
 use crate::jobs::Jobs;
 use crate::pages::{self, NavFacts, Page, PageCx, ShellState};
+use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
@@ -49,8 +50,11 @@ pub struct App {
     styled: bool,
     smoke: Option<u32>,
     instance: InstanceLookup,
-    /// The profiles, kept in memory for the session: nothing saves them yet.
+    /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
+    store: Option<Store>,
+    /// The state of the last frame, which the exit saves again when a write failed.
+    latest: Option<AppState>,
 }
 
 /// How the shell keeps [`ShellState::instance`] current: one `raul config get instance` at start, and another after
@@ -91,6 +95,49 @@ impl App {
             smoke: None,
             instance: InstanceLookup::default(),
             profiles: default_profiles(),
+            store: None,
+            latest: None,
+        }
+    }
+
+    /// The shell with what the state file holds: the display and the section folds go into `ctx` (which is set up
+    /// with that display), the pages get their data, and every later change is saved. A missing or damaged file
+    /// gives the defaults.
+    #[must_use]
+    pub fn with_store(mut self, mut store: Store, ctx: &egui::Context) -> App {
+        let state = store.load();
+        crate::set_up_with(ctx, state.shared.appearance);
+        pages::settings::set_folds(ctx, state.shared.folds.clone());
+        for page in &mut self.pages {
+            page.restore(&state);
+        }
+        if let Some(profiles) = state.shared.profiles.clone() {
+            self.profiles = profiles;
+        }
+        self.store = Some(store);
+        self
+    }
+
+    /// The state the window keeps between runs, as it is now.
+    fn state(&self, ctx: &egui::Context) -> AppState {
+        let mut state = AppState::default();
+        state.shared.appearance = theme::display(ctx);
+        state.shared.folds = pages::settings::folds(ctx);
+        for page in &self.pages {
+            page.capture(&mut state);
+        }
+        state.shared.profiles = Some(self.profiles.clone());
+        state
+    }
+
+    /// Saves the state when it changed since it was read or last saved.
+    fn persist(&mut self, ctx: &egui::Context) {
+        if self.store.is_some() {
+            let state = self.state(ctx);
+            if let Some(store) = &mut self.store {
+                store.save(&state);
+            }
+            self.latest = Some(state);
         }
     }
 
@@ -224,6 +271,7 @@ impl App {
         self.answers();
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
+        self.persist(&ctx);
         if let Some(view) = self.shell.go_to.take() {
             self.view = view;
         }
@@ -637,6 +685,13 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Every frame saved its changes; this tries again what a failed write left.
+        if let (Some(store), Some(state)) = (&mut self.store, &self.latest) {
+            store.save(state);
+        }
     }
 }
 

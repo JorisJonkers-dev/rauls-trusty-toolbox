@@ -1033,7 +1033,7 @@ fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
 }
 
 /// A magnifying glass at `centre`.
-fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
+pub(super) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
     let stroke = egui::Stroke::new(1.6, t.muted.color());
     let lens = centre + egui::vec2(-1.5, -1.5);
     ui.painter().circle_stroke(lens, 4.5, stroke);
@@ -1044,7 +1044,7 @@ fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
 }
 
 /// A chevron at `centre`: pointing right when folded, down when open.
-fn chevron(ui: &egui::Ui, centre: egui::Pos2, open: bool, t: &Tokens) {
+pub(super) fn chevron(ui: &egui::Ui, centre: egui::Pos2, open: bool, t: &Tokens) {
     let d = 4.0;
     let points = if open {
         [
