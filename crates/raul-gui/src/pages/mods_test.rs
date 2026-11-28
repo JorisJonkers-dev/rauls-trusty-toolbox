@@ -71,6 +71,8 @@ pub struct TestTab {
     run_setup: Option<Setup>,
     /// Cancel was pressed; the job has not ended yet.
     stopping: bool,
+    /// The palette or the Home banner asked for a run: it starts when the tab is drawn with an Instance.
+    pub autostart: bool,
 }
 
 impl TestTab {
@@ -130,7 +132,10 @@ impl TestTab {
             profile: profile.map(str::to_owned),
             ttw: setup.ttw,
         });
-        let run = self.stability_card(ui, &t, setup, request.is_some());
+        let mut run = self.stability_card(ui, &t, setup, request.is_some());
+        if std::mem::take(&mut self.autostart) && request.is_some() {
+            run = Click::Run;
+        }
         match run {
             Click::Run => {
                 if let Some(request) = request {

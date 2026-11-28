@@ -1150,6 +1150,11 @@ impl Page for Mods {
                 }
                 true
             }
+            Task::RunStabilityTest => {
+                self.test.state.tab = Tab::TestSetup;
+                self.test.autostart = true;
+                true
+            }
             Task::OpenMod(name) => {
                 self.test.state.tab = Tab::ModList;
                 self.state.query.clear();

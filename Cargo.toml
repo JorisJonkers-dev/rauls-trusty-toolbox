@@ -54,6 +54,7 @@ ttwright-contract = { path = "components/ttwright-rs/crates/ttwright-contract" }
 ttwright-testkit = { path = "components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-api = { path = "components/lodwright-rs/crates/lodwright-api" }
 lodwright-contract = { path = "components/lodwright-rs/crates/lodwright-contract" }
+lodwright-core = { path = "components/lodwright-rs/crates/lodwright-core" }
 lodwright-testkit = { path = "components/lodwright-rs/crates/lodwright-testkit" }
 # The OS credential store for the Nexus API key (Secret Service, Credential Manager, Keychain; docs/adr 0024).
 keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }

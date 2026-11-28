@@ -13,7 +13,7 @@
 use super::settings::{
     Pending, UNREADABLE, Visits, error_block, failure_of, read_config, settle, share_config, start,
 };
-use super::{Fixture, Page, PageCx, ShellState};
+use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
@@ -1020,14 +1020,14 @@ impl Home {
     }
 
     /// The untested-setup banner (F-HOME-02): shown while the exact mod set and order has no test. "Not now" hides
-    /// it until the setup changes; "Run stability test" waits for the test action.
+    /// it until the setup changes; "Run stability test" opens the Test your setup tab and starts the run.
     fn banner_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if !self.banner_shows() {
             return;
         }
         let t = *cx.tokens;
         let warn = t.warn.color();
-        let mut dismiss = false;
+        let (mut dismiss, mut run) = (false, false);
         egui::Frame::new()
             .stroke(Stroke::new(1.0, warn))
             .corner_radius(14.0)
@@ -1048,15 +1048,17 @@ impl Home {
                         ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // No stability test action exists yet, so its button is shown disabled.
-                        ui.add_enabled_ui(false, |ui| {
-                            widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
-                        });
+                        run = widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
+                            .clicked();
                         dismiss =
                             widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked();
                     });
                 });
             });
+        if run {
+            cx.shell.go_to = Some(View::Page(PageId::Mods));
+            cx.shell.task = Some(Task::RunStabilityTest);
+        }
         if dismiss && let Some(setup) = self.setup() {
             self.stability.dismiss(signature(&setup));
             cx.shell.toast(NOT_NOW_TOAST);
@@ -1765,7 +1767,7 @@ mod tests {
         assert!(h.query_by_label(BANNER_TITLE).is_some());
         assert!(h.query_by_label(RUN_STABILITY_TEST).is_some());
         assert!(
-            h.get_by_label(RUN_STABILITY_TEST)
+            !h.get_by_label(RUN_STABILITY_TEST)
                 .accesskit_node()
                 .is_disabled()
         );
@@ -1774,5 +1776,13 @@ mod tests {
         h.run_steps(3);
         assert!(h.query_by_label(BANNER_TITLE).is_none());
         assert!(h.query_by_label(NOT_NOW_TOAST).is_some());
+    }
+
+    #[test]
+    fn run_stability_test_opens_the_test_tab_and_asks_for_the_run() {
+        let mut h = show_home(ready_home(&[("A", true)]));
+        h.get_by_label(RUN_STABILITY_TEST).click();
+        h.run_steps(3);
+        assert_eq!(h.state().view(), View::Page(PageId::Mods));
     }
 }

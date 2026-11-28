@@ -103,6 +103,8 @@ pub enum Task {
     CheckForUpdates,
     /// Open this mod's details with the filters cleared.
     OpenMod(String),
+    /// Open the Test your setup tab of the Mods page and start the stability test.
+    RunStabilityTest,
 }
 
 /// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field

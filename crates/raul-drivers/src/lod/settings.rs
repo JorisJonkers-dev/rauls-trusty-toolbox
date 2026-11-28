@@ -125,6 +125,10 @@ pub mod catalogue {
     pub const TREES: &str = "Trees";
     /// Trees, explained.
     pub const TREES_HELP: &str = "Build distant trees.";
+    /// Tree density.
+    pub const TREE_DENSITY: &str = "Tree density";
+    /// Tree density, explained.
+    pub const TREE_DENSITY_HELP: &str = "The share of the distant trees that are built, from 0 to 1. 1 builds every tree; less builds fewer, spread evenly, which makes the LOD smaller and faster to build.";
     /// Workers.
     pub const THREADS: &str = "Workers";
     /// Workers, explained.
@@ -283,7 +287,7 @@ macro_rules! level_rows {
 
 const LEVEL_ROWS: [Descriptor; 24] = level_rows!("4", "8", "16", "32");
 
-const BASE_ROWS: [Descriptor; 22] = [
+const BASE_ROWS: [Descriptor; 23] = [
     row(
         "worlds",
         1,
@@ -331,6 +335,14 @@ const BASE_ROWS: [Descriptor; 22] = [
         NONE,
         catalogue::TREES,
         catalogue::TREES_HELP,
+    ),
+    row(
+        "trees.density",
+        2,
+        Kind::Number,
+        (Some(0.0), Some(1.0)),
+        catalogue::TREE_DENSITY,
+        catalogue::TREE_DENSITY_HELP,
     ),
     row(
         "inclusion.exclude_plugins",
@@ -466,8 +478,8 @@ const BASE_ROWS: [Descriptor; 22] = [
 ];
 
 /// Every option, in the order a view lists them: tier 1, then the advanced ones.
-pub const OPTIONS: [Descriptor; 46] = {
-    let mut all = [BASE_ROWS[0]; 46];
+pub const OPTIONS: [Descriptor; 47] = {
+    let mut all = [BASE_ROWS[0]; 47];
     let mut i = 0;
     while i < BASE_ROWS.len() {
         all[i] = BASE_ROWS[i];
@@ -506,6 +518,7 @@ fn generator_key(key: &str) -> Option<String> {
         | "terrain.water_polygons"
         | "terrain.texture_scales"
         | "output.pack"
+        | "trees.density"
         | "inclusion.exclude_plugins"
         | "inclusion.only_plugins"
         | "inclusion.exclude_records"
@@ -2093,5 +2106,40 @@ mod tests {
             parse_value("nope", &[]).unwrap_err().code,
             RefusalCode::UnknownKey
         );
+    }
+
+    /// Tree density is a number from 0 to 1 that the generator lists; it reaches the request only below 1.
+    #[test]
+    fn the_tree_density_row_is_in_range_and_only_below_one_reaches_the_request() {
+        let d = descriptor("trees.density").unwrap();
+        assert_eq!((d.tier, d.kind), (2, Kind::Number));
+        assert!(listed_in(generator(), d));
+        assert_eq!(default_value("trees.density"), Some(json!(1.0)));
+        let dir = TempDir::new("raul-lodset-density");
+        let at = at(&dir);
+        let none = super::super::request_parts(&Settings::default());
+        assert!(none["trees"].get("density").is_none());
+        set(&at, "trees.density", &json!(0.35)).unwrap();
+        let on = super::super::request_parts(&Settings::load_file(&at.file).unwrap());
+        assert!((on["trees"]["density"].as_f64().unwrap() - 0.35).abs() < 1e-6);
+        let request = serde_json::json!({
+            "schema_version": 1, "contract": "lodwright-request", "data_folder": "/d",
+            "plugins": ["A.esm"], "worlds": [], "output_dir": "/o",
+            "terrain": on["terrain"], "objects": on["objects"], "trees": on["trees"],
+            "inclusion": on["inclusion"], "limits": on["limits"],
+        });
+        super::super::check_request(&request).unwrap();
+        set(&at, "trees.density", &json!(1.0)).unwrap();
+        let full = super::super::request_parts(&Settings::load_file(&at.file).unwrap());
+        assert_eq!(full, none, "a density of 1 is the default and is left out");
+        for bad in [json!(-0.1), json!(1.5)] {
+            assert_eq!(
+                set(&at, "trees.density", &bad).unwrap_err().code,
+                RefusalCode::OutOfRange
+            );
+        }
+        reset(&at, false).unwrap();
+        let back = super::super::request_parts(&Settings::load_file(&at.file).unwrap_or_default());
+        assert_eq!(back, none);
     }
 }

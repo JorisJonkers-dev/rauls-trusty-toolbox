@@ -408,16 +408,13 @@ impl App {
 
     /// The palette's rows (F-OVERLAY-08): the pages and actions this window can open or run, "Switch to" each
     /// profile, and every mod. A page the window has no screen for (Doctor, Real data) and the actions that need
-    /// the stability test or the benchmark, which cannot be started yet, are left out.
+    /// the benchmark, which cannot be started yet, are left out.
     fn palette_entries(&self) -> Vec<Entry> {
         let mut all: Vec<Entry> = palette::entries(&Keymap::default(), false)
             .into_iter()
             .filter(|e| match &e.action {
                 Do::Page(p) => page_view(*p).is_some(),
-                Do::Action(a) => !matches!(
-                    a,
-                    PaletteAction::RunStabilityTest | PaletteAction::RunBenchmark
-                ),
+                Do::Action(a) => !matches!(a, PaletteAction::RunBenchmark),
                 _ => true,
             })
             .collect();
@@ -468,8 +465,11 @@ impl App {
                     open(self, PageId::Versions, Some(Task::CheckForUpdates));
                 }
                 PaletteAction::NewProfile => self.open_new_profile(),
+                PaletteAction::RunStabilityTest => {
+                    open(self, PageId::Mods, Some(Task::RunStabilityTest));
+                }
                 // Not offered by the palette: no run can be started from this window yet.
-                PaletteAction::RunStabilityTest | PaletteAction::RunBenchmark => {}
+                PaletteAction::RunBenchmark => {}
             },
         }
     }

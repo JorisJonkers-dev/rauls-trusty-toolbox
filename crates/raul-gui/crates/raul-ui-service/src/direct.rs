@@ -316,6 +316,7 @@ pub fn for_command_in(
         | "update-rollback" => Some(update(id, rest)),
         "lod-plan" => Some(lod_read(rest, ctx, raul_cli::lod_plan_document)),
         "lod-mods" => Some(lod_read(rest, ctx, raul_cli::lod_mods_document)),
+        "lod-estimate" => Some(lod_read(rest, ctx, raul_cli::lod_estimate_document)),
         "version" => Some(version()),
         "detect" => Some(detect(rest)),
         "config-list" | "config-get" | "config-set" | "config-unset" => Some(config(id, rest, ctx)),
@@ -1322,6 +1323,7 @@ fn progress_event(spec: &JobSpec, feed: &mut Feed<'_>, event: &Event) {
         done: event.done.unwrap_or(0),
         total: event.total,
         message: None,
+        minutes_left: None,
     });
 }
 

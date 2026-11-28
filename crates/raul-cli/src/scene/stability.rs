@@ -2,17 +2,15 @@
 //! The stability sweeps as a call the window makes: `raul scene sweep` over the place lists nv-rs keeps, with the
 //! place it is at reported while it runs, and a stop that reaches the game start.
 //!
-//! The engine's sweep library reports no place while it works: it appends one row per finished place to `sweep.md`
-//! (about every three seconds) and says the rest at its end. This reads that report as it grows, so the place is known to
-//! within a few seconds and a place that stopped the game is known when the sweep ends. A per-place call in
-//! `fork_scene::tool::sweep` would make both exact (nv-rs change, not made here).
+//! The engine's sweep library tells an observer which place it is loading (`fork_scene::tool::sweep_observed`), so the
+//! place is exact, and asks it between places whether to stop. The stop also ends the running game start at once.
 
 use super::{Flags, Halt, SWEEP_PLACES, SceneLauncher, profile_start, setup, sweep_soak};
 use fork_scene::tool;
 use raul_core::context::Context;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// How often the report is read and a stop is looked for.
@@ -114,20 +112,26 @@ pub fn sweep_built_in(
     let out = start.out.clone();
     let report = out.join("sweep.md");
     let say = |_: &str| {};
+    let watcher = Watcher::new(&names, stop);
     let mut shown: Option<SweepWhere> = None;
     let ended = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| tool::sweep(&request, &launcher, &say));
+        let worker = scope.spawn(|| tool::sweep_observed(&request, &launcher, &say, &watcher));
         let mut asked = false;
-        while !worker.is_finished() {
+        loop {
+            let finished = worker.is_finished();
             if !asked && stop() {
                 asked = true;
                 halt.stopped.store(true, Ordering::SeqCst);
                 end_start(halt.pid.load(Ordering::SeqCst));
             }
-            let at = place_at(&names, &report);
-            if shown.as_ref() != Some(&at) {
+            if let Some(at) = watcher.at()
+                && shown.as_ref() != Some(&at)
+            {
                 on_place(&at);
                 shown = Some(at);
+            }
+            if finished {
+                break;
             }
             std::thread::sleep(TICK);
         }
@@ -144,7 +148,7 @@ pub fn sweep_built_in(
             failed: r.failed,
             hitches: hitches_under(&out),
             report: r.report,
-            stopped,
+            stopped: stopped || r.cancelled,
         }),
         Err(_) if stopped => Ok(SweepEnd {
             places: names.len(),
@@ -153,6 +157,53 @@ pub fn sweep_built_in(
             ..SweepEnd::default()
         }),
         Err(e) => Err(e),
+    }
+}
+
+/// Hears the engine's sweep: keeps the place it is at, and answers its stop question from the caller's.
+struct Watcher<'a> {
+    at: Mutex<Option<usize>>,
+    names: &'a [String],
+    stop: &'a (dyn Fn() -> bool + Sync),
+}
+
+impl<'a> Watcher<'a> {
+    fn new(names: &'a [String], stop: &'a (dyn Fn() -> bool + Sync)) -> Self {
+        Self {
+            at: Mutex::new(None),
+            names,
+            stop,
+        }
+    }
+
+    /// The place the engine last said it is loading.
+    fn at(&self) -> Option<SweepWhere> {
+        let index = (*self.at.lock().ok()?)?;
+        Some(place_of(self.names, index))
+    }
+}
+
+impl tool::SweepObserver for Watcher<'_> {
+    fn event(&self, event: tool::SweepEvent) {
+        if let tool::SweepEvent::PlaceStarted { index, .. } = event
+            && let Ok(mut at) = self.at.lock()
+        {
+            *at = Some(index);
+        }
+    }
+
+    fn should_stop(&self) -> bool {
+        (self.stop)()
+    }
+}
+
+/// The place at `index` (from 0) of `names`, as a [`SweepWhere`].
+fn place_of(names: &[String], index: usize) -> SweepWhere {
+    let at = index.min(names.len().saturating_sub(1));
+    SweepWhere {
+        place: at + 1,
+        of: names.len(),
+        name: names.get(at).cloned().unwrap_or_default(),
     }
 }
 
@@ -169,23 +220,6 @@ fn end_start(pid: u32) {
         false,
         None,
     );
-}
-
-/// The place the sweep is loading, from the rows its report holds: the one after the last place it finished.
-fn place_at(names: &[String], report: &Path) -> SweepWhere {
-    let text = std::fs::read_to_string(report).unwrap_or_default();
-    let done = text
-        .lines()
-        .filter_map(|l| l.strip_prefix("| "))
-        .filter_map(|l| l.split(" | ").next())
-        .filter_map(|n| names.iter().position(|p| p == n))
-        .max();
-    let at = done.map_or(0, |i| i + 1).min(names.len().saturating_sub(1));
-    SweepWhere {
-        place: at + 1,
-        of: names.len(),
-        name: names.get(at).cloned().unwrap_or_default(),
-    }
 }
 
 /// The hitches the game logged in a sweep's folders: the `hitch:` lines of each start's `run.log`.
@@ -219,29 +253,39 @@ mod tests {
     }
 
     #[test]
-    fn the_place_after_the_last_row_of_the_report_is_the_one_loading() {
+    fn the_watcher_keeps_the_place_the_engine_started_and_asks_the_caller_to_stop() {
+        use tool::SweepObserver;
         let names: Vec<String> = ["a", "b", "c"].map(str::to_owned).to_vec();
-        let dir = std::env::temp_dir().join(format!("raul-sweep-at-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let report = dir.join("sweep.md");
-        assert_eq!(place_at(&names, &report).name, "a");
-        std::fs::write(
-            &report,
-            "# Sweep\n\n| place | result |\n| --- | --- |\n| a | ok: x |\n",
-        )
-        .unwrap();
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        let stop = || flag.load(Ordering::SeqCst);
+        let w = Watcher::new(&names, &stop);
+        assert_eq!(w.at(), None);
+        w.event(tool::SweepEvent::PlaceStarted {
+            index: 1,
+            total: 3,
+            name: "b".into(),
+        });
         assert_eq!(
-            place_at(&names, &report),
-            SweepWhere {
+            w.at(),
+            Some(SweepWhere {
                 place: 2,
                 of: 3,
                 name: "b".into()
-            }
+            })
         );
-        // A place the engine skipped after a stop is passed over.
-        std::fs::write(&report, "| a | ok: x |\n| c | ok: y |\n").unwrap();
-        assert_eq!(place_at(&names, &report).place, 3);
-        std::fs::remove_dir_all(&dir).unwrap();
+        w.event(tool::SweepEvent::PlacePassed { index: 1 });
+        w.event(tool::SweepEvent::Finished);
+        assert_eq!(w.at().unwrap().place, 2);
+        assert!(!w.should_stop());
+        flag.store(true, Ordering::SeqCst);
+        assert!(w.should_stop());
+    }
+
+    #[test]
+    fn a_place_past_the_end_stays_on_the_list() {
+        assert_eq!(place_of(&[], 0).of, 0);
+        let names: Vec<String> = ["a", "b"].map(str::to_owned).to_vec();
+        assert_eq!(place_of(&names, 5).place, 2);
     }
 
     #[test]
@@ -264,16 +308,6 @@ mod tests {
         assert!(r2.is_err());
         drop(dir);
         assert_eq!(seen, 0);
-    }
-
-    #[test]
-    fn a_report_with_no_places_and_a_row_past_the_end_stay_on_the_list() {
-        let dir = nvmod_testkit::TempDir::new("sweep-at-edge");
-        let report = dir.path().join("sweep.md");
-        assert_eq!(place_at(&[], &report).of, 0);
-        let names: Vec<String> = ["a", "b"].map(str::to_owned).to_vec();
-        std::fs::write(&report, "| a | ok |\n| b | ok |\n").unwrap();
-        assert_eq!(place_at(&names, &report).place, 2);
     }
 
     #[test]

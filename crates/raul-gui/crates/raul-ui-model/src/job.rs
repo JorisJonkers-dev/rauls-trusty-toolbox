@@ -72,6 +72,10 @@ pub enum JobEvent {
         total: Option<u64>,
         /// A line to show.
         message: Option<String>,
+        /// The minutes the job still needs, when its Component estimates them; kept from the last estimate when an
+        /// event has none.
+        #[serde(default)]
+        minutes_left: Option<u64>,
     },
     /// A log line (never game data).
     Log {
@@ -125,6 +129,8 @@ pub struct JobView {
     pub done: u64,
     /// Units in all.
     pub total: Option<u64>,
+    /// The minutes the job still needs, as its Component last estimated them; `None` until it has.
+    pub minutes_left: Option<u64>,
     /// The last lines.
     pub log_tail: Vec<String>,
     /// The exit class once finished.
@@ -236,6 +242,7 @@ impl JobTable {
                     phase: String::new(),
                     done: 0,
                     total: None,
+                    minutes_left: None,
                     log_tail: Vec::new(),
                     exit: None,
                     last_seq: 0,
@@ -249,10 +256,15 @@ impl JobTable {
                 done,
                 total,
                 message,
+                minutes_left,
             } => self.with_live(id, seq, |j| {
                 j.phase = phase;
                 j.done = done;
                 j.total = total;
+                // A phase that starts has no estimate of its own: the last one stands until a new one comes.
+                if minutes_left.is_some() {
+                    j.minutes_left = minutes_left;
+                }
                 if let Some(m) = message {
                     push_log(j, m);
                 }
@@ -345,7 +357,34 @@ mod tests {
             done,
             total: Some(5),
             message: Some(format!("step {done}")),
+            minutes_left: None,
         }
+    }
+
+    #[test]
+    fn the_minutes_left_stay_until_a_new_estimate_comes() {
+        let mut t = JobTable::default();
+        started(&mut t, 1);
+        assert_eq!(t.get(JobId(1)).unwrap().minutes_left, None);
+        let with = |seq, minutes_left| JobEvent::Progress {
+            id: JobId(1),
+            seq,
+            phase: "terrain".into(),
+            done: 1,
+            total: Some(5),
+            message: None,
+            minutes_left,
+        };
+        t.apply(with(1, Some(12)));
+        assert_eq!(t.get(JobId(1)).unwrap().minutes_left, Some(12));
+        t.apply(with(2, None));
+        assert_eq!(
+            t.get(JobId(1)).unwrap().minutes_left,
+            Some(12),
+            "a phase that starts has no estimate of its own"
+        );
+        t.apply(with(3, Some(11)));
+        assert_eq!(t.get(JobId(1)).unwrap().minutes_left, Some(11));
     }
 
     #[test]
