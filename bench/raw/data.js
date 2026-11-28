@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795891965003,
+  "lastUpdate": 1795892671597,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14356,6 +14356,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.562296,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a73e698e705cb950483aa742e46cba2b7d6cd11",
+          "message": "feat(gui): draw the TTW flow and the setup wizard in the redesign (#750)\n\n* feat(gui): draw the TTW flow and the setup wizard in the redesign\n\nBoth flows get the numbered step bar (new stepper module), their steps in cards, source rows with a status tag, and Back, Next and Skip in the floating action bar. Models, events and behaviour are unchanged.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T19:02:22Z",
+          "tree_id": "a189dcb4c1634595e57458fed5ca4d1ae6172584",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/2a73e698e705cb950483aa742e46cba2b7d6cd11"
+        },
+        "date": 1795892670640,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.0778789999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.644592,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.707998999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4932109999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.244730000000001,
             "unit": "ms"
           }
         ]
