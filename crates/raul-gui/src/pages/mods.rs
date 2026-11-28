@@ -1153,6 +1153,13 @@ impl Page for Mods {
         }
     }
 
+    fn nav_facts(&self) -> super::NavFacts {
+        super::NavFacts {
+            enabled_mods: (self.state.phase == Phase::Listed).then(|| self.state.enabled_count()),
+            ..super::NavFacts::default()
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let back = self.visits.returned(ui.ctx());

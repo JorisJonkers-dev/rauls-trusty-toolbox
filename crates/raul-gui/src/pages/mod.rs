@@ -44,6 +44,21 @@ pub struct ShellState {
     pub play_requested: bool,
     /// A view a page asks the shell to open next.
     pub go_to: Option<View>,
+    /// The engine build the top bar shows beside "Engine"; `None` while nothing has told the shell, and then the
+    /// bar shows no version.
+    pub engine_version: Option<String>,
+}
+
+/// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field
+/// is `None` or `false` until the page has read the fact, so the shell never shows a guess.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct NavFacts {
+    /// Plugins the load order check reports out of order; `None` until it was read.
+    pub order_errors: Option<usize>,
+    /// Whether the update check found a newer release.
+    pub update_available: bool,
+    /// How many mods are switched on; `None` until the mod list was read.
+    pub enabled_mods: Option<usize>,
 }
 
 /// What a page gets while it draws.
@@ -74,6 +89,11 @@ pub trait Page {
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
     fn attention(&self) -> Option<Attention> {
         None
+    }
+
+    /// What the page knows for the sidebar badges and the header's status pill; nothing by default.
+    fn nav_facts(&self) -> NavFacts {
+        NavFacts::default()
     }
 
     /// The page tools at the right of its header; at most one primary button (UI-RULES A1).

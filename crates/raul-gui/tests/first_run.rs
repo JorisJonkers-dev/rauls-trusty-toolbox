@@ -198,8 +198,8 @@ fn first_run_sorts_the_load_order_with_no_profile_action() {
     );
     assert!(h.query_by_label("A synthetic warning").is_some());
     assert!(
-        h.query_by_label_contains("rofile").is_none(),
-        "no word about a profile on the page"
+        h.query_by_label_contains("New profile").is_none(),
+        "no profile action on the page: the chip only names the active profile"
     );
     let written =
         std::fs::read_to_string(f.instance().join("profiles/Default/loadorder.txt")).unwrap();
