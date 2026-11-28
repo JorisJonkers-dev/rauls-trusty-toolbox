@@ -269,6 +269,87 @@ pub struct Progress {
     pub done: u64,
     /// Units in all, once known.
     pub total: Option<u64>,
+    /// The minutes the run still needs, as lodwright estimates them; `None` until the run has gone on long enough.
+    pub minutes_left: Option<u64>,
+}
+
+/// The stages a build is shown in (the design's "step 2 of 5"): lodwright's six phases and the Mod the Toolbox adds
+/// last, grouped as the demo names them.
+pub const STAGES: usize = 5;
+
+/// The stage a phase of a run belongs to, counted from 0: reading the plugins, terrain, objects, trees, packing.
+/// Packing holds lodwright's `pack` and `manifest` and the Toolbox's own `add_mod`, which all come after the trees.
+/// A phase this build does not know belongs to no stage, so the page names no step for it.
+pub fn stage_of(phase: &str) -> Option<usize> {
+    match phase {
+        "read_plugins" => Some(0),
+        "terrain" => Some(1),
+        "objects" => Some(2),
+        "trees" => Some(3),
+        "pack" | "manifest" | "add_mod" => Some(4),
+        _ => None,
+    }
+}
+
+/// A time left in plain words: `about 12 min left`, `about 1 h 5 min left`, `less than a minute left`.
+pub fn minutes_left_words(minutes: u64) -> String {
+    match minutes {
+        0 => "less than a minute left".to_owned(),
+        1..60 => format!("about {minutes} min left"),
+        _ => format!("about {} h {} min left", minutes / 60, minutes % 60),
+    }
+}
+
+/// A size in plain words: `about 1.9 GB`, `about 340 MB`.
+pub fn size_words(bytes: u64) -> String {
+    const MB: u64 = 1_000_000;
+    const GB: u64 = 1_000_000_000;
+    if bytes >= GB {
+        // One decimal, rounded to the nearest tenth of a GB.
+        let tenths = (bytes + GB / 20) / (GB / 10);
+        format!("about {}.{} GB", tenths / 10, tenths % 10)
+    } else {
+        format!("about {} MB", bytes.div_ceil(MB).max(1))
+    }
+}
+
+/// What lodwright's plan expects a run to write and take (`raul lod estimate --json`). It covers terrain only.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Estimate {
+    /// Bytes of the terrain files.
+    pub output_bytes: u64,
+    /// Seconds with `threads` workers.
+    pub expected_seconds: u64,
+    /// The workers the time assumes.
+    pub threads: u32,
+}
+
+impl Estimate {
+    /// The size and time in words: `about 1.9 GB · about 15 min`.
+    pub fn words(&self) -> String {
+        format!(
+            "{} · about {} min",
+            size_words(self.output_bytes),
+            self.expected_seconds.div_ceil(60).max(1)
+        )
+    }
+}
+
+/// Reads what `raul lod estimate --json` printed.
+///
+/// # Errors
+/// The output is not an estimate, in words.
+pub fn parse_estimate(stdout: &str) -> Result<Estimate, String> {
+    serde_json::from_str(stdout.trim()).map_err(|e| format!("not a LOD estimate: {e}"))
+}
+
+/// `raul lod estimate --instance <dir>`: the size and time lodwright's plan expects; nothing is run or written.
+pub fn estimate_command(instance: &str) -> Command {
+    Command::read(
+        "lod-estimate",
+        2,
+        &["lod", "estimate", "--instance", instance],
+    )
 }
 
 impl Progress {
@@ -495,6 +576,76 @@ mod tests {
         let newer = full.replacen("\"schema_version\": 1", "\"schema_version\": 2", 1);
         assert!(read_result(&newer).unwrap_err().contains("version 2"));
         assert!(read_result("").is_err());
+    }
+
+    #[test]
+    fn the_six_phases_of_lodwright_and_the_added_mod_fall_into_five_stages() {
+        let stages: Vec<Option<usize>> = [
+            "read_plugins",
+            "terrain",
+            "objects",
+            "trees",
+            "pack",
+            "manifest",
+            "add_mod",
+        ]
+        .iter()
+        .map(|p| stage_of(p))
+        .collect();
+        assert_eq!(
+            stages,
+            [
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(3),
+                Some(4),
+                Some(4),
+                Some(4)
+            ]
+        );
+        assert!(stages.iter().flatten().all(|s| *s < STAGES));
+        assert_eq!(
+            stage_of("water"),
+            None,
+            "a phase from a newer lodwright has no stage"
+        );
+        assert_eq!(stage_of(""), None);
+    }
+
+    #[test]
+    fn the_time_left_is_said_in_minutes_then_hours() {
+        assert_eq!(minutes_left_words(0), "less than a minute left");
+        assert_eq!(minutes_left_words(1), "about 1 min left");
+        assert_eq!(minutes_left_words(59), "about 59 min left");
+        assert_eq!(minutes_left_words(60), "about 1 h 0 min left");
+        assert_eq!(minutes_left_words(125), "about 2 h 5 min left");
+    }
+
+    #[test]
+    fn sizes_are_said_in_megabytes_below_a_gigabyte_and_tenths_of_one_above() {
+        assert_eq!(size_words(0), "about 1 MB");
+        assert_eq!(size_words(340_000_000), "about 340 MB");
+        assert_eq!(size_words(340_000_001), "about 341 MB");
+        assert_eq!(size_words(1_900_000_000), "about 1.9 GB");
+        assert_eq!(size_words(1_949_999_999), "about 1.9 GB");
+        assert_eq!(size_words(1_950_000_000), "about 2.0 GB");
+        assert_eq!(size_words(10_000_000_000), "about 10.0 GB");
+    }
+
+    #[test]
+    fn an_estimate_is_read_from_the_command_and_worded_with_its_size_and_time() {
+        let text = r#"{"output_bytes":1900000000,"expected_seconds":901,"threads":8,"worlds":["A"],"covers":["terrain"]}"#;
+        let e = parse_estimate(text).unwrap();
+        assert_eq!((e.output_bytes, e.threads), (1_900_000_000, 8));
+        assert_eq!(e.words(), "about 1.9 GB · about 16 min");
+        assert!(
+            parse_estimate("nope")
+                .unwrap_err()
+                .contains("not a LOD estimate")
+        );
+        assert_eq!(estimate_command("/i").rest(), ["--instance", "/i"]);
+        assert_eq!(estimate_command("/i").id, "lod-estimate");
     }
 
     #[test]

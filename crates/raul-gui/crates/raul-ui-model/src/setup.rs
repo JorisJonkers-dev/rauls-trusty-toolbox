@@ -595,6 +595,7 @@ pub fn to_job_event(id: JobId, line: &StreamLine) -> Option<JobEvent> {
                 done,
                 total: Some(*total),
                 message: Some(message).filter(|m| !m.is_empty()),
+                minutes_left: None,
             })
         }
         SetupEvent::Resumed {
@@ -606,6 +607,7 @@ pub fn to_job_event(id: JobId, line: &StreamLine) -> Option<JobEvent> {
             done: completed.len() as u64,
             total: Some(*total),
             message: None,
+            minutes_left: None,
         }),
         SetupEvent::Skipped {
             step,
@@ -626,6 +628,7 @@ pub fn to_job_event(id: JobId, line: &StreamLine) -> Option<JobEvent> {
                 ),
                 None => format!("skipped: {reason}"),
             }),
+            minutes_left: None,
         }),
         SetupEvent::Finished {
             status,

@@ -20,8 +20,8 @@ use raul_core::context::Context;
 
 const USAGE_LINE: &str = "lod takes `plan [--instance <dir>] [--profile <name>] [--world <name>]... [--allow-in-repo] \
      [--json]`, `generate [--instance <dir>] [--profile <name>] [--world <name>]... [--allow-in-repo] [--dry-run] \
-     [--timeout-secs <n>] [--json]`, `mods [--instance <dir>] [--profile <name>] [--json]` \
-     or `settings show|set|unset|reset|undo ...`";
+     [--timeout-secs <n>] [--json]`, `mods [--instance <dir>] [--profile <name>] [--json]`, \
+     `estimate [--instance <dir>] [--profile <name>] [--json]` or `settings show|set|unset|reset|undo ...`";
 
 struct Flags {
     instance: Option<PathBuf>,
@@ -87,6 +87,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         Some("plan") => plan(ctx, &args[1..], out, err),
         Some("generate") => generate(ctx, &args[1..], out, err),
         Some("mods") => mods(ctx, &args[1..], out, err),
+        Some("estimate") => estimate(ctx, &args[1..], out, err),
         Some("settings") => crate::lod_settings::run(ctx, &args[1..], out, err),
         _ => crate::usage(err, USAGE_LINE),
     }
@@ -174,6 +175,64 @@ pub fn mods_document(ctx: &Context, args: &[String]) -> Result<serde_json::Value
         verb: "mods",
         why: e.to_string(),
     })
+}
+
+/// The estimate of a run, as `raul lod estimate` reads it from its command line.
+fn estimate_of(
+    ctx: &Context,
+    args: &[String],
+) -> Result<(bool, String, lod::LodEstimate), Refusal> {
+    let flags = match parse(args, false) {
+        Ok(f) if f.worlds.is_empty() => f,
+        Ok(_) => {
+            return Err(Refusal::Usage(format!(
+                "--world is not an option of estimate\n{USAGE_LINE}"
+            )));
+        }
+        Err(why) => return Err(Refusal::Usage(format!("{why}\n{USAGE_LINE}"))),
+    };
+    let (instance, profile) = open_for(ctx, "estimate", flags.instance, flags.profile.as_deref())?;
+    let doc = lod::estimate(&instance, &profile).map_err(|why| Refusal::Refused {
+        verb: "estimate",
+        why,
+    })?;
+    Ok((flags.json, profile, doc))
+}
+
+/// The document `raul lod estimate --json` prints, for the window's direct job.
+///
+/// # Errors
+/// The usage error or refusal the command ends with.
+pub fn estimate_document(ctx: &Context, args: &[String]) -> Result<serde_json::Value, Refusal> {
+    let (_, _, doc) = estimate_of(ctx, args)?;
+    serde_json::to_value(&doc).map_err(|e| Refusal::Refused {
+        verb: "estimate",
+        why: e.to_string(),
+    })
+}
+
+/// `raul lod estimate`: the size and time lodwright's plan expects for a run (terrain only).
+fn estimate(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let (json, profile, doc) = match estimate_of(ctx, args) {
+        Ok(x) => x,
+        Err(r) => return print_refusal(err, &r),
+    };
+    let text = if json {
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        )
+    } else {
+        format!(
+            "raul lod estimate: profile `{profile}`, {}\n  about {} MiB and {} min with {} workers ({} only)\n",
+            doc.worlds.join(", "),
+            doc.output_bytes.div_ceil(1024 * 1024),
+            doc.minutes(),
+            doc.threads,
+            doc.covers.join(", ")
+        )
+    };
+    crate::write_or_fail(out, err, &text)
 }
 
 /// `raul lod mods`: the generated LOD Mods the Profile lists, highest priority first.

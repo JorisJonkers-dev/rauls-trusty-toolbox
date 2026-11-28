@@ -19,8 +19,9 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
 use raul_ui_model::pages::lod::{
-    BlockStatus, Outcome, Phase, Plan, Problem, Progress, State, Written, elapsed_words,
-    generate_command, parse_plan, plan_command, read_result,
+    BlockStatus, Estimate, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
+    elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
+    parse_plan, plan_command, read_result, stage_of,
 };
 use raul_ui_model::pages::lod_quality::{
     PRESETS, Preset, custom_texture, preset_commands, preset_of,
@@ -116,7 +117,11 @@ crate::texts!(TEXTS {
     STEP_TERRAIN = "Building distant land";
     STEP_OBJECTS = "Building distant objects";
     STEP_TREES = "Building distant trees";
+    STEP_PACK = "Packing the archive";
     STEP_MANIFEST = "Listing the files written";
+    STAGE_OF = "step {n} of {m}";
+    ESTIMATE = "Distant land: {words}";
+    ESTIMATE_HOVER = "What lodwright's plan expects for the terrain. Objects and trees add to it, and the time depends on your machine.";
     STEP_ADD_MOD = "Adding the LOD Mod";
     STEP_WORKING = "Working";
     UNREADABLE = "The command finished, but what it printed could not be read.";
@@ -229,6 +234,9 @@ pub struct Lod {
     built_preset: Option<Preset>,
     /// The Details section is open.
     details_open: bool,
+    /// The size and time lodwright's plan expects, once it has been read; `None` while it is being read or when it
+    /// cannot be (terrain switched off, no plan).
+    estimate: Option<Estimate>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +246,7 @@ enum Job {
     Existing,
     Settings,
     Apply,
+    Estimate,
 }
 
 impl Lod {
@@ -256,6 +265,7 @@ impl Lod {
             Job::Generate => i.map(generate_command),
             Job::Existing => i.map(generated_command),
             Job::Settings => i.map(show_command),
+            Job::Estimate => i.map(estimate_command),
             Job::Apply => None,
         }
     }
@@ -275,9 +285,9 @@ impl Lod {
                 self.run_preset = self.settings.as_ref().and_then(preset_of);
                 self.started = Some(std::time::Instant::now());
             }
-            Job::Existing | Job::Settings | Job::Apply => {}
+            Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
         }
-        if matches!(job, Job::Existing | Job::Settings) {
+        if matches!(job, Job::Existing | Job::Settings | Job::Estimate) {
             // A read for the page's note: when it cannot be made the note is simply not shown.
             if let Ok(id) = start(cx, &command) {
                 self.pending.add(job, id);
@@ -341,10 +351,12 @@ impl Lod {
             ..State::default()
         };
         self.settings = None;
+        self.estimate = None;
         self.built_preset = None;
         self.run(cx, Job::Plan);
         self.run(cx, Job::Existing);
         self.run(cx, Job::Settings);
+        self.run(cx, Job::Estimate);
     }
 
     /// Whether the quality settings are being written.
@@ -407,6 +419,7 @@ impl Lod {
                 phase: job.phase.clone(),
                 done: job.done,
                 total: job.total,
+                minutes_left: job.minutes_left,
             };
         }
     }
@@ -442,6 +455,12 @@ impl Lod {
                         self.settings = Some(doc);
                     }
                 }
+                Job::Estimate => {
+                    self.estimate = match &result {
+                        Ok(out) if out.code == Some(0) => parse_estimate(&out.stdout).ok(),
+                        _ => None,
+                    };
+                }
                 Job::Apply => match &result {
                     Ok(out) if out.code == Some(0) => {
                         if self.queue.is_empty() {
@@ -450,6 +469,7 @@ impl Lod {
                             }
                             self.run(cx, Job::Settings);
                             self.run(cx, Job::Existing);
+                            self.run(cx, Job::Estimate);
                         } else {
                             self.next_apply(cx);
                         }
@@ -640,6 +660,12 @@ impl Lod {
             };
             ui.add_space(6.0);
             ui.label(RichText::new(blurb).color(t.muted.color()));
+            if let Some(e) = &self.estimate {
+                ui.label(
+                    RichText::new(ESTIMATE.replace("{words}", &e.words())).color(t.muted.color()),
+                )
+                .on_hover_text(ESTIMATE_HOVER);
+            }
         });
         if let Some(i) = clicked
             && let Some(row) = PRESETS.get(i)
@@ -1019,12 +1045,8 @@ impl Lod {
             let what = if s.progress.phase.is_empty() {
                 PROGRESS_WAITING.to_owned()
             } else {
-                let mut what = step_text(&s.progress.phase).to_owned();
-                if let Some(at) = self.started {
-                    what.push_str(" · ");
-                    what.push_str(&elapsed_words(at.elapsed().as_secs()));
-                }
-                what
+                let elapsed = self.started.map(|at| elapsed_words(at.elapsed().as_secs()));
+                running_words(&s.progress, elapsed)
             };
             ui.label(RichText::new(what).color(t.muted.color()));
             ui.add_space(8.0);
@@ -1391,12 +1413,29 @@ fn generating_line(progress: &Progress, elapsed: Option<u64>) -> String {
     }
 }
 
+/// The sub line of a running build, as the demo words it: the step, which one of five it is, the time left lodwright
+/// estimates (once it does), and the time the run has taken.
+fn running_words(progress: &Progress, elapsed: Option<String>) -> String {
+    let mut parts = vec![step_text(&progress.phase).to_owned()];
+    if let Some(stage) = stage_of(&progress.phase) {
+        parts.push(
+            STAGE_OF
+                .replace("{n}", &(stage + 1).to_string())
+                .replace("{m}", &STAGES.to_string()),
+        );
+    }
+    parts.extend(progress.minutes_left.map(minutes_left_words));
+    parts.extend(elapsed);
+    parts.join(" · ")
+}
+
 fn step_text(phase: &str) -> &'static str {
     match phase {
         "read_plugins" => STEP_READ_PLUGINS,
         "terrain" => STEP_TERRAIN,
         "objects" => STEP_OBJECTS,
         "trees" => STEP_TREES,
+        "pack" => STEP_PACK,
         "manifest" => STEP_MANIFEST,
         "add_mod" => STEP_ADD_MOD,
         _ => STEP_WORKING,
@@ -1461,6 +1500,7 @@ pub fn fixtures() -> Vec<Fixture> {
         phase: "terrain".to_owned(),
         done: 3,
         total: Some(8),
+        minutes_left: Some(12),
     };
     let mut objects = planned(WORLDS);
     objects.generating();
@@ -1468,6 +1508,7 @@ pub fn fixtures() -> Vec<Fixture> {
         phase: "objects".to_owned(),
         done: 5,
         total: Some(12),
+        minutes_left: None,
     };
     let mut built = planned(WORLDS);
     built.generated(outcome(Status::Success, false, WORLDS));
@@ -1577,6 +1618,17 @@ pub fn fixtures() -> Vec<Fixture> {
 
 #[cfg(test)]
 mod tests {
+    use egui_kittest::kittest::Queryable;
+
+    /// A runner that answers nothing: the page shows what it was given.
+    struct Silent;
+
+    impl raul_ui_service::Exec for Silent {
+        fn run(&self, _: &[String]) -> Result<Output, String> {
+            Err("no answer".to_owned())
+        }
+    }
+
     #[test]
     fn a_run_whose_steps_start_over_at_zero_names_each_step_and_shows_the_time() {
         // A recorded run: the terrain reached 87 percent, the objects then count from 0 (30 percent a while later), and
@@ -1594,6 +1646,7 @@ mod tests {
                         phase: (*phase).to_owned(),
                         done: *done,
                         total: Some(*total),
+                        minutes_left: None,
                     },
                     Some(*secs),
                 )
@@ -1651,11 +1704,78 @@ mod tests {
     }
 
     #[test]
+    fn a_running_build_names_its_step_of_five_the_minutes_left_and_the_time_taken() {
+        let at = |phase: &str, minutes_left| Progress {
+            phase: phase.to_owned(),
+            done: 1,
+            total: Some(4),
+            minutes_left,
+        };
+        assert_eq!(
+            running_words(&at("terrain", Some(12)), Some("2 min 5 s".to_owned())),
+            "Building distant land · step 2 of 5 · about 12 min left · 2 min 5 s"
+        );
+        assert_eq!(
+            running_words(&at("read_plugins", None), None),
+            "Reading the plugins · step 1 of 5"
+        );
+        assert_eq!(
+            running_words(&at("pack", Some(0)), None),
+            "Packing the archive · step 5 of 5 · less than a minute left"
+        );
+        assert_eq!(
+            running_words(&at("manifest", None), None),
+            "Listing the files written · step 5 of 5"
+        );
+        assert_eq!(
+            running_words(&at("water_outline", Some(3)), None),
+            "Working · about 3 min left",
+            "a phase this build does not know is named no step"
+        );
+    }
+
+    #[test]
+    fn the_quality_card_shows_the_estimate_of_the_plan_once_it_has_one() {
+        let mut page = with_mod(
+            State {
+                instance: Some(INSTANCE.to_owned()),
+                ..planned(&["SyntheticWorld"])
+            },
+            512,
+            None,
+        );
+        page.estimate = Some(
+            parse_estimate(
+                r#"{"output_bytes":1900000000,"expected_seconds":900,"threads":8,"worlds":["A"],"covers":["terrain"]}"#,
+            )
+            .unwrap(),
+        );
+        let mut fixture = Fixture::new("lod-estimate", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Distant land: about 1.9 GB · about 15 min")
+                .is_some()
+        );
+    }
+
+    #[test]
     fn each_phase_of_a_run_has_its_words_and_an_unknown_one_is_a_step_not_an_error() {
         assert_eq!(step_text("terrain"), STEP_TERRAIN);
         assert_eq!(step_text("objects"), STEP_OBJECTS);
         assert_eq!(step_text("trees"), STEP_TREES);
         assert_eq!(step_text("add_mod"), STEP_ADD_MOD);
+        assert_eq!(step_text("pack"), STEP_PACK);
         assert_eq!(step_text("water_outline"), STEP_WORKING);
     }
 

@@ -146,6 +146,15 @@
             "null"
           ]
         },
+        "minutes_left": {
+          "description": "An estimate of the minutes the run still needs, when the Component gives one (lodwright does, once the run\nhas gone on long enough to say). Left out of the line when it is not known.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "of": {
           "description": "Items in total; 0 when the total is not known yet.",
           "format": "uint64",

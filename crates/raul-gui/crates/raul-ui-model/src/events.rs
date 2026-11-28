@@ -92,6 +92,9 @@ pub enum Event {
         of: u64,
         /// What is being worked on.
         message: Option<String>,
+        /// The minutes the run still needs, when the Component estimates them.
+        #[serde(default)]
+        minutes_left: Option<u64>,
     },
     /// Something did not go as planned, but the run goes on.
     Warning {
@@ -186,12 +189,14 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
             done: 0,
             total: None,
             message: None,
+            minutes_left: None,
         }),
         Event::Progress {
             phase,
             done,
             of,
             message,
+            minutes_left,
         } => Some(JobEvent::Progress {
             id,
             seq,
@@ -199,6 +204,7 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
             done: *done,
             total: (*of > 0).then_some(*of),
             message: message.clone(),
+            minutes_left: *minutes_left,
         }),
         Event::Warning { message } => Some(JobEvent::Log {
             id,
@@ -236,8 +242,22 @@ mod tests {
                 done: 1200,
                 total: Some(2400),
                 message: Some("copying".into()),
+                minutes_left: None,
             })
         );
+    }
+
+    #[test]
+    fn a_progress_line_carries_the_minutes_left_when_it_has_them() {
+        let with = LINE.replace("\"message\"", "\"minutes_left\":9,\"message\"");
+        let line = parse_line(&with).unwrap();
+        assert!(matches!(
+            to_job_event(JobId(3), &line, false),
+            Some(JobEvent::Progress {
+                minutes_left: Some(9),
+                ..
+            })
+        ));
     }
 
     #[test]

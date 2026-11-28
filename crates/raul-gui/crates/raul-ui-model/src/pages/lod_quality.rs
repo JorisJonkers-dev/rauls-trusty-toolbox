@@ -130,6 +130,36 @@ pub fn preset_commands(instance: &str, preset: Preset) -> Vec<Command> {
     texture_commands(instance, preset.row().texture)
 }
 
+/// The key of the tree density: the share of the distant trees that are built, from 0 to 1.
+pub const TREE_DENSITY_KEY: &str = "trees.density";
+
+/// The tree densities the fine-tune view offers, with the share of the trees each keeps. Dense is lodwright's own
+/// default (every tree).
+pub const TREE_DENSITIES: [(&str, f64); 3] = [("Sparse", 0.35), ("Normal", 0.7), ("Dense", 1.0)];
+
+/// The tree density the settings hold, or `None` when the option is not listed (an older generator).
+pub fn tree_density(doc: &Doc) -> Option<f64> {
+    doc.options
+        .iter()
+        .find(|o| o.key == TREE_DENSITY_KEY)
+        .and_then(|o| o.value.as_f64())
+}
+
+/// Which of [`TREE_DENSITIES`] a density is, within a hundredth, or `None` for a value of the person's own.
+pub fn density_choice(density: f64) -> Option<usize> {
+    TREE_DENSITIES
+        .iter()
+        .position(|(_, share)| (share - density).abs() < 0.01)
+}
+
+/// A density in words: the name of the choice it is, else its share in percent.
+pub fn density_text(density: f64) -> String {
+    match density_choice(density) {
+        Some(i) => TREE_DENSITIES[i].0.to_owned(),
+        None => format!("{} %", (density * 100.0).round()),
+    }
+}
+
 /// The value a texture setting has as text, for a summary.
 pub fn size_text(size: u32) -> String {
     format!("{size} px")
@@ -199,6 +229,42 @@ mod tests {
         assert!(!custom_texture(&doc(Some(1024), false)));
         assert!(custom_texture(&doc(Some(512), true)));
         assert!(custom_texture(&doc(Some(2048), false)));
+    }
+
+    #[test]
+    fn the_tree_density_is_read_from_its_row_and_named_by_the_choice_it_is_closest_to() {
+        let mut d = doc(None, false);
+        assert_eq!(
+            tree_density(&d),
+            None,
+            "an older generator lists no density"
+        );
+        d.options.push(OptionRow {
+            key: TREE_DENSITY_KEY.to_owned(),
+            tier: 2,
+            kind: Kind::Number,
+            value: serde_json::json!(0.35),
+            default: serde_json::json!(1.0),
+            overridden: true,
+            restores: true,
+        });
+        assert_eq!(tree_density(&d), Some(0.35));
+        assert_eq!(density_choice(0.35), Some(0));
+        assert_eq!(
+            density_choice(0.349_999_994),
+            Some(0),
+            "stored as a float of 32 bits"
+        );
+        assert_eq!(density_choice(0.7), Some(1));
+        assert_eq!(density_choice(1.0), Some(2));
+        assert_eq!(density_choice(0.5), None);
+        assert_eq!(density_text(1.0), "Dense");
+        assert_eq!(density_text(0.5), "50 %");
+        let shares: Vec<f64> = TREE_DENSITIES.iter().map(|(_, s)| *s).collect();
+        assert!(
+            shares.windows(2).all(|w| w[0] < w[1])
+                && shares.iter().all(|s| (0.0..=1.0).contains(s))
+        );
     }
 
     #[test]

@@ -74,6 +74,7 @@ pub(crate) fn install_in_process(
                         done: *done,
                         of: *of,
                         message: Some(message.clone()),
+                        minutes_left: None,
                     }),
                     ttwright_contract::Event::Warning { message } => emit(Event::Warning {
                         message: message.clone(),
