@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795898277116,
+  "lastUpdate": 1795902805508,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14699,6 +14699,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.186914999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "44c46dc6a37242a568dc1762496a030a8c08ae30",
+          "message": "feat(gui): Doctor page (#755)\n\n* feat(gui): Doctor page with not run, running and results states\n\n* feat(gui): keep profile out of the Doctor's texts and satisfy lints\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(gui): refresh snapshots for the redesigned page\n\n* fix(gui): Doctor fixtures read \"just now\", so their pictures do not depend on how long the test run takes\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T21:51:37Z",
+          "tree_id": "a25dc997c1f8f31e8a37c4cc46d10952eca165fa",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/44c46dc6a37242a568dc1762496a030a8c08ae30"
+        },
+        "date": 1795902804550,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.518754,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.955074000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 28.210412,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 3.888121,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.449891,
             "unit": "ms"
           }
         ]
