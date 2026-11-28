@@ -156,6 +156,9 @@ pub enum Do {
     /// Jump to the Mods page and open this mod's details, with the filters cleared (F-OVERLAY-08); the
     /// string is the mod's name.
     OpenMod(String),
+    /// Switch to the profile with this id ("Switch to X"), the rows the adapter builds from the live
+    /// profiles.
+    Profile(String),
 }
 
 /// One row of the palette.
@@ -275,6 +278,20 @@ pub fn mod_entries(mods: &[ModRef]) -> Vec<Entry> {
         .collect()
 }
 
+/// One "Switch to X" entry per profile, `(id, name)`, in the order given.
+pub fn profile_entries(profiles: &[(String, String)]) -> Vec<Entry> {
+    profiles
+        .iter()
+        .map(|(id, name)| Entry {
+            title: format!("Switch to {name}"),
+            kind: Kind::Profile,
+            shortcut: None,
+            action: Do::Profile(id.clone()),
+            search: Vec::new(),
+        })
+        .collect()
+}
+
 /// The most rows the palette shows (redesign SPEC 4: "up to 9 rows").
 pub const MAX_ROWS: usize = 9;
 
@@ -379,6 +396,13 @@ impl Palette {
         }
     }
 
+    /// Highlights row `row` (a click on it), when there is one.
+    pub fn select(&mut self, row: usize) {
+        if row < self.results().len() {
+            self.selected = row;
+        }
+    }
+
     /// Enter: closes the palette and returns the highlighted entry's action.
     pub fn run_selected(&mut self) -> Option<Do> {
         let action = self.selected().map(|e| e.action.clone());
@@ -409,6 +433,14 @@ mod tests {
             short_id: "nsk".to_owned(),
             plugins: vec!["Nevada Skies - Basic Edition.esp".to_owned()],
         }
+    }
+
+    #[test]
+    fn a_profile_entry_switches_to_the_profile() {
+        let e = profile_entries(&[("hc".to_owned(), "Hardcore".to_owned())]);
+        assert_eq!(e[0].title, "Switch to Hardcore");
+        assert_eq!(e[0].kind, Kind::Profile);
+        assert_eq!(e[0].action, Do::Profile("hc".to_owned()));
     }
 
     #[test]
@@ -548,6 +580,7 @@ mod tests {
                 Do::Page(_) => Kind::Page,
                 Do::Action(_) => Kind::Action,
                 Do::OpenMod(_) => Kind::Mod,
+                Do::Profile(_) => Kind::Profile,
             };
             assert_eq!(e.kind, expected, "{:?} carries the wrong kind tag", e.title);
         }

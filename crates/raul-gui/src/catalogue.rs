@@ -74,6 +74,7 @@ texts!(SHELL {
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
     PAGE_VERSIONS = "About and updates";
+    PAGE_DOCTOR = "Doctor";
     PAGE_SETTINGS = "Settings";
     FLOW_SETUP = "Setup";
     FLOW_TTW = "Tale of Two Wastelands";
@@ -81,6 +82,7 @@ texts!(SHELL {
     STUB_BODY = "This page is still being built.";
     READY = "Ready.";
     ABOUT = "About";
+    SHORTCUTS = "Shortcuts";
     ABOUT_TITLE = "About Raul's Toolbox";
     ABOUT_BODY = "One all-Rust installer, setup wizard and mod manager for Fallout: New Vegas. You need your own copy of the game; no game files are included.";
     ABOUT_VERSION = "Version";

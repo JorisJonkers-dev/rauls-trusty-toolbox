@@ -8,13 +8,15 @@
 
 use super::home::{Mark, icon};
 use super::mods_install::{self as install_panel, Panel};
+use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState};
+use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Tone, segmented, small_button, tag};
 use eframe::egui::{self, RichText};
+use raul_core::stability::Setup;
 use raul_ui_model::dialog::{NAME_MAX, Named};
 use raul_ui_model::mod_groups::{
     self as grouping, Filter as GroupFilter, GroupError, Groups, Section, Tri,
@@ -26,6 +28,7 @@ use raul_ui_model::pages::mods::{
     parse_addons, parse_generated, parse_list, remove_command, undo_command,
 };
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
+use raul_ui_model::pages::mods_test::Tab;
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_model::wizard::{FomodOption, FomodQuestion, FomodWizard, GroupRule, OptionKind};
@@ -198,6 +201,8 @@ pub struct Mods {
     asked_group: Option<String>,
     /// The enable changes a group switch still has to make, one command at a time.
     queue: VecDeque<(String, bool)>,
+    /// The Test your setup tab and the tab strip's choice.
+    pub(super) test: TestTab,
 }
 
 /// The name field of a group being created (`target` is `None`) or renamed.
@@ -227,6 +232,27 @@ impl Mods {
         Mods {
             state,
             ..Mods::default()
+        }
+    }
+
+    /// The mod setup the stability test is about: the Mods in order with their switches. The plugin list is read by
+    /// the Load order page, so it stays empty here.
+    pub(super) fn setup(&self) -> Setup {
+        Setup {
+            mods: self
+                .state
+                .mods
+                .iter()
+                .filter(|m| !m.separator && !m.foreign)
+                .map(|m| (m.name.clone(), m.enabled))
+                .collect(),
+            plugins: Vec::new(),
+            ttw: self.test.ttw
+                || self
+                    .state
+                    .mods
+                    .iter()
+                    .any(|m| m.name == raul_ui_model::pages::home::TTW_MOD),
         }
     }
 
@@ -1033,7 +1059,7 @@ fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
 }
 
 /// A magnifying glass at `centre`.
-pub(super) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
+pub(crate) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
     let stroke = egui::Stroke::new(1.6, t.muted.color());
     let lens = centre + egui::vec2(-1.5, -1.5);
     ui.painter().circle_stroke(lens, 4.5, stroke);
@@ -1102,6 +1128,47 @@ fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
 }
 
 impl Page for Mods {
+    fn palette_mods(&self) -> Vec<raul_ui_model::palette::ModRef> {
+        self.state
+            .mods
+            .iter()
+            .filter(|m| !m.separator)
+            .map(|m| raul_ui_model::palette::ModRef {
+                name: m.name.clone(),
+                short_id: String::new(),
+                plugins: Vec::new(),
+            })
+            .collect()
+    }
+
+    fn palette_task(&mut self, task: &Task, _cx: &mut PageCx<'_>) -> bool {
+        match task {
+            Task::InstallMod => {
+                self.test.state.tab = Tab::ModList;
+                if self.install.state.phase == InstallPhase::Closed {
+                    self.install.state.open(install_panel::downloads(8));
+                }
+                true
+            }
+            Task::OpenMod(name) => {
+                self.test.state.tab = Tab::ModList;
+                self.state.query.clear();
+                self.state.filter = raul_ui_model::pages::mods::Filter::All;
+                if self.state.mods.iter().any(|m| &m.name == name) {
+                    self.state.selected = Some(name.clone());
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    // The known stable setups are read here for the tab's chip, and not handed back: Home owns the record, a pass goes
+    // to it through the shell, and a second copy written at the end of each frame would undo its changes.
+    fn restore(&mut self, state: &crate::store::AppState) {
+        self.test.stability = state.stability();
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Mods)
     }
@@ -1162,6 +1229,22 @@ impl Page for Mods {
         if !self.queue.is_empty() {
             ui.ctx().request_repaint();
         }
+        if let Some(tab) = self.test.strip(ui) {
+            self.test.state.tab = tab;
+        }
+        ui.add_space(12.0);
+        if self.test.state.tab == Tab::TestSetup {
+            let setup = self.setup();
+            let profile = self.state.profile.clone();
+            self.test.ui(
+                ui,
+                cx,
+                &setup,
+                self.state.instance.clone().as_deref(),
+                profile.as_deref(),
+            );
+            return;
+        }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
@@ -1206,6 +1289,7 @@ impl Page for Mods {
             TEXTS
                 .iter()
                 .chain(install_panel::PANEL_TEXTS)
+                .chain(super::mods_test::TEXTS)
                 .copied()
                 .collect()
         })

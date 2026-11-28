@@ -7,16 +7,25 @@
 //! "Copy details" button whose text [`copy_text`] builds.
 
 use crate::catalogue as msg;
-use crate::dialog::{Answer, Dialog, Dialogs};
+use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
-use crate::pages::{self, NavFacts, Page, PageCx, ShellState};
+use crate::overlays::Overlays;
+use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
+use raul_ui_model::dialog::Named;
 use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::keymap::Keymap;
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
-use raul_ui_model::profiles::{MenuItem, Profile, ProfileAction, Profiles};
+use raul_ui_model::palette::{
+    self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
+};
+use raul_ui_model::profiles::{
+    DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
+};
+use raul_ui_model::toast::UndoTarget;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -39,6 +48,11 @@ const CONTENT_TOP: f32 = 18.0;
 /// The content's bottom padding, which clears the action bar.
 const CONTENT_BOTTOM: f32 = 84.0;
 
+const PROFILE_NEW: &str = "profile-new";
+const PROFILE_DUPLICATE: &str = "profile-duplicate";
+const PROFILE_RENAME: &str = "profile-rename";
+const PROFILE_DELETE: &str = "profile-delete";
+
 /// The whole window.
 pub struct App {
     tokens: Tokens,
@@ -46,12 +60,16 @@ pub struct App {
     view: View,
     shell: ShellState,
     dialogs: Dialogs,
+    /// The command palette and the Shortcuts overlay.
+    overlays: Overlays,
     jobs: Jobs,
     styled: bool,
     smoke: Option<u32>,
     instance: InstanceLookup,
     /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
+    /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
+    undone: Vec<UndoTarget>,
     store: Option<Store>,
     /// The state of the last frame, which the exit saves again when a write failed.
     latest: Option<AppState>,
@@ -90,11 +108,13 @@ impl App {
             view: View::Page(PageId::Home),
             shell: ShellState::default(),
             dialogs: Dialogs::default(),
+            overlays: Overlays::default(),
             jobs,
             styled: false,
             smoke: None,
             instance: InstanceLookup::default(),
             profiles: default_profiles(),
+            undone: Vec::new(),
             store: None,
             latest: None,
         }
@@ -201,7 +221,7 @@ impl App {
         &self.dialogs
     }
 
-    /// The profiles of this session; they live in memory only, since nothing saves them yet.
+    /// The profiles of this session; [`App::with_store`] reads them and every change is saved.
     pub fn profiles(&self) -> &Profiles {
         &self.profiles
     }
@@ -229,6 +249,8 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        self.shell.now = ctx.input(|i| i.time);
+        self.overlay_keys(&ctx);
         self.jobs.poll();
         self.track_instance();
         let narrow = ctx.content_rect().width() < NARROW;
@@ -268,7 +290,13 @@ impl App {
             .frame(page_bg.inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
+        self.overlays.shortcuts(&ctx, &t);
+        if let Some(pick) = self.overlays.palette(&ctx, &t) {
+            self.run_pick(pick);
+        }
         self.answers();
+        self.toast_layer(&ctx);
+        self.route_stability(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.persist(&ctx);
@@ -284,6 +312,19 @@ impl App {
                 ctx.request_repaint();
             }
         }
+    }
+
+    /// Hands the stability tests that passed to the page that owns the Known stable record, and shows that record to the
+    /// pages that read it. Before the save, so a pass is on disk the frame it was recorded.
+    fn route_stability(&mut self, ctx: &egui::Context) {
+        let passes = std::mem::take(&mut self.shell.stability_passes);
+        if !passes.is_empty() {
+            for page in &mut self.pages {
+                page.record_passes(&passes);
+            }
+            ctx.request_repaint();
+        }
+        self.shell.stability = self.pages.iter().find_map(|p| p.stability()).cloned();
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).
@@ -334,9 +375,114 @@ impl App {
         }
     }
 
+    /// Ctrl K (Cmd K on macOS) opens the palette, or closes it again, wherever the keyboard is; "?" opens the
+    /// Shortcuts overlay unless a text field or an overlay has the keyboard. A dialog holds both back.
+    fn overlay_keys(&mut self, ctx: &egui::Context) {
+        if self.dialogs.is_open() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
+            if self.overlays.palette_open() {
+                self.overlays.close_palette();
+            } else {
+                self.open_palette();
+            }
+            return;
+        }
+        let question = ctx.input(|i| {
+            i.key_pressed(egui::Key::Questionmark)
+                || i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
+        });
+        if question && !self.overlays.is_open() && !ctx.egui_wants_keyboard_input() {
+            self.overlays.open_shortcuts();
+        }
+    }
+
+    /// The palette's rows (F-OVERLAY-08): the pages and actions this window can open or run, "Switch to" each
+    /// profile, and every mod. A page the window has no screen for (Doctor, Real data) and the actions that need
+    /// the stability test or the benchmark, which cannot be started yet, are left out.
+    fn palette_entries(&self) -> Vec<Entry> {
+        let mut all: Vec<Entry> = palette::entries(&Keymap::default(), false)
+            .into_iter()
+            .filter(|e| match &e.action {
+                Do::Page(p) => page_view(*p).is_some(),
+                Do::Action(a) => !matches!(
+                    a,
+                    PaletteAction::RunStabilityTest | PaletteAction::RunBenchmark
+                ),
+                _ => true,
+            })
+            .collect();
+        let profiles: Vec<(String, String)> = self
+            .profiles
+            .list()
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect();
+        all.extend(palette::profile_entries(&profiles));
+        let mods: Vec<_> = self.pages.iter().flat_map(|p| p.palette_mods()).collect();
+        all.extend(palette::mod_entries(&mods));
+        all
+    }
+
+    /// Opens the palette with an empty query.
+    fn open_palette(&mut self) {
+        let all = self.palette_entries();
+        self.overlays.open_palette(Palette::new(all));
+    }
+
+    /// Runs the row the person picked, through the same handlers the buttons use.
+    fn run_pick(&mut self, pick: Do) {
+        let open = |app: &mut App, page: PageId, task: Option<Task>| {
+            app.view = View::Page(page);
+            app.shell.task = task;
+        };
+        match pick {
+            Do::Page(p) => {
+                if let Some(view) = page_view(p) {
+                    self.view = view;
+                }
+            }
+            Do::Profile(id) => {
+                if let Some(toast) = self.profiles.switch(&id) {
+                    self.shell.toast(toast);
+                }
+            }
+            Do::OpenMod(name) => open(self, PageId::Mods, Some(Task::OpenMod(name))),
+            Do::Action(action) => match action {
+                PaletteAction::Play => self.play(self.play_block()),
+                PaletteAction::InstallMod => open(self, PageId::Mods, Some(Task::InstallMod)),
+                PaletteAction::SortLoadOrder => {
+                    open(self, PageId::LoadOrder, Some(Task::SortLoadOrder));
+                }
+                PaletteAction::BuildLod => open(self, PageId::Lod, Some(Task::BuildLod)),
+                PaletteAction::CheckForUpdates => {
+                    open(self, PageId::Versions, Some(Task::CheckForUpdates));
+                }
+                PaletteAction::NewProfile => self.open_new_profile(),
+                // Not offered by the palette: no run can be started from this window yet.
+                PaletteAction::RunStabilityTest | PaletteAction::RunBenchmark => {}
+            },
+        }
+    }
+
+    /// The New profile dialog.
+    fn open_new_profile(&mut self) {
+        self.dialogs.open(self.name_dialog(
+            PROFILE_NEW,
+            "New profile",
+            NEW_PROFILE_BODY,
+            "Create",
+            String::new(),
+            None,
+        ));
+    }
+
     /// Number keys open the pages, unless a text field or a dialog has the keyboard (UI-RULES P1, K1).
     fn keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() {
+        if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
         let keys = [
@@ -346,6 +492,7 @@ impl App {
             egui::Key::Num4,
             egui::Key::Num5,
             egui::Key::Num6,
+            egui::Key::Num7,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -400,6 +547,7 @@ impl App {
             let chip = widgets::profile_chip(ui, msg::PROFILE, &name, false);
             self.profile_menu(&chip);
         }
+        let mut open_search = false;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let blocked = self.play_block();
@@ -410,10 +558,13 @@ impl App {
             if play.clicked() {
                 self.play(blocked);
             }
-            if width >= 1000.0 {
-                search_pill(ui, &t);
+            if width >= 1000.0 && search_pill(ui, &t).clicked() {
+                open_search = true;
             }
         });
+        if open_search {
+            self.open_palette();
+        }
     }
 
     /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins.
@@ -429,9 +580,8 @@ impl App {
     }
 
     /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
-    /// Duplicate, Rename and Delete. Those four open a dialog the shell does not draw yet, so they show disabled.
-    /// Switching calls [`Profiles::switch`] and puts its toast text in the status line, since the shell draws no
-    /// toasts yet.
+    /// Duplicate, Rename and Delete.
+    /// Switching calls [`Profiles::switch`] and shows its text as a toast; the other four open their dialog.
     fn profile_menu(&mut self, anchor: &egui::Response) {
         let t = self.tokens;
         let busy = self
@@ -470,12 +620,208 @@ impl App {
                     }
                 }
             });
-        if let Some(ProfileAction::Switch(id)) = chosen
-            && let Some(toast) = self.profiles.switch(&id)
-        {
-            self.shell.status = Some(toast);
-            self.shell.status_error = None;
+        match chosen {
+            Some(ProfileAction::Switch(id)) => {
+                if let Some(toast) = self.profiles.switch(&id) {
+                    self.shell.toast(toast);
+                }
+            }
+            Some(ProfileAction::New) => self.open_new_profile(),
+            Some(ProfileAction::Duplicate) => {
+                let name = self.profiles.active().name.clone();
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_DUPLICATE,
+                    &format!("Duplicate “{name}”"),
+                    DUPLICATE_PROFILE_BODY,
+                    "Duplicate",
+                    format!("{name} copy"),
+                    None,
+                ));
+            }
+            Some(ProfileAction::Rename) => {
+                let name = self.profiles.active().name.clone();
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_RENAME,
+                    "Rename profile",
+                    "",
+                    "Rename",
+                    name.clone(),
+                    Some(name),
+                ));
+            }
+            Some(ProfileAction::Delete) => {
+                let (title, body, action) = self.profiles.delete_confirm_text();
+                self.dialogs
+                    .open(Dialog::confirm(PROFILE_DELETE, title, body, action).danger());
+            }
+            None => {}
         }
+    }
+
+    /// A name dialog for a profile, checked against the profiles' names.
+    fn name_dialog(
+        &self,
+        id: &'static str,
+        title: &str,
+        body: &str,
+        action: &str,
+        value: String,
+        current: Option<String>,
+    ) -> Dialog {
+        let field = NameField {
+            label: "Name".to_owned(),
+            value,
+            existing: self
+                .profiles
+                .list()
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
+            current,
+            named: Named::Profile,
+        };
+        Dialog::name(
+            id,
+            title,
+            Some(body).filter(|b| !b.is_empty()),
+            action,
+            field,
+        )
+    }
+
+    /// Acts on the answers of the profile dialogs, each with its toast.
+    fn profile_answers(&mut self) {
+        if let Some(name) = self.dialogs.take_name(PROFILE_NEW) {
+            let id = fresh_profile_id(&self.profiles);
+            if self.profiles.create(&name, id).is_ok() {
+                self.shell.toast(format!("Created {name}"));
+            }
+        }
+        if let Some(name) = self.dialogs.take_name(PROFILE_DUPLICATE) {
+            let id = fresh_profile_id(&self.profiles);
+            if self.profiles.duplicate(&name, id).is_ok() {
+                self.shell.toast(format!("Duplicated as {name}"));
+            }
+        }
+        if let Some(name) = self.dialogs.take_name(PROFILE_RENAME)
+            && self.profiles.rename(&name).is_ok()
+        {
+            self.shell.toast("Renamed");
+        }
+        if self.dialogs.take_answer(PROFILE_DELETE) == Some(Answer::Confirmed)
+            && let Some(toast) = self.profiles.delete_active()
+        {
+            self.shell.toast(toast);
+        }
+        for id in [PROFILE_NEW, PROFILE_DUPLICATE, PROFILE_RENAME] {
+            let _ = self.dialogs.take_answer(id);
+        }
+    }
+
+    /// The toast layer (F-OVERLAY-01): the visible toasts stacked at the bottom centre, ticked by the frame's time.
+    /// The next frame is asked for at the next deadline, so nothing repaints while the toasts are still.
+    fn toast_layer(&mut self, ctx: &egui::Context) {
+        let now = self.shell.now;
+        let toasts = &mut self.shell.toasts;
+        toasts.set_dialog_open(self.dialogs.is_open(), now);
+        toasts.tick(now);
+        let t = self.tokens;
+        let items: Vec<(u64, String, Option<String>)> = toasts
+            .visible()
+            .iter()
+            .map(|x| {
+                (
+                    x.id,
+                    x.text.clone(),
+                    x.undo.as_ref().map(|u| u.label.clone()),
+                )
+            })
+            .collect();
+        let mut dismissed = None;
+        let mut undone = None;
+        if !items.is_empty() {
+            egui::Area::new(egui::Id::unique("toasts"))
+                .order(egui::Order::Tooltip)
+                .anchor(
+                    egui::Align2::CENTER_BOTTOM,
+                    egui::vec2(0.0, -(FOOT_HEIGHT + 8.0)),
+                )
+                .show(ctx, |ui| {
+                    ui.set_width(440.0_f32.min(ctx.content_rect().width() - 32.0));
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    for (id, text, undo) in &items {
+                        egui::Frame::new()
+                            .fill(t.sel.color())
+                            .corner_radius(14)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 8,
+                                top: 8,
+                                bottom: 8,
+                            })
+                            .shadow(egui::Shadow {
+                                offset: [0, 8],
+                                blur: 24,
+                                spread: 0,
+                                color: egui::Color32::from_black_alpha(120),
+                            })
+                            .show(ui, |ui| {
+                                ui.set_min_height(36.0);
+                                ui.set_width(ui.available_width());
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .add(
+                                                egui::Button::new("×")
+                                                    .frame(false)
+                                                    .min_size(egui::vec2(32.0, 32.0)),
+                                            )
+                                            .on_hover_text("Dismiss")
+                                            .clicked()
+                                        {
+                                            dismissed = Some(*id);
+                                        }
+                                        if undo.is_some()
+                                            && widgets::small_button(
+                                                ui,
+                                                widgets::ButtonKind::Ghost,
+                                                "Undo",
+                                            )
+                                            .clicked()
+                                        {
+                                            undone = Some(*id);
+                                        }
+                                        ui.with_layout(
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            |ui| {
+                                                ui.add(egui::Label::new(text).wrap());
+                                            },
+                                        );
+                                    },
+                                );
+                            });
+                    }
+                });
+        }
+        if let Some(id) = dismissed {
+            self.shell.toasts.dismiss(id);
+        }
+        if let Some(id) = undone {
+            self.undone.extend(self.shell.toasts.undo(id));
+        }
+        if let Some(deadline) = self.shell.toasts.next_deadline() {
+            let wait = (deadline - now).max(0.0) + 0.02;
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        }
+        if dismissed.is_some() || undone.is_some() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The undo targets of toasts whose Undo was pressed and which nothing has read yet.
+    pub fn take_undone(&mut self) -> Vec<UndoTarget> {
+        std::mem::take(&mut self.undone)
     }
 
     /// Why Play is blocked: what a page said, or that there is no game folder.
@@ -513,6 +859,7 @@ impl App {
             self.view = View::Page(PageId::Settings);
         }
         let _ = self.dialogs.take_answer("about");
+        self.profile_answers();
     }
 
     fn nav(&mut self, ui: &mut egui::Ui, narrow: bool) {
@@ -563,6 +910,9 @@ impl App {
             jobs: &mut self.jobs,
             repaint: Some(ui.ctx().clone()),
         };
+        if let Some(task) = cx.shell.task.take() {
+            page.palette_task(&task, &mut cx);
+        }
         let full = ui.max_rect();
         let side = egui::vec2(CONTENT_SIDE, 0.0);
         // The header (product rule 7): title and one status phrase; the page's buttons are in the action bar.
@@ -633,6 +983,9 @@ impl App {
         let failed = self.shell.status_error;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
+            if shortcuts_button(ui, &t).clicked() {
+                self.overlays.open_shortcuts();
+            }
             if ui
                 .add(
                     egui::Button::new(RichText::new(msg::ABOUT).size(13.8).color(t.muted.color()))
@@ -736,6 +1089,18 @@ pub fn instance_of(stdout: &str) -> Option<Option<String>> {
     }
 }
 
+/// An id no profile has yet.
+fn fresh_profile_id(profiles: &Profiles) -> String {
+    let mut n = profiles.list().len();
+    loop {
+        let id = format!("profile-{n}");
+        if profiles.get(&id).is_none() {
+            return id;
+        }
+        n += 1;
+    }
+}
+
 /// The profiles a session starts with: the one setup makes, in memory only.
 fn default_profiles() -> Profiles {
     Profiles::new(
@@ -815,10 +1180,10 @@ fn update_dot(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 /// One row of the profile menu: a check at the left for the active profile, the label, and the muted note at the
-/// right. A row that is not offered (disabled, or whose dialog is not drawn yet) is dimmed and explains itself.
+/// right. A row that is not offered (disabled) is dimmed and explains itself.
 fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
     let base = theme::base(ui.ctx());
-    let offered = !item.disabled && matches!(item.action, ProfileAction::Switch(_));
+    let offered = !item.disabled;
     let colour = if item.danger {
         t.err
     } else if offered || item.checked {
@@ -874,14 +1239,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
             t.muted.color(),
         );
     }
-    if !offered && !item.checked && matches!(item.action, ProfileAction::Switch(_)) {
-        return response;
-    }
-    if matches!(item.action, ProfileAction::Switch(_)) {
-        response
-    } else {
-        response.on_hover_text(msg::STUB_STATE)
-    }
+    response
 }
 
 /// The title of a sidebar page.
@@ -892,6 +1250,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
+        PageId::Doctor => msg::PAGE_DOCTOR,
         PageId::Settings => msg::PAGE_SETTINGS,
     }
 }
@@ -1023,6 +1382,28 @@ pub(crate) fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour
         PageId::Versions => {
             p.circle_stroke(c, 7.5, s);
             p.circle_filled(c, 2.0, colour);
+        }
+        PageId::Doctor => {
+            // A syringe: a barrel on the diagonal with a plunger and a needle.
+            let (along, across) = (
+                egui::vec2(1.0, -1.0).normalized(),
+                egui::vec2(1.0, 1.0).normalized(),
+            );
+            let barrel = [
+                c - along * 6.0 - across * 3.0,
+                c + along * 3.0 - across * 3.0,
+                c + along * 3.0 + across * 3.0,
+                c - along * 6.0 + across * 3.0,
+            ];
+            p.add(egui::Shape::closed_line(barrel.to_vec(), s));
+            p.line_segment([c + along * 3.0, c + along * 8.0], s);
+            p.line_segment(
+                [
+                    c - along * 6.0 - across * 5.0,
+                    c - along * 6.0 + across * 5.0,
+                ],
+                s,
+            );
         }
         PageId::Settings => {
             p.circle_stroke(c, 7.5, s);
@@ -1160,8 +1541,64 @@ fn top_chip(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> e
     response
 }
 
+/// The palette page of a window page, `None` when the window has no screen for it yet.
+fn page_view(page: PalettePage) -> Option<View> {
+    let id = match page {
+        PalettePage::Home => PageId::Home,
+        PalettePage::Mods => PageId::Mods,
+        PalettePage::LoadOrder => PageId::LoadOrder,
+        PalettePage::Lod => PageId::Lod,
+        PalettePage::System => PageId::Versions,
+        PalettePage::Settings => PageId::Settings,
+        PalettePage::Doctor | PalettePage::RealData => return None,
+    };
+    Some(View::Page(id))
+}
+
+/// The footer's "? Shortcuts" button (`.btn.ghost.sm` with a `.kbd`).
+fn shortcuts_button(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
+    let label = ui.painter().layout_no_wrap(
+        msg::SHORTCUTS.to_owned(),
+        egui::FontId::proportional(13.8),
+        t.muted.color(),
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(label.size().x + 8.0 + 22.0 + 8.0, 26.0),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, msg::SHORTCUTS));
+    let colour = if response.hovered() {
+        t.text.color()
+    } else {
+        t.muted.color()
+    };
+    let kbd = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 11.0, rect.center().y),
+        egui::vec2(22.0, 22.0),
+    );
+    ui.painter().rect_stroke(
+        kbd,
+        6.0,
+        Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        kbd.center(),
+        egui::Align2::CENTER_CENTER,
+        "?",
+        egui::FontId::monospace(12.5),
+        colour,
+    );
+    ui.painter().galley(
+        egui::pos2(kbd.right() + 8.0, rect.center().y - label.size().y / 2.0),
+        label,
+        colour,
+    );
+    response
+}
+
 /// The search pill (`.srchbtn`): 40 high, at least 240 wide, `bg` fill, the placeholder and the key hint. It is a
-/// button that will open the palette; it does nothing yet.
+/// button that opens the palette.
 fn search_pill(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
     let base = theme::base(ui.ctx());
     let label = ui.painter().layout_no_wrap(

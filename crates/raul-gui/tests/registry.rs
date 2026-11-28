@@ -109,6 +109,8 @@ impl Fixture {
             }
             (Action::Sort, _) => vec!["--instance", &instance, "--masterlist", "MASTERLIST"],
             (Action::Ttw, _) => vec!["--instance", &instance, "--dry-run"],
+            // A place file that is not there: the command understands the words and refuses it before a game starts.
+            (Action::Scene, _) => vec!["--instance", &instance, "--places", "missing.toml"],
             // An archive that is not there: the command understands the words and refuses it. The install of a
             // real archive is covered by the service test with a synthetic one.
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
@@ -117,6 +119,10 @@ impl Fixture {
             (Action::Profile, _) => vec!["--name", "Default", "--instance", &instance],
             // A dry run: the launch plan is printed and nothing is started.
             (Action::Run, _) => vec!["nv-rs", "--instance", &instance, "--dry-run"],
+            // A change to a file the Profile does not have yet is refused, which the command understands.
+            (Action::Display, _) if command.writes => {
+                vec!["--vsync", "on", "--instance", &instance]
+            }
             (Action::Config | Action::Version | Action::Update | Action::Tools, _) => vec![],
             _ => vec!["--instance", &instance],
         };
@@ -159,12 +165,15 @@ fn expected(command: &Command) -> i32 {
         // The fixture's Instance has its default profile already: a second one is refused.
         // `run --stop` only asks for a stop, so it succeeds with nothing running.
         Action::Run if command.words.first() == Some(&"--stop") => 0,
-        Action::Ttw | Action::Run | Action::Profile | Action::InstallMod => 2,
+        // A sweep over a place file that is not there is refused before a game starts.
+        Action::Ttw | Action::Run | Action::Profile | Action::InstallMod | Action::Scene => 2,
         // lodwright is linked in: the fixture's plugin defines no worldspace with terrain, so the generation fails.
         Action::Lod if command.words.first() == Some(&"generate") => 4,
         // A plugin that is not in the Load order is refused, after the command understood the words.
         Action::Plugins if matches!(command.words.first(), Some(&"enable" | &"disable")) => 2,
         Action::Doctor => 1,
+        // The fixture's Profile has no `FalloutPrefs.ini` yet, so the change is refused.
+        Action::Display if command.writes => 2,
         // No engine is installed in the fixture, so the install does not verify.
         Action::Verify => 3,
         _ => 0,
