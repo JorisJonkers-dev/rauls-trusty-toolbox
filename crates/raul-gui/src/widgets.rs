@@ -99,6 +99,12 @@ pub mod sizes {
     pub const PROGRESS_RADIUS: u8 = 4;
     /// The indeterminate bar's block width, as a share of the track (section 6's `slide`).
     pub const PROGRESS_SLIDE_WIDTH: f32 = 0.3;
+    /// A switch's track width (`.sw`).
+    pub const SWITCH_WIDTH: f32 = 44.0;
+    /// A switch's track height.
+    pub const SWITCH_HEIGHT: f32 = 24.0;
+    /// The gap between a switch's knob and its track edge.
+    pub const SWITCH_KNOB_GAP: f32 = 3.0;
     /// The action bar's height (`.abar`).
     pub const ACTION_BAR_HEIGHT: f32 = 48.0;
     /// The action bar's padding.
@@ -594,6 +600,46 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
     response
 }
 
+/// A switch (`.sw`): a 44 x 24 pill track, `accent` when on and `ctl` when off, with a round knob at its
+/// right end when on and its left when off. A click flips `on`; the returned response reports `changed`.
+/// `label` names it for screen readers.
+pub fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let enabled = ui.is_enabled();
+    let (rect, mut response) = ui.allocate_exact_size(
+        egui::vec2(sizes::SWITCH_WIDTH, sizes::SWITCH_HEIGHT),
+        egui::Sense::click(),
+    );
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let value = *on;
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, enabled, value, label));
+    let dim = |c: egui::Color32| {
+        if enabled {
+            c
+        } else {
+            c.gamma_multiply(sizes::DISABLED_ALPHA)
+        }
+    };
+    let radius = sizes::SWITCH_HEIGHT / 2.0;
+    let track = if value { t.accent } else { t.ctl };
+    ui.painter().rect_filled(rect, radius, dim(track.color()));
+    hc_border(display, ui.painter(), rect, radius);
+    let knob_r = radius - sizes::SWITCH_KNOB_GAP;
+    let x = if value {
+        rect.right() - radius
+    } else {
+        rect.left() + radius
+    };
+    let knob = if value { t.on_accent } else { t.text };
+    ui.painter()
+        .circle_filled(egui::pos2(x, rect.center().y), knob_r, dim(knob.color()));
+    response
+}
+
 /// A foldable row (`.mrow`): a 48 px header whose content the caller lays out left to right, over a `raise2` fill
 /// that turns `hover` when hovered and `sel` while `open`, and below the header the `body` while `open`, inside
 /// the same fill.
@@ -1004,6 +1050,29 @@ mod tests {
             clicked.load(Ordering::Relaxed),
             "the click reported on the row's response"
         );
+    }
+
+    #[test]
+    fn a_switch_flips_on_click_and_is_44_by_24() {
+        let seen = Arc::new(Mutex::new(None::<(bool, egui::Vec2)>));
+        let mut h = {
+            let seen = seen.clone();
+            let mut on = false;
+            Harness::builder()
+                .with_size([200.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let r = switch(ui, &mut on, "High contrast");
+                    *seen.lock().unwrap() = Some((on, r.rect.size()));
+                })
+        };
+        h.run();
+        let (on, size) = drawn(&seen);
+        assert!(!on);
+        assert_eq!(size, egui::vec2(sizes::SWITCH_WIDTH, sizes::SWITCH_HEIGHT));
+        h.get_by_label("High contrast").click();
+        h.run();
+        assert!(drawn(&seen).0, "the click turned the switch on");
     }
 
     #[test]
