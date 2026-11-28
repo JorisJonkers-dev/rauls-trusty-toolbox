@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795896187498,
+  "lastUpdate": 1795898277116,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14650,6 +14650,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.889674,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cf03786b4e2b0966c46e978aa29e6732149a9cee",
+          "message": "feat(gui): run the stability test from the Test your setup tab (#759)\n\n* feat(gui): Test your setup tab on the Mods page, with the stability test states and the log\n\nThe Mods page gets a tab strip (Mod list, Test your setup). The new tab shows the stability test card (never run,\nrunning with place N of M and progress, passed, crashed with a Show in log link), the benchmark and location\npictures cards, and the log with its preview, filter and search. The state and its rules are pure and unit tested in\nraul-ui-model. A pass is recorded through Stability::record_pass for the current setup signature.\n\nNo command runs a stability test, a benchmark or a picture set with live progress yet, so every Run button is\ndisabled and nothing is faked.\n\n* feat(gui): run the stability test from the Test your setup tab\n\nRun starts the Mojave sweep (80 places) and, with Tale of Two Wastelands, the Capital Wasteland sweep (42 places) as an in-process job. The card follows the place the sweep is at, Cancel ends the game start, a stop shows the place and the engine's last lines in the log, and a pass is recorded as known stable by Home, which owns the record. `raul scene sweep --places sweep-mojave|sweep-capital` runs the same lists from the command line.\n\n* test(gui): refresh snapshots for the redesigned page\n\n* fix(gui): the action list counts both the display and the stability actions\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(cli): cover the sweep place lists, the report reading and the stop",
+          "timestamp": "2026-11-28T20:35:31Z",
+          "tree_id": "7c7ec9f8d88a99fc3c0d81b721a1e51a5c0b732a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/cf03786b4e2b0966c46e978aa29e6732149a9cee"
+        },
+        "date": 1795898275454,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.4687439999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.336244000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 29.312466999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.1185129999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.186914999999999,
             "unit": "ms"
           }
         ]
