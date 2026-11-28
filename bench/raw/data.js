@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878885450,
+  "lastUpdate": 1795881683677,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -13866,6 +13866,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.719576,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "01095aede41b825a9c4746ceb97ed84cdc0e1db3",
+          "message": "fix(ttw): the space check uses the installer's figure, 25 GB until one is read (#736)\n\n* fix(ttw): the space check uses the installer's figure, 25 GB until one is read\n\nReplaces the hard-coded 40 GiB (owner decision 2026-11-28). The package\ncarries needed_bytes and the GUI shows it, with a 25 GB default; reading the\nmanifest from inside the .mpi archive is not done yet.\n\n* style(ttw): rustfmt\n\n* fix(gui): show TTW space in decimal gigabytes, so the 25 GB default reads as 25 GB\n\n* test(gui): TTW output snapshots show the installer's space figure\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T15:59:27Z",
+          "tree_id": "105e7741f8c6c470725b6c25adf962e9c2eea1a0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/01095aede41b825a9c4746ceb97ed84cdc0e1db3"
+        },
+        "date": 1795881682912,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.887936,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.670561000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.130961000000006,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.06411,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.012746,
             "unit": "ms"
           }
         ]
