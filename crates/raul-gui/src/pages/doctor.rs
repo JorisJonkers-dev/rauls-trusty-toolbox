@@ -111,7 +111,8 @@ struct Running {
 #[derive(Debug, Clone)]
 struct Done {
     found: Findings,
-    at: Instant,
+    /// When the run ended; a fixture has none and always reads "just now", so its picture does not depend on the clock.
+    at: Option<Instant>,
 }
 
 /// The Doctor page.
@@ -127,10 +128,7 @@ impl Doctor {
     /// The page after a finished run of `found`, as a fixture shows it.
     pub fn with_results(found: Findings) -> Doctor {
         Doctor {
-            done: Some(Done {
-                found,
-                at: Instant::now(),
-            }),
+            done: Some(Done { found, at: None }),
             ..Doctor::default()
         }
     }
@@ -226,7 +224,10 @@ impl Doctor {
         if run.revealed > total {
             let found = found.clone();
             self.running = None;
-            self.done = Some(Done { found, at: now });
+            self.done = Some(Done {
+                found,
+                at: Some(now),
+            });
         } else if let Some(ctx) = &cx.repaint {
             ctx.request_repaint_after(REVEAL_STEP);
         }
@@ -390,7 +391,10 @@ impl Page for Doctor {
         if parts.is_empty() {
             parts.push(STATE_ALL_GOOD.to_owned());
         }
-        let ran = STATE_RAN.replace("{ago}", &ago(done.at.elapsed()));
+        let ran = STATE_RAN.replace(
+            "{ago}",
+            &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
+        );
         format!("{} · {ran} · {}", parts.join(", "), self.profile_name())
     }
 
