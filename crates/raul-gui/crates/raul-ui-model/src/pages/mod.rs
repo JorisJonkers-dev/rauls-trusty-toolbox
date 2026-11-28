@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has two groups: **Play** (Home, Mods, Load order, LOD) and **System** (Versions, Settings). Keys 1
-//! to 6 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has two groups: **Play** (Home, Mods, Load order, LOD) and **System** (Versions, Doctor, Settings). Keys 1
+//! to 7 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -25,7 +25,7 @@ pub mod versions;
 pub enum Group {
     /// Home, Mods, Load order and LOD.
     Play,
-    /// Versions and Settings.
+    /// Versions, Doctor and Settings.
     System,
 }
 
@@ -42,18 +42,21 @@ pub enum PageId {
     Lod,
     /// The Toolbox's own version and the update check, and the engine release.
     Versions,
+    /// Every check of the setup, run on request, each with its fix.
+    Doctor,
     /// The paths the Toolbox uses.
     Settings,
 }
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 6] = [
+    pub const ALL: [PageId; 7] = [
         PageId::Home,
         PageId::Mods,
         PageId::LoadOrder,
         PageId::Lod,
         PageId::Versions,
+        PageId::Doctor,
         PageId::Settings,
     ];
 
@@ -61,11 +64,11 @@ impl PageId {
     pub fn group(self) -> Group {
         match self {
             PageId::Home | PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Play,
-            PageId::Versions | PageId::Settings => Group::System,
+            PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
 
-    /// The number key that opens it, 1 to 6.
+    /// The number key that opens it, 1 to 7.
     pub fn key(self) -> u8 {
         match self {
             PageId::Home => 1,
@@ -73,7 +76,8 @@ impl PageId {
             PageId::LoadOrder => 3,
             PageId::Lod => 4,
             PageId::Versions => 5,
-            PageId::Settings => 6,
+            PageId::Doctor => 6,
+            PageId::Settings => 7,
         }
     }
 
@@ -90,6 +94,7 @@ impl PageId {
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
             PageId::Versions => "versions",
+            PageId::Doctor => "doctor",
             PageId::Settings => "settings",
         }
     }
@@ -170,7 +175,7 @@ mod tests {
             assert_eq!(PageId::from_key(page.key()), Some(page));
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(7), None);
+        assert_eq!(PageId::from_key(8), None);
     }
 
     #[test]
@@ -183,6 +188,7 @@ mod tests {
                 Group::Play,
                 Group::Play,
                 Group::Play,
+                Group::System,
                 Group::System,
                 Group::System
             ]

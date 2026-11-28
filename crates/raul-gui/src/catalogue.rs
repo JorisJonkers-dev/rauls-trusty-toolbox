@@ -67,6 +67,7 @@ texts!(SHELL {
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
     PAGE_VERSIONS = "About and updates";
+    PAGE_DOCTOR = "Doctor";
     PAGE_SETTINGS = "Settings";
     FLOW_SETUP = "Setup";
     FLOW_TTW = "Tale of Two Wastelands";

@@ -328,6 +328,7 @@ impl App {
             egui::Key::Num4,
             egui::Key::Num5,
             egui::Key::Num6,
+            egui::Key::Num7,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -652,6 +653,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
+        PageId::Doctor => msg::PAGE_DOCTOR,
         PageId::Settings => msg::PAGE_SETTINGS,
     }
 }
@@ -783,6 +785,22 @@ fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour: Color32) 
         PageId::Versions => {
             p.circle_stroke(c, 7.5, s);
             p.circle_filled(c, 2.0, colour);
+        }
+        PageId::Doctor => {
+            // A syringe: a barrel on the diagonal with a plunger and a needle.
+            let (a, b) = (
+                egui::vec2(1.0, -1.0).normalized(),
+                egui::vec2(1.0, 1.0).normalized(),
+            );
+            let barrel = [
+                c - a * 6.0 - b * 3.0,
+                c + a * 3.0 - b * 3.0,
+                c + a * 3.0 + b * 3.0,
+                c - a * 6.0 + b * 3.0,
+            ];
+            p.add(egui::Shape::closed_line(barrel.to_vec(), s));
+            p.line_segment([c + a * 3.0, c + a * 8.0], s);
+            p.line_segment([c - a * 6.0 - b * 5.0, c - a * 6.0 + b * 5.0], s);
         }
         PageId::Settings => {
             p.circle_stroke(c, 7.5, s);
