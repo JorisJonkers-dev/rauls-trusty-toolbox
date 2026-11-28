@@ -265,9 +265,7 @@ pub fn inspect(path: &Path) -> Result<Package, Problem> {
     if head.starts_with(&MPI_HEADER) {
         return Ok(Package::Mpi {
             path: path.to_path_buf(),
-            // The manifest is `_package/index.json` inside the `.mpi` BSA archive. Reading it here would need
-            // BSA extraction or ttwright's own parser; the GUI falls back to its default until the install runs.
-            needed_bytes: None,
+            needed_bytes: mpi_needed_bytes(path),
         });
     }
     let list = match kind_of(head) {
@@ -473,6 +471,41 @@ fn max_free_size(value: &serde_json::Value) -> Option<i64> {
         serde_json::Value::Array(arr) => arr.iter().filter_map(max_free_size).max(),
         _ => None,
     }
+}
+
+/// The space the package asks for, read from the manifest inside the `.mpi` at `path`. Only the manifest entry is
+/// unpacked, not the rest of the archive. A file that cannot be read, or holds no manifest, gives `None`.
+#[must_use]
+pub fn mpi_needed_bytes(path: &Path) -> Option<u64> {
+    use ba2::{ByteSlice, Reader};
+    let (archive, options) = ba2::tes4::Archive::read(path).ok()?;
+    let compression: ba2::tes4::FileCompressionOptions = (&options).into();
+    for (dir_key, folder) in &archive {
+        let dir = String::from_utf8_lossy(dir_key.name().as_bytes()).replace('\\', "/");
+        for (file_key, file) in folder {
+            let name = String::from_utf8_lossy(file_key.name().as_bytes()).to_string();
+            let full = if dir.is_empty() || dir == "." {
+                name
+            } else {
+                format!("{dir}/{name}")
+            };
+            if !full.eq_ignore_ascii_case("_package/index.json") {
+                continue;
+            }
+            let raw = file.as_bytes();
+            let bytes = if !file.is_compressed() {
+                raw.to_vec()
+            } else if raw.starts_with(&[0x04, 0x22, 0x4D, 0x18]) {
+                let mut out = Vec::new();
+                Read::read_to_end(&mut lz4_flex::frame::FrameDecoder::new(raw), &mut out).ok()?;
+                out
+            } else {
+                file.decompress(&compression).ok()?.as_bytes().to_vec()
+            };
+            return manifest_needed_bytes(std::str::from_utf8(&bytes).ok()?);
+        }
+    }
+    None
 }
 
 /// Bytes as `1.9 GB` or `640 MB`, for messages.
@@ -741,5 +774,36 @@ mod tests {
             Some(26_000 * 1024 * 1024),
             "the largest FreeSize wins"
         );
+    }
+
+    #[test]
+    fn the_space_is_read_from_the_manifest_inside_the_mpi() {
+        let dir = TempDir::new("pkg-manifest");
+        let manifest = serde_json::json!({
+            "Checks": [{"FreeSize": 10000}, {"Nested": {"FreeSize": 26000}}]
+        });
+        let bytes = ttwright_testkit::mpi_package(&manifest, &[("Data/a.txt", b"made-up")]);
+        let path = dir.path().join("Tale of Two Wastelands 3.4.mpi");
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(mpi_needed_bytes(&path), Some(26_000 * 1024 * 1024));
+        assert_eq!(
+            inspect(&path),
+            Ok(Package::Mpi {
+                path: path.clone(),
+                needed_bytes: Some(26_000 * 1024 * 1024)
+            })
+        );
+    }
+
+    #[test]
+    fn a_broken_or_manifestless_mpi_has_no_space_figure() {
+        let dir = TempDir::new("pkg-manifest-broken");
+        let broken = dir.path().join("broken.mpi");
+        std::fs::write(&broken, mpi_bytes()).unwrap();
+        assert_eq!(mpi_needed_bytes(&broken), None);
+        assert_eq!(mpi_needed_bytes(&dir.path().join("missing.mpi")), None);
+        let bare = dir.path().join("bare.mpi");
+        std::fs::write(&bare, ttwright_testkit::archive(&[("Data/a.txt", b"x")])).unwrap();
+        assert_eq!(mpi_needed_bytes(&bare), None);
     }
 }

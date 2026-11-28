@@ -4619,10 +4619,12 @@ dependencies = [
 name = "raul-drivers"
 version = "0.0.0"
 dependencies = [
+ "ba2",
  "flate2",
  "jsonschema",
  "lodwright-api",
  "lodwright-contract",
+ "lz4_flex",
  "nvmod-core",
  "nvmod-formats",
  "nvmod-instance",
