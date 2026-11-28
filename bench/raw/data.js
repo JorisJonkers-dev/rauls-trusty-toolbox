@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795892950957,
+  "lastUpdate": 1795893344038,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14454,6 +14454,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.616595,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77658f802414e2c6879d92b9dbc9700d6bf94ce8",
+          "message": "feat(gui): toasts and name and confirm dialogs, wired to the profile menu (#754)\n\n* feat(gui): profile chip and menu, sidebar badges and a shared page header\n\nThe top bar gets an Engine tab (the version in monospace once it is known) and a Profile chip that opens the profile\nmenu from the profile model: the profiles with the active one checked and a not tested note, then New, Duplicate,\nRename and Delete. Switching calls Profiles::switch and shows its text in the status line. The four actions are\ndisabled until their dialogs are drawn. Profiles live in memory for the session.\n\nThe sidebar badges show only what the app has read: the plugins the load order check reports out of order, and an\nupdate dot on System once the update check found a newer release.\n\nHome, Mods, Load order, LOD, Settings, About and the flows draw one shared page header: icon tile, title, sub line,\na Not tested yet pill on the mod setup pages once a mod is on, and the profile chip.\n\nThe no_screen_says_profile test is removed: the redesign replaces that rule (GUI-16).\n\n* feat(gui): toasts and name and confirm dialogs, wired to the profile menu\n\nThe shell draws up to two toasts at the bottom centre, with a dismiss button and an Undo button when a change can be undone. They are timed by the frame clock and ask for a repaint at the next deadline only, and they wait while a dialog is open. The profile switch and Home's Not now show as toasts instead of status text.\n\nDialogs take the redesign's look. A name dialog checks the name live, shows the duplicate error and keeps its action disabled until the name is acceptable; Esc closes it and Enter takes the action. The profile menu's New, Duplicate, Rename and Delete open these dialogs and change the profiles, each with its toast.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T19:13:33Z",
+          "tree_id": "be95c4f5f7dc2e5058961106fcd527642cf74574",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/77658f802414e2c6879d92b9dbc9700d6bf94ce8"
+        },
+        "date": 1795893343290,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2834470000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.424967,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.740694999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.139132,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.836626,
             "unit": "ms"
           }
         ]
