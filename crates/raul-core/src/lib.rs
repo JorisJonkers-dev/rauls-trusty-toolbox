@@ -8,6 +8,7 @@ pub mod context;
 pub mod contracts;
 pub mod data;
 pub mod detect;
+pub mod display;
 pub mod game_ini;
 pub mod history;
 pub mod instance_lock;
