@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795895445512,
+  "lastUpdate": 1795896187498,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14601,6 +14601,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.273065000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "381e408daf26284a4a13feee03d4e30e5f8a7649",
+          "message": "feat(gui): the command palette and the Shortcuts overlay (#761)\n\n* feat(gui): the command palette and the Shortcuts overlay\n\n* feat(gui): the palette's profile rows and format fixes\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T20:00:59Z",
+          "tree_id": "d14ee1083a165bd6e04eb4756951d8baf8f9c329",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/381e408daf26284a4a13feee03d4e30e5f8a7649"
+        },
+        "date": 1795896186451,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.061288,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.602319,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.50531,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.492847,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.889674,
             "unit": "ms"
           }
         ]
