@@ -12,6 +12,7 @@ use crate::catalogue::{self as msg, ErrorText};
 use crate::jobs::Jobs;
 use crate::shell;
 use crate::theme::{self, Tokens};
+use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::{JobError, JobId};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
@@ -29,6 +30,12 @@ crate::texts!(TEXTS {
     SECTION_STORAGE = "Toolbox storage";
     SECTION_NEXUS = "Nexus Mods";
     SECTION_SETUP = "Setup";
+    SECTION_APPEARANCE = "Appearance";
+    LABEL_HIGH_CONTRAST = "High contrast";
+    HINT_HIGH_CONTRAST = "Black background, outlines on every block.";
+    LABEL_LARGER_TEXT = "Larger text";
+    LABEL_REDUCE_MOTION = "Reduce motion";
+    HINT_REDUCE_MOTION = "Spinners pulse, bars stay still.";
     SECTION_ABOUT = "About and notices";
     LABEL_NEW_VEGAS = "Fallout: New Vegas";
     LABEL_FALLOUT3 = "Fallout 3";
@@ -352,49 +359,179 @@ impl Page for Settings {
 
 impl Settings {
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, file: &str, instance: Option<&str>) {
-        let t = *cx.tokens;
         let mut leave = None;
-        shell::section_label(ui, &t, SECTION_GAMES, true);
-        for key in [Key::NewVegas, Key::Fallout3, Key::TtwPackage] {
-            if let Some(f) = self.state.field_mut(key)
-                && path_field(ui, &t, f, label_of(key), hint_of(key), required(key))
-            {
-                leave = Some(key);
+        section(ui, "games", SECTION_GAMES, |ui| {
+            for key in [Key::NewVegas, Key::Fallout3, Key::TtwPackage] {
+                if let Some(f) = self.state.field_mut(key)
+                    && path_row(ui, f, label_of(key), hint_of(key), required(key))
+                {
+                    leave = Some(key);
+                }
             }
-        }
-        ui.add_space(12.0);
-        shell::section_label(ui, &t, SECTION_STORAGE, true);
-        if let Some(f) = self.state.field_mut(Key::StorageRoot)
-            && path_field(ui, &t, f, LABEL_STORAGE, HINT_STORAGE, true)
-        {
-            leave = Some(Key::StorageRoot);
-        }
-        read_only_row(ui, &t, LABEL_INSTANCE, HINT_INSTANCE, instance);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(CONFIG_FILE).color(t.muted.color()));
-            ui.add(
-                egui::Label::new(RichText::new(file).monospace().color(t.muted.color())).truncate(),
-            )
-            .on_hover_text(file);
+        });
+        section(ui, "storage", SECTION_STORAGE, |ui| {
+            if let Some(f) = self.state.field_mut(Key::StorageRoot)
+                && path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true)
+            {
+                leave = Some(Key::StorageRoot);
+            }
+            value_row(ui, LABEL_INSTANCE, HINT_INSTANCE, instance, true);
+            value_row(ui, CONFIG_FILE, "", Some(file), true);
         });
         if let Some(key) = leave {
             self.save(cx, key);
         }
-        ui.add_space(12.0);
         self.nexus_section(ui, cx);
-        ui.add_space(12.0);
-        shell::section_label(ui, &t, SECTION_SETUP, true);
-        ui.label(RichText::new(RUN_SETUP_NOTE).color(t.muted.color()));
-        if ui.button(RUN_SETUP).clicked() {
-            cx.shell.go_to = Some(View::Flow(Flow::Setup));
-        }
-        ui.add_space(12.0);
-        shell::section_label(ui, &t, SECTION_ABOUT, true);
-        ui.label(RichText::new(ABOUT_NOTE).color(t.muted.color()));
-        if ui.button(OPEN_ABOUT).clicked() {
-            cx.dialogs.open(shell::about());
-        }
+        section(ui, "appearance", SECTION_APPEARANCE, |ui| {
+            let before = theme::display(ui.ctx());
+            let mut now = before;
+            switch_row(
+                ui,
+                LABEL_HIGH_CONTRAST,
+                HINT_HIGH_CONTRAST,
+                &mut now.high_contrast,
+            );
+            switch_row(ui, LABEL_LARGER_TEXT, "", &mut now.larger_text);
+            switch_row(
+                ui,
+                LABEL_REDUCE_MOTION,
+                HINT_REDUCE_MOTION,
+                &mut now.reduce_motion,
+            );
+            // Not saved to disk: the app has no settings file for the window yet, so these last until it closes.
+            if now != before {
+                theme::apply(ui.ctx(), now);
+            }
+        });
+        section(ui, "setup", SECTION_SETUP, |ui| {
+            let mut go = false;
+            Row {
+                title: RUN_SETUP,
+                sub: Some(RUN_SETUP_NOTE),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                go = widgets::small_button(ui, ButtonKind::Ghost, RUN_SETUP).clicked();
+            });
+            if go {
+                cx.shell.go_to = Some(View::Flow(Flow::Setup));
+            }
+        });
+        section(ui, "about", SECTION_ABOUT, |ui| {
+            let mut open = false;
+            Row {
+                title: OPEN_ABOUT,
+                sub: Some(ABOUT_NOTE),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                open = widgets::small_button(ui, ButtonKind::Ghost, OPEN_ABOUT).clicked();
+            });
+            if open {
+                cx.dialogs.open(shell::about());
+            }
+        });
     }
+}
+
+/// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The fold lives in the
+/// window's memory only.
+fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    let key = ui.make_persistent_id(("settings-section", id));
+    let mut open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(true);
+    widgets::card(ui, |ui| {
+        if widgets::section_header(ui, title).clicked() {
+            open = !open;
+        }
+        if open {
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            body(ui);
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, open));
+}
+
+/// A row with a muted, truncated value at its end (the instance, the settings file).
+fn value_row(ui: &mut egui::Ui, title: &str, sub: &str, value: Option<&str>, mono: bool) {
+    let t = theme::display(ui.ctx()).tokens();
+    Row {
+        title,
+        sub: (!sub.is_empty()).then_some(sub),
+        selected: false,
+    }
+    .show(ui, |ui| {
+        let text = value.unwrap_or(MARK_NOT_SET);
+        let rich = if value.is_some() {
+            let r = RichText::new(text).color(t.text.color());
+            if mono { r.monospace() } else { r }
+        } else {
+            RichText::new(text).color(t.muted.color())
+        };
+        ui.add(egui::Label::new(rich).truncate())
+            .on_hover_text(text);
+    });
+    ui.add_space(widgets::sizes::ROWS_GAP);
+}
+
+/// The demo's field (`.inp`) is a dark inset without an outline; high contrast keeps the outline.
+fn quiet_edit(ui: &mut egui::Ui) {
+    if !theme::display(ui.ctx()).high_contrast {
+        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
+    }
+}
+
+/// A row with a switch at its end.
+fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut bool) {
+    Row {
+        title,
+        sub: (!sub.is_empty()).then_some(sub),
+        selected: false,
+    }
+    .show(ui, |ui| {
+        widgets::switch(ui, on, title);
+    });
+    ui.add_space(widgets::sizes::ROWS_GAP);
+}
+
+/// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
+/// what leaving the field does are as before. Returns true when the field was left with a change to save.
+fn path_row(ui: &mut egui::Ui, f: &mut Field, label: &str, hint: &str, required: bool) -> bool {
+    let mut leave = false;
+    Row {
+        title: label,
+        sub: Some(hint),
+        selected: false,
+    }
+    .show(ui, |ui| {
+        let (tone, word) = match &f.save {
+            Save::Saving => (Tone::Info, MARK_SAVING),
+            Save::Refused(_) | Save::Failed(_) => (Tone::Err, MARK_NOT_SAVED),
+            Save::Idle if f.saved.is_some() => (Tone::Ok, MARK_FOUND),
+            Save::Idle if required => (Tone::Warn, MARK_NOT_SET),
+            Save::Idle => (Tone::Neutral, MARK_NOT_SET),
+        };
+        widgets::tag(ui, tone, word);
+        quiet_edit(ui);
+        let saving = f.save == Save::Saving;
+        let edit = egui::TextEdit::singleline(&mut f.draft)
+            .font(egui::TextStyle::Monospace)
+            .hint_text(MARK_NOT_SET)
+            .desired_width((ui.available_width() - 200.0).clamp(80.0, 340.0));
+        let response = ui.add_enabled(!saving, edit).accessible_name(label);
+        if !f.draft.is_empty() {
+            response.clone().on_hover_text(f.draft.clone());
+        }
+        // Enter also leaves a single-line field, so both save.
+        if response.lost_focus() && f.changed() && !saving {
+            leave = true;
+        }
+    });
+    if let Save::Refused(why) | Save::Failed(why) = &f.save {
+        let t = theme::display(ui.ctx()).tokens();
+        error_block(ui, &t, &NOT_SAVED, Some(why));
+    }
+    ui.add_space(widgets::sizes::ROWS_GAP);
+    leave
 }
 
 impl Settings {
@@ -402,112 +539,81 @@ impl Settings {
     /// about the key and its account (docs/adr/0024).
     fn nexus_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        shell::section_label(ui, &t, SECTION_NEXUS, true);
         if self.nexus.status == Fetch::Idle {
             self.start_nexus(cx, Op::Idle);
         }
-        let status = match &self.nexus.status {
-            Fetch::Idle | Fetch::Loading => {
-                waiting(ui, &t, NEXUS_READING, &Command::config_list());
-                return;
-            }
-            Fetch::Failed(why) => {
-                error_block(ui, &t, &NEXUS_UNREAD, Some(why));
-                if ui.button(RETRY).clicked() {
-                    self.nexus.status = Fetch::Idle;
-                }
-                return;
-            }
-            Fetch::Ready(status) => status.clone(),
-        };
-        let busy = self.nexus.busy();
         let mut ask = None;
-        let label_width = label_width(ui);
-        // In a narrow window the buttons drop to a line of their own, so the row never widens the page.
-        let narrow = ui.available_width() < 560.0;
-        let mut enter = false;
-        ui.horizontal(|ui| {
-            let label_id = ui
-                .vertical(|ui| {
-                    ui.set_width(label_width);
-                    let id = ui.label(LABEL_NEXUS_KEY).id;
-                    ui.label(
-                        RichText::new(HINT_NEXUS_KEY)
-                            .text_style(theme::secondary_style())
-                            .color(t.muted.color()),
-                    );
-                    id
-                })
-                .inner;
-            let hint = if status.key_set() {
-                NEXUS_KEY_SAVED_HINT_TEXT
-            } else {
-                NEXUS_KEY_HINT_TEXT
+        section(ui, "nexus", SECTION_NEXUS, |ui| {
+            let status = match &self.nexus.status {
+                Fetch::Idle | Fetch::Loading => {
+                    waiting(ui, &t, NEXUS_READING, &Command::config_list());
+                    return;
+                }
+                Fetch::Failed(why) => {
+                    error_block(ui, &t, &NEXUS_UNREAD, Some(why));
+                    if widgets::small_button(ui, ButtonKind::Ghost, RETRY).clicked() {
+                        self.nexus.status = Fetch::Idle;
+                    }
+                    return;
+                }
+                Fetch::Ready(status) => status.clone(),
             };
-            // The key is typed into a masked field and never drawn back: what is stored is not read into the window.
-            let room = if narrow { 0.0 } else { 250.0 };
-            let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                .password(true)
-                .hint_text(hint)
-                .desired_width((ui.available_width() - room).max(80.0));
-            let response = ui.add_enabled(!busy, edit).labelled_by(label_id);
-            enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if !narrow {
-                nexus_buttons(
-                    ui,
-                    &status,
-                    busy,
-                    !self.nexus.draft.is_empty(),
-                    enter,
-                    &mut ask,
-                );
+            let busy = self.nexus.busy();
+            let typed = !self.nexus.draft.is_empty();
+            let mut enter = false;
+            Row {
+                title: LABEL_NEXUS_KEY,
+                sub: Some(HINT_NEXUS_KEY),
+                selected: false,
             }
-        });
-        if narrow {
-            ui.horizontal(|ui| {
-                ui.add_space(label_width + ui.spacing().item_spacing.x);
-                nexus_buttons(
-                    ui,
-                    &status,
-                    busy,
-                    !self.nexus.draft.is_empty(),
-                    enter,
-                    &mut ask,
-                );
+            .show(ui, |ui| {
+                // Right to left: the buttons first, then the field takes what is left.
+                nexus_buttons(ui, &status, busy, typed, &mut ask);
+                let hint = if status.key_set() {
+                    NEXUS_KEY_SAVED_HINT_TEXT
+                } else {
+                    NEXUS_KEY_HINT_TEXT
+                };
+                // The key is typed into a masked field and never drawn back: what is stored is not read into the
+                // window.
+                quiet_edit(ui);
+                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
+                    .password(true)
+                    .hint_text(hint)
+                    .desired_width((ui.available_width() - 200.0).clamp(80.0, 340.0));
+                let response = ui.add_enabled(!busy, edit).accessible_name(LABEL_NEXUS_KEY);
+                enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             });
-        }
-        let working = match self.nexus.op {
-            Op::Idle => None,
-            Op::Saving => Some(NEXUS_SAVING),
-            Op::Clearing => Some(NEXUS_CLEARING),
-            Op::Checking => Some(NEXUS_CHECKING),
-        };
-        if let Some(word) = working {
-            ui.horizontal(|ui| {
-                ui.add_space(label_width + ui.spacing().item_spacing.x);
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            if enter && typed && !busy {
+                ask = Some(Op::Saving);
+            }
+            let working = match self.nexus.op {
+                Op::Idle => None,
+                Op::Saving => Some(NEXUS_SAVING),
+                Op::Clearing => Some(NEXUS_CLEARING),
+                Op::Checking => Some(NEXUS_CHECKING),
+            };
+            if let Some(word) = working {
                 super::home::mark_truncated(ui, &t, super::home::Mark::Info, word);
-            });
-        }
-        if let Some(why) = &self.nexus.failed {
-            ui.horizontal(|ui| {
-                ui.add_space(label_width + ui.spacing().item_spacing.x);
-                ui.vertical(|ui| error_block(ui, &t, &NEXUS_FAILED, Some(why)));
-            });
-        }
-        nexus_status(ui, &t, &status);
+            }
+            if let Some(why) = &self.nexus.failed {
+                error_block(ui, &t, &NEXUS_FAILED, Some(why));
+            }
+            nexus_status(ui, &t, &status);
+        });
         if let Some(ask) = ask {
             self.start_nexus(cx, ask);
         }
     }
 }
 
-/// Save, Clear and Check. Enter in the key field counts as Save once something is typed.
+/// Save, Clear and Check, laid out right to left. Enter in the key field counts as Save once something is typed.
 fn nexus_buttons(
     ui: &mut egui::Ui,
     status: &KeyStatus,
     busy: bool,
     typed: bool,
-    enter: bool,
     ask: &mut Option<Op>,
 ) {
     let save = if status.saves_to_file() {
@@ -515,45 +621,51 @@ fn nexus_buttons(
     } else {
         NEXUS_SAVE
     };
-    if ui
-        .add_enabled(typed && !busy, egui::Button::new(save))
-        .clicked()
-        || (enter && typed && !busy)
-    {
-        *ask = Some(Op::Saving);
-    }
-    if ui
-        .add_enabled(status.key_set() && !busy, egui::Button::new(NEXUS_CLEAR))
-        .clicked()
-    {
-        *ask = Some(Op::Clearing);
-    }
-    if ui
-        .add_enabled(status.key_set() && !busy, egui::Button::new(NEXUS_CHECK))
-        .clicked()
-    {
-        *ask = Some(Op::Checking);
-    }
+    let mut button = |ui: &mut egui::Ui, on: bool, kind, label, op| {
+        ui.add_enabled_ui(on && !busy, |ui| {
+            if widgets::small_button(ui, kind, label).clicked() {
+                *ask = Some(op);
+            }
+        });
+    };
+    button(ui, typed, ButtonKind::Primary, save, Op::Saving);
+    button(
+        ui,
+        status.key_set(),
+        ButtonKind::Ghost,
+        NEXUS_CHECK,
+        Op::Checking,
+    );
+    button(
+        ui,
+        status.key_set(),
+        ButtonKind::Ghost,
+        NEXUS_CLEAR,
+        Op::Clearing,
+    );
 }
 
 /// What is known about the key and its account: where it is kept, who it belongs to, whether that account is
 /// premium and when Nexus Mods last said so, and what to do when there is no keyring.
 fn nexus_status(ui: &mut egui::Ui, t: &Tokens, status: &KeyStatus) {
-    let (kept, mark) = match status.source {
-        None => (NEXUS_NO_KEY, super::home::Mark::Unset),
-        Some(Source::Keyring) => (NEXUS_IN_KEYRING, super::home::Mark::Ok),
-        Some(Source::File) => (NEXUS_IN_FILE, super::home::Mark::Ok),
-        Some(Source::Env) => (NEXUS_FROM_ENV, super::home::Mark::Ok),
+    let (kept, tone) = match status.source {
+        None => (NEXUS_NO_KEY, Tone::Neutral),
+        Some(Source::Keyring) => (NEXUS_IN_KEYRING, Tone::Ok),
+        Some(Source::File) => (NEXUS_IN_FILE, Tone::Ok),
+        Some(Source::Env) => (NEXUS_FROM_ENV, Tone::Ok),
     };
     if !status.keyring_available {
         ui.label(RichText::new(NEXUS_NO_KEYRING).color(t.muted.color()));
     }
-    let label_width = label_width(ui);
-    ui.horizontal(|ui| {
-        key_label(ui, t, label_width, LABEL_NEXUS_KEPT, HINT_NEXUS_KEPT);
-        super::home::mark_truncated(ui, t, mark, kept);
+    Row {
+        title: LABEL_NEXUS_KEPT,
+        sub: Some(HINT_NEXUS_KEPT),
+        selected: false,
+    }
+    .show(ui, |ui| {
+        widgets::tag(ui, tone, kept).on_hover_text(kept);
     });
-    ui.add_space(6.0);
+    ui.add_space(widgets::sizes::ROWS_GAP);
     if status.key_set() {
         let user = status.user_name.as_deref();
         let premium = status
@@ -565,19 +677,18 @@ fn nexus_status(ui: &mut egui::Ui, t: &Tokens, status: &KeyStatus) {
             (LABEL_NEXUS_PREMIUM, HINT_NEXUS_PREMIUM, premium),
             (LABEL_NEXUS_CHECKED, HINT_NEXUS_CHECKED, checked.as_deref()),
         ] {
-            ui.horizontal(|ui| {
-                key_label(ui, t, label_width, label, hint);
-                let (text, rich) = match value {
-                    Some(v) => (v, RichText::new(v).color(t.text.color())),
-                    None => (
-                        NEXUS_NOT_CHECKED,
-                        RichText::new(NEXUS_NOT_CHECKED).color(t.muted.color()),
-                    ),
-                };
-                ui.add(egui::Label::new(rich).truncate())
+            let text = value.unwrap_or(NEXUS_NOT_CHECKED);
+            Row {
+                title: label,
+                sub: Some(hint),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                let colour = if value.is_some() { t.text } else { t.muted };
+                ui.add(egui::Label::new(RichText::new(text).color(colour.color())).truncate())
                     .on_hover_text(text);
             });
-            ui.add_space(6.0);
+            ui.add_space(widgets::sizes::ROWS_GAP);
         }
         if status.is_premium == Some(false) {
             ui.label(RichText::new(NEXUS_NO_PREMIUM_NOTE).color(t.muted.color()));
@@ -592,18 +703,6 @@ fn nexus_status(ui: &mut egui::Ui, t: &Tokens, status: &KeyStatus) {
                 .color(super::home::Mark::Problem.colour(t)),
         );
     }
-}
-
-fn key_label(ui: &mut egui::Ui, t: &Tokens, width: f32, label: &str, hint: &str) {
-    ui.vertical(|ui| {
-        ui.set_width(width);
-        ui.label(label);
-        ui.label(
-            RichText::new(hint)
-                .text_style(theme::secondary_style())
-                .color(t.muted.color()),
-        );
-    });
 }
 
 /// The footer line after a Save, Clear or Check, or after the status was read.
@@ -744,30 +843,6 @@ pub(crate) fn path_field(
     });
     ui.add_space(6.0);
     leave
-}
-
-fn read_only_row(ui: &mut egui::Ui, t: &Tokens, label: &str, hint: &str, value: Option<&str>) {
-    let label_width = label_width(ui);
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(label_width);
-            ui.label(label);
-            ui.label(
-                RichText::new(hint)
-                    .text_style(theme::secondary_style())
-                    .color(t.muted.color()),
-            );
-        });
-        let text = value.unwrap_or(MARK_NOT_SET);
-        let rich = if value.is_some() {
-            RichText::new(text).monospace().color(t.text.color())
-        } else {
-            RichText::new(text).color(t.muted.color())
-        };
-        ui.add(egui::Label::new(rich).truncate())
-            .on_hover_text(text);
-    });
-    ui.add_space(6.0);
 }
 
 /// Tells the shell the New Vegas folder the top bar shows, and lifts a Play block a new path may have fixed; Home
@@ -1185,6 +1260,28 @@ mod tests {
     }
 
     #[test]
+    fn the_appearance_switches_change_the_display_live() {
+        let fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
+        let app = App::fixture(fixture, Jobs::new(Arc::new(Recording::default())));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        assert_eq!(theme::display(&h.ctx), theme::Display::default());
+        h.get_by_role_and_label(egui::Role::Switch, LABEL_HIGH_CONTRAST)
+            .click();
+        h.run_steps(4);
+        h.get_by_role_and_label(egui::Role::Switch, LABEL_LARGER_TEXT)
+            .click();
+        h.run_steps(4);
+        let now = theme::display(&h.ctx);
+        assert!(now.high_contrast && now.larger_text && !now.reduce_motion);
+    }
+
+    #[test]
     fn leaving_a_changed_field_saves_it_through_raul_config_set() {
         covers(&[ids::gui::pages::SETTINGS_SAVE]);
         let exec = Arc::new(Recording::default());
@@ -1208,9 +1305,11 @@ mod tests {
                 app
             });
         h.run_steps(8);
-        h.get_by_label(LABEL_FALLOUT3).click();
+        h.get_by_role_and_label(egui::Role::TextInput, LABEL_FALLOUT3)
+            .click();
         h.run_steps(8);
-        h.get_by_label(LABEL_FALLOUT3).type_text("/g/fo3");
+        h.get_by_role_and_label(egui::Role::TextInput, LABEL_FALLOUT3)
+            .type_text("/g/fo3");
         h.run_steps(8);
         h.key_press(egui::Key::Enter);
         h.run_steps(8);
@@ -1309,7 +1408,7 @@ mod tests {
         );
         let app = App::fixture(fixture, jobs);
         let mut h = Harness::builder()
-            .with_size([1280.0, 800.0])
+            .with_size([1280.0, 1100.0])
             .build_eframe(|cc| {
                 crate::set_up(&cc.egui_ctx);
                 app
@@ -1349,9 +1448,11 @@ mod tests {
         let (mut h, dir) = nexus_window(keyring.clone(), "flow");
         // The status is read when the section first shows: no key, so Clear and Check wait.
         until(&mut h, |h| h.query_by_label(NEXUS_NO_KEY).is_some());
-        h.get_by_label(LABEL_NEXUS_KEY).click();
+        h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
+            .click();
         h.run_steps(4);
-        h.get_by_label(LABEL_NEXUS_KEY).type_text(TYPED);
+        h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
+            .type_text(TYPED);
         h.run_steps(4);
         // Nothing the window exposes holds the typed key, not even the field.
         let leaks = |h: &egui_kittest::Harness<'static, App>| {
@@ -1401,9 +1502,11 @@ mod tests {
         });
         let (mut h, dir) = nexus_window(keyring, "file");
         until(&mut h, |h| h.query_by_label(NEXUS_NO_KEYRING).is_some());
-        h.get_by_label(LABEL_NEXUS_KEY).click();
+        h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
+            .click();
         h.run_steps(4);
-        h.get_by_label(LABEL_NEXUS_KEY).type_text(TYPED);
+        h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
+            .type_text(TYPED);
         h.run_steps(4);
         h.get_by_label(NEXUS_SAVE_FILE).click();
         until(&mut h, |h| h.query_by_label(NEXUS_IN_FILE).is_some());

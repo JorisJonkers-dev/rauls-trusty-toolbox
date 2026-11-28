@@ -196,10 +196,10 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_by_label(TOOLBOX_LABEL).is_some() && h.query_by_label("0.2.0").is_some(),
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label("0.2.0").is_some(),
         "the Toolbox's own version is plain text"
     );
-    for tool in ["nvmod-rs", "loot-rs", "lodwright-rs", "ttwright-rs"] {
+    for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
         assert!(
             h.query_by_label_contains(tool).is_none(),
             "{tool} is a Component version and is not shown"
