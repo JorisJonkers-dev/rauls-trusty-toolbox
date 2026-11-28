@@ -15,6 +15,7 @@ use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
 use crate::theme::{self, Tokens};
+use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};
 use raul_drivers::lod::settings::{catalogue as opt, descriptor};
 use raul_ui_model::pages::lod_settings::{
@@ -473,26 +474,29 @@ impl LodSettings {
             ),
             (SECTION_RESOURCES, &["threads", "memory_mib"]),
         ] {
-            shell::section_label(ui, t, section, true);
-            for key in keys.iter().filter(|k| tier1(k)) {
-                if let Some(i) = self.index(key)
-                    && field(ui, t, &mut self.state.fields[i], true, busy)
-                {
-                    leave = Some(i);
+            widgets::section_header(ui, section);
+            ui.add_space(6.0);
+            widgets::card(ui, |ui| {
+                for key in keys.iter().filter(|k| tier1(k)) {
+                    if let Some(i) = self.index(key)
+                        && field(ui, t, &mut self.state.fields[i], true, busy)
+                    {
+                        leave = Some(i);
+                    }
+                    for w in doc.warnings.iter().filter(|w| w.key == *key) {
+                        warning_line(ui, t, w);
+                    }
                 }
-                for w in doc.warnings.iter().filter(|w| w.key == *key) {
-                    warning_line(ui, t, w);
-                }
-            }
-            ui.add_space(10.0);
+            });
         }
-        shell::section_label(ui, t, SECTION_ADVANCED, true);
+        widgets::section_header(ui, SECTION_ADVANCED);
+        ui.add_space(6.0);
         let toggle = if self.state.advanced_open {
             HIDE_ADVANCED
         } else {
             SHOW_ADVANCED
         };
-        let toggled = ui.button(toggle);
+        let toggled = widgets::button(ui, ButtonKind::Ghost, toggle);
         if self.scroll_to_advanced {
             toggled.scroll_to_me(Some(egui::Align::TOP));
             self.scroll_to_advanced = false;
@@ -576,13 +580,19 @@ impl LodSettings {
         let idle = !self.state.saving();
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(restorable && idle, egui::Button::new(RESTORE))
+                .add_enabled_ui(restorable && idle, |ui| {
+                    widgets::button(ui, ButtonKind::Ghost, RESTORE)
+                })
+                .inner
                 .clicked()
             {
                 self.ask_restore(cx);
             }
             if self.state.can_undo()
-                && ui.add_enabled(idle, egui::Button::new(UNDO)).clicked()
+                && ui
+                    .add_enabled_ui(idle, |ui| widgets::button(ui, ButtonKind::Ghost, UNDO))
+                    .inner
+                    .clicked()
                 && let Some(instance) = self.state.instance.clone()
                 && self.run(cx, Job::Undo, &undo_command(&instance))
             {
