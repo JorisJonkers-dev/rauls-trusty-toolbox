@@ -608,7 +608,7 @@ impl Mods {
                     ui.label(RichText::new(STALE_ADVICE).color(t.muted.color()));
                     ui.add_space(4.0);
                 }
-                ui.horizontal_top(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     icon(ui, t, Mark::Info);
                     ui.add(
                         egui::Label::new(
@@ -639,14 +639,15 @@ impl Mods {
                     if regenerate || link {
                         cx.shell.go_to = Some(View::Page(PageId::Lod));
                     }
-                    if ui
-                        .add_enabled_ui(!busy, |ui| small_button(ui, ButtonKind::Danger, DELETE))
-                        .inner
-                        .clicked()
-                    {
-                        self.ask_remove(cx, instance, &m.name, true);
-                    }
                 });
+                // On its own line: a disabled button is a scope of its own, which does not wrap with the others.
+                if ui
+                    .add_enabled_ui(!busy, |ui| small_button(ui, ButtonKind::Danger, DELETE))
+                    .inner
+                    .clicked()
+                {
+                    self.ask_remove(cx, instance, &m.name, true);
+                }
             }
             None => {
                 if ui

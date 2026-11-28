@@ -595,7 +595,10 @@ pub fn row_frame(
                 bottom: pts(sizes::ROW_PADDING_X),
             })
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
+                // Content that cannot shrink must not widen the rows after this one.
+                let room = ui.available_width();
+                ui.set_width(room);
+                ui.set_max_width(room);
                 body(ui);
             });
         whole = whole.union(framed.response.rect);
