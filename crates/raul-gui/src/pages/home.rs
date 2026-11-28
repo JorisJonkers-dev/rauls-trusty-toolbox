@@ -529,6 +529,13 @@ impl Page for Home {
             .map(|(severity, count)| Attention { severity, count })
     }
 
+    fn nav_facts(&self) -> super::NavFacts {
+        super::NavFacts {
+            order_errors: self.state.order_errors.ready().copied(),
+            ..super::NavFacts::default()
+        }
+    }
+
     fn tools(&mut self, ui: &mut egui::Ui, _cx: &mut PageCx<'_>) {
         let busy = self.state.reading();
         if ui
