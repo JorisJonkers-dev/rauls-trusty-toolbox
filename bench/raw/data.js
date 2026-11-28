@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795881683677,
+  "lastUpdate": 1795882486003,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -13915,6 +13915,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.012746,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "774793a626d322436a3b40034300a7627aa5236e",
+          "message": "feat(gui): LOD page and LOD settings bodies in the redesign (#745)\n\n* feat(gui): LOD page and LOD settings bodies as status card, section cards and ghost buttons\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T16:12:17Z",
+          "tree_id": "43df60572c440687e5f13684e6807857b59ae7b1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/774793a626d322436a3b40034300a7627aa5236e"
+        },
+        "date": 1795882484867,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.334535,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.593797,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 46.694765,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.4539990000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.246645,
             "unit": "ms"
           }
         ]
