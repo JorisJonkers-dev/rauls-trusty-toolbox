@@ -9,7 +9,7 @@
 
 use super::home::{Mark, icon, mark};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState};
+use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
@@ -739,6 +739,19 @@ impl Lod {
 }
 
 impl Page for Lod {
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
+        if *task == Task::BuildLod
+            && self.state.phase == Phase::Planned
+            && self.state.plan.is_some()
+            && !self.applying_now()
+            && let Some(instance) = self.state.instance.clone()
+        {
+            self.ask_generate(cx, &instance);
+            return true;
+        }
+        false
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Lod)
     }

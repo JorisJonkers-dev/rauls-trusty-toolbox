@@ -9,7 +9,7 @@
 use super::home::{Mark, icon};
 use super::mods::{chevron, magnifier};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState};
+use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
@@ -611,6 +611,16 @@ impl LoadOrder {
 }
 
 impl Page for LoadOrder {
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
+        let sortable = matches!(self.state.phase, Phase::Listed | Phase::Applied)
+            && !self.state.current.is_empty();
+        if *task == Task::SortLoadOrder && sortable {
+            self.run(cx, Job::Preview);
+            return true;
+        }
+        false
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::LoadOrder)
     }

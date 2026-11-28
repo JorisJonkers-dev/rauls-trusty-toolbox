@@ -17,6 +17,7 @@ pub mod dialog;
 pub mod engine_check;
 pub mod fonts;
 pub mod jobs;
+pub mod overlays;
 pub mod pages;
 pub mod shell;
 pub mod stepper;
