@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795882486003,
+  "lastUpdate": 1795883935155,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -13964,6 +13964,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.246645,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bce7ee539bf770e647fa81bf38bfcacd9e5e714b",
+          "message": "feat(ttw): read the space the package needs from the manifest inside the .mpi (#744)\n\n* fix(ttw): the space check uses the installer's figure, 25 GB until one is read\n\nReplaces the hard-coded 40 GiB (owner decision 2026-11-28). The package\ncarries needed_bytes and the GUI shows it, with a 25 GB default; reading the\nmanifest from inside the .mpi archive is not done yet.\n\n* style(ttw): rustfmt\n\n* fix(gui): show TTW space in decimal gigabytes, so the 25 GB default reads as 25 GB\n\n* test(gui): TTW output snapshots show the installer's space figure\n\n* feat(ttw): read the space the package needs from the manifest inside the .mpi\n\ninspect() now opens the .mpi archive and reads only its _package/index.json entry, so needed_bytes holds the largest FreeSize (in MiB, as bytes) instead of None. A file that cannot be read keeps None.",
+          "timestamp": "2026-11-28T16:36:33Z",
+          "tree_id": "f2fdd3d88834ff6db171c9ac19a122fa9060f155",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/bce7ee539bf770e647fa81bf38bfcacd9e5e714b"
+        },
+        "date": 1795883934065,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2430309999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.293576999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.491509,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.019024000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.851029,
             "unit": "ms"
           }
         ]
