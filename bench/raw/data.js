@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795883935155,
+  "lastUpdate": 1795884622572,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14013,6 +14013,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.851029,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd6403016c82307182f35fa9bfd9164545cb4508",
+          "message": "feat(gui): draw the Mods page body in the redesign (#741)\n\n* feat(gui): draw the Mods page body in the redesign\n\nThe Mods page body now follows the clickable demo: a rounded search field with a\nmagnifier, an All / On / Off filter with counts, and the list as one card with a\nsection header (accent bar, title, count, fold chevron). Each Mod is a row with\nits place, the checkbox, its name, a tag (Generated, Made by raul, Separator,\nFolder missing, Managed by the game) and a chevron. A click on a row folds its\ndetails open below it, inside the same row: status, priority, Disable or Enable,\nMove up and down, Remove, and the generated-LOD treatment with its out-of-date\ntag. The details no longer sit in a second pane.\n\nTwo small widgets join the kit, each with a unit test: row_frame (a foldable\nrow with a body) and segmented (the filter control). Tags now announce their\ntext to assistive technology. The filter words are On and Off, as in the demo.\n\nBehaviour, commands, events and the model are unchanged. Checked with\ncargo test (the Mods end-to-end test, the new widget tests, the window-fit\ntest), cargo clippy -D warnings and cargo fmt --check, and a rendered picture\nset beside the demo's 32-mods-list.png.\n\n* fix(gui): keep the open Mod row inside the narrow window\n\nThe generated-LOD detail put its Delete button inside a wrapping row as a disabled-able scope, which does not wrap with its neighbours, so the open row grew 4 px past a 402 px window and widened every row after it. Delete now sits on its own line, the open row's body is also capped to the room the row has, and the generated note wraps in a wrapping row. The window-fit test passes for every Mods fixture.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T16:47:53Z",
+          "tree_id": "dcf3566dc59a623a859e4e4efb9be040371b0946",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fd6403016c82307182f35fa9bfd9164545cb4508"
+        },
+        "date": 1795884621025,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.29007,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.479752999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 46.109637,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.157706,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.129132,
             "unit": "ms"
           }
         ]
