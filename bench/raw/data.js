@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795892671597,
+  "lastUpdate": 1795892950957,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14405,6 +14405,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.244730000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "db308a2445b6c1beacc18152196dbe8382763025",
+          "message": "feat(gui): Far view quality presets and fine-tune texture size (#756)\n\n* feat(gui): Far view quality presets and the fine-tune texture size\n\nThe LOD page gets the Quality card with the Performance, Balanced and High presets, chips under the status\n(built when, size, quality), a folded Details section, and Fine-tune and Build or Rebuild LOD as floating actions.\nThe page says the quality changed when the LOD settings changed since the last build. The LOD settings page opens\nwith a Fine-tune section holding the texture size, and has Restore defaults and Done as its actions.\n\nlodwright has no presets, so the presets are a table in raul-ui-model that sets the texture size of every terrain\nlevel. Distance, tree density, far desert plants and the size and time estimates are not in lodwright yet and are\nnot shown.\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T19:07:08Z",
+          "tree_id": "09e7b495c8739efbc6d989c5e58d0c983dafbd45",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/db308a2445b6c1beacc18152196dbe8382763025"
+        },
+        "date": 1795892949513,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.641622,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.610282000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 30.951317999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.247562,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.616595,
             "unit": "ms"
           }
         ]
