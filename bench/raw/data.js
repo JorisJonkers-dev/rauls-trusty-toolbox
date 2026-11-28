@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795894384242,
+  "lastUpdate": 1795895445512,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14552,6 +14552,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.910379000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5cd9c14ed2fcd88663751c9f764aa1ae1bad9256",
+          "message": "feat(settings): per-profile game display settings (resolution, V-sync, frame rate) (#760)\n\n* feat(settings): per-profile game display settings (resolution, V-sync, frame rate)\n\nAdds a typed display model in raul-core that reads and writes the window size, V-sync and the engine's frame rate cap in a Profile's Fallout.ini and FalloutPrefs.ini, keeping every other line and comment. raul display show|set and an in-process job expose it, and Settings gets a Game settings card with a resolution dropdown, a V-sync switch and a 30, 60 or Unlimited frame rate control that save when changed.\n\nThe history journal only backs up a Profile's mod and plugin files, so a display change does not record a version.\n\n* feat(settings): show a toast when a game setting is saved",
+          "timestamp": "2026-11-28T19:48:44Z",
+          "tree_id": "f0ddafdb7af10c580acdd357c90fd92214a7c4e3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5cd9c14ed2fcd88663751c9f764aa1ae1bad9256"
+        },
+        "date": 1795895444423,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.883277,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.598116,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.040215,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.951088,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.273065000000001,
             "unit": "ms"
           }
         ]
