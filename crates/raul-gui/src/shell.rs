@@ -296,6 +296,7 @@ impl App {
         }
         self.answers();
         self.toast_layer(&ctx);
+        self.route_stability(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.persist(&ctx);
@@ -311,6 +312,19 @@ impl App {
                 ctx.request_repaint();
             }
         }
+    }
+
+    /// Hands the stability tests that passed to the page that owns the Known stable record, and shows that record to the
+    /// pages that read it. Before the save, so a pass is on disk the frame it was recorded.
+    fn route_stability(&mut self, ctx: &egui::Context) {
+        let passes = std::mem::take(&mut self.shell.stability_passes);
+        if !passes.is_empty() {
+            for page in &mut self.pages {
+                page.record_passes(&passes);
+            }
+            ctx.request_repaint();
+        }
+        self.shell.stability = self.pages.iter().find_map(|p| p.stability()).cloned();
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).

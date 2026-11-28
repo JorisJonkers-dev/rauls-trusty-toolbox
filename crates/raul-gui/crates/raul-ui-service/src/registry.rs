@@ -66,6 +66,9 @@ pub enum Action {
     /// `raul nexus key`: the Nexus Mods API key. The GUI runs it as a typed job in process ([`crate::nexus`]); the key
     /// is read from standard input on the command line and is never an argument.
     Nexus,
+    /// `raul scene sweep`: the stability sweep over the place lists raul carries. The GUI runs it as a typed job in
+    /// process ([`crate::stability`]); the command line is its equivalent.
+    Scene,
     /// `raul display`: a Profile's game display settings (the window size and mode, V-sync and the frame rate cap).
     /// The GUI runs it as a typed job in process ([`crate::direct::display`]).
     Display,
@@ -73,7 +76,7 @@ pub enum Action {
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 26] = [
+    pub const ALL: [Action; 27] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -99,6 +102,7 @@ impl Action {
         Action::Space,
         Action::Profile,
         Action::Nexus,
+        Action::Scene,
         Action::Display,
     ];
 
@@ -130,18 +134,25 @@ impl Action {
             Self::Space => "space",
             Self::Profile => "profile",
             Self::Nexus => "nexus",
+            Self::Scene => "scene",
             Self::Display => "display",
         }
     }
 
     /// Whether a run of it can be stopped from the GUI: the long ones that write.
     pub fn cancellable(self) -> bool {
-        matches!(self, Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod)
+        matches!(
+            self,
+            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene
+        )
     }
 
-    /// Whether the command takes `--json`. `init`, `profile` and `target` print text only.
+    /// Whether the command takes `--json`. `init`, `profile`, `target` and `scene` print text only.
     pub fn takes_json(self) -> bool {
-        !matches!(self, Self::Init | Self::Profile | Self::Target)
+        !matches!(
+            self,
+            Self::Init | Self::Profile | Self::Target | Self::Scene
+        )
     }
 
     /// What the GUI calls it.
@@ -172,6 +183,7 @@ impl Action {
             Self::Space => "Check the free space",
             Self::Profile => "Make the default profile",
             Self::Nexus => "Nexus Mods API key",
+            Self::Scene => "Stability test",
             Self::Display => "Game display settings",
         }
     }
@@ -615,6 +627,15 @@ pub const COMMANDS: &[Command] = &[
         action: Action::Lod,
         words: &["mods"],
         flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // The Test your setup tab: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
+        id: "stability-sweep",
+        action: Action::Scene,
+        words: &["sweep"],
+        flags: &["--instance", "--profile", "--places"],
         writes: false,
         awaits: None,
     },
