@@ -13,8 +13,8 @@ use super::settings::{Pending, WAITING, error_block, failure_of, start, waiting}
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
-use crate::shell;
 use crate::theme::Tokens;
+use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::settings::Fetch;
 use raul_ui_model::pages::versions::{
@@ -30,9 +30,24 @@ crate::texts!(TEXTS {
     STATE_NEWER = "A newer release is out";
     STATE_NEWEST = "This is the newest release";
     STATE_IDLE = "Update check not run";
-    SECTION_ABOUT = "About";
+    SECTION_PARTS = "Toolbox and its parts";
+    ROLE_TOOLBOX = "This app";
+    WILL_BE_UPDATED = "{version} · will be updated";
+    TAG_WILL_UPDATE = "Will be updated";
+    TAG_WITH_TOOLBOX = "Comes with the Toolbox";
+    TAG_IN_USE = "In use";
+    SECTION_KEPT = "Kept versions";
+    KEPT_SUB = "Kept from before the last update";
+    KEPT_NOTE = "Older versions stay so you can go back if a new one misbehaves.";
+    UPDATING_TO = "Updating to {version}";
+    TITLE_READY = "Ready to install";
+    TITLE_INSTALLED = "Update installed";
+    TITLE_WENT_BACK = "Went back";
+    TITLE_NOT_HERE = "Updates come from elsewhere";
+    TITLE_AVAILABLE = "Update available";
+    TITLE_NEWEST = "Up to date";
     SECTION_DETAILS = "Details";
-    TOOLBOX_LABEL = "Toolbox";
+    TOOLBOX_LABEL = "Raul's Toolbox";
     CHECK_UPDATES = "Check for updates";
     UPDATE = "Update";
     UPDATE_READING = "Reading the version";
@@ -71,6 +86,15 @@ crate::errors!(ERRORS {
         "Nothing changed. The line below says why."
     );
 });
+
+/// The parts that ship inside the Toolbox and change only when it does, with what each does.
+const PARTS: [(&str, &str); 5] = [
+    ("Engine", "Runs the game"),
+    ("lodwright", "Builds the LOD"),
+    ("nvmod", "Manages mods"),
+    ("loot-rs", "Sorts the load order"),
+    ("ttwright", "Builds Tale of Two Wastelands"),
+];
 
 const UPDATE_DIALOG: &str = "versions-update";
 
@@ -255,6 +279,26 @@ impl Page for Versions {
         None
     }
 
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let (label, step, primary) = self.primary();
+        let can = self.state.can_check_updates() && !self.state.busy();
+        let kind = if primary {
+            ButtonKind::Primary
+        } else {
+            ButtonKind::Ghost
+        };
+        let clicked = ui
+            .add_enabled_ui(can, |ui| widgets::button(ui, kind, &label))
+            .inner
+            .clicked();
+        if clicked {
+            match &step {
+                Some(step) => self.run_step(cx, step),
+                None => self.check_updates(cx),
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // The version never changes while the window is open: it is read when the page first opens.
         if !self.loaded {
@@ -272,12 +316,10 @@ impl Page for Versions {
             // The check cannot run from this window yet; it is not tried again on every frame.
             self.state.update = Update::Idle;
         }
-        let t = *cx.tokens;
-        shell::section_label(ui, &t, SECTION_ABOUT, true);
-        self.about_section(ui, cx);
-        ui.add_space(16.0);
-        shell::section_label(ui, &t, SECTION_DETAILS, true);
-        self.details_section(ui, cx);
+        self.status_card(ui, cx);
+        self.parts_card(ui, cx);
+        self.kept_card(ui, cx);
+        self.details_card(ui, cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -290,146 +332,320 @@ impl Page for Versions {
 }
 
 impl Versions {
-    /// The one version a person sees, as plain text, with the one update action beside it as a real button.
-    fn about_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let version = self.state.raul().map(str::to_owned);
-        let action = self.state.update_action();
+    /// What the one primary button does now: its label and the step it runs (`None` is a new check).
+    fn primary(&self) -> (String, Option<Step>, bool) {
         let step = self.state.next_step();
-        let can = self.state.can_check_updates() && !self.state.busy();
-        let mut clicked = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(TOOLBOX_LABEL).color(t.muted.color()));
-            if let Some(v) = &version {
-                ui.label(RichText::new(v).monospace().color(t.text.color()));
+        let action = self.state.update_action();
+        let label = match (&step, action) {
+            (Some(Step::Download(_)), _) => DOWNLOAD,
+            (Some(Step::Install), _) => INSTALL,
+            (Some(Step::Restart), _) => RESTART,
+            (None, UpdateAction::Update) if self.state.not_updatable().is_none() => UPDATE,
+            (None, _) => CHECK_UPDATES,
+        };
+        let primary = step.is_some() || action == UpdateAction::Update;
+        (label.to_owned(), step, primary)
+    }
+
+    /// The status card at the top: what the update check or the update under way says now, with the progress of a
+    /// step that runs (`.banner`).
+    fn apply_card(&self, ui: &mut egui::Ui, t: &Tokens) -> bool {
+        let version_of = |v: &str, text: &str| text.replace("{version}", v);
+        let newer = self
+            .state
+            .newer()
+            .map_or(String::new(), |r| r.version.clone());
+        match self.state.apply.clone() {
+            Apply::Idle => return false,
+            Apply::Downloading => {
+                let title = UPDATING_TO.replace("{version}", &newer);
+                banner(
+                    ui,
+                    t,
+                    Mark::Info,
+                    &title,
+                    Some(&version_of(&newer, DOWNLOADING)),
+                    true,
+                    |_| (),
+                );
             }
-            let label = match (&step, action) {
-                (Some(Step::Download(_)), _) => DOWNLOAD.to_owned(),
-                (Some(Step::Install), _) => INSTALL.to_owned(),
-                (Some(Step::Restart), _) => RESTART.to_owned(),
-                (None, UpdateAction::Update) if self.state.not_updatable().is_none() => {
-                    UPDATE.to_owned()
-                }
-                (None, _) => CHECK_UPDATES.to_owned(),
-            };
-            let primary = step.is_some() || action == UpdateAction::Update;
-            let button = if primary {
-                shell::primary_button(&t, &label)
-            } else {
-                egui::Button::new(&label)
-            };
-            clicked = ui.add_enabled(can, button).clicked();
-        });
-        if clicked {
-            match &step {
-                Some(step) => self.run_step(cx, step),
-                None => self.check_updates(cx),
+            Apply::Installing => {
+                let title = UPDATING_TO.replace("{version}", &newer);
+                banner(
+                    ui,
+                    t,
+                    Mark::Info,
+                    &title,
+                    Some(&version_of(&newer, INSTALLING)),
+                    true,
+                    |_| (),
+                );
             }
+            Apply::RollingBack => {
+                banner(ui, t, Mark::Info, ROLLING_BACK, None, true, |_| ());
+            }
+            Apply::Ready(v) => {
+                banner(
+                    ui,
+                    t,
+                    Mark::Ok,
+                    TITLE_READY,
+                    Some(&version_of(&v, DOWNLOADED)),
+                    false,
+                    |_| (),
+                );
+            }
+            Apply::Installed(v) => {
+                banner(
+                    ui,
+                    t,
+                    Mark::Ok,
+                    TITLE_INSTALLED,
+                    Some(&version_of(&v, INSTALLED)),
+                    false,
+                    |_| (),
+                );
+            }
+            Apply::WentBack(v) => {
+                banner(
+                    ui,
+                    t,
+                    Mark::Ok,
+                    TITLE_WENT_BACK,
+                    Some(&version_of(&v, WENT_BACK)),
+                    false,
+                    |_| (),
+                );
+            }
+            Apply::Failed(why) => {
+                widgets::card(ui, |ui| error_block(ui, t, &APPLY_FAILED, Some(&why)));
+            }
+        }
+        true
+    }
+
+    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        if self.apply_card(ui, &t) {
+            return;
+        }
+        if let Some(reason) = self.state.not_updatable() {
+            return banner(
+                ui,
+                &t,
+                Mark::Info,
+                TITLE_NOT_HERE,
+                Some(reason),
+                false,
+                |_| (),
+            );
         }
         match &self.state.update {
             Update::Idle => {}
             Update::Checking => {
-                ui.horizontal_wrapped(|ui| {
-                    super::home::icon(ui, &t, Mark::Info);
-                    let line = RichText::new(UPDATE_CHECKING).color(t.muted.color());
-                    ui.add(egui::Label::new(line).wrap());
-                });
+                banner(ui, &t, Mark::Info, UPDATE_CHECKING, None, true, |_| ());
             }
-            Update::Checked { raul, newer } => match newer {
-                Some(r) => {
-                    let line = UPDATE_FOUND
-                        .replace("{version}", &r.version)
-                        .replace("{current}", raul);
-                    ui.horizontal_wrapped(|ui| {
-                        wrapped_mark(ui, &t, Mark::Info, &line);
-                        if ui.small_button(UPDATE_OPEN).clicked() {
+            Update::Checked {
+                raul,
+                newer: Some(r),
+            } => {
+                let line = UPDATE_FOUND
+                    .replace("{version}", &r.version)
+                    .replace("{current}", raul);
+                banner(
+                    ui,
+                    &t,
+                    Mark::Info,
+                    TITLE_AVAILABLE,
+                    Some(&line),
+                    false,
+                    |ui| {
+                        if widgets::small_button(ui, ButtonKind::Ghost, UPDATE_OPEN).clicked() {
                             cx.dialogs.open(Dialog::info(
                                 UPDATE_DIALOG,
                                 UPDATE,
                                 vec![r.url.clone()],
                             ));
                         }
-                    });
-                }
-                None => {
-                    note(ui, &t, UPDATE_NEWEST);
-                }
-            },
-            Update::Failed(why) if why == WAITING.what => {
-                note(ui, &t, WAITING_NOTE);
+                    },
+                );
             }
-            Update::Failed(why) => error_block(ui, &t, &UPDATE_FAILED, Some(why)),
-        }
-        self.apply_lines(ui, cx);
-        if version.is_none() {
-            match &self.state.shipped {
-                Fetch::Failed(why) if why == WAITING.what => {
-                    note(ui, &t, WAITING_NOTE);
-                }
-                Fetch::Failed(why) => {
-                    error_block(ui, &t, &VERSION_UNREADABLE, Some(why));
-                }
-                Fetch::Idle | Fetch::Loading => {
-                    waiting(ui, &t, UPDATE_READING, &version_command());
-                }
-                Fetch::Ready(_) => {}
+            Update::Checked { newer: None, .. } => {
+                banner(
+                    ui,
+                    &t,
+                    Mark::Ok,
+                    TITLE_NEWEST,
+                    Some(UPDATE_NEWEST),
+                    false,
+                    |_| (),
+                );
+            }
+            Update::Failed(why) if why == WAITING.what => {
+                widgets::card(ui, |ui| note(ui, &t, WAITING_NOTE));
+            }
+            Update::Failed(why) => {
+                widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
             }
         }
     }
 
-    /// The lines of the update steps: what is under way or done, why this install cannot update itself, and the way back.
-    fn apply_lines(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    /// The parts card: the Toolbox with its version, and the parts that ship inside it, each with a status tag.
+    fn parts_card(&self, ui: &mut egui::Ui, cx: &PageCx<'_>) {
         let t = *cx.tokens;
-        let version_of = |v: &str, text: &str| text.replace("{version}", v);
-        match self.state.apply.clone() {
-            Apply::Idle => {}
-            Apply::Downloading => {
-                let v = self
-                    .state
-                    .newer()
-                    .map_or(String::new(), |r| r.version.clone());
-                wrapped_mark(ui, &t, Mark::Info, &version_of(&v, DOWNLOADING));
+        let version = self.state.raul().map(str::to_owned);
+        let newer = self.state.newer().map(|r| r.version.clone());
+        widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_PARTS);
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            Row {
+                title: TOOLBOX_LABEL,
+                sub: Some(ROLE_TOOLBOX),
+                selected: false,
             }
-            Apply::Ready(v) => wrapped_mark(ui, &t, Mark::Ok, &version_of(&v, DOWNLOADED)),
-            Apply::Installing => {
-                let v = self
-                    .state
-                    .newer()
-                    .map_or(String::new(), |r| r.version.clone());
-                wrapped_mark(ui, &t, Mark::Info, &version_of(&v, INSTALLING));
-            }
-            Apply::Installed(v) => wrapped_mark(ui, &t, Mark::Ok, &version_of(&v, INSTALLED)),
-            Apply::RollingBack => wrapped_mark(ui, &t, Mark::Info, ROLLING_BACK),
-            Apply::WentBack(v) => wrapped_mark(ui, &t, Mark::Ok, &version_of(&v, WENT_BACK)),
-            Apply::Failed(why) => error_block(ui, &t, &APPLY_FAILED, Some(&why)),
-        }
-        if let Some(reason) = self.state.not_updatable() {
-            note(ui, &t, reason);
-        }
-        if let Some(previous) = self.state.go_back_to().map(str::to_owned) {
-            ui.horizontal_wrapped(|ui| {
-                note(ui, &t, &version_of(&previous, KEPT));
-                if ui.small_button(version_of(&previous, GO_BACK)).clicked() {
-                    self.go_back(cx);
+            .show(ui, |ui| {
+                if let Some(v) = &version {
+                    ui.label(RichText::new(v).monospace().color(t.muted.color()));
+                }
+                if let Some(n) = &newer {
+                    let line = WILL_BE_UPDATED.replace("{version}", n);
+                    ui.label(RichText::new(line).color(t.muted.color()));
                 }
             });
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            for (name, role) in PARTS {
+                Row {
+                    title: name,
+                    sub: Some(role),
+                    selected: false,
+                }
+                .show(ui, |ui| {
+                    if newer.is_some() {
+                        widgets::tag(ui, Tone::Info, TAG_WILL_UPDATE);
+                    } else {
+                        widgets::tag(ui, Tone::Neutral, TAG_WITH_TOOLBOX);
+                    }
+                });
+                ui.add_space(widgets::sizes::ROWS_GAP);
+            }
+            if version.is_none() {
+                match &self.state.shipped {
+                    Fetch::Failed(why) if why == WAITING.what => note(ui, &t, WAITING_NOTE),
+                    Fetch::Failed(why) => error_block(ui, &t, &VERSION_UNREADABLE, Some(why)),
+                    Fetch::Idle | Fetch::Loading => {
+                        waiting(ui, &t, UPDATE_READING, &version_command());
+                    }
+                    Fetch::Ready(_) => {}
+                }
+            }
+        });
+    }
+
+    /// The kept versions: the one running, and the one before the last update with the way back (the engine builds of
+    /// the System page, since the engine ships inside the Toolbox).
+    fn kept_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        let Some(previous) = self.state.go_back_to().map(str::to_owned) else {
+            return;
+        };
+        let version = self.state.raul().unwrap_or_default().to_owned();
+        let mut back = false;
+        widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_KEPT);
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            let title = format!("{TOOLBOX_LABEL} {version}");
+            Row {
+                title: &title,
+                sub: None,
+                selected: false,
+            }
+            .show(ui, |ui| {
+                widgets::tag(ui, Tone::Ok, TAG_IN_USE);
+            });
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            let title = format!("{TOOLBOX_LABEL} {previous}");
+            widgets::row_frame(ui, false, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let label = GO_BACK.replace("{version}", &previous);
+                    back = widgets::small_button(ui, ButtonKind::Ghost, &label).clicked();
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.label(RichText::new(&title).color(t.text.color()));
+                        ui.label(
+                            RichText::new(KEPT_SUB)
+                                .size(widgets::sizes::ROW_SUB_SIZE)
+                                .color(t.muted.color()),
+                        );
+                    });
+                });
+            });
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            note(ui, &t, KEPT_NOTE);
+        });
+        if back {
+            self.go_back(cx);
         }
     }
 
     /// The details block, with one button that copies it.
-    fn details_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    fn details_card(&self, ui: &mut egui::Ui, cx: &PageCx<'_>) {
         let t = *cx.tokens;
         let text = self
             .state
             .details(std::env::consts::OS, std::env::consts::ARCH);
-        ui.add(egui::Label::new(RichText::new(&text).monospace().color(t.text.color())).wrap());
-        ui.add_space(4.0);
-        if ui.button(COPY_DETAILS).clicked() {
-            ui.ctx().copy_text(text);
-        }
-        ui.add_space(8.0);
-        note(ui, &t, UPDATE_NOTE);
+        widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_DETAILS);
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            ui.add(egui::Label::new(RichText::new(&text).monospace().color(t.text.color())).wrap());
+            ui.add_space(8.0);
+            if widgets::small_button(ui, ButtonKind::Ghost, COPY_DETAILS).clicked() {
+                ui.ctx().copy_text(text);
+            }
+            ui.add_space(8.0);
+            note(ui, &t, UPDATE_NOTE);
+        });
     }
+}
+
+/// A status card (`.banner`): a round mark, a semibold title with a muted line under it, an optional progress bar
+/// and content at the right end.
+fn banner(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    mark: Mark,
+    title: &str,
+    sub: Option<&str>,
+    running: bool,
+    trailing: impl FnOnce(&mut egui::Ui),
+) {
+    widgets::card(ui, |ui| {
+        let mut full = ui.available_rect_before_wrap();
+        full.max.y = full.min.y + 40.0;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            super::home::icon(ui, t, mark);
+            ui.vertical(|ui| {
+                if running {
+                    ui.set_width(ui.available_width());
+                }
+                ui.add(
+                    egui::Label::new(RichText::new(title).strong().color(t.text.color())).wrap(),
+                );
+                if let Some(sub) = sub {
+                    note(ui, t, sub);
+                }
+                if running {
+                    ui.add_space(6.0);
+                    widgets::progress(ui, None);
+                }
+            });
+        });
+        let mut right = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(full)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        trailing(&mut right);
+    });
 }
 
 /// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
@@ -454,15 +670,6 @@ fn restart(repaint: Option<&egui::Context>) {
 /// A line of secondary text that wraps inside the page instead of reaching past its right edge (UI-RULES A5, A6).
 fn note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
-}
-
-fn wrapped_mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        super::home::icon(ui, t, m);
-        let text = RichText::new(word).color(m.colour(t));
-        ui.add(egui::Label::new(text).wrap());
-    });
 }
 
 /// What a finished `raul update check` answered, or why there is none: the command failed, or its answer is not the
@@ -703,7 +910,7 @@ mod tests {
             ]),
         );
         Harness::builder()
-            .with_size([1280.0, 800.0])
+            .with_size([1280.0, 1100.0])
             .build_eframe(|cc| {
                 crate::set_up(&cc.egui_ctx);
                 app
@@ -747,7 +954,7 @@ mod tests {
             "nothing checks before a click"
         );
         assert!(
-            h.query_by_label(super::TOOLBOX_LABEL).is_some(),
+            h.query_all_by_label(super::TOOLBOX_LABEL).next().is_some(),
             "the version is plain text beside its label"
         );
         assert!(
@@ -839,7 +1046,9 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let mut h = harness("update-available", exec);
         h.run_steps(4);
-        for tool in ["nvmod-rs", "loot-rs", "lodwright-rs", "ttwright-rs"] {
+        // The demo lists the parts by name, but only the Toolbox has a version of its own.
+        assert!(h.query_by_label("loot-rs").is_some(), "the parts are named");
+        for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs", "loot-rs 0"] {
             assert!(
                 h.query_by_label_contains(tool).is_none(),
                 "{tool} is a Component version and is not shown"
