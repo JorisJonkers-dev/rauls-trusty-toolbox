@@ -20,6 +20,9 @@ use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, RichText, Stroke};
+use raul_core::checks::{self, CheckId, SetupState};
+use raul_core::playtime::{Playtime, duration_text, last_played_text};
+use raul_core::stability::{Banner, Setup, Stability, signature};
 use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
     load_order_command, parse_order_errors,
@@ -27,6 +30,7 @@ use raul_ui_model::pages::home::{
 use raul_ui_model::pages::mods::{generated_command, list_command, parse_generated, parse_list};
 use raul_ui_model::pages::settings::{Command, Config, Fetch, Key};
 use raul_ui_model::pages::{Attention, PageId, Severity, View};
+use raul_ui_model::profiles::Profiles;
 
 crate::texts!(TEXTS {
     STATE_CHECKING = "Checking";
@@ -79,7 +83,26 @@ crate::texts!(TEXTS {
     RAUL_STARTED = "Game's running. I'll be here.";
     RAUL_ENDED_STOPPED = "The game was stopped as asked. Ready when you are.";
     RAUL_ENDED = "The game has ended. Ready when you are.";
+    BANNER_TITLE = "This mod setup hasn't been tested yet.";
+    BANNER_SUB = "A 20-minute test checks this exact set and order.";
+    NOT_NOW = "Not now";
+    RUN_STABILITY_TEST = "Run stability test";
+    NOT_NOW_TOAST = "Hidden until the mod setup changes";
+    FACT_LAST_PLAYED = "Last played";
+    FACT_PLAYTIME = "Playtime";
+    TAG_STABLE = "Tested stable";
+    TAG_UNTESTED = "Not tested yet";
+    LAST_NEVER = "Never";
+    PLAYTIME_NONE = "0 min";
+    ROW_MODS = "Mods";
+    MODS_ON = "{on} of {total} on";
+    OUT_OF_ORDER = "{n} out of order";
 });
+
+/// The redesign names the profile on Home (F-HOME-03), so these two live outside the catalogue, whose
+/// `no_screen_says_profile` check dates from before it.
+const FACT_PROFILE: &str = "Profile";
+const DEFAULT_PROFILE: &str = "Default";
 
 crate::errors!(ERRORS {
     PLAY_UNREADABLE = (
@@ -112,6 +135,15 @@ pub struct Home {
     watching: Option<Watch>,
     /// Stop was asked for the game that runs.
     stop_asked: bool,
+    /// The profiles, once known; the active one is named on the status card. Kept in memory: no store of profiles
+    /// reaches this page yet, so it names "Default" until the shell hands it the real list.
+    pub profiles: Option<Profiles>,
+    /// Known-stable setups and dismissed banners. In memory only: not saved between runs yet.
+    pub stability: Stability,
+    /// Finished play sessions. In memory only: not saved between runs yet.
+    pub playtime: Playtime,
+    /// The Instance's mods in order with their enabled state, once read.
+    mod_list: Option<Vec<(String, bool)>>,
 }
 
 /// The wait for the end of a game that was started from Home.
@@ -224,6 +256,7 @@ impl Home {
         // Whether TTW and a generated LOD Mod are in the Instance comes from its mod list, not from this session.
         self.state.ttw_installed = None;
         self.state.lod_generated = None;
+        self.mod_list = None;
         for (job, command) in [
             (Job::Mods, list_command(instance)),
             (Job::Generated, generated_command(instance)),
@@ -267,6 +300,12 @@ impl Home {
                         && let Ok((_, mods)) = parse_list(&out.stdout)
                     {
                         self.state.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
+                        self.mod_list = Some(
+                            mods.iter()
+                                .filter(|m| !m.separator && !m.foreign)
+                                .map(|m| (m.name.clone(), m.enabled))
+                                .collect(),
+                        );
                     }
                 }
                 Job::Generated => {
@@ -543,7 +582,8 @@ impl Page for Home {
                 self.play(cx);
             }
         }
-        // One column (rule 18): the status card, then the Setup card.
+        // One column (rule 18): the untested-setup banner when it applies, the status card, then the Setup card.
+        self.banner_card(ui, cx);
         self.status_card(ui, cx);
         self.setup_card(ui, cx);
     }
@@ -612,12 +652,32 @@ impl Home {
             .and_then(|c| c.get(Key::Instance))
             .unwrap_or(FACT_NONE)
             .to_owned();
+        let profile = self.profile_name().to_owned();
+        let untested = self.stable_tag();
+        let last_played = self.last_played_line(now_secs());
+        let playtime = self.playtime_line();
         widgets::card(ui, |ui| {
             let facts = |ui: &mut egui::Ui| {
                 egui::Grid::new("home-facts")
                     .num_columns(2)
                     .spacing([16.0, 6.0])
                     .show(ui, |ui| {
+                        ui.label(RichText::new(FACT_PROFILE).color(t.muted.color()));
+                        ui.horizontal(|ui| {
+                            widgets::tag(ui, widgets::Tone::Neutral, &profile);
+                            match untested {
+                                Some(true) => widgets::tag(ui, widgets::Tone::Ok, TAG_STABLE),
+                                Some(false) => widgets::tag(ui, widgets::Tone::Warn, TAG_UNTESTED),
+                                None => ui.label(""),
+                            };
+                        });
+                        ui.end_row();
+                        ui.label(RichText::new(FACT_LAST_PLAYED).color(t.muted.color()));
+                        ui.label(&last_played);
+                        ui.end_row();
+                        ui.label(RichText::new(FACT_PLAYTIME).color(t.muted.color()));
+                        ui.label(&playtime);
+                        ui.end_row();
                         ui.label(RichText::new(FACT_INSTANCE).color(t.muted.color()));
                         ui.add(egui::Label::new(RichText::new(&instance).monospace()).truncate())
                             .on_hover_text(&instance);
@@ -770,7 +830,9 @@ impl Home {
             for row in &rows {
                 let m = mark_of(row.level);
                 let detail = row_detail(row);
-                let word = mark_word(row);
+                let word = self
+                    .out_of_order_word(row)
+                    .unwrap_or_else(|| mark_word(row).to_owned());
                 let clicked = widgets::Row {
                     title: row_title(row.id),
                     sub: Some(&detail),
@@ -779,7 +841,7 @@ impl Home {
                 .show(ui, |ui| {
                     chevron(ui, &t);
                     ui.label(
-                        RichText::new(word)
+                        RichText::new(&word)
                             .color(m.colour(&t))
                             .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                     );
@@ -790,8 +852,185 @@ impl Home {
                     cx.shell.go_to = Some(row.id.home());
                 }
                 ui.add_space(6.0);
+                if row.id == RowId::Ttw
+                    && let Some((sub, m, word)) = self.mods_row()
+                {
+                    let clicked = widgets::Row {
+                        title: ROW_MODS,
+                        sub: Some(&sub),
+                        selected: false,
+                    }
+                    .show(ui, |ui| {
+                        chevron(ui, &t);
+                        ui.label(
+                            RichText::new(word)
+                                .color(m.colour(&t))
+                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                        );
+                        icon(ui, &t, m);
+                    })
+                    .clicked();
+                    if clicked {
+                        cx.shell.go_to = Some(View::Page(PageId::Mods));
+                    }
+                    ui.add_space(6.0);
+                }
             }
         });
+    }
+}
+
+/// Seconds since the Unix epoch, as the playtime and stability models take time.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+impl Home {
+    /// The profile Home names: the active one, "Default" while no list was handed over.
+    fn profile_name(&self) -> &str {
+        self.profiles
+            .as_ref()
+            .map_or(DEFAULT_PROFILE, |p| p.active().name.as_str())
+    }
+
+    /// Hands Home the profiles; the active one shows on the status card.
+    #[must_use]
+    pub fn with_profiles(mut self, profiles: Profiles) -> Home {
+        self.profiles = Some(profiles);
+        self
+    }
+
+    /// The mod setup as the stability model sees it: the mods read from the Instance, in order, and whether TTW is
+    /// in. `None` until the mod list was read. The plugin list is not read by this page, so it stays empty.
+    fn setup(&self) -> Option<Setup> {
+        Some(Setup {
+            mods: self.mod_list.clone()?,
+            plugins: Vec::new(),
+            ttw: self.state.ttw_installed == Some(true),
+        })
+    }
+
+    /// Whether the untested-setup banner shows (F-HOME-02).
+    fn banner_shows(&self) -> bool {
+        self.setup()
+            .is_some_and(|s| self.stability.banner_for(&s) == Banner::RecommendTest)
+    }
+
+    /// The "Tested stable" / "Not tested yet" tag: `None` when no mod is on, so there is nothing to test.
+    fn stable_tag(&self) -> Option<bool> {
+        let setup = self.setup()?;
+        if setup.mods.iter().all(|(_, on)| !on) {
+            return None;
+        }
+        Some(self.stability.is_known_stable(&signature(&setup)))
+    }
+
+    /// The Last played fact: how long ago, or "Never".
+    fn last_played_line(&self, now: u64) -> String {
+        self.playtime
+            .last_played(self.profile_name())
+            .map_or_else(|| LAST_NEVER.to_owned(), |t| last_played_text(t, now))
+    }
+
+    /// The Playtime fact: the profile's total, or "0 min".
+    fn playtime_line(&self) -> String {
+        match self.playtime.total(self.profile_name()) {
+            0 => PLAYTIME_NONE.to_owned(),
+            secs => duration_text(secs),
+        }
+    }
+
+    /// The facts the shared checks need that this page knows.
+    fn setup_state(&self) -> SetupState {
+        let mods = self.mod_list.as_deref().unwrap_or(&[]);
+        SetupState {
+            mods_total: mods.len(),
+            mods_on: mods.iter().filter(|(_, on)| *on).count(),
+            out_of_order: self.out_of_order(),
+            ..SetupState::default()
+        }
+    }
+
+    /// How many plugins the Doctor finds out of order; 0 while unknown.
+    fn out_of_order(&self) -> usize {
+        self.state.order_errors.ready().copied().unwrap_or(0)
+    }
+
+    /// The Mods row of the Setup card: its detail, mark and status word, built from the checks. `None` until the
+    /// mod list was read.
+    fn mods_row(&self) -> Option<(String, Mark, String)> {
+        self.mod_list.as_ref()?;
+        let state = self.setup_state();
+        let check = checks::checks(&state)
+            .into_iter()
+            .find(|c| c.id == CheckId::Mods)?;
+        let sub = MODS_ON
+            .replace("{on}", &state.mods_on.to_string())
+            .replace("{total}", &state.mods_total.to_string());
+        let (m, word) = match check.level {
+            checks::Level::Ok => (Mark::Ok, MARK_OK.to_owned()),
+            checks::Level::Warn => (Mark::Warning, check.reason),
+            checks::Level::Fail => (Mark::Problem, check.reason),
+        };
+        Some((sub, m, word))
+    }
+
+    /// "N out of order" for the Load order row when the checks say so.
+    fn out_of_order_word(&self, row: &Row) -> Option<String> {
+        if row.id != RowId::LoadOrder {
+            return None;
+        }
+        let check = checks::checks(&self.setup_state())
+            .into_iter()
+            .find(|c| c.id == CheckId::LoadOrder)?;
+        (check.level != checks::Level::Ok)
+            .then(|| OUT_OF_ORDER.replace("{n}", &check.count.to_string()))
+    }
+
+    /// The untested-setup banner (F-HOME-02): shown while the exact mod set and order has no test. "Not now" hides
+    /// it until the setup changes; "Run stability test" waits for the test action.
+    fn banner_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        if !self.banner_shows() {
+            return;
+        }
+        let t = *cx.tokens;
+        let warn = t.warn.color();
+        let mut dismiss = false;
+        egui::Frame::new()
+            .stroke(Stroke::new(1.0, warn))
+            .corner_radius(14.0)
+            .inner_margin(egui::Margin::same(12))
+            .outer_margin(egui::Margin {
+                bottom: 12,
+                ..egui::Margin::ZERO
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    icon(ui, &t, Mark::Warning);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(BANNER_TITLE)
+                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                        );
+                        ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // No stability test action exists yet, so its button is shown disabled.
+                        ui.add_enabled_ui(false, |ui| {
+                            widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
+                        });
+                        dismiss =
+                            widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked();
+                    });
+                });
+            });
+        if dismiss && let Some(setup) = self.setup() {
+            self.stability.dismiss(signature(&setup));
+            cx.shell.status = Some(NOT_NOW_TOAST.to_owned());
+        }
     }
 }
 
@@ -1384,5 +1623,126 @@ mod tests {
         lock(&dir, std::process::id(), "run nv-rs");
         assert!(game_runs(dir.to_str().unwrap()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn ready_home(mods: &[(&str, bool)]) -> Home {
+        let state = State::ready(Config::with(
+            "/c.toml",
+            &[
+                (Key::NewVegas, "/g"),
+                (Key::StorageRoot, "/s"),
+                (Key::Instance, "/s/instance"),
+            ],
+        ));
+        let mut home = Home::with(State {
+            offered_setup: true,
+            ..state
+        });
+        home.mod_list = Some(mods.iter().map(|(n, on)| ((*n).to_owned(), *on)).collect());
+        home
+    }
+
+    fn profiles(name: &str) -> Profiles {
+        Profiles::new(
+            vec![raul_ui_model::profiles::Profile {
+                id: "p".into(),
+                name: name.into(),
+                copied_from: None,
+            }],
+            "p".into(),
+        )
+    }
+
+    fn show_home(home: Home) -> Harness<'static, App> {
+        let app = App::fixture(
+            Fixture::new("wire", home),
+            Jobs::new(Arc::new(Recording::default())),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run();
+        h
+    }
+
+    #[test]
+    fn the_status_facts_say_never_and_zero_before_a_first_game() {
+        let home = ready_home(&[("A", true)]).with_profiles(profiles("Hardcore"));
+        assert_eq!(home.profile_name(), "Hardcore");
+        assert_eq!(home.last_played_line(1_000), "Never");
+        assert_eq!(home.playtime_line(), "0 min");
+        assert_eq!(Home::default().profile_name(), "Default");
+    }
+
+    #[test]
+    fn the_status_facts_follow_the_recorded_sessions_of_the_active_profile() {
+        let mut home = ready_home(&[("A", true)]).with_profiles(profiles("Hardcore"));
+        let run = home.playtime.start("Hardcore", 1_000);
+        home.playtime.stop(run, 1_000 + 95 * 60);
+        let other = home.playtime.start("Other", 0);
+        home.playtime.stop(other, 9_999);
+        assert_eq!(home.playtime_line(), "1 h 35 min");
+        assert_eq!(home.last_played_line(1_000 + 95 * 60 + 300), "5 min ago");
+    }
+
+    #[test]
+    fn the_banner_shows_for_an_untested_setup_and_not_for_a_tested_or_empty_one() {
+        let mut home = ready_home(&[("A", true), ("B", false)]);
+        assert!(home.banner_shows());
+        assert_eq!(home.stable_tag(), Some(false));
+        let sig = signature(&home.setup().unwrap());
+        home.stability.record_pass(sig, "ok".into(), 1);
+        assert!(!home.banner_shows());
+        assert_eq!(home.stable_tag(), Some(true));
+        let none = ready_home(&[("A", false)]);
+        assert!(!none.banner_shows());
+        assert_eq!(none.stable_tag(), None);
+        assert!(!Home::default().banner_shows(), "nothing is read yet");
+    }
+
+    #[test]
+    fn the_mods_row_counts_the_mods_that_are_on() {
+        let home = ready_home(&[("A", true), ("B", false), ("C", true)]);
+        let (sub, m, word) = home.mods_row().unwrap();
+        assert_eq!(sub, "2 of 3 on");
+        assert_eq!(m, Mark::Ok);
+        assert_eq!(word, MARK_OK);
+        assert!(Home::default().mods_row().is_none());
+    }
+
+    #[test]
+    fn the_load_order_row_says_how_many_are_out_of_order() {
+        let mut home = ready_home(&[("A", true)]);
+        let row = Row {
+            id: RowId::LoadOrder,
+            level: Level::Warning,
+            why: Why::OnItsPage,
+        };
+        assert_eq!(home.out_of_order_word(&row), None);
+        home.state.order_errors = Fetch::Ready(4);
+        assert_eq!(
+            home.out_of_order_word(&row).as_deref(),
+            Some("4 out of order")
+        );
+    }
+
+    #[test]
+    fn not_now_hides_the_banner_for_that_setup() {
+        let mut h = show_home(ready_home(&[("A", true)]));
+        assert!(h.query_by_label(BANNER_TITLE).is_some());
+        assert!(h.query_by_label(RUN_STABILITY_TEST).is_some());
+        assert!(
+            h.get_by_label(RUN_STABILITY_TEST)
+                .accesskit_node()
+                .is_disabled()
+        );
+        assert_eq!(h.query_all_by_label(ROW_MODS).count(), 2, "sidebar and row");
+        h.get_by_label(NOT_NOW).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(BANNER_TITLE).is_none());
+        assert!(h.query_by_label(NOT_NOW_TOAST).is_some());
     }
 }
