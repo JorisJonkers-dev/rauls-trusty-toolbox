@@ -255,6 +255,13 @@ impl Page for Versions {
         None
     }
 
+    fn nav_facts(&self) -> super::NavFacts {
+        super::NavFacts {
+            update_available: matches!(self.state.update, Update::Checked { newer: Some(_), .. }),
+            ..super::NavFacts::default()
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // The version never changes while the window is open: it is read when the page first opens.
         if !self.loaded {

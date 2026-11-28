@@ -520,3 +520,46 @@ fn only_a_raul_config_document_names_the_instance() {
         None
     );
 }
+
+/// A second profile, so the menu has something to switch to.
+fn with_two_profiles() -> App {
+    let mut app = app();
+    app.profiles_mut()
+        .create("Hardcore", "hardcore".to_owned())
+        .expect("a new name");
+    app.profiles_mut().switch("default");
+    app
+}
+
+#[test]
+fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
+    let mut h = harness(1280.0, with_two_profiles());
+    h.run_steps(4);
+    h.get_all_by_label_contains("Profile Default")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(4);
+    // The profiles, the active one checked, then the four actions; the four are not offered yet.
+    assert!(h.query_by_label("Hardcore").is_some());
+    assert!(h.query_by_label("New profile\u{2026}").is_some());
+    h.get_by_label("Hardcore").click();
+    h.run_steps(4);
+    assert_eq!(h.state().profiles().active().name, "Hardcore");
+    assert_eq!(
+        h.state_mut().shell_mut().status.as_deref(),
+        Some("Switched to Hardcore: mods, load order, settings, LOD and tests")
+    );
+    assert!(h.query_by_label_contains("Profile Hardcore").is_some());
+}
+
+#[test]
+fn every_page_header_but_homes_carries_the_profile_chip() {
+    let mut h = harness(1280.0, app());
+    h.run_steps(4);
+    // Home: the top bar's chip only.
+    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
+    h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    h.run_steps(8);
+    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 2);
+}
