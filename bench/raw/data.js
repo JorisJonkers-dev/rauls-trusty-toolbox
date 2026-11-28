@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795889435253,
+  "lastUpdate": 1795891965003,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14307,6 +14307,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.527947,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f8549812ffb11fcda4212a6c218e5a39e4dbb999",
+          "message": "feat(gui): profile chip and menu, sidebar badges and a shared page header (#748)\n\n* feat(gui): profile chip and menu, sidebar badges and a shared page header\n\nThe top bar gets an Engine tab (the version in monospace once it is known) and a Profile chip that opens the profile\nmenu from the profile model: the profiles with the active one checked and a not tested note, then New, Duplicate,\nRename and Delete. Switching calls Profiles::switch and shows its text in the status line. The four actions are\ndisabled until their dialogs are drawn. Profiles live in memory for the session.\n\nThe sidebar badges show only what the app has read: the plugins the load order check reports out of order, and an\nupdate dot on System once the update check found a newer release.\n\nHome, Mods, Load order, LOD, Settings, About and the flows draw one shared page header: icon tile, title, sub line,\na Not tested yet pill on the mod setup pages once a mod is on, and the profile chip.\n\nThe no_screen_says_profile test is removed: the redesign replaces that rule (GUI-16).\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T18:50:53Z",
+          "tree_id": "0d86ad0cc4727b2895d4698e72c6cbe1ea76c373",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f8549812ffb11fcda4212a6c218e5a39e4dbb999"
+        },
+        "date": 1795891963965,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.646588,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.726806,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 30.683221,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.371054,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.562296,
             "unit": "ms"
           }
         ]
