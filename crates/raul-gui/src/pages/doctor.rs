@@ -342,6 +342,17 @@ fn ago(since: Duration) -> String {
     }
 }
 
+/// The tone of the header's status icon: problems are red, warnings orange, all good green.
+fn tone_of(fails: usize, warns: usize) -> widgets::Tone {
+    if fails > 0 {
+        widgets::Tone::Err
+    } else if warns > 0 {
+        widgets::Tone::Warn
+    } else {
+        widgets::Tone::Ok
+    }
+}
+
 /// How many problems and warnings `checks` hold.
 fn counts(list: &[Check]) -> (usize, usize) {
     let of = |level| list.iter().filter(|c| c.level == level).count();
@@ -396,6 +407,15 @@ impl Page for Doctor {
             &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
         );
         format!("{} · {ran} · {}", parts.join(", "), self.profile_name())
+    }
+
+    fn state_tone(&self) -> Option<widgets::Tone> {
+        if self.running.is_some() {
+            return None;
+        }
+        let done = self.done.as_ref()?;
+        let (fails, warns) = counts(&checks::checks(&done.found.setup));
+        Some(tone_of(fails, warns))
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -606,6 +626,13 @@ pub fn fixtures() -> Vec<Fixture> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_header_icon_is_red_for_problems_orange_for_warnings_and_green_when_all_good() {
+        assert_eq!(tone_of(1, 5), widgets::Tone::Err);
+        assert_eq!(tone_of(0, 2), widgets::Tone::Warn);
+        assert_eq!(tone_of(0, 0), widgets::Tone::Ok);
+    }
+
     use super::*;
     use crate::jobs::Jobs;
     use crate::shell::App;

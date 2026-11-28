@@ -73,7 +73,7 @@ texts!(SHELL {
     PAGE_MODS = "Mods";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
-    PAGE_VERSIONS = "About and updates";
+    PAGE_VERSIONS = "System";
     PAGE_DOCTOR = "Doctor";
     PAGE_SETTINGS = "Settings";
     FLOW_SETUP = "Setup";

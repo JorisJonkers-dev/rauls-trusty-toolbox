@@ -144,6 +144,11 @@ pub trait Page {
     /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
     fn state_line(&self) -> String;
 
+    /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
+    fn state_tone(&self) -> Option<crate::widgets::Tone> {
+        None
+    }
+
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
     fn attention(&self) -> Option<Attention> {
         None

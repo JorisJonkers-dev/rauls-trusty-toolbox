@@ -850,6 +850,8 @@ pub struct PageHeader<'a> {
     pub title: &'a str,
     /// The muted sub line after the title.
     pub sub: &'a str,
+    /// The tone of the status icon drawn before the sub line, when the page has a state worth a mark.
+    pub status: Option<Tone>,
     /// A status pill at the right, such as "Not tested yet".
     pub pill: Option<(Tone, &'a str)>,
     /// The active profile's name, when the header carries the profile chip.
@@ -945,6 +947,42 @@ pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) ->
     response
 }
 
+/// The status icon before a header's state line: a 18 point disc in the tone with a glyph, a tick for good, an
+/// exclamation mark for a warning or problem, and an arrow for news.
+pub fn status_icon(ui: &mut egui::Ui, tone: Tone) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    p.circle_filled(c, 9.0, tone_colour(t, tone).color());
+    let s = egui::Stroke::new(1.6, t.bg.color());
+    let pts = |v: &[(f32, f32)]| {
+        v.iter()
+            .map(|(x, y)| c + egui::vec2(*x, *y))
+            .collect::<Vec<_>>()
+    };
+    match tone {
+        Tone::Ok => {
+            p.add(egui::Shape::line(
+                pts(&[(-3.5, 0.5), (-1.0, 3.0), (3.5, -2.5)]),
+                s,
+            ));
+        }
+        Tone::Warn | Tone::Err => {
+            p.line_segment([c + egui::vec2(0.0, -4.0), c + egui::vec2(0.0, 1.0)], s);
+            p.circle_filled(c + egui::vec2(0.0, 4.0), 1.0, t.bg.color());
+        }
+        Tone::Info | Tone::Accent | Tone::Neutral => {
+            p.line_segment([c + egui::vec2(0.0, 4.0), c + egui::vec2(0.0, -4.0)], s);
+            p.add(egui::Shape::line(
+                pts(&[(-3.5, -0.5), (0.0, -4.0), (3.5, -0.5)]),
+                s,
+            ));
+        }
+    }
+    response
+}
+
 /// A page's header (`.phdr`): the icon tile, the title, the muted sub line, and at the right the status pill and the
 /// profile chip. Returns the chip's response when the header carries one, so the caller can open the profile menu.
 pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::Response> {
@@ -972,6 +1010,9 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(header.title).text_style(theme::title_style()));
+                    if let Some(tone) = header.status {
+                        status_icon(ui, tone);
+                    }
                     ui.add(
                         egui::Label::new(egui::RichText::new(header.sub).color(t.muted.color()))
                             .truncate(),

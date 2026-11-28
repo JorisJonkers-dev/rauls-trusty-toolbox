@@ -286,6 +286,14 @@ impl Page for Versions {
         .to_owned()
     }
 
+    fn state_tone(&self) -> Option<widgets::Tone> {
+        match self.state.update {
+            Update::Checked { newer: Some(_), .. } => Some(widgets::Tone::Info),
+            Update::Checked { newer: None, .. } => Some(widgets::Tone::Ok),
+            _ => None,
+        }
+    }
+
     fn attention(&self) -> Option<Attention> {
         None
     }
