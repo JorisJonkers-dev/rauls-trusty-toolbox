@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795902805508,
+  "lastUpdate": 1795903634828,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14748,6 +14748,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.449891,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4d2cca0eba61751ce65bcc18259b72c23d804971",
+          "message": "feat(gui): fold chevrons and Find on Settings, update banner and action bar on System (#758)\n\n* feat(gui): fold chevrons and Find on Settings, update banner and action bar on System\n\nSettings section headers show a fold chevron, and the Fallout: New Vegas and Fallout 3 rows get a Find button that runs the same game detection as the setup wizard and saves what it finds. The System page names the versions in the update banner (current to new) with an Update button, shows them on the Toolbox row, and the floating action bar offers Check again beside Update.\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(gui): the Settings key test waits up to ten seconds for the job's answer, as slow runners need\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T22:04:49Z",
+          "tree_id": "f453d6f0265f79f03a80e8d289a6153f3797eb4a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4d2cca0eba61751ce65bcc18259b72c23d804971"
+        },
+        "date": 1795903633373,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.420879,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 11.258166,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 47.960133,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.649026,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.787671,
             "unit": "ms"
           }
         ]
