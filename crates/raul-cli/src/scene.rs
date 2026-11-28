@@ -15,12 +15,31 @@ use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;
 
+mod stability;
+pub use stability::{SweepEnd, SweepList, SweepWhere, sweep_built_in};
+
+/// What a sweep that was stopped answers with.
+const STOPPED: &str = "the sweep was stopped";
+
 const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` or `compare`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
 pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
     ("mojave-day", include_str!("../scenes/mojave-day.toml")),
     ("mojave-night", include_str!("../scenes/mojave-night.toml")),
+];
+
+/// The two stability sweeps, kept in nv-rs (`docs/fork/scenes`) with the engine that loads them: the Mojave places, and the
+/// Capital Wasteland places that Tale of Two Wastelands adds. `--places sweep-mojave` and `--places sweep-capital` name them.
+pub const SWEEP_PLACES: &[(&str, &str)] = &[
+    (
+        "sweep-mojave",
+        include_str!("../../../components/nv-rs/docs/fork/scenes/sweep-mojave.toml"),
+    ),
+    (
+        "sweep-capital",
+        include_str!("../../../components/nv-rs/docs/fork/scenes/sweep-capital.toml"),
+    ),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -243,14 +262,25 @@ fn sweep_soak(s: &Start) -> tool::SoakRequest {
 /// Starts the game for the engine's tool: `raul --play-mode <folder>` (the engine is linked into raul, ADR-0016), or
 /// the program the person named with `--viewer`, through raul's runner, with the run's label and memory cap.
 struct SceneLauncher {
+    /// Set to stop: no further start is made, and the one that runs is asked to end.
+    halt: Option<std::sync::Arc<Halt>>,
     cap: tool::Cap,
     /// The viewer is raul itself in the play mode: its first argument is the play-mode word.
     play_mode: bool,
 }
 
+/// A stop that reaches a game start the engine's tool has begun: the tool has no stop of its own.
+#[derive(Debug, Default)]
+struct Halt {
+    stopped: std::sync::atomic::AtomicBool,
+    /// The process id of the start that runs; 0 when none does.
+    pid: std::sync::atomic::AtomicU32,
+}
+
 impl SceneLauncher {
     fn new(s: &Start) -> SceneLauncher {
         SceneLauncher {
+            halt: None,
             cap: tool::Cap {
                 label: s.label.clone(),
                 who: "raul".to_owned(),
@@ -275,6 +305,14 @@ impl tool::Launcher for SceneLauncher {
 
     fn launch(&self, spec: &tool::StartSpec, log: std::fs::File) -> Result<tool::Launched, String> {
         use std::ffi::OsString;
+        use std::sync::atomic::Ordering;
+        if self
+            .halt
+            .as_ref()
+            .is_some_and(|h| h.stopped.load(Ordering::SeqCst))
+        {
+            return Err(STOPPED.to_owned());
+        }
         let mut words: Vec<OsString> = Vec::new();
         let mut scope_prefix = None;
         // The lock and the cap are programs of the Unix desktop the engine runs on; elsewhere the start has neither.
@@ -297,6 +335,9 @@ impl tool::Launcher for SceneLauncher {
         }
         words.push((&spec.game_dir).into());
         let child = raul_runner::start_logged(&words, &spec.env, &spec.game_dir, log)?;
+        if let Some(h) = &self.halt {
+            h.pid.store(child.id(), Ordering::SeqCst);
+        }
         Ok(tool::Launched {
             child,
             scope_prefix,
@@ -724,13 +765,21 @@ fn places_file(word: &str, run_dir: &Path) -> Result<PathBuf, String> {
     if Path::new(word).is_file() {
         return std::path::absolute(word).map_err(|e| format!("{word}: {e}"));
     }
-    if let Some((name, text)) = BUILT_IN_PLACES.iter().find(|(n, _)| *n == word) {
+    if let Some((name, text)) = BUILT_IN_PLACES
+        .iter()
+        .chain(SWEEP_PLACES)
+        .find(|(n, _)| *n == word)
+    {
         std::fs::create_dir_all(run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
         let file = run_dir.join(format!("{name}.toml"));
         std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
         return Ok(file);
     }
-    let known: Vec<&str> = BUILT_IN_PLACES.iter().map(|(n, _)| *n).collect();
+    let known: Vec<&str> = BUILT_IN_PLACES
+        .iter()
+        .chain(SWEEP_PLACES)
+        .map(|(n, _)| *n)
+        .collect();
     Err(format!(
         "no place file `{word}` (a file, or one that raul carries: {})",
         known.join(", ")
@@ -1008,36 +1057,37 @@ fn resolve_without(v: &Variant) -> Resolved {
     }
 }
 
-/// A soak, a sweep or a bench: one start over the Profile as it is (or the game's own data without an Instance).
-fn one_start(ctx: &Context, verb: &str, f: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let s = match setup(ctx, verb, f) {
-        Ok(s) => s,
-        Err(why) => return refused(err, verb, &why),
-    };
+/// The one start of a soak, a sweep or a bench: the Profile as it is, on its Staging tree (the game's own data without an
+/// Instance).
+fn profile_start(s: &Setup) -> Result<Start, String> {
     let mut start = s.start.clone();
     if let Some((i, p)) = &s.instance {
-        match resolve(
+        let r = resolve(
             i,
             p,
             &Variant {
                 name: "profile".into(),
                 source: Source::Profile,
             },
-        ) {
-            Ok(r) => {
-                start.overlays = r.overlays;
-                start.plugins = r.plugins;
-            }
-            Err(why) => return refused(err, verb, &why),
-        }
+        )?;
+        start.overlays = r.overlays;
+        start.plugins = r.plugins;
+        // The tool takes one data folder for a soak, a sweep or a bench: the Profile's Staging tree is that folder.
+        start.overlays = vec![nvmod_loadorder::staging_data(i, p).map_err(|e| format!("{e:?}"))?];
     }
-    // The tool takes one data folder for a soak, a sweep or a bench: the Profile's Staging tree is that folder.
-    if let Some((i, p)) = &s.instance {
-        match nvmod_loadorder::staging_data(i, p) {
-            Ok(d) => start.overlays = vec![d],
-            Err(e) => return refused(err, verb, &format!("{e:?}")),
-        }
-    }
+    Ok(start)
+}
+
+/// A soak, a sweep or a bench: one start over the Profile as it is (or the game's own data without an Instance).
+fn one_start(ctx: &Context, verb: &str, f: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let s = match setup(ctx, verb, f) {
+        Ok(s) => s,
+        Err(why) => return refused(err, verb, &why),
+    };
+    let start = match profile_start(&s) {
+        Ok(start) => start,
+        Err(why) => return refused(err, verb, &why),
+    };
     let request = match verb {
         "soak" => Request::Soak(start),
         "sweep" => Request::Sweep(start),

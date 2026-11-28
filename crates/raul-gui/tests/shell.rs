@@ -81,6 +81,7 @@ fn the_shell_opens_on_home_with_the_six_pages_in_the_sidebar() {
         msg::PAGE_LOAD_ORDER,
         msg::PAGE_LOD,
         msg::PAGE_VERSIONS,
+        msg::PAGE_DOCTOR,
         msg::PAGE_SETTINGS,
     ] {
         assert!(h.query_all_by_label(title).count() >= 1, "{title}");
@@ -100,7 +101,8 @@ fn number_keys_open_the_pages_in_order() {
             3 => egui::Key::Num3,
             4 => egui::Key::Num4,
             5 => egui::Key::Num5,
-            _ => egui::Key::Num6,
+            6 => egui::Key::Num6,
+            _ => egui::Key::Num7,
         };
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is

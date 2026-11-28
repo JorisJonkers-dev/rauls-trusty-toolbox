@@ -579,3 +579,27 @@ fn a_profile_is_not_staged_for_pictures_while_another_program_holds_the_instance
     let out = f.scene(&["scene", "run", "--places", "mojave-day"], &[]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
 }
+
+#[test]
+fn a_sweep_names_the_lists_raul_carries_and_refuses_a_name_it_does_not() {
+    let f = Fixture::new("scene-sweep-lists", false);
+    for list in ["sweep-mojave", "sweep-capital"] {
+        let out = f.scene(&["scene", "sweep", "--places", list], &[]);
+        assert!(!f.calls().is_empty(), "{list}: the game was started");
+        assert!(
+            !text(&out).contains("no place file"),
+            "{list}: {}",
+            text(&out)
+        );
+    }
+    let out = f.scene(&["scene", "sweep", "--places", "sweep-nowhere"], &[]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        text(&out).contains("sweep-mojave, sweep-capital"),
+        "{}",
+        text(&out)
+    );
+    let out = f.scene(&["scene", "sweep"], &[]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(text(&out).contains("--places"), "{}", text(&out));
+}
