@@ -22,6 +22,8 @@ pub mod sizes {
     pub const ROW_PADDING_X: f32 = 14.0;
     /// A row's vertical padding.
     pub const ROW_PADDING_Y: f32 = 6.0;
+    /// The vertical padding of a [`row_frame`] (`.r` with 10 px above and below its content).
+    pub const ROW_FRAME_PADDING_Y: f32 = 10.0;
     /// The gap between a row's title block and its trailing content.
     pub const ROW_GAP: f32 = 12.0;
     /// The gap between a page's sibling rows (`.rows`).
@@ -289,6 +291,46 @@ impl Row<'_> {
     }
 }
 
+/// A row frame (`.r`): the `raise2` rounded block of a [`Row`], for rows whose content is more than a title, a
+/// sub line and trailing content, such as a number, a checkbox and several lines of text. `selected` fills it
+/// with `sel`. It spans the available width, is at least [`sizes::ROW_MIN_HEIGHT`] high, and leaves
+/// [`sizes::ROWS_GAP`] below it before the next row.
+pub fn row_frame<R>(
+    ui: &mut egui::Ui,
+    selected: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let mut frame = egui::Frame::new()
+        .fill(if selected {
+            t.sel.color()
+        } else {
+            t.raise2.color()
+        })
+        .corner_radius(sizes::ROW_RADIUS)
+        .inner_margin(egui::Margin {
+            left: pts(sizes::ROW_PADDING_X),
+            right: pts(sizes::ROW_PADDING_X),
+            top: pts(sizes::ROW_FRAME_PADDING_Y),
+            bottom: pts(sizes::ROW_FRAME_PADDING_Y),
+        })
+        .outer_margin(egui::Margin {
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: pts(sizes::ROWS_GAP),
+        });
+    if display.high_contrast {
+        frame = frame.stroke(egui::Stroke::new(sizes::HC_STROKE, t.line.color()));
+    }
+    frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.set_min_height(sizes::ROW_MIN_HEIGHT - 2.0 * sizes::ROW_FRAME_PADDING_Y);
+        add(ui)
+    })
+}
+
 /// The kinds of [`button`] and [`small_button`]: the fills and text colours of section 2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -462,6 +504,7 @@ pub fn tag(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response {
         ),
         egui::Sense::hover(),
     );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     // The kit's one literal colour value (section 2: a tag fill is its status colour at 14 % alpha).
     let fill = if tone == Tone::Neutral {
         t.raise2.color()
@@ -549,6 +592,139 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
         t.accent.color(),
     );
     response
+}
+
+/// A foldable row (`.mrow`): a 48 px header whose content the caller lays out left to right, over a `raise2` fill
+/// that turns `hover` when hovered and `sel` while `open`, and below the header the `body` while `open`, inside
+/// the same fill.
+///
+/// The whole header is one click target (product rule 9): the returned response is the header's, so a click on
+/// it folds the row, while a nested control in `header` keeps its own action. The row is named `label` for
+/// assistive technology, so the header should paint that text itself instead of adding a second node for it.
+pub fn fold_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    open: bool,
+    header: impl FnOnce(&mut egui::Ui),
+    body: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let width = ui.available_width();
+    let background = ui.painter().add(egui::Shape::Noop);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, sizes::ROW_MIN_HEIGHT),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
+    let inner = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + sizes::ROW_PADDING_X, rect.top()),
+        egui::pos2(rect.right() - sizes::ROW_PADDING_X, rect.bottom()),
+    );
+    let mut header_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    header(&mut header_ui);
+    let mut whole = rect;
+    if open {
+        let framed = egui::Frame::new()
+            .inner_margin(egui::Margin {
+                left: pts(sizes::ROW_PADDING_X),
+                right: pts(sizes::ROW_PADDING_X),
+                top: 0,
+                bottom: pts(sizes::ROW_PADDING_X),
+            })
+            .show(ui, |ui| {
+                // Content that cannot shrink must not widen the rows after this one.
+                let room = ui.available_width();
+                ui.set_width(room);
+                ui.set_max_width(room);
+                body(ui);
+            });
+        whole = whole.union(framed.response.rect);
+    }
+    let fill = if open {
+        t.sel.color()
+    } else if response.hovered() {
+        t.hover.color()
+    } else {
+        t.raise2.color()
+    };
+    ui.painter().set(
+        background,
+        egui::epaint::RectShape::filled(whole, sizes::ROW_RADIUS, fill),
+    );
+    hc_border(display, ui.painter(), whole, f32::from(sizes::ROW_RADIUS));
+    response
+}
+
+/// A segmented control (`.segc`): the `labels` as one `raise2` pill, the `selected` one filled with the accent.
+/// Returns the index clicked this frame.
+pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    const INSET: f32 = 4.0;
+    const PADDING_X: f32 = 16.0;
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let galleys: Vec<_> = labels
+        .iter()
+        .map(|l| {
+            ui.painter().layout_no_wrap(
+                l.clone(),
+                semibold(theme::base(ui.ctx())),
+                egui::Color32::PLACEHOLDER,
+            )
+        })
+        .collect();
+    let height = sizes::SMALL_BUTTON_HEIGHT + 2.0 * INSET;
+    let total: f32 = galleys
+        .iter()
+        .map(|g| g.size().x + 2.0 * PADDING_X)
+        .sum::<f32>()
+        + 2.0 * INSET;
+    let (rect, whole) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, height / 2.0, t.raise2.color());
+    hc_border(display, ui.painter(), rect, height / 2.0);
+    let mut x = rect.left() + INSET;
+    let mut clicked = None;
+    for (i, galley) in galleys.into_iter().enumerate() {
+        let size = egui::vec2(
+            galley.size().x + 2.0 * PADDING_X,
+            sizes::SMALL_BUTTON_HEIGHT,
+        );
+        let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top() + INSET), size);
+        x += size.x;
+        let response = ui.interact(cell, whole.id.with(i), egui::Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, i == selected, &labels[i])
+        });
+        let on = i == selected;
+        if on {
+            ui.painter()
+                .rect_filled(cell, cell.height() / 2.0, t.accent.color());
+        }
+        let colour = if on {
+            t.on_accent.color()
+        } else if response.hovered() {
+            t.text.color()
+        } else {
+            t.muted.color()
+        };
+        ui.painter().galley(
+            egui::pos2(
+                cell.center().x - galley.size().x / 2.0,
+                cell.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            colour,
+        );
+        if response.clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
 }
 
 /// The floating action bar (`.abar`, product rule 7 and 8): a 48 high `raise2` pill anchored 20 from the right
@@ -828,5 +1004,93 @@ mod tests {
             clicked.load(Ordering::Relaxed),
             "the click reported on the row's response"
         );
+    }
+
+    #[test]
+    fn a_fold_row_opens_over_one_fill_and_reports_header_clicks() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
+        let clicked = Arc::new(AtomicBool::new(false));
+        let mut h = {
+            let seen = seen.clone();
+            let clicked = clicked.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let row = fold_row(
+                        ui,
+                        "Alpha",
+                        true,
+                        |_| (),
+                        |ui| {
+                            ui.label("Details");
+                        },
+                    );
+                    clicked.fetch_or(row.clicked(), Ordering::Relaxed);
+                    *seen.lock().unwrap() = Some((row.rect, ui.min_rect()));
+                })
+        };
+        h.run();
+        let (header, used) = drawn(&seen);
+        assert!((header.height() - sizes::ROW_MIN_HEIGHT).abs() < 0.5);
+        assert!(
+            used.height() > header.height(),
+            "the body sits below the header"
+        );
+        h.get_by_label("Alpha").click();
+        h.run_steps(2);
+        assert!(clicked.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_segmented_control_reports_the_clicked_segment() {
+        let clicked = Arc::new(Mutex::new(None::<usize>));
+        let mut h = {
+            let clicked = clicked.clone();
+            Harness::builder()
+                .with_size([600.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let labels = ["All 3".to_owned(), "On 2".to_owned(), "Off 1".to_owned()];
+                    if let Some(i) = segmented(ui, &labels, 0) {
+                        *clicked.lock().unwrap() = Some(i);
+                    }
+                })
+        };
+        h.run();
+        h.get_by_label("On 2").click();
+        h.run_steps(2);
+        assert_eq!(*clicked.lock().unwrap(), Some(1));
+    }
+
+    #[test]
+    fn a_row_frame_is_at_least_48_high_spans_the_width_and_a_tag_is_readable() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, f32)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let width = ui.available_width();
+                    let framed = row_frame(ui, false, |ui| {
+                        ui.label("Plugin.esp");
+                        tag(ui, Tone::Accent, "Up 2");
+                    });
+                    *seen.lock().unwrap() = Some((framed.response.rect, width));
+                })
+        };
+        h.run();
+        let (rect, width) = drawn(&seen);
+        assert!(
+            rect.height() >= sizes::ROW_MIN_HEIGHT - 0.5,
+            "the frame is only {:?} high",
+            rect.height()
+        );
+        assert!(
+            (rect.width() - width).abs() < 0.5,
+            "the frame spans {rect:?}, the available width is {width}"
+        );
+        assert!(h.query_by_label("Up 2").is_some(), "a tag names its text");
     }
 }
