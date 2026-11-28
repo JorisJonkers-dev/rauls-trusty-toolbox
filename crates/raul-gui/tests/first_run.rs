@@ -14,7 +14,7 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::load_order::SORT;
-use raul_gui::pages::setup::{NEXT, SET_UP_INSTANCE};
+use raul_gui::pages::setup::{NEXT, SET_UP_ENGINE, START};
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_service::{Exec, InProcessExec};
@@ -42,7 +42,7 @@ impl Fixture {
             "Data/FalloutNV.esm",
             &PluginBuilder::master().build(),
         );
-        // The game folder has xNVSE in it, as a copy that ran modded does: the Quick check must not judge it.
+        // The game folder has xNVSE in it, as a copy that ran modded does.
         write_file(&base, "nvse_loader.exe", b"MZ");
         write_file(&base, "nvse_1_4.dll", b"MZ");
         std::fs::write(f.path("masterlist.yaml"), MASTERLIST).unwrap();
@@ -136,12 +136,13 @@ fn first_run_sorts_the_load_order_with_no_profile_action() {
         "the wizard is open"
     );
 
-    // New Vegas folder, TTW, Instance: Set up makes the Instance and its default profile, then points it at the engine.
-    for _ in 0..2 {
-        h.get_by_label(NEXT).click();
+    // Welcome, Game, Storage, Engine: Set up engine makes the Instance and its default profile, then points it at
+    // the engine.
+    for label in [START, NEXT, NEXT] {
+        h.get_by_label(label).click();
         settle(&mut h);
     }
-    h.get_by_label(SET_UP_INSTANCE).click();
+    h.get_by_label(SET_UP_ENGINE).click();
     settle(&mut h);
     for _ in 0..200 {
         if f.instance().join("profiles/Default/modlist.txt").is_file() {
@@ -155,7 +156,7 @@ fn first_run_sorts_the_load_order_with_no_profile_action() {
     settle(&mut h);
 
     // The wizard is left here: the Instance and its default profile are what the pages need, and Home is where
-    // Open the Toolbox goes.
+    // Go to Home goes.
     h.state_mut().open(raul_ui_model::pages::View::Page(
         raul_ui_model::pages::PageId::Home,
     ));
@@ -210,7 +211,7 @@ fn first_run_sorts_the_load_order_with_no_profile_action() {
 }
 
 #[test]
-fn the_wizard_sets_the_target_to_the_engine_and_the_quick_check_ignores_xnvse() {
+fn the_wizard_sets_the_target_to_the_engine() {
     let f = Fixture::new();
     // An Instance that exists already, left on the target `raul init` gives.
     f.raul(&[
@@ -227,24 +228,16 @@ fn the_wizard_sets_the_target_to_the_engine_and_the_quick_check_ignores_xnvse() 
     ));
     settle(&mut h);
 
-    // New Vegas folder, TTW, then the Instance step sets the target.
-    for _ in 0..2 {
-        h.get_by_label(NEXT).click();
+    // Welcome, Game, Storage, then the Engine step sets the target.
+    for label in [START, NEXT, NEXT] {
+        h.get_by_label(label).click();
         settle(&mut h);
     }
-    h.get_by_label(SET_UP_INSTANCE).click();
+    h.get_by_label(SET_UP_ENGINE).click();
     settle(&mut h);
     assert_eq!(
         target_of(&f.instance()),
         "nv-rs",
         "the wizard sets the target"
-    );
-
-    // The Quick check judges the engine: no word about xNVSE for the copy that has it in its folder.
-    h.get_by_label(NEXT).click();
-    settle(&mut h);
-    assert!(
-        h.query_by_label_contains("xNVSE").is_none(),
-        "the Quick check judged the xNVSE path"
     );
 }

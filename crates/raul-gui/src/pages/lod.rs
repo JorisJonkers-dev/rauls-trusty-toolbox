@@ -1429,7 +1429,7 @@ fn running_words(progress: &Progress, elapsed: Option<String>) -> String {
     parts.join(" · ")
 }
 
-fn step_text(phase: &str) -> &'static str {
+pub(crate) fn step_text(phase: &str) -> &'static str {
     match phase {
         "read_plugins" => STEP_READ_PLUGINS,
         "terrain" => STEP_TERRAIN,

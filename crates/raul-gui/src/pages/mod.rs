@@ -72,6 +72,14 @@ pub struct ShellState {
     pub toasts: Toasts,
     /// The time of the frame being drawn, in seconds; the clock the toasts count on.
     pub now: f64,
+    /// The names of all profiles, which the setup wizard's profile step checks a new name against.
+    pub profile_names: Vec<String>,
+    /// The name of the active profile, which is the one the wizard names (it may keep its own name).
+    pub active_profile: String,
+    /// A name the setup wizard gave the active profile; the shell renames it and saves the profiles.
+    pub rename_profile: Option<String>,
+    /// Set by Settings when "Run setup again" is pressed: the wizard forgets its progress and starts at Welcome.
+    pub restart_setup: bool,
 }
 
 impl ShellState {
