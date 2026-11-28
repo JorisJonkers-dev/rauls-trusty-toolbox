@@ -580,6 +580,7 @@ mod tests {
                 Do::Page(_) => Kind::Page,
                 Do::Action(_) => Kind::Action,
                 Do::OpenMod(_) => Kind::Mod,
+                Do::Profile(_) => Kind::Profile,
             };
             assert_eq!(e.kind, expected, "{:?} carries the wrong kind tag", e.title);
         }

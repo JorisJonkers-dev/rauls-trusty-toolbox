@@ -16,13 +16,15 @@ use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
 use raul_ui_model::dialog::Named;
-use raul_ui_model::keymap::Keymap;
 use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::keymap::Keymap;
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
+use raul_ui_model::palette::{
+    self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
+};
 use raul_ui_model::profiles::{
     DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
 };
-use raul_ui_model::palette::{self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette};
 use raul_ui_model::toast::UndoTarget;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -1526,8 +1528,7 @@ fn shortcuts_button(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
         egui::vec2(label.size().x + 8.0 + 22.0 + 8.0, 26.0),
         egui::Sense::click(),
     );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, msg::SHORTCUTS));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, msg::SHORTCUTS));
     let colour = if response.hovered() {
         t.text.color()
     } else {

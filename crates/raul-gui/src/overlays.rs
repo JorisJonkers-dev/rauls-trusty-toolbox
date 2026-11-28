@@ -83,13 +83,21 @@ impl Overlays {
             return Some(pick);
         }
         let screen = ctx.content_rect();
-        let area = egui::Modal::default_area(egui::Id::unique("palette"))
-            .anchor(Align2::CENTER_TOP, egui::vec2(0.0, (screen.height() * 0.12).max(16.0)));
+        let area = egui::Modal::default_area(egui::Id::unique("palette")).anchor(
+            Align2::CENTER_TOP,
+            egui::vec2(0.0, (screen.height() * 0.12).max(16.0)),
+        );
         let selected = palette.selected().cloned();
         let rows: Vec<(String, &'static str, bool)> = palette
             .results()
             .iter()
-            .map(|e| (e.title.clone(), e.kind.label(), selected.as_ref() == Some(*e)))
+            .map(|e| {
+                (
+                    e.title.clone(),
+                    e.kind.label(),
+                    selected.as_ref() == Some(*e),
+                )
+            })
             .collect();
         let mut query = palette.query().to_owned();
         let mut clicked = None;
@@ -148,8 +156,8 @@ impl Overlays {
                 for (keys, what) in SHORTCUTS {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 14.0;
-                        let (rect, _) = ui
-                            .allocate_exact_size(egui::vec2(110.0, 28.0), egui::Sense::hover());
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(110.0, 28.0), egui::Sense::hover());
                         ui.painter().rect_stroke(
                             rect,
                             6.0,
@@ -219,10 +227,8 @@ fn search_field(ui: &mut egui::Ui, t: &Tokens, query: &mut String) {
 
 /// One result row (`.pi`): 42 high, the title and at the right the kind, filled `sel` when highlighted.
 fn row(ui: &mut egui::Ui, t: &Tokens, title: &str, kind: &str, on: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), 42.0),
-        egui::Sense::click(),
-    );
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if on || response.hovered() {
         ui.painter().rect_filled(rect, 10.0, t.sel.color());
