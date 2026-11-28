@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795903634828,
+  "lastUpdate": 1795904668138,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14797,6 +14797,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.787671,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c33820461e6c7a29a05f13339d4c1a42acc2934",
+          "message": "feat(gui): first-run setup wizard with the demo's eight steps (#762)\n\n* feat(gui): first-run setup wizard with the demo's eight steps\n\nThe wizard now runs Welcome, Game, Storage, Engine, TTW, Profile, LOD and Done in place of the five steps it had.\nGame finds the game on its own and tells found, not found and wrong folder apart. Storage reads the free space and\nwarns when it is low. Engine sets up the Instance on the built-in engine. TTW can be added or skipped for now, and\na skip can be undone. Profile names the first profile with the same rules as the name dialog and the shell keeps the\nname. LOD builds the far view with the LOD page's job, with progress and Stop, or leaves it for later.\n\nThe step, the TTW and LOD choices and the profile name are kept in the state file, so the wizard resumes at the step\nit was left on; Run setup again in Settings starts over. The Quick check step is gone, since the demo has none.\nThe Linux snapshots of the old setup states are removed and are renewed by the next Linux snapshot run.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T22:22:16Z",
+          "tree_id": "6ccc24f5ba850c926500cd3b9c723539e5af02a8",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9c33820461e6c7a29a05f13339d4c1a42acc2934"
+        },
+        "date": 1795904667031,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.073278,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.641781,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.443821,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.496593,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.997457000000001,
             "unit": "ms"
           }
         ]
