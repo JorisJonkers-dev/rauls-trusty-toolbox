@@ -24,6 +24,7 @@ use crate::jobs::Jobs;
 use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::pages::{Attention, View};
+use raul_ui_model::toast::Toasts;
 
 /// What the shell shares with the page it draws.
 #[derive(Debug, Default)]
@@ -47,6 +48,17 @@ pub struct ShellState {
     /// The engine build the top bar shows beside "Engine"; `None` while nothing has told the shell, and then the
     /// bar shows no version.
     pub engine_version: Option<String>,
+    /// The toasts the shell draws at the bottom centre (F-OVERLAY-01). A page pushes with [`ShellState::toast`].
+    pub toasts: Toasts,
+    /// The time of the frame being drawn, in seconds; the clock the toasts count on.
+    pub now: f64,
+}
+
+impl ShellState {
+    /// Shows a plain toast: it goes after 3.5 seconds, or when dismissed.
+    pub fn toast(&mut self, text: impl Into<String>) {
+        self.toasts.push(text, None, self.now);
+    }
 }
 
 /// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field

@@ -18,6 +18,9 @@ use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};
 use raul_drivers::lod::settings::{catalogue as opt, descriptor};
+use raul_ui_model::pages::lod_quality::{
+    TEXTURE_SIZES, preset_of, size_text, texture_commands, texture_size,
+};
 use raul_ui_model::pages::lod_settings::{
     Busy, Doc, Field, Kind, OptionRow, State, Warning, parse, reset_command, show_command, text_of,
     undo_command,
@@ -30,6 +33,15 @@ use serde_json::{Value, json};
 crate::texts!(TEXTS {
     TITLE = "LOD settings";
     STATE_SAVES = "Changes save when you leave a field";
+    STATE_USED_NEXT = "{quality} · used by the next build";
+    SECTION_FINE_TUNE = "Fine-tune";
+    TEXTURE_TITLE = "Texture size";
+    TEXTURE_SUB = "Bigger looks sharper and uses more video memory.";
+    TEXTURE_SUMMARY = "{help} · {value}";
+    CUSTOM = "Custom";
+    DONE = "Done";
+    TEXTURE_SET = "Texture size set to {value}.";
+    TEXTURE_NOT_SET = "The texture size was not changed";
     STATE_READING = "Reading the LOD settings";
     STATE_UNREADABLE = "The LOD settings could not be read";
     STATE_SAVING = "Saving";
@@ -122,6 +134,10 @@ crate::errors!(ERRORS {
         "That setting was not saved",
         "Nothing changed. The line below says why."
     );
+    TEXTURE_FAILED = (
+        "The texture size was not changed",
+        "Some levels may have changed. The line below says why."
+    );
     NOT_RESTORED = (
         "The settings were not changed",
         "Nothing changed. The line below says why."
@@ -141,6 +157,11 @@ pub struct LodSettings {
     prefs_read: bool,
     /// Bring the advanced settings into view on the next frame: they were just opened.
     scroll_to_advanced: bool,
+    /// The texture settings still to write, in order, and the size they set.
+    queue: std::collections::VecDeque<Command>,
+    texture: Option<u32>,
+    /// Why the last texture size change did not work.
+    texture_problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +170,7 @@ enum Job {
     Save(usize),
     Restore,
     Undo,
+    Texture,
 }
 
 impl LodSettings {
@@ -178,6 +200,11 @@ impl LodSettings {
                         }
                     }
                     Job::Restore | Job::Undo => self.state.problem = Some(why),
+                    Job::Texture => {
+                        self.queue.clear();
+                        self.texture = None;
+                        self.texture_problem = Some(why);
+                    }
                 }
                 false
             }
@@ -206,8 +233,47 @@ impl LodSettings {
         }
     }
 
+    /// Writes the texture size of every level, one command after the other.
+    fn set_texture(&mut self, cx: &mut PageCx<'_>, instance: &str, size: u32) {
+        if self.texture.is_some() {
+            return;
+        }
+        self.queue = texture_commands(instance, size).into();
+        self.texture = Some(size);
+        self.next_texture(cx);
+    }
+
+    fn next_texture(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(command) = self.queue.pop_front() {
+            self.run(cx, Job::Texture, &command);
+        }
+    }
+
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
+            if job == Job::Texture {
+                match answer(&result) {
+                    Ok(d) if d.error.is_none() && self.queue.is_empty() => {
+                        self.texture_problem = None;
+                        self.state.take(d);
+                        if let Some(size) = self.texture.take() {
+                            cx.shell.status =
+                                Some(TEXTURE_SET.replace("{value}", &size_text(size)));
+                        }
+                    }
+                    Ok(d) if d.error.is_none() => self.next_texture(cx),
+                    other => {
+                        self.queue.clear();
+                        self.texture = None;
+                        self.texture_problem = Some(match other {
+                            Ok(d) => d.error.map_or_else(String::new, |e| e.said()),
+                            Err(why) => why,
+                        });
+                        self.state.doc = Fetch::Idle;
+                    }
+                }
+                continue;
+            }
             let doc = answer(&result);
             match job {
                 Job::Show => match doc {
@@ -234,6 +300,7 @@ impl LodSettings {
                         }
                     }
                 },
+                Job::Texture => {}
                 Job::Restore | Job::Undo => {
                     self.state.busy = Busy::Idle;
                     match doc {
@@ -357,15 +424,32 @@ impl Page for LodSettings {
         match &self.state.doc {
             Fetch::Idle | Fetch::Loading => STATE_READING,
             Fetch::Failed(_) => STATE_UNREADABLE,
-            Fetch::Ready(_) if self.state.saving() => STATE_SAVING,
-            Fetch::Ready(_) => STATE_SAVES,
+            Fetch::Ready(_) if self.state.saving() || self.texture.is_some() => STATE_SAVING,
+            Fetch::Ready(doc) => {
+                let quality = preset_of(doc).map_or(CUSTOM, |p| p.name());
+                return STATE_USED_NEXT.replace("{quality}", quality);
+            }
         }
         .to_owned()
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if ui.button(BACK_TO_LOD).clicked() {
+        let t = *cx.tokens;
+        // The layout runs right to left: Done is the primary button, Restore defaults beside it.
+        if ui
+            .add(shell::primary_button(&t, DONE))
+            .on_hover_text(BACK_TO_LOD)
+            .clicked()
+        {
             cx.shell.go_to = Some(View::Page(PageId::Lod));
+        }
+        let restorable = !self.state.restorable().is_empty();
+        let idle = !self.state.saving() && self.texture.is_none();
+        if ui
+            .add_enabled(restorable && idle, egui::Button::new(RESTORE))
+            .clicked()
+        {
+            self.ask_restore(cx);
         }
     }
 
@@ -447,7 +531,8 @@ impl LodSettings {
     ) {
         let mut leave = None;
         let busy = self.state.saving();
-        // Restore defaults and Undo restore sit at the top, where they are seen.
+        self.fine_tune(ui, cx, t, instance, doc);
+        // Undo restore sits near the top, where it is seen.
         self.restore_row(ui, cx, t);
         ui.add_space(10.0);
         let tier1 = |k: &str| descriptor(k).is_some_and(|d| d.tier == 1);
@@ -571,6 +656,53 @@ impl LodSettings {
         }
     }
 
+    /// The Fine-tune section: the settings the quality presets stand for, each in its own card with what it is
+    /// now. lodwright builds the texture size only; the other settings of the design are not in lodwright yet.
+    fn fine_tune(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        instance: &str,
+        doc: &Doc,
+    ) {
+        widgets::section_header(ui, SECTION_FINE_TUNE);
+        ui.add_space(6.0);
+        let now = texture_size(doc);
+        let busy = self.state.saving() || self.texture.is_some();
+        let mut picked = None;
+        widgets::card(ui, |ui| {
+            let value = now.map_or_else(|| CUSTOM.to_owned(), size_text);
+            let sub = TEXTURE_SUMMARY
+                .replace("{help}", TEXTURE_SUB.trim_end_matches('.'))
+                .replace("{value}", &value);
+            widgets::Row {
+                title: TEXTURE_TITLE,
+                sub: Some(&sub),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                let labels: Vec<String> = TEXTURE_SIZES.iter().map(u32::to_string).collect();
+                let at = now
+                    .and_then(|n| TEXTURE_SIZES.iter().position(|s| *s == n))
+                    .unwrap_or(usize::MAX);
+                ui.add_enabled_ui(!busy, |ui| {
+                    picked = widgets::segmented(ui, &labels, at);
+                });
+            });
+        });
+        if let Some(why) = &self.texture_problem {
+            error_block(ui, t, &TEXTURE_FAILED, Some(why));
+        }
+        if let Some(i) = picked
+            && let Some(size) = TEXTURE_SIZES.get(i)
+            && now != Some(*size)
+        {
+            self.set_texture(cx, instance, *size);
+        }
+        ui.add_space(10.0);
+    }
+
     fn index(&self, key: &str) -> Option<usize> {
         self.state.fields.iter().position(|f| f.row.key == key)
     }
@@ -578,27 +710,16 @@ impl LodSettings {
     fn restore_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let restorable = !self.state.restorable().is_empty();
         let idle = !self.state.saving();
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled_ui(restorable && idle, |ui| {
-                    widgets::button(ui, ButtonKind::Ghost, RESTORE)
-                })
+        if self.state.can_undo()
+            && ui
+                .add_enabled_ui(idle, |ui| widgets::button(ui, ButtonKind::Ghost, UNDO))
                 .inner
                 .clicked()
-            {
-                self.ask_restore(cx);
-            }
-            if self.state.can_undo()
-                && ui
-                    .add_enabled_ui(idle, |ui| widgets::button(ui, ButtonKind::Ghost, UNDO))
-                    .inner
-                    .clicked()
-                && let Some(instance) = self.state.instance.clone()
-                && self.run(cx, Job::Undo, &undo_command(&instance))
-            {
-                self.state.busy = Busy::Undoing;
-            }
-        });
+            && let Some(instance) = self.state.instance.clone()
+            && self.run(cx, Job::Undo, &undo_command(&instance))
+        {
+            self.state.busy = Busy::Undoing;
+        }
         if !restorable {
             ui.label(RichText::new(RESTORE_NOTHING).color(t.muted.color()));
         }
