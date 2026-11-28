@@ -10,7 +10,7 @@ use super::home::{Mark, icon};
 use super::mods_install::{self as install_panel, Panel};
 use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState};
+use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::theme::{self, Tokens};
@@ -1054,7 +1054,7 @@ fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
 }
 
 /// A magnifying glass at `centre`.
-pub(super) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
+pub(crate) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
     let stroke = egui::Stroke::new(1.6, t.muted.color());
     let lens = centre + egui::vec2(-1.5, -1.5);
     ui.painter().circle_stroke(lens, 4.5, stroke);
@@ -1123,6 +1123,41 @@ fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
 }
 
 impl Page for Mods {
+    fn palette_mods(&self) -> Vec<raul_ui_model::palette::ModRef> {
+        self.state
+            .mods
+            .iter()
+            .filter(|m| !m.separator)
+            .map(|m| raul_ui_model::palette::ModRef {
+                name: m.name.clone(),
+                short_id: String::new(),
+                plugins: Vec::new(),
+            })
+            .collect()
+    }
+
+    fn palette_task(&mut self, task: &Task, _cx: &mut PageCx<'_>) -> bool {
+        match task {
+            Task::InstallMod => {
+                self.test.state.tab = Tab::ModList;
+                if self.install.state.phase == InstallPhase::Closed {
+                    self.install.state.open(install_panel::downloads(8));
+                }
+                true
+            }
+            Task::OpenMod(name) => {
+                self.test.state.tab = Tab::ModList;
+                self.state.query.clear();
+                self.state.filter = raul_ui_model::pages::mods::Filter::All;
+                if self.state.mods.iter().any(|m| &m.name == name) {
+                    self.state.selected = Some(name.clone());
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     // The known stable setups are read here for the tab's chip, and not handed back: Home owns the record while no
     // stability run exists, and a second copy written at the end of each frame would undo its changes.
     fn restore(&mut self, state: &crate::store::AppState) {
