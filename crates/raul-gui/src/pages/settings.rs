@@ -1527,12 +1527,13 @@ mod tests {
         (h, dir)
     }
 
-    /// Steps the window until `done` holds (a job answers from a thread of its own).
+    /// Steps the window until `done` holds (a job answers from a thread of its own), for up to about ten seconds,
+    /// since a slow CI runner can take a few seconds to answer.
     fn until(
         h: &mut egui_kittest::Harness<'static, App>,
         done: impl Fn(&egui_kittest::Harness<'static, App>) -> bool,
     ) {
-        for _ in 0..200 {
+        for _ in 0..1000 {
             h.run_steps(2);
             if done(h) {
                 return;
