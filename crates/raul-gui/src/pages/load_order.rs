@@ -13,6 +13,7 @@ use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
 use crate::theme::Tokens;
+use crate::widgets::{self, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::home::{doctor_command, parse_order_errors};
 use raul_ui_model::pages::load_order::{
@@ -65,15 +66,15 @@ crate::texts!(TEXTS {
     SWITCH_TITLE = "Turn off {name}?";
     SWITCH_COST = "{name} registers the packed LOD archive. With it off the game does not open the archive and uses its own distant land, until you turn it on again or generate the LOD again.";
     SWITCH_ACTION = "Turn off";
-    COL_POSITION = "#";
-    COL_PLUGIN = "Plugin";
-    COL_MOVE = "Move";
-    COL_GROUP = "Group";
-    COL_MESSAGES = "Messages";
     INACTIVE = "{name} · inactive";
-    NONE = "—";
-    MOVE_FROM_TO = "{from} → {to}";
-    SECTION_PLUGINS = "Plugins";
+    TAG_UP = "Up {n}";
+    TAG_DOWN = "Down {n}";
+    MOVES_TITLE = "The {n} moves";
+    MOVES_TITLE_ONE = "The 1 move";
+    ALREADY_SORTED = "Already sorted";
+    ALREADY_SORTED_BODY = "Every plugin is where the masterlist wants it.";
+    RESTORE_NOTE = "A restore point is made first, and Undo stays after.";
+    SECTION_PLUGINS = "Your plugins";
     SECTION_LIST = "About the list";
     APPLIED_STATUS = "Load order applied. Undo restores the old one.";
     NOTHING_STATUS = "Nothing to change: the order was already sorted.";
@@ -284,7 +285,8 @@ impl LoadOrder {
         }
     }
 
-    /// The plugin table; the answer is the plugin whose switch the person changed, and whether it is now on.
+    /// The plugin list as rows in a card; the answer is the plugin whose switch the person changed, and whether it
+    /// is now on.
     fn table(&self, ui: &mut egui::Ui, t: &Tokens) -> Option<(String, bool)> {
         let mut toggled = None;
         let can_switch = matches!(self.state.phase, Phase::Listed | Phase::Applied);
@@ -295,91 +297,36 @@ impl LoadOrder {
             &self.state.current
         };
         let pending = self.state.moves();
-        let header = |ui: &mut egui::Ui, text: &str| {
-            ui.label(RichText::new(text).color(t.muted.color()).small());
-        };
-        // The plugin column takes what the others leave, so a long name truncates instead of scrolling sideways.
-        let narrow = ui.available_width() < 480.0;
-        // The switch column takes its width from the plugin column in a narrow window.
-        let plugin_width = (ui.available_width() * 0.36)
-            .clamp(if narrow { 64.0 } else { 120.0 }, 420.0)
-            - if narrow { 26.0 } else { 0.0 };
-        egui::Grid::new("load-order-plugins")
-            .num_columns(if preview { 6 } else { 5 })
-            .spacing([if narrow { 8.0 } else { 18.0 }, 10.0])
-            .min_row_height(28.0)
-            .show(ui, |ui| {
-                header(ui, COL_POSITION);
-                header(ui, COL_ON);
-                header(ui, COL_PLUGIN);
-                if preview {
-                    header(ui, COL_MOVE);
-                }
-                header(ui, COL_GROUP);
-                header(ui, COL_MESSAGES);
-                ui.end_row();
-                for (i, p) in rows.iter().enumerate() {
-                    let moved = pending.iter().find(|m| m.name == p.name);
-                    ui.label(RichText::new((i + 1).to_string()).color(t.muted.color()));
-                    let mut on = p.active;
-                    let hover = SWITCH_HOVER.replace("{name}", &p.name);
-                    let switch = ui
-                        .add_enabled(can_switch, egui::Checkbox::without_text(&mut on))
-                        .on_hover_text(hover);
-                    if switch.changed() {
-                        toggled = Some((p.name.clone(), on));
-                    }
-                    let name = RichText::new(&p.name).monospace();
-                    let name = if moved.is_some() {
-                        name.strong().color(t.text.color())
-                    } else if p.active {
-                        name.color(t.text.color())
-                    } else {
-                        name.color(t.muted.color())
-                    };
-                    let generated = is_generated_lod(&p.name);
-                    let hover = if generated {
-                        GENERATED_HOVER.replace("{name}", &p.name)
-                    } else if p.active {
-                        p.name.clone()
-                    } else {
-                        INACTIVE.replace("{name}", &p.name)
-                    };
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(plugin_width, 20.0),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.set_width(plugin_width);
-                            if generated {
-                                ui.label(
-                                    RichText::new(TAG_GENERATED).small().color(t.info.color()),
-                                );
-                            }
-                            ui.add(egui::Label::new(name).truncate())
-                                .on_hover_text(hover);
-                        },
-                    );
-                    if preview {
-                        match moved {
-                            Some(m) => {
-                                let colour = if m.up() { t.info } else { t.warn };
-                                let arrow = MOVE_FROM_TO
-                                    .replace("{from}", &m.from.to_string())
-                                    .replace("{to}", &m.to.to_string());
-                                ui.label(RichText::new(arrow).color(colour.color()));
-                            }
-                            None => {
-                                ui.label(RichText::new(NONE).color(t.muted.color()));
-                            }
+        widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_PLUGINS);
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            for (i, p) in rows.iter().enumerate() {
+                let moved = pending.iter().find(|m| m.name == p.name);
+                widgets::row_frame(ui, moved.is_some(), |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        if let Some(m) = moved {
+                            let n = m.from.abs_diff(m.to).to_string();
+                            let text = if m.up() { TAG_UP } else { TAG_DOWN };
+                            widgets::tag(ui, Tone::Accent, &text.replace("{n}", &n));
                         }
-                    }
-                    ui.label(
-                        RichText::new(p.group.as_deref().unwrap_or(NONE)).color(t.muted.color()),
-                    );
-                    messages(ui, t, &p.messages);
-                    ui.end_row();
-                }
-            });
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.x = 12.0;
+                            let number = RichText::new((i + 1).to_string()).color(t.muted.color());
+                            ui.add_sized([28.0, 24.0], egui::Label::new(number));
+                            let mut on = p.active;
+                            let hover = SWITCH_HOVER.replace("{name}", &p.name);
+                            let switch = ui
+                                .add_enabled(can_switch, egui::Checkbox::without_text(&mut on))
+                                .on_hover_text(hover);
+                            if switch.changed() {
+                                toggled = Some((p.name.clone(), on));
+                            }
+                            ui.vertical(|ui| plugin_lines(ui, t, p, moved.is_some()));
+                        });
+                    });
+                });
+            }
+        });
         toggled
     }
 
@@ -411,15 +358,16 @@ impl LoadOrder {
         let Some(stub) = rows.iter().find(|p| is_generated_lod(&p.name)) else {
             return;
         };
-        ui.add_space(8.0);
         let (mark, text) = if stub.active {
             (Mark::Info, GENERATED_NOTE)
         } else {
             (Mark::Warning, GENERATED_OFF)
         };
-        ui.horizontal_top(|ui| {
-            icon(ui, t, mark);
-            ui.add(egui::Label::new(text.replace("{name}", &stub.name)).wrap());
+        widgets::card(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                icon(ui, t, mark);
+                ui.add(egui::Label::new(text.replace("{name}", &stub.name)).wrap());
+            });
         });
     }
 
@@ -427,12 +375,22 @@ impl LoadOrder {
     fn step_note(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) -> bool {
         match self.state.phase {
             Phase::Loading if self.state.current.is_empty() => {
-                waiting(ui, t, READING, &list_command(instance));
+                widgets::card(ui, |ui| waiting(ui, t, READING, &list_command(instance)));
                 return false;
             }
-            Phase::Sorting => waiting(ui, t, SORTING, &preview_command(instance)),
-            Phase::Applying => waiting(ui, t, STATE_APPLYING, &apply_command(instance)),
-            Phase::Undoing => waiting(ui, t, STATE_UNDOING, &undo_command(instance)),
+            Phase::Sorting => {
+                widgets::card(ui, |ui| waiting(ui, t, SORTING, &preview_command(instance)));
+            }
+            Phase::Applying => {
+                widgets::card(ui, |ui| {
+                    waiting(ui, t, STATE_APPLYING, &apply_command(instance));
+                });
+            }
+            Phase::Undoing => {
+                widgets::card(ui, |ui| {
+                    waiting(ui, t, STATE_UNDOING, &undo_command(instance));
+                });
+            }
             Phase::Changing => {
                 if let Some(name) = &self.target {
                     let on = self
@@ -445,36 +403,64 @@ impl LoadOrder {
                     } else {
                         enable_command(instance, name)
                     };
-                    waiting(ui, t, CHANGING, &command);
+                    widgets::card(ui, |ui| waiting(ui, t, CHANGING, &command));
                 }
             }
-            Phase::Preview => match self.state.moves().len() {
-                0 => note(ui, t, Mark::Ok, SORTED_NOTE, None),
-                n => {
-                    let head = if n == 1 {
-                        PREVIEW_NOTE_ONE.to_owned()
-                    } else {
-                        PREVIEW_NOTE.replace("{n}", &n.to_string())
-                    };
-                    note(ui, t, Mark::Warning, &head, Some(PREVIEW_DETAIL));
-                }
-            },
+            Phase::Preview => self.moves_card(ui, t),
             Phase::Applied => {
-                note(ui, t, Mark::Ok, APPLIED_NOTE, None);
+                widgets::card(ui, |ui| note(ui, t, Mark::Ok, APPLIED_NOTE, None));
             }
             Phase::Listed if self.state.unsorted().is_some() => {
                 let head = match self.state.unsorted() {
                     Some(1) => UNSORTED_NOTE_ONE.to_owned(),
                     n => UNSORTED_NOTE.replace("{n}", &n.unwrap_or_default().to_string()),
                 };
-                note(ui, t, Mark::Warning, &head, Some(UNSORTED_DETAIL));
+                widgets::card(ui, |ui| {
+                    note(ui, t, Mark::Warning, &head, Some(UNSORTED_DETAIL));
+                });
             }
             // A problem already shows its details.
             _ if self.state.problem.is_some() => return true,
             _ => {}
         }
-        ui.add_space(12.0);
         true
+    }
+
+    /// The preview's card (`The N moves`): each moved plugin with its Up or Down tag, or why nothing moves, and the
+    /// promise that a restore point comes first.
+    fn moves_card(&self, ui: &mut egui::Ui, t: &Tokens) {
+        let moves = self.state.moves();
+        widgets::card(ui, |ui| {
+            let title = match moves.len() {
+                0 => ALREADY_SORTED.to_owned(),
+                1 => MOVES_TITLE_ONE.to_owned(),
+                n => MOVES_TITLE.replace("{n}", &n.to_string()),
+            };
+            widgets::section_header(ui, &title);
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            if moves.is_empty() {
+                widgets::Row {
+                    title: ALREADY_SORTED_BODY,
+                    sub: None,
+                    selected: false,
+                }
+                .show(ui, |_| ());
+            }
+            for m in moves {
+                let n = m.from.abs_diff(m.to).to_string();
+                let text = if m.up() { TAG_UP } else { TAG_DOWN };
+                widgets::Row {
+                    title: &m.name,
+                    sub: None,
+                    selected: false,
+                }
+                .show(ui, |ui| {
+                    widgets::tag(ui, Tone::Accent, &text.replace("{n}", &n));
+                });
+                ui.add_space(widgets::sizes::ROWS_GAP);
+            }
+            ui.label(RichText::new(RESTORE_NOTE).color(t.muted.color()));
+        });
     }
 }
 
@@ -609,18 +595,23 @@ impl Page for LoadOrder {
             return;
         }
         if !self.state.notes.is_empty() && self.state.phase == Phase::Preview {
-            shell::section_label(ui, &t, SECTION_LIST, true);
-            for m in &self.state.notes {
-                ui.horizontal(|ui| {
-                    icon(ui, &t, mark_of(m.kind));
-                    ui.add(egui::Label::new(&m.text).wrap());
-                });
-            }
-            ui.add_space(12.0);
+            widgets::card(ui, |ui| {
+                widgets::section_header(ui, SECTION_LIST);
+                ui.add_space(widgets::sizes::ROWS_GAP);
+                for m in &self.state.notes {
+                    ui.horizontal_top(|ui| {
+                        icon(ui, &t, mark_of(m.kind));
+                        ui.add(egui::Label::new(&m.text).wrap());
+                    });
+                }
+            });
         }
-        shell::section_label(ui, &t, SECTION_PLUGINS, true);
         if self.state.current.is_empty() && self.state.proposed.is_empty() {
-            ui.label(RichText::new(EMPTY).color(t.muted.color()));
+            widgets::card(ui, |ui| {
+                widgets::section_header(ui, SECTION_PLUGINS);
+                ui.add_space(widgets::sizes::ROWS_GAP);
+                ui.label(RichText::new(EMPTY).color(t.muted.color()));
+            });
         } else {
             let toggled = self.table(ui, &t);
             self.generated_note(ui, &t);
@@ -747,35 +738,60 @@ fn mark_of(kind: MessageKind) -> Mark {
     }
 }
 
-/// The messages of one plugin: the most serious first, every one wrapped in the column.
-fn messages(ui: &mut egui::Ui, t: &Tokens, list: &[Message]) {
-    if list.is_empty() {
-        ui.label("");
-        return;
-    }
-    // Every message, worst first, each wrapped inside the column: none is cut off or hidden behind a count.
-    let mut ordered: Vec<&Message> = list.iter().collect();
-    ordered.sort_by_key(|m| std::cmp::Reverse(m.kind));
-    // A narrow window has no room to wrap in: there each message keeps to one line, whole in its tooltip.
-    let room = ui.available_width();
-    let narrow = room < 300.0;
-    ui.vertical(|ui| {
-        if !narrow {
-            ui.set_max_width(room);
+/// The lines of one plugin's row: its file name in monospace (a plugin of a packed LOD gets its tag), the group
+/// as the sub line, and each message worst first, errors in red, every one wrapped in the column.
+fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
+    let name = RichText::new(&p.name).monospace();
+    let name = if moved {
+        name.strong().color(t.text.color())
+    } else if p.active {
+        name.color(t.text.color())
+    } else {
+        name.color(t.muted.color())
+    };
+    let generated = is_generated_lod(&p.name);
+    let hover = if generated {
+        GENERATED_HOVER.replace("{name}", &p.name)
+    } else if p.active {
+        p.name.clone()
+    } else {
+        INACTIVE.replace("{name}", &p.name)
+    };
+    ui.horizontal(|ui| {
+        if generated {
+            widgets::tag(ui, Tone::Info, TAG_GENERATED);
         }
-        for m in ordered {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                icon(ui, t, mark_of(m.kind));
-                let label = egui::Label::new(RichText::new(&m.text).color(t.text.color()));
-                if narrow {
-                    ui.add(label.truncate()).on_hover_text(&m.text);
-                } else {
-                    ui.add(label.wrap());
-                }
-            });
-        }
+        ui.add(egui::Label::new(name).truncate())
+            .on_hover_text(hover);
     });
+    if let Some(group) = &p.group {
+        ui.label(
+            RichText::new(group)
+                .size(widgets::sizes::ROW_SUB_SIZE)
+                .color(t.muted.color()),
+        );
+    }
+    let mut ordered: Vec<&Message> = p.messages.iter().collect();
+    ordered.sort_by_key(|m| std::cmp::Reverse(m.kind));
+    for m in ordered {
+        let colour = match m.kind {
+            MessageKind::Error => t.err,
+            MessageKind::Warning => t.warn,
+            MessageKind::Note => t.muted,
+        };
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            icon(ui, t, mark_of(m.kind));
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&m.text)
+                        .size(widgets::sizes::ROW_SUB_SIZE)
+                        .color(colour.color()),
+                )
+                .wrap(),
+            );
+        });
+    }
 }
 
 /// A note under the header: a mark, a line and an optional plain detail.

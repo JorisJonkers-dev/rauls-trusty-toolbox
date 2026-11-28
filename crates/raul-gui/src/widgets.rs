@@ -22,6 +22,8 @@ pub mod sizes {
     pub const ROW_PADDING_X: f32 = 14.0;
     /// A row's vertical padding.
     pub const ROW_PADDING_Y: f32 = 6.0;
+    /// The vertical padding of a [`row_frame`] (`.r` with 10 px above and below its content).
+    pub const ROW_FRAME_PADDING_Y: f32 = 10.0;
     /// The gap between a row's title block and its trailing content.
     pub const ROW_GAP: f32 = 12.0;
     /// The gap between a page's sibling rows (`.rows`).
@@ -293,6 +295,46 @@ impl Row<'_> {
         trailing(&mut trailing_ui);
         response
     }
+}
+
+/// A row frame (`.r`): the `raise2` rounded block of a [`Row`], for rows whose content is more than a title, a
+/// sub line and trailing content, such as a number, a checkbox and several lines of text. `selected` fills it
+/// with `sel`. It spans the available width, is at least [`sizes::ROW_MIN_HEIGHT`] high, and leaves
+/// [`sizes::ROWS_GAP`] below it before the next row.
+pub fn row_frame<R>(
+    ui: &mut egui::Ui,
+    selected: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let mut frame = egui::Frame::new()
+        .fill(if selected {
+            t.sel.color()
+        } else {
+            t.raise2.color()
+        })
+        .corner_radius(sizes::ROW_RADIUS)
+        .inner_margin(egui::Margin {
+            left: pts(sizes::ROW_PADDING_X),
+            right: pts(sizes::ROW_PADDING_X),
+            top: pts(sizes::ROW_FRAME_PADDING_Y),
+            bottom: pts(sizes::ROW_FRAME_PADDING_Y),
+        })
+        .outer_margin(egui::Margin {
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: pts(sizes::ROWS_GAP),
+        });
+    if display.high_contrast {
+        frame = frame.stroke(egui::Stroke::new(sizes::HC_STROKE, t.line.color()));
+    }
+    frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.set_min_height(sizes::ROW_MIN_HEIGHT - 2.0 * sizes::ROW_FRAME_PADDING_Y);
+        add(ui)
+    })
 }
 
 /// The kinds of [`button`] and [`small_button`]: the fills and text colours of section 2.
@@ -898,5 +940,36 @@ mod tests {
         h.get_by_label("High contrast").click();
         h.run();
         assert!(drawn(&seen).0, "the click turned the switch on");
+    }
+
+    #[test]
+    fn a_row_frame_is_at_least_48_high_spans_the_width_and_a_tag_is_readable() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, f32)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let width = ui.available_width();
+                    let framed = row_frame(ui, false, |ui| {
+                        ui.label("Plugin.esp");
+                        tag(ui, Tone::Accent, "Up 2");
+                    });
+                    *seen.lock().unwrap() = Some((framed.response.rect, width));
+                })
+        };
+        h.run();
+        let (rect, width) = drawn(&seen);
+        assert!(
+            rect.height() >= sizes::ROW_MIN_HEIGHT - 0.5,
+            "the frame is only {:?} high",
+            rect.height()
+        );
+        assert!(
+            (rect.width() - width).abs() < 0.5,
+            "the frame spans {rect:?}, the available width is {width}"
+        );
+        assert!(h.query_by_label("Up 2").is_some(), "a tag names its text");
     }
 }
