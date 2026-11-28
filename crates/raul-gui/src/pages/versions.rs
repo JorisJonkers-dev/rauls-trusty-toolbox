@@ -45,6 +45,9 @@ crate::texts!(TEXTS {
     TITLE_WENT_BACK = "Went back";
     TITLE_NOT_HERE = "Updates come from elsewhere";
     TITLE_AVAILABLE = "Update available";
+    TITLE_AVAILABLE_VERSIONS = "Update available: {current} → {version}";
+    AVAILABLE_NOTE = "The version you run now is kept, so you can go back.";
+    CHECK_AGAIN = "Check again";
     TITLE_NEWEST = "Up to date";
     SECTION_DETAILS = "Details";
     TOOLBOX_LABEL = "Raul's Toolbox";
@@ -287,7 +290,7 @@ impl Page for Versions {
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let (label, step, primary) = self.primary();
+        let (label, _, primary) = self.primary();
         let can = self.state.can_check_updates() && !self.state.busy();
         let kind = if primary {
             ButtonKind::Primary
@@ -299,9 +302,18 @@ impl Page for Versions {
             .inner
             .clicked();
         if clicked {
-            match &step {
-                Some(step) => self.run_step(cx, step),
-                None => self.check_updates(cx),
+            self.do_primary(cx);
+        }
+        // A newer release is known: Check again sits beside its action.
+        if self.state.newer().is_some() {
+            let again = ui
+                .add_enabled_ui(can, |ui| {
+                    widgets::button(ui, ButtonKind::Ghost, CHECK_AGAIN)
+                })
+                .inner
+                .clicked();
+            if again {
+                self.check_updates(cx);
             }
         }
     }
@@ -323,7 +335,9 @@ impl Page for Versions {
             // The check cannot run from this window yet; it is not tried again on every frame.
             self.state.update = Update::Idle;
         }
-        self.status_card(ui, cx);
+        if self.status_card(ui, cx) && self.state.can_check_updates() && !self.state.busy() {
+            self.do_primary(cx);
+        }
         self.parts_card(ui, cx);
         self.kept_card(ui, cx);
         self.details_card(ui, cx);
@@ -339,6 +353,14 @@ impl Page for Versions {
 }
 
 impl Versions {
+    /// Runs what the primary button does now: the next step of an update, or a new check.
+    fn do_primary(&mut self, cx: &mut PageCx<'_>) {
+        match self.state.next_step() {
+            Some(step) => self.run_step(cx, &step),
+            None => self.check_updates(cx),
+        }
+    }
+
     /// What the one primary button does now: its label and the step it runs (`None` is a new check).
     fn primary(&self) -> (String, Option<Step>, bool) {
         let step = self.state.next_step();
@@ -431,13 +453,15 @@ impl Versions {
         true
     }
 
-    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    /// Returns true when the Update button of the "Update available" banner was pressed.
+    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) -> bool {
         let t = *cx.tokens;
+        let mut update = false;
         if self.apply_card(ui, &t) {
-            return;
+            return false;
         }
         if let Some(reason) = self.state.not_updatable() {
-            return banner(
+            banner(
                 ui,
                 &t,
                 Mark::Info,
@@ -446,6 +470,7 @@ impl Versions {
                 false,
                 |_| (),
             );
+            return false;
         }
         match &self.state.update {
             Update::Idle => {}
@@ -456,17 +481,18 @@ impl Versions {
                 raul,
                 newer: Some(r),
             } => {
-                let line = UPDATE_FOUND
+                let title = TITLE_AVAILABLE_VERSIONS
                     .replace("{version}", &r.version)
                     .replace("{current}", raul);
                 banner(
                     ui,
                     &t,
                     Mark::Info,
-                    TITLE_AVAILABLE,
-                    Some(&line),
+                    &title,
+                    Some(AVAILABLE_NOTE),
                     false,
                     |ui| {
+                        update = widgets::small_button(ui, ButtonKind::Primary, UPDATE).clicked();
                         if widgets::small_button(ui, ButtonKind::Ghost, UPDATE_OPEN).clicked() {
                             cx.dialogs.open(Dialog::info(
                                 UPDATE_DIALOG,
@@ -495,6 +521,7 @@ impl Versions {
                 widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
             }
         }
+        update
     }
 
     /// The parts card: the Toolbox with its version, and the parts that ship inside it, each with a status tag.
@@ -510,14 +537,19 @@ impl Versions {
                 sub: Some(ROLE_TOOLBOX),
                 selected: false,
             }
-            .show(ui, |ui| {
-                if let Some(v) = &version {
+            .show(ui, |ui| match (&version, &newer) {
+                (Some(v), Some(n)) => {
+                    let line = format!("{v} → {n}");
+                    ui.label(RichText::new(line).monospace().color(t.muted.color()));
+                }
+                (Some(v), None) => {
                     ui.label(RichText::new(v).monospace().color(t.muted.color()));
                 }
-                if let Some(n) = &newer {
+                (None, Some(n)) => {
                     let line = WILL_BE_UPDATED.replace("{version}", n);
                     ui.label(RichText::new(line).color(t.muted.color()));
                 }
+                (None, None) => {}
             });
             ui.add_space(widgets::sizes::ROWS_GAP);
             for (name, role) in PARTS {
