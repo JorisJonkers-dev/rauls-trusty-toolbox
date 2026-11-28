@@ -7,18 +7,19 @@
 //! another order.
 
 use super::home::{Mark, icon};
+use super::mods::{chevron, magnifier};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
 use crate::theme::Tokens;
-use crate::widgets::{self, Tone};
+use crate::widgets::{self, Tone, segmented};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::home::{doctor_command, parse_order_errors};
 use raul_ui_model::pages::load_order::{
-    Message, MessageKind, Phase, Plugin, Problem, State, apply_command, disable_command,
-    enable_command, list_command, preview_command, undo_command,
+    Filter, Master, Message, MessageKind, Phase, Plugin, Problem, Section, State, apply_command,
+    disable_command, enable_command, list_command, preview_command, section_of, undo_command,
 };
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{Attention, PageId, Severity, View};
@@ -85,6 +86,16 @@ crate::texts!(TEXTS {
     TAG_GENERATED = "Generated LOD";
     GENERATED_HOVER = "{name} · generated LOD";
     GENERATED_NOTE = "{name} is written by the LOD generator: it registers the packed LOD archive. Keep it on, or the game does not open the archive and uses its own distant land.";
+    TAG_OUT_OF_ORDER = "Out of order";
+    NEEDS = "Needs {name}, which is off or missing";
+    SEARCH_HINT = "Search plugins";
+    FILTER_ALL = "All";
+    FILTER_OUT_OF_ORDER = "Out of order";
+    SECTION_BASE = "Base game";
+    SECTION_TTW = "Tale of Two Wastelands";
+    ALWAYS_ON = "{n} · always on";
+    LOCKED_HOVER = "{name} is always on and stays where it is.";
+    NO_MATCH = "No plugins match.";
     GENERATED_OFF = "{name} is off, so the game does not open the packed LOD archive and uses its own distant land. Turn it on here, or generate the LOD again.";
 });
 
@@ -124,6 +135,10 @@ pub struct LoadOrder {
     visits: Visits,
     /// The plugin a switch or the open question is about.
     target: Option<String>,
+    /// The Base game section is unfolded.
+    base_open: bool,
+    /// The Tale of Two Wastelands section is unfolded.
+    ttw_open: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -285,29 +300,160 @@ impl LoadOrder {
         }
     }
 
-    /// The plugin list as rows in a card; the answer is the plugin whose switch the person changed, and whether it
-    /// is now on.
-    fn table(&self, ui: &mut egui::Ui, t: &Tokens) -> Option<(String, bool)> {
+    /// The search field and the All / Out of order filter.
+    fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, ooo: usize) {
+        ui.horizontal_wrapped(|ui| {
+            egui::Frame::new()
+                .fill(t.raise2.color())
+                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
+                .inner_margin(egui::Margin::symmetric(16, 0))
+                .show(ui, |ui| {
+                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
+                    ui.set_width(240.0);
+                    ui.horizontal_centered(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                        magnifier(ui, rect.center(), t);
+                        let width = ui.available_width();
+                        ui.add_sized(
+                            [width, 24.0],
+                            egui::TextEdit::singleline(&mut self.state.query)
+                                .hint_text(SEARCH_HINT)
+                                .frame(egui::Frame::NONE)
+                                .align(egui::Align2::LEFT_CENTER),
+                        );
+                    });
+                });
+            let labels = vec![
+                format!("{FILTER_ALL} {}", self.state.current.len()),
+                format!("{FILTER_OUT_OF_ORDER} {ooo}"),
+            ];
+            let at = usize::from(self.state.filter == Filter::OutOfOrder);
+            if let Some(i) = segmented(ui, &labels, at) {
+                self.state.filter = if i == 0 {
+                    Filter::All
+                } else {
+                    Filter::OutOfOrder
+                };
+            }
+        });
+        ui.add_space(12.0);
+    }
+
+    /// A locked section of the game's own plugins: its count and "always on", folded by a click on the header.
+    fn locked(
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        title: &str,
+        rows: &[(usize, &Plugin)],
+        open: &mut bool,
+    ) {
+        if rows.is_empty() {
+            return;
+        }
+        widgets::card(ui, |ui| {
+            let head = widgets::section_header(ui, title);
+            ui.painter().text(
+                egui::pos2(head.rect.right() - 52.0, head.rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                ALWAYS_ON.replace("{n}", &rows.len().to_string()),
+                egui::FontId::proportional(crate::theme::base(ui.ctx())),
+                t.muted.color(),
+            );
+            chevron(
+                ui,
+                egui::pos2(head.rect.right() - 28.0, head.rect.center().y),
+                *open,
+                t,
+            );
+            if head.clicked() {
+                *open = !*open;
+            }
+            if !*open {
+                return;
+            }
+            ui.add_space(widgets::sizes::ROWS_GAP);
+            for (i, p) in rows {
+                widgets::row_frame(ui, false, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        let number = RichText::new((i + 1).to_string()).color(t.muted.color());
+                        ui.add_sized([28.0, 24.0], egui::Label::new(number));
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&p.name).monospace().color(t.muted.color()),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(LOCKED_HOVER.replace("{name}", &p.name));
+                    });
+                });
+            }
+        });
+    }
+
+    /// The plugin list as rows in cards: the game's and TTW's plugins in locked sections, the others as rows with
+    /// a switch; the answer is the plugin whose switch the person changed, and whether it is now on.
+    fn table(&mut self, ui: &mut egui::Ui, t: &Tokens) -> Option<(String, bool)> {
         let mut toggled = None;
         let can_switch = matches!(self.state.phase, Phase::Listed | Phase::Applied);
         let preview = matches!(self.state.phase, Phase::Preview | Phase::Applying);
+        let out_of_order = self.state.out_of_order();
+        self.search(ui, t, out_of_order.len());
         let rows: &[Plugin] = if preview {
             &self.state.proposed
         } else {
             &self.state.current
         };
+        let in_section = |s: Section| -> Vec<(usize, &Plugin)> {
+            rows.iter()
+                .enumerate()
+                .filter(|(_, p)| section_of(&p.name) == s)
+                .collect()
+        };
+        Self::locked(
+            ui,
+            t,
+            SECTION_BASE,
+            &in_section(Section::Base),
+            &mut self.base_open,
+        );
+        Self::locked(
+            ui,
+            t,
+            SECTION_TTW,
+            &in_section(Section::Ttw),
+            &mut self.ttw_open,
+        );
         let pending = self.state.moves();
+        let shown: Vec<(usize, &Plugin)> = in_section(Section::Mods)
+            .into_iter()
+            .filter(|(_, p)| self.state.matches(p, &out_of_order))
+            .collect();
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_PLUGINS);
+            let head = widgets::section_header(ui, SECTION_PLUGINS);
+            ui.painter().text(
+                egui::pos2(head.rect.right() - 16.0, head.rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                shown.len().to_string(),
+                egui::FontId::proportional(crate::theme::base(ui.ctx())),
+                t.muted.color(),
+            );
             ui.add_space(widgets::sizes::ROWS_GAP);
-            for (i, p) in rows.iter().enumerate() {
+            if shown.is_empty() {
+                ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
+            }
+            for (i, p) in shown {
                 let moved = pending.iter().find(|m| m.name == p.name);
+                let misordered = !preview && out_of_order.contains(&p.name);
                 widgets::row_frame(ui, moved.is_some(), |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         if let Some(m) = moved {
                             let n = m.from.abs_diff(m.to).to_string();
                             let text = if m.up() { TAG_UP } else { TAG_DOWN };
                             widgets::tag(ui, Tone::Accent, &text.replace("{n}", &n));
+                        } else if misordered {
+                            widgets::tag(ui, Tone::Warn, TAG_OUT_OF_ORDER);
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.x = 12.0;
@@ -655,6 +801,15 @@ fn plugin(row: &PluginRow) -> Plugin {
     Plugin {
         name: row.name.clone(),
         active: row.active,
+        masters: row
+            .masters
+            .iter()
+            .map(|m| Master {
+                name: m.name.clone(),
+                present: m.present,
+                active: m.active,
+            })
+            .collect(),
         ..Plugin::default()
     }
 }
@@ -717,6 +872,7 @@ fn preview_of(r: &SortReport) -> (Vec<Plugin>, Vec<Message>) {
                 active: row.active,
                 group: row.group.clone(),
                 messages,
+                masters: Vec::new(),
             }
         })
         .collect();
@@ -770,6 +926,20 @@ fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
                 .size(widgets::sizes::ROW_SUB_SIZE)
                 .color(t.muted.color()),
         );
+    }
+    for need in p.needs() {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            icon(ui, t, Mark::Problem);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(NEEDS.replace("{name}", need))
+                        .size(widgets::sizes::ROW_SUB_SIZE)
+                        .color(t.err.color()),
+                )
+                .wrap(),
+            );
+        });
     }
     let mut ordered: Vec<&Message> = p.messages.iter().collect();
     ordered.sort_by_key(|m| std::cmp::Reverse(m.kind));
@@ -869,6 +1039,31 @@ fn with_stub(active: bool) -> State {
     s
 }
 
+/// The game's own plugins, TTW's, and two plugins that load before a master they need.
+fn with_sections() -> State {
+    let mut names: Vec<&str> = BASE_GAME_SAMPLE.to_vec();
+    names.extend(["Fallout3.esm", "TaleOfTwoWastelands.esm"]);
+    names.extend([
+        "SampleQuestPack.esp",
+        "SampleLighting.esp",
+        "SampleRadio.esp",
+    ]);
+    let mut plugins = sample(&names);
+    let master = |name: &str, present, active| Master {
+        name: name.to_owned(),
+        present,
+        active,
+    };
+    let at = plugins.len();
+    plugins[at - 3].masters = vec![master("SampleLighting.esp", true, true)];
+    plugins[at - 1].masters = vec![master("SampleLibrary.esm", false, false)];
+    let mut s = State::default();
+    s.listed("Default".to_owned(), plugins);
+    s
+}
+
+const BASE_GAME_SAMPLE: &[&str] = &["FalloutNV.esm", "DeadMoney.esm", "HonestHearts.esm"];
+
 fn preview() -> State {
     let mut proposed = sample(SORTED);
     for p in &mut proposed {
@@ -949,6 +1144,7 @@ pub fn fixtures() -> Vec<Fixture> {
             s.order_errors = Some(21);
             s
         }),
+        fixture("sections", with_sections()),
         fixture("sorting", sorting),
         fixture("preview", preview()),
         fixture("sorted", sorted),
