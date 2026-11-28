@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795893344038,
+  "lastUpdate": 1795894384242,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14503,6 +14503,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.836626,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4bd0079c1b485e5334069e9e236e399b4012daf4",
+          "message": "feat(gui): Test your setup tab with the stability test states and the log (#757)\n\n* feat(gui): Test your setup tab on the Mods page, with the stability test states and the log\n\nThe Mods page gets a tab strip (Mod list, Test your setup). The new tab shows the stability test card (never run,\nrunning with place N of M and progress, passed, crashed with a Show in log link), the benchmark and location\npictures cards, and the log with its preview, filter and search. The state and its rules are pure and unit tested in\nraul-ui-model. A pass is recorded through Stability::record_pass for the current setup signature.\n\nNo command runs a stability test, a benchmark or a picture set with live progress yet, so every Run button is\ndisabled and nothing is faked.\n\n* test(gui): refresh snapshots for the redesigned page\n\n* test(gui): the Mods page test window fits the open generated-LOD row below the new tab strip",
+          "timestamp": "2026-11-28T19:31:00Z",
+          "tree_id": "87e731a87f080073407525849d23fde7ff4f6451",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4bd0079c1b485e5334069e9e236e399b4012daf4"
+        },
+        "date": 1795894383177,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.893888,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.170777999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.625234999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.091629999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.910379000000001,
             "unit": "ms"
           }
         ]
