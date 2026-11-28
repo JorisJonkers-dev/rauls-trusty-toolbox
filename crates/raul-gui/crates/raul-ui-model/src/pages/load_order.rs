@@ -109,6 +109,77 @@ pub struct Plugin {
     pub group: Option<String>,
     /// The masterlist messages and the sorter's findings.
     pub messages: Vec<Message>,
+    /// The masters the plugin declares, as `raul plugins list` read them.
+    pub masters: Vec<Master>,
+}
+
+/// One master a plugin declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Master {
+    /// The master's file name.
+    pub name: String,
+    /// A Mod or the base copy provides the file.
+    pub present: bool,
+    /// Listed active in the Profile.
+    pub active: bool,
+}
+
+/// The game's own plugins: always on and locked at the top of the list.
+pub const BASE_GAME: &[&str] = &[
+    "FalloutNV.esm",
+    "DeadMoney.esm",
+    "HonestHearts.esm",
+    "OldWorldBlues.esm",
+    "LonesomeRoad.esm",
+    "GunRunnersArsenal.esm",
+    "ClassicPack.esm",
+    "MercenaryPack.esm",
+    "TribalPack.esm",
+    "CaravanPack.esm",
+];
+
+/// The plugins Tale of Two Wastelands brings: always on while the bundle is in the Profile.
+pub const TALE_OF_TWO_WASTELANDS: &[&str] = &[
+    "Fallout3.esm",
+    "Anchorage.esm",
+    "ThePitt.esm",
+    "BrokenSteel.esm",
+    "PointLookout.esm",
+    "Zeta.esm",
+    "TaleOfTwoWastelands.esm",
+];
+
+/// Where a plugin is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    /// A plugin of the game itself.
+    Base,
+    /// A plugin of Tale of Two Wastelands.
+    Ttw,
+    /// A plugin of a mod.
+    Mods,
+}
+
+/// The section a plugin file belongs to, by its name.
+pub fn section_of(name: &str) -> Section {
+    let is = |list: &[&str]| list.iter().any(|f| f.eq_ignore_ascii_case(name));
+    if is(BASE_GAME) {
+        Section::Base
+    } else if is(TALE_OF_TWO_WASTELANDS) {
+        Section::Ttw
+    } else {
+        Section::Mods
+    }
+}
+
+/// Which plugins the list shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Filter {
+    /// Every plugin.
+    #[default]
+    All,
+    /// Only those that load before a master they need.
+    OutOfOrder,
 }
 
 impl Plugin {
@@ -119,6 +190,18 @@ impl Plugin {
             active: true,
             ..Plugin::default()
         }
+    }
+
+    /// The masters this active plugin needs that are off or not installed.
+    pub fn needs(&self) -> Vec<&str> {
+        if !self.active {
+            return Vec::new();
+        }
+        self.masters
+            .iter()
+            .filter(|m| !m.present || !m.active)
+            .map(|m| m.name.as_str())
+            .collect()
     }
 
     /// The most serious of its messages.
@@ -227,6 +310,10 @@ pub struct State {
     /// How many errors of the load order the Doctor reports for the list read (a master after the plugin that needs
     /// it); `None` until the Doctor answered. See [`State::unsorted`].
     pub order_errors: Option<usize>,
+    /// The search text of the list.
+    pub query: String,
+    /// Which plugins the list shows.
+    pub filter: Filter,
 }
 
 impl State {
@@ -281,6 +368,18 @@ impl State {
             let q = by_name.get(p.name.as_str());
             p.group = q.and_then(|q| q.group.clone());
             p.messages = q.map_or_else(Vec::new, |q| q.messages.clone());
+        }
+        // The sort carries no masters: the proposed rows take them from the list they came from.
+        let mut proposed = proposed;
+        let masters: HashMap<&str, &Vec<Master>> = self
+            .current
+            .iter()
+            .map(|p| (p.name.as_str(), &p.masters))
+            .collect();
+        for q in &mut proposed {
+            if let Some(m) = masters.get(q.name.as_str()) {
+                q.masters.clone_from(m);
+            }
         }
         self.preview_moves = moves(&self.current, &proposed);
         self.proposed = proposed;
@@ -370,6 +469,41 @@ impl State {
             .then_some(self.order_errors)
             .flatten()
             .filter(|n| *n > 0)
+    }
+
+    /// The plugins of `order` that load before one of their masters, by name: the same finding the Doctor counts.
+    pub fn out_of_order_in(order: &[Plugin]) -> Vec<String> {
+        let at: HashMap<String, usize> = order
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.name.to_ascii_lowercase(), i))
+            .collect();
+        order
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| {
+                p.masters
+                    .iter()
+                    .any(|m| at.get(&m.name.to_ascii_lowercase()).is_some_and(|j| j > i))
+            })
+            .map(|(_, p)| p.name.clone())
+            .collect()
+    }
+
+    /// The plugins of the list shown that load before a master they need.
+    pub fn out_of_order(&self) -> Vec<String> {
+        State::out_of_order_in(&self.current)
+    }
+
+    /// Whether `p` passes the search text and the filter. `out_of_order` is [`State::out_of_order`].
+    pub fn matches(&self, p: &Plugin, out_of_order: &[String]) -> bool {
+        let q = self.query.trim().to_lowercase();
+        let found = q.is_empty()
+            || p.name.to_lowercase().contains(&q)
+            || p.group
+                .as_ref()
+                .is_some_and(|g| g.to_lowercase().contains(&q));
+        found && (self.filter == Filter::All || out_of_order.contains(&p.name))
     }
 
     /// How many plugins are active.
@@ -595,5 +729,72 @@ mod tests {
         let off = disable_command("/i", "A.esp");
         assert_eq!(off.id, "plugins-disable");
         assert_eq!(off.rest(), ["A.esp", "--instance", "/i"]);
+    }
+
+    fn with_masters(name: &str, masters: &[(&str, bool, bool)]) -> Plugin {
+        Plugin {
+            masters: masters
+                .iter()
+                .map(|(n, present, active)| Master {
+                    name: (*n).into(),
+                    present: *present,
+                    active: *active,
+                })
+                .collect(),
+            ..Plugin::named(name)
+        }
+    }
+
+    #[test]
+    fn plugins_are_split_by_the_official_and_ttw_names() {
+        assert_eq!(section_of("falloutnv.esm"), Section::Base);
+        assert_eq!(section_of("DeadMoney.esm"), Section::Base);
+        assert_eq!(section_of("Fallout3.esm"), Section::Ttw);
+        assert_eq!(section_of("Sample.esp"), Section::Mods);
+    }
+
+    #[test]
+    fn a_master_that_is_off_or_missing_is_needed() {
+        let p = with_masters(
+            "A.esp",
+            &[
+                ("On.esm", true, true),
+                ("Off.esm", true, false),
+                ("Gone.esm", false, false),
+            ],
+        );
+        assert_eq!(p.needs(), vec!["Off.esm", "Gone.esm"]);
+        let off = Plugin { active: false, ..p };
+        assert!(off.needs().is_empty());
+    }
+
+    #[test]
+    fn a_plugin_before_its_master_is_out_of_order() {
+        let list = vec![
+            with_masters("Child.esp", &[("Parent.esm", true, true)]),
+            Plugin::named("Parent.esm"),
+            with_masters("Fine.esp", &[("Parent.esm", true, true)]),
+        ];
+        assert_eq!(State::out_of_order_in(&list), vec!["Child.esp".to_owned()]);
+    }
+
+    #[test]
+    fn search_and_filter_narrow_the_list() {
+        let mut s = State::default();
+        s.listed(
+            "Default".into(),
+            vec![
+                with_masters("Child.esp", &[("Parent.esm", true, true)]),
+                Plugin::named("Parent.esm"),
+            ],
+        );
+        let ooo = s.out_of_order();
+        let shown = |s: &State| s.current.iter().filter(|p| s.matches(p, &ooo)).count();
+        assert_eq!(shown(&s), 2);
+        s.query = " PARENT ".into();
+        assert_eq!(shown(&s), 1);
+        s.query.clear();
+        s.filter = Filter::OutOfOrder;
+        assert_eq!(shown(&s), 1);
     }
 }
