@@ -540,15 +540,16 @@ fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
         .unwrap()
         .click();
     h.run_steps(4);
-    // The profiles, the active one checked, then the four actions; the four are not offered yet.
+    // The profiles, the active one checked, then the four actions.
     assert!(h.query_by_label("Hardcore").is_some());
     assert!(h.query_by_label("New profile\u{2026}").is_some());
     h.get_by_label("Hardcore").click();
     h.run_steps(4);
     assert_eq!(h.state().profiles().active().name, "Hardcore");
-    assert_eq!(
-        h.state_mut().shell_mut().status.as_deref(),
-        Some("Switched to Hardcore: mods, load order, settings, LOD and tests")
+    assert!(
+        h.query_by_label("Switched to Hardcore: mods, load order, settings, LOD and tests")
+            .is_some(),
+        "the switch shows as a toast"
     );
     assert!(h.query_by_label_contains("Profile Hardcore").is_some());
 }

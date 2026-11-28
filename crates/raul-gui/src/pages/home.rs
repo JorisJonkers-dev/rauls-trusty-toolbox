@@ -1036,7 +1036,7 @@ impl Home {
             });
         if dismiss && let Some(setup) = self.setup() {
             self.stability.dismiss(signature(&setup));
-            cx.shell.status = Some(NOT_NOW_TOAST.to_owned());
+            cx.shell.toast(NOT_NOW_TOAST);
         }
     }
 }
