@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795889256474,
+  "lastUpdate": 1795889435253,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14258,6 +14258,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.815191,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e21c7c9f2b7d3cb78d7e7dab0a86240fb50d6fa",
+          "message": "feat(gui): keep the Appearance switches, profiles, stability, playtime and section folds between runs (#753)\n\nThe window now reads one versioned state.json from the configuration folder at start and saves it after any frame that changed it. A missing, damaged or newer file gives the defaults and is set aside, and a write goes through a temporary file so a failed one leaves the old file whole. Shared data and per-profile stability are kept apart.",
+          "timestamp": "2026-11-28T18:08:25Z",
+          "tree_id": "b56c7d89669f0bf98155ed6aaeab076e894068df",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4e21c7c9f2b7d3cb78d7e7dab0a86240fb50d6fa"
+        },
+        "date": 1795889434235,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.071448,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.634801,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.524943,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.505439,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.527947,
             "unit": "ms"
           }
         ]
