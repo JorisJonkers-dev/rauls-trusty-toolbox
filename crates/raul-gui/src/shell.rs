@@ -59,7 +59,7 @@ pub struct App {
     styled: bool,
     smoke: Option<u32>,
     instance: InstanceLookup,
-    /// The profiles, kept in memory for the session: nothing saves them yet.
+    /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
     /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
     undone: Vec<UndoTarget>,
@@ -123,6 +123,9 @@ impl App {
         for page in &mut self.pages {
             page.restore(&state);
         }
+        if let Some(profiles) = state.shared.profiles.clone() {
+            self.profiles = profiles;
+        }
         self.store = Some(store);
         self
     }
@@ -135,6 +138,7 @@ impl App {
         for page in &self.pages {
             page.capture(&mut state);
         }
+        state.shared.profiles = Some(self.profiles.clone());
         state
     }
 
@@ -209,7 +213,7 @@ impl App {
         &self.dialogs
     }
 
-    /// The profiles of this session; they live in memory only, since nothing saves them yet.
+    /// The profiles of this session; [`App::with_store`] reads them and every change is saved.
     pub fn profiles(&self) -> &Profiles {
         &self.profiles
     }
