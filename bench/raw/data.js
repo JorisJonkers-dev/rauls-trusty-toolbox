@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795886686491,
+  "lastUpdate": 1795887603513,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14160,6 +14160,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.023770000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9cfcd3fab3e43ade61c24e1bad52fb22c3afb01f",
+          "message": "feat(gui): a Mods groups model with sections, filters, search and drag and drop rules (#749)",
+          "timestamp": "2026-11-28T17:38:00Z",
+          "tree_id": "13a41767991333e6d92e62c5d23a5be94f144e34",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9cfcd3fab3e43ade61c24e1bad52fb22c3afb01f"
+        },
+        "date": 1795887602021,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.70391,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.860473999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 31.369646,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.231431,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.74543,
             "unit": "ms"
           }
         ]
