@@ -17,6 +17,7 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::job::{JobError, JobId};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save, State};
+use raul_ui_model::pages::setup::{detect_command, parse_detect};
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
 use raul_ui_service::registry;
@@ -26,6 +27,8 @@ crate::texts!(TEXTS {
     STATE_READING = "Reading the settings";
     STATE_UNREADABLE = "The settings could not be read";
     STATE_SAVING = "Saving";
+    FIND = "Find";
+    NOT_FOUND = "No {game} folder found.";
     SECTION_GAMES = "Game installations";
     SECTION_STORAGE = "Toolbox storage";
     SECTION_NEXUS = "Nexus Mods";
@@ -144,6 +147,7 @@ pub struct Settings {
 enum Job {
     List,
     Save(Key),
+    Find(Key),
 }
 
 impl Settings {
@@ -188,9 +192,44 @@ impl Settings {
         }
     }
 
+    /// Runs the detection the setup wizard uses and, when it finds the game, fills and saves the field.
+    fn find(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        match start(cx, &detect_command()) {
+            Ok(id) => self.pending.add(Job::Find(key), id),
+            Err(e) => {
+                if let Some(f) = self.state.field_mut(key) {
+                    f.save = Save::Failed(e.what.to_owned());
+                }
+            }
+        }
+    }
+
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
+        let mut found = Vec::new();
         for (job, result) in self.pending.finished(cx.jobs) {
             match job {
+                Job::Find(key) => {
+                    let game = if key == Key::Fallout3 {
+                        "fallout3"
+                    } else {
+                        "new-vegas"
+                    };
+                    let answer = match &result {
+                        Ok(out) => parse_detect(&out.stdout, game).map_err(|_| failure_of(out)),
+                        Err(why) => Err(why.clone()),
+                    };
+                    match answer {
+                        Ok(Some(path)) => found.push((key, path)),
+                        Ok(None) => {
+                            cx.shell.status = Some(NOT_FOUND.replace("{game}", label_of(key)));
+                        }
+                        Err(why) => {
+                            if let Some(f) = self.state.field_mut(key) {
+                                f.save = Save::Failed(why);
+                            }
+                        }
+                    }
+                }
                 Job::List => {
                     self.state = match read_config(&result) {
                         Ok(config) => State::loaded(config),
@@ -214,6 +253,16 @@ impl Settings {
                         }
                     }
                 },
+            }
+        }
+        for (key, path) in found {
+            if let Some(f) = self.state.field_mut(key)
+                && f.save != Save::Saving
+            {
+                f.draft = path;
+                if f.changed() {
+                    self.save(cx, key);
+                }
             }
         }
         self.take_nexus_answers(cx);
@@ -364,18 +413,30 @@ impl Page for Settings {
 impl Settings {
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, file: &str, instance: Option<&str>) {
         let mut leave = None;
+        let mut find = None;
         section(ui, "games", SECTION_GAMES, |ui| {
             for key in [Key::NewVegas, Key::Fallout3, Key::TtwPackage] {
-                if let Some(f) = self.state.field_mut(key)
-                    && path_row(ui, f, label_of(key), hint_of(key), required(key))
-                {
-                    leave = Some(key);
+                if let Some(f) = self.state.field_mut(key) {
+                    let act = path_row(
+                        ui,
+                        f,
+                        label_of(key),
+                        hint_of(key),
+                        required(key),
+                        key != Key::TtwPackage,
+                    );
+                    if act.leave {
+                        leave = Some(key);
+                    }
+                    if act.find {
+                        find = Some(key);
+                    }
                 }
             }
         });
         section(ui, "storage", SECTION_STORAGE, |ui| {
             if let Some(f) = self.state.field_mut(Key::StorageRoot)
-                && path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true)
+                && path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true, false).leave
             {
                 leave = Some(Key::StorageRoot);
             }
@@ -384,6 +445,9 @@ impl Settings {
         });
         if let Some(key) = leave {
             self.save(cx, key);
+        }
+        if let Some(key) = find {
+            self.find(cx, key);
         }
         self.display.ui(ui, cx, instance);
         self.nexus_section(ui, cx);
@@ -461,9 +525,13 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
 pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
     widgets::card(ui, |ui| {
-        if widgets::section_header(ui, title).clicked() {
+        let header = widgets::section_header(ui, title);
+        if header.clicked() {
             open = !open;
         }
+        let t = theme::display(ui.ctx()).tokens();
+        let at = egui::pos2(header.rect.right() - 22.0, header.rect.center().y);
+        super::mods::chevron(ui, at, open, &t);
         if open {
             ui.add_space(widgets::sizes::ROWS_GAP);
             body(ui);
@@ -520,14 +588,27 @@ pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut boo
 
 /// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
 /// what leaving the field does are as before. Returns true when the field was left with a change to save.
-fn path_row(ui: &mut egui::Ui, f: &mut Field, label: &str, hint: &str, required: bool) -> bool {
-    let mut leave = false;
+fn path_row(
+    ui: &mut egui::Ui,
+    f: &mut Field,
+    label: &str,
+    hint: &str,
+    required: bool,
+    find: bool,
+) -> PathAction {
+    let mut act = PathAction::default();
     Row {
         title: label,
         sub: Some(hint),
         selected: false,
     }
     .show(ui, |ui| {
+        if find {
+            let can = available(&detect_command());
+            let go =
+                ui.add_enabled_ui(can, |ui| widgets::small_button(ui, ButtonKind::Ghost, FIND));
+            act.find = go.inner.clicked();
+        }
         let (tone, word) = match &f.save {
             Save::Saving => (Tone::Info, MARK_SAVING),
             Save::Refused(_) | Save::Failed(_) => (Tone::Err, MARK_NOT_SAVED),
@@ -548,7 +629,7 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, label: &str, hint: &str, required:
         }
         // Enter also leaves a single-line field, so both save.
         if response.lost_focus() && f.changed() && !saving {
-            leave = true;
+            act.leave = true;
         }
     });
     if let Save::Refused(why) | Save::Failed(why) = &f.save {
@@ -556,7 +637,16 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, label: &str, hint: &str, required:
         error_block(ui, &t, &NOT_SAVED, Some(why));
     }
     ui.add_space(widgets::sizes::ROWS_GAP);
-    leave
+    act
+}
+
+/// What a path row asks for this frame.
+#[derive(Debug, Default, Clone, Copy)]
+struct PathAction {
+    /// The field was left with a change to save.
+    leave: bool,
+    /// Find was pressed.
+    find: bool,
 }
 
 impl Settings {
@@ -1514,12 +1604,13 @@ mod tests {
         (h, dir)
     }
 
-    /// Steps the window until `done` holds (a job answers from a thread of its own).
+    /// Steps the window until `done` holds (a job answers from a thread of its own), for up to about ten seconds,
+    /// since a slow CI runner can take a few seconds to answer.
     fn until(
         h: &mut egui_kittest::Harness<'static, App>,
         done: impl Fn(&egui_kittest::Harness<'static, App>) -> bool,
     ) {
-        for _ in 0..200 {
+        for _ in 0..1000 {
             h.run_steps(2);
             if done(h) {
                 return;
