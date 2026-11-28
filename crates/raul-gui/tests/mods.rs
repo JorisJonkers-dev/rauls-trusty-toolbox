@@ -142,6 +142,11 @@ fn settle(h: &mut Harness<'static, App>) {
         assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
     }
     h.run_steps(8);
+    // The first-run wizard fills the window without the sidebar: leave it, as a player would, to reach the pages.
+    if let Some(skip) = h.query_by_label("Skip setup") {
+        skip.click();
+        h.run_steps(8);
+    }
 }
 
 fn status(h: &mut Harness<'static, App>) -> Option<String> {
