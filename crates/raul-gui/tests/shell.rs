@@ -520,3 +520,41 @@ fn only_a_raul_config_document_names_the_instance() {
         None
     );
 }
+
+#[test]
+fn an_appearance_change_survives_a_restart_of_the_window() {
+    use raul_gui::store::Store;
+    let dir = std::env::temp_dir().join(format!("raul-restart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("state.json");
+    let settings = || {
+        let fixture = raul_gui::pages::settings::fixtures()
+            .into_iter()
+            .find(|f| f.name == "full")
+            .unwrap();
+        App::fixture(fixture, Jobs::new(Arc::new(Quiet)))
+    };
+    let mut first = Harness::builder()
+        .with_size([1280.0, 1800.0])
+        .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
+    first.run_steps(8);
+    first
+        .get_by_role_and_label(
+            egui::Role::Switch,
+            raul_gui::pages::settings::LABEL_LARGER_TEXT,
+        )
+        .click();
+    first.run_steps(4);
+    assert!(raul_gui::theme::display(&first.ctx).larger_text);
+    drop(first);
+    let second = Harness::builder()
+        .with_size([1280.0, 1800.0])
+        .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
+    assert_eq!(
+        raul_gui::theme::display(&second.ctx),
+        raul_gui::theme::Display {
+            larger_text: true,
+            ..Default::default()
+        }
+    );
+}
