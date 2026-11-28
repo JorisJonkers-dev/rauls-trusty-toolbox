@@ -243,4 +243,70 @@ mod tests {
         assert_eq!(place_at(&names, &report).place, 3);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn the_lists_are_named_for_places_and_a_sweep_without_a_game_folder_is_refused() {
+        assert_eq!(SweepList::Mojave.places_name(), "sweep-mojave");
+        assert_eq!(SweepList::CapitalWasteland.places_name(), "sweep-capital");
+        let dir = nvmod_testkit::TempDir::new("sweep-no-game");
+        let ctx = Context::new();
+        let mut seen = 0;
+        let stop = || false;
+        // Whatever this machine's settings say, a Profile that is not there is refused before any start.
+        let r2 = sweep_built_in(
+            &ctx,
+            None,
+            Some("nope"),
+            SweepList::CapitalWasteland,
+            &stop,
+            &mut |_| seen += 1,
+        );
+        assert!(r2.is_err());
+        drop(dir);
+        assert_eq!(seen, 0);
+    }
+
+    #[test]
+    fn a_report_with_no_places_and_a_row_past_the_end_stay_on_the_list() {
+        let dir = nvmod_testkit::TempDir::new("sweep-at-edge");
+        let report = dir.path().join("sweep.md");
+        assert_eq!(place_at(&[], &report).of, 0);
+        let names: Vec<String> = ["a", "b"].map(str::to_owned).to_vec();
+        std::fs::write(&report, "| a | ok |\n| b | ok |\n").unwrap();
+        assert_eq!(place_at(&names, &report).place, 2);
+    }
+
+    #[test]
+    fn the_hitches_are_counted_over_the_folders_of_a_sweep() {
+        let dir = nvmod_testkit::TempDir::new("sweep-hitches");
+        assert_eq!(hitches_under(&dir.path().join("none")), 0);
+        let run = dir.path().join("start-1").join("a");
+        std::fs::create_dir_all(&run).unwrap();
+        std::fs::write(run.join("run.log"), "hitch: 90ms\nok\nhitch: 70ms\n").unwrap();
+        std::fs::create_dir_all(dir.path().join("start-2").join("b")).unwrap();
+        std::fs::write(dir.path().join("loose.md"), "hitch: x\n").unwrap();
+        assert_eq!(hitches_under(dir.path()), 2);
+    }
+
+    #[test]
+    fn ending_no_start_does_nothing_and_a_stopped_launcher_starts_nothing() {
+        end_start(0);
+        let mut launcher = SceneLauncher::new(&super::super::Start::default());
+        let halt = Arc::new(Halt::default());
+        launcher.halt = Some(Arc::clone(&halt));
+        halt.stopped.store(true, Ordering::SeqCst);
+        let dir = nvmod_testkit::TempDir::new("sweep-halt");
+        let spec = tool::StartSpec {
+            kind: "sweep".into(),
+            name: "a".into(),
+            viewer: "/none".into(),
+            game_dir: dir.path().to_path_buf(),
+            env: vec![],
+            concurrent: 1,
+            lock: None,
+        };
+        let log = std::fs::File::create(dir.path().join("log")).unwrap();
+        let err = tool::Launcher::launch(&launcher, &spec, log).err().unwrap();
+        assert_eq!(err, super::super::STOPPED);
+    }
 }
