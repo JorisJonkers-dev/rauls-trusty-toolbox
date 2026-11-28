@@ -7,16 +7,20 @@
 //! "Copy details" button whose text [`copy_text`] builds.
 
 use crate::catalogue as msg;
-use crate::dialog::{Answer, Dialog, Dialogs};
+use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
 use crate::pages::{self, NavFacts, Page, PageCx, ShellState};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
+use raul_ui_model::dialog::Named;
 use raul_ui_model::job::{JobId, JobState};
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
-use raul_ui_model::profiles::{MenuItem, Profile, ProfileAction, Profiles};
+use raul_ui_model::profiles::{
+    DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
+};
+use raul_ui_model::toast::UndoTarget;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -39,6 +43,11 @@ const CONTENT_TOP: f32 = 18.0;
 /// The content's bottom padding, which clears the action bar.
 const CONTENT_BOTTOM: f32 = 84.0;
 
+const PROFILE_NEW: &str = "profile-new";
+const PROFILE_DUPLICATE: &str = "profile-duplicate";
+const PROFILE_RENAME: &str = "profile-rename";
+const PROFILE_DELETE: &str = "profile-delete";
+
 /// The whole window.
 pub struct App {
     tokens: Tokens,
@@ -52,6 +61,8 @@ pub struct App {
     instance: InstanceLookup,
     /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
+    /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
+    undone: Vec<UndoTarget>,
     store: Option<Store>,
     /// The state of the last frame, which the exit saves again when a write failed.
     latest: Option<AppState>,
@@ -95,6 +106,7 @@ impl App {
             smoke: None,
             instance: InstanceLookup::default(),
             profiles: default_profiles(),
+            undone: Vec::new(),
             store: None,
             latest: None,
         }
@@ -201,7 +213,7 @@ impl App {
         &self.dialogs
     }
 
-    /// The profiles of this session; they live in memory only, since nothing saves them yet.
+    /// The profiles of this session; [`App::with_store`] reads them and every change is saved.
     pub fn profiles(&self) -> &Profiles {
         &self.profiles
     }
@@ -229,6 +241,7 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        self.shell.now = ctx.input(|i| i.time);
         self.jobs.poll();
         self.track_instance();
         let narrow = ctx.content_rect().width() < NARROW;
@@ -269,6 +282,7 @@ impl App {
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
         self.answers();
+        self.toast_layer(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.persist(&ctx);
@@ -429,9 +443,8 @@ impl App {
     }
 
     /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
-    /// Duplicate, Rename and Delete. Those four open a dialog the shell does not draw yet, so they show disabled.
-    /// Switching calls [`Profiles::switch`] and puts its toast text in the status line, since the shell draws no
-    /// toasts yet.
+    /// Duplicate, Rename and Delete.
+    /// Switching calls [`Profiles::switch`] and shows its text as a toast; the other four open their dialog.
     fn profile_menu(&mut self, anchor: &egui::Response) {
         let t = self.tokens;
         let busy = self
@@ -470,12 +483,217 @@ impl App {
                     }
                 }
             });
-        if let Some(ProfileAction::Switch(id)) = chosen
-            && let Some(toast) = self.profiles.switch(&id)
-        {
-            self.shell.status = Some(toast);
-            self.shell.status_error = None;
+        match chosen {
+            Some(ProfileAction::Switch(id)) => {
+                if let Some(toast) = self.profiles.switch(&id) {
+                    self.shell.toast(toast);
+                }
+            }
+            Some(ProfileAction::New) => {
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_NEW,
+                    "New profile",
+                    NEW_PROFILE_BODY,
+                    "Create",
+                    String::new(),
+                    None,
+                ));
+            }
+            Some(ProfileAction::Duplicate) => {
+                let name = self.profiles.active().name.clone();
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_DUPLICATE,
+                    &format!("Duplicate “{name}”"),
+                    DUPLICATE_PROFILE_BODY,
+                    "Duplicate",
+                    format!("{name} copy"),
+                    None,
+                ));
+            }
+            Some(ProfileAction::Rename) => {
+                let name = self.profiles.active().name.clone();
+                self.dialogs.open(self.name_dialog(
+                    PROFILE_RENAME,
+                    "Rename profile",
+                    "",
+                    "Rename",
+                    name.clone(),
+                    Some(name),
+                ));
+            }
+            Some(ProfileAction::Delete) => {
+                let (title, body, action) = self.profiles.delete_confirm_text();
+                self.dialogs
+                    .open(Dialog::confirm(PROFILE_DELETE, title, body, action).danger());
+            }
+            None => {}
         }
+    }
+
+    /// A name dialog for a profile, checked against the profiles' names.
+    fn name_dialog(
+        &self,
+        id: &'static str,
+        title: &str,
+        body: &str,
+        action: &str,
+        value: String,
+        current: Option<String>,
+    ) -> Dialog {
+        let field = NameField {
+            label: "Name".to_owned(),
+            value,
+            existing: self
+                .profiles
+                .list()
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
+            current,
+            named: Named::Profile,
+        };
+        Dialog::name(
+            id,
+            title,
+            Some(body).filter(|b| !b.is_empty()),
+            action,
+            field,
+        )
+    }
+
+    /// Acts on the answers of the profile dialogs, each with its toast.
+    fn profile_answers(&mut self) {
+        if let Some(name) = self.dialogs.take_name(PROFILE_NEW) {
+            let id = fresh_profile_id(&self.profiles);
+            if self.profiles.create(&name, id).is_ok() {
+                self.shell.toast(format!("Created {name}"));
+            }
+        }
+        if let Some(name) = self.dialogs.take_name(PROFILE_DUPLICATE) {
+            let id = fresh_profile_id(&self.profiles);
+            if self.profiles.duplicate(&name, id).is_ok() {
+                self.shell.toast(format!("Duplicated as {name}"));
+            }
+        }
+        if let Some(name) = self.dialogs.take_name(PROFILE_RENAME)
+            && self.profiles.rename(&name).is_ok()
+        {
+            self.shell.toast("Renamed");
+        }
+        if self.dialogs.take_answer(PROFILE_DELETE) == Some(Answer::Confirmed)
+            && let Some(toast) = self.profiles.delete_active()
+        {
+            self.shell.toast(toast);
+        }
+        for id in [PROFILE_NEW, PROFILE_DUPLICATE, PROFILE_RENAME] {
+            let _ = self.dialogs.take_answer(id);
+        }
+    }
+
+    /// The toast layer (F-OVERLAY-01): the visible toasts stacked at the bottom centre, ticked by the frame's time.
+    /// The next frame is asked for at the next deadline, so nothing repaints while the toasts are still.
+    fn toast_layer(&mut self, ctx: &egui::Context) {
+        let now = self.shell.now;
+        let toasts = &mut self.shell.toasts;
+        toasts.set_dialog_open(self.dialogs.is_open(), now);
+        toasts.tick(now);
+        let t = self.tokens;
+        let items: Vec<(u64, String, Option<String>)> = toasts
+            .visible()
+            .iter()
+            .map(|x| {
+                (
+                    x.id,
+                    x.text.clone(),
+                    x.undo.as_ref().map(|u| u.label.clone()),
+                )
+            })
+            .collect();
+        let mut dismissed = None;
+        let mut undone = None;
+        if !items.is_empty() {
+            egui::Area::new(egui::Id::unique("toasts"))
+                .order(egui::Order::Tooltip)
+                .anchor(
+                    egui::Align2::CENTER_BOTTOM,
+                    egui::vec2(0.0, -(FOOT_HEIGHT + 8.0)),
+                )
+                .show(ctx, |ui| {
+                    ui.set_width(440.0_f32.min(ctx.content_rect().width() - 32.0));
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    for (id, text, undo) in &items {
+                        egui::Frame::new()
+                            .fill(t.sel.color())
+                            .corner_radius(14)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 8,
+                                top: 8,
+                                bottom: 8,
+                            })
+                            .shadow(egui::Shadow {
+                                offset: [0, 8],
+                                blur: 24,
+                                spread: 0,
+                                color: egui::Color32::from_black_alpha(120),
+                            })
+                            .show(ui, |ui| {
+                                ui.set_min_height(36.0);
+                                ui.set_width(ui.available_width());
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .add(
+                                                egui::Button::new("×")
+                                                    .frame(false)
+                                                    .min_size(egui::vec2(32.0, 32.0)),
+                                            )
+                                            .on_hover_text("Dismiss")
+                                            .clicked()
+                                        {
+                                            dismissed = Some(*id);
+                                        }
+                                        if undo.is_some()
+                                            && widgets::small_button(
+                                                ui,
+                                                widgets::ButtonKind::Ghost,
+                                                "Undo",
+                                            )
+                                            .clicked()
+                                        {
+                                            undone = Some(*id);
+                                        }
+                                        ui.with_layout(
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            |ui| {
+                                                ui.add(egui::Label::new(text).wrap());
+                                            },
+                                        );
+                                    },
+                                );
+                            });
+                    }
+                });
+        }
+        if let Some(id) = dismissed {
+            self.shell.toasts.dismiss(id);
+        }
+        if let Some(id) = undone {
+            self.undone.extend(self.shell.toasts.undo(id));
+        }
+        if let Some(deadline) = self.shell.toasts.next_deadline() {
+            let wait = (deadline - now).max(0.0) + 0.02;
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        }
+        if dismissed.is_some() || undone.is_some() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The undo targets of toasts whose Undo was pressed and which nothing has read yet.
+    pub fn take_undone(&mut self) -> Vec<UndoTarget> {
+        std::mem::take(&mut self.undone)
     }
 
     /// Why Play is blocked: what a page said, or that there is no game folder.
@@ -513,6 +731,7 @@ impl App {
             self.view = View::Page(PageId::Settings);
         }
         let _ = self.dialogs.take_answer("about");
+        self.profile_answers();
     }
 
     fn nav(&mut self, ui: &mut egui::Ui, narrow: bool) {
@@ -736,6 +955,18 @@ pub fn instance_of(stdout: &str) -> Option<Option<String>> {
     }
 }
 
+/// An id no profile has yet.
+fn fresh_profile_id(profiles: &Profiles) -> String {
+    let mut n = profiles.list().len();
+    loop {
+        let id = format!("profile-{n}");
+        if profiles.get(&id).is_none() {
+            return id;
+        }
+        n += 1;
+    }
+}
+
 /// The profiles a session starts with: the one setup makes, in memory only.
 fn default_profiles() -> Profiles {
     Profiles::new(
@@ -815,10 +1046,10 @@ fn update_dot(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 /// One row of the profile menu: a check at the left for the active profile, the label, and the muted note at the
-/// right. A row that is not offered (disabled, or whose dialog is not drawn yet) is dimmed and explains itself.
+/// right. A row that is not offered (disabled) is dimmed and explains itself.
 fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
     let base = theme::base(ui.ctx());
-    let offered = !item.disabled && matches!(item.action, ProfileAction::Switch(_));
+    let offered = !item.disabled;
     let colour = if item.danger {
         t.err
     } else if offered || item.checked {
@@ -874,14 +1105,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
             t.muted.color(),
         );
     }
-    if !offered && !item.checked && matches!(item.action, ProfileAction::Switch(_)) {
-        return response;
-    }
-    if matches!(item.action, ProfileAction::Switch(_)) {
-        response
-    } else {
-        response.on_hover_text(msg::STUB_STATE)
-    }
+    response
 }
 
 /// The title of a sidebar page.
