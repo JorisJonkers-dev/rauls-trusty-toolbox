@@ -1378,7 +1378,7 @@ fn generating_line(progress: &Progress, elapsed: Option<u64>) -> String {
     }
 }
 
-fn step_text(phase: &str) -> &'static str {
+pub(crate) fn step_text(phase: &str) -> &'static str {
     match phase {
         "read_plugins" => STEP_READ_PLUGINS,
         "terrain" => STEP_TERRAIN,

@@ -772,6 +772,18 @@ impl App {
         let view = self.view;
         let facts = self.facts();
         let profile = self.profiles.active().name.clone();
+        self.shell.active_profile.clone_from(&profile);
+        self.shell.profile_names = self
+            .profiles
+            .list()
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        if let Some(name) = self.shell.rename_profile.take()
+            && name != profile
+        {
+            let _ = self.profiles.rename(&name);
+        }
         let Some(page) = self.pages.iter_mut().find(|p| p.view() == view) else {
             return;
         };

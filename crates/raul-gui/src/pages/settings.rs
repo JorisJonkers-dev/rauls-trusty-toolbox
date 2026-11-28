@@ -414,6 +414,7 @@ impl Settings {
                 go = widgets::small_button(ui, ButtonKind::Ghost, RUN_SETUP).clicked();
             });
             if go {
+                cx.shell.restart_setup = true;
                 cx.shell.go_to = Some(View::Flow(Flow::Setup));
             }
         });
