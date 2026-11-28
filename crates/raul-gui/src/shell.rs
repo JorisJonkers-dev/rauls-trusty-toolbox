@@ -33,6 +33,8 @@ use std::path::PathBuf;
 pub const NARROW: f32 = 860.0;
 /// The sidebar's width (SPEC section 4, `.side`).
 const SIDEBAR: f32 = 216.0;
+/// The widest the first-run wizard's column gets (`.wiz .inner`).
+const WIZARD_WIDTH: f32 = 900.0;
 /// The top bar's row: 56 visible plus the 8 above it (`.top`, margin 8 8 0).
 const TOP_ROW: f32 = 64.0;
 /// The top bar's visible height.
@@ -273,7 +275,11 @@ impl App {
             .resizable(false)
             .show_separator_line(false)
             .show(ui, |ui| self.footer(ui));
-        if narrow {
+        // The wizard fills the window with no sidebar (docs/design/screenshots 01 to 17).
+        let wizard = self.view == View::Flow(Flow::Setup);
+        if wizard {
+            // No navigation while setup is shown.
+        } else if narrow {
             egui::Panel::top("nav")
                 .frame(page_bg.inner_margin(egui::Margin::symmetric(8, 6)))
                 .show_separator_line(false)
@@ -926,12 +932,18 @@ impl App {
             page.palette_task(&task, &mut cx);
         }
         let full = ui.max_rect();
-        let side = egui::vec2(CONTENT_SIDE, 0.0);
+        // The wizard's column is centred, at most `WIZARD_WIDTH` wide (the demo's `.wiz .inner`).
+        let gutter = if view == View::Flow(Flow::Setup) {
+            ((full.width() - WIZARD_WIDTH) / 2.0).max(CONTENT_SIDE)
+        } else {
+            CONTENT_SIDE
+        };
+        let side = egui::vec2(gutter, 0.0);
         // The header (product rule 7): title and one status phrase; the page's buttons are in the action bar.
         let mut shown_line = String::new();
         let mut chip = None;
         let header = egui::Rect::from_min_max(
-            full.min + egui::vec2(CONTENT_SIDE, CONTENT_TOP),
+            full.min + egui::vec2(gutter, CONTENT_TOP),
             full.max - side,
         );
         let used = ui

@@ -12,6 +12,7 @@
 //! Linux cannot match there. Every other GUI test runs on all three systems (decision recorded in issue 434).
 #![cfg(target_os = "linux")]
 
+use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions, SnapshotResults};
 use raul_gui::catalogue as msg;
@@ -103,6 +104,45 @@ fn the_shell_dialogs_match_their_snapshots() {
         h.run();
         h.get_by_label(label).click();
         h.run();
+        h.snapshot_options(name, &options("shell"));
+        results.extend_harness(&mut h);
+    }
+    results.unwrap();
+}
+
+/// The profile menu, the command palette and the Shortcuts overlay, each open over the shell.
+#[test]
+fn the_shell_overlays_match_their_snapshots() {
+    let mut results = SnapshotResults::new();
+    for name in ["shell-profile-menu", "shell-palette", "shell-shortcuts"] {
+        let mut h = harness(App::new(Jobs::new(Arc::new(Quiet)).scripted(&[
+            "config-list",
+            "config-get",
+            "config-set",
+            "config-unset",
+            "update-check",
+            "update-status",
+            "update-download",
+            "update-install",
+            "update-rollback",
+        ])));
+        h.run();
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(10))
+        );
+        h.run();
+        match name {
+            "shell-profile-menu" => {
+                h.get_all_by_label_contains("Profile ")
+                    .next()
+                    .expect("the profile chip")
+                    .click();
+            }
+            "shell-palette" => h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K),
+            _ => h.get_by_label(msg::SHORTCUTS).click(),
+        }
+        h.run_steps(4);
         h.snapshot_options(name, &options("shell"));
         results.extend_harness(&mut h);
     }
