@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795887603513,
+  "lastUpdate": 1795889256474,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -14209,6 +14209,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.74543,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "123391a670349b652e4d56588e1b153963a46599",
+          "message": "feat(gui): Load order locked sections, out of order tags, search and filter (#751)\n\n* feat(gui): Load order shows the game's and TTW's plugins as locked sections, flags plugins out of order or missing a master, and gains search and a filter\n\nThe Base game and Tale of Two Wastelands plugins fold into sections that say how many are always on. Each plugin of the mods gets an Out of order tag when it loads before a master it needs, and a line naming a master that is off or missing. A search field and an All / Out of order filter narrow the list.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-28T18:05:24Z",
+          "tree_id": "8986703a3a98f781dfb5ad151175d74c3a3a44a5",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/123391a670349b652e4d56588e1b153963a46599"
+        },
+        "date": 1795889255424,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.257429,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.378282,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.436734,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.0603560000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.815191,
             "unit": "ms"
           }
         ]
