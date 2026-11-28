@@ -73,6 +73,20 @@ fn check(p: &egui::Painter, centre: Pos2, colour: Color32) {
 /// Draws the bar for the steps `names`, `current` being the one shown (0 based). With `all_done` every step is
 /// checked and none is current.
 pub fn stepper(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize, all_done: bool) {
+    stepper_with_status(ui, t, names, &[], current, all_done);
+}
+
+/// Like [`stepper`], with a small status line under each step's name; `status` is empty for none, otherwise one
+/// line per step.
+#[allow(clippy::too_many_lines)]
+pub fn stepper_with_status(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    names: &[&str],
+    status: &[&str],
+    current: usize,
+    all_done: bool,
+) {
     let base = theme::base(ui.ctx());
     let semibold = egui::FontFamily::Name(theme::SEMIBOLD.into());
     egui::Frame::new()
@@ -103,10 +117,31 @@ pub fn stepper(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize, al
                     ui.painter().layout_no_wrap((*n).to_owned(), font, colour)
                 })
                 .collect();
-            let widths: Vec<f32> = galleys.iter().map(|g| g.size().x).collect();
+            let notes: Vec<_> = status
+                .iter()
+                .map(|n| {
+                    ui.painter().layout_no_wrap(
+                        (*n).to_owned(),
+                        egui::FontId::proportional(base * 0.9),
+                        t.muted.color(),
+                    )
+                })
+                .collect();
+            let widths: Vec<f32> = galleys
+                .iter()
+                .enumerate()
+                .map(|(i, g)| g.size().x.max(notes.get(i).map_or(0.0, |n| n.size().x)))
+                .collect();
+            let text_height = galleys
+                .iter()
+                .enumerate()
+                .map(|(i, g)| g.size().y + notes.get(i).map_or(0.0, |n| n.size().y))
+                .fold(0.0_f32, f32::max);
             let plan = plan(&widths, current, width);
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(width, CIRCLE), egui::Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(
+                egui::vec2(width, CIRCLE.max(text_height)),
+                egui::Sense::hover(),
+            );
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(
                     egui::Role::Label,
@@ -149,9 +184,15 @@ pub fn stepper(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize, al
                 x += CIRCLE;
                 if plan.all_names || here {
                     x += GAP;
-                    let top = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
-                    x += galley.size().x;
+                    let note = notes.get(i);
+                    let block = galley.size().y + note.map_or(0.0, |n| n.size().y);
+                    let top = egui::pos2(x, rect.center().y - block / 2.0);
+                    let below = top.y + galley.size().y;
+                    x += widths[i];
                     p.galley(top, galley, t.text.color());
+                    if let Some(note) = note {
+                        p.galley(egui::pos2(top.x, below), note.clone(), t.muted.color());
+                    }
                 }
                 if i + 1 < names.len() {
                     x += GAP;
