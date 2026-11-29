@@ -988,6 +988,25 @@ pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) ->
     response
 }
 
+/// The small info mark after a title (the demo's `info` glyph, 16 points): a ringed "i" in the muted colour whose
+/// hover text says what the title means.
+fn info_mark(ui: &mut egui::Ui, hint: &str) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, hint));
+    let p = ui.painter();
+    let c = rect.center();
+    let colour = t.muted.color();
+    let stroke = egui::Stroke::new(1.4, colour);
+    p.circle_stroke(c, 7.0, stroke);
+    p.line_segment(
+        [c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 3.0)],
+        stroke,
+    );
+    p.circle_filled(c + egui::vec2(0.0, -3.0), 0.9, colour);
+    response.on_hover_text(hint)
+}
+
 /// The status icon before a header's state line: a 18 point disc in the tone with a glyph, a tick for good, an
 /// exclamation mark for a warning or problem, and an arrow for news.
 pub fn status_icon(ui: &mut egui::Ui, tone: Tone) -> egui::Response {
@@ -1051,6 +1070,9 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(header.title).text_style(theme::title_style()));
+                    if header.page == PageId::Lod && header.title == crate::catalogue::PAGE_LOD {
+                        info_mark(ui, crate::catalogue::LOD_HINT);
+                    }
                     if let Some(tone) = header.status {
                         status_icon(ui, tone);
                     }
