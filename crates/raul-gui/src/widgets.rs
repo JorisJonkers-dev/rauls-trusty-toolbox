@@ -905,21 +905,10 @@ pub fn switch_mixed(ui: &mut egui::Ui, on: &mut bool, mixed: bool, label: &str) 
     response
 }
 
-/// Reserves a place in the painter for a dashed outline drawn once a block's size is known; pass the result to
-/// [`dashed_outline_set`] after the block is laid out.
-pub fn dashed_outline(ui: &egui::Ui) -> egui::layers::ShapeIdx {
-    ui.painter().add(egui::Shape::Noop)
-}
-
-/// Draws the dashed 1 px outline of `rect` (the demo's `.rec` border, "1px dashed" at 55 % of `colour`) into the
-/// place [`dashed_outline`] reserved, with corners rounded by `radius`.
-pub fn dashed_outline_set(
-    ui: &egui::Ui,
-    at: egui::layers::ShapeIdx,
-    rect: egui::Rect,
-    radius: f32,
-    colour: Color32,
-) {
+/// Draws the dashed 1 px outline of `rect` (the demo's `.rec` border, "1px dashed" at 55 % of `colour`), with corners
+/// rounded by `radius`. Call it after the block is drawn, so its fill does not cover the dashes; `rect` is the block
+/// without its outer margin.
+pub fn dashed_outline(ui: &egui::Ui, rect: egui::Rect, radius: f32, colour: Color32) {
     let r = radius.min(rect.width() / 2.0).min(rect.height() / 2.0);
     let rect = rect.shrink(0.5);
     let mut points = Vec::new();
@@ -937,7 +926,7 @@ pub fn dashed_outline_set(
     points.push(points[0]);
     let stroke = egui::Stroke::new(1.0, colour.gamma_multiply(0.55));
     let shapes = egui::Shape::dashed_line(&points, stroke, 5.0, 4.0);
-    ui.painter().set(at, egui::Shape::Vec(shapes));
+    ui.painter().add(egui::Shape::Vec(shapes));
 }
 
 /// A tick box (`.cb`): a 22 point square with a 1.5 `ctl` border and radius 7, filled with the accent and ticked

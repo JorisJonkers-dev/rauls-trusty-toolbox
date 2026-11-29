@@ -705,7 +705,10 @@ impl Page for Home {
         }
         self.take_answers(cx);
         self.share(cx);
-        if self.state.wants_setup() {
+        let resume = cx.shell.setup == super::SetupOffer::Resume
+            && !self.state.offered_setup
+            && self.state.config.ready().is_some();
+        if (self.state.wants_setup() && cx.shell.setup == super::SetupOffer::Open) || resume {
             self.state.offered_setup = true;
             cx.shell.go_to = Some(View::Flow(raul_ui_model::pages::Flow::Setup));
         }
@@ -1234,7 +1237,10 @@ pub(super) fn untested_banner(
 ) -> Option<BannerAction> {
     let warn = t.warn.color();
     let mut action = None;
-    let outline = widgets::dashed_outline(ui);
+    let gap = egui::Margin {
+        bottom: 12,
+        ..egui::Margin::ZERO
+    };
     let shown = egui::Frame::new()
         .fill(t.raise.color())
         .corner_radius(16.0)
@@ -1244,10 +1250,7 @@ pub(super) fn untested_banner(
             top: 14,
             bottom: 14,
         })
-        .outer_margin(egui::Margin {
-            bottom: 12,
-            ..egui::Margin::ZERO
-        })
+        .outer_margin(gap)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
@@ -1299,7 +1302,8 @@ pub(super) fn untested_banner(
                 });
             });
         });
-    widgets::dashed_outline_set(ui, outline, shown.response.rect, 16.0, warn);
+    // The frame's response has its outer margin too; the border goes around the card alone.
+    widgets::dashed_outline(ui, shown.response.rect - gap, 16.0, warn);
     action
 }
 
@@ -1998,6 +2002,70 @@ mod tests {
         );
         assert_eq!(runs(&exec), 1, "no second game was started");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every shape of the frame in the order it is painted, the groups opened up.
+    fn painted(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Shape> {
+        fn open(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+            if let egui::Shape::Vec(inner) = shape {
+                for s in inner {
+                    open(s, out);
+                }
+            } else {
+                out.push(shape.clone());
+            }
+        }
+        let mut out = Vec::new();
+        for s in shapes {
+            open(&s.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn the_dashed_border_of_the_untested_banner_is_painted_over_its_card_and_along_its_edges() {
+        let t = crate::theme::Display::default().tokens();
+        let dash = t.warn.color().gamma_multiply(0.55);
+        let mut h = Harness::builder()
+            .with_size([900.0, 300.0])
+            .build_ui(move |ui| {
+                crate::set_up(ui.ctx());
+                untested_banner(ui, &t, true);
+            });
+        h.run_steps(4);
+        let shapes = painted(&h.output().shapes);
+        let (card_at, card) = shapes
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| match s {
+                egui::Shape::Rect(r) if r.fill == t.raise.color() && r.rect.width() > 500.0 => {
+                    Some((i, r.rect))
+                }
+                _ => None,
+            })
+            .expect("the banner's card");
+        let mut edges = egui::Rect::NOTHING;
+        for (i, shape) in shapes.iter().enumerate() {
+            if let egui::Shape::LineSegment { points, stroke } = shape
+                && stroke.color == dash
+            {
+                assert!(i > card_at, "a dash is painted under the card");
+                for p in points {
+                    edges.extend_with(*p);
+                }
+            }
+        }
+        for (side, dashes, card) in [
+            ("left", edges.left(), card.left()),
+            ("right", edges.right(), card.right()),
+            ("top", edges.top(), card.top()),
+            ("bottom", edges.bottom(), card.bottom()),
+        ] {
+            assert!(
+                (dashes - card).abs() <= 1.0,
+                "{side}: {dashes}, card {card}"
+            );
+        }
     }
 
     #[test]

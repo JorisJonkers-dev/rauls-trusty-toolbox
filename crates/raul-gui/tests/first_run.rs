@@ -14,7 +14,7 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::load_order::SORT;
-use raul_gui::pages::setup::{NEXT, SET_UP_ENGINE, START};
+use raul_gui::pages::setup::{FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, TTW_SKIP};
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_service::{Exec, InProcessExec};
@@ -239,5 +239,69 @@ fn the_wizard_sets_the_target_to_the_engine() {
         target_of(&f.instance()),
         "nv-rs",
         "the wizard sets the target"
+    );
+}
+
+/// J1 on the real `raul`: the wizard's own commands (detect --folder, init, profile create, target, mods list, and
+/// `modlist install` as a dry run and as the install) run against the synthetic Instance, and the window reads what
+/// they print: the version line, the Mod list card and the Instance on disk.
+#[test]
+fn the_wizard_walks_to_home_on_the_real_raul_and_reads_what_it_prints() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    h.state_mut().open(raul_ui_model::pages::View::Flow(
+        raul_ui_model::pages::Flow::Setup,
+    ));
+    settle(&mut h);
+    h.get_by_label(START).click();
+    settle(&mut h);
+    // The real `raul detect --folder` read the synthetic game: the line names the DLC it found missing (a synthetic
+    // folder has none of them) and no version, since the synthetic executable has no version resource.
+    assert!(
+        h.query_by_label_contains("DLC").is_some(),
+        "the game line comes from the real command"
+    );
+    for label in [NEXT, NEXT] {
+        h.get_by_label(label).click();
+        settle(&mut h);
+    }
+    h.get_by_label(SET_UP_ENGINE).click();
+    settle(&mut h);
+    for _ in 0..200 {
+        if target_of(&f.instance()) == "nv-rs" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        h.run_steps(2);
+    }
+    settle(&mut h);
+    assert_eq!(target_of(&f.instance()), "nv-rs");
+    h.get_by_label(NEXT).click();
+    settle(&mut h);
+    // TTW: nothing to add on a synthetic machine, so skip it.
+    h.get_by_label(TTW_SKIP).click();
+    settle(&mut h);
+    h.get_by_label(NEXT_NO_TTW).click();
+    settle(&mut h);
+    // Profile: the real dry run counted the bundled list; none of its archives is here, so all are still to download.
+    assert!(
+        h.query_by_label_contains("to download").is_some(),
+        "the Beautiful card says what is still to download"
+    );
+    h.get_by_label(NEXT).click();
+    settle(&mut h);
+    assert!(
+        f.instance().join("profiles/Default").is_dir(),
+        "the real install ran on the default profile"
+    );
+    h.get_by_label(LATER).click();
+    settle(&mut h);
+    h.get_by_label(NEXT).click();
+    settle(&mut h);
+    h.get_by_label(FINISH).click();
+    settle(&mut h);
+    assert_eq!(
+        h.state().view(),
+        raul_ui_model::pages::View::Page(raul_ui_model::pages::PageId::Home)
     );
 }

@@ -638,7 +638,6 @@ impl TestTab {
                     selected: false,
                 }
                 .show(ui, |_| {});
-                ui.add_space(widgets::sizes::ROWS_GAP);
                 if let Some(last) = &self.state.last {
                     let passed = last.passed();
                     let line = last.line();

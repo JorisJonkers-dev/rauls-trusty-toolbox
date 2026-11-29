@@ -258,10 +258,17 @@ impl Events {
     }
 }
 
+/// The place the engine's sweep names when every place loaded, but the engine logged an error or did not leave cleanly.
+const AFTER_THE_LAST_PLACE: &str = "(after the last place)";
+
 /// The log lines of one failed place: where, why, the engine's log file and what it said last.
 fn lines_of(place: &str, why: &str) -> Vec<String> {
     let (head, tail) = why.split_once("; last lines: ").unwrap_or((why, ""));
-    let mut lines = vec![format!("Stopped in {place}")];
+    let mut lines = vec![if place == AFTER_THE_LAST_PLACE {
+        "Every place loaded, but the engine reported errors or did not exit cleanly".to_owned()
+    } else {
+        format!("Stopped in {place}")
+    }];
     lines.extend(head.split("; ").map(str::to_owned));
     lines.extend(tail.split(" | ").map(str::to_owned));
     lines.retain(|l| !l.trim().is_empty());
@@ -288,6 +295,8 @@ mod tests {
         Refuse(String),
         /// The sweep waits for the stop request in the place at this index.
         WaitForStop { at: usize },
+        /// Every place loads, and the sweep fails for this reason.
+        Errors { why: String },
     }
 
     struct Fake {
@@ -345,6 +354,10 @@ mod tests {
                 error: false,
                 text: format!("slow load in {list:?}"),
             }];
+            if let Script::Errors { why } = &self.script {
+                end.failed
+                    .push((AFTER_THE_LAST_PLACE.to_owned(), why.clone()));
+            }
             Ok(end)
         }
     }
@@ -466,6 +479,31 @@ mod tests {
             *fake.asked.lock().unwrap(),
             [SweepList::Mojave],
             "the Capital Wasteland sweep is not started after a stop"
+        );
+    }
+
+    /// A drawing fault stops nothing: every place loads and the engine's log has the error.
+    #[test]
+    fn an_engine_error_fails_a_run_in_which_every_place_loaded_and_is_shown() {
+        let error =
+            "memo check: the world-view product gave an old answer for mesh part \"Lamp:0\"";
+        let fake = Fake::new(Script::Errors {
+            why: format!(
+                "exit status 0, 0 stops, 1 error lines; log /out/run.log; last lines: {error}"
+            ),
+        });
+        let (_, out) = run_job(request(false), &fake, &CancelHandle::new());
+        let result = parse_result(&out.stdout).unwrap();
+        assert!(!result.passed);
+        assert_eq!(out.code, Some(1));
+        assert_eq!(
+            result.lines[0],
+            "Every place loaded, but the engine reported errors or did not exit cleanly"
+        );
+        assert!(
+            result.lines.contains(&error.to_owned()),
+            "{:?}",
+            result.lines
         );
     }
 

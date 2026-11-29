@@ -89,8 +89,248 @@ pub struct Progress {
     pub lod: Choice,
     /// The name given to the first profile, once the Profile step went on.
     pub profile: Option<String>,
+    /// The starting profile that was chosen, once the Profile step went on.
+    pub starting: Option<Starting>,
+    /// The wizard was started (Start was pressed). A state file from before this field has none, so it never asks
+    /// setup to reopen on its own.
+    pub started: bool,
+    /// The player left setup on purpose (the logo, a number key or the palette) without finishing it.
+    pub left: bool,
     /// The wizard reached its end; opening it again starts over.
     pub finished: bool,
+}
+
+impl Progress {
+    /// Whether setup was started and neither finished nor left on purpose: the next start opens it again where it
+    /// stopped.
+    pub fn unfinished(&self) -> bool {
+        self.started && !self.finished && !self.left
+    }
+}
+
+/// The starting profiles the Profile step offers: the Mod list raul carries, and an empty one. There is no Vanilla+
+/// or Hardcore list in `lists/`, so none is offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Starting {
+    /// The bundled Beautiful list ([ADR-0023](../../../../../docs/adr/0023-mod-lists-are-toml-files-of-references-and-beautiful-ships-flat.md)).
+    #[default]
+    Beautiful,
+    /// Every mod off.
+    Empty,
+    /// The profile the Instance has already, with its Mods and its name. Offered only when it has Mods.
+    Keep,
+}
+
+impl Starting {
+    /// The cards of a first run, in the order they are shown; [`Starting::Keep`] is added when the profile has Mods.
+    pub const ALL: [Starting; 2] = [Starting::Beautiful, Starting::Empty];
+
+    /// The name the profile gets.
+    pub fn name(self) -> &'static str {
+        match self {
+            Starting::Beautiful => "Beautiful",
+            Starting::Empty => FIRST_PROFILE,
+            // The name the profile has; the page puts it in `State::profile`.
+            Starting::Keep => "",
+        }
+    }
+
+    /// The title of its card (the demo calls the empty one "Empty"; the profile made from it is "My profile").
+    pub fn card(self) -> &'static str {
+        match self {
+            Starting::Beautiful => "Beautiful",
+            Starting::Empty => "Empty",
+            Starting::Keep => "Keep my profile",
+        }
+    }
+
+    /// The id of the Mod list, when the card has one.
+    pub fn list(self) -> Option<&'static str> {
+        match self {
+            Starting::Beautiful => Some("beautiful"),
+            Starting::Empty | Starting::Keep => None,
+        }
+    }
+}
+
+/// What a dry run of `raul modlist install` says the list comes to in this Instance.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ListPlan {
+    /// The Mods whose archive is in the downloads folder now, so the install would put them in.
+    pub installable: usize,
+    /// The Mods the list wants whose archive is not in the downloads folder: the player downloads them from Nexus.
+    pub to_download: usize,
+    /// The Mods the Instance has already.
+    pub present: usize,
+    /// The Mods built elsewhere (a generated LOD, an add-on); they need no download.
+    pub elsewhere: usize,
+    /// The Mods with an archive that did not go in: a FOMOD that needs answers, or an install that failed.
+    pub held: usize,
+}
+
+impl ListPlan {
+    /// Every Mod the list names, counted once.
+    pub fn total(&self) -> usize {
+        self.installable + self.to_download + self.present + self.elsewhere + self.held
+    }
+}
+
+/// What the install of the list reported, after it ran.
+pub type ListInstall = ListPlan;
+
+/// `raul modlist install <list> --instance <dir> [--profile <name>] --dry-run`: what the list would put in; nothing is
+/// written.
+pub fn list_preview_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
+    let mut words = vec!["modlist", "install", list, "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    words.push("--dry-run");
+    Command::read("modlist-preview", 2, &words)
+}
+
+/// `raul modlist install <list> --instance <dir> [--profile <name>] --no-sort`: puts in the Mods whose archive is in
+/// the downloads folder, in the list's order. The sort is the Load order page's.
+pub fn list_install_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
+    let mut words = vec!["modlist", "install", list, "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    words.push("--no-sort");
+    Command::write("modlist-install", 2, &words)
+}
+
+/// Reads what `raul modlist install --json` printed (a dry run or a run).
+///
+/// # Errors
+/// When it is not that document.
+pub fn parse_list_plan(stdout: &str) -> Result<ListPlan, String> {
+    let v: serde_json::Value = serde_json::from_str(stdout.trim())
+        .map_err(|e| format!("not a Mod list install answer: {e}"))?;
+    let count = |key: &str| v.get(key).and_then(|a| a.as_array()).map_or(0, Vec::len);
+    let installed = v
+        .get("steps")
+        .and_then(|a| a.as_array())
+        .map_or(0, |steps| {
+            steps
+                .iter()
+                .filter(|s| {
+                    matches!(
+                        s.get("result").and_then(|r| r.as_str()),
+                        Some("installed" | "would-install")
+                    )
+                })
+                .count()
+        });
+    let present = v
+        .get("present")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or_else(|| "the answer has no count of present Mods".to_owned())?;
+    Ok(ListPlan {
+        installable: installed,
+        to_download: count("missing"),
+        present,
+        elsewhere: count("elsewhere"),
+        held: count("steps") - installed,
+    })
+}
+
+/// The Profile the Mod list would go into, as `raul mods list` resolves it: the preview and the install both name it
+/// with `--profile`, so they cannot land in different ones.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Existing {
+    /// Its name.
+    pub profile: String,
+    /// The Mods it has already.
+    pub mods: usize,
+}
+
+/// Whether the starting profile was left as it came or the player pressed a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pick {
+    /// The card that came selected.
+    #[default]
+    Default,
+    /// The player chose it, or setup resumed with their choice.
+    Clicked,
+}
+
+/// Where the search for the TTW installer file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PackageSearch {
+    /// Not started, or it found a file.
+    #[default]
+    Idle,
+    /// It looks in the usual download folders.
+    Looking,
+    /// It ended without a file.
+    NotFound,
+}
+
+/// Where the TTW install of the wizard is.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum TtwRun {
+    /// Not started.
+    #[default]
+    Idle,
+    /// `raul ttw` runs: the share done, 0 to 100, and what it is doing, once known.
+    Installing(Option<u8>, String),
+    /// The install did not finish; what it said. The Instance is as it was.
+    Failed(String),
+}
+
+/// What the game folder holds, as `raul detect --folder` reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GameInfo {
+    /// The version of `FalloutNV.exe` from its version resource, when it has one.
+    pub version: Option<String>,
+    /// The DLC whose files are not in the Data folder.
+    pub missing_dlc: Vec<String>,
+}
+
+impl GameInfo {
+    /// The line under the game row: `Version 1.4.0.525 · all DLC found`. What is not known is left out.
+    pub fn line(&self) -> String {
+        let dlc = if self.missing_dlc.is_empty() {
+            "all DLC found".to_owned()
+        } else {
+            format!("missing DLC: {}", self.missing_dlc.join(", "))
+        };
+        self.version.as_ref().map_or_else(
+            || {
+                let mut s = dlc.clone();
+                s[..1].make_ascii_uppercase();
+                s
+            },
+            |v| format!("Version {v} · {dlc}"),
+        )
+    }
+}
+
+/// `raul detect --folder <dir>`: reads the game in one folder; nothing is written.
+pub fn detect_folder_command(folder: &str) -> Command {
+    Command::read("detect", 1, &["detect", "--folder", folder])
+}
+
+#[derive(Deserialize)]
+struct Found {
+    game: String,
+    version: Option<String>,
+    #[serde(default)]
+    missing_dlc: Vec<String>,
+}
+
+/// The New Vegas copy in the answer of `raul detect --folder`, with its version and missing DLC.
+///
+/// # Errors
+/// When it is not a `raul detect` list.
+pub fn parse_game_info(stdout: &str) -> Result<Option<GameInfo>, String> {
+    let copies: Vec<Found> =
+        serde_json::from_str(stdout.trim()).map_err(|e| format!("not a raul detect list: {e}"))?;
+    Ok(copies
+        .into_iter()
+        .find(|c| c.game == "new-vegas")
+        .map(|c| GameInfo {
+            version: c.version.filter(|v| !v.trim().is_empty()),
+            missing_dlc: c.missing_dlc,
+        }))
 }
 
 /// `raul target nv-rs --instance <dir>`: makes the Instance run on the engine that is built into raul. Nothing is
@@ -138,6 +378,10 @@ pub enum Missing {
     Far,
     /// The far view is being built.
     Building,
+    /// TTW is being installed.
+    TtwInstalling,
+    /// The Mod list is being put into the Instance.
+    ProfileInstalling,
 }
 
 #[derive(Deserialize)]
@@ -262,6 +506,24 @@ pub struct State {
     pub ttw: Choice,
     /// The Fallout 3 folder, asked only when TTW is wanted.
     pub fallout3: Field,
+    /// The TTW installer file (`ttw.package`), asked only when TTW is wanted.
+    pub ttw_package: Field,
+    /// The search for the installer file.
+    pub package_search: PackageSearch,
+    /// The install of TTW.
+    pub ttw_run: TtwRun,
+    /// What `raul detect --folder` read from the game folder.
+    pub game_info: Option<GameInfo>,
+    /// The starting profile chosen.
+    pub starting: Starting,
+    /// The Profile of the Instance and what it holds, once read.
+    pub existing: Fetch<Existing>,
+    /// Whether the starting profile was picked by the player.
+    pub pick: Pick,
+    /// What the chosen Mod list comes to in this Instance, once read.
+    pub list_plan: Fetch<ListPlan>,
+    /// What the install of the list did, once it ran.
+    pub list_install: Fetch<ListInstall>,
     /// Add TTW was pressed and waits for the save of the Fallout 3 folder.
     pub adding: bool,
     /// Next was pressed and waits for the saves of the step.
@@ -298,13 +560,22 @@ impl Default for State {
             space: Fetch::Idle,
             ttw: Choice::Undecided,
             fallout3: Field::new(Key::Fallout3, None),
+            ttw_package: Field::new(Key::TtwPackage, None),
+            package_search: PackageSearch::Idle,
+            ttw_run: TtwRun::Idle,
+            game_info: None,
+            starting: Starting::Beautiful,
+            existing: Fetch::Idle,
+            pick: Pick::Default,
+            list_plan: Fetch::Idle,
+            list_install: Fetch::Idle,
             adding: false,
             advancing: false,
             finding: None,
             found: None,
             find_failed: None,
             instance_step: InstanceStep::Idle,
-            profile: FIRST_PROFILE.to_owned(),
+            profile: Starting::Beautiful.name().to_owned(),
             other_profiles: Vec::new(),
             far: Far::Undecided,
             far_percent: None,
@@ -327,6 +598,7 @@ impl State {
         State {
             game: Field::new(Key::NewVegas, config.get(Key::NewVegas)),
             fallout3: Field::new(Key::Fallout3, config.get(Key::Fallout3)),
+            ttw_package: Field::new(Key::TtwPackage, config.get(Key::TtwPackage)),
             storage,
             config: Fetch::Ready(config),
             ..State::default()
@@ -345,6 +617,10 @@ impl State {
             },
             profile: Some(self.profile.trim().to_owned())
                 .filter(|p| !p.is_empty() && self.step > Step::Profile),
+            starting: (self.step > Step::Profile || self.pick == Pick::Clicked)
+                .then_some(self.starting),
+            started: self.step > Step::Welcome || self.finished,
+            left: false,
             finished: self.finished,
         }
     }
@@ -364,6 +640,10 @@ impl State {
         };
         if let Some(name) = &progress.profile {
             name.clone_into(&mut self.profile);
+        }
+        if let Some(starting) = progress.starting {
+            self.starting = starting;
+            self.pick = Pick::Clicked;
         }
         self.clamp();
     }
@@ -393,7 +673,9 @@ impl State {
         match self.step {
             Step::Game => vec![Key::NewVegas],
             Step::Storage => vec![Key::StorageRoot],
-            Step::Ttw if self.adding || self.ttw == Choice::Chosen => vec![Key::Fallout3],
+            Step::Ttw if self.adding || self.ttw == Choice::Chosen => {
+                vec![Key::Fallout3, Key::TtwPackage]
+            }
             _ => Vec::new(),
         }
     }
@@ -404,7 +686,8 @@ impl State {
             Key::NewVegas => Some(&self.game),
             Key::StorageRoot => Some(&self.storage),
             Key::Fallout3 => Some(&self.fallout3),
-            Key::TtwPackage | Key::Instance => None,
+            Key::TtwPackage => Some(&self.ttw_package),
+            Key::Instance => None,
         }
     }
 
@@ -414,13 +697,14 @@ impl State {
             Key::NewVegas => Some(&mut self.game),
             Key::StorageRoot => Some(&mut self.storage),
             Key::Fallout3 => Some(&mut self.fallout3),
-            Key::TtwPackage | Key::Instance => None,
+            Key::TtwPackage => Some(&mut self.ttw_package),
+            Key::Instance => None,
         }
     }
 
     /// Whether a save runs.
     pub fn saving(&self) -> bool {
-        [&self.game, &self.storage, &self.fallout3]
+        [&self.game, &self.storage, &self.fallout3, &self.ttw_package]
             .iter()
             .any(|f| f.save == Save::Saving)
     }
@@ -470,7 +754,13 @@ impl State {
             Step::Game if !ready(&self.game) => Some(Missing::Game),
             Step::Storage if !ready(&self.storage) => Some(Missing::Storage),
             Step::Engine if self.instance_step != InstanceStep::Made => Some(Missing::Instance),
+            Step::Ttw if matches!(self.ttw_run, TtwRun::Installing(..)) => {
+                Some(Missing::TtwInstalling)
+            }
             Step::Ttw if self.ttw == Choice::Undecided => Some(Missing::Ttw),
+            Step::Profile if self.list_install == Fetch::Loading => {
+                Some(Missing::ProfileInstalling)
+            }
             Step::Profile if self.profile_name().is_err() => Some(Missing::ProfileName),
             Step::Lod if self.far == Far::Building => Some(Missing::Building),
             Step::Lod if !matches!(self.far, Far::Built | Far::Later) => Some(Missing::Far),
@@ -518,6 +808,45 @@ impl State {
     /// Skipping TTW is undone: the choice is open again.
     pub fn ask_ttw_again(&mut self) {
         self.ttw = Choice::Undecided;
+    }
+
+    /// The Profile the Mod list goes into: the one the Instance resolved, when it was read.
+    pub fn target_profile(&self) -> Option<&str> {
+        self.existing.ready().map(|e| e.profile.as_str())
+    }
+
+    /// Whether the Instance's profile has Mods that setup must not replace.
+    pub fn profile_has_mods(&self) -> bool {
+        self.existing.ready().is_some_and(|e| e.mods > 0)
+    }
+
+    /// Whether finishing the Profile step gives the profile the name of its card: not when it has Mods or the card
+    /// keeps it.
+    pub fn renames_profile(&self) -> bool {
+        self.starting != Starting::Keep && !self.profile_has_mods()
+    }
+
+    /// The Profile was read: a profile with Mods stays as it is unless the player picked a card.
+    pub fn existing_read(&mut self, existing: Existing, active_name: &str) {
+        let has_mods = existing.mods > 0;
+        self.existing = Fetch::Ready(existing);
+        if has_mods && self.pick == Pick::Default {
+            self.starting = Starting::Keep;
+            active_name.clone_into(&mut self.profile);
+        }
+    }
+
+    /// The player pressed a starting-profile card.
+    pub fn choose_starting(&mut self, starting: Starting, active_name: &str) {
+        self.pick = Pick::Clicked;
+        self.starting = starting;
+        let name = if starting == Starting::Keep {
+            active_name
+        } else {
+            starting.name()
+        };
+        name.clone_into(&mut self.profile);
+        self.list_install = Fetch::Idle;
     }
 
     /// Whether TTW is wanted.
@@ -652,10 +981,10 @@ mod tests {
         assert!(s.step_fields().is_empty());
         assert_eq!(s.missing(), Some(Missing::Ttw));
         s.adding = true;
-        assert_eq!(s.step_fields(), [Key::Fallout3]);
+        assert_eq!(s.step_fields(), [Key::Fallout3, Key::TtwPackage]);
         s.adding = false;
         s.ttw = Choice::Chosen;
-        assert_eq!(s.step_fields(), [Key::Fallout3]);
+        assert_eq!(s.step_fields(), [Key::Fallout3, Key::TtwPackage]);
         assert_eq!(s.missing(), None, "the Fallout 3 folder can be set later");
         assert!(s.advance());
         assert_eq!(s.step, Step::Profile);
@@ -671,8 +1000,8 @@ mod tests {
     #[test]
     fn the_profile_name_follows_the_rules_of_the_name_dialog() {
         let mut s = at(Step::Profile);
-        assert_eq!(s.profile, "My profile");
-        assert_eq!(s.profile_name().as_deref(), Ok("My profile"));
+        assert_eq!(s.profile, "Beautiful");
+        assert_eq!(s.profile_name().as_deref(), Ok("Beautiful"));
         s.profile = "   ".into();
         assert_eq!(s.profile_name(), Err(NameError::Empty));
         assert_eq!(s.missing(), Some(Missing::ProfileName));
@@ -728,6 +1057,9 @@ mod tests {
                 ttw: Choice::Skipped,
                 lod: Choice::Skipped,
                 profile: Some("Mine".into()),
+                starting: Some(Starting::Beautiful),
+                started: true,
+                left: false,
                 finished: false,
             }
         );
@@ -848,5 +1180,142 @@ mod tests {
             Some(r"C:\Users\p\AppData\Local\raul")
         );
         assert_eq!(suggest_storage(Some(""), None, None), None);
+    }
+
+    #[test]
+    fn the_game_line_says_what_was_read_and_leaves_out_what_is_not_known() {
+        let list = r#"[{"game":"new-vegas","path":"/g","storefront":"Steam","version":"1.4.0.525","supported_version":true,"missing_dlc":[]}]"#;
+        let info = parse_game_info(list).unwrap().unwrap();
+        assert_eq!(info.line(), "Version 1.4.0.525 · all DLC found");
+        let unknown = GameInfo {
+            version: None,
+            missing_dlc: vec![],
+        };
+        assert_eq!(unknown.line(), "All DLC found");
+        let short = GameInfo {
+            version: Some("1.3.0.0".into()),
+            missing_dlc: vec!["Dead Money".into(), "Old World Blues".into()],
+        };
+        assert_eq!(
+            short.line(),
+            "Version 1.3.0.0 · missing DLC: Dead Money, Old World Blues"
+        );
+        // A folder with no game in it, a blank version and a fallout3 copy are not a New Vegas version.
+        assert_eq!(parse_game_info("[]"), Ok(None));
+        let blank = r#"[{"game":"new-vegas","path":"/g","storefront":"Steam","version":" ","missing_dlc":[]}]"#;
+        assert_eq!(parse_game_info(blank).unwrap().unwrap().version, None);
+        assert!(parse_game_info("nope").is_err());
+        assert_eq!(
+            detect_folder_command("/g").shown(),
+            "raul detect --folder /g"
+        );
+    }
+
+    #[test]
+    fn the_mod_list_plan_counts_what_is_ready_what_needs_a_download_and_what_is_held() {
+        let doc = r#"{"list":"beautiful","present":2,"steps":[{"result":"would-install"},{"result":"installed"},{"result":"needs-answers"},{"result":"failed"}],"missing":[{"id":"a"},{"id":"b"},{"id":"c"}],"elsewhere":[{"id":"d"}]}"#;
+        let plan = parse_list_plan(doc).unwrap();
+        assert_eq!(
+            plan,
+            ListPlan {
+                installable: 2,
+                to_download: 3,
+                present: 2,
+                elsewhere: 1,
+                held: 2,
+            }
+        );
+        assert_eq!(plan.total(), 10);
+        assert!(parse_list_plan("{}").is_err());
+        assert!(parse_list_plan("nope").is_err());
+        assert_eq!(
+            list_preview_command("beautiful", "/i", Some("Default")).shown(),
+            "raul modlist install beautiful --instance /i --profile Default --dry-run"
+        );
+        assert!(!list_preview_command("beautiful", "/i", None).writes);
+        let install = list_install_command("beautiful", "/i", None);
+        assert!(install.writes);
+        assert_eq!(
+            install.shown(),
+            "raul modlist install beautiful --instance /i --no-sort"
+        );
+    }
+
+    #[test]
+    fn only_the_cards_with_a_real_list_or_none_are_offered() {
+        assert_eq!(Starting::ALL, [Starting::Beautiful, Starting::Empty]);
+        assert_eq!(Starting::Beautiful.list(), Some("beautiful"));
+        assert_eq!(Starting::Empty.list(), None);
+        assert_eq!(Starting::Empty.card(), "Empty");
+        assert_eq!(Starting::Empty.name(), FIRST_PROFILE);
+        assert_eq!(State::default().starting, Starting::Beautiful);
+        assert_eq!(State::default().profile, "Beautiful");
+    }
+
+    #[test]
+    fn next_waits_while_ttw_or_the_list_is_being_put_in() {
+        let mut s = at(Step::Ttw);
+        s.ttw_run = TtwRun::Installing(Some(10), String::new());
+        assert_eq!(s.missing(), Some(Missing::TtwInstalling));
+        s.ttw_run = TtwRun::Failed("no".into());
+        assert_eq!(s.missing(), Some(Missing::Ttw));
+        let mut p = at(Step::Profile);
+        p.list_install = Fetch::Loading;
+        assert_eq!(p.missing(), Some(Missing::ProfileInstalling));
+        assert_eq!(
+            at(Step::Ttw).step_fields(),
+            Vec::<Key>::new(),
+            "no field is saved until TTW is added"
+        );
+        let mut adding = at(Step::Ttw);
+        adding.adding = true;
+        assert_eq!(
+            adding.step_fields(),
+            vec![Key::Fallout3, Key::TtwPackage],
+            "Add TTW saves the Fallout 3 folder and the installer file"
+        );
+    }
+}
+
+#[cfg(test)]
+mod reopen_tests {
+    use super::*;
+
+    #[test]
+    fn setup_is_unfinished_only_when_started_and_neither_finished_nor_left() {
+        let started = Progress {
+            started: true,
+            ..Progress::default()
+        };
+        assert!(started.unfinished());
+        assert!(
+            !Progress::default().unfinished(),
+            "an older file has no started"
+        );
+        assert!(
+            !Progress {
+                finished: true,
+                ..started.clone()
+            }
+            .unfinished()
+        );
+        assert!(
+            !Progress {
+                left: true,
+                ..started
+            }
+            .unfinished()
+        );
+        // An older file reads, with the new fields off.
+        let old: Progress = serde_json::from_str(r#"{"step":"Lod","ttw":"Skipped"}"#).unwrap();
+        assert!(!old.started && !old.left && !old.unfinished());
+    }
+
+    #[test]
+    fn the_wizard_says_it_started_once_it_is_past_welcome() {
+        let mut s = State::default();
+        assert!(!s.progress().started);
+        s.step = Step::Game;
+        assert!(s.progress().started && s.progress().unfinished());
     }
 }
