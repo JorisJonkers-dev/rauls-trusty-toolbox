@@ -900,7 +900,7 @@ pub struct PageHeader<'a> {
 }
 
 /// The user glyph of the profile chip: a head over shoulders, `16` points across, centred in `rect`.
-fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
+pub(crate) fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
     let c = rect.center();
     let s = egui::Stroke::new(1.5, colour);
     p.circle_stroke(c - egui::vec2(0.0, 3.0), 3.2, s);
@@ -911,6 +911,55 @@ fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
         egui::pos2(c.x + 5.5, c.y + 6.5),
     ];
     p.add(egui::Shape::line(pts, s));
+}
+
+/// The glyph of a profile-menu action, `16` points across, centred in `rect`: a plus, two sheets, a pencil or a bin.
+pub(crate) fn action_icon(
+    p: &egui::Painter,
+    rect: egui::Rect,
+    action: &raul_ui_model::profiles::ProfileAction,
+    colour: Color32,
+) {
+    use raul_ui_model::profiles::ProfileAction as A;
+    let c = rect.center();
+    let s = egui::Stroke::new(1.5, colour);
+    let v = |x: f32, y: f32| c + egui::vec2(x, y);
+    match action {
+        A::New => {
+            p.line_segment([v(-5.0, 0.0), v(5.0, 0.0)], s);
+            p.line_segment([v(0.0, -5.0), v(0.0, 5.0)], s);
+        }
+        A::Duplicate => {
+            p.rect_stroke(
+                egui::Rect::from_center_size(v(1.5, 1.5), egui::vec2(8.0, 8.0)),
+                2.0,
+                s,
+                egui::StrokeKind::Middle,
+            );
+            p.add(egui::Shape::line(
+                vec![v(-3.0, 2.0), v(-3.0, -4.5), v(3.0, -4.5)],
+                s,
+            ));
+        }
+        A::Rename => {
+            p.line_segment([v(-5.0, 5.0), v(-4.0, 1.5)], s);
+            p.line_segment([v(-4.0, 1.5), v(2.5, -5.0)], s);
+            p.line_segment([v(2.5, -5.0), v(5.0, -2.5)], s);
+            p.line_segment([v(5.0, -2.5), v(-1.5, 4.0)], s);
+            p.line_segment([v(-1.5, 4.0), v(-5.0, 5.0)], s);
+        }
+        A::Delete => {
+            p.line_segment([v(-6.0, -3.5), v(6.0, -3.5)], s);
+            p.line_segment([v(-2.0, -3.5), v(-2.0, -5.5)], s);
+            p.line_segment([v(-2.0, -5.5), v(2.0, -5.5)], s);
+            p.line_segment([v(2.0, -5.5), v(2.0, -3.5)], s);
+            p.add(egui::Shape::line(
+                vec![v(-4.5, -3.5), v(-4.0, 5.5), v(4.0, 5.5), v(4.5, -3.5)],
+                s,
+            ));
+        }
+        A::Switch(_) => user_icon(p, rect, colour),
+    }
 }
 
 /// A downward chevron, `14` points across, centred in `rect`.
