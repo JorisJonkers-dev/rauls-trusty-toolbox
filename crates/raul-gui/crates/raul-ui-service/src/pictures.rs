@@ -93,6 +93,49 @@ pub fn job(request: PicturesRequest, runner: Arc<dyn PictureRunner>) -> DirectJo
     })
 }
 
+/// The mark of a run that has not ended well: a file beside its folder, so the folder itself is only the engine's.
+/// [`list_sets`] leaves out a run with this mark. A run that a crash cut off keeps it.
+struct Unfinished {
+    out: PathBuf,
+    mark: PathBuf,
+}
+
+/// The mark of the run folder `out`.
+fn mark_of(out: &Path) -> PathBuf {
+    let mut name = out.file_name().unwrap_or_default().to_os_string();
+    name.push(".unfinished");
+    out.with_file_name(name)
+}
+
+impl Unfinished {
+    /// Marks the run that will write to `out`, which must not be there yet.
+    fn begin(out: &Path) -> Result<Self, String> {
+        if out.exists() {
+            return Err(format!("{}: the folder is already there", out.display()));
+        }
+        let mark = mark_of(out);
+        out.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&mark, b""))
+            .map_err(|e| format!("{}: {e}", mark.display()))?;
+        Ok(Self {
+            out: out.to_path_buf(),
+            mark,
+        })
+    }
+
+    /// Takes the mark away after a run that ended well. A stopped run's folder goes first, and a failed run's folder
+    /// keeps the mark; a run that made no folder leaves no mark.
+    fn end(self, ended: &Result<PicturesEnd, String>) {
+        if matches!(ended, Ok(PicturesEnd::Stopped)) {
+            let _ = std::fs::remove_dir_all(&self.out);
+        }
+        if matches!(ended, Ok(PicturesEnd::Done { .. })) || !self.out.exists() {
+            let _ = std::fs::remove_file(&self.mark);
+        }
+    }
+}
+
 /// The `raul-events` lines of the run, and its exit code and the reason when it did not end well.
 fn run(
     runner: &dyn PictureRunner,
@@ -121,7 +164,15 @@ fn run(
     say(serde_json::json!({
         "event": "progress", "phase": "pictures", "done": 0, "of": 1, "message": "Taking pictures",
     }));
-    match runner.take(request, stop) {
+    let ended = match Unfinished::begin(&request.out) {
+        Ok(unfinished) => {
+            let ended = runner.take(request, stop);
+            unfinished.end(&ended);
+            ended
+        }
+        Err(why) => Err(why),
+    };
+    match ended {
         Err(why) => {
             finish(&mut say, "failed", 4, Some(&why));
             (4, Some(why))
@@ -210,12 +261,20 @@ fn stamp_secs(name: &str) -> Option<u64> {
     let (date, time) = stem.split_once('T')?;
     let mut parts = date.split('-').map(|n| n.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    if time.len() != 6 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if time.len() != 6
+        || !time.bytes().all(|b| b.is_ascii_digit())
+        || !(1970..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+    {
         return None;
     }
     let hour: i64 = time[0..2].parse().ok()?;
     let minute: i64 = time[2..4].parse().ok()?;
     let second: i64 = time[4..6].parse().ok()?;
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let yoe = year.rem_euclid(400);
@@ -229,14 +288,17 @@ fn stamp_secs(name: &str) -> Option<u64> {
 /// The most sets listed; the newest are kept.
 pub const SETS_MAX: usize = 200;
 
-/// The sets of pictures under `scene` (the scene folder of a Profile), oldest first. A folder that is not a run, a variant
-/// without pictures and a file that is not a PNG are left out; a missing scene folder is no sets.
+/// The sets of pictures under `scene` (the scene folder of a Profile), oldest first. A folder that is not a run, a run
+/// that has not ended well, a variant without pictures and a file that is not a PNG are left out; a missing scene folder is no sets.
 pub fn list_sets(scene: &Path) -> Vec<PictureSet> {
     let Ok(runs) = std::fs::read_dir(scene) else {
         return Vec::new();
     };
     let mut sets = Vec::new();
-    for run in runs.flatten().filter(|e| e.path().is_dir()) {
+    for run in runs
+        .flatten()
+        .filter(|e| e.path().is_dir() && !mark_of(&e.path()).exists())
+    {
         let run_name = run.file_name().to_string_lossy().into_owned();
         let taken_at = stamp_secs(&run_name).unwrap_or_else(|| {
             run.metadata()
@@ -320,9 +382,14 @@ mod tests {
     fn run_job(script: Script, cancel: &CancelHandle) -> (JobTable, crate::exec::Output) {
         let mut table = JobTable::default();
         let spec = JobSpec::new(JobId(1), Action::Scene, Vec::new());
+        let dir = nvmod_testkit::TempDir::new("pictures-job");
+        let request = PicturesRequest {
+            out: dir.path().join("run"),
+            ..PicturesRequest::default()
+        };
         let out = crate::direct::run_direct(
             &spec,
-            job(PicturesRequest::default(), Arc::new(script)),
+            job(request, Arc::new(script)),
             &mut |e| {
                 table.apply(e);
             },
@@ -368,6 +435,81 @@ mod tests {
         assert_eq!(parse_result(&out.stdout), None);
     }
 
+    /// Writes one picture, keeps how many sets are listed at that moment, and ends as told.
+    struct Partial {
+        end: Result<PicturesEnd, String>,
+        listed: std::sync::Mutex<Option<usize>>,
+    }
+
+    impl PictureRunner for Partial {
+        fn take(
+            &self,
+            request: &PicturesRequest,
+            _stop: &(dyn Fn() -> bool + Sync),
+        ) -> Result<PicturesEnd, String> {
+            png(&request.out.join("profile/pictures"), "goodsprings");
+            let scene = request.out.parent().unwrap();
+            *self.listed.lock().unwrap() = Some(list_sets(scene).len());
+            self.end.clone()
+        }
+    }
+
+    /// How many sets are listed during and after a run that ends with `end`, and whether its folder is still there.
+    fn sets_around(end: Result<PicturesEnd, String>) -> (usize, usize, bool) {
+        let dir = nvmod_testkit::TempDir::new("pictures-partial");
+        let request = PicturesRequest {
+            out: dir.path().join("2026-11-16T094019Z"),
+            ..PicturesRequest::default()
+        };
+        let partial = Partial {
+            end,
+            listed: std::sync::Mutex::new(None),
+        };
+        run(&partial, &request, &|| false, &mut |_| {});
+        let during = partial.listed.lock().unwrap().expect("the run started");
+        (during, list_sets(dir.path()).len(), request.out.exists())
+    }
+
+    #[test]
+    fn only_a_run_that_ended_well_is_a_set() {
+        let done = PicturesEnd::Done {
+            folder: PathBuf::new(),
+            taken: 1,
+        };
+        assert_eq!(sets_around(Ok(done)), (0, 1, true), "a run that ended well");
+        assert_eq!(
+            sets_around(Ok(PicturesEnd::Stopped)),
+            (0, 0, false),
+            "a stopped run leaves nothing"
+        );
+        assert_eq!(
+            sets_around(Err("a place would not load".to_owned())),
+            (0, 0, true),
+            "a failed run keeps its files and is no set"
+        );
+    }
+
+    #[test]
+    fn a_stopped_run_does_not_remove_a_folder_it_did_not_make() {
+        let dir = nvmod_testkit::TempDir::new("pictures-not-ours");
+        let out = dir.path().join("2026-11-16T094019Z");
+        png(&out.join("profile/pictures"), "kept");
+        let request = PicturesRequest {
+            out: out.clone(),
+            ..PicturesRequest::default()
+        };
+        let partial = Partial {
+            end: Ok(PicturesEnd::Stopped),
+            listed: std::sync::Mutex::new(None),
+        };
+        let (code, why) = run(&partial, &request, &|| false, &mut |_| {});
+        assert_eq!(code, 4);
+        assert!(why.unwrap().contains("already there"));
+        assert!(out.join("profile/pictures/kept.png").exists());
+        assert_eq!(list_sets(dir.path()).len(), 1, "it is still a set");
+        assert!(partial.listed.lock().unwrap().is_none(), "nothing started");
+    }
+
     #[test]
     fn the_engine_run_without_a_game_is_refused() {
         let dir = nvmod_testkit::TempDir::new("pictures-engine");
@@ -389,6 +531,11 @@ mod tests {
         assert_eq!(stamp_secs("yesterday"), None);
         assert_eq!(stamp_secs("2024-13-28T000019Z"), None);
         assert_eq!(stamp_secs("2024-11-28T0013Z"), None);
+        // Any folder can be there: six bytes that are not six digits, hours that do not exist and a year too large.
+        assert_eq!(stamp_secs("2026-11-16T€€Z"), None);
+        assert_eq!(stamp_secs("2026-11-16T250000Z"), None);
+        assert_eq!(stamp_secs("2026-11-16T+1+1+1Z"), None);
+        assert_eq!(stamp_secs("9223372036854775807-11-16T000000Z"), None);
         let dir = nvmod_testkit::TempDir::new("pictures-run-folder");
         let first = new_run_folder(dir.path(), 1_732_752_019);
         std::fs::create_dir_all(&first).unwrap();
