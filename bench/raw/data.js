@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795995330159,
+  "lastUpdate": 1795995972260,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16561,6 +16561,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.128909999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9075dc7b8f93c2fb1fc72c6aa379a9f119dfbef8",
+          "message": "feat(gui): Load order, TTW and System follow the demo (#797)\n\n* feat(gui): Load order, TTW and System follow the demo\n\n* fix(gui): keep the Downloads watch on the TTW file step, shown in the file row\n\n* fix(gui): the minutes-left test no longer depends on the machine's uptime",
+          "timestamp": "2026-11-30T00:44:18+01:00",
+          "tree_id": "30815839a30a25fbe73585a361feef4328a677a4",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9075dc7b8f93c2fb1fc72c6aa379a9f119dfbef8"
+        },
+        "date": 1795995970852,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.660875,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.56617,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 30.432137,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.183423,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.64982,
             "unit": "ms"
           }
         ]
