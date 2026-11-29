@@ -1174,6 +1174,7 @@ impl App {
                 // The gap below the header is exactly `HEADER_GAP`: no item spacing is added to it.
                 ui.spacing_mut().item_spacing.y = 0.0;
                 shown_line = page.state_line();
+                let parts = page.state_parts();
                 let icon = header_icon(view);
                 // The wizard has no page header: its step is in the top bar and the step bar is its own.
                 if view != View::Flow(Flow::Setup) {
@@ -1181,6 +1182,8 @@ impl App {
                         ui,
                         &widgets::PageHeader {
                             page: icon,
+                            icon: (view == View::Flow(Flow::Ttw)).then_some(Icon::Ttw),
+                            parts: &parts,
                             title: page.title(),
                             sub: &shown_line,
                             status: page.state_tone(),
@@ -1727,7 +1730,7 @@ fn nav_entry(
 
 /// The brand mark: the demo's gear and wrench in the brand colour.
 fn brand_mark(ui: &mut egui::Ui, t: &Tokens) {
-    icons::show(ui, Icon::App, 24.0, t.brand.color());
+    icons::show(ui, Icon::App, crate::layout::LOGO_SIZE, t.brand.color());
 }
 
 /// A top-bar chip (`.tchip`): 36 high, radius 10, an icon, the `muted` label and an optional `text` value.

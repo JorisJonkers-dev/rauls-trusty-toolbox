@@ -20,6 +20,7 @@ use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::icons::Icon;
+use crate::layout;
 use crate::picker::{Ask, Reply};
 use crate::stepper;
 use crate::theme::{self, Tokens};
@@ -158,8 +159,6 @@ crate::texts!(TEXTS {
     PROFILE_ADD_TTW_LATER = "add it later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
     PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
-    PROFILE_KEEPS = "Nothing is put in: {name} keeps its {n} Mods and its name.";
-    PROFILE_LIST_INTO = "The list goes into {name}, which has {n} Mods. They stay, and it keeps its name.";
     LATER = "Later";
     BUILD_NOW = "Build now";
     BUILD_NOW_INSTEAD = "Build now instead";
@@ -1265,7 +1264,7 @@ impl Setup {
             if let Some(enabled) = find {
                 found = ui
                     .add_enabled_ui(enabled, |ui| {
-                        widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Search), FIND)
+                        widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Search), FIND)
                     })
                     .inner
                     .on_disabled_hover_text(FIND_WAITING)
@@ -1273,7 +1272,7 @@ impl Setup {
             }
             browse = ui
                 .add_enabled_ui(!open, |ui| {
-                    widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
+                    widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
                 })
                 .inner
                 .clicked();
@@ -1697,11 +1696,6 @@ impl Setup {
         if let Some(s) = chosen {
             self.choose_profile(cx, s);
         }
-        // What the choice will do, in one line, before Next does it.
-        let will = self.what_will_happen();
-        if !will.is_empty() {
-            note(ui, &t, &will);
-        }
         match self.state.profile_name() {
             Err(NameError::Duplicate) => {
                 if let Some(text) = NameError::Duplicate.text(Named::Profile) {
@@ -1733,21 +1727,6 @@ impl Setup {
     fn keep_facts(&self) -> String {
         let (name, mods) = self.existing_line();
         format!("{name} · {mods} mods on")
-    }
-
-    /// The line under the cards: what Next will do to the profile, and what it will leave alone.
-    fn what_will_happen(&self) -> String {
-        let (name, mods) = self.existing_line();
-        let has = self.state.profile_has_mods();
-        match (self.state.starting, has) {
-            (Starting::Keep, _) | (Starting::Empty, true) => PROFILE_KEEPS
-                .replace("{name}", &name)
-                .replace("{n}", &mods.to_string()),
-            (Starting::Beautiful, true) => PROFILE_LIST_INTO
-                .replace("{name}", &name)
-                .replace("{n}", &mods.to_string()),
-            (Starting::Beautiful | Starting::Empty, false) => String::new(),
-        }
     }
 
     /// What the Beautiful card says it holds, from what `raul modlist install --dry-run` read.
@@ -1904,7 +1883,7 @@ impl Setup {
                         ui.label(
                             RichText::new(DONE_TITLE)
                                 .text_style(theme::title_style())
-                                .size(theme::base(ui.ctx()) * 1.9),
+                                .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_TITLE_REM),
                         );
                         ui.add(
                             egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color()))
@@ -2166,15 +2145,16 @@ fn path_or(f: &Field, none: &str) -> String {
 
 /// A step's heading (`h2`), with a muted line under it when the step has one.
 fn heading(ui: &mut egui::Ui, t: &Tokens, title: &str, sub: Option<&str>) {
+    ui.add_space(layout::TITLE_MARGIN_TOP);
     ui.label(
         RichText::new(title)
             .text_style(theme::title_style())
-            .size(theme::base(ui.ctx()) * 1.25),
+            .size(theme::base(ui.ctx()) * layout::TITLE_SCALE),
     );
     if let Some(sub) = sub {
         ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
     }
-    ui.add_space(8.0);
+    ui.add_space(layout::TITLE_MARGIN_BOTTOM);
 }
 
 /// A muted line under a step's content.
@@ -2250,13 +2230,13 @@ fn welcome(ui: &mut egui::Ui, t: &Tokens) {
                 ui.label(
                     RichText::new(WELCOME_TITLE)
                         .text_style(theme::title_style())
-                        .size(theme::base(ui.ctx()) * 1.9),
+                        .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_TITLE_REM),
                 );
                 ui.add_space(4.0);
                 ui.add(
                     egui::Label::new(
                         RichText::new(WELCOME_LEAD)
-                            .size(theme::base(ui.ctx()) * 1.05)
+                            .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_LEAD_REM)
                             .color(t.muted.color()),
                     )
                     .wrap(),
@@ -3325,9 +3305,12 @@ mod tests {
         h.run_steps(4);
         settle(&mut h);
         assert!(
-            h.query_by_label_contains("Default keeps its 3 Mods and its name")
-                .is_some(),
-            "the step says what will happen"
+            h.query_by_label_contains("keeps its").is_none(),
+            "the demo's step has no note about what Next will do"
+        );
+        assert!(
+            h.query_by_label_contains("Default · 3 mods on").is_some(),
+            "the Keep card says what the profile holds"
         );
         press(&mut h, NEXT);
         let calls = calls(&exec);

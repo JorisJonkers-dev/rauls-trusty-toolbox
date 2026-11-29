@@ -148,7 +148,7 @@ fn semibold(size: f32) -> egui::FontId {
 
 /// A whole-point size as the `i8` of an [`egui::Margin`] field; every size in [`sizes`] is whole points.
 #[allow(clippy::cast_possible_truncation)]
-fn pts(points: f32) -> i8 {
+pub(crate) fn pts(points: f32) -> i8 {
     points as i8
 }
 
@@ -586,11 +586,15 @@ fn text_button(
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        semibold(text_size),
-        egui::Color32::PLACEHOLDER,
-    );
+    // The action bar's buttons are semibold; a quiet button in a row or a card reads lighter, in the regular face.
+    let font = if kind == ButtonKind::Quiet && height != sizes::ACTION_BAR_BUTTON {
+        egui::FontId::proportional(text_size)
+    } else {
+        semibold(text_size)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
     let icon_size = if height > sizes::SMALL_BUTTON_HEIGHT {
         sizes::BUTTON_ICON
     } else {
@@ -1244,6 +1248,11 @@ pub const HEADER_HEIGHT: f32 = 48.0;
 pub struct PageHeader<'a> {
     /// The page whose icon the tile draws.
     pub page: PageId,
+    /// An icon for the tile instead of the page's own (the TTW flow has one).
+    pub icon: Option<Icon>,
+    /// The sub line as parts with a tone of their own (the demo's orange counts); when there are none, `sub` is
+    /// the line.
+    pub parts: &'a [SubPart<'a>],
     /// The title.
     pub title: &'a str,
     /// The muted sub line after the title.
@@ -1458,6 +1467,15 @@ pub fn status_text(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response 
     response
 }
 
+/// One part of a header's sub line: its text and, when it is not the plain muted colour, its tone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SubPart<'a> {
+    /// The words.
+    pub text: &'a str,
+    /// The tone of the words; `None` is muted.
+    pub tone: Option<Tone>,
+}
+
 /// A page's header (`.phdr`): the icon tile, the title, the muted sub line, and at the right the status pill and the
 /// profile chip. Returns the chip's response when the header carries one, so the caller can open the profile menu.
 pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::Response> {
@@ -1473,12 +1491,11 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                 egui::Sense::hover(),
             );
             ui.painter().rect_filled(tile, 14.0, t.raise2.color());
-            crate::shell::nav_icon(
-                ui.painter(),
-                egui::Rect::from_center_size(tile.center(), egui::vec2(26.0, 26.0)),
-                header.page,
-                t.accent.color(),
-            );
+            let glyph = egui::Rect::from_center_size(tile.center(), egui::vec2(26.0, 26.0));
+            match header.icon {
+                Some(icon) => icons::paint(ui.painter(), glyph, icon, t.accent.color()),
+                None => crate::shell::nav_icon(ui.painter(), glyph, header.page, t.accent.color()),
+            }
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -1503,10 +1520,16 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                         status_icon(ui, tone);
                     }
                     let sub_colour = header.status.map_or(t.muted, |tone| tone_colour(t, tone));
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(header.sub).color(sub_colour.color()))
+                    if header.parts.is_empty() {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(header.sub).color(sub_colour.color()),
+                            )
                             .truncate(),
-                    );
+                        );
+                    } else {
+                        sub_parts(ui, t, header.parts);
+                    }
                 });
                 chip
             })
@@ -1514,6 +1537,18 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
         },
     )
     .inner
+}
+
+/// The parts of a sub line one after the other, each in its tone, joined by a muted dot.
+fn sub_parts(ui: &mut egui::Ui, t: theme::Tokens, parts: &[SubPart<'_>]) {
+    ui.spacing_mut().item_spacing.x = 4.0;
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            ui.label(egui::RichText::new("·").color(t.muted.color()));
+        }
+        let colour = part.tone.map_or(t.muted, |tone| tone_colour(t, tone));
+        ui.add(egui::Label::new(egui::RichText::new(part.text).color(colour.color())).truncate());
+    }
 }
 
 #[cfg(test)]
