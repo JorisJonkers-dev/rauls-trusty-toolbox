@@ -220,11 +220,16 @@ fn history(ui: &mut egui::Ui, t: &Tokens, record: &BenchmarkRecord, state: &mut 
         );
     }
     // The labels under the points: all of them when they fit, else every few.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
     let every = ((plot.n as f32 * 76.0 / plot.area.width().max(1.0)).ceil() as usize).max(1);
     for (i, label) in labels.iter().enumerate() {
         if i % every == 0 || i + 1 == plot.n {
             painter.text(
-                egui::pos2(plot.x(i), rect.bottom() - 22.0),
+                egui::pos2(plot.x(i).min(rect.right() - 36.0), rect.bottom() - 22.0),
                 egui::Align2::CENTER_TOP,
                 label,
                 font.clone(),
@@ -236,7 +241,7 @@ fn history(ui: &mut egui::Ui, t: &Tokens, record: &BenchmarkRecord, state: &mut 
     let mut marker_hit: Option<String> = None;
     for change in &changes {
         let i = change.at - first;
-        let x = (plot.x(i - 1) + plot.x(i)) / 2.0;
+        let x = f32::midpoint(plot.x(i - 1), plot.x(i));
         painter.add(egui::Shape::dashed_line(
             &[
                 egui::pos2(x, plot.area.top() - 4.0),

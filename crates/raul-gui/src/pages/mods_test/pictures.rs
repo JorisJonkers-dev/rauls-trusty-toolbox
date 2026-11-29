@@ -462,6 +462,7 @@ impl PicturesTab {
     }
 
     /// The places, the controls and the pictures.
+    #[allow(clippy::too_many_lines)]
     fn browser(&mut self, ui: &mut egui::Ui, t: &Tokens, places: &[String]) {
         ui.horizontal(|ui| {
             egui::Frame::new()
@@ -507,7 +508,7 @@ impl PicturesTab {
                 };
                 let response = widgets::small_button(ui, kind, &place_name(place));
                 response.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::Button, true, on, &place_name(place))
+                    egui::WidgetInfo::selected(egui::Role::Button, true, on, place_name(place))
                 });
                 if response.clicked() {
                     chosen = Some(place.clone());
@@ -601,12 +602,17 @@ impl PicturesTab {
                 else {
                     continue;
                 };
-                ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
-                    ui.set_width(width);
-                    let moved = self.one(ui, t, *which, &set, place, width, &names, &mut changed);
-                    pan.0 += moved.0;
-                    pan.1 += moved.1;
-                });
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, 0.0),
+                    egui::Layout::top_down(egui::Align::LEFT),
+                    |ui| {
+                        ui.set_width(width);
+                        let moved =
+                            self.one(ui, t, *which, &set, place, width, &names, &mut changed);
+                        pan.0 += moved.0;
+                        pan.1 += moved.1;
+                    },
+                );
             }
             pan
         });
@@ -621,7 +627,12 @@ impl PicturesTab {
     }
 
     /// One picture with its caption and its set picker; returns how far the person moved it.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        clippy::format_push_string,
+        clippy::if_not_else
+    )]
     fn one(
         &mut self,
         ui: &mut egui::Ui,
@@ -662,7 +673,7 @@ impl PicturesTab {
             match self.loader.get(&file) {
                 Slot::Loading => label.push_str(", loading"),
                 Slot::Broken(why) => {
-                    label.push_str(&format!(", cannot be shown: {}", short_why(why)))
+                    label.push_str(&format!(", cannot be shown: {}", short_why(why)));
                 }
                 Slot::Ready(..) => {}
             }

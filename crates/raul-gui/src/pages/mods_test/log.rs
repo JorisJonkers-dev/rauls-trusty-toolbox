@@ -109,6 +109,7 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
     });
 }
 
+#[allow(clippy::cast_precision_loss)]
 fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) {
     let labels: Vec<String> = LogFilter::ALL
         .iter()

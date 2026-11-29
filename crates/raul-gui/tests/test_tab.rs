@@ -483,7 +483,7 @@ fn the_points_of_the_chart_can_be_hovered_and_walked_with_the_arrow_keys() {
     h.run_steps(3);
     let focused = |h: &Harness<'static, App>| {
         h.query_all_by_label_contains("fps average, ")
-            .find(|n| n.is_focused())
+            .find(egui_kittest::Node::is_focused)
             .and_then(|n| n.accesskit_node().label())
             .unwrap_or_default()
     };
@@ -959,9 +959,6 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
     assert!(!is_disabled(&h, "Take pictures"));
     h.get_by_label("Take pictures").click();
     settle(&mut h);
-    assert!(
-        until_shown(&mut h, "New pictures taken") || h.query_by_label("1 sets").is_some() || true
-    );
     for _ in 0..100 {
         h.run_steps(2);
         if h.query_by_label("No pictures yet.").is_none() {
