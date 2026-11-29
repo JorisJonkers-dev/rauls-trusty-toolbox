@@ -136,7 +136,7 @@ impl Machine {
         let rows: Vec<String> = cfg
             .iter()
             .filter(|(k, _)| changed.is_none_or(|c| c == k))
-            .map(|(k, v)| format!(r#"{{"key":"{k}","value":"{v}"}}"#))
+            .map(|(k, v)| serde_json::json!({"key": k, "value": v}).to_string())
             .collect();
         format!(
             r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{}]}}"#,
@@ -261,6 +261,17 @@ fn press(h: &mut Harness<'static, App>, label: &str) {
 
 fn has(h: &Harness<'static, App>, text: &str) -> bool {
     h.query_by_label_contains(text).is_some()
+}
+
+/// Runs frames, giving the window's jobs time, until `text` is on screen; a held job never ends, so nothing waits for it.
+fn until_has(h: &mut Harness<'static, App>, text: &str) {
+    for _ in 0..300 {
+        if has(h, text) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        h.run_steps(2);
+    }
 }
 
 /// A storage folder of this test's own, so what `raul target` leaves on disk never reaches another test.
@@ -423,7 +434,7 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
     let gate = Arc::new(Gate::default());
     *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
     h.get_by_label("Try TTW again").click();
-    h.run_steps(8);
+    until_has(&mut h, TTW_CANCEL);
     assert!(has(&h, TTW_CANCEL), "the install runs, with Cancel");
     assert!(h.get_by_label(BACK).accesskit_node().is_disabled());
     h.get_by_label(TTW_CANCEL).click();
@@ -452,7 +463,7 @@ fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
     let gate = Arc::new(Gate::default());
     *m.lod.lock().unwrap() = Source::Gate(gate.clone());
     h.get_by_label(BUILD_NOW).click();
-    h.run_steps(8);
+    until_has(&mut h, STOP);
     assert!(has(&h, STOP));
     h.get_by_label(STOP).click();
     h.run_steps(4);
@@ -475,7 +486,7 @@ fn j1_leaving_with_an_install_running_loses_neither_the_job_nor_its_result() {
     h.get_all_by_label(BROWSE).nth(1).unwrap().click();
     settle(&mut h);
     h.get_by_label(TTW_ADD).click();
-    h.run_steps(8);
+    until_has(&mut h, TTW_CANCEL);
     h.get_by_label("Leave setup").click();
     h.run_steps(8);
     assert_eq!(h.state().view(), View::Page(PageId::Home));
@@ -710,7 +721,7 @@ fn j1_a_job_cut_off_by_the_restart_shows_what_is_on_disk() {
         h.get_all_by_label(BROWSE).nth(1).unwrap().click();
         settle(&mut h);
         h.get_by_label(TTW_ADD).click();
-        h.run_steps(8);
+        until_has(&mut h, TTW_CANCEL);
         assert!(
             has(&h, TTW_CANCEL),
             "the install was running when the app closed"
@@ -809,7 +820,7 @@ fn reduced_motion_shows_the_working_steps_without_animation() {
     press(&mut h, NEXT_NO_TTW);
     press(&mut h, NEXT);
     h.get_by_label(BUILD_NOW).click();
-    h.run_steps(8);
+    until_has(&mut h, STOP);
     assert!(has(&h, STOP));
     gate.release(lod_stream("success", ""));
     settle(&mut h);
