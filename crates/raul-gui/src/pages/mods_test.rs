@@ -719,9 +719,7 @@ impl TestTab {
             ui,
             &title,
             open,
-            |ui| {
-                ui.label(RichText::new(&title).color(t.muted.color()));
-            },
+            |ui| fold_title(ui, t, &title),
             |ui| {
                 if known.is_empty() {
                     ui.label(RichText::new(KNOWN_NONE).color(t.muted.color()));
@@ -746,6 +744,17 @@ impl TestTab {
             self.stable_open = !open;
         }
     }
+}
+
+/// The title of a fold row, painted rather than made a node of its own: the row carries the name for assistive technology.
+fn fold_title(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::proportional(crate::theme::base(ui.ctx())),
+        t.muted.color(),
+    );
+    let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+    ui.painter().galley(rect.min, galley, t.muted.color());
 }
 
 /// What the stability card was asked.

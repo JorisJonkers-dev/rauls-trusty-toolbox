@@ -246,8 +246,8 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
-        h.query_by_label_contains(&place).is_some(),
-        "the card names {place}"
+        h.query_all_by_label_contains(&place).count() >= 2,
+        "the card and the log name {place}"
     );
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));

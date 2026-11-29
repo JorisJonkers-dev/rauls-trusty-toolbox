@@ -308,6 +308,16 @@ fn history(ui: &mut egui::Ui, t: &Tokens, record: &BenchmarkRecord, state: &mut 
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
         let focused = response.has_focus();
         if focused {
+            // The arrows walk the points here: the toolkit must not also move the focus on its own.
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        ..egui::EventFilter::default()
+                    },
+                );
+            });
             let keys = ui.input(|input| {
                 (
                     input.key_pressed(egui::Key::ArrowRight),

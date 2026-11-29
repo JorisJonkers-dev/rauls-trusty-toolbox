@@ -100,9 +100,7 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
             ui,
             &title,
             open,
-            |ui| {
-                ui.label(RichText::new(&title).color(t.muted.color()));
-            },
+            |ui| super::fold_title(ui, t, &title),
             |ui| full_log(ui, t, state, shown),
         );
         if response.clicked() {
@@ -143,7 +141,7 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
                         .frame(egui::Frame::NONE)
                         .align(egui::Align2::LEFT_CENTER),
                 )
-                .widget_info(|| egui::WidgetInfo::text_edit(true, "", "", SEARCH_LOG));
+                .accessible_name(SEARCH_LOG);
             });
         });
     ui.add_space(8.0);

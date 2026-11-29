@@ -190,10 +190,9 @@ impl Jobs {
         let runner = self.pictures.clone().unwrap_or_else(|| {
             Arc::new(raul_ui_service::pictures::EnginePictures::new(
                 self.context.clone(),
-                request,
             ))
         });
-        let job = raul_ui_service::pictures::job(runner);
+        let job = raul_ui_service::pictures::job(request.clone(), runner);
         self.start_direct(Action::Scene, job, false)
     }
 

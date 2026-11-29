@@ -45,53 +45,58 @@ pub fn parse_result(stdout: &str) -> Option<PicturesResult> {
 
 /// What takes the pictures.
 pub trait PictureRunner: Send + Sync {
-    /// Takes the pictures into the folder of the request, ending early when `stop` says so.
+    /// Takes the pictures into the folder of `request`, ending early when `stop` says so.
     ///
     /// # Errors
     /// Why it could not run at all (no game, no engine, the Instance is in use, a place that would not load).
-    fn take(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<PicturesEnd, String>;
+    fn take(
+        &self,
+        request: &PicturesRequest,
+        stop: &(dyn Fn() -> bool + Sync),
+    ) -> Result<PicturesEnd, String>;
 }
 
 /// The real run: the engine's tool, linked into `raul`, over the Profile of the Instance.
 #[derive(Debug, Clone)]
 pub struct EnginePictures {
     context: Context,
-    request: PicturesRequest,
 }
 
 impl EnginePictures {
-    /// The run over what `request` names, reading `raul config` from `context`.
-    pub fn new(context: Context, request: &PicturesRequest) -> Self {
-        Self {
-            context,
-            request: request.clone(),
-        }
+    /// The run reading `raul config` from `context`.
+    pub fn new(context: Context) -> Self {
+        Self { context }
     }
 }
 
 impl PictureRunner for EnginePictures {
-    fn take(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<PicturesEnd, String> {
+    fn take(
+        &self,
+        request: &PicturesRequest,
+        stop: &(dyn Fn() -> bool + Sync),
+    ) -> Result<PicturesEnd, String> {
         raul_cli::scene::pictures_built_in(
             &self.context,
-            self.request.instance.as_deref(),
-            self.request.profile.as_deref(),
-            &self.request.out,
+            request.instance.as_deref(),
+            request.profile.as_deref(),
+            &request.out,
             stop,
         )
     }
 }
 
 /// The job that takes the pictures with `runner`.
-pub fn job(runner: Arc<dyn PictureRunner>) -> DirectJob {
+pub fn job(request: PicturesRequest, runner: Arc<dyn PictureRunner>) -> DirectJob {
     DirectJob::streaming(None, move |sink, cancel| {
         let stop = || cancel.is_cancelled();
-        run(runner.as_ref(), &stop, sink)
+        run(runner.as_ref(), &request, &stop, sink)
     })
 }
 
 /// The `raul-events` lines of the run, and its exit code and the reason when it did not end well.
 fn run(
     runner: &dyn PictureRunner,
+    request: &PicturesRequest,
     stop: &(dyn Fn() -> bool + Sync),
     sink: &mut dyn FnMut(&str),
 ) -> (u8, Option<String>) {
@@ -116,7 +121,7 @@ fn run(
     say(serde_json::json!({
         "event": "progress", "phase": "pictures", "done": 0, "of": 1, "message": "Taking pictures",
     }));
-    match runner.take(stop) {
+    match runner.take(request, stop) {
         Err(why) => {
             finish(&mut say, "failed", 4, Some(&why));
             (4, Some(why))
@@ -291,7 +296,11 @@ mod tests {
     }
 
     impl PictureRunner for Script {
-        fn take(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<PicturesEnd, String> {
+        fn take(
+            &self,
+            _request: &PicturesRequest,
+            stop: &(dyn Fn() -> bool + Sync),
+        ) -> Result<PicturesEnd, String> {
             match self {
                 Script::Done(folder, taken) => Ok(PicturesEnd::Done {
                     folder: folder.clone(),
@@ -313,7 +322,7 @@ mod tests {
         let spec = JobSpec::new(JobId(1), Action::Scene, Vec::new());
         let out = crate::direct::run_direct(
             &spec,
-            job(Arc::new(script)),
+            job(PicturesRequest::default(), Arc::new(script)),
             &mut |e| {
                 table.apply(e);
             },
@@ -362,15 +371,13 @@ mod tests {
     #[test]
     fn the_engine_run_without_a_game_is_refused() {
         let dir = nvmod_testkit::TempDir::new("pictures-engine");
-        let runner = EnginePictures::new(
-            Context::new(),
-            &PicturesRequest {
-                profile: Some("nope".into()),
-                out: dir.path().join("run"),
-                ..PicturesRequest::default()
-            },
-        );
-        assert!(runner.take(&|| false).is_err());
+        let request = PicturesRequest {
+            profile: Some("nope".into()),
+            out: dir.path().join("run"),
+            ..PicturesRequest::default()
+        };
+        let runner = EnginePictures::new(Context::new());
+        assert!(runner.take(&request, &|| false).is_err());
     }
 
     #[test]

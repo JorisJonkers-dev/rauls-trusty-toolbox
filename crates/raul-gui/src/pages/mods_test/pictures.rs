@@ -483,7 +483,7 @@ impl PicturesTab {
                                 .frame(egui::Frame::NONE)
                                 .align(egui::Align2::LEFT_CENTER),
                         )
-                        .widget_info(|| egui::WidgetInfo::text_edit(true, "", "", SEARCH_PLACES));
+                        .accessible_name(SEARCH_PLACES);
                     });
                 });
         });
@@ -719,6 +719,16 @@ impl PicturesTab {
             self.state.view.reset();
         }
         if response.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        ..egui::EventFilter::default()
+                    },
+                );
+            });
             let (zoom_in, zoom_out, reset, dx, dy) = ui.input(|i| {
                 (
                     i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
