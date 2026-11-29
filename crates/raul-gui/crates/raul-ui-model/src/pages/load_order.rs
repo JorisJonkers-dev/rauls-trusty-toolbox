@@ -62,6 +62,29 @@ pub fn disable_command(instance: &str, name: &str) -> Command {
     )
 }
 
+/// Where a plugin is moved to: next to another plugin of the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// Right before this plugin.
+    Before(String),
+    /// Right after this plugin.
+    After(String),
+}
+
+/// `raul plugins move <plugin> --before|--after <other> --instance <dir>`: moves one plugin in the Load order. It
+/// refuses a move that puts a plugin above its master; `raul rollback` takes it back.
+pub fn move_command(instance: &str, name: &str, to: &Place) -> Command {
+    let (flag, other) = match to {
+        Place::Before(o) => ("--before", o),
+        Place::After(o) => ("--after", o),
+    };
+    Command::write(
+        "plugins-move",
+        2,
+        &["plugins", "move", name, flag, other, "--instance", instance],
+    )
+}
+
 /// `raul rollback --instance <dir>`: undoes the last change of the Instance, here the applied sort.
 pub fn undo_command(instance: &str) -> Command {
     Command::write("rollback", 1, &["rollback", "--instance", instance])
@@ -444,6 +467,15 @@ impl State {
         self.phase = Phase::Loading;
     }
 
+    /// A plugin was moved by hand. `journal` is the one `raul rollback` undoes, so Undo is offered; the list is read
+    /// again.
+    pub fn moved(&mut self, journal: Option<String>) {
+        if journal.is_some() {
+            self.journal = journal;
+        }
+        self.phase = Phase::Loading;
+    }
+
     /// The step that ran failed: back to where it started, with the problem shown.
     pub fn failed(&mut self, problem: Problem) {
         self.phase = match self.phase {
@@ -729,6 +761,32 @@ mod tests {
         let off = disable_command("/i", "A.esp");
         assert_eq!(off.id, "plugins-disable");
         assert_eq!(off.rest(), ["A.esp", "--instance", "/i"]);
+    }
+
+    #[test]
+    fn a_move_names_the_plugin_the_place_and_the_instance_and_keeps_its_journal() {
+        let before = move_command("/i", "A.esp", &Place::Before("B.esp".into()));
+        assert_eq!(before.id, "plugins-move");
+        assert!(before.writes);
+        assert_eq!(
+            before.rest(),
+            ["A.esp", "--before", "B.esp", "--instance", "/i"]
+        );
+        let after = move_command("/i", "A.esp", &Place::After("B.esp".into()));
+        assert_eq!(
+            after.rest(),
+            ["A.esp", "--after", "B.esp", "--instance", "/i"]
+        );
+        let mut s = State::default();
+        s.changing();
+        s.moved(Some("j".into()));
+        assert_eq!((s.phase, s.journal.as_deref()), (Phase::Loading, Some("j")));
+        s.moved(None);
+        assert_eq!(
+            s.journal.as_deref(),
+            Some("j"),
+            "an unchanged move keeps Undo"
+        );
     }
 
     fn with_masters(name: &str, masters: &[(&str, bool, bool)]) -> Plugin {

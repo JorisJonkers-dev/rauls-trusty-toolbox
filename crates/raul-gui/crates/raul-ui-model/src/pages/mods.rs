@@ -21,6 +21,15 @@ pub fn undo_command(instance: &str) -> Command {
     Command::write("rollback", 1, &["rollback", "--instance", instance])
 }
 
+/// `raul stable revert --instance <dir>`: takes the setup back to where the last passed stability test found it.
+pub fn stable_revert_command(instance: &str) -> Command {
+    Command::write(
+        "stable-revert",
+        2,
+        &["stable", "revert", "--instance", instance],
+    )
+}
+
 /// `raul lod mods --instance <dir>`: which of them are generated LOD.
 pub fn generated_command(instance: &str) -> Command {
     Command::read("lod-mods", 2, &["lod", "mods", "--instance", instance])
