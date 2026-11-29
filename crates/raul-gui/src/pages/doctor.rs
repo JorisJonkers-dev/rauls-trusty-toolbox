@@ -13,6 +13,7 @@
 use super::settings::{Pending, failure_of, section_counted, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
+use crate::icons::Icon;
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui;
 use raul_core::checks::{self, Area, Check, CheckId, GameState, Level, MissingMaster, SetupState};
@@ -445,12 +446,14 @@ impl Page for Doctor {
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if self.running.is_some() {
-            if widgets::button(ui, ButtonKind::Ghost, CANCEL).clicked() {
+            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, CANCEL).clicked() {
                 self.cancel(cx);
             }
         } else {
             let label = if self.done.is_some() { RUN_AGAIN } else { RUN };
-            if widgets::button(ui, ButtonKind::Primary, label).clicked() {
+            if widgets::bar_button(ui, true, ButtonKind::Primary, Some(Icon::Refresh), label)
+                .clicked()
+            {
                 self.run(cx);
             }
         }
