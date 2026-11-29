@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795917035019,
+  "lastUpdate": 1795917844618,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15385,6 +15385,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.197959,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e84a3f50c753866935bb0d0e23a5668b478c9c91",
+          "message": "feat(gui): Settings path rows and TTW row follow the design demo (#774)\n\n* feat(gui): Settings path rows follow the demo, TTW is a Mod row\n\nPath rows show a check mark with the status, plus Browse and Find. Browse puts the cursor in the typed path field, as on the TTW page. When TTW is installed as a Mod, Game installations lists it as Added with a Show in Mods link, and the installer path moves to Toolbox storage.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T02:02:04Z",
+          "tree_id": "6a9dc61559b478f0390a7215f598a40617bf95d8",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e84a3f50c753866935bb0d0e23a5668b478c9c91"
+        },
+        "date": 1795917843552,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.894501,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.619263,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.477937000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.968127999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.303673,
             "unit": "ms"
           }
         ]
