@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795972691482,
+  "lastUpdate": 1795973473268,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15924,6 +15924,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.954639,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d68165bd910ec2e02bec0919ec46ac9be8a9619",
+          "message": "fix(gui): engine errors after the last place are not a stop in a place (#787)\n\nWhen every place loaded but the engine logged an error, the details of the\nstability test said \"Stopped in (after the last place)\". They now say what\nhappened. A new test checks that such an error fails the stability test and\nthat the engine's message is shown.",
+          "timestamp": "2026-11-29T17:29:04Z",
+          "tree_id": "c5fa377f999b40cdef7ecc145bdb53abd0091c07",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8d68165bd910ec2e02bec0919ec46ac9be8a9619"
+        },
+        "date": 1795973472214,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.0790739999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.6887550000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.793936,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.518145,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.780243,
             "unit": "ms"
           }
         ]
