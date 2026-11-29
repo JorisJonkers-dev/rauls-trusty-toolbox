@@ -303,6 +303,23 @@ pub mod fake {
     use super::{Ask, Backend, Reply};
     use std::sync::{Condvar, Mutex};
 
+    /// Waits until the dialog is answered: calls `open`, which runs a frame and says whether the dialog is still
+    /// open. The answer comes from a thread of its own and is no job, so waiting for the jobs does not wait for it,
+    /// and a fixed time is too short on a slow machine.
+    ///
+    /// # Panics
+    /// When the dialog is still open after half a minute.
+    pub fn until_answered(mut open: impl FnMut() -> bool) {
+        let start = std::time::Instant::now();
+        while open() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(30),
+                "the dialog never answered"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     /// Answers with `reply` and keeps every question.
     #[derive(Debug)]
     pub struct Answers {
