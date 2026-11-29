@@ -32,6 +32,7 @@ crate::texts!(TEXTS {
     STATE_IDLE = "Update check not run";
     SECTION_PARTS = "Toolbox and its parts";
     ROLE_TOOLBOX = "This app";
+    PARTS_HINT = "The parts ship inside the app and update with it.";
     WILL_BE_UPDATED = "{version} · will be updated";
     TAG_WILL_UPDATE = "Will be updated";
     TAG_WITH_TOOLBOX = "Comes with the Toolbox";
@@ -546,7 +547,8 @@ impl Versions {
         let version = self.state.raul().map(str::to_owned);
         let newer = self.state.newer().map(|r| r.version.clone());
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_PARTS);
+            let header = widgets::section_header(ui, SECTION_PARTS);
+            widgets::header_hint(ui, &header.rect, PARTS_HINT);
             ui.add_space(widgets::sizes::ROWS_GAP);
             Row {
                 title: TOOLBOX_LABEL,
@@ -554,9 +556,11 @@ impl Versions {
                 selected: false,
             }
             .show(ui, |ui| match (&version, &newer) {
+                // Right to left: the installed version is the rightmost, the newer one sits left of it.
                 (Some(v), Some(n)) => {
-                    let line = format!("{v} → {n}");
-                    ui.label(RichText::new(line).monospace().color(t.muted.color()));
+                    ui.label(RichText::new(v).monospace().color(t.text.color()));
+                    let line = WILL_BE_UPDATED.replace("{version}", n);
+                    ui.label(RichText::new(line).color(t.muted.color()));
                 }
                 (Some(v), None) => {
                     ui.label(RichText::new(v).monospace().color(t.muted.color()));
@@ -994,6 +998,14 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         panic!("`raul {command}` never ran");
+    }
+
+    #[test]
+    fn the_toolbox_row_pairs_the_newer_and_the_installed_version() {
+        let mut h = harness("update-available", Arc::new(Recording::default()));
+        h.run_steps(3);
+        assert!(h.query_by_label("0.3.0 · will be updated").is_some());
+        assert!(h.query_by_label("0.2.0").is_some());
     }
 
     #[test]

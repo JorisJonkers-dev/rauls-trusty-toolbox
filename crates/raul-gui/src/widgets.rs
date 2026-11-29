@@ -212,6 +212,47 @@ pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
     response
 }
 
+/// The count at the right end of a section header, left of the chevron the caller draws (the demo's `sech` count).
+pub fn header_count(ui: &mut egui::Ui, header: &egui::Rect, count: usize, t: &theme::Tokens) {
+    let area = egui::Rect::from_center_size(
+        egui::pos2(header.right() - 44.0 - 10.0, header.center().y),
+        egui::vec2(20.0, 24.0),
+    );
+    ui.put(
+        area,
+        egui::Label::new(egui::RichText::new(count.to_string()).color(t.muted.color())),
+    );
+}
+
+/// A small info icon at the right end of a section header, with `hover` as its hover text (the demo's `sech` hint).
+pub fn header_hint(ui: &mut egui::Ui, header: &egui::Rect, hover: &str) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let area = egui::Rect::from_center_size(
+        egui::pos2(header.right() - 22.0, header.center().y),
+        egui::vec2(24.0, 24.0),
+    );
+    let response = ui.interact(
+        area,
+        ui.scope_id().with("header-hint"),
+        egui::Sense::hover(),
+    );
+    let colour = if response.hovered() {
+        t.text.color()
+    } else {
+        t.muted.color()
+    };
+    let stroke = egui::Stroke::new(1.4, colour);
+    let c = area.center();
+    let p = ui.painter();
+    p.circle_stroke(c, 7.5, stroke);
+    p.line_segment(
+        [c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 3.5)],
+        stroke,
+    );
+    p.circle_filled(c + egui::vec2(0.0, -3.2), 0.9, colour);
+    response.on_hover_text(hover)
+}
+
 /// A row of a card: a title, an optional muted sub line under it, and trailing content at the right end, over
 /// a `raise2` fill (`.r`).
 ///

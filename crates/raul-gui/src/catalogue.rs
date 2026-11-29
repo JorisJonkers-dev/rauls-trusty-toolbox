@@ -61,6 +61,7 @@ texts!(SHELL {
     PROFILES = "Profiles";
     DEFAULT_PROFILE = "Default";
     NOT_TESTED_YET = "Not tested yet";
+    TESTED_STABLE = "Tested stable";
     NOT_TESTED_NOTE = "not tested";
     UPDATE_AVAILABLE = "Update available";
     NEW_PROFILE = "New profile…";
