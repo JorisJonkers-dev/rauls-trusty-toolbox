@@ -970,7 +970,7 @@ fn fixture(name: &'static str, state: State) -> Fixture {
     f
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let changed_set = [

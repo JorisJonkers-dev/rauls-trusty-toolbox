@@ -4,7 +4,7 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 
 | | Built | Has a test | Tested on some OSes | Tested on all OSes | Not built yet | Needs the game to test | Not needed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Total** | 178/180 | 172 | 172 | 146 | 2 | 3 | 1 |
+| **Total** | 178/180 | 172 | 172 | 147 | 2 | 3 | 1 |
 | **Benchmarks** | 5/6 | 5 | 5 | 5 | 1 | 0 | 0 |
 | raul bench (`bench.suite`) | 5/6 | 5 | 5 | 5 | 1 | 0 | 0 |
 | **Command line** | 7/7 | 7 | 7 | 7 | 0 | 0 | 0 |
@@ -16,9 +16,9 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 | Finding game copies (`detect.games`) | 9/9 | 8 | 8 | 8 | 0 | 0 | 0 |
 | **What raul promises about how it works** | 12/12 | 11 | 11 | 5 | 0 | 0 | 0 |
 | How raul is built (`guarantees.build`) | 12/12 | 11 | 11 | 5 | 0 | 0 | 0 |
-| **The window** | 15/15 | 15 | 15 | 10 | 0 | 0 | 0 |
+| **The window** | 15/15 | 15 | 15 | 11 | 0 | 0 | 0 |
 | The pages (`gui.pages`) | 8/8 | 8 | 8 | 4 | 0 | 0 | 0 |
-| The shell (`gui.shell`) | 7/7 | 7 | 7 | 6 | 0 | 0 | 0 |
+| The shell (`gui.shell`) | 7/7 | 7 | 7 | 7 | 0 | 0 | 0 |
 | **Distant view (LOD)** | 26/26 | 25 | 25 | 25 | 0 | 1 | 0 |
 | Generating the distant view (`lod.generate`) | 13/13 | 12 | 12 | 12 | 0 | 1 | 0 |
 | The LOD settings (`lod.settings`) | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
@@ -143,7 +143,7 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 | The registry has every page in order | `gui.shell.pages_in_order` | tested on all OSes | `crates/raul-gui/src/pages/mod.rs::the_registry_has_every_page_in_order_then_the_flows` |
 | Number keys open the pages in order | `gui.shell.number_keys` | tested on all OSes | `crates/raul-gui/tests/shell.rs::number_keys_open_the_pages_in_order` |
 | Every page fits its window at the smallest and a large size | `gui.shell.fits_window` | tested on all OSes | `crates/raul-gui/tests/fits_window.rs::no_page_fixture_is_wider_or_taller_than_its_window` |
-| Every page matches its picture | `gui.shell.snapshots` | tested on some OSes | `crates/raul-gui/tests/snapshots.rs::every_page_fixture_matches_its_snapshot` |
+| The palette and the Shortcuts overlay open and close with the keyboard | `gui.shell.overlays_by_keyboard` | tested on all OSes | `crates/raul-gui/tests/palette.rs::ctrl_k_opens_the_palette_and_escape_closes_it`, `crates/raul-gui/tests/palette.rs::the_question_mark_opens_the_shortcuts_and_close_or_escape_ends_them` |
 | Text reads on every surface | `gui.shell.theme_contrast` | tested on all OSes | `crates/raul-gui/src/theme.rs::every_text_colour_reads_on_every_surface` |
 | The bundled font comes with its licence | `gui.shell.fonts_licensed` | tested on all OSes | `crates/raul-gui/src/fonts.rs::inter_is_bundled_with_its_licence` |
 | Every error has a plain detail line | `gui.shell.plain_errors` | tested on all OSes | `crates/raul-gui/src/catalogue.rs::every_error_has_a_plain_detail_line` |

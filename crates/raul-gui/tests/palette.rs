@@ -6,6 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
+use raul_testkit::{covers, ids};
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::{Exec, Output};
 use std::sync::Arc;
@@ -46,6 +47,7 @@ fn ctrl_k(h: &mut Harness<'_, App>) {
 
 #[test]
 fn ctrl_k_opens_the_palette_and_escape_closes_it() {
+    covers(&[ids::gui::shell::OVERLAYS_BY_KEYBOARD]);
     let mut h = harness();
     assert!(h.query_by_label("Install mod…").is_none());
     ctrl_k(&mut h);
@@ -140,12 +142,19 @@ fn a_profile_row_switches_the_profile() {
 }
 
 #[test]
-fn the_question_mark_opens_the_shortcuts_and_close_ends_it() {
+fn the_question_mark_opens_the_shortcuts_and_close_or_escape_ends_them() {
+    covers(&[ids::gui::shell::OVERLAYS_BY_KEYBOARD]);
     let mut h = harness();
     h.key_press(egui::Key::Questionmark);
     h.run_steps(3);
     assert!(h.query_by_label("Search or go to a page").is_some());
     h.get_by_label("Close").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Search or go to a page").is_none());
+    h.key_press(egui::Key::Questionmark);
+    h.run_steps(3);
+    assert!(h.query_by_label("Search or go to a page").is_some());
+    h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_by_label("Search or go to a page").is_none());
 }

@@ -23,6 +23,12 @@ status = "implemented"
 id = "snapshots"
 title = "Every page matches its picture"
 status = "implemented"
+retired = "No test compares pictures: they change with every change of the look. Behaviour and layout are tested."
+
+[[item]]
+id = "overlays_by_keyboard"
+title = "The palette and the Shortcuts overlay open and close with the keyboard"
+status = "implemented"
 
 [[item]]
 id = "theme_contrast"
