@@ -16,7 +16,10 @@ use raul_gui::pages::setup::{
     BACK, BROWSE, BUILD_NOW, FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, STOP, TTW_ADD,
     TTW_CANCEL, TTW_SKIP,
 };
-use raul_gui::picker::{Picker, Reply, fake::Answers};
+use raul_gui::picker::{
+    Picker, Reply,
+    fake::{Answers, until_answered},
+};
 use raul_gui::shell::App;
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::{Exec, Output};
@@ -259,6 +262,23 @@ fn press(h: &mut Harness<'static, App>, label: &str) {
     settle(h);
 }
 
+/// Waits for the answer of the dialog that is open; [`settle`] only waits for jobs.
+fn dialog_answered(h: &mut Harness<'static, App>) {
+    until_answered(|| {
+        h.run_steps(1);
+        h.state_mut().shell_mut().picker.is_open()
+    });
+    h.run_steps(4);
+}
+
+/// Presses the `nth` Browse of the page, waits for the dialog's answer and lets what it started finish.
+fn browse(h: &mut Harness<'static, App>, nth: usize) {
+    h.get_all_by_label(BROWSE).nth(nth).unwrap().click();
+    h.run_steps(2);
+    dialog_answered(h);
+    settle(h);
+}
+
 fn has(h: &Harness<'static, App>, text: &str) -> bool {
     h.query_by_label_contains(text).is_some()
 }
@@ -314,8 +334,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     let mut h = window(&m, picks(&storage));
     to_ttw(&mut h);
     // TTW: Fallout 3 found by itself, the installer picked with Browse (second Browse on the page), then Add TTW.
-    h.get_all_by_label(BROWSE).nth(1).unwrap().click();
-    settle(&mut h);
+    browse(&mut h, 1);
     press(&mut h, TTW_ADD);
     assert!(has(&h, "TTW added"));
     press(&mut h, NEXT);
@@ -405,8 +424,7 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
     ));
     let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
-    h.get_all_by_label(BROWSE).nth(1).unwrap().click();
-    settle(&mut h);
+    browse(&mut h, 1);
     press(&mut h, TTW_ADD);
     assert!(has(&h, "The installer file is not a TTW package"));
     assert!(has(&h, "TTW was not added"));
@@ -463,8 +481,7 @@ fn j1_leaving_with_an_install_running_loses_neither_the_job_nor_its_result() {
     *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
     let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
-    h.get_all_by_label(BROWSE).nth(1).unwrap().click();
-    settle(&mut h);
+    browse(&mut h, 1);
     h.get_by_label(TTW_ADD).click();
     until_has(&mut h, TTW_CANCEL);
     h.get_by_label("Leave setup").click();
@@ -491,10 +508,7 @@ fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_se
     h.get_by_label("Leave setup").click();
     h.run_steps(4);
     held.release();
-    for _ in 0..40 {
-        h.run_steps(2);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    dialog_answered(&mut h);
     assert!(!h.state_mut().shell_mut().picker.is_open());
     assert_eq!(m.count(&["config", "set", "storage.root"]), 0);
 }
@@ -541,7 +555,7 @@ fn walk_to(h: &mut Harness<'static, App>, step: usize) {
         go(h, NEXT, "Toolbox storage");
     }
     if step >= 4 {
-        press(h, BROWSE);
+        browse(h, 0);
         go(h, NEXT, "Install the engine");
     }
     if step >= 5 {
@@ -700,8 +714,7 @@ fn j1_a_job_cut_off_by_the_restart_shows_what_is_on_disk() {
     {
         let mut h = start_app(&m, &file, &storage);
         walk_to(&mut h, 5);
-        h.get_all_by_label(BROWSE).nth(1).unwrap().click();
-        settle(&mut h);
+        browse(&mut h, 1);
         h.get_by_label(TTW_ADD).click();
         until_has(&mut h, TTW_CANCEL);
         assert!(
