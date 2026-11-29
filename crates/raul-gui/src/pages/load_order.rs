@@ -7,7 +7,8 @@
 //! another order.
 
 use super::home::{
-    BANNER_HIDDEN_TOAST, BannerAction, Mark, icon, run_stability_test, untested_banner,
+    BANNER_HIDDEN_TOAST, BannerAction, Mark, icon, revert_to_stable, run_stability_test,
+    untested_banner,
 };
 use super::mods::{chevron, magnifier};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
@@ -860,8 +861,9 @@ impl Page for LoadOrder {
             ui.add_space(12.0);
         }
         if cx.shell.untested == Untested::Shown {
-            match untested_banner(ui, &t) {
+            match untested_banner(ui, &t, cx.shell.can_revert_stable) {
                 Some(BannerAction::Run) => run_stability_test(cx),
+                Some(BannerAction::Revert) => revert_to_stable(cx),
                 Some(BannerAction::NotNow) => {
                     cx.shell.untested = Untested::Dismissed;
                     cx.shell.toast(BANNER_HIDDEN_TOAST);

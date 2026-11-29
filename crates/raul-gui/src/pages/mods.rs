@@ -104,7 +104,6 @@ crate::texts!(TEXTS {
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
     UNDO_HOVER = "Takes back the last change to the mod list.";
-    UNDO_NOTHING = "Nothing to undo.";
     UNDO_ENABLED = "Undo turns {name} off again.";
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
     UNDO_MOVED = "Undo puts {name} back where it was.";
@@ -458,9 +457,12 @@ impl Mods {
         );
     }
 
-    /// Undo for the last change of the list, with what it would take back; off when there is nothing to undo.
+    /// Undo for the last change of the list, with what it would take back; not shown when there is nothing to undo.
     fn undo_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        let can = self.state.undo.is_some() && !self.state.busy();
+        let Some(line) = self.state.undo.clone() else {
+            return;
+        };
+        let can = !self.state.busy();
         let mut clicked = false;
         ui.horizontal_wrapped(|ui| {
             clicked = ui
@@ -469,8 +471,7 @@ impl Mods {
                 .on_hover_text(UNDO_HOVER)
                 .on_hover_text(undo_command(instance).shown())
                 .clicked();
-            let line = self.state.undo.as_deref().unwrap_or(UNDO_NOTHING);
-            ui.add(egui::Label::new(RichText::new(line).color(t.muted.color())).wrap());
+            ui.add(egui::Label::new(RichText::new(&line).color(t.muted.color())).wrap());
         });
         ui.add_space(8.0);
         if clicked {
@@ -1428,6 +1429,84 @@ fn install_fixture(name: &'static str, state: State, install: install_model::Sta
     }
 }
 
+/// The Mods of the design demo's list: twelve in three groups, a few switched off, none missing, none open.
+fn demo_list() -> Mods {
+    let names = [
+        "Sample Bug Fixes",
+        "Sample Stutter Fix",
+        "Sample Crash Patch",
+        "Sample Texture Pack",
+        "Sample Weather",
+        "Sample Interface",
+        "Sample Weapons",
+        "Sample Armour",
+        "Sample Radio",
+        "Sample Lighting",
+        "Sample Quest Pack",
+        "Sample Companions",
+    ];
+    let mut mods = entries(&names);
+    for i in [5, 9, 11] {
+        mods[i].enabled = false;
+    }
+    let mut state = State::default();
+    state.listed("Beautiful".to_owned(), mods);
+    state.instance = Some(INSTANCE.to_owned());
+    let group = |name: &str, members: &[&str], open: bool| grouping::Group {
+        name: name.to_owned(),
+        members: members.iter().map(|m| (*m).to_owned()).collect(),
+        open,
+    };
+    Mods {
+        groups: Groups::new(vec![
+            group(
+                "Fixes",
+                &[
+                    "Sample Bug Fixes",
+                    "Sample Stutter Fix",
+                    "Sample Crash Patch",
+                ],
+                false,
+            ),
+            group(
+                "Textures",
+                &["Sample Texture Pack", "Sample Weather", "Sample Interface"],
+                true,
+            ),
+            group(
+                "Gameplay",
+                &["Sample Weapons", "Sample Armour", "Sample Radio"],
+                false,
+            ),
+        ]),
+        ..Mods::with(state)
+    }
+}
+
+/// [`demo_list`] with a recorded passing stability test for exactly this setup.
+fn demo_list_tested() -> Mods {
+    let mut page = demo_list();
+    let sig = raul_core::stability::signature(&page.setup());
+    page.test.stability.record_pass(
+        sig,
+        "80 places, 40 min, 0 hitches".to_owned(),
+        1_700_000_000,
+    );
+    page
+}
+
+fn demo_fixture(name: &'static str, page: Mods) -> Fixture {
+    Fixture {
+        name,
+        page: Box::new(page),
+        shell: ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            new_vegas: Some("/games/steamapps/common/Fallout New Vegas".to_owned()),
+            ..ShellState::default()
+        },
+    }
+}
+
 /// [`listed`] with its Mods in groups: one unfolded, one folded, one empty, and one Mod left over.
 fn grouped_fixture(name: &'static str, state: State) -> Fixture {
     let group = |name: &str, members: &[&str], open: bool| grouping::Group {
@@ -1625,7 +1704,9 @@ pub fn fixtures() -> Vec<Fixture> {
             },
         ),
         fixture("empty", empty),
-        fixture("listed", selected),
+        demo_fixture("listed", demo_list()),
+        demo_fixture("tested", demo_list_tested()),
+        fixture("selected", selected),
         fixture("generated", generated),
         fixture("generated-stale", stale),
         fixture("generated-maybe-stale", maybe),

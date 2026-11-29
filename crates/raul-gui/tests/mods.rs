@@ -13,7 +13,7 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::{
     DELETE, DELETE_ACTION, DISABLE, DISABLED_STATUS, ENABLE, ENABLED_STATUS, GENERATED_NOTE,
     MOVE_UP, MOVED_STATUS, REGENERATE, REMOVE, REMOVE_ACTION, REMOVED_STATUS,
-    REMOVED_WITH_LOD_STATUS, TAG_GENERATED, UNDO, UNDO_ENABLED, UNDO_NOTHING, UNDONE_STATUS,
+    REMOVED_WITH_LOD_STATUS, TAG_GENERATED, UNDO, UNDO_ENABLED, UNDONE_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -191,8 +191,8 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     assert_eq!(status(&mut h).as_deref(), Some(UNDONE_STATUS));
     assert_eq!(f.modlist()[2], "-Beta", "the enable was taken back");
     assert!(
-        h.query_by_label(UNDO_NOTHING).is_some(),
-        "nothing is left to undo"
+        h.query_by_label(UNDO).is_none(),
+        "nothing is left to undo, so the strip is not shown"
     );
     h.get_by_label(ENABLE).click();
     settle(&mut h);

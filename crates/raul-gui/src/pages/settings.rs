@@ -1151,6 +1151,11 @@ impl<P: Copy + PartialEq> Pending<P> {
         self.jobs.is_empty()
     }
 
+    /// Whether a job started for `purpose` is awaited.
+    pub(crate) fn has(&self, purpose: P) -> bool {
+        self.jobs.iter().any(|(p, _)| *p == purpose)
+    }
+
     /// Waits for job `id`, started for `purpose`.
     pub(crate) fn add(&mut self, purpose: P, id: JobId) {
         self.jobs.push((purpose, id));

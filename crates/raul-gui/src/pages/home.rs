@@ -27,10 +27,13 @@ use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
     load_order_command, parse_order_errors,
 };
-use raul_ui_model::pages::mods::{generated_command, list_command, parse_generated, parse_list};
+use raul_ui_model::pages::mods::{
+    generated_command, list_command, parse_generated, parse_list, stable_revert_command,
+};
 use raul_ui_model::pages::settings::{Command, Config, Fetch, Key};
 use raul_ui_model::pages::{Attention, PageId, Severity, View};
 use raul_ui_model::profiles::Profiles;
+use raul_ui_service::Output;
 
 crate::texts!(TEXTS {
     STATE_CHECKING = "Checking";
@@ -86,6 +89,11 @@ crate::texts!(TEXTS {
     BANNER_SUB = "A 20-minute test checks this exact set and order.";
     NOT_NOW = "Not now";
     RUN_STABILITY_TEST = "Run stability test";
+    REVERT_STABLE = "Revert to last stable";
+    REVERT_TITLE = "Go back to the last stable setup?";
+    REVERT_COST = "Your mods go back to how they were when the last stability test passed. Every change made since then is undone, newest first.";
+    REVERT_ACTION = "Go back";
+    REVERT_DONE_TOAST = "Back at the last stable setup";
     NOT_NOW_TOAST = "Hidden until the mod setup changes";
     FACT_LAST_PLAYED = "Last played";
     FACT_PLAYTIME = "Playtime";
@@ -143,6 +151,8 @@ pub struct Home {
     pub playtime: Playtime,
     /// The Instance's mods in order with their enabled state, once read.
     mod_list: Option<Vec<(String, bool)>>,
+    /// Whether a stable point exists that the journal can take the setup back to; read from the Instance.
+    can_revert: bool,
 }
 
 /// The wait for the end of a game that was started from Home.
@@ -174,9 +184,11 @@ enum Job {
     Generated,
     Run,
     Stop,
+    Revert,
 }
 
 const BLOCKED_DIALOG: &str = "home-play-blocked";
+const REVERT_DIALOG: &str = "home-revert-stable";
 
 /// The room the Fix button beside a blocking problem needs, so the text next to it wraps instead of pushing the
 /// button past the right edge at the smallest window (UI-RULES A5, A6).
@@ -238,6 +250,8 @@ impl Home {
             return;
         }
         self.state.instance_exists = Some(true);
+        self.can_revert =
+            raul_core::stable_point::reachable_default(std::path::Path::new(instance));
         match start(cx, &load_order_command(instance)) {
             Ok(id) => {
                 self.pending.add(Job::LoadOrder, id);
@@ -314,6 +328,7 @@ impl Home {
                         self.state.lod_generated = Some(!g.mods.is_empty());
                     }
                 }
+                Job::Revert => self.reverted(cx, &result),
                 Job::Stop => {
                     // The game ends between two frames; Home reads its state again.
                     if let Err(why) = &result {
@@ -393,6 +408,57 @@ impl Home {
         if !self.state.reading() {
             cx.shell.play_blocked = self.state.block().map(block_text);
         }
+        cx.shell.can_revert_stable = self.can_revert;
+    }
+
+    /// The Instance folder, once the settings are read.
+    fn instance_folder(&self) -> Option<String> {
+        self.state
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(str::to_owned)
+    }
+
+    /// "Revert to last stable": asks first, because the changes since the stable setup are undone.
+    fn ask_revert(&mut self, cx: &mut PageCx<'_>) -> bool {
+        let Some(instance) = self.instance_folder() else {
+            return false;
+        };
+        if !revert_offered(self.can_revert, self.pending_revert()) {
+            return false;
+        }
+        cx.dialogs.open(
+            Dialog::confirm(REVERT_DIALOG, REVERT_TITLE, REVERT_COST, REVERT_ACTION)
+                .with_command(stable_revert_command(&instance).shown()),
+        );
+        true
+    }
+
+    /// Whether a revert is on its way.
+    fn pending_revert(&self) -> bool {
+        self.pending.has(Job::Revert)
+    }
+
+    /// The person confirmed: take the setup back.
+    fn revert(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = self.instance_folder() else {
+            return;
+        };
+        match start(cx, &stable_revert_command(&instance)) {
+            Ok(id) => self.pending.add(Job::Revert, id),
+            Err(e) => cx.shell.toast(e.what),
+        }
+    }
+
+    /// The revert ended: the toast says how, and Home reads the setup again.
+    fn reverted(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
+        match result {
+            Ok(out) if out.code == Some(0) => cx.shell.toast(REVERT_DONE_TOAST),
+            Ok(out) => cx.shell.toast(revert_failure(out)),
+            Err(why) => cx.shell.toast(why.clone()),
+        }
+        self.state.config = Fetch::Idle;
     }
 
     /// Pressing Play: start the game, or say what stands in the way and offer the page that fixes it. A press is
@@ -601,6 +667,10 @@ impl Page for Home {
             }
             None => {}
         }
+        // Confirmed: go back to the last stable setup. Closed does nothing.
+        if cx.dialogs.take_answer(REVERT_DIALOG) == Some(Answer::Confirmed) {
+            self.revert(cx);
+        }
         // The shell's Play: start once the reads are in; a block found by then is explained, not started.
         if cx.shell.play_requested {
             if self.state.reading() {
@@ -615,6 +685,10 @@ impl Page for Home {
         self.banner_card(ui, cx);
         self.status_card(ui, cx);
         self.setup_card(ui, cx);
+    }
+
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
+        *task == Task::RevertToStable && self.ask_revert(cx)
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -1032,8 +1106,15 @@ impl Home {
         if !self.banner_shows() {
             return;
         }
-        match untested_banner(ui, cx.tokens) {
+        match untested_banner(
+            ui,
+            cx.tokens,
+            revert_offered(self.can_revert, self.pending_revert()),
+        ) {
             Some(BannerAction::Run) => run_stability_test(cx),
+            Some(BannerAction::Revert) => {
+                self.ask_revert(cx);
+            }
             Some(BannerAction::NotNow) => {
                 if let Some(setup) = self.setup() {
                     self.stability.dismiss(signature(&setup));
@@ -1050,8 +1131,30 @@ impl Home {
 pub(super) enum BannerAction {
     /// "Run stability test".
     Run,
+    /// "Revert to last stable".
+    Revert,
     /// "Not now".
     NotNow,
+}
+
+/// Whether the banner offers "Revert to last stable": a stable point the journal can reach exists, and no revert is
+/// already on its way. The demo hides the button otherwise.
+pub(super) fn revert_offered(has_stable_point: bool, reverting: bool) -> bool {
+    has_stable_point && !reverting
+}
+
+/// Asks the shell to open Home and ask whether to go back to the last stable setup.
+pub(super) fn revert_to_stable(cx: &mut PageCx<'_>) {
+    cx.shell.go_to = Some(View::Page(PageId::Home));
+    cx.shell.task = Some(Task::RevertToStable);
+}
+
+/// What a refused or failed revert says: the command's own summary, else the last line it printed.
+fn revert_failure(out: &Output) -> String {
+    serde_json::from_str::<serde_json::Value>(out.stdout.trim())
+        .ok()
+        .and_then(|doc| doc["summary"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| failure_of(out))
 }
 
 /// Asks the shell to open the Test your setup tab and start the run.
@@ -1064,7 +1167,11 @@ pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
 pub(super) const BANNER_HIDDEN_TOAST: &str = NOT_NOW_TOAST;
 
 /// Draws the untested-setup banner, the same on every page that shows it; the answer is the button pressed.
-pub(super) fn untested_banner(ui: &mut egui::Ui, t: &Tokens) -> Option<BannerAction> {
+pub(super) fn untested_banner(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    can_revert: bool,
+) -> Option<BannerAction> {
     let warn = t.warn.color();
     let mut action = None;
     egui::Frame::new()
@@ -1091,6 +1198,11 @@ pub(super) fn untested_banner(ui: &mut egui::Ui, t: &Tokens) -> Option<BannerAct
                         .clicked()
                     {
                         action = Some(BannerAction::Run);
+                    }
+                    if can_revert
+                        && widgets::button(ui, widgets::ButtonKind::Ghost, REVERT_STABLE).clicked()
+                    {
+                        action = Some(BannerAction::Revert);
                     }
                     if widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked() {
                         action = Some(BannerAction::NotNow);
@@ -1328,6 +1440,7 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         Fixture::new("first-run", seen(State::ready(Config::with(file, &[])))),
         Fixture::new("ready", seen(State::ready(all.clone()))),
+        untested_fixture(&all),
         Fixture::new(
             "no-instance",
             seen(State {
@@ -1390,6 +1503,44 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         Fixture::new("long-text", seen(State::ready(long))),
     ]
+}
+
+/// Setup done and mods enabled but never tested: the warning status card, the Profile and Not tested yet tags and
+/// the untested-setup banner, as in the design demo.
+fn untested_fixture(config: &Config) -> Fixture {
+    let mut home = Home::with(State {
+        offered_setup: true,
+        ..State::ready(config.clone())
+    })
+    .with_profiles(Profiles::new(
+        vec![raul_ui_model::profiles::Profile {
+            id: "hardcore".into(),
+            name: "Hardcore".into(),
+            copied_from: None,
+        }],
+        "hardcore".into(),
+    ));
+    home.mod_list = Some(
+        [
+            ("Sample Bug Fixes", true),
+            ("Sample Texture Pack", true),
+            ("Sample Weapons", true),
+            ("Sample Interface", true),
+            ("Sample Lighting", false),
+            ("Sample Radio", false),
+        ]
+        .iter()
+        .map(|(n, on)| ((*n).to_owned(), *on))
+        .collect(),
+    );
+    Fixture {
+        name: "untested",
+        page: Box::new(home),
+        shell: ShellState {
+            new_vegas: config.get(Key::NewVegas).map(str::to_owned),
+            ..ShellState::default()
+        },
+    }
 }
 
 #[cfg(test)]
@@ -1831,5 +1982,98 @@ mod tests {
         h.get_by_label(RUN_STABILITY_TEST).click();
         h.run_steps(3);
         assert_eq!(h.state().view(), View::Page(PageId::Mods));
+    }
+
+    #[test]
+    fn revert_is_offered_only_with_a_stable_point_and_no_revert_running() {
+        assert!(revert_offered(true, false));
+        assert!(!revert_offered(false, false), "no stable point");
+        assert!(!revert_offered(true, true), "a revert is already running");
+        assert!(!revert_offered(false, true));
+    }
+
+    #[test]
+    fn a_failed_revert_says_what_the_command_said() {
+        let doc = Output {
+            code: Some(2),
+            stdout: r#"{"ok":false,"summary":"Profile Default has no stable point yet."}"#.into(),
+            stderr: "raul: other".into(),
+        };
+        assert_eq!(
+            revert_failure(&doc),
+            "Profile Default has no stable point yet."
+        );
+        let text = Output {
+            code: Some(2),
+            stdout: String::new(),
+            stderr: "raul: it broke\n".into(),
+        };
+        assert_eq!(revert_failure(&text), "raul: it broke");
+    }
+
+    #[test]
+    fn the_banner_hides_revert_without_a_stable_point() {
+        let h = show_home(ready_home(&[("A", true)]));
+        assert!(h.query_by_label(RUN_STABILITY_TEST).is_some());
+        assert!(h.query_by_label(REVERT_STABLE).is_none());
+    }
+
+    #[test]
+    fn revert_asks_first_then_runs_raul_stable_revert_and_toasts() {
+        let exec = Arc::new(Recording::default());
+        let mut home = ready_home(&[("A", true)]);
+        home.can_revert = true;
+        let app = App::fixture(
+            Fixture::new("wire", home),
+            Jobs::new(exec.clone()).scripted(&["stable-revert"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run();
+        h.get_by_label(REVERT_STABLE).click();
+        h.run_steps(3);
+        assert_eq!(h.state().dialogs().current().unwrap().title, REVERT_TITLE);
+        assert!(
+            exec.calls.lock().unwrap().is_empty(),
+            "nothing runs before the answer"
+        );
+        h.get_by_label(REVERT_ACTION).click();
+        for _ in 0..200 {
+            h.run_steps(2);
+            if h.query_by_label(REVERT_DONE_TOAST).is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let calls = exec.calls.lock().unwrap().clone();
+        assert_eq!(
+            calls[0],
+            ["stable", "revert", "--instance", "/s/instance", "--json"]
+        );
+        assert!(h.query_by_label(REVERT_DONE_TOAST).is_some());
+    }
+
+    #[test]
+    fn cancelling_the_revert_dialog_runs_nothing() {
+        let exec = Arc::new(Recording::default());
+        let mut home = ready_home(&[("A", true)]);
+        home.can_revert = true;
+        let app = App::fixture(Fixture::new("wire", home), Jobs::new(exec.clone()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run();
+        h.get_by_label(REVERT_STABLE).click();
+        h.run_steps(3);
+        h.get_by_label("Cancel").click();
+        h.run_steps(5);
+        assert!(exec.calls.lock().unwrap().is_empty());
     }
 }

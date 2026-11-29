@@ -62,6 +62,10 @@ pub struct ShellState {
     pub untested: Untested,
     /// Passed stability tests the shell has not handed to the owner of the record yet.
     pub stability_passes: Vec<StabilityPass>,
+    /// Whether the active profile has a stable point the journal can take it back to; Home reads it from the Instance,
+    /// the Mods page sets it when a test passes. It decides whether the untested-setup banner offers "Revert to last
+    /// stable".
+    pub can_revert_stable: bool,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
@@ -120,6 +124,8 @@ pub enum Task {
     OpenMod(String),
     /// Open the Test your setup tab of the Mods page and start the stability test.
     RunStabilityTest,
+    /// Ask on the Home page to take the setup back to the last stable one.
+    RevertToStable,
     /// Open the Test your setup tab and start the benchmark.
     RunBenchmark,
 }

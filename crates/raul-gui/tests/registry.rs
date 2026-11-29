@@ -175,8 +175,14 @@ fn expected(command: &Command) -> i32 {
         // The fixture's Instance has its default profile already: a second one is refused.
         // `run --stop` only asks for a stop, so it succeeds with nothing running.
         Action::Run if command.words.first() == Some(&"--stop") => 0,
-        // A sweep over a place file that is not there is refused before a game starts.
-        Action::Ttw | Action::Run | Action::Profile | Action::InstallMod | Action::Scene => 2,
+        // A sweep over a place file that is not there is refused before a game starts. No stability test passed on the
+        // fixture, so there is no stable point to go back to: refused in plain words.
+        Action::Ttw
+        | Action::Run
+        | Action::Profile
+        | Action::InstallMod
+        | Action::Scene
+        | Action::Stable => 2,
         // lodwright is linked in: the fixture's plugin defines no worldspace with terrain, so the generation fails.
         Action::Lod if command.words.first() == Some(&"generate") => 4,
         // The estimate plans the worlds first, and the fixture's game master is not a plugin that can be read: refused.
