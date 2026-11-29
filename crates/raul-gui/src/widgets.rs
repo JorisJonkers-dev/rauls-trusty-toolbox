@@ -109,6 +109,12 @@ pub mod sizes {
     pub const PROGRESS_RADIUS: u8 = 4;
     /// The indeterminate bar's block width, as a share of the track (section 6's `slide`).
     pub const PROGRESS_SLIDE_WIDTH: f32 = 0.3;
+    /// A tick box's side (`.cb`).
+    pub const CHECKBOX: f32 = 22.0;
+    /// A tick box's corner radius.
+    pub const CHECKBOX_RADIUS: u8 = 7;
+    /// The mixed switch track's alpha: the accent at 30 %.
+    pub const MIXED_TRACK_ALPHA: u8 = 77;
     /// A switch's track width (`.sw`).
     pub const SWITCH_WIDTH: f32 = 44.0;
     /// A switch's track height.
@@ -117,6 +123,8 @@ pub mod sizes {
     pub const SWITCH_KNOB_GAP: f32 = 3.0;
     /// The action bar's height (`.abar`).
     pub const ACTION_BAR_HEIGHT: f32 = 48.0;
+    /// The horizontal padding of the action bar's buttons.
+    pub const ACTION_BAR_BUTTON_PADDING_X: f32 = 16.0;
     /// The action bar's padding.
     pub const ACTION_BAR_PADDING: f32 = 6.0;
     /// The gap between the action bar's buttons.
@@ -179,6 +187,8 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
     frame.show(ui, |ui| {
         // Rule 5: the card takes the full available width, so no maximum width caps it.
         ui.set_width(ui.available_width());
+        // The demo's rows sit 6 apart (`.rows` gap), tighter than the toolkit's 8.
+        ui.spacing_mut().item_spacing.y = sizes::ROWS_GAP;
         add(ui)
     })
 }
@@ -464,6 +474,29 @@ pub fn button_icon(
     )
 }
 
+/// A button of the floating action bar (`.abar .btn`): 36 high with 16 px of padding, the kit's pill with an
+/// optional icon. `enabled` false draws it dimmed and inert, as a disabled ui would.
+pub fn bar_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    kind: ButtonKind,
+    icon: Option<Icon>,
+    label: &str,
+) -> egui::Response {
+    ui.add_enabled_ui(enabled, |ui| {
+        text_button(
+            ui,
+            kind,
+            icon,
+            label,
+            sizes::ACTION_BAR_BUTTON,
+            sizes::ACTION_BAR_BUTTON_PADDING_X,
+            theme::base(ui.ctx()),
+        )
+    })
+    .inner
+}
+
 /// A small button (`.btn.sm`): 32 high, 12 px padding, 14 px text.
 pub fn small_button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::Response {
     small_button_icon(ui, kind, None, label)
@@ -602,6 +635,41 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
             rect.center().y - galley.size().y / 2.0,
         ),
         galley,
+        dim(t.muted.color()),
+    );
+    response
+}
+
+/// An icon button with a drawn icon: the round 36 point `raise2` disc of [`icon_button`] with the demo's `icon`
+/// centred in it, named `name` for assistive technology.
+pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Response {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let enabled = ui.is_enabled();
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(sizes::ICON_BUTTON, sizes::ICON_BUTTON),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, name));
+    let fill = if response.hovered() {
+        t.hover
+    } else {
+        t.raise2
+    };
+    let dim = |c: egui::Color32| {
+        if enabled {
+            c
+        } else {
+            c.gamma_multiply(sizes::DISABLED_ALPHA)
+        }
+    };
+    ui.painter()
+        .rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(fill.color()));
+    hc_border(display, ui.painter(), rect, sizes::ICON_BUTTON / 2.0);
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0)),
+        icon,
         dim(t.muted.color()),
     );
     response
@@ -748,6 +816,13 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
 /// right end when on and its left when off. A click flips `on`; the returned response reports `changed`.
 /// `label` names it for screen readers.
 pub fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    switch_mixed(ui, on, false, label)
+}
+
+/// A [`switch`] with the demo's mixed state (`aria-checked="mixed"`): `mixed` shows a tinted track with the knob
+/// in the middle, for a group whose members are some on and some off. A click flips `on` (turning a mixed group
+/// all on, as `on` is false then).
+pub fn switch_mixed(ui: &mut egui::Ui, on: &mut bool, mixed: bool, label: &str) -> egui::Response {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
@@ -770,17 +845,120 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
     };
     let radius = sizes::SWITCH_HEIGHT / 2.0;
     let track = if value { t.accent } else { t.ctl };
-    ui.painter().rect_filled(rect, radius, dim(track.color()));
+    if mixed && !value {
+        let tint = Color32::from_rgba_unmultiplied(
+            t.accent.0,
+            t.accent.1,
+            t.accent.2,
+            sizes::MIXED_TRACK_ALPHA,
+        );
+        ui.painter().rect_filled(rect, radius, dim(tint));
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            egui::Stroke::new(1.0, dim(t.accent.color())),
+            egui::StrokeKind::Inside,
+        );
+    } else {
+        ui.painter().rect_filled(rect, radius, dim(track.color()));
+    }
     hc_border(display, ui.painter(), rect, radius);
     let knob_r = radius - sizes::SWITCH_KNOB_GAP;
-    let x = if value {
+    let x = if mixed && !value {
+        rect.center().x
+    } else if value {
         rect.right() - radius
     } else {
         rect.left() + radius
     };
-    let knob = if value { t.on_accent } else { t.text };
+    let knob = if mixed && !value {
+        t.accent
+    } else if value {
+        t.on_accent
+    } else {
+        t.text
+    };
     ui.painter()
         .circle_filled(egui::pos2(x, rect.center().y), knob_r, dim(knob.color()));
+    response
+}
+
+/// Reserves a place in the painter for a dashed outline drawn once a block's size is known; pass the result to
+/// [`dashed_outline_set`] after the block is laid out.
+pub fn dashed_outline(ui: &egui::Ui) -> egui::layers::ShapeIdx {
+    ui.painter().add(egui::Shape::Noop)
+}
+
+/// Draws the dashed 1 px outline of `rect` (the demo's `.rec` border, "1px dashed" at 55 % of `colour`) into the
+/// place [`dashed_outline`] reserved, with corners rounded by `radius`.
+pub fn dashed_outline_set(
+    ui: &egui::Ui,
+    at: egui::layers::ShapeIdx,
+    rect: egui::Rect,
+    radius: f32,
+    colour: Color32,
+) {
+    let r = radius.min(rect.width() / 2.0).min(rect.height() / 2.0);
+    let rect = rect.shrink(0.5);
+    let mut points = Vec::new();
+    for (centre, from) in [
+        (egui::pos2(rect.right() - r, rect.top() + r), -90.0_f32),
+        (egui::pos2(rect.right() - r, rect.bottom() - r), 0.0),
+        (egui::pos2(rect.left() + r, rect.bottom() - r), 90.0),
+        (egui::pos2(rect.left() + r, rect.top() + r), 180.0),
+    ] {
+        for i in 0..=6_u8 {
+            let a = (from + 15.0 * f32::from(i)).to_radians();
+            points.push(centre + egui::vec2(a.cos(), a.sin()) * r);
+        }
+    }
+    points.push(points[0]);
+    let stroke = egui::Stroke::new(1.0, colour.gamma_multiply(0.55));
+    let shapes = egui::Shape::dashed_line(&points, stroke, 5.0, 4.0);
+    ui.painter().set(at, egui::Shape::Vec(shapes));
+}
+
+/// A tick box (`.cb`): a 22 point square with a 1.5 `ctl` border and radius 7, filled with the accent and ticked
+/// while on. A click flips `on`; the response reports `changed`. `label` names it for screen readers.
+pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let enabled = ui.is_enabled();
+    let (rect, mut response) = ui.allocate_exact_size(
+        egui::vec2(sizes::CHECKBOX, sizes::CHECKBOX),
+        egui::Sense::click(),
+    );
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let value = *on;
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
+    let dim = |c: egui::Color32| {
+        if enabled {
+            c
+        } else {
+            c.gamma_multiply(sizes::DISABLED_ALPHA)
+        }
+    };
+    if value {
+        ui.painter()
+            .rect_filled(rect, sizes::CHECKBOX_RADIUS, dim(t.accent.color()));
+        icons::paint(
+            ui.painter(),
+            egui::Rect::from_center_size(rect.center(), egui::vec2(15.0, 15.0)),
+            Icon::Check,
+            dim(t.on_accent.color()),
+        );
+    } else {
+        ui.painter().rect_stroke(
+            rect.shrink(0.75),
+            sizes::CHECKBOX_RADIUS,
+            egui::Stroke::new(1.5, dim(t.ctl.color())),
+            egui::StrokeKind::Inside,
+        );
+    }
     response
 }
 
@@ -1522,6 +1700,103 @@ mod tests {
         h.get_by_label("High contrast").click();
         h.run();
         assert!(drawn(&seen).0, "the click turned the switch on");
+    }
+
+    #[test]
+    fn a_checkbox_is_22_square_flips_on_click_and_is_named_by_its_label() {
+        let seen = Arc::new(Mutex::new(None::<(bool, egui::Vec2)>));
+        let mut h = {
+            let seen = seen.clone();
+            let mut on = false;
+            Harness::builder()
+                .with_size([200.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let r = checkbox(ui, &mut on, "Turn on Sample");
+                    *seen.lock().unwrap() = Some((on, r.rect.size()));
+                })
+        };
+        h.run();
+        let (on, size) = drawn(&seen);
+        assert!(!on);
+        assert_eq!(size, egui::vec2(sizes::CHECKBOX, sizes::CHECKBOX));
+        h.get_by_label("Turn on Sample").click();
+        h.run();
+        assert!(drawn(&seen).0, "the click ticked the box");
+    }
+
+    #[test]
+    fn a_mixed_switch_turns_all_on_with_one_click() {
+        let seen = Arc::new(Mutex::new(None::<bool>));
+        let mut h = {
+            let seen = seen.clone();
+            let mut on = false;
+            Harness::builder()
+                .with_size([200.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    switch_mixed(ui, &mut on, true, "Group");
+                    *seen.lock().unwrap() = Some(on);
+                })
+        };
+        h.run();
+        h.get_by_label("Group").click();
+        h.run();
+        assert_eq!(*seen.lock().unwrap(), Some(true));
+    }
+
+    #[test]
+    fn a_button_with_an_icon_keeps_its_text_as_its_accessible_label_and_grows_by_the_icon() {
+        let seen = Arc::new(Mutex::new(None::<(f32, f32)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([300.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let plain = button(ui, ButtonKind::Primary, "Play");
+                    let with = button_icon(ui, ButtonKind::Primary, Some(Icon::Play), "Play now");
+                    *seen.lock().unwrap() = Some((plain.rect.width(), with.rect.width()));
+                })
+        };
+        h.run();
+        assert!(h.query_by_label("Play now").is_some());
+        let (plain, with) = drawn(&seen);
+        assert!(
+            with > plain + sizes::BUTTON_ICON,
+            "the icon adds its width and gap"
+        );
+    }
+
+    #[test]
+    fn status_text_draws_the_icon_left_of_its_words_and_names_them() {
+        let seen = Arc::new(Mutex::new(None::<egui::Vec2>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([300.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        *seen.lock().unwrap() =
+                            Some(status_text(ui, Tone::Err, "Not saved").rect.size());
+                    });
+                })
+        };
+        h.run();
+        assert!(h.query_by_label("Not saved").is_some());
+        assert!(
+            drawn(&seen).x > 22.0,
+            "the icon's room comes before the words"
+        );
+    }
+
+    #[test]
+    fn a_working_status_is_the_accent_arc_and_a_failure_a_circled_cross() {
+        assert_eq!(tone_icon(Tone::Accent), Icon::Run);
+        assert_eq!(tone_icon(Tone::Err), Icon::Err);
+        assert_eq!(tone_icon(Tone::Warn), Icon::Warn);
+        assert_eq!(tone_icon(Tone::Ok), Icon::Ok);
     }
 
     #[test]

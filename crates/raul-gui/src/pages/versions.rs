@@ -13,6 +13,7 @@ use super::settings::{Pending, WAITING, error_block, failure_of, start, waiting}
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
+use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
@@ -325,7 +326,7 @@ impl Page for Versions {
         if self.state.newer().is_some() {
             let again = ui
                 .add_enabled_ui(can, |ui| {
-                    widgets::button(ui, ButtonKind::Ghost, CHECK_AGAIN)
+                    widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), CHECK_AGAIN)
                 })
                 .inner
                 .clicked();
@@ -509,7 +510,13 @@ impl Versions {
                     Some(AVAILABLE_NOTE),
                     false,
                     |ui| {
-                        update = widgets::small_button(ui, ButtonKind::Primary, UPDATE).clicked();
+                        update = widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Primary,
+                            Some(Icon::Dl),
+                            UPDATE,
+                        )
+                        .clicked();
                         if widgets::small_button(ui, ButtonKind::Ghost, UPDATE_OPEN).clicked() {
                             cx.dialogs.open(Dialog::info(
                                 UPDATE_DIALOG,
@@ -549,7 +556,6 @@ impl Versions {
         widgets::card(ui, |ui| {
             let header = widgets::section_header(ui, SECTION_PARTS);
             widgets::header_hint(ui, &header.rect, PARTS_HINT);
-            ui.add_space(widgets::sizes::ROWS_GAP);
             Row {
                 title: TOOLBOX_LABEL,
                 sub: Some(ROLE_TOOLBOX),
@@ -571,7 +577,6 @@ impl Versions {
                 }
                 (None, None) => {}
             });
-            ui.add_space(widgets::sizes::ROWS_GAP);
             for (name, role) in PARTS {
                 Row {
                     title: name,
@@ -580,12 +585,11 @@ impl Versions {
                 }
                 .show(ui, |ui| {
                     if newer.is_some() {
-                        widgets::tag(ui, Tone::Info, TAG_WILL_UPDATE);
+                        widgets::status_text(ui, Tone::Info, TAG_WILL_UPDATE);
                     } else {
-                        widgets::tag(ui, Tone::Neutral, TAG_WITH_TOOLBOX);
+                        widgets::status_text(ui, Tone::Neutral, TAG_WITH_TOOLBOX);
                     }
                 });
-                ui.add_space(widgets::sizes::ROWS_GAP);
             }
             if version.is_none() {
                 match &self.state.shipped {
@@ -611,7 +615,6 @@ impl Versions {
         let mut back = false;
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_KEPT);
-            ui.add_space(widgets::sizes::ROWS_GAP);
             let title = format!("{TOOLBOX_LABEL} {version}");
             Row {
                 title: &title,
@@ -619,9 +622,8 @@ impl Versions {
                 selected: false,
             }
             .show(ui, |ui| {
-                widgets::tag(ui, Tone::Ok, TAG_IN_USE);
+                widgets::status_text(ui, Tone::Ok, TAG_IN_USE);
             });
-            ui.add_space(widgets::sizes::ROWS_GAP);
             let title = format!("{TOOLBOX_LABEL} {previous}");
             widgets::row_frame(ui, false, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -637,7 +639,6 @@ impl Versions {
                     });
                 });
             });
-            ui.add_space(widgets::sizes::ROWS_GAP);
             note(ui, &t, KEPT_NOTE);
         });
         if back {
@@ -653,7 +654,6 @@ impl Versions {
             .details(std::env::consts::OS, std::env::consts::ARCH);
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_DETAILS);
-            ui.add_space(widgets::sizes::ROWS_GAP);
             ui.add(egui::Label::new(RichText::new(&text).monospace().color(t.text.color())).wrap());
             ui.add_space(8.0);
             if widgets::small_button(ui, ButtonKind::Ghost, COPY_DETAILS).clicked() {

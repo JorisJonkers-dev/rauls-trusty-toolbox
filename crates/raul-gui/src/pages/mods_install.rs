@@ -6,8 +6,10 @@
 use super::PageCx;
 use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
+use crate::icons::Icon;
 use crate::shell;
 use crate::theme::Tokens;
+use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_install::{Installed, Phase, State, install_command, is_archive};
@@ -292,10 +294,12 @@ impl Panel {
                     ui.label(line);
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(INSTALL).clicked() {
+                    if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), INSTALL)
+                        .clicked()
+                    {
                         self.state.open(downloads(8));
                     }
-                    if ui.button(CLOSE).clicked() {
+                    if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::X), CLOSE).clicked() {
                         self.state.close();
                     }
                 });
@@ -348,7 +352,7 @@ impl Panel {
             {
                 self.run(cx, instance, Step::Plan);
             }
-            if ui.button(CLOSE).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, CLOSE).clicked() {
                 self.state.close();
             }
         });
@@ -396,7 +400,7 @@ impl Panel {
             if ui.add(shell::primary_button(t, START)).clicked() {
                 self.submit(cx, instance);
             }
-            if ui.button(CANCEL).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, CANCEL).clicked() {
                 self.state.close();
             }
         });

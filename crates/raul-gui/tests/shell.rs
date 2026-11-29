@@ -266,11 +266,21 @@ fn play_with_a_game_asks_home_to_start_it() {
     assert!(!d.body.join(" ").contains("game folder"), "{:?}", d.body);
 }
 
+/// About is no longer in the status bar: the palette opens it.
+fn open_about(h: &mut Harness<'_, App>) {
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text(msg::ABOUT);
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+}
+
 #[test]
 fn about_lists_inter_and_esc_closes_it() {
     let mut h = harness(1280.0, app());
-    h.get_by_label(msg::ABOUT).click();
-    h.run();
+    open_about(&mut h);
     let body = h.state().dialogs().current().unwrap().body.join("\n");
     assert!(body.contains("Inter") && body.contains("OFL-1.1"), "{body}");
     assert!(
@@ -293,8 +303,7 @@ fn about_lists_inter_and_esc_closes_it() {
 #[test]
 fn keys_do_nothing_while_a_dialog_is_open() {
     let mut h = harness(1280.0, app());
-    h.get_by_label(msg::ABOUT).click();
-    h.run();
+    open_about(&mut h);
     h.key_press(egui::Key::Num3);
     h.run();
     assert_eq!(h.state().view(), View::Page(PageId::Home));
@@ -602,5 +611,29 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
             larger_text: true,
             ..Default::default()
         }
+    );
+}
+
+#[test]
+fn while_the_game_plays_the_top_bar_offers_stop_and_the_status_bar_says_what_plays() {
+    let mut h = harness(1280.0, app());
+    h.state_mut().open(View::Page(PageId::Mods));
+    h.state_mut().shell_mut().playing_since = Some(std::time::Instant::now());
+    h.run_steps(3);
+    assert!(
+        h.query_by_label_contains("Stop ·").is_some(),
+        "Play became Stop"
+    );
+    assert!(
+        h.query_by_label_contains(&format!("{} ·", msg::PLAYING))
+            .is_some(),
+        "the status bar says what plays"
+    );
+    h.get_by_label_contains("Stop ·").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().view(),
+        View::Page(PageId::Home),
+        "Stop goes to Home, which stops the game"
     );
 }

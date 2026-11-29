@@ -645,6 +645,13 @@ impl Page for Home {
         }
         self.take_answers(cx);
         self.follow_game(ui.ctx());
+        cx.shell.playing_since = self
+            .watching
+            .filter(|_| self.state.launch == Launch::Started)
+            .map(|w| w.started);
+        if std::mem::take(&mut cx.shell.stop_requested) && self.state.launch == Launch::Started {
+            self.stop_game(cx);
+        }
         self.share(cx);
         if self.state.wants_setup() {
             self.state.offered_setup = true;
@@ -851,7 +858,7 @@ impl Home {
         ui.horizontal(|ui| {
             let pressed = ui
                 .add_enabled_ui(!starting && !running && !checking, |ui| {
-                    widgets::button(ui, widgets::ButtonKind::Primary, label)
+                    widgets::button_icon(ui, widgets::ButtonKind::Primary, Some(Icon::Play), label)
                 })
                 .inner;
             if let Some(b) = block {
@@ -1175,10 +1182,16 @@ pub(super) fn untested_banner(
 ) -> Option<BannerAction> {
     let warn = t.warn.color();
     let mut action = None;
-    egui::Frame::new()
-        .stroke(Stroke::new(1.0, warn))
-        .corner_radius(14.0)
-        .inner_margin(egui::Margin::same(12))
+    let outline = widgets::dashed_outline(ui);
+    let shown = egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(16.0)
+        .inner_margin(egui::Margin {
+            left: 16,
+            right: 16,
+            top: 14,
+            bottom: 14,
+        })
         .outer_margin(egui::Margin {
             bottom: 12,
             ..egui::Margin::ZERO
@@ -1186,7 +1199,18 @@ pub(super) fn untested_banner(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                icon(ui, t, Mark::Warning);
+                ui.spacing_mut().item_spacing.x = 14.0;
+                // The demo's round 44 point tile with the flask in the warning colour.
+                let (tile, _) =
+                    ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+                ui.painter()
+                    .circle_filled(tile.center(), 22.0, t.raise2.color());
+                icons::paint(
+                    ui.painter(),
+                    egui::Rect::from_center_size(tile.center(), egui::vec2(24.0, 24.0)),
+                    Icon::Flask,
+                    warn,
+                );
                 ui.vertical(|ui| {
                     ui.label(
                         RichText::new(BANNER_TITLE)
@@ -1195,22 +1219,35 @@ pub(super) fn untested_banner(
                     ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
-                        .clicked()
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Primary,
+                        Some(Icon::Play),
+                        RUN_STABILITY_TEST,
+                    )
+                    .clicked()
                     {
                         action = Some(BannerAction::Run);
                     }
                     if can_revert
-                        && widgets::button(ui, widgets::ButtonKind::Ghost, REVERT_STABLE).clicked()
+                        && widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Ghost,
+                            Some(Icon::Undo),
+                            REVERT_STABLE,
+                        )
+                        .clicked()
                     {
                         action = Some(BannerAction::Revert);
                     }
-                    if widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked() {
+                    if widgets::button(ui, widgets::ButtonKind::Quiet, NOT_NOW).clicked() {
                         action = Some(BannerAction::NotNow);
                     }
                 });
             });
         });
+    widgets::dashed_outline_set(ui, outline, shown.response.rect, 16.0, warn);
     action
 }
 
@@ -1338,11 +1375,41 @@ pub(crate) fn mark_truncated(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str)
 }
 
 pub(crate) fn mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        icon(ui, t, m);
-        ui.label(RichText::new(word).color(m.colour(t)));
-    });
+    // Drawn by hand, so the icon stays at the left of its word whatever way the row lays out (egui's
+    // `horizontal` follows a right-to-left parent).
+    let galley = ui.painter().layout_no_wrap(
+        word.to_owned(),
+        egui::FontId::proportional(theme::base(ui.ctx())),
+        m.colour(t),
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(16.0 + 6.0 + galley.size().x, galley.size().y.max(16.0)),
+        egui::Sense::hover(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, word));
+    let (shape, angle) = match m {
+        Mark::Ok => (Icon::Ok, 0.0),
+        Mark::Warning => (Icon::Warn, 0.0),
+        Mark::Problem => (Icon::Err, 0.0),
+        Mark::Info => (Icon::Info, 0.0),
+        Mark::Working => (Icon::Run, widgets::spin_angle(ui)),
+        Mark::Unset => (Icon::Off, 0.0),
+    };
+    icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        shape,
+        m.colour(t),
+        angle,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        m.colour(t),
+    );
 }
 
 /// The states the snapshot tests render.

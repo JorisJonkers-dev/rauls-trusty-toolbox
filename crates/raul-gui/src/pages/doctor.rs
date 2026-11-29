@@ -473,7 +473,6 @@ impl Page for Doctor {
                 Some(run.revealed as f32 / total as f32)
             };
             widgets::progress(ui, fraction);
-            ui.add_space(widgets::sizes::ROWS_GAP);
         }
         // What the groups show: a finished run, the run that is on its way (items past the reveal are not checked
         // yet), or, before any run, the list as it stands with nothing checked.
@@ -501,7 +500,6 @@ impl Page for Doctor {
         {
             let t = *cx.tokens;
             ui.label(egui::RichText::new(note).color(t.muted.color()));
-            ui.add_space(widgets::sizes::ROWS_GAP);
         }
         let mut index = 0;
         for (n, (title, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
@@ -569,10 +567,10 @@ fn item_row(ui: &mut egui::Ui, check: &Check, shown: Shown) -> Option<PageId> {
     }
     .show(ui, |ui| match shown {
         Shown::Pending(true) => {
-            widgets::tag(ui, Tone::Accent, CHECKING);
+            widgets::status_text(ui, Tone::Accent, CHECKING);
         }
         Shown::Pending(false) => {
-            widgets::tag(ui, Tone::Neutral, NOT_CHECKED);
+            widgets::status_text(ui, Tone::Neutral, NOT_CHECKED);
         }
         Shown::Result => {
             // Right to left: the fix is the rightmost, the tag sits left of it.
@@ -588,10 +586,9 @@ fn item_row(ui: &mut egui::Ui, check: &Check, shown: Shown) -> Option<PageId> {
                 }
             }
             let (tone, text) = outcome(check);
-            widgets::tag(ui, tone, &text);
+            widgets::status_text(ui, tone, &text);
         }
     });
-    ui.add_space(widgets::sizes::ROWS_GAP);
     go
 }
 

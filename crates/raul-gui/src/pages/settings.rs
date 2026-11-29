@@ -10,6 +10,7 @@
 use super::home::Mark;
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::icons::Icon;
 use crate::jobs::Jobs;
 use crate::shell;
 use crate::theme::{self, Tokens};
@@ -414,7 +415,7 @@ impl Page for Settings {
             }
             Fetch::Failed(why) => {
                 error_block(ui, &t, &UNREADABLE, Some(why));
-                if ui.button(RETRY).clicked() {
+                if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, RETRY).clicked() {
                     self.state.config = Fetch::Idle;
                 }
             }
@@ -570,18 +571,15 @@ pub(crate) fn section_counted(
 ) {
     let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
     widgets::card(ui, |ui| {
-        let header = widgets::section_header(ui, title);
+        let header = widgets::section_header_open(ui, title, Some(open));
         if header.clicked() {
             open = !open;
         }
         let t = theme::display(ui.ctx()).tokens();
-        let at = egui::pos2(header.rect.right() - 22.0, header.rect.center().y);
-        super::mods::chevron(ui, at, open, &t);
         if let Some(n) = count {
             widgets::header_count(ui, &header.rect, n, &t);
         }
         if open {
-            ui.add_space(widgets::sizes::ROWS_GAP);
             body(ui);
         }
     });
@@ -611,7 +609,6 @@ fn value_row(ui: &mut egui::Ui, title: &str, sub: &str, value: Option<&str>, mon
         ui.add(egui::Label::new(rich).truncate())
             .on_hover_text(text);
     });
-    ui.add_space(widgets::sizes::ROWS_GAP);
 }
 
 /// The demo's field (`.inp`) is a dark inset without an outline; high contrast keeps the outline.
@@ -631,7 +628,6 @@ pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut boo
     .show(ui, |ui| {
         widgets::switch(ui, on, title);
     });
-    ui.add_space(widgets::sizes::ROWS_GAP);
 }
 
 /// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
@@ -663,11 +659,13 @@ fn path_row(
         super::home::mark(ui, &t, mark, word);
         if find {
             let can = available(&detect_command());
-            let go =
-                ui.add_enabled_ui(can, |ui| widgets::small_button(ui, ButtonKind::Ghost, FIND));
+            let go = ui.add_enabled_ui(can, |ui| {
+                widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
+            });
             act.find = go.inner.clicked();
         }
-        browse = widgets::small_button(ui, ButtonKind::Ghost, BROWSE).clicked();
+        browse =
+            widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE).clicked();
         quiet_edit(ui);
         let saving = f.save == Save::Saving;
         let edit = egui::TextEdit::singleline(&mut f.draft)
@@ -691,7 +689,6 @@ fn path_row(
         let t = theme::display(ui.ctx()).tokens();
         error_block(ui, &t, &NOT_SAVED, Some(why));
     }
-    ui.add_space(widgets::sizes::ROWS_GAP);
     act
 }
 
@@ -714,7 +711,6 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = theme::display(ui.ctx()).tokens();
         super::home::mark(ui, &t, Mark::Ok, MARK_ADDED);
     });
-    ui.add_space(widgets::sizes::ROWS_GAP);
     if show {
         cx.shell.go_to = Some(View::Page(PageId::Mods));
     }
@@ -779,7 +775,6 @@ impl Settings {
                 let response = ui.add_enabled(!busy, edit).accessible_name(LABEL_NEXUS_KEY);
                 enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             });
-            ui.add_space(widgets::sizes::ROWS_GAP);
             if enter && typed && !busy {
                 ask = Some(Op::Saving);
             }
@@ -860,7 +855,6 @@ fn nexus_status(ui: &mut egui::Ui, t: &Tokens, status: &KeyStatus) {
     .show(ui, |ui| {
         widgets::tag(ui, tone, kept).on_hover_text(kept);
     });
-    ui.add_space(widgets::sizes::ROWS_GAP);
     if status.key_set() {
         let user = status.user_name.as_deref();
         let premium = status
@@ -883,7 +877,6 @@ fn nexus_status(ui: &mut egui::Ui, t: &Tokens, status: &KeyStatus) {
                 ui.add(egui::Label::new(RichText::new(text).color(colour.color())).truncate())
                     .on_hover_text(text);
             });
-            ui.add_space(widgets::sizes::ROWS_GAP);
         }
         if status.is_premium == Some(false) {
             ui.label(RichText::new(NEXUS_NO_PREMIUM_NOTE).color(t.muted.color()));

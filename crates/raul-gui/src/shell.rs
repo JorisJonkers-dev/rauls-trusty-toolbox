@@ -21,7 +21,7 @@ use raul_ui_model::job::{JobId, JobState};
 use raul_ui_model::keymap::Keymap;
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
 use raul_ui_model::palette::{
-    self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
+    self, Action as PaletteAction, Do, Entry, Kind, Page as PalettePage, Palette,
 };
 use raul_ui_model::profiles::{
     DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
@@ -464,6 +464,14 @@ impl App {
         all.extend(palette::profile_entries(&profiles));
         let mods: Vec<_> = self.pages.iter().flat_map(|p| p.palette_mods()).collect();
         all.extend(palette::mod_entries(&mods));
+        // About is not in the status bar any more; the palette keeps it reachable.
+        all.push(Entry {
+            title: msg::ABOUT.to_owned(),
+            kind: Kind::Action,
+            shortcut: None,
+            action: Do::About,
+            search: Vec::new(),
+        });
         all
     }
 
@@ -490,6 +498,7 @@ impl App {
                     self.shell.toast(toast);
                 }
             }
+            Do::About => self.dialogs.open(about()),
             Do::OpenMod(name) => open(self, PageId::Mods, Some(Task::OpenMod(name))),
             Do::Action(action) => match action {
                 PaletteAction::Play => self.play(self.play_block()),
@@ -595,12 +604,34 @@ impl App {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let blocked = self.play_block();
-            let mut play = widgets::button(ui, widgets::ButtonKind::Primary, msg::PLAY);
-            if let Some(why) = blocked {
-                play = play.on_hover_text(why.what);
-            }
-            if play.clicked() {
-                self.play(blocked);
+            if let Some(since) = self.shell.playing_since {
+                // The demo's Stop with the minutes played, from the time Home started the game.
+                let label = format!(
+                    "{} · {}",
+                    msg::STOP,
+                    raul_core::playtime::duration_text(since.elapsed().as_secs())
+                );
+                if widgets::button_icon(ui, widgets::ButtonKind::Ghost, Some(Icon::Stop), &label)
+                    .clicked()
+                {
+                    self.shell.stop_requested = true;
+                    self.view = View::Page(PageId::Home);
+                }
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs(1));
+            } else {
+                let mut play = widgets::button_icon(
+                    ui,
+                    widgets::ButtonKind::Primary,
+                    Some(Icon::Play),
+                    msg::PLAY,
+                );
+                if let Some(why) = blocked {
+                    play = play.on_hover_text(why.what);
+                }
+                if play.clicked() {
+                    self.play(blocked);
+                }
             }
             if width >= 1000.0 && search_pill(ui, &t).clicked() {
                 open_search = true;
@@ -1027,40 +1058,61 @@ impl App {
         }
     }
 
-    fn footer(&mut self, ui: &mut egui::Ui) {
-        let t = self.tokens;
-        let status = self
-            .shell
-            .status
-            .clone()
-            .unwrap_or_else(|| msg::READY.to_owned());
-        let running = self
-            .jobs
-            .table()
+    /// The status bar's live text, from what really runs: the game Home started, the LOD build with its share
+    /// done, or other work. `None` when nothing runs.
+    fn live_status(&self) -> Option<String> {
+        if let Some(since) = self.shell.playing_since {
+            return Some(format!(
+                "{} · {} · {}",
+                msg::PLAYING,
+                self.profiles.active().name,
+                raul_core::playtime::duration_text(since.elapsed().as_secs())
+            ));
+        }
+        let table = self.jobs.table();
+        if let Some(job) = self.shell.lod_job.and_then(|id| table.get(id))
+            && matches!(job.state, JobState::Running | JobState::Cancelling)
+        {
+            let percent = job
+                .total
+                .filter(|t| *t > 0)
+                .map(|t| job.done.min(t) * 100 / t);
+            return Some(percent.map_or_else(
+                || format!("{}…", msg::BUILDING_LOD),
+                |p| format!("{} · {p} %", msg::BUILDING_LOD),
+            ));
+        }
+        table
             .jobs()
             .iter()
-            .filter(|j| matches!(j.state, raul_ui_model::job::JobState::Running))
-            .count();
+            .any(|j| matches!(j.state, JobState::Running))
+            .then(|| msg::WORKING.to_owned())
+    }
+
+    fn footer(&mut self, ui: &mut egui::Ui) {
+        let t = self.tokens;
+        let doing = if self.shell.status_error.is_none() {
+            self.live_status()
+        } else {
+            None
+        };
+        let busy = doing.is_some();
+        if busy {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
+        }
+        let status = doing.unwrap_or_else(|| {
+            self.shell
+                .status
+                .clone()
+                .unwrap_or_else(|| msg::READY.to_owned())
+        });
         // A status line that reports a failure is an error surface too: it can be selected and copied.
         let failed = self.shell.status_error;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             if shortcuts_button(ui, &t).clicked() {
                 self.overlays.open_shortcuts();
-            }
-            if ui
-                .add(
-                    egui::Button::new(RichText::new(msg::ABOUT).size(13.8).color(t.muted.color()))
-                        .frame(false),
-                )
-                .clicked()
-            {
-                self.dialogs.open(about());
-            }
-            if running > 0 {
-                ui.label(
-                    RichText::new(format!("{running} {}", msg::JOB_RUNNING)).color(t.info.color()),
-                );
             }
             if let Some(why) = failed
                 && ui.button(msg::COPY_DETAILS).clicked()
@@ -1072,7 +1124,7 @@ impl App {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let dot_colour = if failed.is_some() {
                     t.err.color()
-                } else if running > 0 {
+                } else if busy {
                     t.accent.color()
                 } else {
                     t.ok.color()
@@ -1238,13 +1290,13 @@ fn header_icon(view: View) -> PageId {
 /// The icon-only update badge (`.bdg` with an up arrow): a 22 point `info` disc with an arrow.
 fn update_dot(ui: &mut egui::Ui, t: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-    let p = ui.painter();
-    p.circle_filled(rect.center(), 11.0, t.info.color());
-    let s = Stroke::new(1.6, t.bg.color());
-    let c = rect.center();
-    p.line_segment([c + egui::vec2(0.0, 5.0), c + egui::vec2(0.0, -5.0)], s);
-    p.line_segment([c + egui::vec2(-4.0, -1.0), c + egui::vec2(0.0, -5.0)], s);
-    p.line_segment([c + egui::vec2(4.0, -1.0), c + egui::vec2(0.0, -5.0)], s);
+    ui.painter().rect_filled(rect, 11.0, t.info.color());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(13.0, 13.0)),
+        Icon::Up,
+        t.bg.color(),
+    );
 }
 
 /// One row of the profile menu: a check at the left for the active profile, the label, and the muted note at the
@@ -1641,12 +1693,14 @@ fn search_pill(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
             egui::StrokeKind::Inside,
         );
     }
-    let c = egui::pos2(rect.left() + 14.0 + 6.0, rect.center().y - 1.0);
-    ui.painter()
-        .circle_stroke(c, 5.0, Stroke::new(1.5, t.muted.color()));
-    ui.painter().line_segment(
-        [c + egui::vec2(3.5, 3.5), c + egui::vec2(7.5, 7.5)],
-        Stroke::new(1.5, t.muted.color()),
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 14.0 + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        Icon::Search,
+        t.muted.color(),
     );
     ui.painter().galley(
         egui::pos2(

@@ -10,14 +10,15 @@ use super::home::{
     BANNER_HIDDEN_TOAST, BannerAction, Mark, icon, revert_to_stable, run_stability_test,
     untested_banner,
 };
-use super::mods::{chevron, magnifier};
+use super::mods::magnifier;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
+use crate::icons::Icon;
 use crate::shell;
 use crate::theme::Tokens;
-use crate::widgets::{self, Tone, segmented};
+use crate::widgets::{self, ButtonKind, Tone, segmented};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::home::{doctor_command, parse_order_errors};
 use raul_ui_model::pages::load_order::{
@@ -399,7 +400,7 @@ impl LoadOrder {
             return;
         }
         widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, title);
+            let head = widgets::section_header_open(ui, title, Some(*open));
             ui.painter().text(
                 egui::pos2(head.rect.right() - 52.0, head.rect.center().y),
                 egui::Align2::RIGHT_CENTER,
@@ -407,19 +408,12 @@ impl LoadOrder {
                 egui::FontId::proportional(crate::theme::base(ui.ctx())),
                 t.muted.color(),
             );
-            chevron(
-                ui,
-                egui::pos2(head.rect.right() - 28.0, head.rect.center().y),
-                *open,
-                t,
-            );
             if head.clicked() {
                 *open = !*open;
             }
             if !*open {
                 return;
             }
-            ui.add_space(widgets::sizes::ROWS_GAP);
             for (i, p) in rows {
                 widgets::row_frame(ui, false, |ui| {
                     ui.horizontal(|ui| {
@@ -489,7 +483,6 @@ impl LoadOrder {
                 egui::FontId::proportional(crate::theme::base(ui.ctx())),
                 t.muted.color(),
             );
-            ui.add_space(widgets::sizes::ROWS_GAP);
             if shown.is_empty() {
                 ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
             }
@@ -708,7 +701,6 @@ impl LoadOrder {
                 n => MOVES_TITLE.replace("{n}", &n.to_string()),
             };
             widgets::section_header(ui, &title);
-            ui.add_space(widgets::sizes::ROWS_GAP);
             if moves.is_empty() {
                 widgets::Row {
                     title: ALREADY_SORTED_BODY,
@@ -728,7 +720,6 @@ impl LoadOrder {
                 .show(ui, |ui| {
                     widgets::tag(ui, Tone::Accent, &text.replace("{n}", &n));
                 });
-                ui.add_space(widgets::sizes::ROWS_GAP);
             }
             ui.label(RichText::new(RESTORE_NOTE).color(t.muted.color()));
         });
@@ -799,21 +790,25 @@ impl Page for LoadOrder {
                         self.run(cx, Job::Apply);
                     }
                 }
-                if ui.button(CANCEL).clicked() {
+                if widgets::bar_button(ui, true, ButtonKind::Ghost, None, CANCEL).clicked() {
                     self.state.cancel_preview();
                 }
             }
             Phase::Listed | Phase::Applied => {
-                let sort = if self.state.current.is_empty() {
-                    ui.add_enabled(false, egui::Button::new(SORT))
-                } else {
-                    ui.add(shell::primary_button(&t, SORT))
-                };
+                let sort = widgets::bar_button(
+                    ui,
+                    !self.state.current.is_empty(),
+                    ButtonKind::Primary,
+                    Some(Icon::Load),
+                    SORT,
+                );
                 if sort.on_hover_text(SORT_HOVER).clicked() {
                     self.run(cx, Job::Preview);
                 }
                 if self.state.journal.is_some()
-                    && ui.button(UNDO).on_hover_text(UNDO_HOVER).clicked()
+                    && widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
+                        .on_hover_text(UNDO_HOVER)
+                        .clicked()
                 {
                     self.run(cx, Job::Undo);
                 }
@@ -844,7 +839,9 @@ impl Page for LoadOrder {
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
-            if ui.button(OPEN_SETTINGS).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
+                .clicked()
+            {
                 cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
             return;
@@ -877,7 +874,6 @@ impl Page for LoadOrder {
         if !self.state.notes.is_empty() && self.state.phase == Phase::Preview {
             widgets::card(ui, |ui| {
                 widgets::section_header(ui, SECTION_LIST);
-                ui.add_space(widgets::sizes::ROWS_GAP);
                 for m in &self.state.notes {
                     ui.horizontal_top(|ui| {
                         icon(ui, &t, mark_of(m.kind));
@@ -889,7 +885,6 @@ impl Page for LoadOrder {
         if self.state.current.is_empty() && self.state.proposed.is_empty() {
             widgets::card(ui, |ui| {
                 widgets::section_header(ui, SECTION_PLUGINS);
-                ui.add_space(widgets::sizes::ROWS_GAP);
                 ui.label(RichText::new(EMPTY).color(t.muted.color()));
             });
         } else {

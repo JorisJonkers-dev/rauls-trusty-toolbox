@@ -159,6 +159,8 @@ pub enum Do {
     /// Switch to the profile with this id ("Switch to X"), the rows the adapter builds from the live
     /// profiles.
     Profile(String),
+    /// Open the About dialog, which the status bar no longer carries.
+    About,
 }
 
 /// One row of the palette.
