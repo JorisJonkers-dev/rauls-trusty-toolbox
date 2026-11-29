@@ -200,3 +200,59 @@ pub struct PluginsReport {
     /// Every lock.
     pub locks: Vec<LockRow>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(rest: &[String]) -> Vec<&str> {
+        rest.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn conflicts_name_the_instance_and_only_what_was_asked_for() {
+        let all = ConflictsRequest {
+            instance: "/i".into(),
+            ..ConflictsRequest::default()
+        };
+        assert_eq!(words(&all.args()), ["--instance", "/i"]);
+        let one = ConflictsRequest {
+            instance: "/i".into(),
+            profile: Some("Hard".into()),
+            mod_name: Some("Alpha".into()),
+        };
+        assert_eq!(
+            words(&one.args()),
+            ["--instance", "/i", "--profile", "Hard", "--mod", "Alpha"]
+        );
+    }
+
+    #[test]
+    fn the_tree_names_the_instance_and_the_asked_for_profile_and_folder() {
+        let all = TreeRequest {
+            instance: "/i".into(),
+            ..TreeRequest::default()
+        };
+        assert_eq!(words(&all.args()), ["--instance", "/i"]);
+        let part = TreeRequest {
+            instance: "/i".into(),
+            profile: Some("Hard".into()),
+            path: Some("meshes".into()),
+        };
+        assert_eq!(
+            words(&part.args()),
+            ["--instance", "/i", "--profile", "Hard", "--path", "meshes"]
+        );
+    }
+
+    #[test]
+    fn a_conflicts_document_is_read_with_its_flags() {
+        let text = r#"{"profile":"Default","mods":[{"name":"A","kind":"mod","position":1,"files":2,"wins":1,"losses":0,
+            "overwrites":true,"overwritten":false,"mixed":false,"redundant":false,
+            "overwrites_mods":["B"],"overwritten_by_mods":[]}],
+            "conflicts":[{"path":"a.txt","winner":{"mod":"A","path":"a.txt"},"losers":[{"mod":"B","path":"A.txt"}]}]}"#;
+        let report: ConflictsReport = serde_json::from_str(text).unwrap();
+        assert_eq!(report.mods[0].overwrites_mods, ["B"]);
+        assert_eq!(report.conflicts[0].losers[0].name, "B");
+    }
+}

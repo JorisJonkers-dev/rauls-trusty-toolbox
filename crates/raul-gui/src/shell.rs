@@ -79,8 +79,6 @@ pub struct App {
     copied: Option<(String, String)>,
     /// A fixture says the setup is untested; no page owns a record behind it, so the shell keeps it shown.
     untested_pinned: bool,
-    /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
-    undone: Vec<UndoTarget>,
     store: Option<Store>,
     /// The state of the last frame, which the exit saves again when a write failed.
     latest: Option<AppState>,
@@ -136,7 +134,6 @@ impl App {
             page_profile: DEFAULT_PROFILE.to_owned(),
             copied: None,
             untested_pinned: false,
-            undone: Vec::new(),
             store: None,
             latest: None,
             last_view: View::Page(PageId::Home),
@@ -1041,7 +1038,8 @@ impl App {
             self.shell.toasts.dismiss(id);
         }
         if let Some(id) = undone {
-            self.undone.extend(self.shell.toasts.undo(id));
+            let targets = self.shell.toasts.undo(id);
+            self.shell.undone.extend(targets);
         }
         if let Some(deadline) = self.shell.toasts.next_deadline() {
             let wait = (deadline - now).max(0.0) + 0.02;
@@ -1054,7 +1052,7 @@ impl App {
 
     /// The undo targets of toasts whose Undo was pressed and which nothing has read yet.
     pub fn take_undone(&mut self) -> Vec<UndoTarget> {
-        std::mem::take(&mut self.undone)
+        std::mem::take(&mut self.shell.undone)
     }
 
     /// Why Play is blocked: what a page said, or that there is no game folder.

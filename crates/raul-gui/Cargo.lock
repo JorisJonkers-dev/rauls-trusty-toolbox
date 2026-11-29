@@ -2469,6 +2469,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -4612,6 +4614,7 @@ version = "0.0.0"
 dependencies = [
  "eframe",
  "egui_kittest",
+ "image",
  "lodwright-testkit",
  "nvmod-api",
  "nvmod-modinstall",
@@ -4671,8 +4674,11 @@ dependencies = [
  "nvmod-api",
  "nvmod-backup",
  "nvmod-core",
+ "nvmod-formats",
  "nvmod-instance",
+ "nvmod-journal",
  "nvmod-loadorder",
+ "nvmod-modinstall",
  "nvmod-testkit",
  "raul-cli",
  "raul-core",
@@ -4684,6 +4690,7 @@ dependencies = [
  "serde_json",
  "sevenz-rust2",
  "ttwright-testkit",
+ "zip",
 ]
 
 [[package]]

@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The toolkit-free state of installing a Mod from an archive on the Mods page: the archive, the plan that asks
-//! the FOMOD's questions when there are any, the install, and how it ended.
+//! The toolkit-free state of installing a Mod from an archive, the dialog of the Mods page: the archive chosen from
+//! the ones found, the plan that asks the FOMOD's questions when there are any (page by page), the review of what the
+//! install will do, the install itself and how it ended.
 //!
 //! The first step is a plan (`raul install <archive> --dry-run`): nothing is written. An archive with no questions
-//! goes straight to the install. One with questions shows them, and the install runs with the answers (a file that
-//! maps each question to the options chosen). A stop or a refusal leaves the mod list as it was.
+//! goes to the review. One with questions shows them a page at a time, and when the last page is answered a second
+//! plan with the answers (a file that maps each question to the options chosen) tells what the install would add. The
+//! install runs from the review. A stop or a refusal leaves the mod list as it was.
 
 use super::settings::Command;
-use crate::wizard::{FomodQuestion, FomodWizard};
+use crate::wizard::{AnswerError, FomodQuestion, FomodWizard, GroupRule, OptionKind};
+use std::collections::BTreeMap;
 
-/// `raul install <archive> --instance <dir> [--answers <file>] [--dry-run]`.
+/// `raul install <archive> --instance <dir> [--answers <file>] [--after <separator>] [--dry-run]`: with `--after`
+/// the Mod is listed right below that separator, which is the first place of the group under it, in the one change
+/// that installs it.
 pub fn install_command(
     instance: &str,
     archive: &str,
     answers: Option<&str>,
+    spot: &crate::mod_groups::Install,
     dry_run: bool,
 ) -> Command {
     let mut words = vec!["install", archive, "--instance", instance];
     if let Some(file) = answers {
         words.extend(["--answers", file]);
+    }
+    if let crate::mod_groups::Install::After(separator) = spot {
+        words.extend(["--after", separator]);
     }
     if dry_run {
         words.push("--dry-run");
@@ -41,23 +50,51 @@ pub fn is_archive(name: &str) -> bool {
 /// Where the install is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
-    /// Nothing is open: only the Install button shows.
+    /// Nothing is open.
     #[default]
     Closed,
     /// The archive is being chosen.
     Choosing,
-    /// The plan runs.
+    /// A plan runs: the archive is being read.
     Planning,
-    /// The archive asks questions.
+    /// The archive asks questions, a page at a time.
     Asking,
+    /// What the install will do is shown; Install starts it.
+    Reviewing,
     /// The install runs.
     Installing,
     /// A stop was asked; the job ends at its next safe point.
     Stopping,
-    /// The Mod is installed.
-    Done,
     /// The install did not happen.
     Failed,
+}
+
+/// One archive of the list the dialog offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Archive {
+    /// Its full path.
+    pub path: String,
+    /// Its file name.
+    pub name: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// Whether it has install options (a FOMOD): `None` when the archive could not be looked into.
+    pub options: Option<bool>,
+    /// Whether a Mod in the Instance came from it.
+    pub installed: bool,
+}
+
+/// What the install will add, as the plan reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Plan {
+    /// The Mod's folder name.
+    pub name: String,
+    /// The version the archive's name carries, when it does.
+    pub version: Option<String>,
+    /// The plugins it will turn on.
+    pub plugins: Vec<String>,
+    /// How many files the Mod will hold.
+    pub files: usize,
 }
 
 /// What an installed Mod is, for the line that says so.
@@ -71,6 +108,48 @@ pub struct Installed {
     pub plugins: Vec<String>,
 }
 
+/// Why the install did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// The archive cannot be read: damaged, cut short or not an archive.
+    Damaged,
+    /// The person stopped it.
+    Stopped,
+    /// Refused or failed for another reason, which the problem line gives.
+    Other,
+}
+
+/// A group the installer settled without asking, shown locked with its reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Locked {
+    /// The group's name.
+    pub group: String,
+    /// The options chosen for it.
+    pub selected: Vec<String>,
+    /// Why this was unambiguous.
+    pub reason: String,
+}
+
+/// The page on show.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PageInfo {
+    /// The step's name.
+    pub step: String,
+    /// The groups the installer settled.
+    pub locked: Vec<Locked>,
+}
+
+/// A page that was answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DonePage {
+    /// The page as it was shown.
+    pub info: PageInfo,
+    /// Its groups.
+    pub questions: Vec<FomodQuestion>,
+    /// What was answered for each, an empty list included where no option was chosen.
+    pub answers: BTreeMap<String, Vec<String>>,
+}
+
 /// The state of the install.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct State {
@@ -78,19 +157,38 @@ pub struct State {
     pub phase: Phase,
     /// The archive path as typed or picked.
     pub archive: String,
-    /// The archives found in the downloads folder.
-    pub found: Vec<String>,
-    /// The FOMOD questions and the answers so far.
+    /// The archives found.
+    pub found: Vec<Archive>,
+    /// The groups of the page on show, and the rule check of its answers.
     pub questions: Option<FomodWizard>,
+    /// What is ticked now on the page on show: question id to the option names.
+    pub chosen: BTreeMap<String, Vec<String>>,
+    /// The page on show: its step and the groups the installer settled.
+    pub page: Option<PageInfo>,
+    /// The pages that were answered, in the order they were shown; the one on show is not among them. Their
+    /// answers are the ones that are sent, so an answer to a page that is not shown never is.
+    pub done: Vec<DonePage>,
+    /// What the pages that are not shown now were answered, to show ticked if such a page comes again.
+    pub previous: BTreeMap<String, Vec<String>>,
+    /// The answers of the plan: what the installer counted, which the install is given.
+    pub plan_answers: Option<BTreeMap<String, Vec<String>>>,
+    /// Why the choices of the page were refused, in plain words.
+    pub refused: Option<String>,
+    /// What the review shows.
+    pub plan: Option<Plan>,
+    /// The group the Mod goes into, or `None` for the ungrouped Mods.
+    pub group: Option<String>,
     /// The Mod that was installed.
     pub installed: Option<Installed>,
     /// Why it failed: the command's last words.
     pub problem: Option<String>,
+    /// How it failed.
+    pub failure: Option<Failure>,
 }
 
 impl State {
-    /// The chooser opens.
-    pub fn open(&mut self, found: Vec<String>) {
+    /// The chooser opens with the archives found.
+    pub fn open(&mut self, found: Vec<Archive>) {
         *self = State {
             phase: Phase::Choosing,
             archive: std::mem::take(&mut self.archive),
@@ -109,34 +207,200 @@ impl State {
         path.clone_into(&mut self.archive);
     }
 
-    /// Whether Install may start: an archive is named and nothing runs.
-    pub fn can_start(&self) -> bool {
-        matches!(self.phase, Phase::Choosing | Phase::Failed) && !self.archive.trim().is_empty()
-    }
-
-    /// The archive, without the spaces around it.
+    /// The archive chosen, without the spaces around it.
     pub fn archive_path(&self) -> &str {
         self.archive.trim()
+    }
+
+    /// The entry of the archive chosen, when it is one of the found.
+    pub fn archive_entry(&self) -> Option<&Archive> {
+        self.found.iter().find(|a| a.path == self.archive_path())
+    }
+
+    /// Whether Next may start: an archive is named, nothing runs, and it is not one an Installed tag marks.
+    pub fn can_start(&self) -> bool {
+        matches!(self.phase, Phase::Choosing | Phase::Failed)
+            && !self.archive_path().is_empty()
+            && !self.archive_entry().is_some_and(|a| a.installed)
     }
 
     /// The plan starts.
     pub fn planning(&mut self) {
         self.phase = Phase::Planning;
-        self.questions = None;
         self.installed = None;
         self.problem = None;
+        self.failure = None;
     }
 
-    /// The plan, or an install, found questions to ask.
-    pub fn asking(&mut self, questions: Vec<FomodQuestion>) {
+    /// A page of the installer shows. `ticked` is what to show ticked in each group (the engine's: the answers
+    /// given, what the earlier picks were, else what the author marks), and `locked` the groups it settled.
+    pub fn asking(
+        &mut self,
+        info: PageInfo,
+        questions: Vec<FomodQuestion>,
+        ticked: &BTreeMap<String, Vec<String>>,
+    ) {
         self.phase = Phase::Asking;
+        self.refused = None;
+        self.plan = None;
+        self.chosen = questions
+            .iter()
+            .map(|q| (q.id.clone(), ticked.get(&q.id).cloned().unwrap_or_default()))
+            .collect();
         self.questions = Some(FomodWizard::new(questions));
+        self.page = Some(info);
+    }
+
+    /// The number of the page on show, from 1.
+    pub fn page_number(&self) -> usize {
+        self.done.len() + 1
+    }
+
+    /// The groups of the page on show.
+    pub fn page_questions(&self) -> Vec<&FomodQuestion> {
+        self.questions
+            .as_ref()
+            .map_or_else(Vec::new, |w| w.questions().iter().collect())
+    }
+
+    /// Every answer of the pages that are shown: the ones answered, never one of a page that went away.
+    pub fn answers(&self) -> BTreeMap<String, Vec<String>> {
+        self.done.iter().flat_map(|p| p.answers.clone()).collect()
+    }
+
+    /// Ticks or clears `option` of the question `id`. A choice of one replaces the one before it; an option that
+    /// cannot be installed, or has to stay on, does not change.
+    pub fn choose(&mut self, id: &str, option: &str, on: bool) {
+        let Some(q) = self
+            .questions
+            .as_ref()
+            .and_then(|w| w.questions().iter().find(|q| q.id == id))
+        else {
+            return;
+        };
+        let Some(o) = q.options.iter().find(|o| o.name == option) else {
+            return;
+        };
+        if o.kind == Some(OptionKind::NotUsable) || q.rule == GroupRule::SelectAll {
+            return;
+        }
+        if o.kind == Some(OptionKind::Required) && !on {
+            return;
+        }
+        let one = matches!(
+            q.rule,
+            GroupRule::SelectExactlyOne | GroupRule::SelectAtMostOne
+        );
+        let picked = self.chosen.entry(id.to_owned()).or_default();
+        if on {
+            if one {
+                picked.clear();
+            }
+            if !picked.iter().any(|n| n == option) {
+                picked.push(option.to_owned());
+            }
+        } else {
+            picked.retain(|n| n != option);
+        }
+        self.refused = None;
+    }
+
+    /// Whether `option` of the question `id` is ticked.
+    pub fn is_chosen(&self, id: &str, option: &str) -> bool {
+        self.chosen
+            .get(id)
+            .is_some_and(|c| c.iter().any(|n| n == option))
+    }
+
+    /// Checks the choices of the page on show against each group's rule. Returns the first group that breaks its
+    /// rule, with why; with no fault the page is answered and its answers join the others.
+    ///
+    /// # Errors
+    /// The group's name and the [`AnswerError`] of the first group that breaks its rule.
+    pub fn confirm_page(&mut self) -> Result<BTreeMap<String, Vec<String>>, (String, AnswerError)> {
+        let questions: Vec<FomodQuestion> = self.page_questions().into_iter().cloned().collect();
+        let Some(w) = self.questions.as_mut() else {
+            return Ok(self.answers());
+        };
+        for q in &questions {
+            let picked = self.chosen.get(&q.id).cloned().unwrap_or_default();
+            let names: Vec<&str> = picked.iter().map(String::as_str).collect();
+            w.answer(&q.id, &names).map_err(|e| (q.group.clone(), e))?;
+        }
+        self.refused = None;
+        let answers = questions
+            .iter()
+            .map(|q| {
+                (
+                    q.id.clone(),
+                    self.chosen.get(&q.id).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+        self.done.push(DonePage {
+            info: self.page.take().unwrap_or_default(),
+            questions,
+            answers,
+        });
+        self.questions = None;
+        self.chosen.clear();
+        Ok(self.answers())
+    }
+
+    /// Takes the last answered page back as the page on show, its answers ticked again. What the page on show was
+    /// picked stays as `previous`, so the page shows it again if it comes back. Returns false when no page was
+    /// answered.
+    fn reopen_last(&mut self) -> bool {
+        let Some(last) = self.done.pop() else {
+            return false;
+        };
+        for (id, picked) in std::mem::take(&mut self.chosen) {
+            self.previous.insert(id, picked);
+        }
+        self.chosen = last.answers;
+        self.questions = Some(FomodWizard::new(last.questions));
+        self.page = Some(last.info);
+        self.phase = Phase::Asking;
+        self.refused = None;
+        true
+    }
+
+    /// Back one page, its answers ticked again; on the first page the chooser is shown again. Returns whether the
+    /// chooser is shown.
+    pub fn back_page(&mut self) -> bool {
+        self.refused = None;
+        if self.reopen_last() {
+            return false;
+        }
+        self.phase = Phase::Choosing;
+        self.questions = None;
+        self.page = None;
+        self.chosen.clear();
+        self.previous.clear();
+        true
+    }
+
+    /// The plan, with or without answers, says what the install does.
+    pub fn reviewing(&mut self, plan: Plan) {
+        self.phase = Phase::Reviewing;
+        self.plan = Some(plan);
+    }
+
+    /// Back from the review: to the last page of questions, or to the chooser when there were none.
+    pub fn back_from_review(&mut self) {
+        self.plan = None;
+        self.plan_answers = None;
+        self.refused = None;
+        if !self.reopen_last() {
+            self.phase = Phase::Choosing;
+        }
     }
 
     /// The install starts.
     pub fn installing(&mut self) {
         self.phase = Phase::Installing;
         self.problem = None;
+        self.failure = None;
     }
 
     /// Stop was asked.
@@ -146,18 +410,26 @@ impl State {
         }
     }
 
-    /// The Mod is installed.
+    /// The Mod is installed: the dialog goes away, and what was installed stays for the line that says so.
     pub fn done(&mut self, installed: Installed) {
-        self.phase = Phase::Done;
-        self.questions = None;
-        self.installed = Some(installed);
+        *self = State {
+            installed: Some(installed),
+            ..State::default()
+        };
     }
 
-    /// The install did not happen, or stopped; the mod list is as it was.
-    pub fn failed(&mut self, why: String) {
+    /// The install did not happen; the mod list is as it was.
+    pub fn failed(&mut self, why: String, failure: Failure) {
         self.phase = Phase::Failed;
         self.questions = None;
+        self.page = None;
+        self.done.clear();
+        self.previous.clear();
+        self.plan_answers = None;
+        self.chosen.clear();
+        self.plan = None;
         self.problem = Some(why);
+        self.failure = Some(failure);
     }
 
     /// Whether a command of the install runs.
@@ -168,45 +440,90 @@ impl State {
         )
     }
 
-    /// Whether every question has an answer, so the install can start.
-    pub fn answered(&self) -> bool {
-        self.questions
-            .as_ref()
-            .is_some_and(FomodWizard::is_complete)
-    }
-
-    /// The answers file's text, when there are questions.
+    /// The answers file's text: what the plan counted, when the archive has install options.
     pub fn answers_text(&self) -> Option<String> {
-        self.questions
+        self.plan_answers
             .as_ref()
-            .map(|q| q.answers_json().to_string())
+            .and_then(|a| serde_json::to_string(a).ok())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wizard::{FomodOption, GroupRule};
+    use crate::wizard::FomodOption;
 
-    fn question() -> FomodQuestion {
+    fn option(name: &str, kind: Option<OptionKind>) -> FomodOption {
+        FomodOption {
+            name: name.into(),
+            description: String::new(),
+            kind,
+        }
+    }
+
+    fn question(step: &str, group: &str, rule: GroupRule, min: usize, max: usize) -> FomodQuestion {
         FomodQuestion {
-            id: "Main/Look".into(),
-            step: "Main".into(),
-            group: "Look".into(),
-            rule: GroupRule::SelectExactlyOne,
-            min: 1,
-            max: 1,
-            options: vec![FomodOption {
-                name: "Plain".into(),
-                description: String::new(),
-                kind: None,
-            }],
+            id: format!("{step}/{group}"),
+            step: step.into(),
+            group: group.into(),
+            rule,
+            min,
+            max,
+            options: vec![
+                option("Plain", None),
+                option("Fancy", Some(OptionKind::Recommended)),
+            ],
+        }
+    }
+
+    fn info(step: &str) -> PageInfo {
+        PageInfo {
+            step: step.into(),
+            locked: Vec::new(),
+        }
+    }
+
+    /// The page Main with two groups, as the engine shows it: nothing ticked yet.
+    fn two_groups() -> State {
+        let mut s = State::default();
+        s.open(vec![]);
+        s.asking(
+            info("Main"),
+            vec![
+                question("Main", "Look", GroupRule::SelectExactlyOne, 1, 1),
+                question("Main", "Extras", GroupRule::SelectAny, 0, 2),
+            ],
+            &BTreeMap::new(),
+        );
+        s
+    }
+
+    fn ticked(id: &str, names: &[&str]) -> BTreeMap<String, Vec<String>> {
+        BTreeMap::from([(
+            id.to_owned(),
+            names.iter().map(|n| (*n).to_owned()).collect(),
+        )])
+    }
+
+    fn archive(name: &str, installed: bool) -> Archive {
+        Archive {
+            path: format!("/d/{name}"),
+            name: name.into(),
+            size: 5,
+            options: None,
+            installed,
         }
     }
 
     #[test]
     fn the_command_names_the_archive_first_and_the_flags_after() {
-        let c = install_command("/i", "/d/a b.zip", Some("/t/answers.json"), true);
+        let c = install_command(
+            "/i",
+            "/d/a b.zip",
+            Some("/t/answers.json"),
+            &crate::mod_groups::Install::Top,
+            true,
+        );
         assert_eq!(
             c.words,
             [
@@ -221,6 +538,33 @@ mod tests {
         );
         assert_eq!(c.rest()[0], "/d/a b.zip");
         assert!(c.writes);
+        let plain = install_command(
+            "/i",
+            "/d/a.zip",
+            None,
+            &crate::mod_groups::Install::Top,
+            false,
+        );
+        assert_eq!(plain.words, ["install", "/d/a.zip", "--instance", "/i"]);
+        let placed = install_command(
+            "/i",
+            "/d/a.zip",
+            None,
+            &crate::mod_groups::Install::After("Fixes_separator".to_owned()),
+            false,
+        );
+        assert_eq!(
+            placed.words,
+            [
+                "install",
+                "/d/a.zip",
+                "--instance",
+                "/i",
+                "--after",
+                "Fixes_separator"
+            ],
+            "installed in one change, first in the group under that separator"
+        );
     }
 
     #[test]
@@ -232,32 +576,20 @@ mod tests {
     }
 
     #[test]
-    fn the_steps_follow_each_other_and_a_failure_keeps_the_archive() {
+    fn an_archive_that_is_installed_cannot_be_started_and_an_unlisted_path_can() {
         let mut s = State::default();
         assert!(!s.can_start());
-        s.open(vec![]);
-        s.pick(" /d/a.zip ");
+        s.open(vec![archive("a.zip", true), archive("b.zip", false)]);
+        s.pick("/d/a.zip");
+        assert!(!s.can_start());
+        s.pick(" /d/b.zip ");
         assert!(s.can_start());
-        assert_eq!(s.archive_path(), "/d/a.zip");
-        s.planning();
-        assert!(s.busy() && !s.can_start());
-        s.asking(vec![question()]);
-        assert_eq!(s.phase, Phase::Asking);
-        assert!(!s.answered());
-        s.questions
-            .as_mut()
-            .unwrap()
-            .answer("Main/Look", &["Plain"])
-            .unwrap();
-        assert!(s.answered());
-        assert!(s.answers_text().unwrap().contains("Plain"));
-        s.installing();
-        s.stopping();
-        assert_eq!(s.phase, Phase::Stopping);
-        s.failed("the command was stopped".into());
+        assert_eq!(s.archive_entry().unwrap().name, "b.zip");
+        s.pick("/elsewhere/typed.zip");
         assert!(s.can_start());
-        assert_eq!(s.archive_path(), "/d/a.zip");
-        assert!(s.questions.is_none());
+        assert!(s.archive_entry().is_none());
+        s.pick("  ");
+        assert!(!s.can_start());
     }
 
     #[test]
@@ -265,10 +597,206 @@ mod tests {
         let mut s = State::default();
         s.open(vec![]);
         s.pick("/d/a.zip");
-        s.failed("no".into());
-        s.open(vec!["b.zip".into()]);
+        s.failed("no".into(), Failure::Other);
+        s.open(vec![archive("b.zip", false)]);
         assert_eq!(s.archive, "/d/a.zip");
-        assert!(s.problem.is_none());
-        assert_eq!(s.found, ["b.zip"]);
+        assert!(s.problem.is_none() && s.failure.is_none());
+        assert_eq!(s.found.len(), 1);
+    }
+
+    #[test]
+    fn a_page_shows_its_groups_ticked_as_the_engine_says_and_is_number_one() {
+        let mut s = State::default();
+        s.open(vec![]);
+        s.asking(
+            info("Main"),
+            vec![question("Main", "Look", GroupRule::SelectExactlyOne, 1, 1)],
+            &ticked("Main/Look", &["Fancy"]),
+        );
+        assert_eq!(s.page_number(), 1);
+        assert_eq!(s.page_questions().len(), 1);
+        assert!(s.is_chosen("Main/Look", "Fancy"));
+        assert!(State::default().page_questions().is_empty());
+    }
+
+    #[test]
+    fn a_choice_of_one_replaces_the_one_before_and_a_choice_of_any_adds() {
+        let mut s = two_groups();
+        s.choose("Main/Look", "Plain", true);
+        s.choose("Main/Look", "Fancy", true);
+        assert!(!s.is_chosen("Main/Look", "Plain"));
+        assert!(s.is_chosen("Main/Look", "Fancy"));
+        s.choose("Main/Extras", "Plain", true);
+        s.choose("Main/Extras", "Fancy", true);
+        assert!(s.is_chosen("Main/Extras", "Plain") && s.is_chosen("Main/Extras", "Fancy"));
+        s.choose("Main/Extras", "Plain", false);
+        assert!(!s.is_chosen("Main/Extras", "Plain"));
+        s.choose("Main/Extras", "Fancy", true);
+        assert_eq!(s.chosen["Main/Extras"], ["Fancy"]);
+        s.choose("nothing", "Plain", true);
+        s.choose("Main/Look", "Nope", true);
+        assert!(!s.is_chosen("nothing", "Plain"));
+    }
+
+    #[test]
+    fn an_option_that_has_to_stay_on_or_cannot_be_used_does_not_change() {
+        let mut s = State::default();
+        s.open(vec![]);
+        let mut q = question("Main", "Core", GroupRule::SelectAny, 0, 3);
+        q.options = vec![
+            option("Base", Some(OptionKind::Required)),
+            option("Broken", Some(OptionKind::NotUsable)),
+            option("Extra", None),
+        ];
+        let mut all = question("Main", "All", GroupRule::SelectAll, 0, 3);
+        all.options = vec![option("One", None), option("Two", None)];
+        s.asking(info("Main"), vec![q, all], &ticked("Main/Core", &["Base"]));
+        s.chosen
+            .insert("Main/All".into(), vec!["One".into(), "Two".into()]);
+        assert!(s.is_chosen("Main/Core", "Base"));
+        assert!(s.is_chosen("Main/All", "One") && s.is_chosen("Main/All", "Two"));
+        s.choose("Main/Core", "Base", false);
+        s.choose("Main/Core", "Broken", true);
+        s.choose("Main/All", "One", false);
+        assert!(s.is_chosen("Main/Core", "Base"));
+        assert!(!s.is_chosen("Main/Core", "Broken"));
+        assert!(s.is_chosen("Main/All", "One"));
+    }
+
+    #[test]
+    fn a_page_that_breaks_its_rule_is_not_answered() {
+        let mut s = two_groups();
+        let (group, why) = s.confirm_page().unwrap_err();
+        assert_eq!(group, "Look");
+        assert_eq!(why, AnswerError::TooFew { min: 1 });
+        assert!(s.done.is_empty(), "nothing was answered");
+        s.choose("Main/Look", "Plain", true);
+        let answers = s.confirm_page().unwrap();
+        assert_eq!(answers["Main/Look"], ["Plain"]);
+        assert_eq!(
+            answers["Main/Extras"],
+            Vec::<String>::new(),
+            "a group that was left empty is answered with an empty list"
+        );
+        assert_eq!((s.done.len(), s.page_number()), (1, 2));
+    }
+
+    #[test]
+    fn the_answers_of_a_page_that_is_not_shown_any_more_are_never_sent() {
+        let mut s = two_groups();
+        s.choose("Main/Look", "Plain", true);
+        s.confirm_page().unwrap();
+        // Page 2 is shown and answered.
+        s.asking(
+            info("Second"),
+            vec![question(
+                "Second",
+                "Pick",
+                GroupRule::SelectExactlyOne,
+                1,
+                1,
+            )],
+            &BTreeMap::new(),
+        );
+        s.choose("Second/Pick", "Fancy", true);
+        let both = s.confirm_page().unwrap();
+        assert_eq!(both.len(), 3);
+        // Back to page 2, back to page 1: page 2's pick is only remembered, the answers are page 1's.
+        assert!(!s.back_page());
+        assert!(!s.back_page());
+        assert_eq!(
+            s.answers(),
+            BTreeMap::new(),
+            "no page is answered while page 1 is on show"
+        );
+        assert_eq!(s.previous["Second/Pick"], ["Fancy"]);
+        assert!(
+            s.is_chosen("Main/Look", "Plain"),
+            "page 1 is ticked as it was"
+        );
+        // A changed pick on page 1: the answers sent are page 1's alone.
+        s.choose("Main/Look", "Fancy", true);
+        let again = s.confirm_page().unwrap();
+        assert_eq!(
+            again.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["Main/Extras", "Main/Look"]
+        );
+        assert_eq!(again["Main/Look"], ["Fancy"]);
+    }
+
+    #[test]
+    fn back_goes_a_page_and_then_to_the_chooser() {
+        let mut s = two_groups();
+        s.choose("Main/Look", "Plain", true);
+        s.confirm_page().unwrap();
+        s.asking(
+            info("Second"),
+            vec![question("Second", "Pick", GroupRule::SelectAny, 0, 1)],
+            &BTreeMap::new(),
+        );
+        assert!(!s.back_page());
+        assert_eq!(s.page.as_ref().map(|p| p.step.as_str()), Some("Main"));
+        assert!(s.back_page());
+        assert_eq!(s.phase, Phase::Choosing);
+        assert!(s.questions.is_none() && s.chosen.is_empty() && s.previous.is_empty());
+    }
+
+    #[test]
+    fn the_review_goes_back_to_the_last_page_or_the_chooser() {
+        let mut s = two_groups();
+        s.choose("Main/Look", "Plain", true);
+        s.confirm_page().unwrap();
+        s.reviewing(Plan::default());
+        s.plan_answers = Some(BTreeMap::new());
+        assert_eq!(s.phase, Phase::Reviewing);
+        s.back_from_review();
+        assert_eq!(s.phase, Phase::Asking);
+        assert!(
+            s.is_chosen("Main/Look", "Plain"),
+            "the last page as it was answered"
+        );
+        assert!(s.plan_answers.is_none());
+        let mut plain = State::default();
+        plain.open(vec![]);
+        plain.reviewing(Plan::default());
+        plain.back_from_review();
+        assert_eq!(plain.phase, Phase::Choosing);
+        assert!(plain.plan.is_none());
+    }
+
+    #[test]
+    fn the_install_is_given_the_answers_the_plan_counted() {
+        let mut s = State::default();
+        assert_eq!(s.answers_text(), None, "an archive with no install options");
+        s.plan_answers = Some(ticked("Main/Look", &["Plain"]));
+        assert_eq!(s.answers_text().unwrap(), r#"{"Main/Look":["Plain"]}"#);
+    }
+
+    #[test]
+    fn the_steps_follow_each_other_and_a_stop_or_failure_keeps_the_archive() {
+        let mut s = State::default();
+        s.open(vec![]);
+        s.pick("/d/a.zip");
+        s.planning();
+        assert!(s.busy() && !s.can_start());
+        s.stopping();
+        assert_eq!(s.phase, Phase::Stopping);
+        assert!(s.busy());
+        s.failed("stopped".into(), Failure::Stopped);
+        assert!(s.can_start() && !s.busy());
+        assert_eq!(s.archive_path(), "/d/a.zip");
+        assert_eq!(s.failure, Some(Failure::Stopped));
+        s.installing();
+        assert!(s.failure.is_none());
+        s.stopping();
+        s.done(Installed {
+            name: "A".into(),
+            files: 1,
+            plugins: vec![],
+        });
+        assert_eq!(s.phase, Phase::Closed);
+        assert_eq!(s.installed.as_ref().unwrap().name, "A");
+        s.stopping();
+        assert_eq!(s.phase, Phase::Closed);
     }
 }

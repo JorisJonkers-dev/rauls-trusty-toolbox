@@ -1028,13 +1028,23 @@ fn positional<'a>(rest: &'a [String], flags: &[&str]) -> Option<&'a str> {
 }
 
 /// The request of `raul mods enable|disable|reorder` from the words after the subcommand, for the registry command
-/// `id`: the Mod, then `--instance`, `--profile` and, for a reorder, `--position`.
+/// `id`: the Mod, then `--instance`, `--profile` and, for a reorder, where it goes: `--position`, `--before`,
+/// `--after`, `--top` or `--bottom`.
 fn mods_change_request(
     id: &str,
     rest: &[String],
 ) -> Result<nvmod_api::mods::ChangeRequest, String> {
     let verb = id.trim_start_matches("mods-");
-    let Some(name) = positional(rest, &["--instance", "--profile", "--position"]) else {
+    let Some(name) = positional(
+        rest,
+        &[
+            "--instance",
+            "--profile",
+            "--position",
+            "--before",
+            "--after",
+        ],
+    ) else {
         return Err(format!("mods {verb}: give the Mod"));
     };
     let name = name.to_owned();
@@ -1042,13 +1052,23 @@ fn mods_change_request(
         "enable" => nvmod_api::mods::Change::Enable { mods: vec![name] },
         "disable" => nvmod_api::mods::Change::Disable { mods: vec![name] },
         _ => {
-            let position = value_of(rest, "--position")
-                .parse::<usize>()
-                .map_err(|_| "mods reorder: --position takes a number".to_owned())?;
-            nvmod_api::mods::Change::Move {
-                name,
-                to: nvmod_api::mods::Place::Position(position),
-            }
+            use nvmod_api::mods::Place;
+            let to = if has_flag(rest, "--top") {
+                Place::Top
+            } else if has_flag(rest, "--bottom") {
+                Place::Bottom
+            } else if let Some(other) = option_of(rest, "--before") {
+                Place::Before(other)
+            } else if let Some(other) = option_of(rest, "--after") {
+                Place::After(other)
+            } else {
+                Place::Position(
+                    value_of(rest, "--position")
+                        .parse::<usize>()
+                        .map_err(|_| "mods reorder: --position takes a number".to_owned())?,
+                )
+            };
+            nvmod_api::mods::Change::Move { name, to }
         }
     };
     Ok(nvmod_api::mods::ChangeRequest {
@@ -1120,14 +1140,18 @@ fn install_command_request(rest: &[String]) -> Result<nvmod_api::install::Instal
         .filter(|w| !w.starts_with("--"))
         .ok_or_else(|| "install: give the archive".to_string())?;
     let answers = option_of(rest, "--answers");
-    Ok(install_request(
+    let mut request = install_request(
         Path::new(value_of(rest, "--instance")),
         option_of(rest, "--profile").as_deref(),
         Path::new(archive),
         option_of(rest, "--name").as_deref(),
         has_flag(rest, "--dry-run"),
         answers.as_deref().map(Path::new),
-    ))
+    );
+    if let Some(after) = option_of(rest, "--after") {
+        request.placement = nvmod_api::install::Placement::After(after);
+    }
+    Ok(request)
 }
 
 /// `nvmod_api::install::install`: installs a Mod, or plans to. Its document is the report, as `raul install --json`

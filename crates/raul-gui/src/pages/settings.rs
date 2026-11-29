@@ -794,6 +794,8 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         super::home::mark(ui, &t, Mark::Ok, MARK_ADDED);
     });
     if show {
+        // The Mods page opens with the Tale of Two Wastelands row selected.
+        cx.shell.task = Some(super::Task::OpenMod(TTW_MOD.to_owned()));
         cx.shell.go_to = Some(View::Page(PageId::Mods));
     }
 }

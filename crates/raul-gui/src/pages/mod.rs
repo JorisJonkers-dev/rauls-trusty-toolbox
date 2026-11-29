@@ -112,6 +112,8 @@ pub struct ShellState {
     pub toasts: Toasts,
     /// The time of the frame being drawn, in seconds; the clock the toasts count on.
     pub now: f64,
+    /// The changes whose toast had Undo pressed; the page that made the change takes its own and runs the undo.
+    pub undone: Vec<raul_ui_model::toast::UndoTarget>,
     /// The names of all profiles, which the setup wizard's profile step checks a new name against.
     pub profile_names: Vec<String>,
     /// The name of the active profile, which is the one the wizard names (it may keep its own name).
