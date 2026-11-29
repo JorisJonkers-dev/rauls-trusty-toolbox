@@ -10,7 +10,6 @@ use super::home::{
     BANNER_HIDDEN_TOAST, BannerAction, Mark, icon, revert_to_stable, run_stability_test,
     untested_banner,
 };
-use super::mods::magnifier;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
@@ -164,6 +163,8 @@ pub struct LoadOrder {
     refocus: Option<String>,
     /// The setup changed since the last stability pass (as the shell last said).
     untested: bool,
+    /// The header's sub line as parts with their tones, as the page last drew it.
+    header_parts: Vec<(String, Option<Tone>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +183,41 @@ enum Job {
 const SWITCH_DIALOG: &str = "load-order-generated-off";
 
 impl LoadOrder {
+    /// The demo's header line as parts: the counts muted, the plugins out of order and "untested change" orange.
+    /// Empty (the plain state line) while the page reads or works.
+    fn parts(&self) -> Vec<(String, Option<Tone>)> {
+        let s = &self.state;
+        let mut parts: Vec<(String, Option<Tone>)> = match s.phase {
+            Phase::Listed | Phase::Applied if !s.current.is_empty() => {
+                let ooo = s.out_of_order().len();
+                let mut v = vec![
+                    (format!("{} plugins", s.current.len()), None),
+                    (format!("{} active", s.active()), None),
+                ];
+                if ooo > 0 {
+                    v.push((format!("{ooo} out of order"), Some(Tone::Warn)));
+                }
+                v
+            }
+            Phase::Preview => vec![
+                (format!("{} plugins", s.proposed.len()), None),
+                (
+                    match s.moves().len() {
+                        0 => STATE_SORTED.to_owned(),
+                        1 => "preview, 1 move".to_owned(),
+                        n => format!("preview, {n} moves"),
+                    },
+                    None,
+                ),
+            ],
+            _ => return Vec::new(),
+        };
+        if self.untested {
+            parts.push((STATE_UNTESTED.to_owned(), Some(Tone::Warn)));
+        }
+        parts
+    }
+
     /// The page in `state`, as a fixture shows it; it reads nothing by itself until its Instance changes.
     pub fn with(state: State) -> LoadOrder {
         LoadOrder {
@@ -349,42 +385,22 @@ impl LoadOrder {
 
     /// The search field and the All / Out of order filter.
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, ooo: usize) {
-        ui.horizontal_wrapped(|ui| {
-            egui::Frame::new()
-                .fill(t.raise2.color())
-                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
-                .inner_margin(egui::Margin::symmetric(16, 0))
-                .show(ui, |ui| {
-                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
-                    ui.set_width(240.0);
-                    ui.horizontal_centered(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        magnifier(ui, rect.center(), t);
-                        let width = ui.available_width();
-                        ui.add_sized(
-                            [width, 24.0],
-                            egui::TextEdit::singleline(&mut self.state.query)
-                                .hint_text(SEARCH_HINT)
-                                .frame(egui::Frame::NONE)
-                                .align(egui::Align2::LEFT_CENTER),
-                        );
-                    });
-                });
-            let labels = vec![
-                format!("{FILTER_ALL} {}", self.state.current.len()),
-                format!("{FILTER_OUT_OF_ORDER} {ooo}"),
-            ];
-            let at = usize::from(self.state.filter == Filter::OutOfOrder);
-            if let Some(i) = segmented(ui, &labels, at) {
-                self.state.filter = if i == 0 {
-                    Filter::All
-                } else {
-                    Filter::OutOfOrder
-                };
-            }
-        });
-        ui.add_space(12.0);
+        let labels = vec![
+            format!("{FILTER_ALL} {}", self.state.current.len()),
+            format!("{FILTER_OUT_OF_ORDER} {ooo}"),
+        ];
+        let at = usize::from(self.state.filter == Filter::OutOfOrder);
+        let chosen =
+            crate::blocks::search_bar(ui, t, &mut self.state.query, SEARCH_HINT, 240.0, |ui| {
+                segmented(ui, &labels, at)
+            });
+        if let Some(i) = chosen {
+            self.state.filter = if i == 0 {
+                Filter::All
+            } else {
+                Filter::OutOfOrder
+            };
+        }
     }
 
     /// A locked section of the game's own plugins: its count and "always on", folded by a click on the header.
@@ -624,21 +640,17 @@ impl LoadOrder {
     fn step_note(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) -> bool {
         match self.state.phase {
             Phase::Loading if self.state.current.is_empty() => {
-                widgets::card(ui, |ui| waiting(ui, t, READING, &list_command(instance)));
+                waiting(ui, t, READING, &list_command(instance));
                 return false;
             }
             Phase::Sorting => {
-                widgets::card(ui, |ui| waiting(ui, t, SORTING, &preview_command(instance)));
+                waiting(ui, t, SORTING, &preview_command(instance));
             }
             Phase::Applying => {
-                widgets::card(ui, |ui| {
-                    waiting(ui, t, STATE_APPLYING, &apply_command(instance));
-                });
+                waiting(ui, t, STATE_APPLYING, &apply_command(instance));
             }
             Phase::Undoing => {
-                widgets::card(ui, |ui| {
-                    waiting(ui, t, STATE_UNDOING, &undo_command(instance));
-                });
+                waiting(ui, t, STATE_UNDOING, &undo_command(instance));
             }
             Phase::Changing => {
                 if let Some(name) = &self.target {
@@ -652,7 +664,7 @@ impl LoadOrder {
                     } else {
                         enable_command(instance, name)
                     };
-                    widgets::card(ui, |ui| waiting(ui, t, CHANGING, &command));
+                    waiting(ui, t, CHANGING, &command);
                 }
             }
             Phase::Preview => self.moves_card(ui, t),
@@ -765,6 +777,13 @@ impl Page for LoadOrder {
         }
     }
 
+    fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
+        self.header_parts
+            .iter()
+            .map(|(text, tone)| widgets::SubPart { text, tone: *tone })
+            .collect()
+    }
+
     fn attention(&self) -> Option<Attention> {
         let errors = self
             .state
@@ -851,6 +870,7 @@ impl Page for LoadOrder {
         }
         self.take_answers(cx);
         self.untested = cx.shell.untested == Untested::Shown;
+        self.header_parts = self.parts();
         // The answer counts only while the list rests as it was read, and for the plugin the dialog named.
         if let Some(answer) = cx.dialogs.take_answer(SWITCH_DIALOG) {
             if answer == Answer::Confirmed
@@ -880,13 +900,16 @@ impl Page for LoadOrder {
                 .copied()
                 .unwrap_or(LIST_FAILED);
             error_block(ui, &t, &e, Some(&p.cause));
-            ui.add_space(12.0);
         }
         if !self.step_note(ui, &t, &instance) {
             return;
         }
         if cx.shell.untested == Untested::Shown {
-            match untested_banner(ui, &t, cx.shell.can_revert_stable) {
+            // The banner brings its own gap below it.
+            let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+            let answer = untested_banner(ui, &t, cx.shell.can_revert_stable);
+            ui.spacing_mut().item_spacing.y = gap;
+            match answer {
                 Some(BannerAction::Run) => run_stability_test(cx),
                 Some(BannerAction::Revert) => revert_to_stable(cx),
                 Some(BannerAction::NotNow) => {
@@ -1655,6 +1678,31 @@ mod tests {
         let banner = h.get_by_label_contains("hasn't been tested").rect().top();
         assert!(moves < banner, "the banner follows the moves");
         assert_eq!(SORT, "Sort…");
+    }
+
+    #[test]
+    fn the_header_line_colours_what_is_out_of_order_and_untested() {
+        let mut page = LoadOrder::with(listed(CURRENT));
+        page.untested = true;
+        let parts = page.parts();
+        assert_eq!(parts[0], ("7 plugins".to_owned(), None));
+        assert_eq!(
+            parts.last().unwrap(),
+            &("untested change".to_owned(), Some(Tone::Warn))
+        );
+        let mut s = listed(CURRENT);
+        s.current[0].masters = vec![Master {
+            name: CURRENT[1].to_owned(),
+            present: true,
+            active: true,
+        }];
+        let page = LoadOrder::with(s);
+        assert!(
+            page.parts()
+                .iter()
+                .any(|(t, tone)| t.ends_with("out of order") && *tone == Some(Tone::Warn))
+        );
+        assert_eq!(LoadOrder::with(State::default()).parts().len(), 0);
     }
 
     #[test]
