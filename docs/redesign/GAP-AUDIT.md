@@ -8,6 +8,8 @@ The state of the app (Toolbox repository, `origin/main` at commit `1634aea`, GUI
 - **differs**: it exists but behaves or looks different; the note says how.
 - **missing**: not in the app.
 
+The functions F-LISTS, F-NEXUS, F-IMPORT and F-EXTRA (the Mod lists work, added with the demo) are not audited against the app here. What `raul` has and what is planned is in `COMMANDS.md`; the work is in `TICKETS.md` (GUI-25 to GUI-28, CORE-12 to CORE-16).
+
 ## Summary
 
 The app is a smaller working Toolbox with its own page set (Home, Mods, Load order, LOD, a Versions/About page, Settings, plus the

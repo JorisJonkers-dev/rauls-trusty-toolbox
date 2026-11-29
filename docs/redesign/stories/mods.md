@@ -174,10 +174,10 @@ Demo handlers: IN.modGroup
 ### US-MODS-19 Remove a mod from all profiles
 As a player, I want to remove a mod for good, with a clear warning and a way back.
 Acceptance:
-- "Remove…" opens "Remove <name> from all profiles?" with the text "Mods are shared by every profile. Its plugins leave every load order. The archive stays in your downloads, and Undo brings it back." and buttons Cancel and "Remove from all".
+- "Remove…" opens "Delete <name>?": it is deleted from this device (the archive stays in your downloads and Undo brings it back), then "The mod will be removed from the following profiles:" with each profile and its count of versions, and buttons Cancel and "Delete mod".
 - Cancel keeps the mod.
-- Remove takes the row out; toast "Removed Tougher Traders" with Undo brings it back.
-Screens: 28-remove-confirm, 29-mod-removed
+- Delete takes the row out; toast "Deleted Tougher Traders" with Undo brings it back.
+Screens: 28-remove-confirm, 29-mod-removed, 142-mod-delete-profiles
 Demo handlers: A.modRemove, A.doRemoveMod
 
 ### US-MODS-20 See a missing master
