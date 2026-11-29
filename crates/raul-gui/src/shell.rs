@@ -758,10 +758,14 @@ impl App {
             .width(250.0)
             .gap(6.0)
             .frame(
-                // `.menu`: `raise2` with a deep shadow, and an edge so it stays visible over a card.
+                // `.menu`: `raise2` with a deep shadow; only high contrast outlines it.
                 egui::Frame::new()
                     .fill(t.raise2.color())
-                    .stroke(Stroke::new(1.0, t.line.color()))
+                    .stroke(if theme::display(&anchor.ctx).high_contrast {
+                        Stroke::new(1.0, t.line.color())
+                    } else {
+                        Stroke::NONE
+                    })
                     .corner_radius(14)
                     .inner_margin(egui::Margin::same(6))
                     .shadow(egui::Shadow {
