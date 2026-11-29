@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795991120091,
+  "lastUpdate": 1795992093248,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16414,6 +16414,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.149600999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e75c36aae381f505e4fab26bf1dcd16e20da1acd",
+          "message": "fix(gui): wizard type and spacing follow the demo, shared header, step and bar pieces (#798)\n\n* fix(gui): wizard type and spacing follow the demo: title size, 28 px steps, white step names, lighter row buttons, 22 px logo\n\n* feat(gui): shared header parts, TTW header icon, failed step, search bar and tab strip blocks, welcome sizes, round icon joins",
+          "timestamp": "2026-11-29T23:39:26+01:00",
+          "tree_id": "c706ad1a0821b2f5131e8586aa1f0ac1fc46a6d0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e75c36aae381f505e4fab26bf1dcd16e20da1acd"
+        },
+        "date": 1795992092153,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.072169,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.715848,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.496465,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.491379,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.535596,
             "unit": "ms"
           }
         ]
