@@ -406,7 +406,12 @@ impl Jobs {
         }
     }
 
-    /// The job table.
+    /// How many jobs have started and not ended yet.
+    pub fn in_flight(&self) -> usize {
+        self.cancels.len()
+    }
+
+    /// The table of the jobs' reported state.
     pub fn table(&self) -> &JobTable {
         &self.table
     }

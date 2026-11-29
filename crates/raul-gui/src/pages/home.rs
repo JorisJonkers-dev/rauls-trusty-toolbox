@@ -1828,15 +1828,40 @@ mod tests {
             })
     }
 
-    /// The app with `home` as its Home page, its jobs recorded in `exec`.
-    fn app_with(home: Home, exec: Arc<Recording>) -> Harness<'static, App> {
-        let app = App::fixture(Fixture::new("running", home), Jobs::new(exec));
-        Harness::builder()
-            .with_size([1280.0, 800.0])
-            .build_eframe(|cc| {
-                crate::set_up(&cc.egui_ctx);
-                app
-            })
+    /// A Home that is ready to play from `instance`, as the reads leave it.
+    fn playable_home(instance: &std::path::Path) -> Home {
+        let config = Config::with(
+            "/users/player/.config/raul/config.toml",
+            &[
+                (Key::NewVegas, "/games/steamapps/common/Fallout New Vegas"),
+                (Key::StorageRoot, "/users/player/raul-storage"),
+                (Key::Instance, instance.to_str().unwrap()),
+            ],
+        );
+        let mut home = Home::with(State {
+            offered_setup: true,
+            ..State::ready(config)
+        });
+        home.visits.loaded = true;
+        home
+    }
+
+    /// The app with `home` as its Home page in a window of `size`, its jobs recorded in `exec`.
+    fn app_in(home: Home, exec: Arc<Recording>, size: [f32; 2]) -> Harness<'static, App> {
+        let app = App::fixture(Fixture::new("ready", home), Jobs::new(exec));
+        Harness::builder().with_size(size).build_eframe(|cc| {
+            crate::set_up(&cc.egui_ctx);
+            app
+        })
+    }
+
+    fn runs(exec: &Recording) -> usize {
+        exec.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c[0] == "run" && !c.iter().any(|a| a == "--stop"))
+            .count()
     }
 
     fn stops(exec: &Recording) -> usize {
@@ -1848,78 +1873,151 @@ mod tests {
             .count()
     }
 
-    #[test]
-    fn stop_in_the_top_bar_sends_one_stop_from_another_page() {
-        let dir = scratch("stop-elsewhere");
-        lock(&dir, std::process::id(), "run nv-rs");
-        let exec = Arc::new(Recording::default());
-        let mut h = app_with(running_home(&dir, false), exec.clone());
-        h.run();
-        h.state_mut().open(View::Page(PageId::Settings));
-        h.run_steps(3);
-        h.get_by_label_contains("Stop ·").click();
-        for _ in 0..100 {
+    /// Waits, running frames, until `done` holds or ten seconds have passed.
+    fn until(
+        h: &mut Harness<'static, App>,
+        what: &str,
+        done: impl Fn(&Harness<'static, App>) -> bool,
+    ) {
+        for _ in 0..1000 {
             h.run_steps(2);
-            if stops(&exec) > 0 {
-                break;
+            if done(h) {
+                return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        h.run_steps(6);
+        panic!("never happened: {what}");
+    }
+
+    /// Presses the top bar's Play in the real shell, with the game's lock held by this process (the game took the
+    /// lock over from `raul run`), and waits until the top bar offers Stop.
+    fn start_game(
+        instance: &std::path::Path,
+        exec: &Arc<Recording>,
+        size: [f32; 2],
+    ) -> Harness<'static, App> {
+        assert!(
+            registry::command("run").is_some_and(|c| c.awaits.is_none()),
+            "the run command must be startable for the game journeys"
+        );
+        lock(instance, std::process::id(), "run nv-rs");
+        let mut h = app_in(playable_home(instance), exec.clone(), size);
+        h.run();
+        h.get_by_label("Play").click();
+        until(&mut h, "the top bar offers Stop", |h| {
+            h.query_by_label_contains("Stop ·").is_some()
+        });
+        assert_eq!(runs(exec), 1, "the game was started once, with raul run");
+        h
+    }
+
+    #[test]
+    fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays()
+     {
+        let dir = scratch("play-journey");
+        let exec = Arc::new(Recording::default());
+        let h = start_game(&dir, &exec, [1280.0, 800.0]);
+        assert!(h.query_by_label_contains("Playing ·").is_some());
+        assert!(
+            h.query_by_label("Play").is_none(),
+            "Play is gone while it plays"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stop_in_the_top_bar_sends_one_stop_from_another_page() {
+        let dir = scratch("stop-elsewhere");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the stop was sent", |_| stops(&exec) > 0);
+        h.run_steps(10);
         assert_eq!(stops(&exec), 1, "the stop was sent once, from Settings");
+        let stop = exec
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.iter().any(|a| a == "--stop"))
+            .cloned()
+            .unwrap();
+        assert_eq!(stop[..2], ["run", "--stop"]);
         assert_eq!(h.state().view(), View::Page(PageId::Settings));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn a_stop_that_fails_is_told_on_the_page_that_is_open() {
-        let dir = scratch("stop-fails");
-        lock(&dir, std::process::id(), "run nv-rs");
+    fn stop_works_from_the_keyboard_on_another_page() {
+        let dir = scratch("stop-keys");
         let exec = Arc::new(Recording::default());
-        *exec.answer.lock().unwrap() = Some(Err(RUN_FAILED_PROBE.to_owned()));
-        let mut h = app_with(running_home(&dir, false), exec.clone());
-        h.run();
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
         h.state_mut().open(View::Page(PageId::Settings));
         h.run_steps(3);
-        h.get_by_label_contains("Stop ·").click();
-        for _ in 0..200 {
-            h.run_steps(2);
-            if h.query_by_label(STOP_FAILED_TOAST).is_some() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert!(
-            h.query_by_label(STOP_FAILED_TOAST).is_some(),
-            "the failure shows on Settings"
-        );
-        assert!(
-            h.query_by_label_contains("Stop ·").is_some(),
-            "the game still runs, so the top bar still offers Stop"
-        );
+        h.get_by_label_contains("Stop ·").focus();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        until(&mut h, "the stop was sent", |_| stops(&exec) > 0);
+        h.run_steps(6);
+        assert_eq!(stops(&exec), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn leaving_and_returning_to_home_keeps_a_followed_game_running() {
+    fn a_stop_that_fails_is_told_on_the_page_that_is_open_and_the_game_still_shows_as_running() {
+        let dir = scratch("stop-fails");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        *exec.answer.lock().unwrap() = Some(Err(RUN_FAILED_PROBE.to_owned()));
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the failure shows", |h| {
+            h.query_by_label(STOP_FAILED_TOAST).is_some()
+        });
+        assert!(
+            h.query_by_label_contains("Stop ·").is_some(),
+            "the game still runs, so the top bar still offers Stop"
+        );
+        assert_eq!(runs(&exec), 1, "no second game was started");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leaving_and_returning_to_home_keeps_the_game_running_and_play_off() {
         let dir = scratch("return");
-        lock(&dir, std::process::id(), "run nv-rs");
-        let mut h = app_with(running_home(&dir, false), Arc::new(Recording::default()));
-        h.run();
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
         h.state_mut().open(View::Page(PageId::Settings));
         h.run_steps(4);
         h.state_mut().open(View::Page(PageId::Home));
-        h.run_steps(4);
+        h.run_steps(6);
         assert!(
             h.query_all_by_label(STATE_RUNNING).count() > 0,
             "still playing"
         );
         assert!(h.query_by_label_contains("Stop ·").is_some());
-        assert!(
-            h.query_by_label_contains("Playing ·").is_some(),
-            "the status bar says what plays"
-        );
+        assert!(h.query_by_label_contains("Playing ·").is_some());
         assert!(h.get_by_label(PLAY_BIG).accesskit_node().is_disabled());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn play_from_the_palette_does_not_start_a_second_game_while_one_runs() {
+        let dir = scratch("second");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+        h.run_steps(3);
+        h.event(egui::Event::Text("Play".to_owned()));
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(12);
+        assert_eq!(runs(&exec), 1, "the palette started no second game");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1927,28 +2025,20 @@ mod tests {
     #[test]
     fn a_game_that_ends_while_another_page_is_open_is_recorded_once_and_the_top_bar_offers_play() {
         let dir = scratch("ends-elsewhere");
-        lock(&dir, i32::MAX as u32, "run nv-rs");
-        let mut home = running_home(&dir, false);
-        home.session = Some(home.playtime.start(home.profile_name(), now_secs() - 90));
-        // The game is gone from the first look, but Settings is the page that is open.
-        let mut app = App::fixture(
-            Fixture::new("running", home),
-            Jobs::new(Arc::new(Recording::default())),
-        );
-        app.open(View::Page(PageId::Settings));
-        let mut h = Harness::builder()
-            .with_size([1280.0, 800.0])
-            .build_eframe(|cc| {
-                crate::set_up(&cc.egui_ctx);
-                app
-            });
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
         h.run_steps(3);
-        assert!(h.query_by_label_contains("Stop ·").is_none(), "Stop went");
+        // The game exits: its lock names a process that is gone.
+        lock(&dir, i32::MAX as u32, "run nv-rs");
+        until(&mut h, "the top bar goes back to Play", |h| {
+            h.query_by_label_contains("Stop ·").is_none()
+        });
         assert!(
             h.query_by_label("Play").is_some(),
             "the top bar offers Play"
         );
-        h.run_steps(3);
+        h.run_steps(10);
         assert_eq!(
             h.query_all_by_label_contains("Added to your playtime")
                 .count(),
@@ -1956,32 +2046,67 @@ mod tests {
             "the session was recorded once"
         );
         h.state_mut().open(View::Page(PageId::Home));
-        h.run_steps(4);
-        assert!(h.query_by_label("1 min").is_some(), "the playtime is 1 min");
+        h.run_steps(6);
+        assert!(
+            h.query_by_label("0 min").is_none(),
+            "Home's playtime fact counts the session"
+        );
+        assert!(
+            h.query_all_by_label(RAUL_ENDED).count() > 0,
+            "Home says it ended"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn play_does_not_start_a_second_game_while_one_is_followed() {
-        let dir = scratch("second");
-        lock(&dir, std::process::id(), "run nv-rs");
+    fn at_the_smallest_window_the_stop_button_still_fits() {
+        let dir = scratch("small-stop");
         let exec = Arc::new(Recording::default());
-        let mut h = app_with(running_home(&dir, false), exec.clone());
-        h.run();
-        h.state_mut().open(View::Page(PageId::Settings));
-        h.run_steps(3);
-        // The shortcut and the palette ask the same way: through the shell.
-        h.state_mut().shell_mut().play_requested = true;
-        h.state_mut().open(View::Page(PageId::Home));
-        h.run_steps(6);
+        let h = start_game(&dir, &exec, [402.0, 480.0]);
+        let stop = h.get_by_label_contains("Stop ·");
+        let bounds = stop.accesskit_node().raw_bounds().unwrap();
         assert!(
-            exec.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .all(|c| c[0] != "run" || c.iter().any(|a| a == "--stop")),
-            "no second game was started"
+            bounds.x1 <= 402.0,
+            "Stop reaches past the window: {bounds:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_status_bar_says_working_while_a_job_runs_and_ready_after() {
+        struct Slow;
+        impl Exec for Slow {
+            fn run(&self, _args: &[String]) -> Result<Output, String> {
+                std::thread::sleep(std::time::Duration::from_millis(900));
+                Ok(Output {
+                    code: Some(0),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                })
+            }
+        }
+        let dir = scratch("working");
+        lock(&dir, std::process::id(), "run nv-rs");
+        let app = App::fixture(
+            Fixture::new("ready", playable_home(&dir)),
+            Jobs::new(Arc::new(Slow)),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run();
+        assert!(h.query_by_label(msg::READY).is_some(), "idle says Ready");
+        h.get_by_label("Play").click();
+        until(&mut h, "Working shows", |h| {
+            h.query_by_label(msg::WORKING).is_some()
+        });
+        until(&mut h, "the game is up", |h| {
+            h.query_by_label_contains("Playing ·").is_some()
+        });
+        assert!(h.query_by_label(msg::WORKING).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

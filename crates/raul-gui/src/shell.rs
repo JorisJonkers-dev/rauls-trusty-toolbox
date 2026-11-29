@@ -1097,11 +1097,7 @@ impl App {
                 |p| format!("{} · {p} %", msg::BUILDING_LOD),
             ));
         }
-        table
-            .jobs()
-            .iter()
-            .any(|j| matches!(j.state, JobState::Running))
-            .then(|| msg::WORKING.to_owned())
+        (self.jobs.in_flight() > 0).then(|| msg::WORKING.to_owned())
     }
 
     fn footer(&mut self, ui: &mut egui::Ui) {
@@ -1304,7 +1300,9 @@ fn header_icon(view: View) -> PageId {
 
 /// The icon-only update badge (`.bdg` with an up arrow): a 22 point `info` disc with an arrow.
 fn update_dot(ui: &mut egui::Ui, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, msg::UPDATE_AVAILABLE));
     ui.painter().rect_filled(rect, 11.0, t.info.color());
     icons::paint(
         ui.painter(),

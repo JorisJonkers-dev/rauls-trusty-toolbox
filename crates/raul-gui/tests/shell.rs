@@ -613,3 +613,61 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
         }
     );
 }
+
+/// The app showing the fixture `name` of the page `slug`, drawn once.
+fn fixture_app(slug: &str, name: &str) -> Harness<'static, App> {
+    let fixture = raul_gui::pages::fixtures()
+        .into_iter()
+        .find(|f| f.page.view().slug() == slug && f.name == name)
+        .unwrap_or_else(|| panic!("no fixture {slug}-{name}"));
+    let mut h = harness(1280.0, App::fixture(fixture, Jobs::new(Arc::new(Quiet))));
+    h.run_steps(8);
+    h
+}
+
+#[test]
+fn the_sidebar_badges_come_from_what_each_page_knows() {
+    // LOD: never built, or out of date, is one in orange; a current LOD has none.
+    let h = fixture_app("lod", "never-built");
+    assert!(
+        h.query_all_by_label("1").count() >= 1,
+        "LOD never built has a badge"
+    );
+    let h = fixture_app("lod", "far-current");
+    assert_eq!(
+        h.query_all_by_label("1").count(),
+        0,
+        "a current LOD has none"
+    );
+    // Mods: how many Mods need attention.
+    let h = fixture_app("mods", "generated-stale");
+    assert!(
+        h.query_all_by_label("1").count() >= 1,
+        "a stale generated Mod has a badge"
+    );
+    let h = fixture_app("mods", "listed");
+    assert_eq!(
+        h.query_all_by_label("1").count(),
+        0,
+        "nothing needs attention"
+    );
+    // System: the update arrow, only once a newer release is known.
+    let h = fixture_app("versions", "update-available");
+    assert!(
+        h.query_by_label(msg::UPDATE_AVAILABLE).is_some(),
+        "the update arrow shows"
+    );
+    let h = fixture_app("versions", "up-to-date");
+    assert!(h.query_by_label(msg::UPDATE_AVAILABLE).is_none());
+}
+
+#[test]
+fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_name() {
+    let h = harness(1280.0, app());
+    for name in [msg::SEARCH, msg::PLAY, msg::NEW_VEGAS, msg::ENGINE] {
+        assert!(
+            h.query_by_label(name).is_some(),
+            "{name} has an accessible name"
+        );
+    }
+}

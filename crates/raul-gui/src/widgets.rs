@@ -755,6 +755,7 @@ pub fn badge(ui: &mut egui::Ui, tone: Tone, count: usize) -> egui::Response {
     let width = (galley.size().x + 2.0 * sizes::BADGE_PADDING_X).max(sizes::BADGE_MIN_WIDTH);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(width, sizes::BADGE_HEIGHT), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, count.to_string()));
     ui.painter()
         .rect_filled(rect, sizes::BADGE_RADIUS, colour.color());
     ui.painter().galley(
@@ -1797,6 +1798,108 @@ mod tests {
         assert_eq!(tone_icon(Tone::Err), Icon::Err);
         assert_eq!(tone_icon(Tone::Warn), Icon::Warn);
         assert_eq!(tone_icon(Tone::Ok), Icon::Ok);
+    }
+
+    #[test]
+    fn the_kit_controls_work_from_the_keyboard_and_have_accessible_names() {
+        let seen = Arc::new(Mutex::new((false, false, 0_u32, 0_u32)));
+        let mut h = {
+            let seen = seen.clone();
+            let (mut tick, mut open) = (false, false);
+            Harness::builder()
+                .with_size([420.0, 300.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    checkbox(ui, &mut tick, "Turn on Sample");
+                    if section_header_open(ui, "Setup", Some(open)).clicked() {
+                        open = !open;
+                    }
+                    let mut s = seen.lock().unwrap();
+                    s.0 = tick;
+                    s.1 = open;
+                    if bar_button(ui, true, ButtonKind::Primary, Some(Icon::Play), "Run now")
+                        .clicked()
+                    {
+                        s.2 += 1;
+                    }
+                    if icon_button_drawn(ui, Icon::More, "Group options").clicked() {
+                        s.3 += 1;
+                    }
+                })
+        };
+        h.run();
+        for name in ["Turn on Sample", "Setup", "Run now", "Group options"] {
+            assert!(
+                h.query_by_label(name).is_some(),
+                "{name} has its accessible name"
+            );
+        }
+        h.get_by_label("Turn on Sample").focus();
+        h.run();
+        h.key_press(egui::Key::Space);
+        h.run();
+        h.get_by_label("Setup").focus();
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        h.get_by_label("Run now").focus();
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        h.get_by_label("Group options").focus();
+        h.run();
+        h.key_press(egui::Key::Space);
+        h.run();
+        let s = *seen.lock().unwrap();
+        assert_eq!(
+            s,
+            (true, true, 1, 1),
+            "tick, fold, bar button and icon button each fired once"
+        );
+    }
+
+    #[test]
+    fn a_turning_spinner_stands_still_with_reduced_motion() {
+        let seen = Arc::new(Mutex::new(Vec::<f32>::new()));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([100.0, 100.0])
+                .with_context_setup(|ctx| {
+                    crate::set_up(ctx);
+                    theme::apply(
+                        ctx,
+                        theme::Display {
+                            reduce_motion: true,
+                            ..theme::Display::default()
+                        },
+                    );
+                })
+                .build_ui(move |ui| seen.lock().unwrap().push(spin_angle(ui)))
+        };
+        h.run_steps(5);
+        assert!(seen.lock().unwrap().iter().all(|a| *a == 0.0), "no turning");
+    }
+
+    #[test]
+    fn a_section_header_and_a_bar_button_keep_inside_the_smallest_window() {
+        let seen = Arc::new(Mutex::new(Vec::<egui::Rect>::new()));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([402.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let mut s = seen.lock().unwrap();
+                    s.clear();
+                    s.push(section_header_open(ui, "A rather long section title", Some(true)).rect);
+                    s.push(button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), "Install").rect);
+                })
+        };
+        h.run();
+        for r in seen.lock().unwrap().iter() {
+            assert!(r.right() <= 402.0, "{r:?} reaches past the window");
+        }
     }
 
     #[test]
