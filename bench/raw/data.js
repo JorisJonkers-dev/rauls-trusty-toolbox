@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795917844618,
+  "lastUpdate": 1795920550426,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15434,6 +15434,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.303673,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e095e12bd03587eb7a353facb27e031dc2f10d6f",
+          "message": "feat(gui): reorder plugins on the Load order page by dragging or Alt+arrows (#775)\n\n* feat(gui): drag a plugin by its grip, or press Alt+Up or Alt+Down, to reorder the Load order\n\nThe grip moves a plugin within the list through raul plugins move, with an\ninsertion line while dragging. The move is written with a journal, so Undo\ntakes it back; a move above a master is refused with the reason shown. The\nheader says untested change while the setup has no stability test.\n\n* test(gui): register plugins move against its help and run it on the fixture\n\n* fix(gui): offer plugins move again, with nvmod's help listing its flags\n\n* test(cli): allow-list the plugins move test, which runs the built binary",
+          "timestamp": "2026-11-29T02:46:40Z",
+          "tree_id": "2b775b141da5a09d510fa0a4efa78f23b24d265d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e095e12bd03587eb7a353facb27e031dc2f10d6f"
+        },
+        "date": 1795920548851,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.377192,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.052583,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 27.96456,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.113744,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.22276,
             "unit": "ms"
           }
         ]
