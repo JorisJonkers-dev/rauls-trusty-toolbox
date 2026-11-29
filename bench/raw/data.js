@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795993127256,
+  "lastUpdate": 1795995330159,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16512,6 +16512,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.1449419999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77a237fae394aed0317a5dd352552cea7a769fc9",
+          "message": "fix(gui): the LOD and LOD settings pages follow the demo (#800)\n\n* fix(gui): the LOD and LOD settings pages follow the demo\n\n* fix(gui): LOD settings rows wrap their labels in a narrow window",
+          "timestamp": "2026-11-30T00:33:13+01:00",
+          "tree_id": "620b4c30a5a2338c417a0d9352e7af63d2986e79",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/77a237fae394aed0317a5dd352552cea7a769fc9"
+        },
+        "date": 1795995329053,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.088065,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.61034,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.821526000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.492377,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.128909999999999,
             "unit": "ms"
           }
         ]
