@@ -17,6 +17,7 @@ pub mod mods_install;
 pub mod mods_test;
 pub mod settings;
 pub mod setup;
+mod setup_view;
 pub mod ttw;
 pub mod versions;
 
@@ -49,6 +50,18 @@ pub enum Untested {
     Shown,
     /// The person pressed "Not now"; the owner of the record hides the banner.
     Dismissed,
+}
+
+/// Whether setup is offered: the player left it by its logo, so Home does not hand the run back to it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SetupOffer {
+    /// Home may offer setup on a first run.
+    #[default]
+    Open,
+    /// Left by the logo, until Run setup again.
+    Left,
+    /// The state file says setup was started and not finished or left: Home hands the run to it once.
+    Resume,
 }
 
 /// What the shell shares with the page it draws.
@@ -109,6 +122,10 @@ pub struct ShellState {
     pub rename_profile: Option<String>,
     /// Set by Settings when "Run setup again" is pressed: the wizard forgets its progress and starts at Welcome.
     pub restart_setup: bool,
+    /// The native folder and file dialogs behind the Browse buttons; a shell that is not the real window has none.
+    pub picker: crate::picker::Picker,
+    /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
+    pub setup: SetupOffer,
 }
 
 impl ShellState {

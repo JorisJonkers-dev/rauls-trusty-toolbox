@@ -260,3 +260,13 @@ fn every_published_ttw_result_reads() {
     }
     assert!(read >= 6, "{read}");
 }
+
+#[test]
+fn every_action_has_a_label_and_the_mod_list_install_is_named() {
+    for action in Action::ALL {
+        assert!(!action.label().trim().is_empty(), "{action:?}");
+    }
+    assert_eq!(Action::Modlist.label(), "Install a Mod list");
+    assert_eq!(Action::Modlist.invocation(), "raul modlist");
+    assert!(!Action::Modlist.cancellable());
+}

@@ -11,7 +11,7 @@ use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
-use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task, Untested};
+use crate::pages::{self, NavFacts, Page, PageCx, SetupOffer, ShellState, Task, Untested};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -76,6 +76,10 @@ pub struct App {
     store: Option<Store>,
     /// The state of the last frame, which the exit saves again when a write failed.
     latest: Option<AppState>,
+    /// The view the last frame showed, to see setup being left.
+    last_view: View,
+    /// Setup was left on purpose since it was last shown, which the state file keeps.
+    setup_left: bool,
 }
 
 /// How the shell keeps [`ShellState::instance`] current: one `raul config get instance` at start, and another after
@@ -123,6 +127,8 @@ impl App {
             untested_pinned: false,
             store: None,
             latest: None,
+            last_view: View::Page(PageId::Home),
+            setup_left: false,
         }
     }
 
@@ -140,6 +146,10 @@ impl App {
         if let Some(profiles) = state.shared.profiles.clone() {
             self.profiles = profiles;
         }
+        // Setup that was started and neither finished nor left on purpose opens again, where it stopped.
+        if state.shared.setup.unfinished() {
+            self.shell.setup = SetupOffer::Resume;
+        }
         self.store = Some(store);
         self
     }
@@ -152,6 +162,7 @@ impl App {
         for page in &self.pages {
             page.capture(&mut state);
         }
+        state.shared.setup.left |= self.setup_left;
         state.shared.profiles = Some(self.profiles.clone());
         state
     }
@@ -273,6 +284,7 @@ impl App {
             return;
         }
         self.shell.now = ctx.input(|i| i.time);
+        self.shell.picker.begin_frame();
         self.overlay_keys(&ctx);
         self.jobs.poll();
         self.pages_in_background(&ctx);
@@ -328,6 +340,8 @@ impl App {
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.persist(&ctx);
+        self.shell.picker.end_frame();
+        self.track_setup();
         if let Some(view) = self.shell.go_to.take() {
             self.view = view;
         }
@@ -368,6 +382,18 @@ impl App {
             } else {
                 Untested::Hidden
             };
+    }
+
+    /// Notices setup being left or shown: leaving it by any way but Go to Home is leaving on purpose, and the state file
+    /// keeps that until setup is shown again.
+    fn track_setup(&mut self) {
+        let setup = View::Flow(Flow::Setup);
+        if self.view == setup {
+            self.setup_left = false;
+        } else if self.last_view == setup {
+            self.setup_left = true;
+        }
+        self.last_view = self.view;
     }
 
     /// Lets every page do its work that must not wait for the page to be open (see [`Page::background`]).
@@ -583,13 +609,55 @@ impl App {
         );
         let ui = &mut bar;
         ui.spacing_mut().item_spacing.x = 6.0;
-        brand_mark(ui, &t);
-        ui.label(
-            RichText::new(msg::BRAND)
-                .color(t.brand.color())
-                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-        );
+        let logo = ui
+            .scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                brand_mark(ui, &t);
+                ui.label(
+                    RichText::new(msg::BRAND)
+                        .color(t.brand.color())
+                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                );
+            })
+            .response;
+        // During setup the logo is the way out for a mouse or the keyboard: a button that opens Home.
+        if self.view == View::Flow(Flow::Setup) {
+            let button = ui
+                .interact(
+                    logo.rect,
+                    ui.make_persistent_id("leave-setup"),
+                    egui::Sense::click(),
+                )
+                .on_hover_text(msg::LEAVE_SETUP_HOVER)
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            button.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, msg::LEAVE_SETUP)
+            });
+            if button.has_focus() {
+                ui.painter().rect_stroke(
+                    logo.rect.expand(3.0),
+                    8.0,
+                    Stroke::new(2.0, t.accent.color()),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            if button.clicked() {
+                // Home must not send the player back into setup; what setup started keeps running.
+                self.shell.setup = SetupOffer::Left;
+                self.view = View::Page(PageId::Home);
+            }
+        }
         ui.add_space(10.0);
+        // During setup the bar is the logo and the step only: no game, engine, profile, search or Play (demo 01 to 17).
+        if self.view == View::Flow(Flow::Setup) {
+            let step = self
+                .pages
+                .iter()
+                .find(|p| p.view() == self.view)
+                .map_or_else(String::new, |p| p.state_line());
+            ui.label(RichText::new(format!("{} · {step}", msg::FLOW_SETUP)).color(t.muted.color()));
+            return;
+        }
         // Narrow windows drop the chips and then the search pill, so nothing reaches past the right edge.
         let width = inner.width();
         if width >= 700.0 {
@@ -607,6 +675,13 @@ impl App {
             let chip = widgets::profile_chip(ui, msg::PROFILE, &name, false);
             self.profile_menu(&chip);
         }
+        self.play_and_search(ui, width);
+    }
+
+    /// The right end of the top bar: Play, or Stop while the game runs, and the search pill when the bar is `width`
+    /// enough for it.
+    fn play_and_search(&mut self, ui: &mut egui::Ui, width: f32) {
+        let t = self.tokens;
         let mut open_search = false;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1025,17 +1100,20 @@ impl App {
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
                 shown_line = page.state_line();
                 let icon = header_icon(view);
-                chip = widgets::page_header(
-                    ui,
-                    &widgets::PageHeader {
-                        page: icon,
-                        title: page.title(),
-                        sub: &shown_line,
-                        status: page.state_tone(),
-                        pill: header_pill(view, &facts),
-                        profile: (icon != PageId::Home).then_some(profile.as_str()),
-                    },
-                );
+                // The wizard has no page header: its step is in the top bar and the step bar is its own.
+                if view != View::Flow(Flow::Setup) {
+                    chip = widgets::page_header(
+                        ui,
+                        &widgets::PageHeader {
+                            page: icon,
+                            title: page.title(),
+                            sub: &shown_line,
+                            status: page.state_tone(),
+                            pill: header_pill(view, &facts),
+                            profile: (icon != PageId::Home).then_some(profile.as_str()),
+                        },
+                    );
+                }
                 ui.add_space(16.0);
                 page.pinned(ui, &mut cx);
             })
@@ -1112,9 +1190,21 @@ impl App {
         });
         // A status line that reports a failure is an error surface too: it can be selected and copied.
         let failed = self.shell.status_error;
+        // During setup the bar says "Setup", or "Working…" while a job runs, and has no About or Shortcuts (demo).
+        let wizard = self.view == View::Flow(Flow::Setup);
+        let status = if wizard && failed.is_none() {
+            (if self.jobs.in_flight() > 0 {
+                msg::WORKING
+            } else {
+                msg::FLOW_SETUP
+            })
+            .to_owned()
+        } else {
+            status
+        };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            if shortcuts_button(ui, &t).clicked() {
+            if !wizard && shortcuts_button(ui, &t).clicked() {
                 self.overlays.open_shortcuts();
             }
             if let Some(why) = failed

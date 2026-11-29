@@ -13,6 +13,7 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::Mods;
+use raul_gui::picker::{Picker, Reply, fake::Answers};
 use raul_gui::pages::{Fixture as PageFixture, ShellState};
 use raul_gui::shell::App;
 use raul_ui_model::pages::View;
@@ -153,6 +154,18 @@ impl Instance {
         state: ModsState,
         display: raul_gui::theme::Display,
     ) -> Harness<'static, App> {
+        // No test opens a window: a machine with no dialog is the default, and Browse shows the typed path.
+        let none = Picker::with(Arc::new(Answers::new(Reply::Unavailable)));
+        self.app_picking(jobs, state, display, none)
+    }
+
+    fn app_picking(
+        &self,
+        jobs: Jobs,
+        state: ModsState,
+        display: raul_gui::theme::Display,
+        picker: Picker,
+    ) -> Harness<'static, App> {
         let page = Mods::with(state).looking_in(vec![self.downloads()]);
         let fixture = PageFixture {
             name: "parity",
@@ -160,6 +173,7 @@ impl Instance {
             shell: ShellState {
                 instance: Some(self.instance()),
                 new_vegas: Some(self.s("base")),
+                picker,
                 ..ShellState::default()
             },
         };
@@ -1356,4 +1370,84 @@ fn the_palette_opens_the_install_dialog_and_a_mod_of_it_opens_its_row() {
     h.key_press(egui::Key::Enter);
     settle(&mut h);
     assert!(has(&h, "Turns the Mod on or off. Beta"));
+}
+
+// ---- Browse… opens the system's file dialog ----
+
+fn browsing(f: &Instance, backend: Arc<Answers>) -> Harness<'static, App> {
+    f.app_picking(
+        Jobs::new(f.exec()).with_context(f.context()),
+        ModsState::default(),
+        raul_gui::theme::Display::default(),
+        Picker::with(backend),
+    )
+}
+
+/// Frames until the dialog's own thread has answered and the page took the answer.
+fn until_picker_idle(h: &mut Harness<'static, App>) {
+    let start = Instant::now();
+    loop {
+        h.run_steps(2);
+        if !h.state_mut().shell_mut().picker.is_open() {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "the dialog never answered");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    h.run_steps(4);
+}
+
+#[test]
+fn browse_asks_the_dialog_for_an_archive_and_the_one_picked_is_the_one_the_dialog_goes_on_with() {
+    let f = Instance::new();
+    let archive = f.zip("Picked.zip", &plain_zip());
+    let backend = Arc::new(Answers::new(Reply::Chosen(PathBuf::from(&archive))));
+    let mut h = browsing(&f, backend.clone());
+    open_install(&mut h);
+    click(&mut h, "Browse…");
+    until_picker_idle(&mut h);
+    assert!(!has(&h, "Path of the archive"), "the dialog was used, not the field");
+    let asked = backend.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    click(&mut h, "Next");
+    until(&mut h, "the review", |h| has(h, "Install Picked"));
+}
+
+#[test]
+fn a_cancelled_dialog_changes_nothing_and_a_missing_one_shows_the_typed_path() {
+    let f = Instance::new();
+    let mut h = browsing(&f, Arc::new(Answers::new(Reply::Cancelled)));
+    open_install(&mut h);
+    click(&mut h, "Browse…");
+    until_picker_idle(&mut h);
+    assert!(!has(&h, "Path of the archive"));
+    assert!(h.get_by_role_and_label(egui::Role::Button, "Next").accesskit_node().is_disabled());
+    let mut h = browsing(&f, Arc::new(Answers::failing_at_the_click()));
+    open_install(&mut h);
+    click(&mut h, "Browse…");
+    until_picker_idle(&mut h);
+    until(&mut h, "the typed path", |h| has(h, "Path of the archive"));
+}
+
+#[test]
+fn an_answer_that_comes_after_the_page_was_left_neither_blocks_the_dialog_nor_starts_an_install() {
+    let f = Instance::new();
+    let archive = f.zip("Late.zip", &plain_zip());
+    let backend = Arc::new(Answers::held(Reply::Chosen(PathBuf::from(&archive))));
+    let mut h = browsing(&f, backend.clone());
+    open_install(&mut h);
+    click(&mut h, "Browse…");
+    h.get_all_by_label(msg::PAGE_HOME).next().unwrap().click();
+    h.run_steps(4);
+    backend.release();
+    until_picker_idle(&mut h);
+    h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    settle(&mut h);
+    assert_eq!(f.modlist().len(), 4, "nothing was installed by the late answer");
+    assert!(!h.state_mut().shell_mut().picker.is_open());
+    // The dialog opens again and Browse asks again.
+    open_install(&mut h);
+    click(&mut h, "Browse…");
+    until_picker_idle(&mut h);
+    assert_eq!(backend.asked.lock().unwrap().len(), 2);
 }

@@ -38,6 +38,7 @@ serde_json = { workspace = true }
 image = { workspace = true }
 raul-engine = { workspace = true }
 raul-runner = { workspace = true }
+rfd = { workspace = true }
 
 [features]
 default = []
@@ -100,6 +101,9 @@ serde_json = "=1.0.154"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
 # The toolkit (ADR-0012): glow renders with OpenGL, which software rendering covers on a machine with no GPU.
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+# The native file and folder dialogs (MIT). On Linux they go through the XDG desktop portal over D-Bus, so there is no
+# GTK to build or ship; on Windows and macOS they are the system dialogs.
+rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal"] }
 # Headless page tests; snapshots render through wgpu, on a software adapter in CI.
 egui_kittest = { version = "=0.37.0", features = ["eframe", "snapshot", "wgpu"] }
 

@@ -75,11 +75,14 @@ pub enum Action {
     /// `raul stable`: the last stable point of a profile and the way back to it. The GUI runs it as a typed job in
     /// process ([`crate::direct::stable`]).
     Stable,
+    /// `raul modlist install`: the Mods of a Mod list whose archive is in the downloads folder go into a Profile; with
+    /// `--dry-run` it only says what would. The setup wizard's starting profile uses both.
+    Modlist,
 }
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 28] = [
+    pub const ALL: [Action; 29] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -108,6 +111,7 @@ impl Action {
         Action::Scene,
         Action::Display,
         Action::Stable,
+        Action::Modlist,
     ];
 
     /// The subcommand word of the command line.
@@ -141,6 +145,7 @@ impl Action {
             Self::Scene => "scene",
             Self::Display => "display",
             Self::Stable => "stable",
+            Self::Modlist => "modlist",
         }
     }
 
@@ -191,6 +196,7 @@ impl Action {
             Self::Scene => "Stability test",
             Self::Display => "Game display settings",
             Self::Stable => "Revert to last stable",
+            Self::Modlist => "Install a Mod list",
         }
     }
 
@@ -362,6 +368,23 @@ pub const COMMANDS: &[Command] = &[
         words: &[],
         flags: &["--folder", "--json"],
         writes: false,
+        awaits: None,
+    },
+    Command {
+        // What a Mod list would put in: nothing is written.
+        id: "modlist-preview",
+        action: Action::Modlist,
+        words: &["install"],
+        flags: &["--instance", "--dry-run", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "modlist-install",
+        action: Action::Modlist,
+        words: &["install"],
+        flags: &["--instance", "--no-sort", "--json"],
+        writes: true,
         awaits: None,
     },
     Command {

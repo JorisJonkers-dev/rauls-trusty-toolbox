@@ -9,6 +9,7 @@ use super::PageCx;
 use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;
+use crate::picker::{Ask, Reply};
 use raul_ui_model::mod_groups::Groups;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
@@ -16,7 +17,7 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods::undo_command;
 use raul_ui_model::pages::mods_install::{
-    Archive, Failure, Installed, Phase, Plan, State, install_command,
+    ARCHIVE_EXTENSIONS, Archive, Failure, Installed, Phase, Plan, State, install_command,
 };
 use raul_ui_model::wizard::{AnswerError, FomodQuestion, GroupRule, OptionKind};
 use raul_ui_service::dto::{parse_install_report, parse_question_images, parse_questions};
@@ -34,6 +35,7 @@ crate::texts!(TEXTS {
     HAS_OPTIONS = "has install options";
     INSTALLED_TAG = "Installed";
     BROWSE = "Browse…";
+    PICK_TITLE = "Choose the archive of a Mod";
     HINT = "Path of the archive";
     NEXT = "Next";
     BACK = "Back";
@@ -98,6 +100,9 @@ crate::errors!(ERRORS {
 });
 
 /// What the archive reader says when it cannot open a file as an archive.
+/// The picker tag of the Browse… button of the install dialog.
+const PICK_TAG: &str = "mods.install.archive";
+
 const DAMAGED_WORDS: [&str; 5] = [
     "not a readable",
     "not an archive",
@@ -301,6 +306,36 @@ impl Panel {
         }
     }
 
+    /// Browse…: the system's file dialog, on a thread of its own. A machine with no dialog shows the field to type
+    /// the path in instead.
+    fn browse(&mut self, cx: &mut PageCx<'_>, instance: &str) {
+        if !cx.shell.picker.available() {
+            self.typing = true;
+            return;
+        }
+        let start = raul_ui_service::archives::folders(std::path::Path::new(instance))
+            .into_iter()
+            .next();
+        cx.shell.picker.ask(
+            PICK_TAG,
+            Ask::file(PICK_TITLE, &ARCHIVE_EXTENSIONS, start),
+            cx.repaint.clone(),
+        );
+    }
+
+    /// Takes in what the file dialog answered, whichever page is open: the archive it chose is the one picked; a
+    /// cancel changes nothing; a dialog that could not open shows the typed path.
+    fn take_picked(&mut self, cx: &mut PageCx<'_>) {
+        match cx.shell.picker.take(PICK_TAG) {
+            Some(Reply::Chosen(path)) if self.state.phase == Phase::Choosing => {
+                self.state.pick(&path.to_string_lossy());
+                self.typing = false;
+            }
+            Some(Reply::Unavailable) if self.state.phase == Phase::Choosing => self.typing = true,
+            _ => {}
+        }
+    }
+
     fn write_answers(&mut self) -> Result<(), String> {
         let text = self.state.answers_text().unwrap_or_default();
         let path = std::env::temp_dir().join(format!("raul-answers-{}.json", std::process::id()));
@@ -318,6 +353,7 @@ impl Panel {
     /// Takes in what the archive search, the picture reading and the jobs of the dialog finished. The page calls it
     /// every frame, whichever page is open, so an install that ends elsewhere is not lost.
     pub fn background(&mut self, cx: &mut PageCx<'_>) -> Outcome {
+        self.take_picked(cx);
         self.take_archives(cx);
         self.take_pictures(cx);
         let Some(instance) = self.instance.clone() else {
@@ -657,6 +693,7 @@ impl Panel {
         ui.add_space(12.0);
         let mut go = false;
         let mut close = false;
+        let mut browse = false;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             go = ui
                 .add_enabled_ui(self.state.can_start(), |ui| {
@@ -665,10 +702,12 @@ impl Panel {
                 .inner
                 .clicked();
             close = widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked();
-            if widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE).clicked() {
-                browse(&mut self.typing);
-            }
+            browse = widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
+                .clicked();
         });
+        if browse {
+            self.browse(cx, instance);
+        }
         if go {
             self.run(cx, instance, Step::Plan);
         }
@@ -996,12 +1035,6 @@ impl Panel {
             self.close();
         }
     }
-}
-
-/// Browse…: the route to an archive that is not in the list. It shows a field to type the path in; a native file
-/// dialog takes this function's place.
-fn browse(typing: &mut bool) {
-    *typing = !*typing;
 }
 
 /// A row of the archive list: the archive icon, its name, its size and whether it has install options, and an
