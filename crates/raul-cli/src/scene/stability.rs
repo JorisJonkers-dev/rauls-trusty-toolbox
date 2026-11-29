@@ -63,6 +63,20 @@ pub struct SweepWhere {
     pub name: String,
 }
 
+/// A warning or an error the engine logged while a sweep ran.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineLine {
+    /// Seconds after the first line the sweep's logs hold (the engine stamps each line with the clock).
+    pub at_secs: u64,
+    /// An error (or fatal) line; otherwise a warning.
+    pub error: bool,
+    /// What the engine said.
+    pub text: String,
+}
+
+/// How many engine lines a sweep keeps: the first ones, since a place that goes wrong tends to repeat itself.
+pub const ENGINE_LINES_MAX: usize = 400;
+
 /// How a sweep ended.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SweepEnd {
@@ -78,6 +92,8 @@ pub struct SweepEnd {
     pub report: PathBuf,
     /// The sweep was stopped before it ended.
     pub stopped: bool,
+    /// The warnings and errors the engine logged, oldest first (at most [`ENGINE_LINES_MAX`]).
+    pub engine_log: Vec<EngineLine>,
 }
 
 /// Runs the sweep `list` over the Profile of the Instance (the game's own data without one), handing the place it is at to
@@ -147,6 +163,7 @@ pub fn sweep_built_in(
             passed: r.passed.len(),
             failed: r.failed,
             hitches: hitches_under(&out),
+            engine_log: engine_log_under(&out),
             report: r.report,
             stopped: stopped || r.cancelled,
         }),
@@ -241,6 +258,83 @@ fn hitches_under(out: &Path) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
+/// The warnings and errors of the `log.jsonl` of each start of a sweep's folders, oldest first, a line repeated back to
+/// back kept once. Unreadable files and lines are left out.
+pub(super) fn engine_log_under(out: &Path) -> Vec<EngineLine> {
+    let mut found: Vec<(u64, bool, String)> = Vec::new();
+    let Ok(runs) = std::fs::read_dir(out) else {
+        return Vec::new();
+    };
+    for run in runs.flatten().filter(|e| e.path().is_dir()) {
+        let Ok(inner) = std::fs::read_dir(run.path()) else {
+            continue;
+        };
+        for e in inner.flatten() {
+            let Ok(log) = std::fs::read_to_string(e.path().join("log.jsonl")) else {
+                continue;
+            };
+            for line in log.lines() {
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                    continue;
+                };
+                let level = v.get("level").and_then(serde_json::Value::as_str);
+                let error = match level {
+                    Some("error" | "fatal") => true,
+                    Some("warn") => false,
+                    _ => continue,
+                };
+                let at = v
+                    .get("ts")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(epoch_of);
+                let text = v
+                    .get("message")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .trim();
+                if !text.is_empty() {
+                    found.push((at.unwrap_or(0), error, text.to_owned()));
+                }
+            }
+        }
+    }
+    found.sort_by_key(|f| f.0);
+    found.dedup_by(|a, b| a.1 == b.1 && a.2 == b.2);
+    let first = found.iter().map(|f| f.0).find(|t| *t > 0).unwrap_or(0);
+    found
+        .into_iter()
+        .take(ENGINE_LINES_MAX)
+        .map(|(at, error, text)| EngineLine {
+            at_secs: at.saturating_sub(first),
+            error,
+            text,
+        })
+        .collect()
+}
+
+/// Unix seconds of an engine time stamp, `2026-11-16T09:40:19.586Z`; `None` for any other text.
+fn epoch_of(ts: &str) -> Option<u64> {
+    let (date, time) = ts.split_once('T')?;
+    let mut parts = date.split('-').map(|n| n.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let mut clock = time.trim_end_matches('Z').split(':');
+    let hour: i64 = clock.next()?.parse().ok()?;
+    let minute: i64 = clock.next()?.parse().ok()?;
+    let second: i64 = clock.next()?.split('.').next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // Days from the civil date (Hinnant).
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let shifted = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    u64::try_from(days * 86_400 + hour * 3600 + minute * 60 + second).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,6 +402,63 @@ mod tests {
         assert!(r2.is_err());
         drop(dir);
         assert_eq!(seen, 0);
+    }
+
+    #[test]
+    fn the_engine_log_keeps_warnings_and_errors_in_time_order_with_the_clock_of_the_engine() {
+        let dir = nvmod_testkit::TempDir::new("sweep-engine-log");
+        assert_eq!(engine_log_under(&dir.path().join("none")).len(), 0);
+        let a = dir.path().join("start-1").join("a");
+        let b = dir.path().join("start-2").join("b");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(
+            a.join("log.jsonl"),
+            concat!(
+                r#"{"ts":"2026-11-16T09:40:19.586Z","level":"info","message":"fine"}"#,
+                "\n",
+                r#"{"ts":"2026-11-16T09:40:19.900Z","level":"warn","message":"Missing texture"}"#,
+                "\n",
+                r#"{"ts":"2026-11-16T09:40:20.000Z","level":"warn","message":"Missing texture"}"#,
+                "\n",
+                "not json\n",
+                r#"{"ts":"2026-11-16T09:43:31.000Z","level":"error","message":"Access violation"}"#,
+                "\n",
+                r#"{"ts":"2026-11-16T09:43:32.000Z","level":"warn","message":"  "}"#,
+                "\n",
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            b.join("log.jsonl"),
+            r#"{"ts":"2026-11-16T09:41:00.000Z","level":"fatal","message":"Out of memory"}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("loose.md"), "x").unwrap();
+        let lines = engine_log_under(dir.path());
+        let seen: Vec<_> = lines
+            .iter()
+            .map(|l| (l.at_secs, l.error, l.text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (0, false, "Missing texture"),
+                (41, true, "Out of memory"),
+                (192, true, "Access violation"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_engine_time_stamp_reads_as_unix_seconds_and_anything_else_as_none() {
+        assert_eq!(epoch_of("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(epoch_of("2023-11-14T22:13:20.123Z"), Some(1_700_000_000));
+        assert_eq!(epoch_of("2024-02-29T00:00:01Z"), Some(1_709_164_801));
+        assert_eq!(epoch_of("T"), None);
+        assert_eq!(epoch_of("2023-13-14T22:13:20Z"), None);
+        assert_eq!(epoch_of("2023-11-14T22:13Z"), None);
+        assert_eq!(epoch_of("yesterday"), None);
     }
 
     #[test]
