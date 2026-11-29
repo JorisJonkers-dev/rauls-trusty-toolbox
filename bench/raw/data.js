@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795977104427,
+  "lastUpdate": 1795981015797,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16071,6 +16071,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.169161,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "85d44844edaeea6158fd7c97055b4c15cac92b90",
+          "message": "feat(gui): the Test your setup tab matches the demo, with real runs, pictures and log (#785)\n\n* feat(gui): draw the demo's own icons for the shell, headers and status marks\n\nThe icon set of the clickable demo is parsed from its path data and painted with\negui's painter: no icon font and no third-party asset. The sidebar, the page\nheader tile, the brand, the top-bar chips and every status mark use it. Working\nis teal with a turning arc, failure is a circled cross.\n\n* feat(gui): bring the shared kit in line with the demo\n\nSection headers sit on their card with a round fold button instead of a filled\nbar. Buttons take an icon and keep their text as the accessible label; the\naction bar uses the kit's buttons. Status in rows is an icon left of coloured\ntext. Mod rows use a tick box, groups a switch with a mixed state. The\nuntested banner has a dashed border and the flask. Play turns into Stop with\nthe minutes while the game runs, the status bar says what runs, and About is\nreached from the palette. The sidebar shows a count for LOD and Mods too.\n\n* feat(gui): tick steps with the demo's check and put the Doctor's run button in the bar's style\n\n* fix(gui): follow the running game on every page and send Stop from the page that is open\n\nPages get a per-frame background hook the shell calls for all of them. Home\nfollows the game, takes its job answers and sends the top bar's Stop there, so\nStop works from any page, is sent once and a failure shows as a toast on the\nopen page. Returning to Home keeps a followed game running, and a game that\nends elsewhere records its play session once. The load order list uses the\nkit's tick box.\n\n* test(gui): drive the game journeys, badges, tick boxes and kit controls through the real shell\n\n* fix(gui): keep the palette model's tests compiling with the About entry\n\n* test(gui): read every icon, every path command and every paint call\n\n* test(gui): press the kit's buttons and run every palette action in the real shell; keep the game display card as on main\n\n* test(gui): cover the fine-tune settings link, the doctor's cancel and the drawn icon button\n\n* test(gui): the fine-tune flow without an Instance says so before it offers Open Settings\n\n* fix(gui): a failed Stop can be pressed again, and Stop keeps to the game's own Instance\n\nAfter a Stop that failed, Home ignored every later Stop. It also looked up the\nInstance in the settings, so a Stop pressed while they were read again was\nlost, and an Instance changed during the game would have been the wrong one to\nstop and to watch. Home now remembers the Instance the game started in, sends\nStop again after a failure, and says so when it cannot. A debug line is gone.\n\n* scene: sweeps report the engine's warnings and errors, and pictures can be taken and read for the window\n\n* service: keep every benchmark run with its setup, carry the engine's warnings with the stability result, and take and list location pictures\n\n* model: the benchmark chart's scale and focus, the pictures card's place, set and zoom state, a capped log\n\n* gui: the Test tab keeps every benchmark run and draws them over time, lists the known stable setups, shows location pictures, and keeps a searchable log\n\n* test: the Test tab through the real shell, with its benchmark history, known stable setups, log and journeys\n\n* test: location pictures through the real shell, and the picture, zoom and keyboard paths\n\n* gui: lint fixes, the pictures laid out under each other, chart labels kept inside the card\n\n* test: a large log, the saved log, display settings, the smallest window and the real raul\n\n* test(gui): the Test tab tests leave the setup wizard first\n\n* fix(gui): list only the pictures of runs that ended well\n\nA run that was going, was stopped, failed or was cut off showed up as a\nfull set. Each run now has a mark beside its folder that only a good end\ntakes away. A stop removes the folder the run made, and a folder that is\nalready there is refused. A run folder with another kind of name no longer\nstops the window.",
+          "timestamp": "2026-11-29T20:32:03+01:00",
+          "tree_id": "4c231023279213fdd884f974f79c62bf00407274",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/85d44844edaeea6158fd7c97055b4c15cac92b90"
+        },
+        "date": 1795981014749,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.896053,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.642600999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.857150999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.083028,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.0359050000000005,
             "unit": "ms"
           }
         ]
