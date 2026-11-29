@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795960010111,
+  "lastUpdate": 1795972691482,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15875,6 +15875,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.216566,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "60ea4980c4981e902b443f72a313fb9140324c11",
+          "message": "test(bench): a motion bench that finds object parts coming apart on screen (#786)\n\n* test(bench): generate the motion bench's meshes, textures and places\n\nA small world and a room with one row of objects. Each is a red box with a green box above it, and they differ only in how the mesh places the green box. Every file is made here: nothing is copied from the game.\n\n* test(bench): measure whether the parts of each object stay together\n\nA picture is judged on its own, from where its boxes are. A run in which the boxes are not found or the view does not move is INVALID, never a pass.\n\n* test(bench): run the motion bench in the engine, off screen or in a window\n\nOne command makes the data, installs it in an Instance of its own, plays the scripted moves and measures the pictures. The game folder is only read.\n\n* ci: run the motion bench's self-tests\n\nThey need no game and no engine. A change to the bench alone builds no Rust.",
+          "timestamp": "2026-11-29T17:12:19Z",
+          "tree_id": "216d9d3198b22edd059662acd7bbf0680f5c4f55",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/60ea4980c4981e902b443f72a313fb9140324c11"
+        },
+        "date": 1795972690671,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2991919999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.451585,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.692463000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.138167,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.954639,
             "unit": "ms"
           }
         ]
