@@ -90,6 +90,105 @@ fn the_shell_opens_on_home_with_the_six_pages_in_the_sidebar() {
     assert!(h.query_by_label(msg::READY).is_some());
 }
 
+/// Holds every answer back until the gate opens.
+#[derive(Default)]
+struct Gated {
+    open: Mutex<bool>,
+    opened: std::sync::Condvar,
+}
+
+impl Gated {
+    fn open(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+}
+
+impl Exec for Gated {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        let guard = self.open.lock().unwrap();
+        drop(self.opened.wait_while(guard, |open| !*open).unwrap());
+        Quiet.run(args)
+    }
+}
+
+/// The window at Home while its first read still waits for `gate`, so its sidebar item has no badge yet, and the
+/// rectangle of the Mods item below it.
+fn home_still_reading(gate: &Arc<Gated>) -> (Harness<'static, App>, egui::Rect) {
+    let jobs = Jobs::new(gate.clone()).scripted(&["config-list"]);
+    let mut h = harness(1280.0, App::new(jobs));
+    h.run_steps(4);
+    let home = side_item(&h, msg::PAGE_HOME);
+    assert!(!has_badge(&h, home), "no badge before the read answers");
+    let mods = side_item(&h, msg::PAGE_MODS);
+    (h, mods)
+}
+
+/// The sidebar's item called `title`: the one at the left edge.
+fn side_item(h: &Harness<'_, App>, title: &str) -> egui::Rect {
+    h.query_all_by_label(title)
+        .map(|n| n.rect())
+        .find(|r| r.right() < 260.0)
+        .unwrap_or_else(|| panic!("{title} is in the sidebar"))
+}
+
+/// Whether a count is drawn inside the sidebar item `item`.
+fn has_badge(h: &Harness<'_, App>, item: egui::Rect) -> bool {
+    (1..10).any(|n| {
+        h.query_all_by_label(&n.to_string())
+            .any(|b| item.contains_rect(b.rect()))
+    })
+}
+
+#[test]
+fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_it() {
+    let gate = Arc::new(Gated::default());
+    let (mut h, mods) = home_still_reading(&gate);
+    let button = |pressed| egui::Event::PointerButton {
+        pos: mods.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::default(),
+    };
+    h.hover_at(mods.center());
+    h.step();
+    h.event(button(true));
+    h.step();
+    // Home's answer arrives while the button is down; the frame of the release is the first that shows its badge.
+    gate.open();
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.event(button(false));
+    h.step();
+    let home = side_item(&h, msg::PAGE_HOME);
+    assert!(has_badge(&h, home), "the badge came with the release");
+    assert_eq!(h.state().view(), View::Page(PageId::Mods));
+}
+
+#[test]
+fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
+    let gate = Arc::new(Gated::default());
+    let (mut h, mods) = home_still_reading(&gate);
+    h.query_all_by_label(msg::PAGE_MODS)
+        .find(|n| n.rect() == mods)
+        .unwrap()
+        .focus();
+    h.run_steps(2);
+    gate.open();
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.run_steps(3);
+    let home = side_item(&h, msg::PAGE_HOME);
+    assert!(has_badge(&h, home), "the badge is there");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().view(), View::Page(PageId::Mods));
+}
+
 #[test]
 fn number_keys_open_the_pages_in_order() {
     covers(&[ids::gui::shell::NUMBER_KEYS]);
