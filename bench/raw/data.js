@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795973473268,
+  "lastUpdate": 1795973990309,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15973,6 +15973,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.780243,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c3aae30d680c41a6f9429ccb69768fff010cea42",
+          "message": "fix(gui): make the Browse tests wait for the dialog's answer (#788)\n\nA dialog answers from a thread of its own, which is no job. The tests waited\nonly for the jobs or for a fixed time, so on a slow machine they checked too\nearly. Two of them failed on Windows on main, and a test for Cancel could pass\nbefore the answer had come. They now wait until the dialog is answered.",
+          "timestamp": "2026-11-29T18:37:41+01:00",
+          "tree_id": "08f1da9bdfc7c162af85eec9e5351d2f7f9d11ed",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c3aae30d680c41a6f9429ccb69768fff010cea42"
+        },
+        "date": 1795973989209,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.076899,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.693966,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.518428,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.492836,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.527436,
             "unit": "ms"
           }
         ]
