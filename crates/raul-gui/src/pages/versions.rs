@@ -428,7 +428,7 @@ impl Versions {
                 );
             }
             Apply::RollingBack => {
-                banner(ui, t, Mark::Info, ROLLING_BACK, None, true, |_| ());
+                banner(ui, t, Mark::Working, ROLLING_BACK, None, true, |_| ());
             }
             Apply::Ready(v) => {
                 banner(
@@ -492,7 +492,7 @@ impl Versions {
         match &self.state.update {
             Update::Idle => {}
             Update::Checking => {
-                banner(ui, &t, Mark::Info, UPDATE_CHECKING, None, true, |_| ());
+                banner(ui, &t, Mark::Working, UPDATE_CHECKING, None, true, |_| ());
             }
             Update::Checked {
                 raul,

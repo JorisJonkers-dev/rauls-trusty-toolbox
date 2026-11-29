@@ -654,7 +654,7 @@ fn path_row(
     .show(ui, |ui| {
         let t = theme::display(ui.ctx()).tokens();
         let (mark, word) = match &f.save {
-            Save::Saving => (Mark::Info, MARK_SAVING),
+            Save::Saving => (Mark::Working, MARK_SAVING),
             Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED),
             Save::Idle if f.saved.is_some() => (Mark::Ok, MARK_FOUND),
             Save::Idle if required => (Mark::Warning, MARK_NOT_SET),
@@ -790,7 +790,7 @@ impl Settings {
                 Op::Checking => Some(NEXUS_CHECKING),
             };
             if let Some(word) = working {
-                super::home::mark_truncated(ui, &t, super::home::Mark::Info, word);
+                super::home::mark_truncated(ui, &t, super::home::Mark::Working, word);
             }
             if let Some(why) = &self.nexus.failed {
                 error_block(ui, &t, &NEXUS_FAILED, Some(why));
@@ -1032,7 +1032,7 @@ pub(crate) fn path_field(
             leave = true;
         }
         match &f.save {
-            Save::Saving => super::home::mark(ui, t, super::home::Mark::Info, MARK_SAVING),
+            Save::Saving => super::home::mark(ui, t, super::home::Mark::Working, MARK_SAVING),
             Save::Refused(_) | Save::Failed(_) => {
                 super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
             }
@@ -1231,7 +1231,7 @@ impl Visits {
 /// still compile, but is no longer drawn on screen.
 pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Command) {
     ui.horizontal_wrapped(|ui| {
-        super::home::icon(ui, t, super::home::Mark::Info);
+        super::home::icon(ui, t, super::home::Mark::Working);
         ui.label(RichText::new(what).color(t.muted.color()));
     });
 }

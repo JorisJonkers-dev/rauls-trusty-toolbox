@@ -362,7 +362,7 @@ impl Panel {
             _ => INSTALLING,
         };
         ui.horizontal_wrapped(|ui| {
-            super::home::icon(ui, t, super::home::Mark::Info);
+            super::home::icon(ui, t, super::home::Mark::Working);
             ui.label(RichText::new(line).color(t.muted.color()));
         });
         ui.add_space(6.0);

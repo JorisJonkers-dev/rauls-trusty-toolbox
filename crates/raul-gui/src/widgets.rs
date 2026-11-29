@@ -8,6 +8,7 @@
 //! and rows sharing the card's inset (rule 6), and a whole row as one click target (rule 9). High contrast adds
 //! the 1 px `line` border of section 2's last paragraph to every filled shape.
 
+use crate::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::{self, Color32};
 use raul_ui_model::pages::PageId;
@@ -45,6 +46,8 @@ pub mod sizes {
     pub const SECTION_MIN_HEIGHT: f32 = 48.0;
     /// A section header's corner radius.
     pub const SECTION_RADIUS: u8 = 12;
+    /// The round fold button of a section header (`.fold`).
+    pub const FOLD_SIZE: f32 = 32.0;
     /// A section header's padding at the top, right and bottom.
     pub const SECTION_PADDING: f32 = 8.0;
     /// A section header's padding before the accent bar.
@@ -72,6 +75,12 @@ pub mod sizes {
     pub const SMALL_BUTTON_TEXT: f32 = 14.0;
     /// An icon button's width and height (`.btn.icon`).
     pub const ICON_BUTTON: f32 = 36.0;
+    /// The icon in a button (`.btn svg`, 18 on the grid's scale).
+    pub const BUTTON_ICON: f32 = 18.0;
+    /// The icon in a small button.
+    pub const SMALL_BUTTON_ICON: f32 = 16.0;
+    /// The gap between a button's icon and its label.
+    pub const BUTTON_ICON_GAP: f32 = 8.0;
     /// The share of its colour a disabled control draws at.
     pub const DISABLED_ALPHA: f32 = 0.45;
     /// A tag's height (`.tag`).
@@ -174,9 +183,17 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
     })
 }
 
-/// A section header: the `raise2` bar that opens a section, with its accent bar and uppercase title (`.sech`),
-/// clickable along its full width so the caller can fold the section on the response.
+/// A section header (`.sech`): the accent tick and the uppercase title on the card itself, with no fill of its own
+/// (the `raise2` fill shows only under the pointer, as the demo's `.sech.click:hover`). It is clickable along its
+/// full width so the caller can fold the section on the response, and draws the round [`fold_button`] at its
+/// right end.
 pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
+    section_header_open(ui, title, None)
+}
+
+/// A [`section_header`] that also draws its fold button, turned for `open` (the demo's `fold`, which rotates 90
+/// degrees while the section is open).
+pub fn section_header_open(ui: &mut egui::Ui, title: &str, open: Option<bool>) -> egui::Response {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let galley = ui.painter().layout_no_wrap(
@@ -191,8 +208,9 @@ pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
     );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, title));
     let p = ui.painter();
-    p.rect_filled(rect, sizes::SECTION_RADIUS, t.raise2.color());
-    hc_border(display, p, rect, f32::from(sizes::SECTION_RADIUS));
+    if response.hovered() {
+        p.rect_filled(rect, sizes::SECTION_RADIUS, t.raise2.color());
+    }
     let bar = egui::Rect::from_min_size(
         egui::pos2(
             rect.left() + sizes::SECTION_PADDING_LEFT,
@@ -209,7 +227,38 @@ pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
         galley,
         t.text.color(),
     );
+    if let Some(open) = open {
+        fold_button(ui, &rect, open);
+    }
     response
+}
+
+/// The demo's round fold button (`.fold`): a 32 point `raise2` disc at the right end of a section header, with a
+/// chevron that turns a quarter while the section is `open`. It only draws; the header's response carries the click.
+pub fn fold_button(ui: &mut egui::Ui, header: &egui::Rect, open: bool) {
+    let t = theme::display(ui.ctx()).tokens();
+    let disc = egui::Rect::from_center_size(
+        egui::pos2(
+            header.right() - sizes::SECTION_PADDING - sizes::FOLD_SIZE / 2.0,
+            header.center().y,
+        ),
+        egui::vec2(sizes::FOLD_SIZE, sizes::FOLD_SIZE),
+    );
+    let hovered = ui.rect_contains_pointer(*header);
+    let fill = if hovered { t.hover } else { t.raise2 };
+    ui.painter()
+        .circle_filled(disc.center(), sizes::FOLD_SIZE / 2.0, fill.color());
+    icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(disc.center(), egui::vec2(16.0, 16.0)),
+        Icon::Chev,
+        t.text.color(),
+        if open {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        },
+    );
 }
 
 /// The count at the right end of a section header, left of the chevron the caller draws (the demo's `sech` count).
@@ -241,15 +290,12 @@ pub fn header_hint(ui: &mut egui::Ui, header: &egui::Rect, hover: &str) -> egui:
     } else {
         t.muted.color()
     };
-    let stroke = egui::Stroke::new(1.4, colour);
-    let c = area.center();
-    let p = ui.painter();
-    p.circle_stroke(c, 7.5, stroke);
-    p.line_segment(
-        [c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 3.5)],
-        stroke,
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(area.center(), egui::vec2(18.0, 18.0)),
+        Icon::Info,
+        colour,
     );
-    p.circle_filled(c + egui::vec2(0.0, -3.2), 0.9, colour);
     response.on_hover_text(hover)
 }
 
@@ -388,14 +434,29 @@ pub enum ButtonKind {
     Ghost,
     /// The error fill with `on_accent` text: a destructive action.
     Danger,
+    /// No fill at rest and `muted` text, the `raise2` fill on hover (`.btn.ghost`): the dismissing choice beside
+    /// a primary one, such as "Not now".
+    Quiet,
 }
 
 /// A button (`.btn`): 40 high, 18 px horizontal padding, a pill of the kind's fill with the semibold label
 /// centred in it.
 pub fn button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::Response {
+    button_icon(ui, kind, None, label)
+}
+
+/// A [`button`] with an icon before its label (the demo's `btn(label, {icon})`). The label stays the button's
+/// accessible name; the icon is only drawn.
+pub fn button_icon(
+    ui: &mut egui::Ui,
+    kind: ButtonKind,
+    icon: Option<Icon>,
+    label: &str,
+) -> egui::Response {
     text_button(
         ui,
         kind,
+        icon,
         label,
         sizes::BUTTON_HEIGHT,
         sizes::BUTTON_PADDING_X,
@@ -405,9 +466,20 @@ pub fn button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::Respons
 
 /// A small button (`.btn.sm`): 32 high, 12 px padding, 14 px text.
 pub fn small_button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::Response {
+    small_button_icon(ui, kind, None, label)
+}
+
+/// A [`small_button`] with an icon before its label.
+pub fn small_button_icon(
+    ui: &mut egui::Ui,
+    kind: ButtonKind,
+    icon: Option<Icon>,
+    label: &str,
+) -> egui::Response {
     text_button(
         ui,
         kind,
+        icon,
         label,
         sizes::SMALL_BUTTON_HEIGHT,
         sizes::SMALL_BUTTON_PADDING_X,
@@ -420,6 +492,7 @@ pub fn small_button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::R
 fn text_button(
     ui: &mut egui::Ui,
     kind: ButtonKind,
+    icon: Option<Icon>,
     label: &str,
     height: f32,
     padding_x: f32,
@@ -433,7 +506,13 @@ fn text_button(
         semibold(text_size),
         egui::Color32::PLACEHOLDER,
     );
-    let size = egui::vec2(galley.size().x + 2.0 * padding_x, height);
+    let icon_size = if height > sizes::SMALL_BUTTON_HEIGHT {
+        sizes::BUTTON_ICON
+    } else {
+        sizes::SMALL_BUTTON_ICON
+    };
+    let lead = icon.map_or(0.0, |_| icon_size + sizes::BUTTON_ICON_GAP);
+    let size = egui::vec2(lead + galley.size().x + 2.0 * padding_x, height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, label));
     let (fill, text) = match kind {
@@ -447,6 +526,18 @@ fn text_button(
             t.text.color(),
         ),
         ButtonKind::Danger => (t.err.color(), t.on_accent.color()),
+        ButtonKind::Quiet => (
+            if response.hovered() {
+                t.raise2.color()
+            } else {
+                Color32::TRANSPARENT
+            },
+            if response.hovered() {
+                t.text.color()
+            } else {
+                t.muted.color()
+            },
+        ),
     };
     let dim = |c: egui::Color32| {
         if enabled {
@@ -457,12 +548,23 @@ fn text_button(
     };
     let radius = height / 2.0;
     ui.painter().rect_filled(rect, radius, dim(fill));
-    hc_border(display, ui.painter(), rect, radius);
+    if kind != ButtonKind::Quiet {
+        hc_border(display, ui.painter(), rect, radius);
+    }
+    let left = rect.center().x - f32::midpoint(lead, galley.size().x);
+    if let Some(icon) = icon {
+        icons::paint(
+            ui.painter(),
+            egui::Rect::from_center_size(
+                egui::pos2(left + icon_size / 2.0, rect.center().y),
+                egui::vec2(icon_size, icon_size),
+            ),
+            icon,
+            dim(text),
+        );
+    }
     ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
+        egui::pos2(left + lead, rect.center().y - galley.size().y / 2.0),
         galley,
         dim(text),
     );
@@ -1043,52 +1145,91 @@ fn info_mark(ui: &mut egui::Ui, hint: &str) -> egui::Response {
     let t = theme::display(ui.ctx()).tokens();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, hint));
-    let p = ui.painter();
-    let c = rect.center();
-    let colour = t.muted.color();
-    let stroke = egui::Stroke::new(1.4, colour);
-    p.circle_stroke(c, 7.0, stroke);
-    p.line_segment(
-        [c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 3.0)],
-        stroke,
-    );
-    p.circle_filled(c + egui::vec2(0.0, -3.0), 0.9, colour);
+    icons::paint(ui.painter(), rect, Icon::Info, t.muted.color());
     response.on_hover_text(hint)
 }
 
-/// The status icon before a header's state line: a 18 point disc in the tone with a glyph, a tick for good, an
-/// exclamation mark for a warning or problem, and an arrow for news.
-pub fn status_icon(ui: &mut egui::Ui, tone: Tone) -> egui::Response {
-    let t = theme::display(ui.ctx()).tokens();
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-    let p = ui.painter();
-    let c = rect.center();
-    p.circle_filled(c, 9.0, tone_colour(t, tone).color());
-    let s = egui::Stroke::new(1.6, t.bg.color());
-    let pts = |v: &[(f32, f32)]| {
-        v.iter()
-            .map(|(x, y)| c + egui::vec2(*x, *y))
-            .collect::<Vec<_>>()
-    };
-    match tone {
-        Tone::Ok => {
-            p.add(egui::Shape::line(
-                pts(&[(-3.5, 0.5), (-1.0, 3.0), (3.5, -2.5)]),
-                s,
-            ));
-        }
-        Tone::Warn | Tone::Err => {
-            p.line_segment([c + egui::vec2(0.0, -4.0), c + egui::vec2(0.0, 1.0)], s);
-            p.circle_filled(c + egui::vec2(0.0, 4.0), 1.0, t.bg.color());
-        }
-        Tone::Info | Tone::Accent | Tone::Neutral => {
-            p.line_segment([c + egui::vec2(0.0, 4.0), c + egui::vec2(0.0, -4.0)], s);
-            p.add(egui::Shape::line(
-                pts(&[(-3.5, -0.5), (0.0, -4.0), (3.5, -0.5)]),
-                s,
-            ));
-        }
+/// The turn of a spinner now, in radians: one turn a second, or none with reduced motion (the demo's `.spin`
+/// falls back to a pulse there). Asks for the repaints that keep it turning.
+pub fn spin_angle(ui: &egui::Ui) -> f32 {
+    if theme::display(ui.ctx())
+        .motion()
+        .indeterminate_park
+        .is_some()
+    {
+        return 0.0;
     }
+    ui.ctx().request_repaint();
+    #[allow(clippy::cast_possible_truncation)]
+    let turns = ui.input(|i| i.time).fract() as f32;
+    turns * std::f32::consts::TAU
+}
+
+/// The demo's icon for a status tone (`ST` in `core.js`): a tick in a circle for good, a triangle for a warning,
+/// a circled cross for a failure, a circled "i" for news, a circle with a dash for off, and the turning arc for
+/// work in progress.
+pub fn tone_icon(tone: Tone) -> Icon {
+    match tone {
+        Tone::Ok => Icon::Ok,
+        Tone::Warn => Icon::Warn,
+        Tone::Err => Icon::Err,
+        Tone::Info => Icon::Info,
+        Tone::Accent => Icon::Run,
+        Tone::Neutral => Icon::Off,
+    }
+}
+
+/// Paints the status icon of `tone` filling `rect`, turning for work in progress.
+pub fn paint_tone_icon(ui: &egui::Ui, rect: egui::Rect, tone: Tone) {
+    let t = theme::display(ui.ctx()).tokens();
+    let angle = if tone == Tone::Accent {
+        spin_angle(ui)
+    } else {
+        0.0
+    };
+    icons::paint_turned(
+        ui.painter(),
+        rect,
+        tone_icon(tone),
+        tone_colour(t, tone).color(),
+        angle,
+    );
+}
+
+/// The status icon before a header's state line (`stt`): the demo's icon for the tone, drawn in the tone.
+pub fn status_icon(ui: &mut egui::Ui, tone: Tone) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+    paint_tone_icon(ui, rect, tone);
+    response
+}
+
+/// Plain status text (`.stt`): the tone's icon at the left of the words in the tone's colour, with no pill.
+pub fn status_text(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        semibold(theme::base(ui.ctx())),
+        tone_colour(t, tone).color(),
+    );
+    let width = 16.0 + 6.0 + galley.size().x;
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, galley.size().y.max(16.0)),
+        egui::Sense::hover(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    paint_tone_icon(
+        ui,
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        tone,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        tone_colour(t, tone).color(),
+    );
     response
 }
 
@@ -1106,8 +1247,13 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                 egui::vec2(HEADER_HEIGHT, HEADER_HEIGHT),
                 egui::Sense::hover(),
             );
-            ui.painter().rect_filled(tile, 14.0, t.raise.color());
-            crate::shell::nav_icon(ui.painter(), tile, header.page, t.accent.color());
+            ui.painter().rect_filled(tile, 14.0, t.raise2.color());
+            crate::shell::nav_icon(
+                ui.painter(),
+                egui::Rect::from_center_size(tile.center(), egui::vec2(26.0, 26.0)),
+                header.page,
+                t.accent.color(),
+            );
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -1125,8 +1271,9 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                     if let Some(tone) = header.status {
                         status_icon(ui, tone);
                     }
+                    let sub_colour = header.status.map_or(t.muted, |tone| tone_colour(t, tone));
                     ui.add(
-                        egui::Label::new(egui::RichText::new(header.sub).color(t.muted.color()))
+                        egui::Label::new(egui::RichText::new(header.sub).color(sub_colour.color()))
                             .truncate(),
                     );
                 });

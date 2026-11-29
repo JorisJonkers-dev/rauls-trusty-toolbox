@@ -499,7 +499,7 @@ impl Page for LodSettings {
         }
         if self.state.run_in_progress() {
             ui.horizontal_wrapped(|ui| {
-                super::home::icon(ui, &t, super::home::Mark::Info);
+                super::home::icon(ui, &t, super::home::Mark::Working);
                 ui.label(RUN_NOTE);
             });
         }
@@ -833,7 +833,7 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
     let editable = enabled && !busy;
     let mut label_id = None;
     let state_mark = |ui: &mut egui::Ui, f: &Field| match &f.save {
-        Save::Saving => super::home::mark(ui, t, super::home::Mark::Info, MARK_SAVING),
+        Save::Saving => super::home::mark(ui, t, super::home::Mark::Working, MARK_SAVING),
         Save::Refused(_) | Save::Failed(_) => {
             super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
         }

@@ -765,7 +765,7 @@ impl Lod {
                     });
                     let (m, word) = match b.status {
                         BlockStatus::NotGenerated => (Mark::Unset, STATUS_NOT_GENERATED),
-                        BlockStatus::Building => (Mark::Info, STATUS_BUILDING),
+                        BlockStatus::Building => (Mark::Working, STATUS_BUILDING),
                         BlockStatus::Built => (Mark::Ok, STATUS_BUILT),
                         BlockStatus::UpToDate => (Mark::Ok, STATUS_CURRENT),
                         BlockStatus::Failed => (Mark::Problem, STATUS_FAILED),
@@ -1066,8 +1066,8 @@ impl Lod {
         let stopping = s.phase == Phase::Stopping;
         let (mark, title) = match state {
             FarState::Never => (Mark::Warning, STATUS_NEVER),
-            FarState::Building if stopping => (Mark::Info, STATUS_STOPPING),
-            FarState::Building => (Mark::Info, STATUS_BUILDING),
+            FarState::Building if stopping => (Mark::Working, STATUS_STOPPING),
+            FarState::Building => (Mark::Working, STATUS_BUILDING),
             FarState::Done => (Mark::Ok, STATUS_CURRENT),
             FarState::Stale | FarState::MayBeStale => (Mark::Warning, STATUS_STALE),
             FarState::Unfinished => (Mark::Problem, STATUS_UNFINISHED),

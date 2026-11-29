@@ -884,7 +884,7 @@ impl Ttw {
             Found::Idle => {}
             Found::Searching => {
                 ui.add_space(8.0);
-                note(ui, t, Mark::Info, FINDING, None);
+                note(ui, t, Mark::Working, FINDING, None);
             }
             Found::Found { file, size, .. } => {
                 ui.add_space(8.0);

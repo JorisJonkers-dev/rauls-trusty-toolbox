@@ -16,6 +16,7 @@ use super::settings::{
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
+use crate::icons::{self, Icon};
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -710,7 +711,7 @@ impl Home {
         } else if self.state.block().is_some() || matches!(self.state.launch, Launch::Failed(_)) {
             (widgets::Tone::Err, Mark::Problem)
         } else if self.state.reading() {
-            (widgets::Tone::Neutral, Mark::Info)
+            (widgets::Tone::Accent, Mark::Working)
         } else if attention || matches!(self.state.readiness(), Readiness::Next(_)) {
             (widgets::Tone::Warn, Mark::Warning)
         } else {
@@ -860,7 +861,7 @@ impl Home {
                 self.play(cx);
             }
             if starting {
-                icon(ui, &t, Mark::Info);
+                icon(ui, &t, Mark::Working);
             }
             if running && widgets::button(ui, widgets::ButtonKind::Ghost, STOP_GAME).clicked() {
                 self.stop_game(cx);
@@ -1262,7 +1263,7 @@ fn mark_of(level: Level) -> Mark {
         Level::Warning => Mark::Warning,
         Level::Problem => Mark::Problem,
         Level::NotSet | Level::Elsewhere => Mark::Unset,
-        Level::Checking => Mark::Info,
+        Level::Checking => Mark::Working,
     }
 }
 
@@ -1289,8 +1290,10 @@ pub(crate) enum Mark {
     Warning,
     /// Blocks, or failed.
     Problem,
-    /// Running work, an update, or being read.
+    /// An update, or a note.
     Info,
+    /// Work in progress or a read on its way: the turning arc in the accent colour.
+    Working,
     /// Not set, and that is allowed.
     Unset,
 }
@@ -1303,77 +1306,25 @@ impl Mark {
             Mark::Warning => shell::severity_colour(t, Severity::Warning),
             Mark::Problem => shell::severity_colour(t, Severity::Problem),
             Mark::Info => shell::severity_colour(t, Severity::Info),
+            Mark::Working => t.accent.color(),
             Mark::Unset => t.muted.color(),
         }
     }
 }
 
-/// A mark's icon, 16 px, drawn in its colour; hidden from screen readers since the word follows it.
+/// A mark's icon, 16 px, drawn in its colour; hidden from screen readers since the word follows it. The shapes are
+/// the demo's: a ticked circle, a triangle, a circled cross, a circled "i", a dashed circle, and the turning arc.
 pub(crate) fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-    let c = rect.center();
-    let colour = m.colour(t);
-    let stroke = Stroke::new(1.6, colour);
-    let p = ui.painter();
-    match m {
-        Mark::Ok => {
-            p.circle_stroke(c, 6.5, stroke);
-            p.line_segment(
-                [c + egui::vec2(-3.0, 0.3), c + egui::vec2(-0.8, 2.6)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(-0.8, 2.6), c + egui::vec2(3.2, -2.4)],
-                stroke,
-            );
-        }
-        Mark::Warning => {
-            let top = c + egui::vec2(0.0, -6.5);
-            let left = c + egui::vec2(-7.0, 5.5);
-            let right = c + egui::vec2(7.0, 5.5);
-            p.line_segment([top, left], stroke);
-            p.line_segment([left, right], stroke);
-            p.line_segment([right, top], stroke);
-            p.line_segment(
-                [c + egui::vec2(0.0, -2.0), c + egui::vec2(0.0, 1.6)],
-                stroke,
-            );
-            p.circle_filled(c + egui::vec2(0.0, 3.6), 0.9, colour);
-        }
-        Mark::Problem => {
-            p.circle_stroke(c, 6.5, stroke);
-            p.line_segment(
-                [c + egui::vec2(0.0, -3.4), c + egui::vec2(0.0, 0.8)],
-                stroke,
-            );
-            p.circle_filled(c + egui::vec2(0.0, 3.2), 0.9, colour);
-        }
-        Mark::Info => {
-            p.line_segment(
-                [c + egui::vec2(0.0, -6.0), c + egui::vec2(0.0, 3.0)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(-3.5, -0.5), c + egui::vec2(0.0, 3.0)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(3.5, -0.5), c + egui::vec2(0.0, 3.0)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(-5.5, 6.0), c + egui::vec2(5.5, 6.0)],
-                stroke,
-            );
-        }
-        Mark::Unset => {
-            p.circle_stroke(c, 6.5, stroke);
-            p.line_segment(
-                [c + egui::vec2(-3.0, 0.0), c + egui::vec2(3.0, 0.0)],
-                stroke,
-            );
-        }
-    }
+    let (shape, angle) = match m {
+        Mark::Ok => (Icon::Ok, 0.0),
+        Mark::Warning => (Icon::Warn, 0.0),
+        Mark::Problem => (Icon::Err, 0.0),
+        Mark::Info => (Icon::Info, 0.0),
+        Mark::Working => (Icon::Run, widgets::spin_angle(ui)),
+        Mark::Unset => (Icon::Off, 0.0),
+    };
+    icons::paint_turned(ui.painter(), rect, shape, m.colour(t), angle);
 }
 
 /// A status mark: icon and word in the mark's colour.

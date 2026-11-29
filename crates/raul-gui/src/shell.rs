@@ -8,6 +8,7 @@
 
 use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, Dialogs, NameField};
+use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
 use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task, Untested};
@@ -581,7 +582,7 @@ impl App {
                 self.view = View::Page(PageId::Settings);
             }
             let engine = self.shell.engine_version.clone();
-            if top_chip(ui, &t, msg::ENGINE, engine.as_deref()).clicked() {
+            if top_chip(ui, &t, Icon::Bolt, msg::ENGINE, engine.as_deref(), None).clicked() {
                 self.view = View::Page(PageId::Versions);
             }
         }
@@ -1351,23 +1352,17 @@ pub fn severity_colour(t: &Tokens, s: Severity) -> Color32 {
     }
 }
 
+/// The game chip of the top bar: the folder icon, the game's name, and "Not set" in the warning colour while no
+/// folder is chosen. The folder itself is in the hover text.
 fn setup_entry(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> egui::Response {
-    let base = theme::base(ui.ctx());
-    let mut job = egui::text::LayoutJob::default();
-    job.append(
+    let response = top_chip(
+        ui,
+        t,
+        Icon::Folder,
         what,
-        0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(base), t.muted.color()),
+        None,
+        value.is_none().then_some(msg::NOT_SET),
     );
-    if value.is_none() {
-        job.append(
-            msg::NOT_SET,
-            8.0,
-            egui::TextFormat::simple(egui::FontId::proportional(base), t.warn.color()),
-        );
-    }
-    let response = ui.add(egui::Button::new(job).frame(false).truncate());
-    // The demo's tab names the game only; the folder is in the hover text.
     if let Some(full) = value {
         response.on_hover_text(full)
     } else {
@@ -1400,91 +1395,22 @@ fn severity_tone(s: Severity) -> widgets::Tone {
     }
 }
 
-/// The page's small drawn icon (Inter has no icon glyphs), `18` points across, centred in `rect`.
-pub(crate) fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour: Color32) {
-    let c = rect.center();
-    let s = Stroke::new(1.6, colour);
+/// The icon of a page in the demo's set, the one its sidebar item and its page header both draw.
+pub(crate) fn page_icon(page: PageId) -> Icon {
     match page {
-        PageId::Home => {
-            let pts = vec![
-                egui::pos2(c.x - 8.0, c.y),
-                egui::pos2(c.x, c.y - 7.5),
-                egui::pos2(c.x + 8.0, c.y),
-            ];
-            p.add(egui::Shape::line(pts, s));
-            p.rect_stroke(
-                egui::Rect::from_center_size(c + egui::vec2(0.0, 3.5), egui::vec2(11.0, 8.0)),
-                1.5,
-                s,
-                egui::StrokeKind::Middle,
-            );
-        }
-        PageId::Mods => {
-            for (dx, dy) in [(-4.5, -4.5), (4.5, -4.5), (-4.5, 4.5), (4.5, 4.5)] {
-                p.rect_stroke(
-                    egui::Rect::from_center_size(c + egui::vec2(dx, dy), egui::vec2(7.0, 7.0)),
-                    2.0,
-                    s,
-                    egui::StrokeKind::Middle,
-                );
-            }
-        }
-        PageId::LoadOrder => {
-            for dy in [-6.0, 0.0, 6.0] {
-                p.rect_stroke(
-                    egui::Rect::from_center_size(c + egui::vec2(0.0, dy), egui::vec2(16.0, 4.5)),
-                    2.0,
-                    s,
-                    egui::StrokeKind::Middle,
-                );
-            }
-        }
-        PageId::Lod => {
-            let pts = vec![
-                egui::pos2(c.x - 8.0, c.y + 6.0),
-                egui::pos2(c.x - 2.0, c.y - 6.0),
-                egui::pos2(c.x + 3.0, c.y + 2.0),
-                egui::pos2(c.x + 5.0, c.y - 2.0),
-                egui::pos2(c.x + 8.0, c.y + 6.0),
-            ];
-            p.add(egui::Shape::line(pts, s));
-        }
-        PageId::Versions => {
-            p.circle_stroke(c, 7.5, s);
-            p.circle_filled(c, 2.0, colour);
-        }
-        PageId::Doctor => {
-            // A syringe: a barrel on the diagonal with a plunger and a needle.
-            let (along, across) = (
-                egui::vec2(1.0, -1.0).normalized(),
-                egui::vec2(1.0, 1.0).normalized(),
-            );
-            let barrel = [
-                c - along * 6.0 - across * 3.0,
-                c + along * 3.0 - across * 3.0,
-                c + along * 3.0 + across * 3.0,
-                c - along * 6.0 + across * 3.0,
-            ];
-            p.add(egui::Shape::closed_line(barrel.to_vec(), s));
-            p.line_segment([c + along * 3.0, c + along * 8.0], s);
-            p.line_segment(
-                [
-                    c - along * 6.0 - across * 5.0,
-                    c - along * 6.0 + across * 5.0,
-                ],
-                s,
-            );
-        }
-        PageId::Settings => {
-            p.circle_stroke(c, 7.5, s);
-            for dy in [-3.0, 3.0] {
-                p.line_segment(
-                    [c + egui::vec2(-4.0, dy), c + egui::vec2(4.0, dy)],
-                    Stroke::new(1.4, colour),
-                );
-            }
-        }
+        PageId::Home => Icon::Home,
+        PageId::Mods => Icon::Mods,
+        PageId::LoadOrder => Icon::Load,
+        PageId::Lod => Icon::Lod,
+        PageId::Versions => Icon::Versions,
+        PageId::Doctor => Icon::Doctor,
+        PageId::Settings => Icon::Settings,
     }
+}
+
+/// The page's icon, painted in `rect` (the demo's icons, see [`crate::icons`]).
+pub(crate) fn nav_icon(p: &egui::Painter, rect: egui::Rect, page: PageId, colour: Color32) {
+    icons::paint(p, rect, page_icon(page), colour);
 }
 
 /// One sidebar item (`.nav`): 42 high, radius 12, an icon and the label, the badge at the right. The current one
@@ -1569,17 +1495,20 @@ fn nav_entry(
     response
 }
 
-/// The brand mark: a small amber gear-like disc (the demo's mark, drawn since Inter has no such glyph).
+/// The brand mark: the demo's gear and wrench in the brand colour.
 fn brand_mark(ui: &mut egui::Ui, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-    let c = rect.center();
-    ui.painter()
-        .circle_stroke(c, 8.5, Stroke::new(2.0, t.brand.color()));
-    ui.painter().circle_filled(c, 3.0, t.brand.color());
+    icons::show(ui, Icon::App, 24.0, t.brand.color());
 }
 
-/// A top-bar chip (`.tchip`): 36 high, radius 10, `muted` label and an optional `text` value.
-fn top_chip(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> egui::Response {
+/// A top-bar chip (`.tchip`): 36 high, radius 10, an icon, the `muted` label and an optional `text` value.
+fn top_chip(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    icon: Icon,
+    what: &str,
+    value: Option<&str>,
+    warning: Option<&str>,
+) -> egui::Response {
     let base = theme::base(ui.ctx());
     let mut job = egui::text::LayoutJob::default();
     job.append(
@@ -1594,17 +1523,36 @@ fn top_chip(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> e
             egui::TextFormat::simple(egui::FontId::monospace(base * 0.9), t.text.color()),
         );
     }
+    if let Some(w) = warning {
+        job.append(
+            w,
+            8.0,
+            egui::TextFormat::simple(egui::FontId::proportional(base), t.warn.color()),
+        );
+    }
     let galley = ui.painter().layout_job(job);
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 24.0, 36.0),
+        egui::vec2(galley.size().x + 24.0 + 16.0 + 7.0, 36.0),
         egui::Sense::click(),
     );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, what));
     if response.hovered() || response.has_focus() {
         ui.painter().rect_filled(rect, 10.0, t.raise2.color());
     }
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 12.0 + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        icon,
+        t.muted.color(),
+    );
     ui.painter().galley(
-        egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
+        egui::pos2(
+            rect.left() + 12.0 + 16.0 + 7.0,
+            rect.center().y - galley.size().y / 2.0,
+        ),
         galley,
         t.muted.color(),
     );
