@@ -17,6 +17,7 @@ pub mod mods_install;
 pub mod mods_test;
 pub mod settings;
 pub mod setup;
+mod setup_view;
 pub mod ttw;
 pub mod versions;
 

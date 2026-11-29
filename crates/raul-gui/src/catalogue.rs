@@ -79,6 +79,7 @@ texts!(SHELL {
     PAGE_DOCTOR = "Doctor";
     PAGE_SETTINGS = "Settings";
     FLOW_SETUP = "Setup";
+    WORKING = "Working…";
     FLOW_TTW = "Tale of Two Wastelands";
     STUB_STATE = "Not built yet";
     STUB_BODY = "This page is still being built.";

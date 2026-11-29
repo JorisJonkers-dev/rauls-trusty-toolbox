@@ -573,6 +573,16 @@ impl App {
                 .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
         );
         ui.add_space(10.0);
+        // During setup the bar is the logo and the step only: no game, engine, profile, search or Play (demo 01 to 17).
+        if self.view == View::Flow(Flow::Setup) {
+            let step = self
+                .pages
+                .iter()
+                .find(|p| p.view() == self.view)
+                .map_or_else(String::new, |p| p.state_line());
+            ui.label(RichText::new(format!("{} · {step}", msg::FLOW_SETUP)).color(t.muted.color()));
+            return;
+        }
         // Narrow windows drop the chips and then the search pill, so nothing reaches past the right edge.
         let width = inner.width();
         if width >= 700.0 {
@@ -986,17 +996,20 @@ impl App {
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
                 shown_line = page.state_line();
                 let icon = header_icon(view);
-                chip = widgets::page_header(
-                    ui,
-                    &widgets::PageHeader {
-                        page: icon,
-                        title: page.title(),
-                        sub: &shown_line,
-                        status: page.state_tone(),
-                        pill: header_pill(view, &facts),
-                        profile: (icon != PageId::Home).then_some(profile.as_str()),
-                    },
-                );
+                // The wizard has no page header: its step is in the top bar and the step bar is its own.
+                if view != View::Flow(Flow::Setup) {
+                    chip = widgets::page_header(
+                        ui,
+                        &widgets::PageHeader {
+                            page: icon,
+                            title: page.title(),
+                            sub: &shown_line,
+                            status: page.state_tone(),
+                            pill: header_pill(view, &facts),
+                            profile: (icon != PageId::Home).then_some(profile.as_str()),
+                        },
+                    );
+                }
                 ui.add_space(16.0);
                 page.pinned(ui, &mut cx);
             })
@@ -1042,21 +1055,36 @@ impl App {
             .count();
         // A status line that reports a failure is an error surface too: it can be selected and copied.
         let failed = self.shell.status_error;
+        // During setup the bar says "Setup", or "Working…" while a job runs, and has no About or Shortcuts (demo).
+        let wizard = self.view == View::Flow(Flow::Setup);
+        let status = if wizard && failed.is_none() {
+            (if running > 0 {
+                msg::WORKING
+            } else {
+                msg::FLOW_SETUP
+            })
+            .to_owned()
+        } else {
+            status
+        };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            if shortcuts_button(ui, &t).clicked() {
+            if !wizard && shortcuts_button(ui, &t).clicked() {
                 self.overlays.open_shortcuts();
             }
-            if ui
-                .add(
-                    egui::Button::new(RichText::new(msg::ABOUT).size(13.8).color(t.muted.color()))
+            if !wizard
+                && ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(msg::ABOUT).size(13.8).color(t.muted.color()),
+                        )
                         .frame(false),
-                )
-                .clicked()
+                    )
+                    .clicked()
             {
                 self.dialogs.open(about());
             }
-            if running > 0 {
+            if running > 0 && !wizard {
                 ui.label(
                     RichText::new(format!("{running} {}", msg::JOB_RUNNING)).color(t.info.color()),
                 );
