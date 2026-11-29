@@ -101,6 +101,9 @@ impl std::fmt::Debug for App {
     }
 }
 
+/// The engine build every fixture shows in the top bar unless it sets its own.
+const FIXTURE_ENGINE: &str = "0.24.0";
+
 impl App {
     /// The shell on Home with every registered page, running its jobs through `jobs`.
     pub fn new(jobs: Jobs) -> App {
@@ -178,6 +181,10 @@ impl App {
         *slot = fixture.page;
         app.view = view;
         app.shell = fixture.shell;
+        // The top bar shows the engine build as the design demo does, whatever a page's fixture gives.
+        app.shell
+            .engine_version
+            .get_or_insert_with(|| FIXTURE_ENGINE.to_owned());
         // A fixture's shell state is given; nothing looks the Instance up behind it.
         app.instance.fixed = true;
         app
@@ -1326,31 +1333,21 @@ pub fn severity_colour(t: &Tokens, s: Severity) -> Color32 {
 
 fn setup_entry(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -> egui::Response {
     let base = theme::base(ui.ctx());
-    let value_text = value.unwrap_or(msg::NOT_SET);
     let mut job = egui::text::LayoutJob::default();
     job.append(
         what,
         0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(base * 0.84), t.muted.color()),
+        egui::TextFormat::simple(egui::FontId::proportional(base), t.muted.color()),
     );
-    let value_font = if value.is_some() {
-        egui::FontId::monospace(base * 0.9)
-    } else {
-        egui::FontId::proportional(base)
-    };
-    job.append(
-        value_text,
-        8.0,
-        egui::TextFormat::simple(
-            value_font,
-            if value.is_some() {
-                t.text.color()
-            } else {
-                t.warn.color()
-            },
-        ),
-    );
+    if value.is_none() {
+        job.append(
+            msg::NOT_SET,
+            8.0,
+            egui::TextFormat::simple(egui::FontId::proportional(base), t.warn.color()),
+        );
+    }
     let response = ui.add(egui::Button::new(job).frame(false).truncate());
+    // The demo's tab names the game only; the folder is in the hover text.
     if let Some(full) = value {
         response.on_hover_text(full)
     } else {
