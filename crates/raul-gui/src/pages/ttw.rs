@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The TTW flow (UI-RULES P4, T5, K3, G6): Sources, Output, Review and Install, on the shell like the setup wizard.
+//! The TTW flow (UI-RULES P4, T5, K3, G6): Fallout 3, TTW file, Install and Done, as the design demo has them, on
+//! the shell like the setup wizard.
 //!
-//! Every step is a `raul` command from the registry, shown on the page. The sources come from `raul config list`
-//! and are changed in Settings, their home. Review runs `raul ttw --dry-run`: the package is read and both game
-//! copies are checked, and nothing is written. Install runs `raul ttw` as a job: its progress shows with a
-//! percentage, it keeps going when the page is left, and Cancel stops it. A failed or cancelled run leaves the
-//! Instance as it was; Resume continues a stopped one with `--resume`.
+//! Every step is a `raul` command from the registry, shown on the page. The sources come from `raul config list`;
+//! the first two steps set the Fallout 3 folder and the TTW file with `raul config set`. The Install step first
+//! shows the space and the checks (`raul ttw --dry-run`: the package is read and both game copies are checked,
+//! and nothing is written), then runs `raul ttw` as a job: its progress shows with a percentage, it keeps going
+//! when the page is left, and Cancel stops it. A failed or cancelled run leaves the Instance as it was; Resume
+//! continues a stopped one with `--resume`. Done shows the Mod that was added.
 
 use super::home::{Mark, icon};
 use super::settings::{Pending, Visits, error_block, read_config, start, waiting};
@@ -22,9 +24,10 @@ use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::load_order::Problem;
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::settings::{Answer, Command, Fetch, Key};
+use raul_ui_model::pages::setup::{detect_command, parse_detect};
 use raul_ui_model::pages::ttw::{
     DOWNLOAD_URL, Found, PackageInfo, Progress, Redirected, Report, Settling, Sources, State, Step,
-    check_command, default_downloads, free_bytes_of, install_command, space_command,
+    StepNote, check_command, default_downloads, free_bytes_of, install_command, space_command,
 };
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_model::wizard::{Step as FlowStep, TtwNeed};
@@ -44,26 +47,36 @@ crate::texts!(TEXTS {
     STATE_CANCELLING = "Cancelling";
     STATE_INSTALLED = "Installed";
     STATE_NOT_INSTALLED = "Not installed";
-    STEP_SOURCES = "Sources";
-    STEP_OUTPUT = "Output";
-    STEP_REVIEW = "Review";
+    STEP_FALLOUT3 = "Fallout 3";
+    STEP_TTW_FILE = "TTW file";
     STEP_INSTALL = "Install";
+    STEP_DONE = "Done";
+    NOTE_FOUND = "Found";
+    NOTE_NOT_FOUND = "Not found";
+    NOTE_WAITING = "Waiting";
+    NOTE_RUNNING = "Running";
+    NOTE_PERCENT = "{p} %";
+    NOTE_FAILED = "Failed";
+    NOTE_UP_TO_DATE = "Up to date";
     NO_INSTANCE = "TTW goes into the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     OPEN_SETTINGS = "Settings";
     READING = "Reading the sources from the configuration";
-    INTRO = "TTW is built from your own Fallout 3 and New Vegas copies. Both stay untouched.";
-    SECTION_SOURCES = "Sources";
-    LABEL_FALLOUT3 = "Fallout 3 folder";
-    LABEL_NEW_VEGAS = "New Vegas folder";
-    LABEL_PACKAGE = "TTW package";
-    SET = "Set";
-    NOT_SET = "Not set";
-    FROM_INSTANCE = "From the Instance";
-    NEW_VEGAS_DEFAULT = "The Instance's own copy";
-    CHANGE = "Change in Settings";
-    MISSING_BOTH = "To continue, set the Fallout 3 folder in Settings, and set the TTW package in Settings.";
-    MISSING_FALLOUT3 = "To continue, set the Fallout 3 folder in Settings.";
-    MISSING_PACKAGE = "To continue, set the TTW package in Settings.";
+    ROW_FALLOUT3 = "Fallout 3";
+    ROW_PACKAGE = "TTW installer file";
+    NO_FALLOUT3 = "No Fallout 3 folder found";
+    NO_PACKAGE = "No TTW installer file chosen";
+    FALLOUT3_HELP = "TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.";
+    STATUS_FOUND = "Found";
+    STATUS_NOT_FOUND = "Not found";
+    STATUS_NOT_SET = "Not set";
+    STATUS_LOOKING = "Looking…";
+    BROWSE = "Browse…";
+    FIND = "Find";
+    PATH_HINT = "Type or paste the path";
+    USE_FOLDER = "Use this folder";
+    FALLOUT3_SAVED = "Fallout 3 folder saved.";
+    MISSING_FALLOUT3 = "To continue, find or browse to the Fallout 3 folder.";
+    MISSING_PACKAGE = "To continue, choose the TTW installer file: browse for it, or let the Toolbox find it.";
     SECTION_PACKAGE = "The TTW package";
     PACKAGE_WHAT = "Download the Tale of Two Wastelands installer package from the TTW website. What you download is a .7z file; it does not need to be unpacked.";
     OPEN_DOWNLOAD = "Open the download page";
@@ -75,14 +88,13 @@ crate::texts!(TEXTS {
     NOT_FOUND = "No TTW package in your Downloads folder or in the folders inside it. Download it, then find it again.";
     LOOKED_IN = "Looked in";
     PACKAGE_SAVED = "TTW package saved.";
-    SECTION_OUTPUT = "Output";
     FACT_INTO = "Installs into";
-    FACT_AS = "Added as";
+    FACT_AS = "Lands in";
     REDIRECTED = "{n} files meant for a place outside the Mod, such as the game folder, were put in the folder {folder} inside the Mod instead: the installer never writes outside its destination.";
-    ADDED_AS = "One Mod, with its plugins enabled in your load order";
+    ADDED_AS = "Mods, as one Mod with its plugins enabled in your load order";
     FACT_GAMES = "Game folders";
     GAMES_UNTOUCHED = "Not changed";
-    FACT_SPACE = "Space";
+    FACT_SPACE = "Space needed";
     SPACE_READING = "Checking the free space";
     SPACE_ENOUGH = "{free} GB free, {need} GB needed";
     SPACE_SHORT = "Not enough: {free} GB free, {need} GB needed";
@@ -94,8 +106,9 @@ crate::texts!(TEXTS {
     CHECK_NEW_VEGAS = "New Vegas checked";
     CHECK_PACKAGE = "Package read";
     SECTION_PLAN = "What happens";
+    NEW_VEGAS_DEFAULT = "The Instance's own copy";
     FACT_OUTPUT = "Output";
-    FACT_TIME = "Time";
+    FACT_TIME = "Takes about";
     TIME = "Long: often most of an hour";
     FACT_STOPS = "If it stops";
     STOPS = "The Instance stays as it was, and Resume continues the run";
@@ -104,7 +117,9 @@ crate::texts!(TEXTS {
     RESUMING = "Install continues the stopped run where it left off.";
     CHECK_AGAIN = "Check again";
     BACK = "Back";
-    NEXT = "Next";
+    CLOSE = "Close";
+    NEXT_TTW_FILE = "Next: TTW file";
+    NEXT_INSTALL = "Next: Install";
     INSTALL = "Install";
     RESUME = "Resume";
     TRY_AGAIN = "Try again";
@@ -155,6 +170,14 @@ crate::errors!(ERRORS {
     CANCEL_REFUSED = (
         "Cancel was not taken",
         "The install keeps going. Try again in a moment."
+    );
+    FALLOUT3_NOT_SAVED = (
+        "The Fallout 3 folder was not saved",
+        "Nothing changed. The line below says why."
+    );
+    FALLOUT3_NOT_FOUND = (
+        "No Fallout 3 folder was found on this machine",
+        "Browse to it, or install Fallout 3 first."
     );
     PACKAGE_NOT_SAVED = (
         "The TTW package was not saved",
@@ -209,6 +232,16 @@ pub struct Ttw {
     /// The package the flow had before the one found was chosen: the wizard's and the sources', put back when the
     /// save is refused or fails.
     unsaved_from: Option<(Option<String>, Option<String>)>,
+    /// The path being typed in the Browse field of a step, with the setting it is for.
+    edit: Option<(Key, String)>,
+    /// The Fallout 3 folder being saved.
+    saving_fallout3: Option<String>,
+    /// The search for the Fallout 3 folder (`raul detect`) runs.
+    looking_fallout3: bool,
+    /// The search for the Fallout 3 folder ended with nothing.
+    fallout3_missing: bool,
+    /// Why the Fallout 3 folder was not found or not saved.
+    fallout3_failed: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +253,10 @@ enum Job {
     Install,
     /// `raul config set ttw.package`, as Settings saves it.
     Save,
+    /// `raul detect`: the Fallout 3 folder on this machine.
+    Detect,
+    /// `raul config set game.fallout3`.
+    SaveFallout3,
     /// `raul space`: the free space where the Instance is.
     Space,
     /// `raul mods list`: whether the Mod a finished install shows is still in the Instance.
@@ -255,6 +292,10 @@ impl Ttw {
         let i = self.state.instance.as_deref()?;
         Some(match job {
             Job::Sources | Job::Refresh => Command::config_list(),
+            Job::Detect => detect_command(),
+            Job::SaveFallout3 => {
+                Command::config_save(Key::Fallout3, self.saving_fallout3.as_deref()?)
+            }
             Job::Check => check_command(i),
             Job::Space => space_command(i),
             Job::Mods => list_command(i),
@@ -277,6 +318,16 @@ impl Ttw {
                 Ok(())
             }
             Job::Refresh | Job::Mods => Ok(()),
+            Job::Detect => {
+                self.looking_fallout3 = true;
+                self.fallout3_missing = false;
+                self.fallout3_failed = None;
+                Ok(())
+            }
+            Job::SaveFallout3 => {
+                self.fallout3_failed = None;
+                Ok(())
+            }
             Job::Space => {
                 self.state.space_loading();
                 Ok(())
@@ -311,6 +362,11 @@ impl Ttw {
                     }
                     // The flow keeps the sources it has, and the result it shows.
                     Job::Refresh | Job::Mods => Ok(()),
+                    Job::Detect | Job::SaveFallout3 => {
+                        self.looking_fallout3 = false;
+                        self.fallout3_failed = Some(e.what.to_owned());
+                        Ok(())
+                    }
                     Job::Space => {
                         self.state.space_failed(e.what.to_owned());
                         Ok(())
@@ -324,6 +380,12 @@ impl Ttw {
                 };
             }
         }
+    }
+
+    /// Saves `folder` as the Fallout 3 folder and uses it once it is saved.
+    fn save_fallout3(&mut self, cx: &mut PageCx<'_>, folder: &str) {
+        self.saving_fallout3 = Some(folder.to_owned());
+        self.run(cx, Job::SaveFallout3);
     }
 
     /// Looks for the package in the Downloads folder, off the UI thread: a listing of two levels is quick, but a
@@ -433,8 +495,13 @@ impl Ttw {
             return;
         };
         let file = file.clone();
+        self.save_package(cx, &file);
+    }
+
+    /// Saves `file` as the TTW package and uses it once it is saved.
+    fn save_package(&mut self, cx: &mut PageCx<'_>, file: &str) {
         self.save_failed = None;
-        let command = Command::config_save(Key::TtwPackage, &file);
+        let command = Command::config_save(Key::TtwPackage, file);
         match start(cx, &command) {
             Ok(id) => {
                 self.pending.add(Job::Save, id);
@@ -442,7 +509,7 @@ impl Ttw {
                     self.state.wizard.package().map(str::to_owned),
                     self.state.sources.ready().and_then(|s| s.package.clone()),
                 ));
-                self.state.use_package(&file);
+                self.state.use_package(file);
             }
             Err(e) => self.save_failed = Some(e.what.to_owned()),
         }
@@ -475,6 +542,11 @@ impl Ttw {
         self.watch = None;
         self.save_failed = None;
         self.unsaved_from = None;
+        self.edit = None;
+        self.saving_fallout3 = None;
+        self.looking_fallout3 = false;
+        self.fallout3_missing = false;
+        self.fallout3_failed = None;
         self.visits.loaded = false;
     }
 
@@ -490,6 +562,7 @@ impl Ttw {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             let command = self.command(job).map(|c| c.shown());
@@ -514,6 +587,34 @@ impl Ttw {
                 }
                 Job::Mods => {
                     self.read_mods(&result);
+                    Ok(())
+                }
+                Job::Detect => {
+                    self.looking_fallout3 = false;
+                    match result
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|o| parse_detect(&o.stdout, "fallout3"))
+                    {
+                        Ok(Some(folder)) => self.save_fallout3(cx, &folder),
+                        Ok(None) => self.fallout3_missing = true,
+                        Err(why) => self.fallout3_failed = Some(why),
+                    }
+                    Ok(())
+                }
+                Job::SaveFallout3 => {
+                    let folder = self.saving_fallout3.take();
+                    match super::settings::config_answer(&result) {
+                        Ok(Answer::Entries(_)) => {
+                            if let Some(folder) = folder {
+                                self.state.use_fallout3(&folder);
+                            }
+                            self.edit = None;
+                            cx.shell.status = Some(FALLOUT3_SAVED.to_owned());
+                        }
+                        Ok(Answer::Refused(r)) => self.fallout3_failed = Some(r.message.clone()),
+                        Err(why) => self.fallout3_failed = Some(why),
+                    }
                     Ok(())
                 }
                 Job::Space => {
@@ -560,6 +661,7 @@ impl Ttw {
                     }
                     Ok(Answer::Entries(_)) => {
                         self.unsaved_from = None;
+                        self.edit = None;
                         cx.shell.status = Some(PACKAGE_SAVED.to_owned());
                         Ok(())
                     }
@@ -624,22 +726,121 @@ impl Ttw {
         ui.add_space(12.0);
     }
 
-    fn sources(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>, s: &Sources) {
-        ui.label(RichText::new(INTRO).color(t.muted.color()));
-        ui.add_space(12.0);
-        let rows = [
-            (LABEL_FALLOUT3, s.fallout3.as_deref(), false),
-            (LABEL_NEW_VEGAS, s.newvegas.as_deref(), true),
-            (LABEL_PACKAGE, s.package.as_deref(), false),
-        ];
-        // Each source is a card row: what it is and where, then whether it is set and how to change it.
-        for (label, value, defaults) in rows {
-            if source_card(ui, t, label, value, defaults) {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
+    /// Step 1: the Fallout 3 folder, as one row with its status and Browse and Find.
+    fn fallout3_step(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>, s: &Sources) {
+        let found = s.fallout3.is_some();
+        let (tone, status) = if self.looking_fallout3 {
+            (Tone::Neutral, STATUS_LOOKING)
+        } else if found {
+            (Tone::Ok, STATUS_FOUND)
+        } else {
+            (Tone::Warn, STATUS_NOT_FOUND)
+        };
+        let (browse, find) = picker_row(
+            ui,
+            t,
+            ROW_FALLOUT3,
+            s.fallout3.as_deref().unwrap_or(NO_FALLOUT3),
+            found,
+            (tone, status),
+            Some(!self.looking_fallout3),
+        );
+        if browse {
+            self.toggle_edit(Key::Fallout3, s.fallout3.as_deref());
         }
+        if find {
+            self.edit = None;
+            self.run(cx, Job::Detect);
+        }
+        self.path_editor(ui, cx, Key::Fallout3);
+        if !found && !self.looking_fallout3 {
+            ui.add(egui::Label::new(RichText::new(FALLOUT3_HELP).color(t.muted.color())).wrap());
+        }
+        if self.fallout3_missing {
+            ui.add_space(8.0);
+            error_block(ui, t, &FALLOUT3_NOT_FOUND, None);
+        }
+        if let Some(why) = &self.fallout3_failed {
+            ui.add_space(8.0);
+            error_block(ui, t, &FALLOUT3_NOT_SAVED, Some(why));
+        }
+    }
+
+    /// Step 2: the TTW installer file as one row, and where to get it.
+    fn ttw_file_step(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>, s: &Sources) {
+        let found = s.package.is_some();
+        let (tone, status) = if found {
+            (Tone::Ok, STATUS_FOUND)
+        } else {
+            (Tone::Warn, STATUS_NOT_SET)
+        };
+        let (browse, _) = picker_row(
+            ui,
+            t,
+            ROW_PACKAGE,
+            s.package.as_deref().unwrap_or(NO_PACKAGE),
+            found,
+            (tone, status),
+            None,
+        );
+        if browse {
+            self.toggle_edit(Key::TtwPackage, s.package.as_deref());
+        }
+        self.path_editor(ui, cx, Key::TtwPackage);
         ui.add_space(8.0);
         self.package(ui, t, cx);
+    }
+
+    /// Opens or closes the field that takes a typed path for `key`; it starts with the path the setting has.
+    fn toggle_edit(&mut self, key: Key, current: Option<&str>) {
+        self.edit = match self.edit {
+            Some((open, _)) if open == key => None,
+            _ => Some((key, current.unwrap_or_default().to_owned())),
+        };
+    }
+
+    /// The field under a row that Browse opened: a path to type or paste, and the button that saves it.
+    fn path_editor(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, key: Key) {
+        let Some((open, draft)) = &mut self.edit else {
+            return;
+        };
+        if *open != key {
+            return;
+        }
+        let mut save = false;
+        widgets::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                let button = if key == Key::Fallout3 {
+                    USE_FOLDER
+                } else {
+                    USE_THIS
+                };
+                let width = (ui.available_width() - 160.0).max(120.0);
+                let edit = ui.add(
+                    egui::TextEdit::singleline(draft)
+                        .hint_text(PATH_HINT)
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(width),
+                );
+                let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let can = !draft.trim().is_empty();
+                let pressed = ui
+                    .add_enabled_ui(can, |ui| {
+                        widgets::small_button(ui, ButtonKind::Primary, button)
+                    })
+                    .inner
+                    .clicked();
+                save = can && (pressed || entered);
+            });
+        });
+        if save {
+            let path = draft.trim().to_owned();
+            if key == Key::Fallout3 {
+                self.save_fallout3(cx, &path);
+            } else {
+                self.save_package(cx, &path);
+            }
+        }
     }
 
     /// Where the package comes from (the download page) and how to find it on this machine once it is there.
@@ -741,17 +942,16 @@ impl Ttw {
     }
 
     fn output_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        shell::section_label(ui, t, SECTION_OUTPUT, true);
         let space = self.space_line();
         facts(
             ui,
             t,
             "ttw-output",
             &[
+                (FACT_SPACE, space.as_str(), false),
                 (FACT_INTO, instance, true),
                 (FACT_AS, ADDED_AS, false),
                 (FACT_GAMES, GAMES_UNTOUCHED, false),
-                (FACT_SPACE, space.as_str(), false),
             ],
         );
     }
@@ -767,10 +967,10 @@ impl Ttw {
         if self.state.check.is_none() {
             return;
         }
-        widgets::card(ui, |ui| self.review_body(ui, t, instance));
+        widgets::card(ui, |ui| self.review_body(ui, t));
     }
 
-    fn review_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+    fn review_body(&self, ui: &mut egui::Ui, t: &Tokens) {
         let Some(check) = &self.state.check else {
             return;
         };
@@ -788,11 +988,7 @@ impl Ttw {
         }
         ui.add_space(12.0);
         shell::section_label(ui, t, SECTION_PLAN, true);
-        let mut rows = vec![
-            (FACT_OUTPUT, instance, true),
-            (FACT_TIME, TIME, false),
-            (FACT_STOPS, STOPS, false),
-        ];
+        let mut rows = vec![(FACT_TIME, TIME, false), (FACT_STOPS, STOPS, false)];
         if check.tool.is_some() {
             rows.push((FACT_TOOL, FACT_TOOL_CHECKED, true));
         }
@@ -803,43 +999,58 @@ impl Ttw {
         }
     }
 
-    fn install(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        if self.state.done() && self.state.outcome() != Some(Outcome::Completed) {
+    /// Step 3: the space and the checks before the install, its progress while it runs, nothing else when it
+    /// did not succeed (the problem above says why).
+    fn install_step(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+        if matches!(
+            self.state.wizard.flow.step(),
+            FlowStep::Applying | FlowStep::Cancelling
+        ) {
+            widgets::card(ui, |ui| self.progress_body(ui, t));
             return;
         }
-        widgets::card(ui, |ui| self.install_body(ui, t, instance));
+        if self.state.done() {
+            return;
+        }
+        self.output(ui, t, instance);
+        ui.add_space(8.0);
+        self.review(ui, t, instance);
     }
 
-    fn install_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        if !self.state.done() {
-            let p = self.state.progress.clone().unwrap_or_default();
-            // Without an estimate the bar stays empty and the phase says what runs; it does not animate, so the
-            // window only repaints when the job reports.
-            widgets::progress(ui, Some(p.fraction().unwrap_or(0.0)));
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(phase_words(&p.phase)).color(t.text.color()));
-                if let Some(f) = p.fraction() {
-                    ui.label(RichText::new(format!("{}%", percent(f))).color(t.muted.color()));
-                }
-                if let Some(total) = p.total {
-                    ui.label(
-                        RichText::new(
-                            PROGRESS_OF
-                                .replace("{done}", &p.done.to_string())
-                                .replace("{total}", &total.to_string()),
-                        )
-                        .color(t.muted.color()),
-                    );
-                }
-            });
-            ui.add_space(8.0);
-            ui.label(RichText::new(LEAVE).color(t.muted.color()));
-            return;
+    /// Step 4: the Mod that was added.
+    fn done_step(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+        if self.state.outcome() == Some(Outcome::Completed) {
+            widgets::card(ui, |ui| self.done_body(ui, t, instance));
         }
-        if self.state.outcome() != Some(Outcome::Completed) {
-            return;
-        }
+    }
+
+    fn progress_body(&self, ui: &mut egui::Ui, t: &Tokens) {
+        let p = self.state.progress.clone().unwrap_or_default();
+        // Without an estimate the bar stays empty and the phase says what runs; it does not animate, so the
+        // window only repaints when the job reports.
+        widgets::progress(ui, Some(p.fraction().unwrap_or(0.0)));
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(phase_words(&p.phase)).color(t.text.color()));
+            if let Some(f) = p.fraction() {
+                ui.label(RichText::new(format!("{}%", percent(f))).color(t.muted.color()));
+            }
+            if let Some(total) = p.total {
+                ui.label(
+                    RichText::new(
+                        PROGRESS_OF
+                            .replace("{done}", &p.done.to_string())
+                            .replace("{total}", &total.to_string()),
+                    )
+                    .color(t.muted.color()),
+                );
+            }
+        });
+        ui.add_space(8.0);
+        ui.label(RichText::new(LEAVE).color(t.muted.color()));
+    }
+
+    fn done_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
         note(ui, t, Mark::Ok, INSTALLED, None);
         ui.add_space(12.0);
         let Some(r) = &self.state.result else {
@@ -889,76 +1100,78 @@ impl Ttw {
         }
     }
 
-    /// The buttons of the flow, for the floating action bar: Back and the step's one primary button, drawn right
-    /// to left, so the primary button comes first (UI-RULES A1, G3).
+    /// The buttons of the flow, for the floating action bar: the step's one primary button, Back and Close, drawn
+    /// right to left, so the primary button comes first (UI-RULES A1, G3).
     fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         if self.state.instance.is_none() || self.state.sources.ready().is_none() {
             return;
         }
-        {
+        let flow = self.state.wizard.flow.step();
+        let step = self.state.step;
+        if matches!(flow, FlowStep::Applying | FlowStep::Cancelling) {
+            let cancelling = flow == FlowStep::Cancelling;
+            if ui
+                .add_enabled(!cancelling, egui::Button::new(CANCEL))
+                .clicked()
             {
-                // The layout runs right to left: the primary button comes first.
-                match self.state.step {
-                    Step::Install if !self.state.done() => {
-                        let cancelling = self.state.wizard.flow.step() == FlowStep::Cancelling;
-                        if ui
-                            .add_enabled(!cancelling, egui::Button::new(CANCEL))
-                            .clicked()
-                        {
-                            self.cancel(cx);
-                        }
-                    }
-                    Step::Install => {
-                        if self.state.resumable() {
-                            if ui.add(shell::primary_button(&t, RESUME)).clicked() {
-                                self.state.again(true);
-                            }
-                        } else if self.state.outcome() == Some(Outcome::Completed) {
-                            if ui.add(shell::primary_button(&t, DONE)).clicked() {
-                                cx.shell.go_to = Some(View::Page(PageId::Home));
-                            }
-                        } else if ui.add(shell::primary_button(&t, TRY_AGAIN)).clicked() {
-                            self.state.again(false);
-                        }
-                    }
-                    step => {
-                        let label = match step {
-                            Step::Review if self.state.resuming => RESUME,
-                            Step::Review => INSTALL,
-                            _ => NEXT,
-                        };
-                        let next =
-                            ui.add_enabled(self.state.can_next(), shell::primary_button(&t, label));
-                        if next.clicked() {
-                            if step == Step::Review {
-                                self.run(cx, Job::Install);
-                            } else {
-                                self.state.next();
-                            }
-                        }
-                        if step == Step::Review
-                            && self.state.problem.is_some()
-                            && ui.button(CHECK_AGAIN).clicked()
-                        {
-                            self.run(cx, Job::Check);
-                        }
-                        if step != Step::Sources
-                            && ui
-                                .add_enabled(!self.state.busy(), egui::Button::new(BACK))
-                                .clicked()
-                        {
-                            self.state.back();
-                        }
-                    }
+                self.cancel(cx);
+            }
+            return;
+        }
+        match step {
+            Step::Done => {
+                if ui.add(shell::primary_button(&t, DONE)).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::Home));
                 }
             }
+            Step::Install if self.state.done() => {
+                if self.state.resumable() {
+                    if ui.add(shell::primary_button(&t, RESUME)).clicked() {
+                        self.state.again(true);
+                    }
+                } else if ui.add(shell::primary_button(&t, TRY_AGAIN)).clicked() {
+                    self.state.again(false);
+                }
+            }
+            step => {
+                let label = match step {
+                    Step::Fallout3 => NEXT_TTW_FILE,
+                    Step::TtwFile => NEXT_INSTALL,
+                    _ if self.state.resuming => RESUME,
+                    _ => INSTALL,
+                };
+                let next = ui.add_enabled(self.state.can_next(), shell::primary_button(&t, label));
+                if next.clicked() {
+                    if step == Step::Install {
+                        self.run(cx, Job::Install);
+                    } else {
+                        self.state.next();
+                    }
+                }
+                if step == Step::Install
+                    && self.state.problem.is_some()
+                    && ui.button(CHECK_AGAIN).clicked()
+                {
+                    self.run(cx, Job::Check);
+                }
+                if step != Step::Fallout3
+                    && ui
+                        .add_enabled(!self.state.busy(), egui::Button::new(BACK))
+                        .clicked()
+                {
+                    self.state.back();
+                }
+            }
+        }
+        if ui.button(CLOSE).clicked() {
+            cx.shell.go_to = Some(View::Page(PageId::Mods));
         }
     }
 
     /// The line shown above the buttons: what a disabled Next waits for, and on Output the space still missing.
     fn waits_line(&self) -> Option<String> {
-        if self.state.step == Step::Output
+        if self.state.step == Step::Install
             && let Some(missing) = self.state.space_missing()
         {
             return Some(WAITS_FOR_SPACE.replace("{more}", &gb(missing)));
@@ -969,19 +1182,24 @@ impl Ttw {
     /// What a disabled Next waits for, in one line (UI-RULES G3).
     fn waits_for(&self) -> Option<&'static str> {
         match self.state.step {
-            Step::Sources => {
-                let missing = self.state.missing();
-                match (
-                    missing.contains(&TtwNeed::Fallout3),
-                    missing.contains(&TtwNeed::Package),
-                ) {
-                    (true, true) => Some(MISSING_BOTH),
-                    (true, false) => Some(MISSING_FALLOUT3),
-                    (false, true) => Some(MISSING_PACKAGE),
-                    (false, false) => None,
-                }
-            }
-            Step::Review if !self.state.can_next() && self.state.problem.is_none() => {
+            Step::Fallout3 => self
+                .state
+                .missing()
+                .contains(&TtwNeed::Fallout3)
+                .then_some(MISSING_FALLOUT3),
+            Step::TtwFile => self
+                .state
+                .missing()
+                .contains(&TtwNeed::Package)
+                .then_some(MISSING_PACKAGE),
+            Step::Install
+                if !self.state.can_next()
+                    && self.state.problem.is_none()
+                    && matches!(
+                        self.state.wizard.flow.step(),
+                        FlowStep::Input | FlowStep::Planning
+                    ) =>
+            {
                 Some(WAITS_FOR_CHECK)
             }
             _ => None,
@@ -1029,14 +1247,16 @@ impl Page for Ttw {
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // The step bar stays under the page header when the content scrolls.
         if self.state.instance.is_some() && self.state.sources.ready().is_some() {
-            let installed = self.state.outcome() == Some(Outcome::Completed);
             let names = Step::ALL.map(step_name);
-            stepper::stepper(
+            let notes = self.state.notes().map(note_words);
+            let notes: Vec<&str> = notes.iter().map(String::as_str).collect();
+            stepper::stepper_with_status(
                 ui,
                 cx.tokens,
                 &names,
+                &notes,
                 self.state.step.number() - 1,
-                installed,
+                false,
             );
         }
     }
@@ -1069,7 +1289,7 @@ impl Page for Ttw {
         if self.state.needs_check() {
             self.run(cx, Job::Check);
         }
-        if self.state.step == Step::Output
+        if self.state.step == Step::Install
             && self.state.space == Fetch::Idle
             && self.state.instance.is_some()
         {
@@ -1100,10 +1320,10 @@ impl Page for Ttw {
         };
         self.problem_block(ui, &t);
         match self.state.step {
-            Step::Sources => self.sources(ui, &t, cx, &sources),
-            Step::Output => self.output(ui, &t, &instance),
-            Step::Review => self.review(ui, &t, &instance),
-            Step::Install => self.install(ui, &t, &instance),
+            Step::Fallout3 => self.fallout3_step(ui, &t, cx, &sources),
+            Step::TtwFile => self.ttw_file_step(ui, &t, cx, &sources),
+            Step::Install => self.install_step(ui, &t, &instance),
+            Step::Done => self.done_step(ui, &t, &instance),
         }
         self.waits(ui, &t);
     }
@@ -1209,10 +1429,24 @@ fn percent(fraction: f32) -> u8 {
 
 fn step_name(step: Step) -> &'static str {
     match step {
-        Step::Sources => STEP_SOURCES,
-        Step::Output => STEP_OUTPUT,
-        Step::Review => STEP_REVIEW,
+        Step::Fallout3 => STEP_FALLOUT3,
+        Step::TtwFile => STEP_TTW_FILE,
         Step::Install => STEP_INSTALL,
+        Step::Done => STEP_DONE,
+    }
+}
+
+/// The words of the status line under a step of the rail.
+fn note_words(note: StepNote) -> String {
+    match note {
+        StepNote::Found => NOTE_FOUND.to_owned(),
+        StepNote::NotFound => NOTE_NOT_FOUND.to_owned(),
+        StepNote::Waiting => NOTE_WAITING.to_owned(),
+        StepNote::Running => NOTE_RUNNING.to_owned(),
+        StepNote::Percent(p) => NOTE_PERCENT.replace("{p}", &p.to_string()),
+        StepNote::Done => DONE.to_owned(),
+        StepNote::Failed => NOTE_FAILED.to_owned(),
+        StepNote::UpToDate => NOTE_UP_TO_DATE.to_owned(),
     }
 }
 
@@ -1243,54 +1477,51 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
-/// One source as a card row: its label and value (a path, truncated with the whole in a tooltip), then whether it
-/// is set and a button to change it. Returns whether that button was pressed.
-fn source_card(
+/// One input as a card row, like the demo's: its label and value (a path, truncated with the whole in a
+/// tooltip), then its status tag, Browse, and Find when `find` says whether it can be pressed. Returns whether
+/// Browse and whether Find were pressed.
+fn picker_row(
     ui: &mut egui::Ui,
     t: &Tokens,
     label: &str,
-    value: Option<&str>,
-    defaults: bool,
-) -> bool {
-    let mut change = false;
+    value: &str,
+    is_path: bool,
+    status: (Tone, &str),
+    find: Option<bool>,
+) -> (bool, bool) {
+    let (mut browse, mut found) = (false, false);
     widgets::row_frame(ui, false, |ui| {
         let size = egui::vec2(ui.available_width(), 40.0);
         ui.allocate_ui_with_layout(
             size,
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                change = widgets::small_button(ui, ButtonKind::Ghost, CHANGE).clicked();
-                match (value, defaults) {
-                    (Some(_), _) => widgets::tag(ui, Tone::Ok, SET),
-                    (None, true) => widgets::tag(ui, Tone::Neutral, FROM_INSTANCE),
-                    (None, false) => widgets::tag(ui, Tone::Warn, NOT_SET),
-                };
+                if let Some(enabled) = find {
+                    found = ui
+                        .add_enabled_ui(enabled, |ui| {
+                            widgets::small_button(ui, ButtonKind::Ghost, FIND)
+                        })
+                        .inner
+                        .clicked();
+                }
+                browse = widgets::small_button(ui, ButtonKind::Ghost, BROWSE).clicked();
+                widgets::tag(ui, status.0, status.1);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(label).color(t.text.color()));
-                        match value {
-                            Some(v) => {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(v).monospace().color(t.muted.color()),
-                                    )
-                                    .truncate(),
-                                )
-                                .on_hover_text(v);
-                            }
-                            None if defaults => {
-                                ui.label(RichText::new(NEW_VEGAS_DEFAULT).color(t.muted.color()));
-                            }
-                            None => {
-                                ui.label(RichText::new(NOT_SET).color(t.muted.color()));
-                            }
-                        }
+                        let text = if is_path {
+                            RichText::new(value).monospace()
+                        } else {
+                            RichText::new(value)
+                        };
+                        ui.add(egui::Label::new(text.color(t.muted.color())).truncate())
+                            .on_hover_text(value);
                     });
                 });
             },
         );
     });
-    change
+    (browse, found)
 }
 
 /// Label and value rows; a path value is monospace and truncates with the whole in a tooltip.
@@ -1366,20 +1597,20 @@ fn at(step: Step, sources: Sources) -> State {
 }
 
 fn output_state() -> State {
-    at(Step::Output, sources(Some(FALLOUT3), Some(PACKAGE)))
+    at(Step::Install, sources(Some(FALLOUT3), Some(PACKAGE)))
 }
 
 /// `state` with the free space read: `Some(gigabytes)`, or unreadable.
 fn with_space(mut state: State, gigabytes: Option<u64>) -> State {
     match gigabytes {
-        Some(g) => state.space_read(g * 1024 * 1024 * 1024),
+        Some(g) => state.space_read(g * 1000 * 1000 * 1000),
         None => state.space_failed("the folder could not be read".to_owned()),
     }
     state
 }
 
 fn reviewed() -> State {
-    let mut s = at(Step::Review, sources(Some(FALLOUT3), Some(PACKAGE)));
+    let mut s = at(Step::Install, sources(Some(FALLOUT3), Some(PACKAGE)));
     let _ = s.checking();
     let _ = s.checked(
         Report {
@@ -1447,9 +1678,9 @@ pub fn fixtures() -> Vec<Fixture> {
     loading.loading();
     let mut unreadable = State::new(Some(INSTANCE.to_owned()));
     unreadable.sources_failed("the configuration file is not valid TOML".to_owned());
-    let mut checking = at(Step::Review, sources(Some(FALLOUT3), Some(PACKAGE)));
+    let mut checking = at(Step::Install, sources(Some(FALLOUT3), Some(PACKAGE)));
     let _ = checking.checking();
-    let mut check_failed = at(Step::Review, sources(Some(FALLOUT3), Some(PACKAGE)));
+    let mut check_failed = at(Step::Install, sources(Some(FALLOUT3), Some(PACKAGE)));
     let _ = check_failed.checking();
     let _ = check_failed.checked(
         Report {
@@ -1515,14 +1746,14 @@ pub fn fixtures() -> Vec<Fixture> {
     });
     let long_path = "/users/player/a folder with a very long name that keeps going on and on/and another one/Fallout 3 goty";
     // The search runs: its answer is not in yet, so the page shows it looking.
-    let mut searching = at(Step::Sources, sources(Some(FALLOUT3), None));
+    let mut searching = at(Step::TtwFile, sources(Some(FALLOUT3), None));
     searching.searching();
-    let mut found = at(Step::Sources, sources(Some(FALLOUT3), None));
+    let mut found = at(Step::TtwFile, sources(Some(FALLOUT3), None));
     found.searched(
         std::path::Path::new(DOWNLOADS),
         Some(std::path::Path::new(PACKAGE)),
     );
-    let mut not_found = at(Step::Sources, sources(Some(FALLOUT3), None));
+    let mut not_found = at(Step::TtwFile, sources(Some(FALLOUT3), None));
     not_found.searched(std::path::Path::new(DOWNLOADS), None);
     vec![
         Fixture {
@@ -1532,24 +1763,28 @@ pub fn fixtures() -> Vec<Fixture> {
         },
         fixture("loading", loading),
         fixture("unreadable", unreadable),
-        fixture("sources-missing", at(Step::Sources, sources(None, None))),
+        fixture("fallout3-missing", at(Step::Fallout3, sources(None, None))),
         fixture(
-            "sources-ready",
-            at(Step::Sources, sources(Some(FALLOUT3), Some(PACKAGE))),
+            "fallout3-found",
+            at(Step::Fallout3, sources(Some(FALLOUT3), Some(PACKAGE))),
         ),
-        looking("sources-search", searching),
-        looking("sources-found", found),
-        looking("sources-not-found", not_found),
         fixture(
-            "long-text",
-            at(Step::Sources, sources(Some(long_path), Some(PACKAGE))),
+            "fallout3-long-text",
+            at(Step::Fallout3, sources(Some(long_path), Some(PACKAGE))),
         ),
-        fixture("output", with_space(output_state(), Some(120))),
-        fixture("output-space-short", with_space(output_state(), Some(12))),
-        fixture("output-space-unknown", with_space(output_state(), None)),
+        fixture(
+            "file-ready",
+            at(Step::TtwFile, sources(Some(FALLOUT3), Some(PACKAGE))),
+        ),
+        looking("file-search", searching),
+        looking("file-found", found),
+        looking("file-not-found", not_found),
+        fixture("install-space", with_space(output_state(), Some(120))),
+        fixture("install-space-short", with_space(output_state(), Some(12))),
+        fixture("install-space-unknown", with_space(output_state(), None)),
         fixture("checking", checking),
         fixture("check-failed", check_failed),
-        fixture("review", reviewed()),
+        fixture("install-review", reviewed()),
         fixture("installing", installing(12, Some(48))),
         fixture("installing-no-estimate", installing(0, None)),
         fixture("cancelling", cancelling),
@@ -1615,7 +1850,7 @@ mod tests {
             "an unreadable answer changes nothing"
         );
         page.read_mods(&list(&["Other"]));
-        assert!(!page.state.finished_install() && page.state.step == Step::Sources);
+        assert!(!page.state.finished_install() && page.state.step == Step::Fallout3);
         assert!(
             !page.visits.loaded,
             "the sources are read again on the next frame"
@@ -1659,18 +1894,29 @@ mod tests {
     }
 
     #[test]
-    fn the_sources_hints_point_to_the_settings_not_to_something_below() {
-        for text in [MISSING_BOTH, MISSING_PACKAGE] {
+    fn the_hints_say_what_to_do_on_the_step_not_something_below() {
+        for text in [MISSING_FALLOUT3, MISSING_PACKAGE] {
             assert!(!text.contains("below"), "{text}");
-            assert!(text.contains("Settings"), "{text}");
         }
+    }
+
+    #[test]
+    fn the_rail_names_the_demos_steps_and_their_status_lines() {
+        assert_eq!(
+            Step::ALL.map(step_name),
+            ["Fallout 3", "TTW file", "Install", "Done"]
+        );
+        assert_eq!(note_words(StepNote::Percent(42)), "42 %");
+        assert_eq!(note_words(StepNote::Found), "Found");
+        assert_eq!(note_words(StepNote::UpToDate), "Up to date");
+        assert_eq!(note_words(StepNote::Waiting), "Waiting");
     }
 
     #[test]
     fn the_header_follows_the_flow() {
         assert_eq!(Ttw::with(State::default()).state_line(), STATE_NO_INSTANCE);
-        let s = at(Step::Sources, sources(None, None));
-        assert_eq!(Ttw::with(s).state_line(), "Step 1 of 4 · Sources");
+        let s = at(Step::Fallout3, sources(None, None));
+        assert_eq!(Ttw::with(s).state_line(), "Step 1 of 4 · Fallout 3");
         assert_eq!(
             Ttw::with(installing(12, Some(48))).state_line(),
             "Installing · 25%"
@@ -1692,15 +1938,13 @@ mod tests {
 
     #[test]
     fn next_says_what_it_waits_for() {
-        let page = Ttw::with(at(Step::Sources, sources(None, Some(PACKAGE))));
+        let page = Ttw::with(at(Step::Fallout3, sources(None, Some(PACKAGE))));
         assert_eq!(page.waits_for(), Some(MISSING_FALLOUT3));
-        let page = Ttw::with(at(Step::Sources, sources(Some(FALLOUT3), None)));
+        let page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
         assert_eq!(page.waits_for(), Some(MISSING_PACKAGE));
-        let page = Ttw::with(at(Step::Sources, sources(None, None)));
-        assert_eq!(page.waits_for(), Some(MISSING_BOTH));
         let page = Ttw::with(reviewed());
         assert_eq!(page.waits_for(), None);
-        let mut checking = at(Step::Review, sources(Some(FALLOUT3), Some(PACKAGE)));
+        let mut checking = at(Step::Install, sources(Some(FALLOUT3), Some(PACKAGE)));
         let _ = checking.checking();
         assert_eq!(Ttw::with(checking).waits_for(), Some(WAITS_FOR_CHECK));
     }
@@ -1793,10 +2037,10 @@ mod tests {
         let mut h = harness(
             Fixture {
                 page: Box::new(
-                    Ttw::with(at(Step::Sources, sources(Some(FALLOUT3), None)))
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
                         .looking_in(downloads.clone()),
                 ),
-                ..fixture("sources-missing", State::default())
+                ..fixture("fallout3-missing", State::default())
             },
             exec.clone(),
         );
@@ -1858,10 +2102,10 @@ mod tests {
         let mut h = harness(
             Fixture {
                 page: Box::new(
-                    Ttw::with(at(Step::Sources, sources(Some(FALLOUT3), None)))
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
                         .looking_in(downloads.clone()),
                 ),
-                ..fixture("sources-missing", State::default())
+                ..fixture("fallout3-missing", State::default())
             },
             exec.clone(),
         );
@@ -1902,10 +2146,10 @@ mod tests {
         let mut h = harness(
             Fixture {
                 page: Box::new(
-                    Ttw::with(at(Step::Sources, sources(Some(&fallout3), None)))
+                    Ttw::with(at(Step::TtwFile, sources(Some(&fallout3), None)))
                         .looking_in(downloads.join("empty")),
                 ),
-                ..fixture("sources-missing", State::default())
+                ..fixture("fallout3-missing", State::default())
             },
             exec,
         );
@@ -1935,10 +2179,10 @@ mod tests {
         let mut h = harness(
             Fixture {
                 page: Box::new(
-                    Ttw::with(at(Step::Sources, sources(Some(FALLOUT3), None)))
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
                         .looking_in(downloads.clone()),
                 ),
-                ..fixture("sources-missing", State::default())
+                ..fixture("fallout3-missing", State::default())
             },
             exec.clone(),
         );
@@ -1992,10 +2236,10 @@ mod tests {
         let mut h = harness(
             Fixture {
                 page: Box::new(
-                    Ttw::with(at(Step::Sources, sources(Some(FALLOUT3), None)))
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
                         .looking_in(downloads.clone()),
                 ),
-                ..fixture("sources-missing", State::default())
+                ..fixture("fallout3-missing", State::default())
             },
             exec.clone(),
         );
@@ -2044,6 +2288,51 @@ mod tests {
     }
 
     #[test]
+    fn browse_on_the_fallout_3_step_takes_a_typed_folder_and_saves_it() {
+        use egui_kittest::kittest::Queryable;
+        let exec = std::sync::Arc::new(Recording::default());
+        let mut h = harness(
+            Fixture {
+                page: Box::new(Ttw::with(at(Step::Fallout3, sources(None, Some(PACKAGE))))),
+                ..fixture("fallout3-missing", State::default())
+            },
+            exec.clone(),
+        );
+        h.run();
+        assert!(h.query_by_label(NO_FALLOUT3).is_some());
+        h.get_by_label(BROWSE).click();
+        h.run();
+        let field = h.get_by_role(eframe::egui::accesskit::Role::TextInput);
+        field.click();
+        h.run();
+        h.get_by_role(eframe::egui::accesskit::Role::TextInput)
+            .type_text("/games/Fallout 3");
+        h.run_steps(3);
+        h.get_by_label(USE_FOLDER).click();
+        for _ in 0..100 {
+            if !exec.calls.lock().unwrap().is_empty() {
+                break;
+            }
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(
+            exec.calls.lock().unwrap().first().cloned(),
+            Some(
+                [
+                    "config",
+                    "set",
+                    "game.fallout3",
+                    "/games/Fallout 3",
+                    "--json"
+                ]
+                .map(String::from)
+                .to_vec()
+            )
+        );
+    }
+
+    #[test]
     fn find_it_for_me_says_where_it_looked_when_there_is_no_package() {
         use egui_kittest::kittest::Queryable;
         let empty = std::env::temp_dir().join(format!("raul-ttw-gui-empty-{}", std::process::id()));
@@ -2053,10 +2342,10 @@ mod tests {
         let mut h = harness(
             Fixture {
                 page: Box::new(
-                    Ttw::with(at(Step::Sources, sources(Some(FALLOUT3), None)))
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
                         .looking_in(empty.clone()),
                 ),
-                ..fixture("sources-missing", State::default())
+                ..fixture("fallout3-missing", State::default())
             },
             exec,
         );

@@ -6,10 +6,12 @@
 //! restores the previous one. A sort is reversible, so Apply does not ask; Undo is offered until the page reads
 //! another order.
 
-use super::home::{Mark, icon};
+use super::home::{
+    BANNER_HIDDEN_TOAST, BannerAction, Mark, icon, run_stability_test, untested_banner,
+};
 use super::mods::{chevron, magnifier};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState, Task};
+use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::shell;
@@ -31,6 +33,8 @@ crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_LOADING = "Reading the plugins";
     STATE_LISTED = "{n} plugins, {a} active";
+    STATE_LISTED_ORDER = "{n} plugins, {a} active, {o} out of order";
+    MASTERS = "Needs {names}";
     STATE_EMPTY = "No plugins";
     STATE_SORTING = "Sorting with the masterlist";
     STATE_PREVIEW = "Preview · {n} moves · nothing changes until Apply";
@@ -457,6 +461,7 @@ impl LoadOrder {
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.x = 12.0;
+                            drag_handle(ui, t);
                             let number = RichText::new((i + 1).to_string()).color(t.muted.color());
                             ui.add_sized([28.0, 24.0], egui::Label::new(number));
                             let mut on = p.active;
@@ -635,9 +640,7 @@ impl Page for LoadOrder {
             Phase::NoInstance => STATE_NO_INSTANCE.to_owned(),
             Phase::Loading => STATE_LOADING.to_owned(),
             Phase::Listed if s.current.is_empty() => STATE_EMPTY.to_owned(),
-            Phase::Listed => STATE_LISTED
-                .replace("{n}", &s.current.len().to_string())
-                .replace("{a}", &s.active().to_string()),
+            Phase::Listed => listed_line(s.current.len(), s.active(), s.out_of_order().len()),
             Phase::Sorting => STATE_SORTING.to_owned(),
             Phase::Preview => match s.moves().len() {
                 0 => STATE_SORTED.to_owned(),
@@ -746,6 +749,16 @@ impl Page for LoadOrder {
                 .unwrap_or(LIST_FAILED);
             error_block(ui, &t, &e, Some(&p.cause));
             ui.add_space(12.0);
+        }
+        if cx.shell.untested == Untested::Shown {
+            match untested_banner(ui, &t) {
+                Some(BannerAction::Run) => run_stability_test(cx),
+                Some(BannerAction::NotNow) => {
+                    cx.shell.untested = Untested::Dismissed;
+                    cx.shell.toast(BANNER_HIDDEN_TOAST);
+                }
+                None => {}
+            }
         }
         if !self.step_note(ui, &t, &instance) {
             return;
@@ -906,6 +919,32 @@ fn mark_of(kind: MessageKind) -> Mark {
 
 /// The lines of one plugin's row: its file name in monospace (a plugin of a packed LOD gets its tag), the group
 /// as the sub line, and each message worst first, errors in red, every one wrapped in the column.
+/// The header line of a listed page: the counts, with the plugins out of order when there are any.
+fn listed_line(total: usize, active: usize, out_of_order: usize) -> String {
+    let line = if out_of_order == 0 {
+        STATE_LISTED
+    } else {
+        STATE_LISTED_ORDER
+    };
+    line.replace("{n}", &total.to_string())
+        .replace("{a}", &active.to_string())
+        .replace("{o}", &out_of_order.to_string())
+}
+
+/// The grip at the left of a row (two columns of three dots), in `muted`.
+fn drag_handle(ui: &mut egui::Ui, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 24.0), egui::Sense::hover());
+    for col in [-2.5_f32, 2.5] {
+        for row in [-5.0_f32, 0.0, 5.0] {
+            ui.painter().circle_filled(
+                rect.center() + egui::vec2(col, row),
+                1.2,
+                t.muted.color().gamma_multiply(0.7),
+            );
+        }
+    }
+}
+
 fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
     let name = RichText::new(&p.name).monospace();
     let name = if moved {
@@ -930,11 +969,24 @@ fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
         ui.add(egui::Label::new(name).truncate())
             .on_hover_text(hover);
     });
-    if let Some(group) = &p.group {
-        ui.label(
-            RichText::new(group)
-                .size(widgets::sizes::ROW_SUB_SIZE)
-                .color(t.muted.color()),
+    let masters: Vec<&str> = p.masters.iter().map(|m| m.name.as_str()).collect();
+    let line = match (&p.group, masters.is_empty()) {
+        (Some(g), true) => Some(g.clone()),
+        (None, false) => Some(MASTERS.replace("{names}", &masters.join(", "))),
+        (Some(g), false) => Some(format!(
+            "{g} · {}",
+            MASTERS.replace("{names}", &masters.join(", "))
+        )),
+        (None, true) => None,
+    };
+    if let Some(group) = &line {
+        ui.add(
+            egui::Label::new(
+                RichText::new(group)
+                    .size(widgets::sizes::ROW_SUB_SIZE)
+                    .color(t.muted.color()),
+            )
+            .truncate(),
         );
     }
     for need in p.needs() {
@@ -1313,6 +1365,7 @@ mod tests {
         );
         let page = LoadOrder::with(listed(CURRENT));
         assert_eq!(page.state_line(), "7 plugins, 6 active");
+        assert_eq!(listed_line(7, 6, 4), "7 plugins, 6 active, 4 out of order");
         assert!(page.attention().is_none());
         let mut s = listed(CURRENT);
         s.current[0].messages.push(Message {
@@ -1320,5 +1373,20 @@ mod tests {
             text: "x".into(),
         });
         assert_eq!(LoadOrder::with(s).attention().map(|a| a.count), Some(1));
+    }
+
+    #[test]
+    fn a_plugin_line_names_its_masters_with_its_group() {
+        let mut p = sample(&["A.esp"]).remove(0);
+        p.masters = vec![Master {
+            name: "B.esm".into(),
+            present: true,
+            active: true,
+        }];
+        assert_eq!(
+            MASTERS.replace("{names}", &p.masters[0].name),
+            "Needs B.esm"
+        );
+        assert_eq!(listed_line(3, 3, 0), "3 plugins, 3 active");
     }
 }
