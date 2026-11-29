@@ -1298,6 +1298,66 @@ fn with_sections() -> State {
 
 const BASE_GAME_SAMPLE: &[&str] = &["FalloutNV.esm", "DeadMoney.esm", "HonestHearts.esm"];
 
+/// A full list as the demo shows it: the game's plugins, TTW's, and ten of the person's with groups and masters,
+/// two of them ahead of a master and one off.
+fn with_full_list() -> State {
+    let mut plugins = sample(raul_ui_model::pages::load_order::BASE_GAME);
+    plugins.extend(sample(&[
+        "Fallout3.esm",
+        "Anchorage.esm",
+        "ThePitt.esm",
+        "BrokenSteel.esm",
+        "PointLookout.esm",
+        "Zeta.esm",
+        "TaleOfTwoWastelands.esm",
+    ]));
+    let mods: [(&str, &str, &[&str]); 10] = [
+        ("SampleLibrary.esm", "Default", &[]),
+        ("YUPTTW.esm", "Fixes", &["TaleOfTwoWastelands.esm"]),
+        ("SampleQuestPack.esp", "Quests", &["SampleLibrary.esm"]),
+        ("SampleInterior.esp", "Locations", &["FalloutNV.esm"]),
+        ("SampleLighting.esp", "Visuals", &["SampleInterior.esp"]),
+        ("SampleWeaponsA.esp", "Weapons", &["GunRunnersArsenal.esm"]),
+        ("SampleWeaponsB.esp", "Weapons", &["SampleWeaponsA.esp"]),
+        ("SampleRadio.esp", "Audio", &["SampleLibrary.esm"]),
+        ("SamplePatch.esp", "Patches", &["SampleLighting.esp"]),
+        ("SampleTweaks.esp", "Default", &[]),
+    ];
+    for (name, group, masters) in mods {
+        let mut p = Plugin::named(name);
+        p.group = Some(group.to_owned());
+        p.masters = masters
+            .iter()
+            .map(|m| Master {
+                name: (*m).to_owned(),
+                present: true,
+                active: true,
+            })
+            .collect();
+        plugins.push(p);
+    }
+    // Two plugins load before a master they need.
+    let at = |plugins: &[Plugin], name: &str| plugins.iter().position(|p| p.name == name);
+    if let (Some(a), Some(b)) = (
+        at(&plugins, "SampleLighting.esp"),
+        at(&plugins, "SampleInterior.esp"),
+    ) {
+        plugins.swap(a, b);
+    }
+    if let (Some(a), Some(b)) = (
+        at(&plugins, "SampleQuestPack.esp"),
+        at(&plugins, "SampleLibrary.esm"),
+    ) {
+        plugins.swap(a, b);
+    }
+    if let Some(last) = plugins.last_mut() {
+        last.active = false;
+    }
+    let mut s = State::default();
+    s.listed("Hardcore".to_owned(), plugins);
+    s
+}
+
 fn preview() -> State {
     let mut proposed = sample(SORTED);
     for p in &mut proposed {
@@ -1372,7 +1432,13 @@ pub fn fixtures() -> Vec<Fixture> {
             },
         ),
         fixture("empty", empty),
-        fixture("listed", listed(CURRENT)),
+        Fixture {
+            shell: ShellState {
+                untested: Untested::Shown,
+                ..fixture("listed", State::default()).shell
+            },
+            ..fixture("listed", with_full_list())
+        },
         fixture("listed-unsorted", {
             let mut s = listed(CURRENT);
             s.order_errors = Some(21);
