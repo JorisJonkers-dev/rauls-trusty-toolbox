@@ -26,7 +26,7 @@ use raul_core::playtime::{Playtime, duration_text, last_played_text};
 use raul_core::stability::{Banner, Setup, Stability, signature};
 use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
-    load_order_command, parse_order_errors,
+    load_order_command, parse_order_errors, stop_command,
 };
 use raul_ui_model::pages::mods::{
     generated_command, list_command, parse_generated, parse_list, stable_revert_command,
@@ -144,6 +144,9 @@ pub struct Home {
     /// When the game was started from this page, while it is believed to run: Home looks at the Instance lock
     /// from then on to see when it ends.
     watching: Option<Watch>,
+    /// The Instance the game was started in: Stop and the look at the lock use it until the game ends, whatever the
+    /// settings say by then.
+    game_instance: Option<String>,
     /// Stop was asked for the game that runs.
     stop_asked: bool,
     /// A Stop was sent and has not been answered yet, so a second click does not send another.
@@ -351,6 +354,10 @@ impl Home {
                     } else {
                         cx.shell.status = Some(STOP_ASKED_STATUS.to_owned());
                         self.stop_asked = true;
+                        // A Stop before this one may have failed: what Home says now is that the game runs, until it ends.
+                        if self.watching.is_some() {
+                            self.state.launch = Launch::Started;
+                        }
                     }
                 }
                 Job::Run => {
@@ -397,18 +404,13 @@ impl Home {
             ctx.request_repaint_after(WATCH_EVERY);
             return;
         }
-        let gone = self
-            .state
-            .config
-            .ready()
-            .and_then(|c| c.get(Key::Instance))
-            .is_some_and(|i| !game_runs(i));
+        let gone = self.running_instance().is_some_and(|i| !game_runs(&i));
         if gone {
             self.watching = None;
+            self.game_instance = None;
             self.state.launch = Launch::Ended {
                 stopped: self.stop_asked,
             };
-            eprintln!("DEBUG gone, session {}", self.session.is_some());
             // The session is recorded once, whichever page is open when the game ends.
             if let Some(run) = self.session.take() {
                 let secs = self.playtime.stop(run, now_secs()).seconds();
@@ -433,6 +435,13 @@ impl Home {
             cx.shell.play_blocked = self.state.block().map(block_text);
         }
         cx.shell.can_revert_stable = self.can_revert;
+    }
+
+    /// The Instance of the game that runs: the one it was started in, else the one in the settings.
+    fn running_instance(&self) -> Option<String> {
+        self.game_instance
+            .clone()
+            .or_else(|| self.instance_folder())
     }
 
     /// The Instance folder, once the settings are read.
@@ -511,9 +520,11 @@ impl Home {
         let Some(command) = self.state.run_command() else {
             return;
         };
+        let instance = self.instance_folder();
         match start(cx, &command) {
             Ok(id) => {
                 self.pending.add(Job::Run, id);
+                self.game_instance = instance;
                 self.state.launch = Launch::Starting;
             }
             Err(e) => self.state.launch = Launch::Failed(e.what.to_owned()),
@@ -522,10 +533,14 @@ impl Home {
 
     /// Stop: asks the running game to end between two frames, so its save flush and shader cache are kept.
     fn stop_game(&mut self, cx: &mut PageCx<'_>) {
-        let Some(command) = self.state.stop_command() else {
+        if self.stop_sent {
+            return; // The Stop before this one has not been answered yet.
+        }
+        let Some(instance) = self.running_instance() else {
+            cx.shell.toast(STOP_FAILED_TOAST);
             return;
         };
-        match start(cx, &command) {
+        match start(cx, &stop_command(&instance)) {
             Ok(id) => {
                 self.pending.add(Job::Stop, id);
                 self.stop_sent = true;
@@ -585,9 +600,9 @@ impl Page for Home {
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
         // The top bar's Stop is sent from here, so it works from every page and is answered once.
+        // A Stop that failed leaves the game running, so the next click sends another.
         if std::mem::take(&mut cx.shell.stop_requested)
-            && self.state.launch == Launch::Started
-            && !self.stop_sent
+            && (self.watching.is_some() || self.state.launch == Launch::Started)
         {
             self.stop_game(cx);
         }
@@ -1983,6 +1998,107 @@ mod tests {
         );
         assert_eq!(runs(&exec), 1, "no second game was started");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stop_can_be_pressed_again_after_it_failed_and_the_page_says_the_game_runs() {
+        let dir = scratch("stop-retry");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        *exec.answer.lock().unwrap() = Some(Err(RUN_FAILED_PROBE.to_owned()));
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the failure shows", |h| {
+            h.query_by_label(STOP_FAILED_TOAST).is_some()
+        });
+        assert_eq!(stops(&exec), 1);
+        *exec.answer.lock().unwrap() = None;
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the second Stop is sent", |_| stops(&exec) == 2);
+        h.state_mut().open(View::Page(PageId::Home));
+        until(&mut h, "Home says the game runs", |h| {
+            h.query_all_by_label(STATE_RUNNING).count() > 0
+        });
+        assert_eq!(runs(&exec), 1, "no second game was started");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Runs the shell's background frames for `home` until `done` holds or ten seconds have passed.
+    fn background_until(
+        home: &mut Home,
+        shell: &mut super::super::ShellState,
+        jobs: &mut Jobs,
+        what: &str,
+        done: impl Fn(&Home) -> bool,
+    ) {
+        let tokens = crate::theme::Display::default().tokens();
+        for _ in 0..1000 {
+            jobs.poll();
+            home.background(&mut PageCx {
+                tokens: &tokens,
+                shell: &mut *shell,
+                dialogs: &mut crate::dialog::Dialogs::default(),
+                jobs: &mut *jobs,
+                repaint: None,
+            });
+            if done(home) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("never happened: {what}");
+    }
+
+    #[test]
+    fn stop_and_the_end_of_the_game_use_the_instance_it_started_in_whatever_the_settings_say_now() {
+        for readable in [false, true] {
+            let dir = scratch("stop-instance");
+            let other = scratch("stop-other-instance");
+            lock(&dir, std::process::id(), "run nv-rs");
+            // The other Instance is busy too: it must neither be stopped nor keep this game's session open.
+            lock(&other, std::process::id(), "run nv-rs");
+            let exec = Arc::new(Recording::default());
+            let mut jobs = Jobs::new(exec.clone());
+            let mut shell = super::super::ShellState::default();
+            let mut home = playable_home(&dir);
+            let tokens = crate::theme::Display::default().tokens();
+            home.play(&mut PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut crate::dialog::Dialogs::default(),
+                jobs: &mut jobs,
+                repaint: None,
+            });
+            background_until(&mut home, &mut shell, &mut jobs, "the game starts", |h| {
+                h.state.launch == Launch::Started
+            });
+            // What a reload of the settings leaves: nothing yet, or another Instance.
+            home.state.config = if readable {
+                playable_home(&other).state.config
+            } else {
+                Fetch::Loading
+            };
+            shell.stop_requested = true;
+            background_until(&mut home, &mut shell, &mut jobs, "Stop is answered", |h| {
+                h.stop_asked
+            });
+            let calls = exec.calls.lock().unwrap().clone();
+            assert_eq!(stops(&exec), 1);
+            assert!(
+                calls
+                    .iter()
+                    .filter(|c| c.iter().any(|a| a == "--stop"))
+                    .all(|c| c.iter().any(|a| a == dir.to_str().unwrap())),
+                "{calls:?}"
+            );
+            lock(&dir, i32::MAX as u32, "run nv-rs");
+            background_until(&mut home, &mut shell, &mut jobs, "the game ends", |h| {
+                h.state.launch == Launch::Ended { stopped: true }
+            });
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(&other);
+        }
     }
 
     #[test]
