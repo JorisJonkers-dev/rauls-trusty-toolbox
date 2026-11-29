@@ -791,7 +791,7 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     settle(&mut h);
     assert_eq!(h.state().view(), View::Flow(Flow::Setup));
     assert!(has(&h, START), "Welcome again");
-    // On to the Profile step of the second run: the profile has Mods, so the step says it keeps them.
+    // On to the Profile step of the second run: the profile has Mods, so the step offers to keep them.
     press(&mut h, START);
     press(&mut h, NEXT);
     press(&mut h, NEXT);
@@ -800,7 +800,14 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     press(&mut h, NEXT);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
-    assert!(has(&h, "keeps its 3 Mods and its name"));
+    assert!(
+        !has(&h, "keeps its 3 Mods and its name"),
+        "no note under the cards"
+    );
+    assert!(
+        has(&h, "Default · 3 mods on"),
+        "the Keep card says what it holds"
+    );
     press(&mut h, NEXT);
     let installs = m
         .calls()

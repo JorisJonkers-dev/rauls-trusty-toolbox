@@ -199,6 +199,12 @@ pub trait Page {
     /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
     fn state_line(&self) -> String;
 
+    /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
+    /// page gives none, the header shows [`Page::state_line`] plain.
+    fn state_parts(&self) -> Vec<crate::widgets::SubPart<'_>> {
+        Vec::new()
+    }
+
     /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
     fn state_tone(&self) -> Option<crate::widgets::Tone> {
         None

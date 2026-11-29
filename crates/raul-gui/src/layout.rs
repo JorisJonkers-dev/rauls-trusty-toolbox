@@ -99,3 +99,22 @@ pub const STEP_BAR_PADDING_Y: f32 = 12.0;
 pub const STEP_BAR_PADDING_X: f32 = 14.0;
 /// `.stp` margin-bottom: the gap between the step bar and the step's title.
 pub const STEP_BAR_GAP: f32 = 14.0;
+
+/// `.bar` gap between the parts of a toolbar row (the search field and its filters).
+pub const BAR_GAP: f32 = 10.0;
+/// `.srch` height.
+pub const SEARCH_HEIGHT: f32 = 40.0;
+/// `.srch` horizontal padding.
+pub const SEARCH_PADDING_X: f32 = 14.0;
+/// `.srch` gap between the magnifier and the text.
+pub const SEARCH_GAP: f32 = 8.0;
+/// `.srch` min-width.
+pub const SEARCH_MIN_WIDTH: f32 = 240.0;
+
+/// The demo's `rem` (16 px) over its base text size (14 px): sizes the demo gives in `rem` scale with the base size by
+/// this much, sizes it gives in `em` do not.
+pub const REM: f32 = 16.0 / 14.0;
+/// The welcome title (`.wiz h1`, `1.9rem`).
+pub const HERO_TITLE_REM: f32 = 1.9;
+/// The welcome lead (`.wiz .lead`, `1.05rem`).
+pub const HERO_LEAD_REM: f32 = 1.05;

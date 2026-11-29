@@ -1174,6 +1174,7 @@ impl App {
                 // The gap below the header is exactly `HEADER_GAP`: no item spacing is added to it.
                 ui.spacing_mut().item_spacing.y = 0.0;
                 shown_line = page.state_line();
+                let parts = page.state_parts();
                 let icon = header_icon(view);
                 // The wizard has no page header: its step is in the top bar and the step bar is its own.
                 if view != View::Flow(Flow::Setup) {
@@ -1181,6 +1182,8 @@ impl App {
                         ui,
                         &widgets::PageHeader {
                             page: icon,
+                            icon: (view == View::Flow(Flow::Ttw)).then_some(Icon::Ttw),
+                            parts: &parts,
                             title: page.title(),
                             sub: &shown_line,
                             status: page.state_tone(),

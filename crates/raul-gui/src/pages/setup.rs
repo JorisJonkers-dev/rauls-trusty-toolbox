@@ -1883,7 +1883,7 @@ impl Setup {
                         ui.label(
                             RichText::new(DONE_TITLE)
                                 .text_style(theme::title_style())
-                                .size(theme::base(ui.ctx()) * 1.9),
+                                .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_TITLE_REM),
                         );
                         ui.add(
                             egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color()))
@@ -2230,13 +2230,13 @@ fn welcome(ui: &mut egui::Ui, t: &Tokens) {
                 ui.label(
                     RichText::new(WELCOME_TITLE)
                         .text_style(theme::title_style())
-                        .size(theme::base(ui.ctx()) * 1.9),
+                        .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_TITLE_REM),
                 );
                 ui.add_space(4.0);
                 ui.add(
                     egui::Label::new(
                         RichText::new(WELCOME_LEAD)
-                            .size(theme::base(ui.ctx()) * 1.05)
+                            .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_LEAD_REM)
                             .color(t.muted.color()),
                     )
                     .wrap(),

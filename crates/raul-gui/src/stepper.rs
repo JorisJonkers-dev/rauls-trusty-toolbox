@@ -15,6 +15,9 @@ const RAIL_GAP: f32 = layout::STEP_RAIL_GAP;
 /// The shortest rail worth drawing; when the steps do not fit with it, only the current step shows its name.
 const MIN_RAIL: f32 = 12.0;
 
+/// The number on a failed step (`.stp .s.bad .n` `#1a0b0b`).
+const ON_ERR: Color32 = Color32::from_rgb(0x1a, 0x0b, 0x0b);
+
 /// How the steps are laid out in a bar of a given width.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Plan {
@@ -90,6 +93,21 @@ pub fn stepper_with_status(
     current: usize,
     all_done: bool,
 ) {
+    stepper_failed(ui, t, names, status, &[], current, all_done);
+}
+
+/// Like [`stepper_with_status`], with the steps in `failed` (0 based) drawn as the demo's `.s.bad`: a red disc with
+/// a dark number, and the current ring when it is also the step shown.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+pub fn stepper_failed(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    names: &[&str],
+    status: &[&str],
+    failed: &[usize],
+    current: usize,
+    all_done: bool,
+) {
     let base = theme::base(ui.ctx());
     let semibold = egui::FontFamily::Name(theme::SEMIBOLD.into());
     egui::Frame::new()
@@ -152,17 +170,19 @@ pub fn stepper_with_status(
                 let done = i < current || all_done;
                 let here = i == current && !all_done;
                 let centre = egui::pos2(x + CIRCLE / 2.0, rect.center().y);
+                let bad = failed.contains(&i) && !done;
+                let fill = if bad { t.err } else { t.raise2 };
                 if here {
                     p.circle(
                         centre,
                         CIRCLE / 2.0 - 1.0,
-                        t.raise2.color(),
+                        fill.color(),
                         Stroke::new(2.0, t.accent.color()),
                     );
                 } else if done {
                     p.circle_filled(centre, CIRCLE / 2.0, t.accent.color());
                 } else {
-                    p.circle_filled(centre, CIRCLE / 2.0, t.raise2.color());
+                    p.circle_filled(centre, CIRCLE / 2.0, fill.color());
                 }
                 if done {
                     check(p, centre, t.on_accent.color());
@@ -170,7 +190,9 @@ pub fn stepper_with_status(
                     let number = p.layout_no_wrap(
                         (i + 1).to_string(),
                         egui::FontId::new(base * 0.9, semibold.clone()),
-                        if here {
+                        if bad {
+                            ON_ERR
+                        } else if here {
                             t.accent.color()
                         } else {
                             t.muted.color()

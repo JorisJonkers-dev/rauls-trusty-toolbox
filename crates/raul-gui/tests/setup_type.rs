@@ -140,3 +140,18 @@ fn the_profile_step_has_no_note_about_what_next_will_do() {
         }
     }
 }
+
+#[test]
+fn the_welcome_title_and_lead_are_in_the_demos_rem_sizes() {
+    let h = harness("welcome");
+    let base = theme::base(&h.ctx);
+    let all = texts(&h);
+    let size = |prefix: &str| {
+        all.iter()
+            .find(|t| t.0.starts_with(prefix))
+            .unwrap_or_else(|| panic!("{prefix} is drawn"))
+            .1
+    };
+    assert!((size("Let's get") - base * layout::REM * layout::HERO_TITLE_REM).abs() < 0.01);
+    assert!((size("A few steps") - base * layout::REM * layout::HERO_LEAD_REM).abs() < 0.01);
+}
