@@ -232,6 +232,12 @@ pub trait Page {
         let _ = state;
     }
 
+    /// Whether a run goes on whose result belongs to the profile it started in. Until it ends, the pages keep the data of
+    /// that profile, also when another one becomes active.
+    fn holds_profile(&self) -> bool {
+        false
+    }
+
     /// The Known stable record this page owns, if it is the one that does; the shell shares it with the other pages.
     fn stability(&self) -> Option<&raul_core::stability::Stability> {
         None

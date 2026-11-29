@@ -324,3 +324,58 @@ fn the_benchmark_shows_its_numbers_and_the_next_run_is_compared_with_the_one_bef
     assert!(h.query_by_label("+10 %").is_some(), "against the first run");
     assert!(h.query_by_label("\u{2014}").is_none());
 }
+
+/// A benchmark that waits until it is let go.
+struct HeldBench(Arc<std::sync::atomic::AtomicBool>);
+
+impl BenchRunner for HeldBench {
+    fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
+        while !self.0.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Bench {
+            fps: Mutex::new(vec![50.0]),
+        }
+        .bench(stop)
+    }
+}
+
+#[test]
+fn a_benchmark_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it_ran_in() {
+    use raul_gui::store::Store;
+    let f = Fixture::new();
+    let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(HeldBench(go.clone())));
+    let folder = TempDir::new("bench-profile");
+    let file = folder.path().join("state.json");
+    let store = Store::at(file.clone());
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| App::new(jobs).with_store(store, &cc.egui_ctx));
+    settle(&mut h);
+    h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    settle(&mut h);
+    h.get_by_label(TAB).click();
+    h.run_steps(4);
+    h.get_by_label("Run benchmark").click();
+    h.run_steps(4);
+    // The menu does not switch during a run, but a new profile becomes the active one.
+    h.state_mut()
+        .profiles_mut()
+        .create("Second", "second".to_owned())
+        .expect("a new name");
+    h.run_steps(4);
+    go.store(true, std::sync::atomic::Ordering::SeqCst);
+    settle(&mut h);
+    drop(h);
+    let state = Store::at(file).load();
+    assert_eq!(state.active_profile(), "second");
+    let fps = |id: &str| {
+        state
+            .per_profile
+            .get(id)
+            .and_then(|p| p.benchmark.last.as_ref())
+            .map(|r| r.avg_fps)
+    };
+    assert_eq!((fps("default"), fps("second")), (Some(50.0), None));
+}

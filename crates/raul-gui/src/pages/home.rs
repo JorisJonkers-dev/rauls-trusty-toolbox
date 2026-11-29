@@ -636,7 +636,6 @@ impl Page for Home {
     }
 
     fn capture(&self, state: &mut crate::store::AppState) {
-        state.shared.profiles.clone_from(&self.profiles);
         state.shared.playtime.clone_from(&self.playtime);
         state.set_stability(self.stability.clone());
     }

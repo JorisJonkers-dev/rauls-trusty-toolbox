@@ -113,6 +113,11 @@ impl TestTab {
         }
     }
 
+    /// Whether a stability test or a benchmark runs.
+    pub fn running(&self) -> bool {
+        self.job.is_some() || self.bench_job.is_some()
+    }
+
     /// Ends the running test as passed: records the pass for `setup` at `now`. Returns whether one was running.
     pub fn record_passed(&mut self, setup: &Setup, now: u64, minutes: u32, hitches: u32) -> bool {
         let Some(label) = self.state.finish_passed(now, minutes, hitches) else {

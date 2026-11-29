@@ -1229,6 +1229,10 @@ impl Page for Mods {
         state.set_benchmark(self.test.bench.clone());
     }
 
+    fn holds_profile(&self) -> bool {
+        self.test.running()
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Mods)
     }
