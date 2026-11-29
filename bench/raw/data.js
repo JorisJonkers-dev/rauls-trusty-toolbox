@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795924106156,
+  "lastUpdate": 1795949841745,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15679,6 +15679,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.026982,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "092607ec221c25e35b707f04d32144ab9770829b",
+          "message": "fix(ci): run the process guard on every Rust change (#783)\n\nmain has been red since #776: raul-cli/tests/stable.rs starts the built raul\nas a black box and was not on the guard's list. Its pull request passed\nbecause the guard's test is in raul-runner but reads the sources of every\ncrate, and a pull request only tests the changed crates and their dependents.\n\nList the file, and select raul-runner whenever a Rust file under crates/\nchanges, the GUI's included.",
+          "timestamp": "2026-11-29T10:55:20Z",
+          "tree_id": "52b5a1115b1b6cd910c341b99e3a7902baf46386",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/092607ec221c25e35b707f04d32144ab9770829b"
+        },
+        "date": 1795949840937,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.899321,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.629173,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.166774,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.117471,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.685014000000001,
             "unit": "ms"
           }
         ]
