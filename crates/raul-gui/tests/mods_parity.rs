@@ -140,7 +140,11 @@ impl Instance {
         exec: Arc<dyn Exec + Send + Sync>,
         state: ModsState,
     ) -> Harness<'static, App> {
-        self.app_shown(Jobs::new(exec), state, raul_gui::theme::Display::default())
+        self.app_shown(
+            Jobs::new(exec).with_context(self.context()),
+            state,
+            raul_gui::theme::Display::default(),
+        )
     }
 
     fn app_shown(
@@ -790,7 +794,9 @@ fn to_the_install(f: &Instance, held: &Arc<Held>) -> Harness<'static, App> {
     f.zip("Fresh.zip", &plain_zip());
     let mut h = f.app_shown(
         // The install and its undo run through the held exec, not as the window's own in-process jobs.
-        Jobs::new(held.clone()).scripted(&["install", "rollback"]),
+        Jobs::new(held.clone())
+            .with_context(f.context())
+            .scripted(&["install", "rollback"]),
         ModsState::default(),
         raul_gui::theme::Display::default(),
     );
@@ -913,7 +919,11 @@ fn the_dialog_fits_the_smallest_window_in_large_text_and_high_contrast() {
             ..Default::default()
         },
     ] {
-        let mut h = f.app_shown(Jobs::new(f.exec()), ModsState::default(), display);
+        let mut h = f.app_shown(
+            Jobs::new(f.exec()).with_context(f.context()),
+            ModsState::default(),
+            display,
+        );
         h.set_size(egui::vec2(640.0, 480.0));
         h.run_steps(4);
         open_install(&mut h);
@@ -932,4 +942,65 @@ fn the_dialog_fits_the_smallest_window_in_large_text_and_high_contrast() {
             "Next stays inside on the options page"
         );
     }
+}
+
+// ---- from other pages ----
+
+fn with_ttw(f: &Instance) {
+    write_file(
+        &f.path("storage/instance"),
+        "mods/Tale of Two Wastelands/TaleOfTwoWastelands.esm",
+        &PluginBuilder::master().build(),
+    );
+    write_file(
+        &f.path("storage/instance"),
+        "profiles/Default/modlist.txt",
+        format!("{HEADER}+Alpha\r\n+Tale of Two Wastelands\r\n").as_bytes(),
+    );
+}
+
+#[test]
+fn show_in_mods_on_the_settings_page_opens_the_ttw_row() {
+    let f = Instance::new();
+    with_ttw(&f);
+    let mut h = f.app(f.exec());
+    h.get_all_by_label(msg::PAGE_SETTINGS)
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    until(&mut h, "the TTW row of Settings", |h| {
+        has(h, "Show in Mods")
+    });
+    click(&mut h, "Show in Mods");
+    settle(&mut h);
+    assert_eq!(
+        h.state().view(),
+        View::Page(raul_ui_model::pages::PageId::Mods)
+    );
+    until(&mut h, "the row open", |h| {
+        has(h, "Fallout 3 and its DLC inside New Vegas")
+    });
+}
+
+#[test]
+fn the_palette_opens_the_install_dialog_and_a_mod_of_it_opens_its_row() {
+    let f = Instance::new();
+    f.zip("Fresh.zip", &plain_zip());
+    let mut h = f.app(f.exec());
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(4);
+    h.event(egui::Event::Text("Install".to_owned()));
+    h.run_steps(4);
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    until(&mut h, "the dialog", |h| has(h, "Install a mod"));
+    click(&mut h, "Cancel");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(4);
+    h.event(egui::Event::Text("Beta".to_owned()));
+    h.run_steps(4);
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, "Turns the Mod on or off. Beta"));
 }
