@@ -120,7 +120,7 @@ Feature: The Nexus key
 
   @US-NEXUS-02
   Scenario: Know what the check says
-    Then a Premium check shows "Premium", "Example account", "450 requests left this hour" and "Automatic"
+    Then a Premium check shows "Premium", "Example account", "450 requests left this hour" and the "Planned" chip for automatic downloads (#685)
     Given the test situation "Nexus check: Free account"
     Then it shows "Free" and "By hand"
     Given the test situation "Nexus check: key refused"
@@ -141,7 +141,7 @@ Feature: The Nexus key
   Scenario: Be asked for the key where a list needs it
     Given there is no key
     When I open "Beautiful"
-    Then I see "Add your Nexus key to download for you"
+    Then I see "Add your Nexus key"
     When I click "Add key…" and type a key and press Enter
     Then the dialog says "Premium account"
 

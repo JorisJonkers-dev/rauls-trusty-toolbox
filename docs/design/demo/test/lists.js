@@ -171,7 +171,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
 
   // ---------- D2: the short prompt on a plan, Free and automatic downloads ----------
   await ready(); await openBeautiful();
-  ok(await has('Add your Nexus key to download for you'), 'a plan that needs the key asks for it, shortly'); await crop('plan-key-prompt');
+  ok(await has('Add your Nexus key'), 'a plan that needs the key asks for it, shortly'); await crop('plan-key-prompt');
   await click(act('nxKeyDlg')); ok(await ev(() => document.activeElement.type === 'password'), 'the prompt dialog focuses the masked field');
   await pg.keyboard.type(KEY_TEXT); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await crop('prompt-dialog-premium'); await pg.keyboard.press('Enter'); await w(150);
   ok(!(await has('Add your Nexus key')) && await pg.locator(act('nxGoDl')).count() === 1, 'with a Premium key the plan offers to download for you');

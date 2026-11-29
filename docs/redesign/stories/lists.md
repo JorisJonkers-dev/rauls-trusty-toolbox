@@ -113,7 +113,7 @@ Demo handlers: nxSettings, A.nxSave, nxCheck
 ### US-NEXUS-02 Know what the check says
 As a player, I want the check to tell me my account and what it means.
 Acceptance:
-- Premium: `Premium`, the account name, `450 requests left this hour, 19,400 today` and `Automatic` downloads. Free: `Free` and `By hand`. Refused: `Nexus refused this key`. No connection: `Not checked: no connection`, the key is kept, `Check` again.
+- Premium: `Premium`, the account name, `450 requests left this hour, 19,400 today` and a `Planned` chip for automatic downloads (#685). Free: `Free` and `By hand`. Refused: `Nexus refused this key`. No connection: `Not checked: no connection`, the key is kept, `Check` again.
 Screens: nexus-premium, nexus-free, nexus-refused, nexus-offline
 Demo handlers: nxOutcome, A.nxCheck
 
@@ -127,7 +127,7 @@ Demo handlers: A.nxReplace, A.nxRemove, A.nxRemoveOk
 ### US-NEXUS-04 Be asked for the key where a list needs it
 As a player, I want a short prompt on the plan, so that I do not hunt for the setting.
 Acceptance:
-- A plan with Nexus mods to get and no key shows `Add your Nexus key to download for you` with `Not now` and `Add key…` (a small dialog with the masked field, then the result). With a Free account the plan says `Free account: download by hand`, once.
+- A plan with Nexus mods to get and no key shows `Add your Nexus key` with `Not now` and `Add key…` (a small dialog with the masked field, then the result). With a Free account the plan says `Free account: download by hand`, once.
 Screens: plan-key-prompt, nexus-free
 Demo handlers: nxPrompt, A.nxKeyDlg
 

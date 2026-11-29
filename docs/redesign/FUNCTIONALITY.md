@@ -1049,7 +1049,7 @@ Section `Nexus Mods` (folded by default; its header shows `No key`, `Premium`, `
 
 ### F-NEXUS-02 Check result
 
-Premium (`Premium`, account name, `450 requests left this hour, 19,400 today`, `Automatic`), Free (`Free`, `By hand`), refused (`Nexus refused this key`), no connection (`Not checked: no connection`; the key is kept; `Check` again).
+Premium (`Premium`, account name, `450 requests left this hour, 19,400 today`, and a `Planned` chip on Downloads: automatic download is planned, #685), Free (`Free`, `By hand`), refused (`Nexus refused this key`), no connection (`Not checked: no connection`; the key is kept; `Check` again).
 
 - Demo handlers: `nxCheck`, `nxOutcome`
 - Stories: US-NEXUS-02
@@ -1073,7 +1073,7 @@ Premium (`Premium`, account name, `450 requests left this hour, 19,400 today`, `
 
 ### F-NEXUS-05 Prompt on a plan
 
-A plan with Nexus mods to get and no key: `Add your Nexus key to download for you` with `Not now` and `Add key…` (a small dialog: masked field, `Saving the key`, `Checking it with Nexus`, the result).
+A plan with Nexus mods to get and no key: `Add your Nexus key` with `Not now` and `Add key…` (a small dialog: masked field, `Saving the key`, `Checking it with Nexus`, the result).
 
 - Demo handlers: `nxPrompt`, `A.nxKeyDlg`
 - Stories: US-NEXUS-04

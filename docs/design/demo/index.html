@@ -1881,11 +1881,11 @@ function nxSettings() {
     const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' ? stt('fail', 'Nexus refused this key') : ck === 'offline' ? stt('warn', 'Not checked: no connection') : stt('wait', 'Not checked yet');
     acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Replace the key, or remove it.' : ck === 'offline' ? 'The key is kept. Check again when you are online.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
       + row('Kept in', nxKept()[1], tag(nxKept()[0], '', env ? 'lock' : 'key'))
-      + row('Downloads', ck === 'premium' ? 'The Toolbox downloads the files of a Mod list for you.' : ck === 'free' ? 'Free accounts download by hand. The Toolbox picks the file up.' : '', ck === 'premium' ? tag('Automatic', 'ok') : ck === 'free' ? tag('By hand', 'info') : tag('Not known yet'));
+      + row('Downloads', ck === 'premium' ? 'Planned: the Toolbox will download the files of a Mod list for you. Until then you download by hand.' : ck === 'free' ? 'Free accounts download by hand. The Toolbox picks the file up.' : '', ck === 'premium' ? tag('Planned', 'info', 'clock') : ck === 'free' ? tag('By hand', 'info') : tag('Not known yet'));
   }
   const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' ? tag('Refused', 'err') : ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
   const open = o.s_nexus !== false;
-  return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account and, with Premium, downloads for you.', keyCtl)}${acct}</div>` : ''}</div>`;
+  return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Automatic downloads with Premium are planned.', keyCtl)}${acct}</div>` : ''}</div>`;
 }
 
 /* a short prompt on a plan that needs the key */
@@ -1895,7 +1895,7 @@ function nxPrompt(L, c, mine) {
   const n = nxState(), ck = n.check;
   let h = '';
   if (n.run && n.run.list === L.id) h += nxCard(L, n.run);
-  if (!nxHas()) { if (NX.hide) return h; return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key to download for you</div><div class="bs">With Premium it downloads the files. Without a key, you download by hand.</div></div><div class="ba">${btn('Not now', { k: 'ghost', act: 'nxHide', arg: '' })}${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`; }
+  if (!nxHas()) { if (NX.hide) return h; return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Automatic downloads with Premium are planned. For now you download by hand.</div></div><div class="ba">${btn('Not now', { k: 'ghost', act: 'nxHide', arg: '' })}${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`; }
   if (ck === 'free' && !NX.hideFree) h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div><div class="ba">${btn('Got it', { k: 'ghost', act: 'nxHideFree', arg: '' })}</div></div>`;
   if (ck === 'refused') h += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nexus refused your key</div><div class="bs">Replace it in Settings. You can still download by hand.</div></div><div class="ba">${btn('Open Settings', { k: 'primary', act: 'nxGo', arg: '' })}</div></div>`;
   if (ck === 'offline') h += `<div class="banner warn" role="note"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Your key could not be checked</div><div class="bs">No connection to Nexus. The key is kept.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxCheck', arg: '' })}</div></div>`;
@@ -1908,10 +1908,11 @@ function nxPlanActions(L, c, mine, need) {
   if (r && r.list === L.id && (r.state === 'paused' || r.state === 'stopped' || r.state === 'limit')) return btn('Cancel download', { k: 'ghost', act: 'nxCancel', arg: '' }) + btn('Resume download', { k: 'sec', icon: 'play', act: 'nxResume', arg: '' });
   if (!nxPremium()) return '';
   const k = Math.min(20, nxMissing(L, c).length);
-  return k ? btn(`Download ${plural(k, 'mod')}`, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' }) : '';
+  return k ? btn(`Download ${plural(k, 'mod')} (planned)`, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' }) : '';
 }
 /* the card of a download run, over the list */
-function nxCard(L, r) {
+const nxCard = (L, r) => `<div class="sub" style="margin:0 4px 6px">${tag('Planned', 'info', 'clock')} Automatic download is planned (#685). This shows the design.</div>` + nxCard0(L, r);
+function nxCard0(L, r) {
   const N = r.queue.length, cur = L.mods.find(m => m.id === r.queue[r.i]), tot = r.queue.reduce((a, id) => a + (L.mods.find(m => m.id === id).size || 0), 0), done = r.queue.slice(0, r.i).reduce((a, id) => a + (L.mods.find(m => m.id === id).size || 0), 0) + (cur ? cur.size * r.p : 0);
   const speed = cur ? 9 + (hash(cur.id) % 12) : 0, leftMin = Math.max(1, Math.round((tot - done) / Math.max(1, speed) / 60));
   const stage = r.stage === 'check' ? 'Checking the file' : r.stage === 'bad' ? 'The file was damaged. Downloading it again' : 'Downloading';
@@ -1952,7 +1953,7 @@ function nxHooks(A, IN) {
     nxSave: () => nxSave(),
     nxCheck: () => { if (!NX.phase) nxCheck(); },
     nxReplace: a => { NX.replacing = a === 'yes'; if (a === 'yes') U.focus = 'nxkey'; else { nxClearField(); U.focus = 'nxreplace'; } render(); },
-    nxRemove: () => confirmDlg('Remove the Nexus key?', 'The Toolbox forgets the key. Automatic downloads stop. Files you downloaded stay.', 'Remove key', 'nxRemoveOk', '', true),
+    nxRemove: () => confirmDlg('Remove the Nexus key?', 'The Toolbox forgets the key. Files you downloaded stay.', 'Remove key', 'nxRemoveOk', '', true),
     nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; toast('Nexus key removed'); commit(); },
     nxHide: () => { NX.hide = true; render(); }, nxHideFree: () => { NX.hideFree = true; render(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
@@ -1967,7 +1968,7 @@ function mlDlgMore(d, wrap) {
   if (d.k === 'key') {
     const n = nxState(), ph = NX.phase, ck = n.check, done = n.key && !ph && ck;
     const body = ph ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${ph === 'saving' ? 'Saving the key' : 'Checking it with Nexus'}</b></div>${pbar(0, 'ind')}`
-      : done ? `<div class="banner ${ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info'}" style="background:var(--raise2)"><span class="bi">${ic(ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok', 22)}</span><div><div class="bt">${ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked'}</div><div class="bs">${ck === 'premium' ? 'The Toolbox can download the files for you.' : ck === 'free' ? 'You download by hand. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download by hand.' : 'No connection to Nexus. The key is kept.'}</div></div></div>`
+      : done ? `<div class="banner ${ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info'}" style="background:var(--raise2)"><span class="bi">${ic(ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok', 22)}</span><div><div class="bt">${ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked'}</div><div class="bs">${ck === 'premium' ? 'Automatic downloads are planned. For now you download by hand.' : ck === 'free' ? 'You download by hand. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download by hand.' : 'No connection to Nexus. The key is kept.'}</div></div></div>`
         : `<p>Paste the key from your Nexus account. It stays on this computer and is never shown again.</p><div class="field"><label for="nxIn">Nexus key</label><input id="nxIn" type="password" class="inp" placeholder="Paste your key" autocomplete="off" data-in="nxKey" data-k="nxkey"></div><div style="margin-top:8px">${btn('Get your key', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`;
     return wrap('Nexus key', body, ph ? '' : done ? btn(ck === 'refused' || ck === 'offline' ? 'Close' : 'Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim(), key: 'dlgok' }));
   }
