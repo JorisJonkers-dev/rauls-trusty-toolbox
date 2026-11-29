@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795950484331,
+  "lastUpdate": 1795959046686,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15777,6 +15777,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.164099,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f43d96ab5e16f1cac8030bf7d1611c98cac10069",
+          "message": "feat(gui): bring the shared kit in line with the demo (#780)\n\n* feat(gui): draw the demo's own icons for the shell, headers and status marks\n\nThe icon set of the clickable demo is parsed from its path data and painted with\negui's painter: no icon font and no third-party asset. The sidebar, the page\nheader tile, the brand, the top-bar chips and every status mark use it. Working\nis teal with a turning arc, failure is a circled cross.\n\n* feat(gui): bring the shared kit in line with the demo\n\nSection headers sit on their card with a round fold button instead of a filled\nbar. Buttons take an icon and keep their text as the accessible label; the\naction bar uses the kit's buttons. Status in rows is an icon left of coloured\ntext. Mod rows use a tick box, groups a switch with a mixed state. The\nuntested banner has a dashed border and the flask. Play turns into Stop with\nthe minutes while the game runs, the status bar says what runs, and About is\nreached from the palette. The sidebar shows a count for LOD and Mods too.\n\n* feat(gui): tick steps with the demo's check and put the Doctor's run button in the bar's style\n\n* fix(gui): follow the running game on every page and send Stop from the page that is open\n\nPages get a per-frame background hook the shell calls for all of them. Home\nfollows the game, takes its job answers and sends the top bar's Stop there, so\nStop works from any page, is sent once and a failure shows as a toast on the\nopen page. Returning to Home keeps a followed game running, and a game that\nends elsewhere records its play session once. The load order list uses the\nkit's tick box.\n\n* test(gui): drive the game journeys, badges, tick boxes and kit controls through the real shell\n\n* fix(gui): keep the palette model's tests compiling with the About entry\n\n* test(gui): read every icon, every path command and every paint call\n\n* test(gui): press the kit's buttons and run every palette action in the real shell; keep the game display card as on main\n\n* test(gui): cover the fine-tune settings link, the doctor's cancel and the drawn icon button\n\n* test(gui): the fine-tune flow without an Instance says so before it offers Open Settings\n\n* fix(gui): a failed Stop can be pressed again, and Stop keeps to the game's own Instance\n\nAfter a Stop that failed, Home ignored every later Stop. It also looked up the\nInstance in the settings, so a Stop pressed while they were read again was\nlost, and an Instance changed during the game would have been the wrong one to\nstop and to watch. Home now remembers the Instance the game started in, sends\nStop again after a failure, and says so when it cannot. A debug line is gone.\n\n* fix(gui): keep a sidebar click and the focus when a badge appears\n\nA sidebar item's automatic id counts what is drawn before it, so a badge that\nappeared on Home gave every item below it a new id. A click lost its target\nwhen that happened between press and release, and the keyboard focus was lost\ntoo. Each item now has an id of its own. Two tests that failed before the fix\nhold Home's answer back until the button is down or the item has the focus.\n\n* fix(deps): bump nvmod to tell on Windows when a game has ended\n\nnvmod-rs#306 looks for the game in the Windows process list. Without it the\napp would keep showing Stop, and hold Play back, after the game closed there.\nThe lock files only gain its sysinfo dependency, which they already held.\n\n* fix(gui): draw the untested banner's dashed border over its card\n\nThe border was painted before the card, which covered most of it, and it went\naround the card and the gap below it. It is now painted after the card and\nalong its edges. A test that failed before the fix checks the order of the\nshapes and the four edges.\n\n* test(gui): accept the reviewed pictures of the new kit\n\n* test(gui): open About from the palette for its picture\n\nThe status bar has no About button any more, so the test of the shell's\ndialogs stopped before it made a picture. It now opens About from the palette\nand checks that each dialog is open first.\n\n* test(gui): accept the pictures of the untested banner's border\n\n* test(gui): accept the pictures of the About and Play dialogs",
+          "timestamp": "2026-11-29T14:28:50+01:00",
+          "tree_id": "9591749dc125fe78394a395411711ef714b4e665",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f43d96ab5e16f1cac8030bf7d1611c98cac10069"
+        },
+        "date": 1795959045810,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.887441,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.553607,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.181708,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.084535000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.269251,
             "unit": "ms"
           }
         ]
