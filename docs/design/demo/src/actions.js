@@ -4,7 +4,7 @@ const A = {};
 const IN = {};
 const nav = page => { U.menu = null; if (U.page !== page) { U.page = page; U.scrollTop = true; } if (page === 'system') autoCheck(); render(); };
 const openDlg = d => { U.ret = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null; U.dlg = d; U.menu = null; U.dlgFresh = true; render(); };
-const closeDlg = () => { U.dlg = null; U.focus = U.ret; render(); };
+const closeDlg = () => { U.dlg = null; U.fzoom = false; U.focus = U.ret; render(); };
 const confirmDlg = (title, text, ok, act, arg = '', danger = false) => openDlg({ t: 'confirm', title, text, ok, act, arg, danger });
 const ensureTick = () => { if (!tickT) tickT = setInterval(tick, 120); };
 const modName = id => CAT[id].name;
@@ -42,6 +42,8 @@ A.picPlace = a => { U.picPlace = a; render(); };
 A.toastX = a => { U.toasts = U.toasts.filter(t => t.id !== a); render(); };
 A.scrim = () => { if (U.pal) { U.pal = null; U.focus = U.ret; render(); return; } if (U.dlg && !(U.dlg.t === 'install' && U.dlg.step === 'busy')) closeDlg(); };
 A.dlgClose = () => closeDlg();
+A.picZoom = () => { U.fzoom = true; U.focus = 'zoom'; render(); };
+A.zoomClose = () => { U.fzoom = false; U.focus = 'fpic'; render(); };
 A.shortcuts = () => openDlg({ t: 'shortcuts' });
 A.palette = () => { U.ret = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null; if (!U.ret) U.ret = 'palette:'; U.pal = { q: '', i: 0 }; U.menu = null; U.focus = 'palIn'; render(); };
 A.palGo = a => { const it = palItems()[+a]; U.pal = null; if (!it) return render(); run(it[2], it[3]); };
@@ -62,10 +64,12 @@ A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); 
 A.nameOk = () => {
   const d = U.dlg, v = d.v.trim(), p = P(); if (!v) return;
   if (d.kind.startsWith('prof') && S.profiles.some(x => x.name.toLowerCase() === v.toLowerCase() && (d.kind !== 'profRename' || x.id !== p.id))) { d.err = 'A profile with that name exists.'; return render(); }
+  if (d.kind === 'verNew' && p.versions.some(x => vName(x).toLowerCase() === v.toLowerCase())) { d.err = 'A version with that name exists.'; return render(); }
   if (d.kind.startsWith('grp') && p.groups.some(x => x.name.toLowerCase() === v.toLowerCase() && !d.kind.endsWith(':' + x.id))) { d.err = 'A group with that name exists.'; return render(); }
   U.dlg = null;
   if (d.kind === 'profNew') { const np = emptyProfile(v); ensureVersions(np); S.profiles.push(np); S.active = np.id; toast(`Created ${v}`); U.open = {}; return commit(); }
-  if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; toast(`Duplicated as ${v}`); return commit(); }
+  if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, pending: null, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; toast(`Duplicated as ${v}`); return commit(); }
+  if (d.kind === 'verNew') { saveVersion(p, v); toast(`Saved version ${v}`); return commit(); }
   if (d.kind === 'profRename') { p.name = v; toast('Renamed'); return commit(); }
   if (d.kind === 'grpNew') { const id = uid(); change(`New group ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); }); U.focus = 'grp:' + id; return; }
   if (d.kind.startsWith('grpRename')) { const id = d.kind.split(':')[1]; change(`Renamed group to ${v}`, pp => { pp.groups.find(g => g.id === id).name = v; }); }
@@ -103,8 +107,11 @@ function dropMod(id, gid, k) {
   }, { event: 'Mod order changed' });
 }
 IN.modGroup = (v, el) => { const id = el.dataset.id, p = P(); const g = p.groups.find(x => x.id === v); change(`Moved ${modName(id)} to ${g.name}`, pp => { const l = modsInOrder(pp), m = l.find(x => x.id === id), rest = l.filter(x => x.id !== id); m.g = v; rest.push(m); pp.mods = rest; }, { event: 'Mod order changed' }); U.focus = 'mg:' + id; };
-A.modRemove = a => confirmDlg(`Remove ${esc(modName(a))} from all profiles?`, 'Mods are shared by every profile. Its plugins leave every load order. The archive stays in your downloads, and Undo brings it back.', 'Remove from all', 'doRemoveMod', a, true);
-A.doRemoveMod = a => { if (a === 'rlg') (S.g.addons = S.g.addons || {}).lamp = 'removed'; U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Removed ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} removed` }); delete U.open[a]; };
+A.modRemove = a => {
+  const rows = S.profiles.map(q => { const n = (q.versions || []).filter(v => v.snap.mods.some(m => m.id === a && m.on)).length; return `<div class="r"><span class="nm">${esc(q.name)}</span><span class="end"><span class="muted">${n === 0 ? 'No version uses it' : plural(n, 'version')}</span></span></div>`; }).join('');
+  openDlg({ t: 'confirm', title: `Delete ${esc(modName(a))}?`, text: 'It is deleted from this device: its files and plugins go. The archive stays in your downloads, and Undo brings it back.', more: `<p style="margin-bottom:6px">The mod will be removed from the following profiles:</p><div class="rows" role="list" aria-label="Profiles">${rows}</div>`, ok: 'Delete mod', act: 'doRemoveMod', arg: a, danger: true });
+};
+A.doRemoveMod = a => { if (a === 'rlg') (S.g.addons = S.g.addons || {}).lamp = 'removed'; U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Deleted ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} deleted` }); delete U.open[a]; };
 A.undo = () => undo();
 A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
@@ -148,9 +155,11 @@ function movePlugin(f, to) { const p = P(), vis = visPlugins(p).map(x => x.f), f
 
 /* LOD */
 A.farQ = a => { const p = P(); p.far.q = a; p.far.fine = null; commit(); };
-A.fine = a => { const p = P(), [k, v] = a.split(':'); const base = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' }; base[k] = k === 'tex' ? +v : k === 'plants' ? v === 'true' : v; p.far.fine = base; U.focus = `fine:${k === 'plants' ? 'plants:' + !base.plants : a}`; commit(); };
+A.fine = a => { const p = P(), [k, v] = a.split(':'); (p.far.finePrev = p.far.finePrev || []).push(clone(p.far.fine)); const base = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' }; base[k] = k === 'tex' ? +v : k === 'plants' ? v === 'true' : v; p.far.fine = base; U.focus = `fine:${k === 'plants' ? 'plants:' + !base.plants : a}`; commit(); };
 IN.fineDist = v => { const p = P(); A.fine('dist:' + v); p.far.fine.dist = +v; commit(); };
-A.fineReset = () => { P().far.fine = null; commit(); };
+A.fineReset = () => { const p = P(); (p.far.finePrev = p.far.finePrev || []).push(clone(p.far.fine)); p.far.fine = null; commit(); };
+A.fineUndo = () => { const p = P(), s = p.far.finePrev; if (!s || !s.length) return; p.far.fine = s.pop(); toast('Undid the last LOD setting'); commit(); };
+A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock; toast(x.lock ? `${a} is locked: Sort leaves it where it is` : `${a} is unlocked`); commit(); };
 A.farBuild = a => {
   const p = P(); if (a === 'go') nav('far'); if (J['far:' + p.id]) return;
   const pid = p.id;
@@ -163,12 +172,12 @@ A.cancelJob = a => { delete J[a]; toast('Stopped'); render(); };
 /* tests */
 A.stabGo = a => {
   const p = P(); U.tab = 'test'; if (U.page !== 'mods') nav('mods'); if (J['stab:' + p.id]) return render();
-  const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.cur;
+  const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
   job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 20 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
     { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
-  const p = P(); if (a === 'pal') { U.tab = 'test'; nav('mods'); } if (J['bench:' + p.id]) return; const pid = p.id, vid = p.cur;
+  const p = P(); if (a === 'pal') { U.tab = 'test'; nav('mods'); } if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
 A.picsGo = () => { const p = P(), pid = p.id; if (J['pics:' + pid]) return; job('pics:' + pid, 5000, () => { const pp = prof(pid); const prevLast = pp.pics[pp.pics.length - 1]; const r = { id: uid(), t: Date.now(), q: pp.far.q, trees: pp.mods.some(m => m.id === 'wfo' && m.on), look: pp.mods.some(m => m.id === 'nsk' && m.on) ? 1 : 0 }; pp.pics.push(r); U.picA = prevLast ? prevLast.id : null; U.picB = r.id; toast('New pictures taken'); commit(); }, { label: 'Taking pictures' }); };
@@ -231,7 +240,9 @@ A.repairEngine = () => job('repair', 3000, () => { S.g.scen.engine = false; toas
 /* system */
 function autoCheck() { if (S.g.autoCheck && Date.now() - S.g.lastCheck > 5 * 60000 && !J.check) A.checkUpdates(); }
 A.checkUpdates = a => { if (a === 'go') { U.page = 'system'; U.scrollTop = true; } job('check', 1800, () => { S.g.lastCheck = Date.now(); commit(); }, { label: 'Checking for updates' }); };
-A.update = () => { U.updErr = false; job('update', 7000, () => { S.g.tbVer = TB().nw; U.justUpdated = true; U.vopen = 'toolbox'; toast(`Updated to Raul's Toolbox ${TB().nw}`); commit(); }, { label: 'Updating', failAt: S.g.scen.dl ? 0.35 : null, fail: () => { U.updErr = true; toast('The download stopped'); render(); } }); };
+A.tbBack = () => confirmDlg(`Go back to Raul’s Toolbox ${S.g.tbPrev}?`, 'The version you had before the update is put back. Your profiles, mods and settings stay. The update is offered again.', 'Go back', 'doTbBack');
+A.doTbBack = () => { U.dlg = null; S.g.tbVer = S.g.tbPrev; S.g.tbPrev = null; U.justUpdated = false; toast(`Back on Raul’s Toolbox ${S.g.tbVer}`); commit(); };
+A.update = () => { U.updErr = false; job('update', 7000, () => { S.g.tbPrev = S.g.tbVer; S.g.tbVer = TB().nw; U.justUpdated = true; U.vopen = 'toolbox'; toast(`Updated to Raul's Toolbox ${TB().nw}`); commit(); }, { label: 'Updating', failAt: S.g.scen.dl ? 0.35 : null, fail: () => { U.updErr = true; toast('The download stopped'); render(); } }); };
 A.useBuild = a => confirmDlg(`Use engine ${a}?`, `The game runs on ${a} from the next start. You can switch back here.`, `Use ${a}`, 'doUseBuild', a);
 A.doUseBuild = a => { U.dlg = null; S.g.engine = a; toast(`Engine ${a} in use`); commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
@@ -311,6 +322,7 @@ document.addEventListener('keydown', ev => {
   if (ev.ctrlKey && (k === 'k' || k === 'K')) { ev.preventDefault(); if (S.wiz.done) U.pal ? (U.pal = null, render()) : A.palette(); return; }
   if (k === 'Escape') {
     if (U.menu) { const a = U.menu.anchor; U.menu = null; U.focus = a; return render(); }
+    if (U.fzoom) return A.zoomClose();
     if (U.pal) { U.pal = null; U.focus = U.ret; return render(); }
     if (U.dlg) { if (!(U.dlg.t === 'install' && U.dlg.step === 'busy')) closeDlg(); return; }
     if (U.scen) { U.scen = false; return render(); }
@@ -398,14 +410,17 @@ A.vexp = a => { U.vexp = U.vexp === a ? null : a; render(); };
 A.vRevert = a => {
   U.menu = null; const p = P(), v = p.versions.find(x => x.id === a), cur = p.versions.find(x => x.id === p.cur);
   const later = cur && v.t > cur.t;
-  confirmDlg(later ? `Go to the version from ${vLabel(v.t)}?` : `Revert to the version from ${vLabel(v.t)}?`, `Mods, order and game settings become “${esc(v.summary)}” again. Other versions stay in the list.`, later ? 'Use this version' : 'Revert', 'doRevert', a);
+  confirmDlg(later ? `Go to ${esc(vName(v))}?` : `Revert to ${esc(vName(v))}?`, `Mods, order and game settings become “${esc(v.summary)}” again. Other versions stay in the list.${p.pending ? ' Changes you have not saved are dropped.' : ''}`, later ? 'Use this version' : 'Revert', 'doRevert', a);
 };
 A.vRevertStable = () => { const v = lastStable(P()); if (v) A.vRevert(v.id); };
 A.doRevert = a => {
   U.dlg = null; const p = P(), v = p.versions.find(x => x.id === a);
-  applySnap(p, v.snap); p.cur = v.id; U.undo[p.id] = []; U.sortPrev = null;
-  toast(`Now on the version from ${vLabel(v.t)}`); commit();
+  applySnap(p, v.snap); p.cur = v.id; p.pending = null; U.undo[p.id] = []; U.sortPrev = null;
+  toast(`Now on ${vName(v)}`); commit();
 };
+/* a version is made only when the player saves */
+A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); toast(`Updated ${vName(v)}`); commit(); };
+A.vNew = () => nameDlg('Save as new version', '', 'Save version', 'verNew', '<p>The current mods, order and game settings are kept under this name. The version you were on stays as it was.</p>');
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
 
 /* the Mod lists, the Nexus key, the import and the extras add their own handlers */

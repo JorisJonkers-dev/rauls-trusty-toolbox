@@ -92,7 +92,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await has('Waiting for your answers') && await has('Still to download') && await has('Sorted'), 'done: summary with what is still missing');
   await crop('install-done');
   ok(await ev(() => P().groups.some(g => g.name === 'Fixes')), 'the list groups became groups in the profile');
-  ok((await ev(() => P().versions.length)) >= 2, 'the install made a version');
+  ok(await ev(() => !!P().pending), 'the install is a change to save, not a version by itself');
 
   // ---------- installer questions, one mod after another ----------
   await click(act('mlAsk', '')); ok(await has('install options') && await has('more mod'), 'questions: the install options dialog says how many mods are left');
@@ -274,7 +274,17 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   const noKeyboardTraps = await ev(() => [...document.querySelectorAll('.mscroll button:not([tabindex="-1"]), .mscroll [tabindex="0"], .mscroll input')].every(e => e.offsetParent !== null || e.type === 'hidden')); ok(noKeyboardTraps, 'every control of the plan can be reached (visible, not removed from the tab order)');
   const nameless = await ev(() => [...document.querySelectorAll('.mscroll button, .abar button')].filter(e => !(e.textContent.trim() || e.getAttribute('aria-label') || e.title)).length); ok(nameless === 0, `every button has a name (${nameless} without)`);
   await pg.keyboard.press('Control+k'); await pg.keyboard.press('Escape');
-  
+
+  // ---------- D4: raul functions that were missing: lock a plugin, undo a LOD setting, go back a Toolbox version ----------
+  await ready(); await ev(() => { S.active = 'beaut'; commit(); }); await click(act('nav', 'load'));
+  const first = await ev(() => visPlugins(P())[0].f); await ev(f => A.plugLock(f), first); await w(100);
+  ok(await ev(f => sortMoves(P()).sorted[0] === f, first) && await has('Locked'), 'a locked plugin stays where it is for Sort and shows a Locked tag');
+  await click(act('nav', 'farset')).catch(() => {}); await ev(() => { U.page = 'farset'; render(); }); await w(100);
+  await ev(() => A.fine('dist:5')); ok(await ev(() => !!P().far.fine), 'a LOD setting can be changed'); await ev(() => A.fineUndo()); ok(await ev(() => !P().far.fine), 'Undo last change puts the LOD setting back');
+  await ev(() => { S.g.tbPrev = '0.5.0'; S.g.tbVer = '0.6.0'; commit(); }); await click(act('nav', 'system')); await waitText('Checked', 5000).catch(() => {});
+  ok(await has('Go back to 0.5.0'), 'System offers to go back to the previous Toolbox version'); await ev(() => A.tbBack()); await w(100); await pg.keyboard.press('Enter'); await w(150);
+  ok(await ev(() => S.g.tbVer === '0.5.0' && !S.g.tbPrev), 'going back puts the earlier version back');
+
   console.log('console errors:', errs.length); errs.forEach(e => console.log('  ', e));
   console.log('failed checks:', fails.length); fails.forEach(f => console.log('  FAIL', f));
   await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
