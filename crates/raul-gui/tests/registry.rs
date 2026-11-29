@@ -343,7 +343,7 @@ fn the_real_raul_plans_asks_installs_and_undoes_an_archive_and_the_pages_read_wh
         "--json",
     ]);
     assert_ne!(code, 0);
-    assert!(!err.trim().is_empty());
+    assert_ne!(err.trim(), "");
     // Undo takes the install back: the rollback report says it was an install, and the folder is gone.
     let (code, out, err) = f.raul(&["rollback", "--instance", &instance, "--json"]);
     assert_eq!(code, 0, "{err}");
@@ -369,5 +369,5 @@ fn the_real_raul_refuses_a_damaged_archive_and_prints_nothing_the_pages_would_ta
     assert_ne!(code, 0);
     assert!(parse_questions(&out).is_none());
     assert!(parse_install_report(&out).is_err());
-    assert!(!err.trim().is_empty(), "the refusal says why");
+    assert_ne!(err.trim(), "", "the refusal says why");
 }
