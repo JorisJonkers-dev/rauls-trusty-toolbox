@@ -10,7 +10,7 @@ use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
-use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task};
+use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task, Untested};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -330,7 +330,18 @@ impl App {
             }
             ctx.request_repaint();
         }
+        if self.shell.untested == Untested::Dismissed {
+            for page in &mut self.pages {
+                page.dismiss_untested();
+            }
+            ctx.request_repaint();
+        }
         self.shell.stability = self.pages.iter().find_map(|p| p.stability()).cloned();
+        self.shell.untested = if self.pages.iter().any(|p| p.untested_setup()) {
+            Untested::Shown
+        } else {
+            Untested::Hidden
+        };
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).
