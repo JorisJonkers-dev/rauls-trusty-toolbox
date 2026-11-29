@@ -55,6 +55,8 @@ struct Block {
     rect: egui::Rect,
     /// A card (radius 16) or a row (radius 12).
     card: bool,
+    /// A toolbar row (`.bar`: tabs, search and filters): as wide as its parts, so only its left edge is the page's.
+    bar: bool,
 }
 
 fn flatten(shape: &Shape, out: &mut Vec<egui::epaint::RectShape>) {
@@ -66,7 +68,10 @@ fn flatten(shape: &Shape, out: &mut Vec<egui::epaint::RectShape>) {
 }
 
 /// The blocks and the header tile the frame drew.
-fn measure(h: &Harness<'_, App>, slug: &str) -> (Vec<Block>, Option<egui::Rect>) {
+fn measure(
+    h: &Harness<'_, App>,
+    slug: &str,
+) -> (Vec<Block>, Option<egui::Rect>, Option<egui::Rect>) {
     let sidebar = sidebar(slug);
     let t = theme::display(&h.ctx).tokens();
     let mut rects = Vec::new();
@@ -75,19 +80,44 @@ fn measure(h: &Harness<'_, App>, slug: &str) -> (Vec<Block>, Option<egui::Rect>)
     }
     let mut blocks = Vec::new();
     let mut tile = None;
+    let mut steps = None;
+    let mut pills = Vec::new();
     for r in rects {
         let radius = r.corner_radius.nw;
         let wide = r.rect.width() >= 300.0 && r.rect.left() >= sidebar;
+        // The step bar of the flows is a card of its own (`.stp`), pinned above the step: not a block of the page.
+        // It is at least the circle and its padding high, and less than a notice card (a tile and its padding).
+        let step_bar = r.rect.height()
+            >= layout::STEP_CIRCLE + 2.0 * layout::STEP_BAR_PADDING_Y - 0.5
+            && r.rect.height() < layout::TILE + 2.0 * layout::CARD_PADDING_Y - 0.5;
+        if step_bar
+            && matches!(slug, "setup" | "ttw")
+            && r.fill == t.raise.color()
+            && radius == layout::STEP_BAR_RADIUS
+            && wide
+        {
+            steps = Some(r.rect);
+            continue;
+        }
         if r.fill == t.raise.color() && radius == layout::CARD_RADIUS && wide {
             blocks.push(Block {
                 rect: r.rect,
                 card: true,
+                bar: false,
             });
         } else if r.fill == t.raise2.color() && radius == layout::ROW_RADIUS && wide {
             blocks.push(Block {
                 rect: r.rect,
                 card: false,
+                bar: false,
             });
+        } else if (r.fill == t.raise.color() || r.fill == t.raise2.color())
+            && (r.rect.height() - layout::SEARCH_HEIGHT).abs() < 0.5
+            && r.rect.width() >= 200.0
+            && (radius == 20 || radius == 19 || radius == 21)
+            && r.rect.left() >= sidebar
+        {
+            pills.push(r.rect);
         } else if r.fill == t.raise2.color()
             && (r.rect.width() - layout::HEADER_HEIGHT).abs() < 0.5
             && (r.rect.height() - layout::HEADER_HEIGHT).abs() < 0.5
@@ -96,12 +126,41 @@ fn measure(h: &Harness<'_, App>, slug: &str) -> (Vec<Block>, Option<egui::Rect>)
             tile = Some(r.rect);
         }
     }
+    // A toolbar row: the tab strip and the search field are pills `SEARCH_HEIGHT` high and at least 200 wide (a button is narrower); the ones that are not inside
+    // a card or a row (a button of a row is such a pill too) are the page's own bars, and the pills of one row are
+    // one bar.
+    let mut pills: Vec<egui::Rect> = pills
+        .into_iter()
+        .filter(|p| !blocks.iter().any(|b| b.rect.contains_rect(*p)))
+        .collect();
+    pills.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    let mut bars: Vec<egui::Rect> = Vec::new();
+    for p in pills {
+        match bars
+            .iter_mut()
+            .find(|b| b.top() < p.bottom() && p.top() < b.bottom())
+        {
+            Some(b) => *b = b.union(p),
+            None => bars.push(p),
+        }
+    }
+    blocks.extend(bars.into_iter().map(|rect| Block {
+        rect,
+        card: true,
+        bar: true,
+    }));
     blocks.sort_by(|a, b| a.rect.top().total_cmp(&b.rect.top()));
-    (blocks, tile)
+    (blocks, tile, steps)
 }
 
 /// What is wrong with the layout, one line each; empty when it follows the constants.
-fn problems(slug: &str, blocks: &[Block], tile: Option<egui::Rect>) -> Vec<String> {
+#[allow(clippy::too_many_lines)]
+fn problems(
+    slug: &str,
+    blocks: &[Block],
+    tile: Option<egui::Rect>,
+    steps: Option<egui::Rect>,
+) -> Vec<String> {
     let mut out = Vec::new();
     let content = WINDOW[0] - sidebar(slug);
     let (left, right) = if slug == "setup" {
@@ -121,7 +180,8 @@ fn problems(slug: &str, blocks: &[Block], tile: Option<egui::Rect>) -> Vec<Strin
         .filter(|b| !blocks.iter().any(|o| inside(o, b)))
         .collect();
     for b in &top_level {
-        if (b.rect.left() - left).abs() > 0.6 || (b.rect.right() - right).abs() > 0.6 {
+        let wrong_right = !b.bar && (b.rect.right() - right).abs() > 0.6;
+        if (b.rect.left() - left).abs() > 0.6 || wrong_right {
             out.push(format!(
                 "a block spans {:.1} to {:.1}, the page's edges are {left:.1} and {right:.1}",
                 b.rect.left(),
@@ -187,7 +247,31 @@ fn problems(slug: &str, blocks: &[Block], tile: Option<egui::Rect>) -> Vec<Strin
             out.push(format!("a row is {:.1} high", row.rect.height()));
         }
     }
-    if let (Some(tile), Some(first)) = (tile, top_level.first())
+    // The step bar sits HEADER_GAP under the header, and the first block STEP_BAR_GAP under it.
+    if let Some(bar) = steps {
+        if let Some(tile) = tile {
+            let gap = bar.top() - tile.bottom();
+            if (gap - layout::HEADER_GAP).abs() > 0.6 {
+                out.push(format!(
+                    "the step bar is {gap:.1} under the header, not {}",
+                    layout::HEADER_GAP
+                ));
+            }
+        }
+        // The wizard has a title between the bar and its first block, so only the pages are measured here.
+        if let Some(first) = top_level
+            .first()
+            .filter(|b| tile.is_some() && b.rect.top() >= bar.bottom())
+        {
+            let gap = first.rect.top() - bar.bottom();
+            if (gap - layout::STEP_BAR_GAP).abs() > 0.6 {
+                out.push(format!(
+                    "the first block is {gap:.1} under the step bar, not {}",
+                    layout::STEP_BAR_GAP
+                ));
+            }
+        }
+    } else if let (Some(tile), Some(first)) = (tile, top_level.first())
         && first.rect.top() >= tile.bottom()
     {
         let gap = first.rect.top() - tile.bottom();
@@ -219,8 +303,8 @@ fn every_page_fixture_follows_the_layout_constants_or_is_on_the_list() {
             app
         });
         h.run_steps(5);
-        let (blocks, tile) = measure(&h, &slug);
-        let found = problems(&slug, &blocks, tile);
+        let (blocks, tile, steps) = measure(&h, &slug);
+        let found = problems(&slug, &blocks, tile, steps);
         if std::env::var_os("LAYOUT_PROBE").is_some() {
             eprintln!("PROBE {slug}/{name}: {} blocks, {found:?}", blocks.len());
         }
@@ -292,7 +376,7 @@ fn the_end_of_every_page_can_be_scrolled_clear_of_the_action_bar() {
             });
             h.run_steps(2);
         }
-        let (blocks, _) = measure(&h, &slug);
+        let (blocks, _, _) = measure(&h, &slug);
         let lowest = blocks
             .iter()
             .map(|b| b.rect.bottom())
