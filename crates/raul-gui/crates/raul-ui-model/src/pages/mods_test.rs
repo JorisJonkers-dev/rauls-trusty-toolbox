@@ -297,12 +297,16 @@ pub struct State {
     pub full_log_open: bool,
     /// The line opened in the full log, by index in `log`.
     pub opened: Option<usize>,
+    /// Counts every change of the log through [`State::push_log`], so what is worked out from the log is worked out again
+    /// only when it changed.
+    pub revision: u64,
 }
 
 impl State {
     /// Adds a line to the log; the oldest line goes when the log is full, and the line opened stays the same line.
     pub fn push_log(&mut self, line: LogLine) {
         self.log.push(line);
+        self.revision += 1;
         if self.log.len() > LOG_MAX {
             let over = self.log.len() - LOG_MAX;
             self.log.drain(..over);
@@ -617,6 +621,7 @@ mod tests {
         assert_eq!(s.log[0].text, "line 1");
         assert_eq!(s.log[LOG_MAX - 1].text, "newest");
         assert_eq!(s.opened, Some(LOG_MAX - 2));
+        assert_eq!(s.revision, u64::try_from(LOG_MAX).unwrap() + 1);
         assert_eq!(s.log[LOG_MAX - 2].text, "line 4999");
         s.toggle_line(0);
         s.push_log(LogLine::new(Level::Info, "00:02", "x", ""));

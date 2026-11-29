@@ -76,6 +76,10 @@ pub struct Jobs {
     sweep: Option<Arc<dyn raul_ui_service::stability::SweepRunner>>,
     /// What runs the benchmark; `None` is the engine's own tool, linked into this program.
     bench: Option<Arc<dyn raul_ui_service::benchmark::BenchRunner>>,
+    /// What takes the location pictures; `None` is the engine's own tool, linked into this program.
+    pictures: Option<Arc<dyn raul_ui_service::pictures::PictureRunner>>,
+    /// Raul's data folder, where the engine keeps the pictures; `None` is the person's own.
+    data_folder: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for Jobs {
@@ -107,6 +111,8 @@ impl Jobs {
             nexus: None,
             sweep: None,
             bench: None,
+            pictures: None,
+            data_folder: None,
         }
     }
 
@@ -146,6 +152,49 @@ impl Jobs {
     pub fn with_bench(mut self, runner: Arc<dyn raul_ui_service::benchmark::BenchRunner>) -> Jobs {
         self.bench = Some(runner);
         self
+    }
+
+    /// Gives the location pictures a run of their own, so a test takes them with no game.
+    #[must_use]
+    pub fn with_pictures(
+        mut self,
+        runner: Arc<dyn raul_ui_service::pictures::PictureRunner>,
+    ) -> Jobs {
+        self.pictures = Some(runner);
+        self
+    }
+
+    /// Gives the window a data folder of its own, where it looks for the pictures the engine took, so a test reaches
+    /// nothing of the person's.
+    #[must_use]
+    pub fn with_data_folder(mut self, folder: std::path::PathBuf) -> Jobs {
+        self.data_folder = Some(folder);
+        self
+    }
+
+    /// Raul's data folder: the one given, else the one the environment names (`None` when it names none).
+    pub fn data_folder(&self) -> Option<std::path::PathBuf> {
+        self.data_folder.clone().or_else(raul_core::data::folder)
+    }
+
+    /// Takes the location pictures (`raul scene run` over the built-in places) as a job that runs in this process. Its
+    /// result is read with [`raul_ui_service::pictures::parse_result`] from [`Jobs::output`]. It holds no Instance lock
+    /// itself, so it is no writing job.
+    ///
+    /// # Errors
+    /// Never in practice; the signature is the one of the other starts.
+    pub fn start_pictures(
+        &mut self,
+        request: &raul_ui_service::pictures::PicturesRequest,
+    ) -> Result<JobId, JobError> {
+        let runner = self.pictures.clone().unwrap_or_else(|| {
+            Arc::new(raul_ui_service::pictures::EnginePictures::new(
+                self.context.clone(),
+                request,
+            ))
+        });
+        let job = raul_ui_service::pictures::job(runner);
+        self.start_direct(Action::Scene, job, false)
     }
 
     /// Starts the benchmark (`raul bench game` over the quick suite) as a job that runs in this process. Its result is

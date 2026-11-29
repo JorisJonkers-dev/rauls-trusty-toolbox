@@ -204,6 +204,17 @@ pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
 /// A [`section_header`] that also draws its fold button, turned for `open` (the demo's `fold`, which rotates 90
 /// degrees while the section is open).
 pub fn section_header_open(ui: &mut egui::Ui, title: &str, open: Option<bool>) -> egui::Response {
+    section_header_icon(ui, title, open, None)
+}
+
+/// A [`section_header_open`] with the section's icon between the accent tick and the title (the demo's `sech` with an
+/// icon before its words).
+pub fn section_header_icon(
+    ui: &mut egui::Ui,
+    title: &str,
+    open: Option<bool>,
+    icon: Option<Icon>,
+) -> egui::Response {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let galley = ui.painter().layout_no_wrap(
@@ -229,11 +240,21 @@ pub fn section_header_open(ui: &mut egui::Ui, title: &str, open: Option<bool>) -
         egui::vec2(sizes::SECTION_BAR_WIDTH, sizes::SECTION_BAR_HEIGHT),
     );
     p.rect_filled(bar, sizes::SECTION_BAR_RADIUS, t.accent.color());
+    let mut title_x = bar.right() + sizes::SECTION_BAR_GAP;
+    if let Some(icon) = icon {
+        icons::paint(
+            p,
+            egui::Rect::from_center_size(
+                egui::pos2(title_x + 8.0, rect.center().y),
+                egui::vec2(16.0, 16.0),
+            ),
+            icon,
+            t.text.color(),
+        );
+        title_x += 24.0;
+    }
     p.galley(
-        egui::pos2(
-            bar.right() + sizes::SECTION_BAR_GAP,
-            rect.center().y - galley.size().y / 2.0,
-        ),
+        egui::pos2(title_x, rect.center().y - galley.size().y / 2.0),
         galley,
         t.text.color(),
     );

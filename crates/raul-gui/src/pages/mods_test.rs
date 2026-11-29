@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The "Test your setup" tab of the Mods page (F-TEST-01, F-TEST-03, F-TEST-04, F-TEST-06): the stability test
-//! card with its states, the benchmark and location pictures cards, and the log.
+//! The "Test your setup" tab of the Mods page (F-TEST-01, F-TEST-03, F-TEST-04, F-TEST-06): the benchmark with its
+//! history, the stability test with the setups known stable, the location pictures and the log.
 //!
 //! The stability test runs: Run starts `raul scene sweep` over the Mojave places (and the Capital Wasteland ones with
 //! Tale of Two Wastelands) as a job in this process ([`raul_ui_service::stability`]), the card follows the place it is
 //! at, and Cancel ends it. A pass is handed to the shell, which gives it to the page that owns the Known stable record
-//! (Home); this tab keeps no record of its own. The benchmark runs `raul bench game` as a job in this process
-//! ([`raul_ui_service::benchmark`]); the tab keeps the last result and the one before it per profile, and shows the
-//! four numbers and the frame rate of each place of the run against the previous run. The pictures have no job yet,
-//! so their button is disabled and nothing is faked there. A run that is handed to the state (a fixture) shows as it
-//! will.
+//! (Home); this tab keeps no record of its own, it lists the one it is shown. The benchmark runs `raul bench game` as a
+//! job in this process ([`raul_ui_service::benchmark`]); every run is kept per profile with the mod setup it measured,
+//! and the chart draws them over time. The pictures are taken by `raul scene run` and read from where the engine stored
+//! them ([`raul_ui_service::pictures`]). The log keeps the warnings and errors of the runs, saved with the profile.
+//! The tab follows its jobs on every page ([`TestTab::background`]), so a run that ends elsewhere is recorded then.
+
+mod chart;
+mod log;
+mod pictures;
 
 use super::home::{BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, untested_banner};
-use super::mods::magnifier;
 use super::{PageCx, StabilityPass, Untested};
 use crate::icons::Icon;
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Row, Tone, section_header, segmented, tag};
+use crate::widgets::{self, ButtonKind, Row, Tone, section_header_icon, segmented, tag};
 use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_test::{Chip, Level, LogFilter, LogLine, State, Tab, place_count};
+use raul_ui_model::pages::mods_test::{
+    Chip, Level, LogFilter, LogLine, State, Tab, clock, place_count, short_date,
+};
 use raul_ui_service::benchmark::{BenchmarkRecord, BenchmarkRequest, BenchmarkResult};
 use raul_ui_service::stability::{StabilityRequest, StabilityResult, parse_result};
 use std::time::{Duration, Instant};
@@ -30,6 +35,7 @@ crate::texts!(TEXTS {
     RUN_BENCHMARK = "Run benchmark";
     NO_BENCHMARK = "No benchmark yet.";
     BENCHMARK_HOVER = "There is no Instance to test.";
+    BENCHMARK_BUSY_HOVER = "Another test is running.";
     BENCHMARK_RUNNING = "Running the benchmark";
     BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places · {s} s";
     BENCH_STARTED = "Benchmark started";
@@ -38,10 +44,14 @@ crate::texts!(TEXTS {
     STOPPING_BENCH = "Stopping the benchmark";
     TILE_AVERAGE = "Average";
     TILE_LOW = "1 % low";
+    TILE_LOW_NOTE = "lowest place";
     TILE_FRAME = "Frame time";
     TILE_AGAINST = "Against";
-    CHART_NOTE = "Frames per second at each place of the run; dashed: the run before";
-    CHART_NOTE_ALONE = "Frames per second at each place of the run";
+    TILE_FIRST = "First run";
+    CHART_EMPTY = "Run the benchmark twice to see a history.";
+    CHART_LEGEND_AVERAGE = "Average fps";
+    CHART_LEGEND_LOW = "1 % low, dashed";
+    CHART_LEGEND_CHANGES = "Changes to the setup";
     STABILITY = "Stability test";
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
@@ -49,7 +59,14 @@ crate::texts!(TEXTS {
     NOT_STABLE = "This exact mod set and order has no passed test yet.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_INSTANCE_HOVER = "There is no Instance to test.";
+    STABILITY_BUSY_HOVER = "Another test is running.";
+    KNOWN_STABLE = "Known stable setups";
+    KNOWN_NONE = "None yet. A passed test adds the setup here.";
+    KNOWN_PASSED = "Passed {date}";
+    MATCHES_NOW = "Matches now";
     STARTED = "Stability test started";
+    FINISHED = "Stability test finished";
+    FINISHED_PASSED = "Passed";
     STOPPING_TEST = "Stopping the test";
     STOPPED_IN = "The game stopped in {place}";
     COULD_NOT_RUN = "The stability test could not run";
@@ -60,9 +77,30 @@ crate::texts!(TEXTS {
     TAKE_PICTURES = "Take pictures";
     NO_PICTURES = "No pictures yet.";
     PICTURES_NOTE = "Same spot, same time of day, side by side";
-    PICTURES_HOVER = "The Toolbox cannot take pictures yet.";
+    TAKE_PICTURES_HOVER = "Another test is running.";
+    TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";
+    NO_DATA_FOLDER = "Raul has no data folder here, so it has nowhere to keep pictures.";
+    PICS_STARTED = "Taking pictures started";
+    PICS_RUNNING = "Taking pictures";
+    PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
+    PIC_NEW = "New pictures taken";
+    COULD_NOT_PICS = "The pictures could not be taken";
+    STOPPING_PICS = "Stopping the pictures";
+    SEARCH_PLACES = "Search places";
+    NO_PLACE_MATCH = "No place matches.";
+    ALL_PLACES = "All {n}";
+    FEWER_PLACES = "Fewer";
+    PIC_SETS = "{n} sets";
+    PIC_ZOOM_HINT = "Wheel zooms, drag pans, double-click resets";
+    PIC_LOADING = "Loading the picture";
+    PIC_MISSING = "This set has no picture of {place}.";
+    PIC_BROKEN = "This picture cannot be shown: {why}";
+    PIC_PICK_A = "Picture A";
+    PIC_PICK_B = "Picture B";
+    PIC_SINGLE_NAME = "Picture";
     LOG = "Log";
     LOG_CLEAN = "Clean";
+    LOG_SCROLL = "Full log";
     WARNING = "Warning";
     ERROR = "Error";
     LOG_NONE = "No warnings or errors from the last runs.";
@@ -92,16 +130,28 @@ pub struct TestTab {
     stopping: bool,
     /// The palette or the Home banner asked for a run: it starts when the tab is drawn with an Instance.
     pub autostart: bool,
-    /// The last benchmark and the one before it, for the active profile.
+    /// Every benchmark of the active profile, with the setup each measured.
     pub bench: BenchmarkRecord,
     /// The job that runs the benchmark, while one does.
     bench_job: Option<JobId>,
     /// When the benchmark started.
     bench_started: Option<Instant>,
+    /// The setup the benchmark measures: the one at its start.
+    bench_setup: Option<Setup>,
     /// Cancel was pressed on the benchmark; the job has not ended yet.
     bench_stopping: bool,
     /// The palette asked for a benchmark: it starts when the tab is drawn with an Instance.
     pub autostart_bench: bool,
+    /// What the benchmark chart remembers between frames.
+    chart: chart::ChartState,
+    /// The lines of the full log that show.
+    shown: log::Shown,
+    /// The location pictures card.
+    pub pictures: pictures::PicturesTab,
+    /// Whether the list of known stable setups is open.
+    pub stable_open: bool,
+    /// The setup the last frame drew, so a job that ends on another page still knows what it ran over.
+    last_setup: Option<Setup>,
 }
 
 impl TestTab {
@@ -111,6 +161,21 @@ impl TestTab {
             state,
             ..TestTab::default()
         }
+    }
+
+    /// Takes what the profile saved: its benchmark history and its log.
+    pub fn restore(&mut self, saved: &crate::store::AppState) {
+        self.stability = saved.stability();
+        self.bench = saved.benchmark();
+        self.state.log = saved.test_log();
+        self.state.revision += 1;
+        self.state.opened = None;
+    }
+
+    /// Gives what the profile keeps: the benchmark history and the log.
+    pub fn capture(&self, saved: &mut crate::store::AppState) {
+        saved.set_benchmark(self.bench.clone());
+        saved.set_test_log(self.state.log.clone());
     }
 
     /// Ends the running test as passed: records the pass for `setup` at `now`. Returns whether one was running.
@@ -140,6 +205,20 @@ impl TestTab {
         segmented(ui, &labels, at).map(|i| Tab::ALL[i])
     }
 
+    /// Whether a run that needs the game is going.
+    fn game_busy(&self) -> bool {
+        self.job.is_some() || self.bench_job.is_some() || self.pictures.busy()
+    }
+
+    /// Follows the runs whichever page is open: a pass, a crash, a benchmark or new pictures are taken in when they end,
+    /// not when the tab is next looked at.
+    pub fn background(&mut self, cx: &mut PageCx<'_>) {
+        let ctx = cx.repaint.clone();
+        self.follow_run(ctx.as_ref(), cx);
+        self.follow_bench(ctx.as_ref(), cx);
+        self.pictures.follow(ctx.as_ref(), cx, &mut self.state);
+    }
+
     /// Draws the tab's content for `setup`, which is the setup of the Instance `instance` and its Profile `profile`.
     pub fn ui(
         &mut self,
@@ -154,9 +233,9 @@ impl TestTab {
         if let Some(known) = &cx.shell.stability {
             self.stability.clone_from(known);
         }
+        self.last_setup = Some(setup.clone());
         self.banner(ui, cx);
-        self.follow_run(ui, cx);
-        self.follow_bench(ui, cx);
+        self.background(cx);
         let bench_request = instance.map(|i| BenchmarkRequest {
             instance: Some(i.into()),
             profile: profile.map(str::to_owned),
@@ -166,7 +245,7 @@ impl TestTab {
             bench = Click::Run;
         }
         match (bench, bench_request) {
-            (Click::Run, Some(request)) => self.start_bench(ui, cx, &request),
+            (Click::Run, Some(request)) => self.start_bench(ui, cx, setup, &request),
             (Click::Cancel, _) => self.stop_bench(cx),
             _ => {}
         }
@@ -188,8 +267,10 @@ impl TestTab {
             Click::Cancel => self.stop_run(cx),
             Click::None => {}
         }
-        Self::pictures(ui, &t);
-        self.log(ui, &t);
+        let others = self.job.is_some() || self.bench_job.is_some();
+        self.pictures
+            .ui(ui, cx, &t, profile, instance, others, &mut self.state);
+        log::card(ui, &t, &mut self.state, &mut self.shown);
     }
 
     /// The untested-setup banner, the same as on Home and Load order: "Run stability test" starts the run here.
@@ -209,21 +290,27 @@ impl TestTab {
     }
 
     /// Starts the benchmark as a job.
-    fn start_bench(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>, request: &BenchmarkRequest) {
-        if self.bench_job.is_some() || self.job.is_some() {
+    fn start_bench(
+        &mut self,
+        ui: &egui::Ui,
+        cx: &mut PageCx<'_>,
+        setup: &Setup,
+        request: &BenchmarkRequest,
+    ) {
+        if self.game_busy() {
             return;
         }
         match cx.jobs.start_benchmark(request) {
             Ok(id) => {
                 self.bench_job = Some(id);
                 self.bench_started = Some(Instant::now());
+                self.bench_setup = Some(setup.clone());
                 self.bench_stopping = false;
                 self.state
-                    .log
-                    .push(LogLine::new(Level::Info, "00:00", BENCH_STARTED, ""));
+                    .push_log(LogLine::new(Level::Info, "00:00", BENCH_STARTED, ""));
                 ui.ctx().request_repaint();
             }
-            Err(e) => self.state.log.push(LogLine::new(
+            Err(e) => self.state.push_log(LogLine::new(
                 Level::Error,
                 "00:00",
                 COULD_NOT_BENCH,
@@ -242,12 +329,14 @@ impl TestTab {
     }
 
     /// Follows the benchmark job: keeps its result when it ends well, says why when it does not.
-    fn follow_bench(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>) {
+    fn follow_bench(&mut self, ctx: Option<&egui::Context>, cx: &mut PageCx<'_>) {
         let Some(id) = self.bench_job else {
             return;
         };
         if !cx.jobs.is_over(id) {
-            ui.ctx().request_repaint_after(Duration::from_millis(500));
+            if let Some(ctx) = ctx {
+                ctx.request_repaint_after(Duration::from_millis(500));
+            }
             return;
         }
         self.bench_job = None;
@@ -255,6 +344,7 @@ impl TestTab {
             .bench_started
             .take()
             .map_or(0, |at| at.elapsed().as_secs());
+        let setup = self.bench_setup.take();
         if std::mem::take(&mut self.bench_stopping) {
             return;
         }
@@ -266,7 +356,20 @@ impl TestTab {
         if let Some(r) = result {
             cx.shell
                 .toast(BENCH_DONE.replace("{fps}", &format!("{:.0}", r.avg_fps)));
-            self.bench.push(r);
+            let (sig, mods) = setup.as_ref().map_or_else(
+                || (String::new(), Vec::new()),
+                |s| {
+                    (
+                        signature(s),
+                        s.mods
+                            .iter()
+                            .filter(|(_, on)| *on)
+                            .map(|(name, _)| name.clone())
+                            .collect(),
+                    )
+                },
+            );
+            self.bench.push(r, &sig, &mods);
             return;
         }
         let why = cx.jobs.output(id).map_or_else(
@@ -277,10 +380,12 @@ impl TestTab {
             },
             super::settings::failure_of,
         );
-        let clock = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
-        self.state
-            .log
-            .push(LogLine::new(Level::Error, &clock, COULD_NOT_BENCH, &why));
+        self.state.push_log(LogLine::new(
+            Level::Error,
+            &clock(elapsed),
+            COULD_NOT_BENCH,
+            &why,
+        ));
     }
 
     /// Starts the stability test of `setup` as a job.
@@ -291,10 +396,7 @@ impl TestTab {
         setup: &Setup,
         request: StabilityRequest,
     ) {
-        if self.job.is_some()
-            || self.bench_job.is_some()
-            || !self.state.start(place_count(request.ttw))
-        {
+        if self.game_busy() || !self.state.start(place_count(request.ttw)) {
             return;
         }
         match cx.jobs.start_stability(request) {
@@ -303,7 +405,7 @@ impl TestTab {
                 self.started = Some(Instant::now());
                 self.run_setup = Some(setup.clone());
                 self.stopping = false;
-                self.state.log.push(LogLine::new(
+                self.state.push_log(LogLine::new(
                     Level::Info,
                     "00:00",
                     STARTED,
@@ -313,7 +415,7 @@ impl TestTab {
             }
             Err(e) => {
                 self.state.cancel();
-                self.state.log.push(LogLine::new(
+                self.state.push_log(LogLine::new(
                     Level::Error,
                     "00:00",
                     COULD_NOT_RUN,
@@ -334,7 +436,7 @@ impl TestTab {
     }
 
     /// Follows the job: the place it is at while it runs, its end when it has one.
-    fn follow_run(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>) {
+    fn follow_run(&mut self, ctx: Option<&egui::Context>, cx: &mut PageCx<'_>) {
         let Some(id) = self.job else {
             return;
         };
@@ -347,7 +449,9 @@ impl TestTab {
             self.state.advance(place, minutes, 0);
         }
         if !cx.jobs.is_over(id) {
-            ui.ctx().request_repaint_after(Duration::from_millis(500));
+            if let Some(ctx) = ctx {
+                ctx.request_repaint_after(Duration::from_millis(500));
+            }
             return;
         }
         self.job = None;
@@ -357,7 +461,6 @@ impl TestTab {
             return;
         }
         let at = now_secs();
-        let clock = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
         let result = cx
             .jobs
             .output(id)
@@ -365,9 +468,13 @@ impl TestTab {
             .and_then(|o| parse_result(&o.stdout));
         match (result, setup) {
             (Some(r), Some(setup)) if r.passed => {
+                self.log_engine(&r);
                 self.passed(cx, &setup, &r, at);
             }
-            (Some(r), _) => self.crashed(&r, at, &clock),
+            (Some(r), _) => {
+                self.log_engine(&r);
+                self.crashed(&r, at, &clock(elapsed));
+            }
             (None, _) => {
                 let why = cx.jobs.output(id).map_or_else(
                     || {
@@ -378,10 +485,29 @@ impl TestTab {
                     super::settings::failure_of,
                 );
                 self.state.cancel();
-                self.state
-                    .log
-                    .push(LogLine::new(Level::Error, &clock, COULD_NOT_RUN, &why));
+                self.state.push_log(LogLine::new(
+                    Level::Error,
+                    &clock(elapsed),
+                    COULD_NOT_RUN,
+                    &why,
+                ));
             }
+        }
+    }
+
+    /// The warnings and errors the engine logged during the run go to the log with the time they were logged at.
+    fn log_engine(&mut self, r: &StabilityResult) {
+        for entry in &r.engine_log {
+            self.state.push_log(LogLine::new(
+                if entry.error {
+                    Level::Error
+                } else {
+                    Level::Warning
+                },
+                &clock(entry.at_secs),
+                &entry.text,
+                "",
+            ));
         }
     }
 
@@ -390,6 +516,12 @@ impl TestTab {
         let Some(label) = self.state.finish_passed(at, r.minutes, r.hitches) else {
             return;
         };
+        self.state.push_log(LogLine::new(
+            Level::Info,
+            &clock(u64::from(r.minutes) * 60),
+            FINISHED,
+            FINISHED_PASSED,
+        ));
         cx.shell.stability_passes.push(StabilityPass {
             signature: signature(setup),
             label,
@@ -408,7 +540,7 @@ impl TestTab {
         let place = r.crashed_at.clone().unwrap_or_default();
         self.state.finish_crashed(at, &place, r.minutes);
         let detail = r.lines.join("\n");
-        self.state.log.push(LogLine::new(
+        self.state.push_log(LogLine::new(
             Level::Error,
             clock,
             &STOPPED_IN.replace("{place}", &place),
@@ -416,13 +548,13 @@ impl TestTab {
         ));
     }
 
-    /// The benchmark card: Run (or Cancel), the progress while it runs, and the last result with its chart.
-    fn benchmark(&self, ui: &mut egui::Ui, t: &Tokens, has_instance: bool) -> Click {
+    /// The benchmark card: Run (or Cancel), the progress while it runs, and the last result with its history.
+    fn benchmark(&mut self, ui: &mut egui::Ui, t: &Tokens, has_instance: bool) -> Click {
         let mut click = Click::None;
         let running = self.bench_job.is_some();
-        let idle = !running && self.job.is_none();
+        let idle = !self.game_busy();
         widgets::card(ui, |ui| {
-            card_header(ui, BENCHMARK, |ui| {
+            card_header(ui, BENCHMARK, Some(Icon::Bolt), |ui| {
                 if running {
                     if widgets::small_button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked() {
                         click = Click::Cancel;
@@ -439,7 +571,12 @@ impl TestTab {
                     )
                 });
                 let clicked = button.inner.clicked();
-                button.response.on_disabled_hover_text(BENCHMARK_HOVER);
+                let hover = if has_instance {
+                    BENCHMARK_BUSY_HOVER
+                } else {
+                    BENCHMARK_HOVER
+                };
+                button.response.on_disabled_hover_text(hover);
                 if can && clicked {
                     click = Click::Run;
                 }
@@ -456,12 +593,10 @@ impl TestTab {
                 );
                 ui.add_space(8.0);
             }
-            match &self.bench.last {
-                Some(last) => result_view(ui, t, last, &self.bench),
-                None if !running => {
-                    ui.label(RichText::new(NO_BENCHMARK).color(t.muted.color()));
-                }
-                None => {}
+            if self.bench.last().is_some() {
+                chart::result_view(ui, t, &self.bench, &mut self.chart);
+            } else if !running {
+                ui.label(RichText::new(NO_BENCHMARK).color(t.muted.color()));
             }
         });
         click
@@ -478,10 +613,10 @@ impl TestTab {
         let mut show_in_log = false;
         let mut click = Click::None;
         let any_on = setup.mods.iter().any(|(_, on)| *on);
-        let idle = self.job.is_none();
+        let idle = !self.game_busy();
         let ttw = self.ttw || setup.ttw;
         widgets::card(ui, |ui| {
-            card_header(ui, STABILITY, |ui| {
+            card_header(ui, STABILITY, Some(Icon::Shield), |ui| {
                 match chip {
                     Some(Chip::TestedStable) => tag(ui, Tone::Ok, Chip::TestedStable.label()),
                     Some(Chip::NotTested) => tag(ui, Tone::Warn, Chip::NotTested.label()),
@@ -503,23 +638,36 @@ impl TestTab {
                     selected: false,
                 }
                 .show(ui, |_| {});
+                ui.add_space(widgets::sizes::ROWS_GAP);
                 if let Some(last) = &self.state.last {
-                    let (title, line) = (if last.passed() { PASSED } else { CRASHED }, last.line());
-                    let response = Row {
-                        title,
-                        sub: Some(&line),
-                        selected: false,
-                    }
-                    .show(ui, |ui| {
-                        if !last.passed()
-                            && widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG).clicked()
-                        {
-                            show_in_log = true;
-                        }
+                    let passed = last.passed();
+                    let line = last.line();
+                    widgets::row_frame(ui, false, |ui| {
+                        ui.horizontal(|ui| {
+                            let (tone, word) = if passed {
+                                (Tone::Ok, PASSED)
+                            } else {
+                                (Tone::Err, CRASHED)
+                            };
+                            widgets::status_text(ui, tone, word);
+                            ui.label(RichText::new(&line).color(t.muted.color()));
+                            if !passed {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
+                                            .clicked()
+                                        {
+                                            show_in_log = true;
+                                        }
+                                    },
+                                );
+                            }
+                        });
                     });
-                    let _ = response;
                 }
             }
+            self.known_stable(ui, t, setup);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(self.state.note(ttw)).color(t.muted.color()));
@@ -535,10 +683,12 @@ impl TestTab {
                             ButtonKind::Primary
                         };
                         let can = idle && any_on && has_instance;
-                        let hover = if has_instance {
-                            STABILITY_HOVER
-                        } else {
+                        let hover = if !has_instance {
                             NO_INSTANCE_HOVER
+                        } else if !idle {
+                            STABILITY_BUSY_HOVER
+                        } else {
+                            STABILITY_HOVER
                         };
                         let button = ui.add_enabled_ui(can, |ui| {
                             widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
@@ -558,115 +708,42 @@ impl TestTab {
         click
     }
 
-    fn pictures(ui: &mut egui::Ui, t: &Tokens) {
-        widgets::card(ui, |ui| {
-            card_header(ui, PICTURES, |_| {});
-            ui.add_space(8.0);
-            ui.label(RichText::new(NO_PICTURES).color(t.muted.color()));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(PICTURES_NOTE).color(t.muted.color()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled_ui(false, |ui| {
-                        widgets::button_icon(
-                            ui,
-                            ButtonKind::Primary,
-                            Some(Icon::Camera),
-                            TAKE_PICTURES,
-                        )
-                    })
-                    .response
-                    .on_disabled_hover_text(PICTURES_HOVER);
-                });
-            });
-        });
-    }
-
-    fn log(&mut self, ui: &mut egui::Ui, t: &Tokens) {
-        let (warnings, errors) = (self.state.warnings(), self.state.errors());
-        widgets::card(ui, |ui| {
-            card_header(ui, LOG, |ui| {
-                if errors > 0 {
-                    tag(ui, Tone::Err, &count(errors, "error"));
+    /// "Known stable setups · N": the setups that passed a test, newest first, the one that is the setup now marked.
+    fn known_stable(&mut self, ui: &mut egui::Ui, t: &Tokens, setup: &Setup) {
+        let now = signature(setup);
+        let mut known: Vec<_> = self.stability.known().to_vec();
+        known.sort_by_key(|k| std::cmp::Reverse(k.at_secs));
+        let title = format!("{KNOWN_STABLE} · {}", known.len());
+        let open = self.stable_open;
+        let response = widgets::fold_row(
+            ui,
+            &title,
+            open,
+            |ui| {
+                ui.label(RichText::new(&title).color(t.muted.color()));
+            },
+            |ui| {
+                if known.is_empty() {
+                    ui.label(RichText::new(KNOWN_NONE).color(t.muted.color()));
                 }
-                if warnings > 0 {
-                    tag(ui, Tone::Warn, &count(warnings, "warning"));
-                }
-                if warnings + errors == 0 {
-                    tag(ui, Tone::Ok, LOG_CLEAN);
-                }
-            });
-            ui.add_space(8.0);
-            let preview = self.state.preview();
-            if preview.is_empty() {
-                ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
-            }
-            for line in preview {
-                log_line(ui, line, false);
-            }
-            let title = format!("{FULL_LOG} · {} lines", self.state.log.len());
-            let open = self.state.full_log_open;
-            let response = widgets::fold_row(
-                ui,
-                &title,
-                open,
-                |ui| {
-                    ui.label(RichText::new(&title).color(t.muted.color()));
-                },
-                |ui| self.full_log(ui, t),
-            );
-            if response.clicked() {
-                self.state.full_log_open = !open;
-            }
-        });
-    }
-
-    fn full_log(&mut self, ui: &mut egui::Ui, t: &Tokens) {
-        {
-            let labels: Vec<String> = LogFilter::ALL
-                .iter()
-                .map(|f| f.label().to_owned())
-                .collect();
-            let at = LogFilter::ALL
-                .iter()
-                .position(|f| *f == self.state.filter)
-                .unwrap_or(0);
-            if let Some(i) = segmented(ui, &labels, at) {
-                self.state.filter = LogFilter::ALL[i];
-            }
-            ui.add_space(8.0);
-            egui::Frame::new()
-                .fill(t.raise2.color())
-                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
-                .inner_margin(egui::Margin::symmetric(16, 0))
-                .show(ui, |ui| {
-                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
-                    ui.set_width(ui.available_width().min(260.0));
-                    ui.horizontal_centered(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        magnifier(ui, rect.center(), t);
-                        let width = ui.available_width();
-                        ui.add_sized(
-                            [width, 24.0],
-                            egui::TextEdit::singleline(&mut self.state.query)
-                                .hint_text(SEARCH_LOG)
-                                .frame(egui::Frame::NONE)
-                                .align(egui::Align2::LEFT_CENTER),
-                        );
+                for k in &known {
+                    let sub = KNOWN_PASSED.replace("{date}", &short_date(k.at_secs));
+                    Row {
+                        title: &k.label,
+                        sub: Some(&sub),
+                        selected: false,
+                    }
+                    .show(ui, |ui| {
+                        if k.signature == now {
+                            tag(ui, Tone::Ok, MATCHES_NOW);
+                        }
                     });
-                });
-        }
-        ui.add_space(8.0);
-        let shown = self.state.shown();
-        if shown.is_empty() {
-            ui.label(RichText::new(NOTHING_MATCHES).color(t.muted.color()));
-        }
-        for i in shown {
-            let line = self.state.log[i].clone();
-            if log_line(ui, &line, self.state.opened == Some(i)).clicked() {
-                self.state.toggle_line(i);
-            }
+                    ui.add_space(widgets::sizes::ROWS_GAP);
+                }
+            },
+        );
+        if response.clicked() {
+            self.stable_open = !open;
         }
     }
 }
@@ -690,9 +767,14 @@ fn count(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
-/// A card's header: the section bar with its title, and `trailing` at its right end.
-fn card_header(ui: &mut egui::Ui, title: &str, trailing: impl FnOnce(&mut egui::Ui)) {
-    let response = section_header(ui, title);
+/// A card's header: the section bar with its icon and title, and `trailing` at its right end.
+fn card_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    icon: Option<Icon>,
+    trailing: impl FnOnce(&mut egui::Ui),
+) {
+    let response = section_header_icon(ui, title, None, icon);
     let inner = response.rect.shrink2(egui::vec2(12.0, 0.0));
     let mut right = ui.new_child(
         egui::UiBuilder::new()
@@ -725,207 +807,6 @@ fn run_panel(
         });
 }
 
-/// One line of the log: its time and its text, a tag for a warning or an error; opened, its detail under it.
-fn log_line(ui: &mut egui::Ui, line: &LogLine, open: bool) -> egui::Response {
-    let sub = open
-        .then_some(line.detail.as_str())
-        .filter(|d| !d.is_empty());
-    let title = format!("{}  {}", line.time, line.text);
-    Row {
-        title: &title,
-        sub,
-        selected: open,
-    }
-    .show(ui, |ui| match line.level {
-        Level::Info => {}
-        Level::Warning => {
-            tag(ui, Tone::Warn, WARNING);
-        }
-        Level::Error => {
-            tag(ui, Tone::Err, ERROR);
-        }
-    })
-}
-
-/// The four numbers of `last` and the chart of its frame rates, against the run before it.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn result_view(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &BenchmarkRecord) {
-    let against = record.against_percent();
-    let when = record.previous.as_ref().map(|p| day_month(p.at_secs));
-    let gap = 8.0;
-    // Four tiles in a row, two by two in a narrow window.
-    let columns: f32 = if ui.available_width() >= 560.0 {
-        4.0
-    } else {
-        2.0
-    };
-    let width = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor();
-    let (value, color) = match against {
-        Some(p) => (
-            format!("{p:+.0} %"),
-            Some(if p >= 0.0 {
-                t.ok.color()
-            } else {
-                t.warn.color()
-            }),
-        ),
-        None => ("\u{2014}".to_owned(), None),
-    };
-    let title = when.as_ref().map_or_else(
-        || TILE_AGAINST.to_owned(),
-        |d| format!("{TILE_AGAINST} {d}"),
-    );
-    let average = format!("{:.0} fps", last.avg_fps);
-    let low = format!("{:.0} fps", last.low1_fps);
-    let frame = format!("{:.1} ms", last.frame_ms);
-    let p99 = format!("p99 {:.1} ms", last.p99_ms);
-    let tiles = [
-        (TILE_AVERAGE, average, Some(t.ok.color()), None),
-        (TILE_LOW, low, None, None),
-        (TILE_FRAME, frame, None, Some(p99)),
-        (title.as_str(), value, color, None),
-    ];
-    for row in tiles.chunks(columns as usize) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            for (label, value, color, sub) in row {
-                tile(ui, t, width, label, value, *color, sub.as_deref());
-            }
-        });
-        ui.add_space(gap);
-    }
-    ui.add_space(12.0);
-    let previous = record.previous.as_ref().map(|p| p.samples.as_slice());
-    chart(ui, t, &last.samples, previous);
-    ui.add_space(4.0);
-    let note = if previous.is_some_and(|p| !p.is_empty()) {
-        CHART_NOTE
-    } else {
-        CHART_NOTE_ALONE
-    };
-    ui.add(egui::Label::new(RichText::new(note).color(t.muted.color())).wrap());
-}
-
-/// One stat tile: its label, its big value (in `color` when given) and a small line under it.
-fn tile(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    width: f32,
-    label: &str,
-    value: &str,
-    color: Option<egui::Color32>,
-    sub: Option<&str>,
-) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 92.0), egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, widgets::sizes::ROW_RADIUS, t.raise2.color());
-    let mut inner = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect.shrink(14.0))
-            .layout(egui::Layout::top_down(egui::Align::LEFT)),
-    );
-    inner.add(egui::Label::new(RichText::new(label).color(t.muted.color())).truncate());
-    inner.label(
-        RichText::new(value)
-            .size(22.0)
-            .color(color.unwrap_or_else(|| t.text.color()))
-            .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
-    );
-    if let Some(sub) = sub {
-        inner.label(RichText::new(sub).color(t.muted.color()));
-    }
-}
-
-/// The line chart of `samples` (frames per second at each place of the run) with the run before it dashed, drawn with
-/// the painter: the grid in steps of ten, the line and a dot at each place.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-fn chart(ui: &mut egui::Ui, t: &Tokens, samples: &[f64], previous: Option<&[f64]>) {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), 180.0),
-        egui::Sense::hover(),
-    );
-    let all = samples.iter().chain(previous.unwrap_or(&[]));
-    let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-    if samples.is_empty() || lo > hi {
-        return;
-    }
-    let (floor, ceil) = (
-        (lo / 10.0).floor() * 10.0,
-        ((hi / 10.0).ceil() * 10.0).max(lo + 10.0),
-    );
-    let plot = egui::Rect::from_min_max(
-        rect.min + egui::vec2(40.0, 8.0),
-        rect.max - egui::vec2(12.0, 8.0),
-    );
-    let painter = ui.painter_at(rect);
-    let y = |v: f64| plot.bottom() - ((v - floor) / (ceil - floor)) as f32 * plot.height();
-    let x = |i: usize, n: usize| {
-        if n < 2 {
-            plot.center().x
-        } else {
-            plot.left() + plot.width() * i as f32 / (n - 1) as f32
-        }
-    };
-    let font = egui::FontId::proportional(12.0);
-    let mut line = floor;
-    while line <= ceil {
-        let at = y(line);
-        painter.hline(plot.x_range(), at, egui::Stroke::new(1.0, t.line.color()));
-        painter.text(
-            egui::pos2(plot.left() - 8.0, at),
-            egui::Align2::RIGHT_CENTER,
-            format!("{line:.0}"),
-            font.clone(),
-            t.muted.color(),
-        );
-        line += 10.0;
-    }
-    let points = |values: &[f64]| -> Vec<egui::Pos2> {
-        values
-            .iter()
-            .enumerate()
-            .map(|(i, v)| egui::pos2(x(i, values.len()), y(*v)))
-            .collect()
-    };
-    if let Some(previous) = previous.filter(|p| p.len() > 1) {
-        painter.extend(egui::Shape::dashed_line(
-            &points(previous),
-            egui::Stroke::new(2.0, t.muted.color()),
-            6.0,
-            5.0,
-        ));
-    }
-    let now = points(samples);
-    painter.add(egui::Shape::line(
-        now.clone(),
-        egui::Stroke::new(3.0, t.accent.color()),
-    ));
-    for p in now {
-        painter.circle_filled(p, 4.5, t.accent.color());
-    }
-    response.on_hover_text(CHART_NOTE);
-}
-
-/// "23 Nov": the day of `secs` (Unix seconds, UTC).
-fn day_month(secs: u64) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = i64::try_from(secs / 86_400).unwrap_or(0) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let _ = era;
-    format!(
-        "{day} {}",
-        MONTHS[usize::try_from(month - 1).unwrap_or(0).min(11)]
-    )
-}
 /// The Instance the fixtures test.
 const FIXTURE_INSTANCE: &str = "/users/player/raul-storage/instance";
 
@@ -1026,17 +907,18 @@ pub fn fixtures() -> Vec<super::Fixture> {
         p99_ms: 1000.0 / (avg * 0.58),
         samples: samples.to_vec(),
     };
-    // Synthetic numbers: the run before (23 Nov 2024), then the latest.
-    benchmark.bench.push(result(
-        1_732_320_000,
-        70.0,
-        &[64.0, 68.0, 61.0, 70.0, 74.0, 72.0],
-    ));
-    benchmark.bench.push(result(
-        1_732_752_000,
-        73.0,
-        &[68.0, 70.0, 66.0, 71.0, 74.0, 73.0],
-    ));
+    // Synthetic numbers, only for the snapshots: three runs over a few days, the setup changing before the last.
+    let day = 86_400;
+    let mods: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+    benchmark
+        .bench
+        .push(result(1_732_320_000, 70.0, &[]), "a", &mods[..2]);
+    benchmark
+        .bench
+        .push(result(1_732_320_000 + 2 * day, 66.0, &[]), "a", &mods[..2]);
+    benchmark
+        .bench
+        .push(result(1_732_320_000 + 5 * day, 73.0, &[]), "b", &mods);
 
     // The Instance is the shell's too, so the page keeps it and the Run button is available, as it is for a person.
     let with_instance = |name, page| {
@@ -1052,16 +934,4 @@ pub fn fixtures() -> Vec<super::Fixture> {
         with_instance("test-crashed", page(crashed)),
         with_instance("test-log", page(full_log)),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_day_reads_as_day_and_month() {
-        assert_eq!(day_month(0), "1 Jan");
-        assert_eq!(day_month(1_732_320_000), "23 Nov");
-        assert_eq!(day_month(1_709_164_800), "29 Feb");
-    }
 }

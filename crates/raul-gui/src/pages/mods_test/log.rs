@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The log card of the Test tab: the last warnings and errors with their times, and the full log under a fold with the
+//! filter All, Warnings and Errors and a search.
+//!
+//! The full log is drawn a screenful at a time and what the filter and the search let through is worked out again only
+//! when the filter, the search or the log changed, so a log of thousands of lines scrolls as fast as one of ten.
+
+use super::{
+    ERROR, FULL_LOG, LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NOTHING_MATCHES, SEARCH_LOG, WARNING,
+    card_header, count,
+};
+use crate::icons::Icon;
+use crate::theme::Tokens;
+use crate::widgets::{self, Tone, segmented, tag};
+use eframe::egui::{self, RichText};
+use raul_ui_model::pages::mods_test::{Level, LogFilter, LogLine, State};
+use std::ops::Range;
+
+/// The height of one line of the full log.
+const ROW_H: f32 = 40.0;
+/// The height of the box the full log scrolls in.
+const BOX_H: f32 = 360.0;
+
+/// What the full log worked out and keeps until the log, the filter or the search changes.
+#[derive(Debug, Default)]
+pub struct Shown {
+    key: Option<(LogFilter, String, u64, usize)>,
+    /// The lines that show, by index in the log.
+    pub lines: Vec<usize>,
+}
+
+impl Shown {
+    /// The lines of `state` that show, worked out again only when something they depend on changed.
+    pub fn of(&mut self, state: &State) -> &[usize] {
+        let key = (
+            state.filter,
+            state.query.clone(),
+            state.revision,
+            state.log.len(),
+        );
+        if self.key.as_ref() != Some(&key) {
+            self.lines = state.shown();
+            self.key = Some(key);
+        }
+        &self.lines
+    }
+}
+
+/// The rows of `count` that a window `from..to` (in points from the top of the list) touches, when row `open` is `extra`
+/// points taller than the others.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+pub fn visible(count: usize, open: Option<(usize, f32)>, from: f32, to: f32) -> Range<usize> {
+    let top = |i: usize| -> f32 {
+        i as f32 * ROW_H
+            + open
+                .filter(|(at, _)| *at < i)
+                .map_or(0.0, |(_, extra)| extra)
+    };
+    let mut first = ((from.max(0.0) / ROW_H) as usize).min(count);
+    while first > 0 && top(first) > from {
+        first -= 1;
+    }
+    let mut end = first;
+    while end < count && top(end) < to {
+        end += 1;
+    }
+    first..end
+}
+
+/// The log card.
+pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) {
+    let (warnings, errors) = (state.warnings(), state.errors());
+    widgets::card(ui, |ui| {
+        card_header(ui, LOG, None, |ui| {
+            if errors > 0 {
+                tag(ui, Tone::Err, &count(errors, "error"));
+            }
+            if warnings > 0 {
+                tag(ui, Tone::Warn, &count(warnings, "warning"));
+            }
+            if warnings + errors == 0 {
+                tag(ui, Tone::Ok, LOG_CLEAN);
+            }
+        });
+        ui.add_space(8.0);
+        let preview: Vec<LogLine> = state.preview().into_iter().cloned().collect();
+        if preview.is_empty() {
+            ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
+        }
+        for line in &preview {
+            line_row(ui, t, line, false, false);
+        }
+        let title = format!("{FULL_LOG} · {} lines", state.log.len());
+        let open = state.full_log_open;
+        let response = widgets::fold_row(
+            ui,
+            &title,
+            open,
+            |ui| {
+                ui.label(RichText::new(&title).color(t.muted.color()));
+            },
+            |ui| full_log(ui, t, state, shown),
+        );
+        if response.clicked() {
+            state.full_log_open = !open;
+        }
+    });
+}
+
+fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) {
+    let labels: Vec<String> = LogFilter::ALL
+        .iter()
+        .map(|f| f.label().to_owned())
+        .collect();
+    let at = LogFilter::ALL
+        .iter()
+        .position(|f| *f == state.filter)
+        .unwrap_or(0);
+    if let Some(i) = segmented(ui, &labels, at) {
+        state.filter = LogFilter::ALL[i];
+    }
+    ui.add_space(8.0);
+    egui::Frame::new()
+        .fill(t.raise2.color())
+        .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
+        .inner_margin(egui::Margin::symmetric(16, 0))
+        .show(ui, |ui| {
+            ui.set_height(widgets::sizes::BUTTON_HEIGHT);
+            ui.set_width(ui.available_width().min(260.0));
+            ui.horizontal_centered(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                crate::icons::paint(ui.painter(), rect, Icon::Search, t.muted.color());
+                let width = ui.available_width();
+                ui.add_sized(
+                    [width, 24.0],
+                    egui::TextEdit::singleline(&mut state.query)
+                        .hint_text(SEARCH_LOG)
+                        .frame(egui::Frame::NONE)
+                        .align(egui::Align2::LEFT_CENTER),
+                )
+                .widget_info(|| egui::WidgetInfo::text_edit(true, "", "", SEARCH_LOG));
+            });
+        });
+    ui.add_space(8.0);
+    let lines: Vec<usize> = shown.of(state).to_vec();
+    if lines.is_empty() {
+        ui.label(RichText::new(NOTHING_MATCHES).color(t.muted.color()));
+        return;
+    }
+    let width = ui.available_width();
+    let open_at = state
+        .opened
+        .and_then(|o| lines.iter().position(|l| *l == o));
+    let extra = open_at.map_or(0.0, |p| detail_height(ui, &state.log[lines[p]], width));
+    let total = lines.len() as f32 * ROW_H + extra;
+    egui::Frame::new()
+        .fill(t.sunk.color())
+        .corner_radius(widgets::sizes::ROW_RADIUS)
+        .show(ui, |ui| {
+            let scroll = egui::ScrollArea::vertical()
+                .id_salt("test-full-log")
+                .max_height(BOX_H)
+                .auto_shrink([false, true]);
+            let out = scroll.show_viewport(ui, |ui, viewport| {
+                ui.set_height(total);
+                let range = visible(
+                    lines.len(),
+                    open_at.map(|p| (p, extra)),
+                    viewport.min.y,
+                    viewport.max.y,
+                );
+                let origin = ui.min_rect().min;
+                let mut clicked = None;
+                for pos in range {
+                    let line = &state.log[lines[pos]];
+                    let shift = open_at.filter(|p| *p < pos).map_or(0.0, |_| extra);
+                    let open = open_at == Some(pos);
+                    let height = ROW_H + if open { extra } else { 0.0 };
+                    let rect = egui::Rect::from_min_size(
+                        origin + egui::vec2(0.0, pos as f32 * ROW_H + shift),
+                        egui::vec2(ui.available_width(), height),
+                    );
+                    if draw_line(ui, t, rect, line, open).clicked() {
+                        clicked = Some(lines[pos]);
+                    }
+                }
+                clicked
+            });
+            if let Some(i) = out.inner {
+                state.toggle_line(i);
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, LOG_SCROLL));
+}
+
+/// How tall the detail of an opened line is at `width`.
+fn detail_height(ui: &egui::Ui, line: &LogLine, width: f32) -> f32 {
+    if line.detail.is_empty() {
+        return 0.0;
+    }
+    ui.painter()
+        .layout(
+            line.detail.clone(),
+            egui::FontId::proportional(13.8),
+            egui::Color32::PLACEHOLDER,
+            (width - 56.0).max(40.0),
+        )
+        .size()
+        .y
+        + 12.0
+}
+
+/// One line in a list that is laid out by hand: the icon of its level, its time, its text, and its detail when open.
+fn draw_line(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    rect: egui::Rect,
+    line: &LogLine,
+    open: bool,
+) -> egui::Response {
+    let id = ui
+        .scope_id()
+        .with(("log-line", &line.time, &line.text, rect.top().to_bits()));
+    let response = ui.interact(
+        egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), ROW_H)),
+        id,
+        egui::Sense::click(),
+    );
+    let label = format!("{} {} {}", level_word(line.level), line.time, line.text);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
+    paint_line(ui, t, rect, line, open, response.hovered());
+    response
+}
+
+fn level_word(level: Level) -> &'static str {
+    match level {
+        Level::Info => "",
+        Level::Warning => WARNING,
+        Level::Error => ERROR,
+    }
+}
+
+fn level_tone(level: Level) -> Tone {
+    match level {
+        Level::Info => Tone::Neutral,
+        Level::Warning => Tone::Warn,
+        Level::Error => Tone::Err,
+    }
+}
+
+fn paint_line(
+    ui: &egui::Ui,
+    t: &Tokens,
+    rect: egui::Rect,
+    line: &LogLine,
+    open: bool,
+    hovered: bool,
+) {
+    let painter = ui.painter();
+    if open || hovered {
+        painter.rect_filled(
+            rect,
+            widgets::sizes::ROW_RADIUS,
+            if open { t.sel.color() } else { t.hover.color() },
+        );
+    }
+    let mid = rect.top() + ROW_H / 2.0;
+    let tone = level_tone(line.level);
+    let icon_rect =
+        egui::Rect::from_center_size(egui::pos2(rect.left() + 22.0, mid), egui::vec2(16.0, 16.0));
+    if line.level == Level::Info {
+        crate::icons::paint(painter, icon_rect, Icon::Info, t.muted.color());
+    } else {
+        widgets::paint_tone_icon(ui, icon_rect, tone);
+    }
+    let mono = egui::FontId::monospace(13.0);
+    painter.text(
+        egui::pos2(rect.left() + 40.0, mid),
+        egui::Align2::LEFT_CENTER,
+        &line.time,
+        mono,
+        t.muted.color(),
+    );
+    let text_x = rect.left() + 40.0 + 64.0;
+    let galley = painter.layout(
+        line.text.clone(),
+        egui::FontId::proportional(14.5),
+        t.text.color(),
+        (rect.right() - text_x - 12.0).max(40.0),
+    );
+    let clipped = painter.with_clip_rect(egui::Rect::from_min_max(
+        egui::pos2(text_x, rect.top()),
+        egui::pos2(rect.right() - 8.0, rect.top() + ROW_H),
+    ));
+    clipped.galley(
+        egui::pos2(text_x, mid - galley.size().y.min(ROW_H) / 2.0),
+        galley,
+        t.text.color(),
+    );
+    if open && !line.detail.is_empty() {
+        painter.text(
+            egui::pos2(rect.left() + 40.0, rect.top() + ROW_H),
+            egui::Align2::LEFT_TOP,
+            &line.detail,
+            egui::FontId::proportional(13.8),
+            t.muted.color(),
+        );
+    }
+}
+
+/// A line of the preview, a little taller than the full log's and not folding.
+fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &LogLine, open: bool, hovered: bool) {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), ROW_H),
+        egui::Sense::hover(),
+    );
+    let label = format!("{} {} {}", level_word(line.level), line.time, line.text);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+    paint_line(ui, t, rect, line, open, hovered);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use raul_ui_model::pages::mods_test::LogLine;
+
+    #[test]
+    fn only_the_rows_in_the_window_are_drawn() {
+        assert_eq!(visible(0, None, 0.0, 360.0), 0..0);
+        assert_eq!(visible(5, None, 0.0, 360.0), 0..5);
+        assert_eq!(visible(1000, None, 0.0, 360.0), 0..9);
+        assert_eq!(visible(1000, None, 4000.0, 4360.0), 100..109);
+        assert_eq!(visible(1000, None, 39_990.0, 40_350.0), 999..1000);
+        assert_eq!(visible(1000, None, 99_999.0, 100_300.0), 1000..1000);
+    }
+
+    #[test]
+    fn an_open_row_pushes_the_rows_after_it_down() {
+        // Row 2 is 100 points taller: row 3 starts at 220, so a window at 200 still touches row 2 (its tail) and row 3.
+        assert_eq!(visible(10, Some((2, 100.0)), 200.0, 260.0), 2..4);
+        assert_eq!(visible(10, Some((2, 100.0)), 0.0, 40.0), 0..1);
+        // Rows after the open one are further down than they would be.
+        assert_eq!(visible(100, Some((0, 400.0)), 400.0, 440.0), 0..1);
+        assert_eq!(visible(100, Some((0, 400.0)), 440.0, 480.0), 1..2);
+    }
+
+    #[test]
+    fn what_shows_is_worked_out_again_only_when_the_log_the_filter_or_the_search_change() {
+        let mut state = State::default();
+        for i in 0..50 {
+            state.push_log(LogLine::new(
+                if i % 10 == 0 {
+                    Level::Error
+                } else {
+                    Level::Info
+                },
+                "00:00",
+                &format!("line {i}"),
+                "",
+            ));
+        }
+        let mut shown = Shown::default();
+        assert_eq!(shown.of(&state).len(), 50);
+        state.filter = LogFilter::Errors;
+        assert_eq!(shown.of(&state), [0, 10, 20, 30, 40]);
+        // The cached answer is kept while nothing changed: poke it and see it is not worked out again.
+        shown.lines.push(99);
+        assert_eq!(shown.of(&state).len(), 6);
+        state.query = "line 2".into();
+        assert_eq!(shown.of(&state), [20]);
+        state.push_log(LogLine::new(Level::Error, "00:01", "line 2 again", ""));
+        assert_eq!(shown.of(&state), [20, 50]);
+    }
+}

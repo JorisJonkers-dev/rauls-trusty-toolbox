@@ -1221,12 +1221,15 @@ impl Page for Mods {
     // The known stable setups are read here for the tab's chip, and not handed back: Home owns the record, a pass goes
     // to it through the shell, and a second copy written at the end of each frame would undo its changes.
     fn restore(&mut self, state: &crate::store::AppState) {
-        self.test.stability = state.stability();
-        self.test.bench = state.benchmark();
+        self.test.restore(state);
     }
 
     fn capture(&self, state: &mut crate::store::AppState) {
-        state.set_benchmark(self.test.bench.clone());
+        self.test.capture(state);
+    }
+
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        self.test.background(cx);
     }
 
     fn view(&self) -> View {
