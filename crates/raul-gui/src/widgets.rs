@@ -1468,7 +1468,7 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
 mod tests {
     use super::*;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -1790,6 +1790,30 @@ mod tests {
             drawn(&seen).x > 22.0,
             "the icon's room comes before the words"
         );
+    }
+
+    #[test]
+    fn a_drawn_icon_button_shows_hover_and_disabled_and_reports_clicks() {
+        let clicks = Arc::new(Mutex::new(0_u32));
+        let mut h = {
+            let clicks = clicks.clone();
+            Harness::builder()
+                .with_size([200.0, 120.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    if icon_button_drawn(ui, Icon::More, "More").clicked() {
+                        *clicks.lock().unwrap() += 1;
+                    }
+                    ui.add_enabled_ui(false, |ui| icon_button_drawn(ui, Icon::X, "Gone"));
+                })
+        };
+        h.run();
+        h.get_by_label("More").hover();
+        h.run();
+        h.get_by_label("More").click();
+        h.run();
+        assert_eq!(*clicks.lock().unwrap(), 1);
+        assert!(h.get_by_label("Gone").accesskit_node().is_disabled());
     }
 
     #[test]

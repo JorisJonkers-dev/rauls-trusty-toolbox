@@ -130,3 +130,32 @@ fn the_palette_opens_a_profile_dialog_and_switches_profiles() {
         "New profile opens its dialog"
     );
 }
+
+#[test]
+fn fine_tune_without_an_instance_offers_open_settings() {
+    let exec = Arc::new(Recording::default());
+    let mut app = App::new(Jobs::new(exec));
+    app.open(View::Flow(raul_ui_model::pages::Flow::LodSettings));
+    let mut h = Harness::builder()
+        .with_size([1280.0, 900.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
+    h.run_steps(10);
+    h.get_by_label("Open Settings").click();
+    h.run_steps(6);
+    assert_eq!(h.state().view(), View::Page(PageId::Settings));
+}
+
+#[test]
+fn a_running_doctor_can_be_cancelled_from_the_bar() {
+    let exec = Arc::new(Recording::default());
+    let mut h = fixture("doctor", "running", &exec);
+    assert!(
+        h.query_by_label("Cancel").is_some(),
+        "the bar offers Cancel while it runs"
+    );
+    h.get_by_label("Cancel").click();
+    h.run_steps(6);
+}
