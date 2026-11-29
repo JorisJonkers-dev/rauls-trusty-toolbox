@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 crate::texts!(TEXTS {
     SECTION = "Install a Mod";
     INSTALL = "Install a Mod…";
+
     HINT = "Path of the archive";
     FOUND = "In your Downloads folder";
     NONE_FOUND = "No archives in your Downloads folder.";
@@ -253,6 +254,16 @@ impl Panel {
         self.run(cx, instance, Step::Install);
     }
 
+    /// Whether the floating bar can open the panel now: nothing of it is showing.
+    pub fn can_open(&self) -> bool {
+        self.state.phase == Phase::Closed
+    }
+
+    /// Opens the panel at the archive choice, with the archives found in the downloads folder.
+    pub fn open(&mut self) {
+        self.state.open(downloads(8));
+    }
+
     /// Draws the panel, and reads what its jobs finished.
     pub fn ui(
         &mut self,
@@ -263,11 +274,8 @@ impl Panel {
     ) -> Outcome {
         let outcome = self.take_answers(cx, instance);
         match self.state.phase {
-            Phase::Closed => {
-                if ui.button(INSTALL).clicked() {
-                    self.state.open(downloads(8));
-                }
-            }
+            // Closed: the floating bar's "Install a Mod…" opens it (see [`Panel::open`]).
+            Phase::Closed => {}
             Phase::Choosing | Phase::Failed => self.choosing(ui, cx, t, instance),
             Phase::Planning | Phase::Installing | Phase::Stopping => self.running_ui(ui, cx, t),
             Phase::Asking => self.asking(ui, cx, t, instance),

@@ -10,7 +10,7 @@ use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
-use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task};
+use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task, Untested};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -330,7 +330,18 @@ impl App {
             }
             ctx.request_repaint();
         }
+        if self.shell.untested == Untested::Dismissed {
+            for page in &mut self.pages {
+                page.dismiss_untested();
+            }
+            ctx.request_repaint();
+        }
         self.shell.stability = self.pages.iter().find_map(|p| p.stability()).cloned();
+        self.shell.untested = if self.pages.iter().any(|p| p.untested_setup()) {
+            Untested::Shown
+        } else {
+            Untested::Hidden
+        };
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).
@@ -582,6 +593,7 @@ impl App {
                 order_errors: all.order_errors.or(f.order_errors),
                 update_available: all.update_available || f.update_available,
                 enabled_mods: all.enabled_mods.or(f.enabled_mods),
+                known_stable: all.known_stable.or(f.known_stable),
             })
     }
 
@@ -954,6 +966,7 @@ impl App {
                         page: icon,
                         title: page.title(),
                         sub: &shown_line,
+                        status: page.state_tone(),
                         pill: header_pill(view, &facts),
                         profile: (icon != PageId::Home).then_some(profile.as_str()),
                     },
@@ -1172,11 +1185,17 @@ pub fn nav_badge(
 }
 
 /// The status pill at the right of a page header: "Not tested yet" on the pages about the mod setup once a mod is
-/// switched on. No stability test result is recorded anywhere yet, so every setup with a mod on is untested.
+/// switched on, or "Tested stable" when the Mods page reports that this exact setup passed a stability test.
 pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'static str)> {
     let about_setup = matches!(view, View::Page(PageId::Mods | PageId::LoadOrder));
-    (about_setup && facts.enabled_mods.is_some_and(|n| n > 0))
-        .then_some((widgets::Tone::Warn, msg::NOT_TESTED_YET))
+    if !(about_setup && facts.enabled_mods.is_some_and(|n| n > 0)) {
+        return None;
+    }
+    if facts.known_stable == Some(true) {
+        Some((widgets::Tone::Ok, msg::TESTED_STABLE))
+    } else {
+        Some((widgets::Tone::Warn, msg::NOT_TESTED_YET))
+    }
 }
 
 /// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
@@ -1919,6 +1938,20 @@ mod tests {
         assert_eq!(
             header_pill(View::Page(PageId::Mods), &NavFacts::default()),
             None
+        );
+        let stable = NavFacts {
+            known_stable: Some(true),
+            ..on
+        };
+        let want = Some((Tone::Ok, msg::TESTED_STABLE));
+        assert_eq!(header_pill(View::Page(PageId::Mods), &stable), want);
+        let untested = NavFacts {
+            known_stable: Some(false),
+            ..stable
+        };
+        assert_eq!(
+            header_pill(View::Page(PageId::Mods), &untested),
+            Some((Tone::Warn, msg::NOT_TESTED_YET))
         );
     }
 

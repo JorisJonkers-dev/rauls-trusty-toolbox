@@ -492,6 +492,16 @@ impl Page for Home {
         Some(&self.stability)
     }
 
+    fn untested_setup(&self) -> bool {
+        self.banner_shows()
+    }
+
+    fn dismiss_untested(&mut self) {
+        if let Some(setup) = self.setup() {
+            self.stability.dismiss(signature(&setup));
+        }
+    }
+
     fn record_passes(&mut self, passes: &[super::StabilityPass]) {
         for p in passes {
             self.stability
@@ -1022,45 +1032,73 @@ impl Home {
         if !self.banner_shows() {
             return;
         }
-        let t = *cx.tokens;
-        let warn = t.warn.color();
-        let (mut dismiss, mut run) = (false, false);
-        egui::Frame::new()
-            .stroke(Stroke::new(1.0, warn))
-            .corner_radius(14.0)
-            .inner_margin(egui::Margin::same(12))
-            .outer_margin(egui::Margin {
-                bottom: 12,
-                ..egui::Margin::ZERO
-            })
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    icon(ui, &t, Mark::Warning);
-                    ui.vertical(|ui| {
-                        ui.label(
-                            RichText::new(BANNER_TITLE)
-                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                        );
-                        ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        run = widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
-                            .clicked();
-                        dismiss =
-                            widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked();
-                    });
-                });
-            });
-        if run {
-            cx.shell.go_to = Some(View::Page(PageId::Mods));
-            cx.shell.task = Some(Task::RunStabilityTest);
-        }
-        if dismiss && let Some(setup) = self.setup() {
-            self.stability.dismiss(signature(&setup));
-            cx.shell.toast(NOT_NOW_TOAST);
+        match untested_banner(ui, cx.tokens) {
+            Some(BannerAction::Run) => run_stability_test(cx),
+            Some(BannerAction::NotNow) => {
+                if let Some(setup) = self.setup() {
+                    self.stability.dismiss(signature(&setup));
+                    cx.shell.toast(NOT_NOW_TOAST);
+                }
+            }
+            None => {}
         }
     }
+}
+
+/// What a press on the untested-setup banner asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum BannerAction {
+    /// "Run stability test".
+    Run,
+    /// "Not now".
+    NotNow,
+}
+
+/// Asks the shell to open the Test your setup tab and start the run.
+pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
+    cx.shell.go_to = Some(View::Page(PageId::Mods));
+    cx.shell.task = Some(Task::RunStabilityTest);
+}
+
+/// The toast after "Not now".
+pub(super) const BANNER_HIDDEN_TOAST: &str = NOT_NOW_TOAST;
+
+/// Draws the untested-setup banner, the same on every page that shows it; the answer is the button pressed.
+pub(super) fn untested_banner(ui: &mut egui::Ui, t: &Tokens) -> Option<BannerAction> {
+    let warn = t.warn.color();
+    let mut action = None;
+    egui::Frame::new()
+        .stroke(Stroke::new(1.0, warn))
+        .corner_radius(14.0)
+        .inner_margin(egui::Margin::same(12))
+        .outer_margin(egui::Margin {
+            bottom: 12,
+            ..egui::Margin::ZERO
+        })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                icon(ui, t, Mark::Warning);
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(BANNER_TITLE)
+                            .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                    );
+                    ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
+                        .clicked()
+                    {
+                        action = Some(BannerAction::Run);
+                    }
+                    if widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked() {
+                        action = Some(BannerAction::NotNow);
+                    }
+                });
+            });
+        });
+    action
 }
 
 /// The chevron at the right end of a row, drawn in `muted`.

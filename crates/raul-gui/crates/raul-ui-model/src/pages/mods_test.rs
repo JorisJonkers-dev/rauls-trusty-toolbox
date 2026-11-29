@@ -27,7 +27,7 @@ pub fn estimate_minutes(places: u32) -> u32 {
     places.div_ceil(2)
 }
 
-/// The tabs of the Mods page. Versions is not one of them yet.
+/// The tabs of the Mods page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
     /// The Mods of the Profile.
@@ -35,17 +35,20 @@ pub enum Tab {
     ModList,
     /// Test your setup: the stability test and the log.
     TestSetup,
+    /// Versions: what the Mods page can tell about the versions of the setup.
+    Versions,
 }
 
 impl Tab {
     /// Every tab, left to right.
-    pub const ALL: [Tab; 2] = [Tab::ModList, Tab::TestSetup];
+    pub const ALL: [Tab; 3] = [Tab::ModList, Tab::TestSetup, Tab::Versions];
 
     /// Its label.
     pub fn label(self) -> &'static str {
         match self {
             Tab::ModList => "Mod list",
             Tab::TestSetup => "Test your setup",
+            Tab::Versions => "Versions",
         }
     }
 }
@@ -413,6 +416,12 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_tabs_are_the_demos_three_in_order() {
+        let labels: Vec<_> = super::Tab::ALL.iter().map(|t| t.label()).collect();
+        assert_eq!(labels, ["Mod list", "Test your setup", "Versions"]);
+    }
+
     use super::*;
 
     fn log() -> Vec<LogLine> {

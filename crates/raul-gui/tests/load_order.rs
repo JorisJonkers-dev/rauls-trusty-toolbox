@@ -287,7 +287,7 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
     let jobs = Jobs::new(Arc::new(f.exec())).with_context(f.context());
     let app = App::new(jobs);
     let mut h = Harness::builder()
-        .with_size([1280.0, 800.0])
+        .with_size([1280.0, 1000.0])
         .build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);
             app
@@ -320,7 +320,7 @@ fn a_plugin_is_turned_off_and_on_from_its_switch_and_the_stub_of_a_packed_lod_as
         h.state_mut().shell_mut().status.as_deref(),
         Some(DISABLED_STATUS.replace("{name}", "Other.esp").as_str())
     );
-    assert!(h.query_by_label("5 plugins, 4 active").is_some());
+    assert!(h.query_by_label_contains("5 plugins, 4 active").is_some());
     click(&mut h, 2);
     settle(&mut h);
     assert!(active(&f).contains(&"Other.esp".to_owned()));
