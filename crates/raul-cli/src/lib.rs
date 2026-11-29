@@ -13,6 +13,7 @@ mod modlist;
 mod modlist_export;
 mod modlist_install;
 mod modlist_watch;
+mod stable;
 
 mod nexus;
 pub mod play;
@@ -37,6 +38,7 @@ pub use lod::{
     mods_document as lod_mods_document, plan_document as lod_plan_document,
 };
 pub use lod_settings::answer as lod_settings_answer;
+pub use stable::answer as stable_answer;
 pub use ttw::{TtwJob, install_job as ttw_install_job, install_job_in as ttw_install_job_in};
 pub use update::{Failure as UpdateFailure, answer as update_answer};
 pub use version::document as version_document;
@@ -72,6 +74,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "display",
     "addons",
     "modlist",
+    "stable",
     "nexus",
     "support-bundle",
     "target",
@@ -191,6 +194,12 @@ usage:
                               the file as it was in raul-lod.toml.previous; --dry-run names what it would remove
   raul lod settings undo [--instance <dir>] [--profile <name>] [--json]
                               put back the file the last reset kept (one level; a later set or unset ends it)
+  raul stable record|show|revert [--instance <dir>] [--profile <name>] [--json]
+                              the last stable point of the profile: `record` notes the setup as stable (a passed
+                              stability test does this), `show` says whether there is one and how many changes
+                              going back undoes, `revert` undoes every change since, newest first, with the
+                              change journal's undo; it refuses when there is no point or the journal cannot
+                              reach it
   raul addons list [--instance <dir>] [--profile <name>] [--json]
                               raul's add-ons (small Mods raul makes on this machine for a mod the Profile has, such
                               as a small lamp glow for Street Lights TTW) and where each stands; nothing is written
@@ -277,6 +286,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("display") => display::run(ctx, &args[1..], out, err),
         Some("addons") => addons::run(ctx, &args[1..], out, err),
         Some("modlist") => modlist::run(ctx, &args[1..], out, err),
+        Some("stable") => stable::run(ctx, &args[1..], out, err),
 
         Some("nexus") => nexus::run(ctx, &args[1..], out, err),
         Some("support-bundle") => support_bundle::run(ctx, &args[1..], out, err),

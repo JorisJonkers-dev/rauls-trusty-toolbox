@@ -72,11 +72,14 @@ pub enum Action {
     /// `raul display`: a Profile's game display settings (the window size and mode, V-sync and the frame rate cap).
     /// The GUI runs it as a typed job in process ([`crate::direct::display`]).
     Display,
+    /// `raul stable`: the last stable point of a profile and the way back to it. The GUI runs it as a typed job in
+    /// process ([`crate::direct::stable`]).
+    Stable,
 }
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 28] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -104,6 +107,7 @@ impl Action {
         Action::Nexus,
         Action::Scene,
         Action::Display,
+        Action::Stable,
     ];
 
     /// The subcommand word of the command line.
@@ -136,6 +140,7 @@ impl Action {
             Self::Nexus => "nexus",
             Self::Scene => "scene",
             Self::Display => "display",
+            Self::Stable => "stable",
         }
     }
 
@@ -185,6 +190,7 @@ impl Action {
             Self::Nexus => "Nexus Mods API key",
             Self::Scene => "Stability test",
             Self::Display => "Game display settings",
+            Self::Stable => "Revert to last stable",
         }
     }
 
@@ -628,6 +634,15 @@ pub const COMMANDS: &[Command] = &[
             "--frame-rate",
             "--json",
         ],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // The untested-setup banner: take the profile back to the setup a stability test passed on.
+        id: "stable-revert",
+        action: Action::Stable,
+        words: &["revert"],
+        flags: &["--instance", "--profile", "--json"],
         writes: true,
         awaits: None,
     },

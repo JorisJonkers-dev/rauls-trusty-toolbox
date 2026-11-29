@@ -258,6 +258,12 @@ impl TestTab {
             label,
             at_secs: at,
         });
+        // The journal position of this setup is what "Revert to last stable" goes back to.
+        if let Some(instance) = &cx.shell.instance
+            && raul_core::stable_point::record_default(std::path::Path::new(instance), at).is_ok()
+        {
+            cx.shell.can_revert_stable = true;
+        }
     }
 
     /// The game stopped in a place: the card says where, the log has what the engine said.
