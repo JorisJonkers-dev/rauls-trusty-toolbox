@@ -124,6 +124,7 @@ crate::texts!(TEXTS {
     LAST_NEVER = "Never";
     PLAYTIME_NONE = "0 min";
     ROW_MODS = "Mods";
+    ROW_ENGINE = "Engine";
     MODS_ON = "{on} of {total} on";
     OUT_OF_ORDER = "{n} out of order";
 });
@@ -1169,13 +1170,8 @@ impl Home {
     /// The Setup card: one row per readiness row, each a click target for the page that owns it (rule 9).
     fn setup_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        // The storage row shows only when it needs a look, as in the demo.
-        let rows: Vec<Row> = self
-            .state
-            .rows()
-            .into_iter()
-            .filter(|r| r.id != RowId::Storage || r.level != Level::Ok)
-            .collect();
+        let rows: Vec<Row> = self.state.rows();
+        let engine = cx.shell.engine_version.clone();
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_SETUP);
             for row in &rows {
@@ -1202,6 +1198,34 @@ impl Home {
                 .clicked();
                 if clicked {
                     cx.shell.go_to = Some(row.id.home());
+                }
+                if row.id == RowId::Storage {
+                    // The engine is linked into raul: it is there, with the version the top bar shows, or its
+                    // version could not be read.
+                    let (m, word) = if engine.is_some() {
+                        (Mark::Ok, MARK_OK)
+                    } else {
+                        (Mark::Unset, MARK_NOT_CHECKED)
+                    };
+                    let clicked = widgets::Row {
+                        title: ROW_ENGINE,
+                        sub: None,
+                        selected: false,
+                    }
+                    .show(ui, |ui| {
+                        chevron(ui, &t);
+                        ui.label(
+                            RichText::new(word)
+                                .color(m.colour(&t))
+                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                        );
+                        icon(ui, &t, m);
+                    })
+                    .on_hover_text(engine.as_deref().unwrap_or(ROW_ENGINE))
+                    .clicked();
+                    if clicked {
+                        cx.shell.go_to = Some(View::Page(PageId::Versions));
+                    }
                 }
                 if row.id == RowId::Ttw
                     && let Some((sub, m, word)) = self.mods_row()
@@ -2006,6 +2030,23 @@ mod tests {
         }
         let waiting = registry::command("run").is_some_and(|c| c.awaits.is_some());
         assert!(waiting, "Play anyway starts the game");
+    }
+
+    #[test]
+    fn the_setup_card_lists_storage_and_the_engine_as_the_demo_does() {
+        let exec = Arc::new(Recording::default());
+        let mut h = harness("ready", exec);
+        h.state_mut().shell_mut().engine_version = Some("0.24.0".to_owned());
+        h.run_steps(4);
+        assert!(h.query_all_by_label(ROW_STORAGE).count() >= 1);
+        // The top bar has an Engine label too: the row is the second.
+        assert!(h.query_all_by_label(ROW_ENGINE).count() >= 2);
+        let mut h = harness("ready", Arc::new(Recording::default()));
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(ROW_ENGINE).is_some(),
+            "shown without a version"
+        );
     }
 
     #[test]
