@@ -493,6 +493,14 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        id: "plugins-move",
+        action: Action::Plugins,
+        words: &["move"],
+        flags: &["--instance", "--profile", "--json", "--before", "--after"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         id: "sort-preview",
         action: Action::Sort,
         words: &[],

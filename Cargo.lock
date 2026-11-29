@@ -2216,6 +2216,7 @@ dependencies = [
  "raul-modlist",
  "raul-runner",
  "raul-testkit",
+ "serde",
  "serde_json",
  "sevenz-rust2",
  "toml",

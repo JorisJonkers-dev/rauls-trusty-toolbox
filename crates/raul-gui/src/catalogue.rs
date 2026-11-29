@@ -74,6 +74,7 @@ texts!(SHELL {
     PAGE_MODS = "Mods";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
+    LOD_HINT = "Render distance";
     PAGE_VERSIONS = "System";
     PAGE_DOCTOR = "Doctor";
     PAGE_SETTINGS = "Settings";

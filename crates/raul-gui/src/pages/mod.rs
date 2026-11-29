@@ -126,6 +126,8 @@ pub enum Task {
     RunStabilityTest,
     /// Ask on the Home page to take the setup back to the last stable one.
     RevertToStable,
+    /// Open the Test your setup tab and start the benchmark.
+    RunBenchmark,
 }
 
 /// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field

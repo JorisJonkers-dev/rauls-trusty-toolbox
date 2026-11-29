@@ -7,6 +7,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
+use raul_cli::scene::{BenchEnd, BenchPlace, BenchSummary};
 use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
 use raul_gui::catalogue as msg;
@@ -15,6 +16,7 @@ use raul_gui::pages::mods_test::{
     CANCEL_RUN, CRASHED, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW,
 };
 use raul_gui::shell::App;
+use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
 use std::path::PathBuf;
@@ -152,11 +154,23 @@ impl Fixture {
 
     /// The Mods page on the Test your setup tab, with the sweep `script` in place of the engine.
     fn app(&self, script: Script) -> (Harness<'static, App>, Arc<Sweep>) {
+        self.app_with(script, None)
+    }
+
+    /// [`Fixture::app`] with a scripted benchmark too.
+    fn app_with(
+        &self,
+        script: Script,
+        bench: Option<Arc<dyn BenchRunner>>,
+    ) -> (Harness<'static, App>, Arc<Sweep>) {
         let sweep = Arc::new(Sweep {
             script,
             lists: Mutex::new(Vec::new()),
         });
-        let jobs = Jobs::in_context(self.context()).with_sweep(sweep.clone());
+        let mut jobs = Jobs::in_context(self.context()).with_sweep(sweep.clone());
+        if let Some(bench) = bench {
+            jobs = jobs.with_bench(bench);
+        }
         let app = App::new(jobs);
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
@@ -203,7 +217,8 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         h.state_mut().shell_mut().stability.is_some(),
         "Home owns the record"
     );
-    h.get_by_label(RUN_STABILITY).click();
+    // The untested banner above the cards has a button of the same name: the card's is the last.
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
     assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Mojave]);
     assert!(
@@ -225,7 +240,8 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
 fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::StopAt(3));
-    h.get_by_label(RUN_STABILITY).click();
+    // The untested banner above the cards has a button of the same name: the card's is the last.
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
@@ -241,13 +257,69 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
 fn cancel_ends_the_run_and_records_nothing() {
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::WaitForStop);
-    h.get_by_label(RUN_STABILITY).click();
+    // The untested banner above the cards has a button of the same name: the card's is the last.
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     h.run_steps(8);
     h.get_by_label(CANCEL_RUN).click();
     settle(&mut h);
-    assert!(h.query_by_label(RUN_STABILITY).is_some(), "Run is back");
+    assert!(
+        h.query_all_by_label(RUN_STABILITY).last().is_some(),
+        "Run is back"
+    );
     assert!(h.query_by_label(PASSED).is_none());
     assert!(h.query_by_label(CRASHED).is_none());
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
+}
+
+/// A benchmark that runs at the next frame rate of the list each time it is run.
+struct Bench {
+    fps: Mutex<Vec<f64>>,
+}
+
+impl BenchRunner for Bench {
+    fn bench(&self, _stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
+        let avg = self.fps.lock().unwrap().remove(0);
+        Ok(BenchEnd::Done(BenchSummary {
+            name: "quick-1".into(),
+            avg_fps: avg,
+            low1_fps: avg * 0.6,
+            frame_ms: 1000.0 / avg,
+            p99_ms: 25.0,
+            places: vec![
+                BenchPlace {
+                    place: "a".into(),
+                    fps: avg - 4.0,
+                },
+                BenchPlace {
+                    place: "b".into(),
+                    fps: avg + 4.0,
+                },
+            ],
+        }))
+    }
+}
+
+#[test]
+fn the_benchmark_shows_its_numbers_and_the_next_run_is_compared_with_the_one_before() {
+    let f = Fixture::new();
+    let bench = Arc::new(Bench {
+        fps: Mutex::new(vec![50.0, 55.0]),
+    });
+    let (mut h, _) = f.app_with(Script::Pass, Some(bench));
+    assert!(h.query_by_label("No benchmark yet.").is_some());
+    h.get_by_label("Run benchmark").click();
+    settle(&mut h);
+    assert!(h.query_by_label("50 fps").is_some(), "the average");
+    assert!(h.query_by_label("30 fps").is_some(), "the 1 % low");
+    assert!(h.query_by_label("20.0 ms").is_some(), "the frame time");
+    assert!(
+        h.query_by_label("\u{2014}").is_some(),
+        "nothing to compare with yet"
+    );
+    h.get_by_label("Run benchmark").click();
+    settle(&mut h);
+    assert!(h.query_by_label("55 fps").is_some());
+    assert!(h.query_by_label("+10 %").is_some(), "against the first run");
+    assert!(h.query_by_label("\u{2014}").is_none());
 }

@@ -332,7 +332,7 @@ pub fn for_command_in(
         "lod-generate" => Some(
             raul_cli::lod_generate_job_in(rest, ctx).map_or_else(DirectJob::usage, lod_generate),
         ),
-        "plugins-enable" | "plugins-disable" => Some(
+        "plugins-enable" | "plugins-disable" | "plugins-move" => Some(
             plugins_change_request(id, rest).map_or_else(DirectJob::usage, |r| plugins_change(&r)),
         ),
         "mods-list" => {
@@ -721,11 +721,21 @@ fn plugins_change_request(
     rest: &[String],
 ) -> Result<nvmod_api::plugins::ChangeRequest, String> {
     let verb = id.trim_start_matches("plugins-");
-    let Some(name) = positional(rest, &["--instance", "--profile"]) else {
+    let Some(name) = positional(rest, &["--instance", "--profile", "--before", "--after"]) else {
         return Err(format!("plugins {verb}: give the plugin"));
     };
     let names = vec![name.to_owned()];
-    let change = if verb == "enable" {
+    let change = if verb == "move" {
+        let to = match (option_of(rest, "--before"), option_of(rest, "--after")) {
+            (Some(other), None) => nvmod_api::plugins::Place::Before(other),
+            (None, Some(other)) => nvmod_api::plugins::Place::After(other),
+            _ => return Err("plugins move: give exactly one of --before and --after".to_owned()),
+        };
+        nvmod_api::plugins::Change::Move {
+            name: name.to_owned(),
+            to,
+        }
+    } else if verb == "enable" {
         nvmod_api::plugins::Change::Enable {
             names,
             with_masters: false,

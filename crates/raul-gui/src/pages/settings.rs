@@ -7,6 +7,7 @@
 //! The helpers at the end of this file start a [`Command`] through the jobs and read its answer. Home, Versions
 //! and the setup wizard use them too, since all four pages read and write the same configuration.
 
+use super::home::Mark;
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::jobs::Jobs;
@@ -15,6 +16,8 @@ use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::{JobError, JobId};
+use raul_ui_model::pages::home::TTW_MOD;
+use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save, State};
 use raul_ui_model::pages::setup::{detect_command, parse_detect};
@@ -28,6 +31,10 @@ crate::texts!(TEXTS {
     STATE_UNREADABLE = "The settings could not be read";
     STATE_SAVING = "Saving";
     FIND = "Find";
+    BROWSE = "Browse…";
+    LABEL_TTW_MOD = "Tale of Two Wastelands";
+    MARK_ADDED = "Added";
+    SHOW_IN_MODS = "Show in Mods";
     NOT_FOUND = "No {game} folder found.";
     SECTION_GAMES = "Game installations";
     SECTION_STORAGE = "Toolbox storage";
@@ -138,6 +145,8 @@ pub struct Settings {
     pub display: super::game_display::GameDisplay,
     /// The Nexus API key section: its status, what is typed and what runs.
     pub nexus: nexus::State,
+    /// Whether TTW is installed as a Mod; `None` until the mod list was read.
+    ttw_installed: Option<bool>,
     pending: Pending<Job>,
     nexus_pending: Pending<Op>,
     visits: Visits,
@@ -148,6 +157,8 @@ enum Job {
     List,
     Save(Key),
     Find(Key),
+    /// The mod list, to know whether TTW is installed as a Mod.
+    Mods,
 }
 
 impl Settings {
@@ -230,7 +241,21 @@ impl Settings {
                         }
                     }
                 }
+                Job::Mods => {
+                    if let Ok(out) = &result
+                        && let Ok((_, mods)) = parse_list(&out.stdout)
+                    {
+                        self.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
+                    }
+                }
                 Job::List => {
+                    if let Ok(config) = read_config(&result)
+                        && let Some(instance) = config.get(Key::Instance)
+                        && let Ok(id) = start(cx, &list_command(instance))
+                    {
+                        self.ttw_installed = None;
+                        self.pending.add(Job::Mods, id);
+                    }
                     self.state = match read_config(&result) {
                         Ok(config) => State::loaded(config),
                         Err(why) => State {
@@ -414,17 +439,11 @@ impl Settings {
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, file: &str, instance: Option<&str>) {
         let mut leave = None;
         let mut find = None;
+        let ttw_added = self.ttw_installed == Some(true);
         section(ui, "games", SECTION_GAMES, |ui| {
-            for key in [Key::NewVegas, Key::Fallout3, Key::TtwPackage] {
+            for key in [Key::NewVegas, Key::Fallout3] {
                 if let Some(f) = self.state.field_mut(key) {
-                    let act = path_row(
-                        ui,
-                        f,
-                        label_of(key),
-                        hint_of(key),
-                        required(key),
-                        key != Key::TtwPackage,
-                    );
+                    let act = path_row(ui, f, label_of(key), hint_of(key), required(key), true);
                     if act.leave {
                         leave = Some(key);
                     }
@@ -432,6 +451,13 @@ impl Settings {
                         find = Some(key);
                     }
                 }
+            }
+            if ttw_added {
+                ttw_mod_row(ui, cx);
+            } else if let Some(f) = self.state.field_mut(Key::TtwPackage)
+                && installer_row(ui, f)
+            {
+                leave = Some(Key::TtwPackage);
             }
         });
         section(ui, "storage", SECTION_STORAGE, |ui| {
@@ -442,6 +468,13 @@ impl Settings {
             }
             value_row(ui, LABEL_INSTANCE, HINT_INSTANCE, instance, true);
             value_row(ui, CONFIG_FILE, "", Some(file), true);
+            // The installer path stays reachable once TTW is a Mod: it is only needed to install again.
+            if ttw_added
+                && let Some(f) = self.state.field_mut(Key::TtwPackage)
+                && installer_row(ui, f)
+            {
+                leave = Some(Key::TtwPackage);
+            }
         });
         if let Some(key) = leave {
             self.save(cx, key);
@@ -612,26 +645,29 @@ fn path_row(
     find: bool,
 ) -> PathAction {
     let mut act = PathAction::default();
+    let mut browse = false;
     Row {
         title: label,
         sub: Some(hint),
         selected: false,
     }
     .show(ui, |ui| {
+        let t = theme::display(ui.ctx()).tokens();
+        let (mark, word) = match &f.save {
+            Save::Saving => (Mark::Info, MARK_SAVING),
+            Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED),
+            Save::Idle if f.saved.is_some() => (Mark::Ok, MARK_FOUND),
+            Save::Idle if required => (Mark::Warning, MARK_NOT_SET),
+            Save::Idle => (Mark::Unset, MARK_NOT_SET),
+        };
+        super::home::mark(ui, &t, mark, word);
         if find {
             let can = available(&detect_command());
             let go =
                 ui.add_enabled_ui(can, |ui| widgets::small_button(ui, ButtonKind::Ghost, FIND));
             act.find = go.inner.clicked();
         }
-        let (tone, word) = match &f.save {
-            Save::Saving => (Tone::Info, MARK_SAVING),
-            Save::Refused(_) | Save::Failed(_) => (Tone::Err, MARK_NOT_SAVED),
-            Save::Idle if f.saved.is_some() => (Tone::Ok, MARK_FOUND),
-            Save::Idle if required => (Tone::Warn, MARK_NOT_SET),
-            Save::Idle => (Tone::Neutral, MARK_NOT_SET),
-        };
-        widgets::tag(ui, tone, word);
+        browse = widgets::small_button(ui, ButtonKind::Ghost, BROWSE).clicked();
         quiet_edit(ui);
         let saving = f.save == Save::Saving;
         let edit = egui::TextEdit::singleline(&mut f.draft)
@@ -639,6 +675,10 @@ fn path_row(
             .hint_text(MARK_NOT_SET)
             .desired_width((ui.available_width() - 200.0).clamp(80.0, 340.0));
         let response = ui.add_enabled(!saving, edit).accessible_name(label);
+        if browse && !saving {
+            // Browse is typed-path editing, as on the TTW page: it puts the cursor in the field.
+            response.request_focus();
+        }
         if !f.draft.is_empty() {
             response.clone().on_hover_text(f.draft.clone());
         }
@@ -653,6 +693,31 @@ fn path_row(
     }
     ui.add_space(widgets::sizes::ROWS_GAP);
     act
+}
+
+/// The TTW installer path row; it is left when its field was left with a change to save.
+fn installer_row(ui: &mut egui::Ui, f: &mut Field) -> bool {
+    let key = Key::TtwPackage;
+    path_row(ui, f, label_of(key), hint_of(key), false, false).leave
+}
+
+/// The demo's Tale of Two Wastelands row: TTW is a Mod, with a link to it in the mod list.
+fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    let mut show = false;
+    Row {
+        title: LABEL_TTW_MOD,
+        sub: None,
+        selected: false,
+    }
+    .show(ui, |ui| {
+        show = widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_MODS).clicked();
+        let t = theme::display(ui.ctx()).tokens();
+        super::home::mark(ui, &t, Mark::Ok, MARK_ADDED);
+    });
+    ui.add_space(widgets::sizes::ROWS_GAP);
+    if show {
+        cx.shell.go_to = Some(View::Page(PageId::Mods));
+    }
 }
 
 /// What a path row asks for this frame.
@@ -1283,7 +1348,12 @@ pub fn fixtures() -> Vec<Fixture> {
             ))),
         ),
         Fixture::new("partial", Settings::with(State::loaded(partial))),
-        Fixture::new("full", Settings::with(State::loaded(full))),
+        Fixture::new("full", Settings::with(State::loaded(full.clone()))),
+        Fixture::new("ttw-added", {
+            let mut page = Settings::with(State::loaded(full));
+            page.ttw_installed = Some(true);
+            page
+        }),
         Fixture::new("saving", Settings::with(saving)),
         Fixture::new("refused", Settings::with(refused)),
         Fixture::new(
@@ -1409,6 +1479,37 @@ mod tests {
                 stderr: String::new(),
             })
         }
+    }
+
+    fn window(name: &str) -> Harness<'static, App> {
+        let fixture = fixtures().into_iter().find(|f| f.name == name).unwrap();
+        let app = App::fixture(fixture, Jobs::new(Arc::new(Recording::default())));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        h
+    }
+
+    #[test]
+    fn a_path_row_has_browse_and_find_and_a_found_mark() {
+        let h = window("full");
+        assert!(h.query_all_by_label(BROWSE).count() >= 3);
+        assert_eq!(h.query_all_by_label(FIND).count(), 2);
+        assert!(h.query_all_by_label(MARK_FOUND).count() >= 3);
+        assert!(h.query_by_label(LABEL_TTW_MOD).is_none());
+    }
+
+    #[test]
+    fn once_ttw_is_a_mod_the_games_list_shows_it_added_and_the_installer_stays_reachable() {
+        let h = window("ttw-added");
+        assert!(h.query_by_label(LABEL_TTW_MOD).is_some());
+        assert!(h.query_by_label(MARK_ADDED).is_some());
+        assert!(h.query_by_label(SHOW_IN_MODS).is_some());
+        assert!(h.query_all_by_label(LABEL_TTW_PACKAGE).count() > 0);
     }
 
     #[test]

@@ -21,8 +21,9 @@ use crate::widgets::{self, Tone, segmented};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::home::{doctor_command, parse_order_errors};
 use raul_ui_model::pages::load_order::{
-    Filter, Master, Message, MessageKind, Phase, Plugin, Problem, Section, State, apply_command,
-    disable_command, enable_command, list_command, preview_command, section_of, undo_command,
+    Filter, Master, Message, MessageKind, Phase, Place, Plugin, Problem, Section, State,
+    apply_command, disable_command, enable_command, list_command, move_command, preview_command,
+    section_of, undo_command,
 };
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{Attention, PageId, Severity, View};
@@ -45,6 +46,7 @@ crate::texts!(TEXTS {
     STATE_APPLIED = "Applied · Undo restores the old order";
     STATE_UNDOING = "Restoring the old order";
     STATE_CHANGING = "Changing a plugin";
+    STATE_UNTESTED = "untested change";
     SORT = "Sort";
     APPLY = "Apply {n} moves";
     APPLY_ONE = "Apply 1 move";
@@ -69,6 +71,9 @@ crate::texts!(TEXTS {
     CHANGING = "Changing the plugin in your load order";
     ENABLED_STATUS = "{name} is on.";
     DISABLED_STATUS = "{name} is off.";
+    MOVED_STATUS = "{name} moved. Undo puts it back.";
+    GRIP_HOVER = "Drag to move {name}. Keyboard: Alt+Up or Alt+Down.";
+    GRIP_LABEL = "Move {name}";
     SWITCH_TITLE = "Turn off {name}?";
     SWITCH_COST = "{name} registers the packed LOD archive. With it off the game does not open the archive and uses its own distant land, until you turn it on again or generate the LOD again.";
     SWITCH_ACTION = "Turn off";
@@ -121,6 +126,10 @@ crate::errors!(ERRORS {
         "The old order could not be restored",
         "The sorted order is still in place. The line below says why."
     );
+    MOVE_FAILED = (
+        "The plugin could not be moved",
+        "Nothing changed. The line below says why."
+    );
     CHANGE_FAILED = (
         "The plugin could not be changed",
         "Nothing changed. The line below says why."
@@ -130,6 +139,9 @@ crate::errors!(ERRORS {
         "The last change of the Instance was not this sort. Run the Doctor and check the Load order."
     );
 });
+
+/// A move asked for: the plugin and where it goes.
+type Wanted = (String, Place);
 
 /// The Load order page.
 #[derive(Debug, Default)]
@@ -144,6 +156,14 @@ pub struct LoadOrder {
     base_open: bool,
     /// The Tale of Two Wastelands section is unfolded.
     ttw_open: bool,
+    /// The plugin and the place a move is about, while its command runs.
+    moving: Option<Wanted>,
+    /// The plugin whose grip is being dragged.
+    drag: Option<String>,
+    /// The plugin whose grip takes the focus back once the list is shown again after its move.
+    refocus: Option<String>,
+    /// The setup changed since the last stability pass (as the shell last said).
+    untested: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +175,7 @@ enum Job {
     Doctor,
     Enable,
     Disable,
+    Move,
 }
 
 /// The id of the dialog that asks before the stub of a packed LOD is turned off.
@@ -179,6 +200,10 @@ impl LoadOrder {
             Job::Doctor => doctor_command(i),
             Job::Enable => enable_command(i, self.target.as_deref()?),
             Job::Disable => disable_command(i, self.target.as_deref()?),
+            Job::Move => {
+                let (name, to) = self.moving.as_ref()?;
+                move_command(i, name, to)
+            }
         })
     }
 
@@ -192,7 +217,7 @@ impl LoadOrder {
             Job::Preview => self.state.sorting(),
             Job::Apply => self.state.applying(),
             Job::Undo => self.state.undoing(),
-            Job::Enable | Job::Disable => self.state.changing(),
+            Job::Enable | Job::Disable | Job::Move => self.state.changing(),
             // Read in the background: it changes nothing the person sees until it answers.
             Job::Doctor => {}
         }
@@ -264,6 +289,23 @@ impl LoadOrder {
                         }
                     }
                 }
+                Job::Move => {
+                    let moved = self.moving.take();
+                    match parse(&result, serde_json::from_value::<serde_json::Value>) {
+                        Ok(report) => {
+                            let journal = report
+                                .get("journal")
+                                .and_then(serde_json::Value::as_str)
+                                .map(str::to_owned);
+                            let name = moved.map_or_else(String::new, |(n, _)| n);
+                            self.refocus = Some(name.clone());
+                            cx.shell.status = Some(MOVED_STATUS.replace("{name}", &name));
+                            self.state.moved(journal);
+                            self.run(cx, Job::List);
+                        }
+                        Err(why) => self.state.failed(problem(&MOVE_FAILED, why)),
+                    }
+                }
                 Job::Preview => match parse(&result, serde_json::from_value::<SortReport>) {
                     Ok(r) => {
                         let (proposed, notes) = preview_of(&r);
@@ -290,7 +332,7 @@ impl LoadOrder {
                 },
                 Job::Undo => match parse(&result, serde_json::from_value::<RollbackReport>) {
                     Ok(r) => {
-                        let ours = r.kind == "sort";
+                        let ours = r.kind == "sort" || r.kind == "plugins";
                         self.state.undone();
                         self.run(cx, Job::List);
                         if ours {
@@ -399,8 +441,11 @@ impl LoadOrder {
 
     /// The plugin list as rows in cards: the game's and TTW's plugins in locked sections, the others as rows with
     /// a switch; the answer is the plugin whose switch the person changed, and whether it is now on.
-    fn table(&mut self, ui: &mut egui::Ui, t: &Tokens) -> Option<(String, bool)> {
+    #[allow(clippy::too_many_lines)]
+    fn table(&mut self, ui: &mut egui::Ui, t: &Tokens) -> (Option<(String, bool)>, Option<Wanted>) {
         let mut toggled = None;
+        let mut wanted: Option<Wanted> = None;
+        let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let can_switch = matches!(self.state.phase, Phase::Listed | Phase::Applied);
         let preview = matches!(self.state.phase, Phase::Preview | Phase::Applying);
         let out_of_order = self.state.out_of_order();
@@ -448,10 +493,12 @@ impl LoadOrder {
             if shown.is_empty() {
                 ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
             }
-            for (i, p) in shown {
+            let names: Vec<&str> = shown.iter().map(|(_, p)| p.name.as_str()).collect();
+            for (at, (i, p)) in shown.iter().copied().enumerate() {
                 let moved = pending.iter().find(|m| m.name == p.name);
+                let lifted = self.drag.as_deref() == Some(p.name.as_str());
                 let misordered = !preview && out_of_order.contains(&p.name);
-                widgets::row_frame(ui, moved.is_some(), |ui| {
+                let row = widgets::row_frame(ui, moved.is_some() || lifted, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         if let Some(m) = moved {
                             let n = m.from.abs_diff(m.to).to_string();
@@ -462,7 +509,33 @@ impl LoadOrder {
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.x = 12.0;
-                            drag_handle(ui, t);
+                            let grip = grip(ui, t, &p.name, can_switch);
+                            if can_switch && self.refocus.as_deref() == Some(p.name.as_str()) {
+                                self.refocus = None;
+                                grip.request_focus();
+                            }
+                            if grip.drag_started() {
+                                self.drag = Some(p.name.clone());
+                            }
+                            if grip.has_focus() && can_switch {
+                                let up = ui.input_mut(|i| {
+                                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp)
+                                });
+                                let down = ui.input_mut(|i| {
+                                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
+                                });
+                                if up && at > 0 {
+                                    wanted = Some((
+                                        p.name.clone(),
+                                        Place::Before(names[at - 1].to_owned()),
+                                    ));
+                                } else if down && at + 1 < names.len() {
+                                    wanted = Some((
+                                        p.name.clone(),
+                                        Place::After(names[at + 1].to_owned()),
+                                    ));
+                                }
+                            }
                             let number = RichText::new((i + 1).to_string()).color(t.muted.color());
                             ui.add_sized([28.0, 24.0], egui::Label::new(number));
                             let mut on = p.active;
@@ -477,9 +550,55 @@ impl LoadOrder {
                         });
                     });
                 });
+                rects.push((p.name.clone(), row.response.rect));
             }
         });
-        toggled
+        if let Some(to) = self.dragging(ui, t, &rects) {
+            wanted = Some(to);
+        }
+        (toggled, wanted)
+    }
+
+    /// While a grip is dragged: the insertion line, and once the pointer is released the move it asks for.
+    fn dragging(
+        &mut self,
+        ui: &egui::Ui,
+        t: &Tokens,
+        rects: &[(String, egui::Rect)],
+    ) -> Option<Wanted> {
+        let name = self.drag.clone()?;
+        {
+            let ctx = ui.ctx().clone();
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+            ctx.request_repaint();
+            if ctx.input(|i| i.pointer.any_down()) {
+                if let Some(pointer) = ctx.pointer_interact_pos() {
+                    let others: Vec<&(String, egui::Rect)> =
+                        rects.iter().filter(|(n, _)| *n != name).collect();
+                    let gap = others
+                        .iter()
+                        .filter(|(_, r)| r.center().y < pointer.y)
+                        .count();
+                    if let Some(first) = others.first() {
+                        let (x, y) = if gap == 0 {
+                            (first.1, first.1.top() - 1.0)
+                        } else {
+                            (others[gap - 1].1, others[gap - 1].1.bottom() + 1.0)
+                        };
+                        ui.painter().line_segment(
+                            [egui::pos2(x.left(), y), egui::pos2(x.right(), y)],
+                            egui::Stroke::new(2.0, t.accent.color()),
+                        );
+                    }
+                }
+            } else {
+                self.drag = None;
+                if let Some(pointer) = ctx.pointer_interact_pos() {
+                    return drop_target(rects, &name, pointer.y).map(|to| (name, to));
+                }
+            }
+        }
+        None
     }
 
     /// A switch was changed: turning the stub of a packed LOD off asks first; anything else is done at once.
@@ -636,22 +755,11 @@ impl Page for LoadOrder {
     }
 
     fn state_line(&self) -> String {
-        let s = &self.state;
-        match s.phase {
-            Phase::NoInstance => STATE_NO_INSTANCE.to_owned(),
-            Phase::Loading => STATE_LOADING.to_owned(),
-            Phase::Listed if s.current.is_empty() => STATE_EMPTY.to_owned(),
-            Phase::Listed => listed_line(s.current.len(), s.active(), s.out_of_order().len()),
-            Phase::Sorting => STATE_SORTING.to_owned(),
-            Phase::Preview => match s.moves().len() {
-                0 => STATE_SORTED.to_owned(),
-                1 => STATE_PREVIEW_ONE.to_owned(),
-                n => STATE_PREVIEW.replace("{n}", &n.to_string()),
-            },
-            Phase::Applying => STATE_APPLYING.to_owned(),
-            Phase::Applied => STATE_APPLIED.to_owned(),
-            Phase::Undoing => STATE_UNDOING.to_owned(),
-            Phase::Changing => STATE_CHANGING.to_owned(),
+        let line = state_text(&self.state);
+        if self.untested && matches!(self.state.phase, Phase::Listed | Phase::Applied) {
+            format!("{line} · {STATE_UNTESTED}")
+        } else {
+            line
         }
     }
 
@@ -722,6 +830,7 @@ impl Page for LoadOrder {
             self.run(cx, Job::List);
         }
         self.take_answers(cx);
+        self.untested = cx.shell.untested == Untested::Shown;
         // The answer counts only while the list rests as it was read, and for the plugin the dialog named.
         if let Some(answer) = cx.dialogs.take_answer(SWITCH_DIALOG) {
             if answer == Answer::Confirmed
@@ -784,10 +893,13 @@ impl Page for LoadOrder {
                 ui.label(RichText::new(EMPTY).color(t.muted.color()));
             });
         } else {
-            let toggled = self.table(ui, &t);
+            let (toggled, wanted) = self.table(ui, &t);
             self.generated_note(ui, &t);
             if let Some((name, on)) = toggled {
                 self.switched(cx, &instance, name, on);
+            } else if let Some(m) = wanted {
+                self.moving = Some(m);
+                self.run(cx, Job::Move);
             }
         }
     }
@@ -933,9 +1045,68 @@ fn listed_line(total: usize, active: usize, out_of_order: usize) -> String {
         .replace("{o}", &out_of_order.to_string())
 }
 
-/// The grip at the left of a row (two columns of three dots), in `muted`.
-fn drag_handle(ui: &mut egui::Ui, t: &Tokens) {
+fn state_text(s: &State) -> String {
+    match s.phase {
+        Phase::NoInstance => STATE_NO_INSTANCE.to_owned(),
+        Phase::Loading => STATE_LOADING.to_owned(),
+        Phase::Listed if s.current.is_empty() => STATE_EMPTY.to_owned(),
+        Phase::Listed => listed_line(s.current.len(), s.active(), s.out_of_order().len()),
+        Phase::Sorting => STATE_SORTING.to_owned(),
+        Phase::Preview => match s.moves().len() {
+            0 => STATE_SORTED.to_owned(),
+            1 => STATE_PREVIEW_ONE.to_owned(),
+            n => STATE_PREVIEW.replace("{n}", &n.to_string()),
+        },
+        Phase::Applying => STATE_APPLYING.to_owned(),
+        Phase::Applied => STATE_APPLIED.to_owned(),
+        Phase::Undoing => STATE_UNDOING.to_owned(),
+        Phase::Changing => STATE_CHANGING.to_owned(),
+    }
+}
+
+/// Where a plugin dropped at height `y` goes: next to the plugin of `rects` (the rows shown, top to bottom) that
+/// follows the drop, or after the last one; `None` when that is where it already is.
+fn drop_target(rects: &[(String, egui::Rect)], name: &str, y: f32) -> Option<Place> {
+    let others: Vec<&(String, egui::Rect)> = rects.iter().filter(|(n, _)| n != name).collect();
+    let before = others.iter().filter(|(_, r)| r.center().y < y).count();
+    let now = rects.iter().position(|(n, _)| n == name)?;
+    if before == now {
+        return None;
+    }
+    match others.get(before) {
+        Some((other, _)) => Some(Place::Before(other.clone())),
+        None => others.last().map(|(other, _)| Place::After(other.clone())),
+    }
+}
+
+/// The grip at the left of a row (two columns of three dots), in `muted`: drag it, or focus it and press Alt+Up or
+/// Alt+Down. It does nothing while `enabled` is false.
+fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str, enabled: bool) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 24.0), egui::Sense::hover());
+    let id = ui.make_persistent_id(("load-order-grip", name));
+    let sense = if enabled {
+        egui::Sense::click_and_drag()
+    } else {
+        egui::Sense::hover()
+    };
+    let response = ui.interact(rect.expand2(egui::vec2(4.0, 0.0)), id, sense);
+    let label = GRIP_LABEL.replace("{name}", name);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.clone()));
+    if enabled {
+        if response.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand2(egui::vec2(3.0, 0.0)),
+            3.0,
+            egui::Stroke::new(1.5, t.accent.color()),
+            egui::StrokeKind::Outside,
+        );
+    }
     for col in [-2.5_f32, 2.5] {
         for row in [-5.0_f32, 0.0, 5.0] {
             ui.painter().circle_filled(
@@ -945,6 +1116,7 @@ fn drag_handle(ui: &mut egui::Ui, t: &Tokens) {
             );
         }
     }
+    response
 }
 
 fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
