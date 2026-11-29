@@ -13,6 +13,7 @@ use super::home::{Mark, icon};
 use super::settings::{Pending, Visits, error_block, read_config, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
 use crate::shell;
 use crate::stepper;
@@ -942,7 +943,7 @@ impl Ttw {
             Found::Idle => {}
             Found::Searching => {
                 ui.add_space(8.0);
-                note(ui, t, Mark::Info, FINDING, None);
+                note(ui, t, Mark::Working, FINDING, None);
             }
             Found::Found { file, size, .. } => {
                 ui.add_space(8.0);
@@ -1169,10 +1170,7 @@ impl Ttw {
         let step = self.state.step;
         if matches!(flow, FlowStep::Applying | FlowStep::Cancelling) {
             let cancelling = flow == FlowStep::Cancelling;
-            if ui
-                .add_enabled(!cancelling, egui::Button::new(CANCEL))
-                .clicked()
-            {
+            if widgets::bar_button(ui, !cancelling, ButtonKind::Ghost, None, CANCEL).clicked() {
                 self.cancel(cx);
             }
             return;
@@ -1199,7 +1197,13 @@ impl Ttw {
                     _ if self.state.resuming => RESUME,
                     _ => INSTALL,
                 };
-                let next = ui.add_enabled(self.state.can_next(), shell::primary_button(&t, label));
+                let next = widgets::bar_button(
+                    ui,
+                    self.state.can_next(),
+                    ButtonKind::Primary,
+                    (step == Step::Install || label == INSTALL).then_some(Icon::Dl),
+                    label,
+                );
                 if next.clicked() {
                     if step == Step::Install {
                         self.run(cx, Job::Install);
@@ -1209,20 +1213,26 @@ impl Ttw {
                 }
                 if step == Step::Install
                     && self.state.problem.is_some()
-                    && ui.button(CHECK_AGAIN).clicked()
+                    && widgets::bar_button(
+                        ui,
+                        true,
+                        ButtonKind::Ghost,
+                        Some(Icon::Refresh),
+                        CHECK_AGAIN,
+                    )
+                    .clicked()
                 {
                     self.run(cx, Job::Check);
                 }
                 if step != Step::Fallout3
-                    && ui
-                        .add_enabled(!self.state.busy(), egui::Button::new(BACK))
+                    && widgets::bar_button(ui, !self.state.busy(), ButtonKind::Ghost, None, BACK)
                         .clicked()
                 {
                     self.state.back();
                 }
             }
         }
-        if ui.button(CLOSE).clicked() {
+        if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::X), CLOSE).clicked() {
             cx.shell.go_to = Some(View::Page(PageId::Mods));
         }
     }
@@ -1357,7 +1367,9 @@ impl Page for Ttw {
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
-            if ui.button(OPEN_SETTINGS).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
+                .clicked()
+            {
                 cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
             return;
@@ -1370,7 +1382,9 @@ impl Page for Ttw {
             Fetch::Failed(why) => {
                 error_block(ui, &t, &SOURCES_UNREADABLE, Some(why));
                 ui.add_space(8.0);
-                if ui.button(CHECK_AGAIN).clicked() {
+                if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), CHECK_AGAIN)
+                    .clicked()
+                {
                     self.run(cx, Job::Sources);
                 }
                 return;
@@ -1558,13 +1572,20 @@ fn picker_row(
                 if let Some(enabled) = find {
                     found = ui
                         .add_enabled_ui(enabled, |ui| {
-                            widgets::small_button(ui, ButtonKind::Ghost, FIND)
+                            widgets::small_button_icon(
+                                ui,
+                                ButtonKind::Ghost,
+                                Some(Icon::Search),
+                                FIND,
+                            )
                         })
                         .inner
                         .clicked();
                 }
-                browse = widgets::small_button(ui, ButtonKind::Ghost, BROWSE).clicked();
-                widgets::tag(ui, status.0, status.1);
+                browse =
+                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE)
+                        .clicked();
+                widgets::status_text(ui, status.0, status.1);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(label).color(t.text.color()));

@@ -4,6 +4,7 @@
 //! (tagged, Regenerate opens the LOD page, no Remove).
 #![cfg(unix)]
 
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
@@ -378,5 +379,35 @@ fn removing_a_mod_that_a_plain_mod_needs_is_refused_in_plain_words_with_no_flag(
         h.query_all_by_label_contains("Turn those Mods off or remove them first")
             .next()
             .is_some()
+    );
+}
+
+#[test]
+fn a_mods_tick_box_and_its_groups_switch_change_the_real_mod_list() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    // The tick box of the last Mod (Beta) turns it off, and a second click turns it on again.
+    let beta = format!("{} Beta", raul_gui::pages::mods::ENABLE_HOVER);
+    h.get_by_role_and_label(egui::Role::CheckBox, &beta).click();
+    settle(&mut h);
+    assert_eq!(f.modlist()[2], "-Beta", "the tick box turned Beta off");
+    // With one Mod off the group is mixed; its switch turns every Mod on in one click.
+    h.get_by_role_and_label(egui::Role::Switch, "All Mods in Ungrouped")
+        .click();
+    settle(&mut h);
+    assert!(
+        f.modlist().iter().all(|m| m.starts_with('+')),
+        "the mixed group switch turned all on: {:?}",
+        f.modlist()
+    );
+    // The keyboard does the same as the click: focus the tick box and press Space.
+    h.get_by_role_and_label(egui::Role::CheckBox, &beta).focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        f.modlist()[2],
+        "-Beta",
+        "Space on the tick box turned Beta off"
     );
 }

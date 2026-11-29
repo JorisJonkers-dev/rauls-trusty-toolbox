@@ -291,7 +291,7 @@ pub const BASE_LARGER: f32 = 15.5;
 /// The family of the semibold Inter face (see [`crate::fonts`]).
 pub const SEMIBOLD: &str = "inter-semibold";
 
-/// The text style of a page title (1.4 rem, semibold).
+/// The text style of a page title (1.55 rem, semibold).
 pub fn title_style() -> TextStyle {
     TextStyle::Name("title".into())
 }
@@ -335,7 +335,7 @@ pub fn apply(ctx: &egui::Context, display: Display) {
             (TextStyle::Small, FontId::proportional(base * 0.9)),
             (TextStyle::Monospace, FontId::monospace(base * 0.92)),
             (TextStyle::Heading, semibold(base * 1.12)),
-            (title_style(), semibold(base * 1.4)),
+            (title_style(), semibold(base * 1.55)),
             (section_style(), semibold(base * 0.74)),
         ]
         .into();

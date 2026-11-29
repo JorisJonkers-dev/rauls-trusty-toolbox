@@ -58,9 +58,32 @@ fn ctrl_k_opens_the_palette_and_escape_closes_it() {
 #[test]
 fn clicking_the_top_bar_search_opens_the_palette() {
     let mut h = harness();
-    h.get_by_label("Search").click();
+    h.get_by_label("Search or go to…").click();
     h.run_steps(3);
     assert!(h.query_by_label("Install mod…").is_some());
+}
+
+#[test]
+fn about_is_reachable_from_the_palette_now_that_the_status_bar_has_no_button_for_it() {
+    let mut h = harness();
+    assert!(
+        h.query_by_label("About").is_none(),
+        "the status bar carries no About button"
+    );
+    ctrl_k(&mut h);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("About");
+    h.run_steps(3);
+    assert!(
+        h.query_by_label("About").is_some(),
+        "the palette lists About"
+    );
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert!(
+        h.state().dialogs().is_open(),
+        "running the row opens the About dialog"
+    );
 }
 
 #[test]

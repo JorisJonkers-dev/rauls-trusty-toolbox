@@ -90,6 +90,105 @@ fn the_shell_opens_on_home_with_the_six_pages_in_the_sidebar() {
     assert!(h.query_by_label(msg::READY).is_some());
 }
 
+/// Holds every answer back until the gate opens.
+#[derive(Default)]
+struct Gated {
+    open: Mutex<bool>,
+    opened: std::sync::Condvar,
+}
+
+impl Gated {
+    fn open(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+}
+
+impl Exec for Gated {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        let guard = self.open.lock().unwrap();
+        drop(self.opened.wait_while(guard, |open| !*open).unwrap());
+        Quiet.run(args)
+    }
+}
+
+/// The window at Home while its first read still waits for `gate`, so its sidebar item has no badge yet, and the
+/// rectangle of the Mods item below it.
+fn home_still_reading(gate: &Arc<Gated>) -> (Harness<'static, App>, egui::Rect) {
+    let jobs = Jobs::new(gate.clone()).scripted(&["config-list"]);
+    let mut h = harness(1280.0, App::new(jobs));
+    h.run_steps(4);
+    let home = side_item(&h, msg::PAGE_HOME);
+    assert!(!has_badge(&h, home), "no badge before the read answers");
+    let mods = side_item(&h, msg::PAGE_MODS);
+    (h, mods)
+}
+
+/// The sidebar's item called `title`: the one at the left edge.
+fn side_item(h: &Harness<'_, App>, title: &str) -> egui::Rect {
+    h.query_all_by_label(title)
+        .map(|n| n.rect())
+        .find(|r| r.right() < 260.0)
+        .unwrap_or_else(|| panic!("{title} is in the sidebar"))
+}
+
+/// Whether a count is drawn inside the sidebar item `item`.
+fn has_badge(h: &Harness<'_, App>, item: egui::Rect) -> bool {
+    (1..10).any(|n| {
+        h.query_all_by_label(&n.to_string())
+            .any(|b| item.contains_rect(b.rect()))
+    })
+}
+
+#[test]
+fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_it() {
+    let gate = Arc::new(Gated::default());
+    let (mut h, mods) = home_still_reading(&gate);
+    let button = |pressed| egui::Event::PointerButton {
+        pos: mods.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::default(),
+    };
+    h.hover_at(mods.center());
+    h.step();
+    h.event(button(true));
+    h.step();
+    // Home's answer arrives while the button is down; the frame of the release is the first that shows its badge.
+    gate.open();
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.event(button(false));
+    h.step();
+    let home = side_item(&h, msg::PAGE_HOME);
+    assert!(has_badge(&h, home), "the badge came with the release");
+    assert_eq!(h.state().view(), View::Page(PageId::Mods));
+}
+
+#[test]
+fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
+    let gate = Arc::new(Gated::default());
+    let (mut h, mods) = home_still_reading(&gate);
+    h.query_all_by_label(msg::PAGE_MODS)
+        .find(|n| n.rect() == mods)
+        .unwrap()
+        .focus();
+    h.run_steps(2);
+    gate.open();
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.run_steps(3);
+    let home = side_item(&h, msg::PAGE_HOME);
+    assert!(has_badge(&h, home), "the badge is there");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().view(), View::Page(PageId::Mods));
+}
+
 #[test]
 fn number_keys_open_the_pages_in_order() {
     covers(&[ids::gui::shell::NUMBER_KEYS]);
@@ -266,11 +365,21 @@ fn play_with_a_game_asks_home_to_start_it() {
     assert!(!d.body.join(" ").contains("game folder"), "{:?}", d.body);
 }
 
+/// About is no longer in the status bar: the palette opens it.
+fn open_about(h: &mut Harness<'_, App>) {
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text(msg::ABOUT);
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+}
+
 #[test]
 fn about_lists_inter_and_esc_closes_it() {
     let mut h = harness(1280.0, app());
-    h.get_by_label(msg::ABOUT).click();
-    h.run();
+    open_about(&mut h);
     let body = h.state().dialogs().current().unwrap().body.join("\n");
     assert!(body.contains("Inter") && body.contains("OFL-1.1"), "{body}");
     assert!(
@@ -293,8 +402,7 @@ fn about_lists_inter_and_esc_closes_it() {
 #[test]
 fn keys_do_nothing_while_a_dialog_is_open() {
     let mut h = harness(1280.0, app());
-    h.get_by_label(msg::ABOUT).click();
-    h.run();
+    open_about(&mut h);
     h.key_press(egui::Key::Num3);
     h.run();
     assert_eq!(h.state().view(), View::Page(PageId::Home));
@@ -603,4 +711,62 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
             ..Default::default()
         }
     );
+}
+
+/// The app showing the fixture `name` of the page `slug`, drawn once.
+fn fixture_app(slug: &str, name: &str) -> Harness<'static, App> {
+    let fixture = raul_gui::pages::fixtures()
+        .into_iter()
+        .find(|f| f.page.view().slug() == slug && f.name == name)
+        .unwrap_or_else(|| panic!("no fixture {slug}-{name}"));
+    let mut h = harness(1280.0, App::fixture(fixture, Jobs::new(Arc::new(Quiet))));
+    h.run_steps(8);
+    h
+}
+
+#[test]
+fn the_sidebar_badges_come_from_what_each_page_knows() {
+    // LOD: never built, or out of date, is one in orange; a current LOD has none.
+    let h = fixture_app("lod", "never-built");
+    assert!(
+        h.query_all_by_label("1").count() >= 1,
+        "LOD never built has a badge"
+    );
+    let h = fixture_app("lod", "far-current");
+    assert_eq!(
+        h.query_all_by_label("1").count(),
+        0,
+        "a current LOD has none"
+    );
+    // Mods: how many Mods need attention.
+    let h = fixture_app("mods", "generated-stale");
+    assert!(
+        h.query_all_by_label("1").count() >= 1,
+        "a stale generated Mod has a badge"
+    );
+    let h = fixture_app("mods", "listed");
+    assert_eq!(
+        h.query_all_by_label("1").count(),
+        0,
+        "nothing needs attention"
+    );
+    // System: the update arrow, only once a newer release is known.
+    let h = fixture_app("versions", "update-available");
+    assert!(
+        h.query_by_label(msg::UPDATE_AVAILABLE).is_some(),
+        "the update arrow shows"
+    );
+    let h = fixture_app("versions", "up-to-date");
+    assert!(h.query_by_label(msg::UPDATE_AVAILABLE).is_none());
+}
+
+#[test]
+fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_name() {
+    let h = harness(1280.0, app());
+    for name in [msg::SEARCH, msg::PLAY, msg::NEW_VEGAS, msg::ENGINE] {
+        assert!(
+            h.query_by_label(name).is_some(),
+            "{name} has an accessible name"
+        );
+    }
 }

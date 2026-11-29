@@ -16,6 +16,7 @@ use super::settings::{
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
+use crate::icons::{self, Icon};
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -25,7 +26,7 @@ use raul_core::playtime::{Playtime, duration_text, last_played_text};
 use raul_core::stability::{Banner, Setup, Stability, signature};
 use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
-    load_order_command, parse_order_errors,
+    load_order_command, parse_order_errors, stop_command,
 };
 use raul_ui_model::pages::mods::{
     generated_command, list_command, parse_generated, parse_list, stable_revert_command,
@@ -76,6 +77,8 @@ crate::texts!(TEXTS {
     PLAY_BIG = "Play now";
     STOP_GAME = "Stop the game";
     STOP_ASKED_STATUS = "Asked the game to stop";
+    STOP_FAILED_TOAST = "The game could not be asked to stop. Home says why.";
+    PLAYED_TOAST = "Played {time}. Added to your playtime";
     STARTING = "Starting";
     FACT_INSTANCE = "Instance";
     FACT_NONE = "None yet";
@@ -128,6 +131,7 @@ crate::errors!(ERRORS {
 
 /// The Home page.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Home {
     /// Its toolkit-free state.
     pub state: State,
@@ -140,8 +144,15 @@ pub struct Home {
     /// When the game was started from this page, while it is believed to run: Home looks at the Instance lock
     /// from then on to see when it ends.
     watching: Option<Watch>,
+    /// The Instance the game was started in: Stop and the look at the lock use it until the game ends, whatever the
+    /// settings say by then.
+    game_instance: Option<String>,
     /// Stop was asked for the game that runs.
     stop_asked: bool,
+    /// A Stop was sent and has not been answered yet, so a second click does not send another.
+    stop_sent: bool,
+    /// The play session of the game that runs, kept until it ends and is recorded once.
+    session: Option<raul_core::playtime::Running>,
     /// The profiles, once known; the active one is named on the status card. Saved in the state file; it names
     /// "Default" while no list exists.
     pub profiles: Option<Profiles>,
@@ -330,16 +341,23 @@ impl Home {
                 }
                 Job::Revert => self.reverted(cx, &result),
                 Job::Stop => {
+                    self.stop_sent = false;
                     // The game ends between two frames; Home reads its state again.
                     if let Err(why) = &result {
                         self.state.launch = Launch::Failed(why.clone());
+                        cx.shell.toast(STOP_FAILED_TOAST);
                     } else if let Ok(out) = &result
                         && out.code != Some(0)
                     {
                         self.state.launch = Launch::Failed(failure_of(out));
+                        cx.shell.toast(STOP_FAILED_TOAST);
                     } else {
                         cx.shell.status = Some(STOP_ASKED_STATUS.to_owned());
                         self.stop_asked = true;
+                        // A Stop before this one may have failed: what Home says now is that the game runs, until it ends.
+                        if self.watching.is_some() {
+                            self.state.launch = Launch::Started;
+                        }
                     }
                 }
                 Job::Run => {
@@ -351,6 +369,8 @@ impl Home {
                                 started: std::time::Instant::now(),
                                 last: None,
                             });
+                            self.session =
+                                Some(self.playtime.start(self.profile_name(), now_secs()));
                             Launch::Started
                         }
                         Ok(out) => Launch::Failed(failure_of(out)),
@@ -363,8 +383,12 @@ impl Home {
 
     /// Follows a game started from here: once the Instance lock no longer names it, Home leaves the running state
     /// and says how it ended.
-    fn follow_game(&mut self, ctx: &egui::Context) {
-        if self.state.launch != Launch::Started {
+    fn follow_game(&mut self, cx: &mut PageCx<'_>) {
+        let ctx = cx.repaint.clone().unwrap_or_default();
+        // A refused Stop leaves the failure on Home, but the game still runs: keep following it.
+        let following = self.state.launch == Launch::Started
+            || (matches!(self.state.launch, Launch::Failed(_)) && self.watching.is_some());
+        if !following {
             self.watching = None;
             return;
         }
@@ -380,17 +404,19 @@ impl Home {
             ctx.request_repaint_after(WATCH_EVERY);
             return;
         }
-        let gone = self
-            .state
-            .config
-            .ready()
-            .and_then(|c| c.get(Key::Instance))
-            .is_some_and(|i| !game_runs(i));
+        let gone = self.running_instance().is_some_and(|i| !game_runs(&i));
         if gone {
             self.watching = None;
+            self.game_instance = None;
             self.state.launch = Launch::Ended {
                 stopped: self.stop_asked,
             };
+            // The session is recorded once, whichever page is open when the game ends.
+            if let Some(run) = self.session.take() {
+                let secs = self.playtime.stop(run, now_secs()).seconds();
+                cx.shell
+                    .toast(PLAYED_TOAST.replace("{time}", &duration_text(secs)));
+            }
         } else {
             self.watching = Some(Watch {
                 last: Some(now),
@@ -409,6 +435,13 @@ impl Home {
             cx.shell.play_blocked = self.state.block().map(block_text);
         }
         cx.shell.can_revert_stable = self.can_revert;
+    }
+
+    /// The Instance of the game that runs: the one it was started in, else the one in the settings.
+    fn running_instance(&self) -> Option<String> {
+        self.game_instance
+            .clone()
+            .or_else(|| self.instance_folder())
     }
 
     /// The Instance folder, once the settings are read.
@@ -464,7 +497,9 @@ impl Home {
     /// Pressing Play: start the game, or say what stands in the way and offer the page that fixes it. A press is
     /// never a silent no-op (UI-RULES G3), and a setup that misses a step never starts a game.
     fn play(&mut self, cx: &mut PageCx<'_>) {
-        if matches!(self.state.launch, Launch::Starting | Launch::Started) {
+        if matches!(self.state.launch, Launch::Starting | Launch::Started)
+            || self.watching.is_some()
+        {
             return; // A launch is on its way, or its game runs: one game at a time.
         }
         if self.state.reading() {
@@ -485,9 +520,11 @@ impl Home {
         let Some(command) = self.state.run_command() else {
             return;
         };
+        let instance = self.instance_folder();
         match start(cx, &command) {
             Ok(id) => {
                 self.pending.add(Job::Run, id);
+                self.game_instance = instance;
                 self.state.launch = Launch::Starting;
             }
             Err(e) => self.state.launch = Launch::Failed(e.what.to_owned()),
@@ -496,12 +533,22 @@ impl Home {
 
     /// Stop: asks the running game to end between two frames, so its save flush and shader cache are kept.
     fn stop_game(&mut self, cx: &mut PageCx<'_>) {
-        let Some(command) = self.state.stop_command() else {
+        if self.stop_sent {
+            return; // The Stop before this one has not been answered yet.
+        }
+        let Some(instance) = self.running_instance() else {
+            cx.shell.toast(STOP_FAILED_TOAST);
             return;
         };
-        match start(cx, &command) {
-            Ok(id) => self.pending.add(Job::Stop, id),
-            Err(e) => self.state.launch = Launch::Failed(e.what.to_owned()),
+        match start(cx, &stop_command(&instance)) {
+            Ok(id) => {
+                self.pending.add(Job::Stop, id);
+                self.stop_sent = true;
+            }
+            Err(e) => {
+                self.state.launch = Launch::Failed(e.what.to_owned());
+                cx.shell.toast(STOP_FAILED_TOAST);
+            }
         }
     }
 
@@ -548,6 +595,19 @@ pub(crate) fn block_text(block: Block) -> ErrorText {
 }
 
 impl Page for Home {
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        self.take_answers(cx);
+        self.follow_game(cx);
+        cx.shell.playing_since = self.watching.map(|w| w.started);
+        // The top bar's Stop is sent from here, so it works from every page and is answered once.
+        // A Stop that failed leaves the game running, so the next click sends another.
+        if std::mem::take(&mut cx.shell.stop_requested)
+            && (self.watching.is_some() || self.state.launch == Launch::Started)
+        {
+            self.stop_game(cx);
+        }
+    }
+
     fn restore(&mut self, state: &crate::store::AppState) {
         self.profiles.clone_from(&state.shared.profiles);
         self.playtime.clone_from(&state.shared.playtime);
@@ -631,8 +691,9 @@ impl Page for Home {
             cx.shell.play_requested = false;
         }
         if returned && self.state.launch != Launch::Starting && !self.state.reading() {
-            if self.state.launch == Launch::Started {
-                // `raul run` returned once the game started; coming back, Home shows readiness again.
+            if self.state.launch == Launch::Started && self.watching.is_none() {
+                // `raul run` returned once the game started and nothing follows it (an older or unknown run);
+                // coming back, Home shows readiness again. A game that is followed stays running until it ends.
                 self.state.launch = Launch::Idle;
             }
             self.state.config = Fetch::Idle;
@@ -643,7 +704,6 @@ impl Page for Home {
             self.load(cx, first);
         }
         self.take_answers(cx);
-        self.follow_game(ui.ctx());
         self.share(cx);
         let resume = cx.shell.setup == super::SetupOffer::Resume
             && !self.state.offered_setup
@@ -713,7 +773,7 @@ impl Home {
         } else if self.state.block().is_some() || matches!(self.state.launch, Launch::Failed(_)) {
             (widgets::Tone::Err, Mark::Problem)
         } else if self.state.reading() {
-            (widgets::Tone::Neutral, Mark::Info)
+            (widgets::Tone::Accent, Mark::Working)
         } else if attention || matches!(self.state.readiness(), Readiness::Next(_)) {
             (widgets::Tone::Warn, Mark::Warning)
         } else {
@@ -853,7 +913,7 @@ impl Home {
         ui.horizontal(|ui| {
             let pressed = ui
                 .add_enabled_ui(!starting && !running && !checking, |ui| {
-                    widgets::button(ui, widgets::ButtonKind::Primary, label)
+                    widgets::button_icon(ui, widgets::ButtonKind::Primary, Some(Icon::Play), label)
                 })
                 .inner;
             if let Some(b) = block {
@@ -863,7 +923,7 @@ impl Home {
                 self.play(cx);
             }
             if starting {
-                icon(ui, &t, Mark::Info);
+                icon(ui, &t, Mark::Working);
             }
             if running && widgets::button(ui, widgets::ButtonKind::Ghost, STOP_GAME).clicked() {
                 self.stop_game(cx);
@@ -1177,18 +1237,35 @@ pub(super) fn untested_banner(
 ) -> Option<BannerAction> {
     let warn = t.warn.color();
     let mut action = None;
-    egui::Frame::new()
-        .stroke(Stroke::new(1.0, warn))
-        .corner_radius(14.0)
-        .inner_margin(egui::Margin::same(12))
-        .outer_margin(egui::Margin {
-            bottom: 12,
-            ..egui::Margin::ZERO
+    let gap = egui::Margin {
+        bottom: 12,
+        ..egui::Margin::ZERO
+    };
+    let shown = egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(16.0)
+        .inner_margin(egui::Margin {
+            left: 16,
+            right: 16,
+            top: 14,
+            bottom: 14,
         })
+        .outer_margin(gap)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                icon(ui, t, Mark::Warning);
+                ui.spacing_mut().item_spacing.x = 14.0;
+                // The demo's round 44 point tile with the flask in the warning colour.
+                let (tile, _) =
+                    ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+                ui.painter()
+                    .circle_filled(tile.center(), 22.0, t.raise2.color());
+                icons::paint(
+                    ui.painter(),
+                    egui::Rect::from_center_size(tile.center(), egui::vec2(24.0, 24.0)),
+                    Icon::Flask,
+                    warn,
+                );
                 ui.vertical(|ui| {
                     ui.label(
                         RichText::new(BANNER_TITLE)
@@ -1197,22 +1274,36 @@ pub(super) fn untested_banner(
                     ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::button(ui, widgets::ButtonKind::Primary, RUN_STABILITY_TEST)
-                        .clicked()
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Primary,
+                        Some(Icon::Play),
+                        RUN_STABILITY_TEST,
+                    )
+                    .clicked()
                     {
                         action = Some(BannerAction::Run);
                     }
                     if can_revert
-                        && widgets::button(ui, widgets::ButtonKind::Ghost, REVERT_STABLE).clicked()
+                        && widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Ghost,
+                            Some(Icon::Undo),
+                            REVERT_STABLE,
+                        )
+                        .clicked()
                     {
                         action = Some(BannerAction::Revert);
                     }
-                    if widgets::button(ui, widgets::ButtonKind::Ghost, NOT_NOW).clicked() {
+                    if widgets::button(ui, widgets::ButtonKind::Quiet, NOT_NOW).clicked() {
                         action = Some(BannerAction::NotNow);
                     }
                 });
             });
         });
+    // The frame's response has its outer margin too; the border goes around the card alone.
+    widgets::dashed_outline(ui, shown.response.rect - gap, 16.0, warn);
     action
 }
 
@@ -1265,7 +1356,7 @@ fn mark_of(level: Level) -> Mark {
         Level::Warning => Mark::Warning,
         Level::Problem => Mark::Problem,
         Level::NotSet | Level::Elsewhere => Mark::Unset,
-        Level::Checking => Mark::Info,
+        Level::Checking => Mark::Working,
     }
 }
 
@@ -1292,8 +1383,10 @@ pub(crate) enum Mark {
     Warning,
     /// Blocks, or failed.
     Problem,
-    /// Running work, an update, or being read.
+    /// An update, or a note.
     Info,
+    /// Work in progress or a read on its way: the turning arc in the accent colour.
+    Working,
     /// Not set, and that is allowed.
     Unset,
 }
@@ -1306,77 +1399,25 @@ impl Mark {
             Mark::Warning => shell::severity_colour(t, Severity::Warning),
             Mark::Problem => shell::severity_colour(t, Severity::Problem),
             Mark::Info => shell::severity_colour(t, Severity::Info),
+            Mark::Working => t.accent.color(),
             Mark::Unset => t.muted.color(),
         }
     }
 }
 
-/// A mark's icon, 16 px, drawn in its colour; hidden from screen readers since the word follows it.
+/// A mark's icon, 16 px, drawn in its colour; hidden from screen readers since the word follows it. The shapes are
+/// the demo's: a ticked circle, a triangle, a circled cross, a circled "i", a dashed circle, and the turning arc.
 pub(crate) fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-    let c = rect.center();
-    let colour = m.colour(t);
-    let stroke = Stroke::new(1.6, colour);
-    let p = ui.painter();
-    match m {
-        Mark::Ok => {
-            p.circle_stroke(c, 6.5, stroke);
-            p.line_segment(
-                [c + egui::vec2(-3.0, 0.3), c + egui::vec2(-0.8, 2.6)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(-0.8, 2.6), c + egui::vec2(3.2, -2.4)],
-                stroke,
-            );
-        }
-        Mark::Warning => {
-            let top = c + egui::vec2(0.0, -6.5);
-            let left = c + egui::vec2(-7.0, 5.5);
-            let right = c + egui::vec2(7.0, 5.5);
-            p.line_segment([top, left], stroke);
-            p.line_segment([left, right], stroke);
-            p.line_segment([right, top], stroke);
-            p.line_segment(
-                [c + egui::vec2(0.0, -2.0), c + egui::vec2(0.0, 1.6)],
-                stroke,
-            );
-            p.circle_filled(c + egui::vec2(0.0, 3.6), 0.9, colour);
-        }
-        Mark::Problem => {
-            p.circle_stroke(c, 6.5, stroke);
-            p.line_segment(
-                [c + egui::vec2(0.0, -3.4), c + egui::vec2(0.0, 0.8)],
-                stroke,
-            );
-            p.circle_filled(c + egui::vec2(0.0, 3.2), 0.9, colour);
-        }
-        Mark::Info => {
-            p.line_segment(
-                [c + egui::vec2(0.0, -6.0), c + egui::vec2(0.0, 3.0)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(-3.5, -0.5), c + egui::vec2(0.0, 3.0)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(3.5, -0.5), c + egui::vec2(0.0, 3.0)],
-                stroke,
-            );
-            p.line_segment(
-                [c + egui::vec2(-5.5, 6.0), c + egui::vec2(5.5, 6.0)],
-                stroke,
-            );
-        }
-        Mark::Unset => {
-            p.circle_stroke(c, 6.5, stroke);
-            p.line_segment(
-                [c + egui::vec2(-3.0, 0.0), c + egui::vec2(3.0, 0.0)],
-                stroke,
-            );
-        }
-    }
+    let (shape, angle) = match m {
+        Mark::Ok => (Icon::Ok, 0.0),
+        Mark::Warning => (Icon::Warn, 0.0),
+        Mark::Problem => (Icon::Err, 0.0),
+        Mark::Info => (Icon::Info, 0.0),
+        Mark::Working => (Icon::Run, widgets::spin_angle(ui)),
+        Mark::Unset => (Icon::Off, 0.0),
+    };
+    icons::paint_turned(ui.painter(), rect, shape, m.colour(t), angle);
 }
 
 /// A status mark: icon and word in the mark's colour.
@@ -1390,11 +1431,41 @@ pub(crate) fn mark_truncated(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str)
 }
 
 pub(crate) fn mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        icon(ui, t, m);
-        ui.label(RichText::new(word).color(m.colour(t)));
-    });
+    // Drawn by hand, so the icon stays at the left of its word whatever way the row lays out (egui's
+    // `horizontal` follows a right-to-left parent).
+    let galley = ui.painter().layout_no_wrap(
+        word.to_owned(),
+        egui::FontId::proportional(theme::base(ui.ctx())),
+        m.colour(t),
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(16.0 + 6.0 + galley.size().x, galley.size().y.max(16.0)),
+        egui::Sense::hover(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, word));
+    let (shape, angle) = match m {
+        Mark::Ok => (Icon::Ok, 0.0),
+        Mark::Warning => (Icon::Warn, 0.0),
+        Mark::Problem => (Icon::Err, 0.0),
+        Mark::Info => (Icon::Info, 0.0),
+        Mark::Working => (Icon::Run, widgets::spin_angle(ui)),
+        Mark::Unset => (Icon::Off, 0.0),
+    };
+    icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        shape,
+        m.colour(t),
+        angle,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        m.colour(t),
+    );
 }
 
 /// The states the snapshot tests render.
@@ -1712,7 +1783,7 @@ mod tests {
     }
 
     /// Home as it is a few seconds after a game was started from it in `instance`.
-    fn running_in(instance: &std::path::Path, stop_asked: bool) -> Fixture {
+    fn running_home(instance: &std::path::Path, stop_asked: bool) -> Home {
         let config = Config::with(
             "/users/player/.config/raul/config.toml",
             &[
@@ -1735,7 +1806,11 @@ mod tests {
             started: ago,
             last: None,
         });
-        Fixture::new("running", home)
+        home
+    }
+
+    fn running_in(instance: &std::path::Path, stop_asked: bool) -> Fixture {
+        Fixture::new("running", running_home(instance, stop_asked))
     }
 
     fn lock(instance: &std::path::Path, pid: u32, command: &str) {
@@ -1770,6 +1845,453 @@ mod tests {
                 crate::set_up(&cc.egui_ctx);
                 app
             })
+    }
+
+    /// A Home that is ready to play from `instance`, as the reads leave it.
+    fn playable_home(instance: &std::path::Path) -> Home {
+        let config = Config::with(
+            "/users/player/.config/raul/config.toml",
+            &[
+                (Key::NewVegas, "/games/steamapps/common/Fallout New Vegas"),
+                (Key::StorageRoot, "/users/player/raul-storage"),
+                (Key::Instance, instance.to_str().unwrap()),
+            ],
+        );
+        let mut home = Home::with(State {
+            offered_setup: true,
+            ..State::ready(config)
+        });
+        home.visits.loaded = true;
+        home
+    }
+
+    /// The app with `home` as its Home page in a window of `size`, its jobs recorded in `exec`.
+    fn app_in(home: Home, exec: Arc<Recording>, size: [f32; 2]) -> Harness<'static, App> {
+        let app = App::fixture(Fixture::new("ready", home), Jobs::new(exec));
+        Harness::builder().with_size(size).build_eframe(|cc| {
+            crate::set_up(&cc.egui_ctx);
+            app
+        })
+    }
+
+    fn runs(exec: &Recording) -> usize {
+        exec.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c[0] == "run" && !c.iter().any(|a| a == "--stop"))
+            .count()
+    }
+
+    fn stops(exec: &Recording) -> usize {
+        exec.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.iter().any(|a| a == "--stop"))
+            .count()
+    }
+
+    /// Waits, running frames, until `done` holds or ten seconds have passed.
+    fn until(
+        h: &mut Harness<'static, App>,
+        what: &str,
+        done: impl Fn(&Harness<'static, App>) -> bool,
+    ) {
+        for _ in 0..1000 {
+            h.run_steps(2);
+            if done(h) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("never happened: {what}");
+    }
+
+    /// Presses the top bar's Play in the real shell, with the game's lock held by this process (the game took the
+    /// lock over from `raul run`), and waits until the top bar offers Stop.
+    fn start_game(
+        instance: &std::path::Path,
+        exec: &Arc<Recording>,
+        size: [f32; 2],
+    ) -> Harness<'static, App> {
+        assert!(
+            registry::command("run").is_some_and(|c| c.awaits.is_none()),
+            "the run command must be startable for the game journeys"
+        );
+        lock(instance, std::process::id(), "run nv-rs");
+        let mut h = app_in(playable_home(instance), exec.clone(), size);
+        h.run();
+        h.get_by_label("Play").click();
+        until(&mut h, "the top bar offers Stop", |h| {
+            h.query_by_label_contains("Stop ·").is_some()
+        });
+        assert_eq!(runs(exec), 1, "the game was started once, with raul run");
+        h
+    }
+
+    #[test]
+    fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays()
+     {
+        let dir = scratch("play-journey");
+        let exec = Arc::new(Recording::default());
+        let h = start_game(&dir, &exec, [1280.0, 800.0]);
+        assert!(h.query_by_label_contains("Playing ·").is_some());
+        assert!(
+            h.query_by_label("Play").is_none(),
+            "Play is gone while it plays"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stop_in_the_top_bar_sends_one_stop_from_another_page() {
+        let dir = scratch("stop-elsewhere");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the stop was sent", |_| stops(&exec) > 0);
+        h.run_steps(10);
+        assert_eq!(stops(&exec), 1, "the stop was sent once, from Settings");
+        let stop = exec
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.iter().any(|a| a == "--stop"))
+            .cloned()
+            .unwrap();
+        assert_eq!(stop[..2], ["run", "--stop"]);
+        assert_eq!(h.state().view(), View::Page(PageId::Settings));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stop_works_from_the_keyboard_on_another_page() {
+        let dir = scratch("stop-keys");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").focus();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        until(&mut h, "the stop was sent", |_| stops(&exec) > 0);
+        h.run_steps(6);
+        assert_eq!(stops(&exec), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stop_that_fails_is_told_on_the_page_that_is_open_and_the_game_still_shows_as_running() {
+        let dir = scratch("stop-fails");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        *exec.answer.lock().unwrap() = Some(Err(RUN_FAILED_PROBE.to_owned()));
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the failure shows", |h| {
+            h.query_by_label(STOP_FAILED_TOAST).is_some()
+        });
+        assert!(
+            h.query_by_label_contains("Stop ·").is_some(),
+            "the game still runs, so the top bar still offers Stop"
+        );
+        assert_eq!(runs(&exec), 1, "no second game was started");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every shape of the frame in the order it is painted, the groups opened up.
+    fn painted(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Shape> {
+        fn open(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+            if let egui::Shape::Vec(inner) = shape {
+                for s in inner {
+                    open(s, out);
+                }
+            } else {
+                out.push(shape.clone());
+            }
+        }
+        let mut out = Vec::new();
+        for s in shapes {
+            open(&s.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn the_dashed_border_of_the_untested_banner_is_painted_over_its_card_and_along_its_edges() {
+        let t = crate::theme::Display::default().tokens();
+        let dash = t.warn.color().gamma_multiply(0.55);
+        let mut h = Harness::builder()
+            .with_size([900.0, 300.0])
+            .build_ui(move |ui| {
+                crate::set_up(ui.ctx());
+                untested_banner(ui, &t, true);
+            });
+        h.run_steps(4);
+        let shapes = painted(&h.output().shapes);
+        let (card_at, card) = shapes
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| match s {
+                egui::Shape::Rect(r) if r.fill == t.raise.color() && r.rect.width() > 500.0 => {
+                    Some((i, r.rect))
+                }
+                _ => None,
+            })
+            .expect("the banner's card");
+        let mut edges = egui::Rect::NOTHING;
+        for (i, shape) in shapes.iter().enumerate() {
+            if let egui::Shape::LineSegment { points, stroke } = shape
+                && stroke.color == dash
+            {
+                assert!(i > card_at, "a dash is painted under the card");
+                for p in points {
+                    edges.extend_with(*p);
+                }
+            }
+        }
+        for (side, dashes, card) in [
+            ("left", edges.left(), card.left()),
+            ("right", edges.right(), card.right()),
+            ("top", edges.top(), card.top()),
+            ("bottom", edges.bottom(), card.bottom()),
+        ] {
+            assert!(
+                (dashes - card).abs() <= 1.0,
+                "{side}: {dashes}, card {card}"
+            );
+        }
+    }
+
+    #[test]
+    fn stop_can_be_pressed_again_after_it_failed_and_the_page_says_the_game_runs() {
+        let dir = scratch("stop-retry");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        *exec.answer.lock().unwrap() = Some(Err(RUN_FAILED_PROBE.to_owned()));
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the failure shows", |h| {
+            h.query_by_label(STOP_FAILED_TOAST).is_some()
+        });
+        assert_eq!(stops(&exec), 1);
+        *exec.answer.lock().unwrap() = None;
+        h.get_by_label_contains("Stop ·").click();
+        until(&mut h, "the second Stop is sent", |_| stops(&exec) == 2);
+        h.state_mut().open(View::Page(PageId::Home));
+        until(&mut h, "Home says the game runs", |h| {
+            h.query_all_by_label(STATE_RUNNING).count() > 0
+        });
+        assert_eq!(runs(&exec), 1, "no second game was started");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Runs the shell's background frames for `home` until `done` holds or ten seconds have passed.
+    fn background_until(
+        home: &mut Home,
+        shell: &mut super::super::ShellState,
+        jobs: &mut Jobs,
+        what: &str,
+        done: impl Fn(&Home) -> bool,
+    ) {
+        let tokens = crate::theme::Display::default().tokens();
+        for _ in 0..1000 {
+            jobs.poll();
+            home.background(&mut PageCx {
+                tokens: &tokens,
+                shell: &mut *shell,
+                dialogs: &mut crate::dialog::Dialogs::default(),
+                jobs: &mut *jobs,
+                repaint: None,
+            });
+            if done(home) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("never happened: {what}");
+    }
+
+    #[test]
+    fn stop_and_the_end_of_the_game_use_the_instance_it_started_in_whatever_the_settings_say_now() {
+        for readable in [false, true] {
+            let dir = scratch("stop-instance");
+            let other = scratch("stop-other-instance");
+            lock(&dir, std::process::id(), "run nv-rs");
+            // The other Instance is busy too: it must neither be stopped nor keep this game's session open.
+            lock(&other, std::process::id(), "run nv-rs");
+            let exec = Arc::new(Recording::default());
+            let mut jobs = Jobs::new(exec.clone());
+            let mut shell = super::super::ShellState::default();
+            let mut home = playable_home(&dir);
+            let tokens = crate::theme::Display::default().tokens();
+            home.play(&mut PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut crate::dialog::Dialogs::default(),
+                jobs: &mut jobs,
+                repaint: None,
+            });
+            background_until(&mut home, &mut shell, &mut jobs, "the game starts", |h| {
+                h.state.launch == Launch::Started
+            });
+            // What a reload of the settings leaves: nothing yet, or another Instance.
+            home.state.config = if readable {
+                playable_home(&other).state.config
+            } else {
+                Fetch::Loading
+            };
+            shell.stop_requested = true;
+            background_until(&mut home, &mut shell, &mut jobs, "Stop is answered", |h| {
+                h.stop_asked
+            });
+            let calls = exec.calls.lock().unwrap().clone();
+            assert_eq!(stops(&exec), 1);
+            assert!(
+                calls
+                    .iter()
+                    .filter(|c| c.iter().any(|a| a == "--stop"))
+                    .all(|c| c.iter().any(|a| a == dir.to_str().unwrap())),
+                "{calls:?}"
+            );
+            lock(&dir, i32::MAX as u32, "run nv-rs");
+            background_until(&mut home, &mut shell, &mut jobs, "the game ends", |h| {
+                h.state.launch == Launch::Ended { stopped: true }
+            });
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(&other);
+        }
+    }
+
+    #[test]
+    fn leaving_and_returning_to_home_keeps_the_game_running_and_play_off() {
+        let dir = scratch("return");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(4);
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(6);
+        assert!(
+            h.query_all_by_label(STATE_RUNNING).count() > 0,
+            "still playing"
+        );
+        assert!(h.query_by_label_contains("Stop ·").is_some());
+        assert!(h.query_by_label_contains("Playing ·").is_some());
+        assert!(h.get_by_label(PLAY_BIG).accesskit_node().is_disabled());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn play_from_the_palette_does_not_start_a_second_game_while_one_runs() {
+        let dir = scratch("second");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+        h.run_steps(3);
+        h.event(egui::Event::Text("Play".to_owned()));
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(12);
+        assert_eq!(runs(&exec), 1, "the palette started no second game");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_game_that_ends_while_another_page_is_open_is_recorded_once_and_the_top_bar_offers_play() {
+        let dir = scratch("ends-elsewhere");
+        let exec = Arc::new(Recording::default());
+        let mut h = start_game(&dir, &exec, [1280.0, 800.0]);
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        // The game exits: its lock names a process that is gone.
+        lock(&dir, i32::MAX as u32, "run nv-rs");
+        until(&mut h, "the top bar goes back to Play", |h| {
+            h.query_by_label_contains("Stop ·").is_none()
+        });
+        assert!(
+            h.query_by_label("Play").is_some(),
+            "the top bar offers Play"
+        );
+        h.run_steps(10);
+        assert_eq!(
+            h.query_all_by_label_contains("Added to your playtime")
+                .count(),
+            1,
+            "the session was recorded once"
+        );
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(6);
+        assert!(
+            h.query_by_label("0 min").is_none(),
+            "Home's playtime fact counts the session"
+        );
+        assert!(
+            h.query_all_by_label(RAUL_ENDED).count() > 0,
+            "Home says it ended"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn at_the_smallest_window_the_stop_button_still_fits() {
+        let dir = scratch("small-stop");
+        let exec = Arc::new(Recording::default());
+        let h = start_game(&dir, &exec, [402.0, 480.0]);
+        let stop = h.get_by_label_contains("Stop ·");
+        let bounds = stop.accesskit_node().raw_bounds().unwrap();
+        assert!(
+            bounds.x1 <= 402.0,
+            "Stop reaches past the window: {bounds:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_status_bar_says_working_while_a_job_runs_and_ready_after() {
+        struct Slow;
+        impl Exec for Slow {
+            fn run(&self, _args: &[String]) -> Result<Output, String> {
+                std::thread::sleep(std::time::Duration::from_millis(900));
+                Ok(Output {
+                    code: Some(0),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                })
+            }
+        }
+        let dir = scratch("working");
+        lock(&dir, std::process::id(), "run nv-rs");
+        let app = App::fixture(
+            Fixture::new("ready", playable_home(&dir)),
+            Jobs::new(Arc::new(Slow)),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run();
+        assert!(h.query_by_label(msg::READY).is_some(), "idle says Ready");
+        h.get_by_label("Play").click();
+        until(&mut h, "Working shows", |h| {
+            h.query_by_label(msg::WORKING).is_some()
+        });
+        until(&mut h, "the game is up", |h| {
+            h.query_by_label_contains("Playing ·").is_some()
+        });
+        assert!(h.query_by_label(msg::WORKING).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // Windows cannot tell a gone process from a live one here (the lock is never taken over), so only Unix ends.

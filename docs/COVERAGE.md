@@ -1,26 +1,35 @@
-# Changed-line coverage gate
+# Coverage gate
 
-Every pull request must run at least **70%** of the executable lines it adds or edits in the Toolbox's own crates
-in a test. The step "Changed-line coverage gate (70%)" (`scripts/ci/coverage-gate.sh`, in the `test-linux` job of `ci.yml` and
-the tests job of `gui.yml`) enforces it and `Pipeline Complete` gates on it, so a pull request below
-the line cannot merge. The rule and the number are the estate's (nv-rs `docs/fork/COVERAGE.md`, ttwright-rs
-`docs/COVERAGE.md`, which this copies).
+| Workspace | Changed lines | Total | Step |
+| --- | --- | --- | --- |
+| The Toolbox's root crates | at least **70%** | not gated | "Changed-line coverage gate (70%)", `test-linux` job of `ci.yml` |
+| The GUI (`crates/raul-gui`) | at least **90%** | at least **90%** | "Coverage gate (90%)", tests job of `gui.yml` |
+
+A pull request must run that share of the executable lines it adds or edits in a test. Both steps run
+`scripts/ci/coverage-gate.sh` and `Pipeline Complete` gates on them, so a pull request below the line cannot merge. The
+70% rule is the estate's (nv-rs `docs/fork/COVERAGE.md`, ttwright-rs `docs/COVERAGE.md`, which this copies); the GUI
+has the higher floor. The GUI's total counts every executable line of its workspace in the report. A run of some
+packages would give a wrong total, so the tests job of `gui.yml` always tests the whole workspace. The floor is reached with tests, never by leaving files or lines out. A line that ran is not yet a
+behaviour that was checked, so flows still need tests that assert on what they do.
 
 1. `cargo llvm-cov nextest --workspace --lcov --output-path lcov.info` runs the workspace tests once, instrumented.
    The workspace is the `raul-*` crates; the Components under `components/` are their own workspaces and are
    measured in their own repositories.
 2. `tools/coverage-gate` (Rust, no dependencies, its own workspace) reads the lines the change adds or edits from
    `git diff -U0 -M <base>...HEAD -- '*.rs'` and keeps those the report counts as executable.
-3. Fewer than 70% of them ran: the step fails. The job summary lists each file with the line numbers no test ran.
+3. Fewer of them ran than the minimum, or the total is below its own: the step fails. The job summary lists each file with the line numbers no test ran.
 
 A rename counts only its edited lines; a change with no executable line (documentation, workflows, a submodule
-move) passes; without a base commit (a manual run) there is nothing to compare with and the gate passes.
+move) passes; without a base commit (a manual run) only the total is checked, where there is one.
 
 Locally:
 
 ```sh
 mise exec -- cargo llvm-cov nextest --workspace --locked --lcov --output-path lcov.info
 cargo run --manifest-path tools/coverage-gate/Cargo.toml -- --lcov lcov.info --base origin/main --min 70
+# The GUI, from crates/raul-gui:
+cargo run --manifest-path ../../tools/coverage-gate/Cargo.toml -- --lcov lcov.info --base origin/main --min 90 \
+  --total-in crates/raul-gui --min-total 90
 ```
 
 # Feature catalogue
