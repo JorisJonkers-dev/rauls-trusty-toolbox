@@ -1376,7 +1376,7 @@ fn mark_word(row: &Row) -> &'static str {
 
 /// The kind of a status mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mark {
+pub enum Mark {
     /// OK, found, active.
     Ok,
     /// Worth a look.
@@ -1393,7 +1393,7 @@ pub(crate) enum Mark {
 
 impl Mark {
     /// Its colour.
-    pub(crate) fn colour(self, t: &Tokens) -> egui::Color32 {
+    pub fn colour(self, t: &Tokens) -> egui::Color32 {
         match self {
             Mark::Ok => t.ok.color(),
             Mark::Warning => shell::severity_colour(t, Severity::Warning),
@@ -1407,7 +1407,7 @@ impl Mark {
 
 /// A mark's icon, 16 px, drawn in its colour; hidden from screen readers since the word follows it. The shapes are
 /// the demo's: a ticked circle, a triangle, a circled cross, a circled "i", a dashed circle, and the turning refresh arrows.
-pub(crate) fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
+pub fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
     let (shape, angle) = match m {
         Mark::Ok => (Icon::Ok, 0.0),

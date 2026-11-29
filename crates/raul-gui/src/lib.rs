@@ -13,12 +13,14 @@
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 
 pub mod app_icon;
+pub mod blocks;
 pub mod catalogue;
 pub mod dialog;
 pub mod engine_check;
 pub mod fonts;
 pub mod icons;
 pub mod jobs;
+pub mod layout;
 pub mod overlays;
 pub mod pages;
 pub mod picker;

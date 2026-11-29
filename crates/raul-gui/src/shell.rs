@@ -35,7 +35,7 @@ pub const NARROW: f32 = 860.0;
 /// The sidebar's width (SPEC section 4, `.side`).
 const SIDEBAR: f32 = 216.0;
 /// The widest the first-run wizard's column gets (`.wiz .inner`).
-const WIZARD_WIDTH: f32 = 900.0;
+const WIZARD_WIDTH: f32 = crate::layout::WIZARD_WIDTH;
 /// The top bar's row: 56 visible plus the 8 above it (`.top`, margin 8 8 0).
 const TOP_ROW: f32 = 64.0;
 /// The top bar's visible height.
@@ -45,11 +45,11 @@ const FOOT_HEIGHT: f32 = 32.0;
 /// A sidebar item's height (`.nav`).
 const NAV_HEIGHT: f32 = 42.0;
 /// The content's side padding (`.mscroll`).
-const CONTENT_SIDE: f32 = 24.0;
+const CONTENT_SIDE: f32 = crate::layout::PAGE_MARGIN_X;
 /// The content's top padding.
-const CONTENT_TOP: f32 = 18.0;
+const CONTENT_TOP: f32 = crate::layout::PAGE_MARGIN_TOP;
 /// The content's bottom padding, which clears the action bar.
-const CONTENT_BOTTOM: f32 = 84.0;
+const CONTENT_BOTTOM: f32 = crate::layout::PAGE_END_ROOM;
 
 const PROFILE_NEW: &str = "profile-new";
 const PROFILE_DUPLICATE: &str = "profile-duplicate";
@@ -1117,6 +1117,8 @@ impl App {
             egui::Rect::from_min_max(full.min + egui::vec2(gutter, CONTENT_TOP), full.max - side);
         let used = ui
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
+                // The gap below the header is exactly `HEADER_GAP`: no item spacing is added to it.
+                ui.spacing_mut().item_spacing.y = 0.0;
                 shown_line = page.state_line();
                 let icon = header_icon(view);
                 // The wizard has no page header: its step is in the top bar and the step bar is its own.
@@ -1133,7 +1135,7 @@ impl App {
                         },
                     );
                 }
-                ui.add_space(16.0);
+                ui.add_space(crate::layout::HEADER_GAP);
                 page.pinned(ui, &mut cx);
             })
             .response
@@ -1936,7 +1938,7 @@ fn home() -> Option<PathBuf> {
 
 /// `line` without the command a tool names at its start (`raul update check: the list could not be read` shows as
 /// `the list could not be read`); the copied details keep the whole line.
-fn without_command(line: &str) -> &str {
+pub(crate) fn without_command(line: &str) -> &str {
     let mut words = line.split_whitespace();
     if matches!(words.next(), Some("raul" | "nvmod"))
         && let Some((_, rest)) = line.split_once(": ")
@@ -1966,28 +1968,7 @@ pub fn error_widget_copying(
     detail: &str,
     copied: &str,
 ) {
-    ui.horizontal_top(|ui| {
-        crate::pages::home::icon(ui, t, crate::pages::home::Mark::Problem);
-        ui.vertical(|ui| {
-            ui.label(RichText::new(what).color(t.muted.color()));
-            ui.add(
-                egui::Label::new(RichText::new(title).color(t.err.color()))
-                    .wrap()
-                    .selectable(true),
-            );
-            for line in detail.lines() {
-                ui.add(
-                    egui::Label::new(RichText::new(without_command(line)).color(t.muted.color()))
-                        .wrap()
-                        .selectable(true),
-                );
-            }
-            ui.add_space(4.0);
-            if ui.button(msg::COPY_DETAILS).clicked() {
-                ui.ctx().copy_text(copy_text(what, title, copied));
-            }
-        });
-    });
+    crate::blocks::error_card(ui, t, what, title, detail, copied);
 }
 
 /// Raul's one short line, only in calm places: the wizard, the Home launch panel and all-clear states (UI-RULES G5).

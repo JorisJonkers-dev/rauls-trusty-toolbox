@@ -75,7 +75,6 @@ crate::texts!(TEXTS {
     TITLE_GAME = "Find Fallout: New Vegas";
     TITLE_STORAGE = "Toolbox storage";
     TITLE_ENGINE = "Install the engine";
-    SUB_ENGINE = "The engine is built into the Toolbox, so there is nothing to download.";
     TITLE_TTW = "Tale of Two Wastelands";
     SUB_TTW = "Plays Fallout 3 inside New Vegas. You can add it later from Home.";
     TITLE_PROFILE = "Pick a starting profile";
@@ -137,7 +136,6 @@ crate::texts!(TEXTS {
     TRY_AGAIN = "Try again";
     INITIALISING = "Making the Instance in the storage folder";
     TARGETING = "Pointing the Instance at the built-in engine";
-    ENGINE_NOTE = "Run the setup again if the Instance ever needs a look.";
     SET_UP_WAITING = "This build cannot set up from the window yet.";
     TTW_SKIP = "Skip for now";
     TTW_ADD = "Add TTW";
@@ -159,7 +157,6 @@ crate::texts!(TEXTS {
     PROFILE_NEEDS_TTW = "Needs TTW";
     PROFILE_ADD_TTW_LATER = "add it later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
-    PROFILE_DOWNLOADS = "Setup puts in the Mods whose archive is in your downloads folder. The rest need a download from Nexus; Mods shows where.";
     PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
     PROFILE_KEEPS = "Nothing is put in: {name} keeps its {n} Mods and its name.";
     PROFILE_LIST_INTO = "The list goes into {name}, which has {n} Mods. They stay, and it keeps its name.";
@@ -1125,6 +1122,8 @@ impl Page for Setup {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        // Rows are `ROWS_GAP` apart and the shared blocks add the rest of `CARD_GAP` themselves.
+        ui.spacing_mut().item_spacing.y = crate::layout::ROWS_GAP;
         if std::mem::take(&mut cx.shell.restart_setup) {
             cx.shell.setup = super::SetupOffer::Open;
             // Run setup again forgets what the wizard remembered and starts at Welcome.
@@ -1446,7 +1445,7 @@ impl Setup {
 
     fn engine(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        heading(ui, &t, TITLE_ENGINE, Some(SUB_ENGINE));
+        heading(ui, &t, TITLE_ENGINE, None);
         let title = cx
             .shell
             .engine_version
@@ -1483,7 +1482,6 @@ impl Setup {
         {
             note(ui, &t, SET_UP_WAITING);
         }
-        note(ui, &t, ENGINE_NOTE);
     }
 
     /// The two commands the Engine step can run: pointing at the engine, and making the Instance first.
@@ -1707,7 +1705,10 @@ impl Setup {
             self.choose_profile(cx, s);
         }
         // What the choice will do, in one line, before Next does it.
-        note(ui, &t, &self.what_will_happen());
+        let will = self.what_will_happen();
+        if !will.is_empty() {
+            note(ui, &t, &will);
+        }
         match self.state.profile_name() {
             Err(NameError::Duplicate) => {
                 if let Some(text) = NameError::Duplicate.text(Named::Profile) {
@@ -1752,8 +1753,7 @@ impl Setup {
             (Starting::Beautiful, true) => PROFILE_LIST_INTO
                 .replace("{name}", &name)
                 .replace("{n}", &mods.to_string()),
-            (Starting::Beautiful, false) => PROFILE_DOWNLOADS.to_owned(),
-            (Starting::Empty, false) => String::new(),
+            (Starting::Beautiful | Starting::Empty, false) => String::new(),
         }
     }
 
@@ -1854,7 +1854,6 @@ impl Setup {
     /// The Quality row: the presets as the LOD page has them, writing the real texture-size settings.
     fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        ui.add_space(8.0);
         let known = self.extras.preset != Quality::Unknown;
         let at = match self.extras.preset {
             Quality::Is(p) => PRESETS.iter().position(|r| r.preset == p),
@@ -2241,7 +2240,7 @@ fn wrow(
 
 /// A status card (`.banner`): a mark, a semibold title and a muted line under it.
 fn banner(ui: &mut egui::Ui, t: &Tokens, m: Mark, title: &str, body: &str) {
-    setup_view::banner_frame(ui, t, m, title, body, |_| ());
+    crate::blocks::notice_card(ui, t, m, title, body, |_| ());
 }
 
 /// The Welcome card (`.hero`): the art of the Toolbox, then the greeting and how long the setup takes.

@@ -17,33 +17,33 @@ use raul_ui_model::pages::PageId;
 /// named constant per size the kit draws, so the spec changes in one place.
 pub mod sizes {
     /// A row's minimum height (`.r`).
-    pub const ROW_MIN_HEIGHT: f32 = 48.0;
+    pub const ROW_MIN_HEIGHT: f32 = crate::layout::ROW_MIN_HEIGHT;
     /// A row's corner radius.
-    pub const ROW_RADIUS: u8 = 12;
+    pub const ROW_RADIUS: u8 = crate::layout::ROW_RADIUS;
     /// A row's horizontal padding.
-    pub const ROW_PADDING_X: f32 = 14.0;
+    pub const ROW_PADDING_X: f32 = crate::layout::ROW_PADDING_X;
     /// A row's vertical padding.
-    pub const ROW_PADDING_Y: f32 = 6.0;
+    pub const ROW_PADDING_Y: f32 = crate::layout::ROW_PADDING_Y;
     /// The vertical padding of a [`row_frame`] (`.r` with 10 px above and below its content).
     pub const ROW_FRAME_PADDING_Y: f32 = 10.0;
     /// The gap between a row's title block and its trailing content.
-    pub const ROW_GAP: f32 = 12.0;
+    pub const ROW_GAP: f32 = crate::layout::ROW_PARTS_GAP;
     /// The gap between a page's sibling rows (`.rows`).
-    pub const ROWS_GAP: f32 = 6.0;
+    pub const ROWS_GAP: f32 = crate::layout::ROWS_GAP;
     /// A row's sub line, the muted text under the title (`.r .sub`).
     pub const ROW_SUB_SIZE: f32 = 13.8;
     /// The gap between a row's title and its sub line.
     pub const ROW_SUB_GAP: f32 = 2.0;
     /// A card's corner radius (`.card`).
-    pub const CARD_RADIUS: u8 = 16;
+    pub const CARD_RADIUS: u8 = crate::layout::CARD_RADIUS;
     /// The inset a card's header and its rows share from the card edge (product rule 6).
-    pub const CARD_INSET: f32 = 12.0;
+    pub const CARD_INSET: f32 = crate::layout::SECTION_PADDING;
     /// A card's vertical padding.
-    pub const CARD_PADDING_Y: f32 = 14.0;
+    pub const CARD_PADDING_Y: f32 = crate::layout::CARD_PADDING_Y;
     /// The gap between a card and the block below it (the card's margin-bottom).
-    pub const CARD_BOTTOM_MARGIN: f32 = 12.0;
+    pub const CARD_BOTTOM_MARGIN: f32 = crate::layout::CARD_GAP;
     /// A section header's minimum height (`.sech`).
-    pub const SECTION_MIN_HEIGHT: f32 = 48.0;
+    pub const SECTION_MIN_HEIGHT: f32 = crate::layout::HEADER_HEIGHT;
     /// A section header's corner radius.
     pub const SECTION_RADIUS: u8 = 12;
     /// The round fold button of a section header (`.fold`).
@@ -128,13 +128,13 @@ pub mod sizes {
     /// The gap between a switch's knob and its track edge.
     pub const SWITCH_KNOB_GAP: f32 = 3.0;
     /// The action bar's height (`.abar`).
-    pub const ACTION_BAR_HEIGHT: f32 = 48.0;
+    pub const ACTION_BAR_HEIGHT: f32 = crate::layout::ABAR_HEIGHT;
     /// The horizontal padding of the action bar's buttons.
     pub const ACTION_BAR_BUTTON_PADDING_X: f32 = 16.0;
     /// The action bar's padding.
-    pub const ACTION_BAR_PADDING: f32 = 6.0;
+    pub const ACTION_BAR_PADDING: f32 = crate::layout::ABAR_PADDING;
     /// The gap between the action bar's buttons.
-    pub const ACTION_BAR_GAP: f32 = 6.0;
+    pub const ACTION_BAR_GAP: f32 = crate::layout::ABAR_GAP;
     /// The height of the action bar's buttons.
     pub const ACTION_BAR_BUTTON: f32 = 36.0;
     /// The stroke high contrast draws around a filled shape (section 2's 1 px `line` border).
@@ -172,6 +172,8 @@ fn hc_border(display: theme::Display, p: &egui::Painter, rect: egui::Rect, radiu
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
+    // The gap to the next block is `CARD_GAP` in all: the parent's item spacing comes on top of the margin.
+    let below = (crate::layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0);
     let mut frame = egui::Frame::new()
         .fill(t.raise.color())
         .corner_radius(sizes::CARD_RADIUS)
@@ -185,7 +187,7 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
             left: 0,
             right: 0,
             top: 0,
-            bottom: pts(sizes::CARD_BOTTOM_MARGIN),
+            bottom: pts(below),
         });
     if display.high_contrast {
         frame = frame.stroke(egui::Stroke::new(sizes::HC_STROKE, t.line.color()));
@@ -412,6 +414,8 @@ pub fn row_frame<R>(
 ) -> egui::InnerResponse<R> {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
+    // The gap to the next row is `ROWS_GAP` in all: the parent's item spacing comes on top of the margin.
+    let below = (sizes::ROWS_GAP - ui.spacing().item_spacing.y).max(0.0);
     let mut frame = egui::Frame::new()
         .fill(if selected {
             t.sel.color()
@@ -429,7 +433,7 @@ pub fn row_frame<R>(
             left: 0,
             right: 0,
             top: 0,
-            bottom: pts(sizes::ROWS_GAP),
+            bottom: pts(below),
         });
     if display.high_contrast {
         frame = frame.stroke(egui::Stroke::new(sizes::HC_STROKE, t.line.color()));
@@ -1154,13 +1158,16 @@ pub fn action_bar(
     t: &theme::Tokens,
     add: impl FnOnce(&mut egui::Ui),
 ) {
-    let max_width = (area.width() - 40.0).clamp(0.0, 760.0);
+    let max_width = (area.width() - 2.0 * crate::layout::ABAR_RIGHT).clamp(0.0, 760.0);
     let rect = egui::Rect::from_min_max(
         egui::pos2(
-            area.right() - 20.0 - max_width,
-            area.bottom() - 14.0 - sizes::ACTION_BAR_HEIGHT,
+            area.right() - crate::layout::ABAR_RIGHT - max_width,
+            area.bottom() - crate::layout::ABAR_BOTTOM - sizes::ACTION_BAR_HEIGHT,
         ),
-        egui::pos2(area.right() - 20.0, area.bottom() - 14.0),
+        egui::pos2(
+            area.right() - crate::layout::ABAR_RIGHT,
+            area.bottom() - crate::layout::ABAR_BOTTOM,
+        ),
     );
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
