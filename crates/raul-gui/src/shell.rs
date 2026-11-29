@@ -21,7 +21,7 @@ use raul_ui_model::job::{JobId, JobState};
 use raul_ui_model::keymap::Keymap;
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
 use raul_ui_model::palette::{
-    self, Action as PaletteAction, Do, Entry, Kind, Page as PalettePage, Palette,
+    self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
 };
 use raul_ui_model::profiles::{
     DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
@@ -481,13 +481,7 @@ impl App {
         let mods: Vec<_> = self.pages.iter().flat_map(|p| p.palette_mods()).collect();
         all.extend(palette::mod_entries(&mods));
         // About is not in the status bar any more; the palette keeps it reachable.
-        all.push(Entry {
-            title: msg::ABOUT.to_owned(),
-            kind: Kind::Action,
-            shortcut: None,
-            action: Do::About,
-            search: Vec::new(),
-        });
+        all.push(palette::about_entry());
         all
     }
 

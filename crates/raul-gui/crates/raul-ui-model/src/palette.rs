@@ -249,6 +249,17 @@ pub fn entries(keymap: &Keymap, private: bool) -> Vec<Entry> {
     v
 }
 
+/// The About entry: the status bar has no About button, so the palette opens the dialog.
+pub fn about_entry() -> Entry {
+    Entry {
+        title: "About".to_owned(),
+        kind: Kind::Action,
+        shortcut: None,
+        action: Do::About,
+        search: Vec::new(),
+    }
+}
+
 /// A mod as the palette lists it: the name the row shows, and the short id and the plugin file names
 /// the search also matches (DEMO-BUGS mods 5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -577,10 +588,11 @@ mod tests {
     fn every_entry_has_a_kind() {
         let mut all = entries(&Keymap::default(), true);
         all.extend(mod_entries(&[mod_ref()]));
+        all.push(about_entry());
         for e in &all {
             let expected = match &e.action {
                 Do::Page(_) => Kind::Page,
-                Do::Action(_) => Kind::Action,
+                Do::Action(_) | Do::About => Kind::Action,
                 Do::OpenMod(_) => Kind::Mod,
                 Do::Profile(_) => Kind::Profile,
             };
