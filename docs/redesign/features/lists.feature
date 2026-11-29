@@ -267,3 +267,13 @@ Feature: The extras
     Then I see "Not in your Downloads folder" with "Find it for me" and "Watch Downloads" and "Next" is off
     When I click "Watch Downloads"
     Then I see "Waiting for the file" and then "Found" and "Next" is on
+
+  @US-EXTRA-07
+  Scenario: Lock a plugin, undo a LOD setting, go back a Toolbox version
+    When I click the lock button on a plugin in Load order
+    Then the plugin shows "Locked" and Sort leaves it where it is
+    When I change a LOD setting and click "Undo last change"
+    Then the setting is back
+    Given the Toolbox was just updated
+    When I click "Go back to" the earlier version on System and confirm
+    Then the earlier version is shown

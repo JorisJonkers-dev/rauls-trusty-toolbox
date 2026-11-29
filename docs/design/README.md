@@ -12,6 +12,7 @@ Open `demo/index.html` in a browser. It starts with the setup wizard and keeps i
 - Rounded blocks instead of lines. A card's header and its rows share the same insets and padding.
 - Page actions sit bottom-right in a compact floating bar with equal-height buttons, the primary one rightmost. Headers hold title and status only.
 - Show little text. No command lines or "Show command" in the UI. Say "LOD" (tooltip "Render distance"), never "Far view".
+- A version is made only when the player saves: after a change a floating bar names the version and offers "Update <name>" or "Save as new version…". Install-option pictures are large and open full size on a click. Deleting a mod names the profiles it leaves and their versions.
 - Whole rows are click targets: a click folds a row open or flips its switch; nested buttons keep their own action.
 - Enter submits forms and dialogs, Escape cancels. Text fields show only the caret when focused; other controls show one subtle indicator for keyboard focus only.
 - Toasts have a fixed width with the close X on the right.
@@ -624,3 +625,29 @@ Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows on
 **137. Ttw watch**
 
 ![ttw watch](screenshots/137-ttw-watch.png)
+
+Also: the install options have a large picture that opens full size on a click, a change is saved as a version only when the player says so, deleting a mod names the profiles, a plugin can be locked for Sort, and the LOD settings and System page got Undo last change and Go back (`raul lod settings undo`, `raul update rollback`).
+
+**138. Install options picture**
+
+![install options picture](screenshots/138-install-options-picture.png)
+
+**139. Install options picture full**
+
+![install options picture full](screenshots/139-install-options-picture-full.png)
+
+**140. Version bar**
+
+![version bar](screenshots/140-version-bar.png)
+
+**141. Version save dialog**
+
+![version save dialog](screenshots/141-version-save-dialog.png)
+
+**142. Mod delete profiles**
+
+![mod delete profiles](screenshots/142-mod-delete-profiles.png)
+
+**143. Plugin locked**
+
+![plugin locked](screenshots/143-plugin-locked.png)

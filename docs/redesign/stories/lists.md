@@ -231,6 +231,15 @@ Acceptance:
 Screens: ttw-watch
 Demo handlers: A.ttwFind, A.ttwWatch
 
+### US-EXTRA-07 Lock a plugin, undo a LOD setting, go back a Toolbox version
+As a player, I want the rest of what raul can do within reach.
+Acceptance:
+- Load order: each plugin row has a lock button (`raul plugins lock`); a locked plugin shows `Locked` and Sort leaves it where it is.
+- LOD settings: `Undo last change` (`raul lod settings undo`) next to `Restore defaults`; off when there is nothing to undo.
+- System, after an update: `Go back to <version>…` (`raul update rollback`) asks first and puts the earlier version back; the update is offered again.
+Screens: plugin-locked
+Demo handlers: A.plugLock, A.fineUndo, A.tbBack, A.doTbBack
+
 ---
 
-Totals: 30 stories (Mod lists 12, Nexus key 6, Import and export 6, Extras 6). See `redesign/features/lists.feature` for one scenario per story.
+Totals: 31 stories (Mod lists 12, Nexus key 6, Import and export 6, Extras 7). See `redesign/features/lists.feature` for one scenario per story.

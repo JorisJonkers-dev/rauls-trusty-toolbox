@@ -220,7 +220,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: F-INSTALL-01, F-INSTALL-02, F-INSTALL-03, F-INSTALL-04, F-INSTALL-05
 - Stories: US-MODS-26, US-MODS-27, US-MODS-28, US-MODS-29
 - Gap now (exists/differs/missing): 0/4/1
-- Acceptance: Pick, options pages with preview, review with group, busy with cancel, broken archive.
+- Acceptance: Pick, options pages with a large picture that opens full size on a click, review with group, busy with cancel, broken archive. Deleting a mod (F-MODS-10) names the profiles and their versions.
 - Gherkin: `features/mods.feature`, scenarios `@US-MODS-26` `@US-MODS-27` `@US-MODS-28` `@US-MODS-29`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -253,8 +253,8 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#655
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-10, CORE-01.
-- Functions: F-VERS-01, F-VERS-02, F-VERS-03
-- Stories: US-TESTS-11, US-TESTS-12
+- Functions: F-VERS-01, F-VERS-02, F-VERS-03, F-VERS-04 (a version is made only when the player saves: the floating bar with "Update <name>" and "Save as new version…")
+- Stories: US-TESTS-11, US-TESTS-12, US-TESTS-20
 - Gap now (exists/differs/missing): 0/0/3
 - Acceptance: Timeline, chips, expand, Revert and Use this version with confirm, Revert to last stable.
 - Gherkin: `features/tests.feature`, scenarios `@US-TESTS-11` `@US-TESTS-12`
@@ -469,8 +469,8 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#720
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M2. Depends on: GUI-02, GUI-04.
-- Functions: F-LISTS-01 to F-LISTS-12, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01 to F-EXTRA-06 (the demo has them; see `COMMANDS.md`).
-- Stories: US-LISTS-01 to US-EXTRA-06 (`stories/lists.md`).
+- Functions: F-LISTS-01 to F-LISTS-12, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01 to F-EXTRA-07, F-VERS-04 (the demo has them; see `COMMANDS.md`).
+- Stories: US-LISTS-01 to US-EXTRA-07 (`stories/lists.md`), US-TESTS-20.
 - Acceptance: Demo screens first (list picker, plan view, install progress, manual-download list), then new F-ids, stories and scenarios; #690 is built to them. Done in the demo: Mod lists, the Nexus key with automatic downloads (planned, #685), import and export, and the extras.
 - Gherkin: `features/lists.feature`
 

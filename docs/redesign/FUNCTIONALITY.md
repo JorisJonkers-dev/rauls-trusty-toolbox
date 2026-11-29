@@ -482,11 +482,11 @@ Grips start a pointer drag: ghost "Moving", drop line, auto-scroll near the edge
 
 ### F-MODS-10 Remove mod
 
-"Remove X from all profiles?" "...archive stays in your downloads, and Undo brings it back." Mods are shared, so removal is global.
+"Delete X?" says the mod is deleted from this device (files and plugins go; the archive stays in your downloads and Undo brings it back), then "The mod will be removed from the following profiles:" with every profile and its count of versions that use the mod (or "No version uses it"). Mods are shared, so deleting is global. Buttons: Cancel, "Delete mod".
 
 - Demo handlers: `A.modRemove`, `A.doRemoveMod`
 - Stories: US-MODS-19
-- Screenshots: `../design/screenshots/48-mods-remove-confirm.png`
+- Screenshots: `../design/screenshots/48-mods-remove-confirm.png`, `../design/screenshots/142-mod-delete-profiles.png`
 
 ### F-MODS-11 Missing master
 
@@ -517,11 +517,11 @@ List with sizes and "has install options"; already installed archives disabled w
 
 ### F-INSTALL-02 Install options
 
-Pages of radio or check groups with a live preview picture; defaults chosen; patch options recommended with a "You have this mod" tag.
+Pages of radio or check groups. The picture is the main part of the dialog: it spans the dialog's width above the choices, follows the choice, and a click opens it full size (Escape or a click closes only the picture). Defaults chosen; patch options recommended with a "You have this mod" tag. The same dialog asks a Mod list's questions, mod after mod.
 
-- Demo handlers: `A.optPick`, `A.instNext`, `A.instBack`
+- Demo handlers: `A.optPick`, `A.instNext`, `A.instBack`, `A.picZoom`, `A.zoomClose`
 - Stories: US-MODS-26
-- Screenshots: `../design/screenshots/42-install-options-1.png`, `../design/screenshots/43-install-options-2.png`
+- Screenshots: `../design/screenshots/42-install-options-1.png`, `../design/screenshots/43-install-options-2.png`, `../design/screenshots/138-install-options-picture.png`, `../design/screenshots/139-install-options-picture-full.png`
 
 ### F-INSTALL-03 Review
 
@@ -603,11 +603,19 @@ Header chips with warning and error counts or "Clean" (static counts, not links;
 
 ### F-VERS-01 Version history
 
-Every change to mods, order, plugins, TTW or game settings records a version; edits within 30 s fold into one. Newest first with timeline dots (stable, crashed, untested), "Current" tag, fps tag, status chip. Expand for Mods, Plugins, Game settings, Stability, Benchmark.
+A version is made only when the player saves it (F-VERS-04); a change alone makes none. Newest first with timeline dots (stable, crashed, untested), the version's name, "Current" tag, fps tag, status chip. Expand for Mods, Plugins, Game settings, Stability, Benchmark. The heading says "unsaved changes" while there are some.
 
 - Demo handlers: `A.vexp`, `A.vopen`
 - Stories: US-TESTS-11
 - Screenshots: none
+
+### F-VERS-04 Save a version
+
+After a change to mods, order, plugins, TTW or game settings, a floating bar names the version you are on ("Changed since <name>") and offers "Update <name>" (the version takes the new state) or "Save as new version…" (a dialog with a name field; Enter saves, a name in use is refused). Nothing is a version until then. A test or benchmark started with unsaved changes is not tied to a version. Going to another version says unsaved changes are dropped.
+
+- Demo handlers: `A.vUpdate`, `A.vNew`, `A.nameOk` (`verNew`), `versionBar()`
+- Stories: US-TESTS-13
+- Screenshots: `../design/screenshots/140-version-bar.png`, `../design/screenshots/141-version-save-dialog.png`
 
 ### F-VERS-02 Revert
 
@@ -697,9 +705,9 @@ Drag with grip or Alt+↑/↓; drag disabled in preview.
 
 ### F-LOAD-05 Sort
 
-Sort… shows a preview: list in the proposed order, moved rows marked, card "The N moves" or "Already sorted"; Apply (disabled "Nothing to move") or Cancel; note "A restore point is made first, and Undo stays after."
+Sort… shows a preview: list in the proposed order, moved rows marked, card "The N moves" or "Already sorted"; Apply (disabled "Nothing to move") or Cancel; note "A restore point is made first, and Undo stays after." A plugin can be locked with the lock button on its row (`raul plugins lock`): it shows a "Locked" tag and Sort leaves it where it is.
 
-- Demo handlers: `A.sortGo`, `A.sortApply`, `A.sortCancel`
+- Demo handlers: `A.sortGo`, `A.sortApply`, `A.sortCancel`, `A.plugLock`
 - Stories: US-PAGES-05, US-PAGES-06
 - Screenshots: `../design/screenshots/59-load-sort-preview.png`, `../design/screenshots/60-load-sorted.png`
 
@@ -748,9 +756,9 @@ Presets with description and estimate "X GB · about N min"; picking one clears 
 
 ### F-LOD-05 LOD settings page
 
-Separate page: Distance slider 1-5 (Near to Very far), texture size 256/512/1024, tree density, Far desert plants switch; Restore defaults and Done; "Custom" tag on LOD.
+Separate page: Distance slider 1-5 (Near to Very far), texture size 256/512/1024, tree density, Far desert plants switch; "Undo last change" (`raul lod settings undo`), Restore defaults and Done; "Custom" tag on LOD.
 
-- Demo handlers: `A.fine`, `A.fineReset`, `IN.fineDist`, `A.nav`
+- Demo handlers: `A.fine`, `A.fineReset`, `A.fineUndo`, `IN.fineDist`, `A.nav`
 - Stories: US-PAGES-14
 - Screenshots: `../design/screenshots/30-far-finetune.png`
 
@@ -1207,6 +1215,14 @@ Settings > Advanced `Make a bug report…`: what goes in, what stays out (game f
 - Stories: US-EXTRA-05
 - Screenshots: `../design/screenshots/136-bug-report.png`
 
+### F-EXTRA-07 Go back to the previous Toolbox version
+
+System, after an update: "Go back to <version>…" asks first (profiles, mods and settings stay; the update is offered again). It is `raul update rollback`.
+
+- Demo handlers: `A.tbBack`, `A.doTbBack`
+- Stories: US-EXTRA-07
+- Screenshots: none
+
 ### F-EXTRA-06 Watch Downloads for the TTW file
 
 TTW step 2, when the file is not in Downloads: `Browse…`, `Find it for me`, `Watch Downloads` (`Waiting for the file`, then `Found`); `Next` waits for it. Built in the window's TTW page.
@@ -1237,7 +1253,7 @@ mostly agreed on, and that were confirmed, are now part of the entries above:
 - `ptMenu` is the benchmark point menu, not a System part menu (F-OVERLAY-07, F-TEST-03). System parts are six named parts; the masterlist is its own section (F-SYSTEM-02, F-SYSTEM-05).
 - Toast limits and timing, Undo stack and action-bar Undo button, dialog and menu keyboard rules, palette contents, shortcuts list (F-OVERLAY-01 to 09, F-ACCESS-03).
 - Reduce motion keeps a slow pulse on spinners (F-ACCESS-06). High contrast and larger text values (F-ACCESS-04, 05).
-- Versions capture TTW and game settings; quick edits fold into one version (F-VERS-01). Versioning is cross-cutting.
+- Versions capture TTW and game settings; a version is made only when the player saves (F-VERS-01, F-VERS-04). Versioning is cross-cutting.
 - LOD fine-tune is its own page "LOD settings" with its own action bar (F-LOD-05); build shows five stages (F-LOD-02).
 - TTW flow has four entry points, a space check and a low-space block (F-TTW-01, F-TTW-04).
 - Doctor has four groups and per-item fixes (F-DOCTOR-02). Settings has Game installations and Toolbox storage sections (F-SETTINGS-01, 02).

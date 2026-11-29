@@ -11,7 +11,7 @@ Status words:
 
 - **shown** means a demo screen shows it. The F-ids are in `FUNCTIONALITY.md`.
 - **new in this change** means it was added to the demo with the Mod lists work.
-- **missing** means a player needs it and the demo does not show it yet; the reason it was not added is in the last column.
+- **missing** means (still open after this change) a player needs it and the demo does not show it yet; the reason it was not added is in the last column.
 - **CLI only on purpose** means the command is for developers, scripts or a terminal, and the player's window does not need it.
 - **planned, not in raul yet** means the demo shows the design first (the demo comes before the app) and `raul` does not do it yet.
 
@@ -27,7 +27,7 @@ Status words:
 | `scene run` | Mods > Test your setup > Location pictures | shown (F-TEST-04) |
 | `scene sweep` | Mods > Test your setup > Stability test | shown (F-TEST-01) |
 | `update check`, `status`, `download`, `install` | System: Check again, Update, progress, failed, updated | shown (F-SYSTEM-01, F-SYSTEM-03) |
-| `update rollback` | none for the Toolbox itself (System has "Use this build" for engine builds) | missing: going back to the previous Toolbox version needs a design on the update card of System, which the owner approved as it is |
+| `update rollback` | System, after an update: "Go back to <version>…" | new in this change (F-EXTRA-07) |
 | `update self-check` | none | CLI only on purpose: an installer and script check |
 | `update auto` | Settings > Updates "Check for updates when System opens" | shown (F-SETTINGS-04) |
 | `config list/get/set/unset` | Settings: game folders, storage folder, TTW package (Browse, Find) | shown (F-SETTINGS-01, F-SETTINGS-02) |
@@ -40,7 +40,7 @@ Status words:
 | `lod plan`, `lod estimate`, `lod generate` | LOD page: Build, estimate, progress, details | shown (F-LOD-01 to F-LOD-05) |
 | `lod mods` | none: the Mods list shows no generated LOD row | missing: the app treats the generated LOD mod specially (Regenerate on the LOD page instead of Remove); adding a row changes mod counts on an approved page. Reported to the owner. |
 | `lod settings show/set/unset/reset` | LOD settings: Fine-tune, Restore defaults | shown (F-LOD-05) |
-| `lod settings undo` | none | missing: one "Undo" for the last LOD setting; small, but it needs a decision where it sits on LOD settings. Reported. |
+| `lod settings undo` | LOD settings: "Undo last change" | new in this change (F-LOD-05) |
 | `stable record/show/revert` | Test tab: known stable setups, "Revert to last stable" | shown (F-TEST-02, F-VERS-03) |
 | `addons list`, `addons apply` | Mods: the row tag "Made by raul"; raul adds the add-on when its mod is installed | new in this change (F-EXTRA-01); `apply` by hand is CLI only on purpose, as raul does it at setup and before every run |
 | `modlist list`, `show` | Mods > Mod lists: choose a list; the plan | new in this change (F-LISTS-01, F-LISTS-02) |
@@ -67,7 +67,7 @@ Status words:
 | `profile create` and the profile commands | Profile pill menu: New, Duplicate, Rename, Delete | shown (F-PROF-01 to F-PROF-04) |
 | `mods list/enable/disable/reorder/remove` | Mods list: switches, drag and Alt+Up/Down, Remove… | shown (F-MODS-01 to F-MODS-12) |
 | `plugins list/enable/disable/move` | Load order | shown (F-LOAD-01 to F-LOAD-06) |
-| `plugins lock` | none | missing: locking a plugin so Sort leaves it where it is changes the Sort preview, an approved flow. Reported. |
+| `plugins lock` | Load order: the lock button on a plugin row, the "Locked" tag | new in this change (F-LOAD-05) |
 | `sort` (preview and apply) | Load order: Sort… preview, Apply | shown (F-LOAD-05) |
 | `rollback` | "Undo" in the floating bar and in the toast | shown (F-OVERLAY-02) |
 | `verify` | Doctor: "Game files" and "Engine" checks, Repair | shown in part (F-DOCTOR-01 to F-DOCTOR-03); there is no separate "Verify" button, the Doctor runs it |
@@ -87,7 +87,7 @@ Each id of `crates/raul-gui/crates/raul-ui-service/src/registry.rs` and the demo
 | `verify`, `doctor` | Doctor | shown |
 | `version` | System parts | shown |
 | `update-check`, `update-status`, `update-download`, `update-install` | System | shown |
-| `update-rollback` | none | missing: see `update rollback` |
+| `update-rollback` | System | new in this change |
 | `detect`, `space` | Setup, Settings, TTW | shown |
 | `modlist-preview` | The plan (what a list would put in; nothing is written) | new in this change |
 | `modlist-install` | Plan > Install, and the setup wizard's "Beautiful list" starting profile | new in this change |
@@ -99,7 +99,7 @@ Each id of `crates/raul-gui/crates/raul-ui-service/src/registry.rs` and the demo
 | `rollback` | Undo | shown |
 | `lod-plan`, `lod-estimate`, `lod-generate` | LOD | shown |
 | `lod-settings-show`, `lod-settings-set`, `lod-settings-unset`, `lod-settings-reset` | LOD settings | shown |
-| `lod-settings-undo` | none | missing: see `lod settings undo` |
+| `lod-settings-undo` | LOD settings | new in this change |
 | `lod-mods` | none | missing: see `lod mods` |
 | `display-show`, `display-set` | Settings > Game settings | shown; window mode new in this change |
 | `stable-revert` | Home banner, Test tab | shown |

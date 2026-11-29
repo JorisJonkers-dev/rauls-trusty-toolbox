@@ -171,11 +171,11 @@ Feature: Mods list
   # US-MODS-19
   Scenario: Remove a mod from all profiles
     When I open the details of "Tougher Traders" and press "Remove…"
-    Then I see "Remove Tougher Traders from all profiles?"
-    And I see "Mods are shared by every profile. Its plugins leave every load order. The archive stays in your downloads, and Undo brings it back."
+    Then I see "Delete Tougher Traders?"
+    And I see "The mod will be removed from the following profiles:" with each profile and its count of versions
     When I press "Cancel"
     Then "Tougher Traders" is still listed
-    When I press "Remove…" and then "Remove from all"
+    When I press "Remove…" and then "Delete mod"
     Then "Tougher Traders" is not listed
     And I see the toast "Removed Tougher Traders" with "Undo"
     When I press "Undo"
