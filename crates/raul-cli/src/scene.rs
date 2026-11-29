@@ -15,13 +15,15 @@ use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;
 
+mod benchmark;
 mod stability;
+pub use benchmark::{BenchEnd, BenchPlace, BenchSummary, bench_built_in, parse_summary};
 pub use stability::{SweepEnd, SweepList, SweepWhere, sweep_built_in};
 
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";
 
-const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` or `compare`";
+const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite`, `compare` or `summary`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
 pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
@@ -684,6 +686,12 @@ pub(crate) fn bench_game(
             out,
             err,
         );
+    }
+    if flags.rest.first().map(String::as_str) == Some("summary") {
+        let [_, file] = flags.rest.as_slice() else {
+            return crate::usage(err, "bench game summary needs <summary.json>");
+        };
+        return benchmark::print_summary(Path::new(file), out, err);
     }
     if flags.suite.is_none() {
         return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");

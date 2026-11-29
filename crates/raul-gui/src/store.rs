@@ -16,6 +16,7 @@ use raul_core::playtime::Playtime;
 use raul_core::stability::Stability;
 use raul_ui_model::pages::setup::Progress;
 use raul_ui_model::profiles::Profiles;
+use raul_ui_service::benchmark::BenchmarkRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -64,6 +65,8 @@ pub struct Shared {
 pub struct ProfileData {
     /// Known-stable setups and dismissed banners.
     pub stability: Stability,
+    /// The last benchmark and the one before it.
+    pub benchmark: BenchmarkRecord,
 }
 
 impl Default for AppState {
@@ -90,6 +93,19 @@ impl AppState {
         self.per_profile
             .get(self.active_profile())
             .map_or_else(Stability::default, |p| p.stability.clone())
+    }
+
+    /// The benchmarks of the active profile; empty when it has none yet.
+    pub fn benchmark(&self) -> BenchmarkRecord {
+        self.per_profile
+            .get(self.active_profile())
+            .map_or_else(BenchmarkRecord::default, |p| p.benchmark.clone())
+    }
+
+    /// Replaces the benchmarks of the active profile.
+    pub fn set_benchmark(&mut self, benchmark: BenchmarkRecord) {
+        let id = self.active_profile().to_owned();
+        self.per_profile.entry(id).or_default().benchmark = benchmark;
     }
 
     /// Replaces the stability data of the active profile.
@@ -249,6 +265,29 @@ mod tests {
         let state = sample();
         Store::at(path.clone()).save(&state);
         assert_eq!(Store::at(path).load(), state);
+    }
+
+    #[test]
+    fn the_benchmarks_of_a_profile_are_kept_in_the_file() {
+        let path = dir("bench").join(FILE_NAME);
+        let mut record = BenchmarkRecord::default();
+        for avg in [50.0, 55.0] {
+            record.push(raul_ui_service::benchmark::BenchmarkResult {
+                at_secs: 1,
+                avg_fps: avg,
+                low1_fps: 30.0,
+                frame_ms: 18.0,
+                p99_ms: 25.0,
+                samples: vec![avg],
+            });
+        }
+        let mut state = AppState::default();
+        assert_eq!(state.benchmark(), BenchmarkRecord::default());
+        state.set_benchmark(record.clone());
+        Store::at(path.clone()).save(&state);
+        let loaded = Store::at(path).load();
+        assert_eq!(loaded.benchmark(), record);
+        assert!((loaded.benchmark().against_percent().unwrap() - 10.0).abs() < 1e-9);
     }
 
     #[test]

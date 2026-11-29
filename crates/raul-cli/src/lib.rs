@@ -131,7 +131,7 @@ usage:
   raul bench game --suite quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
                   [--profile <name>]
                               the in-engine benchmark: starts the game, takes the machine's game lock exclusively and
-                              is never run by CI. raul bench game compare <a.json> <b.json> compares two summaries.
+                              is never run by CI. raul bench game compare <a.json> <b.json> compares two summaries; raul bench game summary <summary.json> prints one as JSON.
                               `raul bench` and `raul bench compare` (the synthetic suite) are unchanged
   raul update check [--json]  look for a newer Toolbox release on GitHub (nothing is downloaded or sent)
   raul update status [--json] whether this install can update itself, and what is downloaded or kept

@@ -15,6 +15,7 @@
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 #![cfg_attr(test, allow(clippy::assert_is_empty))]
 
+pub mod benchmark;
 pub mod conflicts;
 pub mod direct;
 pub mod download;
