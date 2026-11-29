@@ -1328,6 +1328,7 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         Fixture::new("first-run", seen(State::ready(Config::with(file, &[])))),
         Fixture::new("ready", seen(State::ready(all.clone()))),
+        untested_fixture(&all),
         Fixture::new(
             "no-instance",
             seen(State {
@@ -1390,6 +1391,44 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         Fixture::new("long-text", seen(State::ready(long))),
     ]
+}
+
+/// Setup done and mods enabled but never tested: the warning status card, the Profile and Not tested yet tags and
+/// the untested-setup banner, as in the design demo.
+fn untested_fixture(config: &Config) -> Fixture {
+    let mut home = Home::with(State {
+        offered_setup: true,
+        ..State::ready(config.clone())
+    })
+    .with_profiles(Profiles::new(
+        vec![raul_ui_model::profiles::Profile {
+            id: "hardcore".into(),
+            name: "Hardcore".into(),
+            copied_from: None,
+        }],
+        "hardcore".into(),
+    ));
+    home.mod_list = Some(
+        [
+            ("Sample Bug Fixes", true),
+            ("Sample Texture Pack", true),
+            ("Sample Weapons", true),
+            ("Sample Interface", true),
+            ("Sample Lighting", false),
+            ("Sample Radio", false),
+        ]
+        .iter()
+        .map(|(n, on)| ((*n).to_owned(), *on))
+        .collect(),
+    );
+    Fixture {
+        name: "untested",
+        page: Box::new(home),
+        shell: ShellState {
+            new_vegas: config.get(Key::NewVegas).map(str::to_owned),
+            ..ShellState::default()
+        },
+    }
 }
 
 #[cfg(test)]
