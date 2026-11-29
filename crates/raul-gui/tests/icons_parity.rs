@@ -2,6 +2,12 @@
 //! The kit's icons, progress bars, disabled buttons and the wizard's profile cards, through the real shell and the
 //! real widgets: sizes are read from the layout, colours from rendered pixels.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+
 use eframe::egui::{self, accesskit::Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT, Queryable};
@@ -43,12 +49,7 @@ fn wizard(name: &str, size: [f32; 2], exec: Arc<dyn Exec + Send + Sync>) -> Harn
 
 fn cards(h: &Harness<'_, App>) -> Vec<(String, egui::Rect)> {
     h.query_all(By::new().role(Role::RadioButton))
-        .map(|n| {
-            (
-                n.accesskit_node().label().unwrap_or_default().to_string(),
-                n.rect(),
-            )
-        })
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
         .collect()
 }
 
@@ -218,10 +219,8 @@ fn a_progress_bar_shows_a_track_as_wide_as_its_container_known_or_not() {
                 );
                 assert_eq!(at_end, [tokens.sel.0, tokens.sel.1, tokens.sel.2]);
             }
-            let edge = probe(bar.left() + 20.0 + 0.0);
-            let _ = edge;
             if high_contrast {
-                let top = image.get_pixel(bar.center().x as u32, bar.top() as u32 + 0);
+                let top = image.get_pixel(bar.center().x as u32, bar.top() as u32);
                 let lum = |c: &[u8]| {
                     0.2126 * f32::from(c[0]) + 0.7152 * f32::from(c[1]) + 0.0722 * f32::from(c[2])
                 };
@@ -265,17 +264,14 @@ fn the_text_of_a_disabled_primary_button_can_be_read() {
             let p = image.get_pixel(button.left() as u32 + 6, button.center().y as u32);
             [p[0], p[1], p[2]]
         };
-        let mut worst = 1.0_f32;
         let mut best = 1.0_f32;
         for y in button.top() as u32..button.bottom() as u32 {
             for x in (button.left() as u32 + 40)..button.right() as u32 - 10 {
                 let p = image.get_pixel(x, y);
                 let c = contrast(fill, [p[0], p[1], p[2]]);
-                worst = worst.min(c);
                 best = best.max(c);
             }
         }
-        let _ = worst;
         assert!(
             best >= 3.0,
             "high contrast {high_contrast}: the label is {best:.2} to 1 against its button, fill {fill:?}"
@@ -304,7 +300,7 @@ fn path_widths(size: f32, icon: Icon) -> Vec<(usize, f32)> {
 fn an_icon_keeps_the_demos_stroke_on_its_grid_at_every_size_and_keeps_its_curves() {
     for size in [14.0_f32, 16.0, 18.0, 22.0, 24.0, 56.0] {
         let widths = path_widths(size, Icon::Settings);
-        assert!(!widths.is_empty());
+        assert_ne!(widths.len(), 0, "the icon has strokes");
         for (_, width) in &widths {
             let want = 1.6 * size / 24.0;
             assert!(

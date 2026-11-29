@@ -119,7 +119,7 @@ pub fn banner_frame<R>(
                     ui.add(
                         egui::Label::new(
                             RichText::new(body)
-                                .size(theme::base(ui.ctx()) * 0.92)
+                                .size(theme::base(ui.ctx()) * REM / 14.0 * 0.92)
                                 .color(t.muted.color()),
                         )
                         .wrap(),
@@ -168,6 +168,8 @@ pub struct Card<'a> {
 const CARD_PAD: egui::Vec2 = egui::vec2(16.0, 14.0);
 const CARD_GAP: f32 = 6.0;
 const CARD_RADIUS: u8 = 16;
+/// The demo's `rem` (the root font size its `.pd` and `.pt` sizes are in), at the base text size of 14.
+const REM: f32 = 16.0;
 /// The size of the mark before the name (`ic(..., 18)`) and the gap after it.
 const CARD_ICON: f32 = 18.0;
 const CARD_ICON_GAP: f32 = 10.0;
@@ -184,12 +186,15 @@ fn card_text(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> CardText
     CardText {
         title: ui.painter().layout_no_wrap(
             card.title.to_owned(),
-            egui::FontId::new(base * 1.05, egui::FontFamily::Name(theme::SEMIBOLD.into())),
+            egui::FontId::new(
+                base * REM / 14.0 * 1.05,
+                egui::FontFamily::Name(theme::SEMIBOLD.into()),
+            ),
             t.text.color(),
         ),
         about: ui.painter().layout(
             card.about.to_owned(),
-            egui::FontId::proportional(base * 0.9),
+            egui::FontId::proportional(base * REM / 14.0 * 0.9),
             t.muted.color(),
             inner,
         ),

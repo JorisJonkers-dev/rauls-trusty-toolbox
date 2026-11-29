@@ -87,7 +87,7 @@ fn the_window_opens_with_the_icon_and_the_packager_lists_every_file() {
     assert_eq!((icon.width, icon.height), (256, 256));
     assert_eq!(icon.rgba, app_icon::rgba(256));
     assert!(
-        icon.rgba.chunks_exact(4).any(|p| p[3] == 255),
+        icon.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 255),
         "it is drawn"
     );
     let packager = std::fs::read_to_string(

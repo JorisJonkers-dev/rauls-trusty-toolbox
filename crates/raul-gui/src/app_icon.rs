@@ -5,6 +5,15 @@
 //! packaged PNG, ICO and ICNS files under `packaging/icons/` (made by `examples/make_app_icons.rs`) and the SVG
 //! beside them all show the same shapes. A test regenerates the sizes and compares them with the committed files.
 
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::many_single_char_names,
+    clippy::too_many_lines
+)]
+
 use crate::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::Pos2;
@@ -205,7 +214,9 @@ mod tests {
         assert_eq!(px[3], 0, "the corner outside the tile is clear");
         let brand = theme::DARK.brand;
         let inked = px
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[3] == 255 && p[0] == brand.0 && p[1] == brand.1 && p[2] == brand.2)
             .count();
         assert!(

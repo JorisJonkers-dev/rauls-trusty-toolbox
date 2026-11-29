@@ -369,7 +369,7 @@ impl Row<'_> {
         };
         let p = ui.painter();
         p.rect_filled(rect, sizes::ROW_RADIUS, fill);
-        hc_border(display, &p, rect, f32::from(sizes::ROW_RADIUS));
+        hc_border(display, p, rect, f32::from(sizes::ROW_RADIUS));
         let y = rect.center().y - block_h / 2.0;
         p.galley(
             egui::pos2(rect.left() + sizes::ROW_PADDING_X, y),
@@ -751,7 +751,7 @@ pub fn tag_icon(ui: &mut egui::Ui, tone: Tone, icon: Option<Icon>, text: &str) -
     };
     ui.painter().rect_filled(rect, sizes::TAG_RADIUS, fill);
     hc_border(display, ui.painter(), rect, f32::from(sizes::TAG_RADIUS));
-    let left = rect.center().x - (lead + galley.size().x) / 2.0;
+    let left = rect.center().x - f32::midpoint(lead, galley.size().x);
     if let Some(icon) = icon {
         icons::paint(
             ui.painter(),

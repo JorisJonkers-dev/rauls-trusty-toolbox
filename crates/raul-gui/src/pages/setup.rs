@@ -1271,7 +1271,7 @@ impl Setup {
             if let Some(enabled) = find {
                 found = ui
                     .add_enabled_ui(enabled, |ui| {
-                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
+                        widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Search), FIND)
                     })
                     .inner
                     .on_disabled_hover_text(FIND_WAITING)
@@ -1279,7 +1279,7 @@ impl Setup {
             }
             browse = ui
                 .add_enabled_ui(!open, |ui| {
-                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE)
+                    widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
                 })
                 .inner
                 .clicked();
@@ -1829,9 +1829,10 @@ impl Setup {
                     let width = cols[1].available_width();
                     cols[1].allocate_ui_with_layout(
                         egui::vec2(width, picture_height),
-                        egui::Layout::top_down(egui::Align::Min)
-                            .with_main_align(egui::Align::Center),
-                        |ui| text(ui),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.vertical(|ui| text(ui));
+                        },
                     );
                 });
             } else {
@@ -2240,7 +2241,7 @@ fn wrow(
 
 /// A status card (`.banner`): a mark, a semibold title and a muted line under it.
 fn banner(ui: &mut egui::Ui, t: &Tokens, m: Mark, title: &str, body: &str) {
-    let _ = setup_view::banner_frame(ui, t, m, title, body, |_| ());
+    setup_view::banner_frame(ui, t, m, title, body, |_| ());
 }
 
 /// The Welcome card (`.hero`): the art of the Toolbox, then the greeting and how long the setup takes.

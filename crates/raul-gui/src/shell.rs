@@ -1433,7 +1433,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
     let note = item.note.map(|n| {
         ui.painter().layout_no_wrap(
             n.to_owned(),
-            egui::FontId::proportional(base * 0.8),
+            egui::FontId::proportional(base * 16.0 / 14.0 * 0.8),
             t.muted.color(),
         )
     });
@@ -1534,7 +1534,7 @@ fn menu_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
         ui.add_space(12.0);
         ui.label(
             RichText::new(text.to_uppercase())
-                .size(theme::base(ui.ctx()) * 0.74)
+                .size(theme::base(ui.ctx()) * 16.0 / 14.0 * 0.74)
                 .family(egui::FontFamily::Name(theme::SEMIBOLD.into()))
                 .color(t.muted.color())
                 .extra_letter_spacing(0.9),
