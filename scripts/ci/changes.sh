@@ -156,7 +156,7 @@ JSON
   guard "true -p raul-cli -p raul-runner" true "-p raul-cli -p raul-runner" crates/raul-runner/src/lib.rs
   guard "true -p raul-runner-x -p raul-runner" true "-p raul-runner-x" crates/raul-runner-x/src/lib.rs
   guard "true --workspace" true --workspace crates/raul-core/src/lib.rs
-  guard "false " false "" docs/PLAN.md crates/raul-gui/tests/snapshots/home/home-ready.png
+  guard "false " false "" docs/PLAN.md docs/images/home.png
   guard "true -p raul-cli" true "-p raul-cli" components/nvmod-rs
   [ "$(args_for "$tmp/meta.json" "$tmp/p" true)" = "true --workspace" ] || { echo "FAIL force"; fail=1; }
   [ "$fail" = 0 ] && echo "changes.sh self-test passed"

@@ -2279,7 +2279,7 @@ fn fixture_estimate() -> Option<Estimate> {
     parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":1500,"threads":8}"#).ok()
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let nv = "/games/steamapps/common/Fallout New Vegas";

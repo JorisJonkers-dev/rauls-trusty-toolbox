@@ -2,15 +2,16 @@
 
 The [README](../README.md) is the short version. This page walks through raul's window, page by page.
 
-The pictures below are raul's own pages, rendered by its test suite from made-up example data
-(`crates/raul-gui/tests/snapshots`), so they always show the current window.
+The pictures below are raul's own pages with made-up example data, drawn by
+`cargo run --example pictures -- <folder>` in `crates/raul-gui` and copied to `docs/images/tour`.
 
 ## Setup
 
-The first start walks through five steps: find New Vegas (Steam, GOG and Epic libraries are searched), choose whether
-you want Tale of Two Wastelands, make the Instance (raul's own folder for the game's mods, profiles and downloads), run a quick check, done.
+The first start walks through eight steps: a welcome, find New Vegas (Steam, GOG and Epic libraries are searched),
+choose the storage folder, set up the engine, add Tale of Two Wastelands if you want it, choose a starting profile,
+build the LOD, done.
 
-<p align="center"><img src="../crates/raul-gui/tests/snapshots/setup/setup-new-vegas-found.png" alt="Setup, step 1 of 5: the game folder found and a storage folder chosen" width="800"></p>
+<p align="center"><img src="images/tour/setup-game-found.png" alt="Setup, step 2 of 8: the game folder found, with its version and DLC" width="800"></p>
 
 ## Mods
 
@@ -19,8 +20,8 @@ on and off, moved up and down, and removed, and the last change can be undone. T
 [nvmod-rs](https://github.com/JorisJonkers-dev/nvmod-rs) at work.
 
 <p align="center">
-  <img src="../crates/raul-gui/tests/snapshots/mods/mods-listed.png" alt="The Mods page: a list of mods with their priority, and the selected mod's actions" width="49%">
-  <img src="../crates/raul-gui/tests/snapshots/mods/mods-install-questions.png" alt="Installing a mod with an installer: raul asks the installer's questions" width="49%">
+  <img src="images/tour/mods-listed.png" alt="The Mods page: a list of mods with their priority, and the selected mod's actions" width="49%">
+  <img src="images/tour/mods-install-questions.png" alt="Installing a mod with an installer: raul asks the installer's questions" width="49%">
 </p>
 
 ## Load order
@@ -28,7 +29,7 @@ on and off, moved up and down, and removed, and the last change can be undone. T
 Sort the plugins with the LOOT masterlist. raul shows every move and the masterlist's messages first, and changes
 nothing until you press Apply. Sorting is [loot-rs](https://github.com/JorisJonkers-dev/loot-rs).
 
-<p align="center"><img src="../crates/raul-gui/tests/snapshots/load-order/load-order-preview.png" alt="The Load order page: a preview of three moves with the masterlist's messages, and an Apply button" width="800"></p>
+<p align="center"><img src="images/tour/load-order-preview.png" alt="The Load order page: a preview of three moves with the masterlist's messages, and an Apply button" width="800"></p>
 
 ## LOD
 
@@ -37,8 +38,8 @@ Generate the distant land, objects and trees for exactly your load order. The re
 [lodwright-rs](https://github.com/JorisJonkers-dev/lodwright-rs).
 
 <p align="center">
-  <img src="../crates/raul-gui/tests/snapshots/lod/lod-generated.png" alt="The LOD page after a run: what was read and written, and every block generated" width="49%">
-  <img src="../crates/raul-gui/tests/snapshots/lod-settings/lod-settings-defaults.png" alt="The LOD settings page: worlds, terrain, land textures, water, objects and trees" width="49%">
+  <img src="images/tour/lod-generated.png" alt="The LOD page after a run: what was read and written, and every block generated" width="49%">
+  <img src="images/tour/lod-settings-defaults.png" alt="The LOD settings page: worlds, terrain, land textures, water, objects and trees" width="49%">
 </p>
 
 Why it matters: with mods, the game's own far view no longer matches the world you walk through. On a 312-mod Tale
@@ -57,8 +58,8 @@ both games stay untouched. raul checks the sources, shows where the output goes 
 and adds TTW to the Instance as one Mod. The installer is [ttwright-rs](https://github.com/JorisJonkers-dev/ttwright-rs).
 
 <p align="center">
-  <img src="../crates/raul-gui/tests/snapshots/ttw/ttw-sources-ready.png" alt="TTW, step 1 of 4: the Fallout 3 folder, New Vegas and the TTW package are set" width="49%">
-  <img src="../crates/raul-gui/tests/snapshots/ttw/ttw-installing.png" alt="TTW installing at 25 percent" width="49%">
+  <img src="images/tour/ttw-file-ready.png" alt="TTW, step 2 of 4: the TTW installer file found" width="49%">
+  <img src="images/tour/ttw-installing.png" alt="TTW installing at 25 percent" width="49%">
 </p>
 
 ## Play

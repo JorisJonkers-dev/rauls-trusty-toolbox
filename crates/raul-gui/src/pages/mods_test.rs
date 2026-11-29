@@ -929,7 +929,7 @@ fn day_month(secs: u64) -> String {
 /// The Instance the fixtures test.
 const FIXTURE_INSTANCE: &str = "/users/player/raul-storage/instance";
 
-/// The states the snapshot tests render (UI-RULES S1).
+/// The states the tests run (UI-RULES S1).
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<super::Fixture> {
     use raul_ui_model::pages::mods::{ModEntry, State as ModsState};

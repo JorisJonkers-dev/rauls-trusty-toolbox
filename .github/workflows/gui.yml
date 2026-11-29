@@ -1,8 +1,7 @@
 # The GUI workspace (crates/raul-gui, ADR-0004) has its own lock file, so ci.yml's workspace jobs never see it.
 # This workflow runs its checks as two parallel jobs: lint (format, lint, doc tests, a headless start of the `raul`
-# window (#16), licences and advisories) and test (tests with the 90% coverage gate, docs/COVERAGE.md,
-# and the page snapshots). There is no GPU: snapshots render on Mesa's software Vulkan (lavapipe) and the window
-# opens under Xvfb on Mesa's software OpenGL (llvmpipe).
+# window (#16), licences and advisories) and test (tests with the 90% coverage gate, docs/COVERAGE.md).
+# There is no GPU: the tests draw nothing, and the window opens under Xvfb on Mesa's software OpenGL (llvmpipe).
 name: GUI
 
 # Called by ci.yml on every push to main and on every pull request that changes the GUI workspace or a crate it uses, so Pipeline Complete gates on it.
@@ -113,13 +112,6 @@ jobs:
         with:
           workspaces: crates/raul-gui -> target
 
-      - name: Software rendering
-        run: |
-          sudo apt-get update -qq
-          # shellcheck disable=SC2086
-          sudo apt-get install -y -qq $MESA_PACKAGES
-
-      # The snapshot tests are among them; a changed picture fails and leaves .new.png and .diff.png files.
       - name: Tests with coverage
         id: tests
         env:
@@ -140,16 +132,6 @@ jobs:
           path: ${{ runner.temp }}/junit/junit-linux-gui.xml
           if-no-files-found: ignore
           retention-days: 3
-
-      - name: Snapshot differences
-        if: ${{ failure() && steps.tests.outcome == 'failure' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: snapshot-differences
-          path: |
-            crates/raul-gui/tests/snapshots/**/*.new.png
-            crates/raul-gui/tests/snapshots/**/*.diff.png
-          if-no-files-found: ignore
 
       # 90% of the changed lines and 90% of all the workspace's lines, on every run.
       - name: Coverage gate (90%)
