@@ -2726,6 +2726,19 @@ mod tests {
         settle(h);
     }
 
+    /// Presses Browse and waits for the dialog's answer, which comes from a thread of its own and is no job, so
+    /// [`settle`] does not wait for it; then lets what the answer started finish.
+    fn browse(h: &mut Harness<'static, App>) {
+        h.run_steps(2);
+        h.get_by_label(BROWSE).click();
+        h.run_steps(2);
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(h);
+    }
+
     fn configured(storage: &str) -> State {
         State::opened(
             Config::with(
@@ -2933,7 +2946,7 @@ mod tests {
             &exec,
             Picker::with(asked.clone()),
         );
-        press(&mut h, BROWSE);
+        browse(&mut h);
         let sent = calls(&exec);
         assert!(
             sent.iter()
@@ -2954,7 +2967,7 @@ mod tests {
             },
             &exec,
         );
-        press(&mut h, BROWSE);
+        browse(&mut h);
         assert!(
             !calls(&exec).iter().any(|c| c[0] == "config"),
             "Cancel changes nothing"
@@ -2984,7 +2997,7 @@ mod tests {
             &Arc::new(Script::default()),
             Picker::with(Arc::new(Answers::new(Reply::Unavailable))),
         );
-        press(&mut h, BROWSE);
+        browse(&mut h);
         assert!(h.query_by_label(LABEL_GAME).is_some());
     }
 
@@ -3006,7 +3019,7 @@ mod tests {
                 &exec,
                 Picker::with(Arc::new(Answers::new(Reply::Chosen("/games/new".into())))),
             );
-            press(&mut h, BROWSE);
+            browse(&mut h);
             settle(&mut h);
             let sent = calls(&exec);
             assert!(
