@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795911593427,
+  "lastUpdate": 1795912366294,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15091,6 +15091,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.940372999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4fc3067ac79d5ec2ce2eb8789df1ea74f8e7c1e3",
+          "message": "feat(gui): Mods page switches, Versions tab, floating action pills, stable pill (#768)\n\n* feat(gui): Mods page gets switches, a Versions tab, floating New group and Install pills, and the stable pill\n\nEach Mod row uses the pill switch of Settings. The page has the demo's three tabs. New group and Install a Mod sit in the floating action bar. The header says Tested stable when this exact setup passed a stability test.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T00:30:36Z",
+          "tree_id": "737e0965abb546e546400d4e1f81ff5bc22ea833",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4fc3067ac79d5ec2ce2eb8789df1ea74f8e7c1e3"
+        },
+        "date": 1795912365324,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.058767,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.606114,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.179325,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4855809999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.960105,
             "unit": "ms"
           }
         ]
