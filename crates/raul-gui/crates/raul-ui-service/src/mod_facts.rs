@@ -53,6 +53,28 @@ pub fn read(instance: &Path, profile: &str, names: &[String]) -> BTreeMap<String
         .collect()
 }
 
+/// Whether the last change the install journal holds for `profile` is the install of the Mod `name`: the one change
+/// Undo would take back.
+#[must_use]
+pub fn last_change_installed(instance: &Path, profile: &str, name: &str) -> bool {
+    let Ok(open) = NvmodInstance::open_read_only(instance) else {
+        return false;
+    };
+    nvmod_journal::list(&open, profile)
+        .into_iter()
+        .rfind(|e| e.status == "complete")
+        .is_some_and(|e| {
+            e.kind == nvmod_journal::KIND_INSTALL && e.mod_name.eq_ignore_ascii_case(name)
+        })
+}
+
+/// The version an archive's file name carries when it is named the way Nexus Mods names its files
+/// (`<name>-<modid>-<version>-<timestamp>.<ext>`): the rule nvmod writes a Mod's `meta.ini` version with.
+#[must_use]
+pub fn version_of_archive(file_name: &str) -> Option<String> {
+    nvmod_formats::metaini::parse_nexus_name(file_name).map(|n| n.version)
+}
+
 /// The facts of one Mod folder, without the install time (the journal holds it).
 fn of_folder(folder: &Path) -> ModFacts {
     let mut facts = ModFacts::default();
@@ -75,9 +97,9 @@ fn of_folder(folder: &Path) -> ModFacts {
             .collect();
         match parts.as_slice() {
             [file] if is_plugin(file) => {
-                facts.plugins.push(relative.to_string_lossy().into_owned())
+                facts.plugins.push(relative.to_string_lossy().into_owned());
             }
-            [a, b, file] if a == "nvse" && b == "plugins" && file.ends_with(".dll") => {
+            [a, b, file] if a == "nvse" && b == "plugins" && is_dll(file) => {
                 facts.engine_plugin = true;
             }
             _ => {}
@@ -85,6 +107,12 @@ fn of_folder(folder: &Path) -> ModFacts {
     }
     facts.plugins.sort_by_key(|p| p.to_lowercase());
     facts
+}
+
+fn is_dll(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dll"))
 }
 
 fn is_plugin(file: &str) -> bool {
@@ -201,6 +229,15 @@ mod tests {
         assert_eq!(facts.note.as_deref(), Some("Does a thing."));
         assert_eq!(facts.size, 4 + 2 + 23 + 3 + meta.len() as u64);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_nexus_style_name_carries_its_version_and_another_name_none() {
+        assert_eq!(
+            version_of_archive("Some Mod-1234-1-2-3-1700000000.zip").as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(version_of_archive("Some Mod.zip"), None);
     }
 
     #[test]

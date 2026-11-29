@@ -1,37 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Installing a Mod from an archive, on the Mods page: choose an archive (one found in the Downloads folder, or a
-//! path), install it as one job that can be stopped, answer the FOMOD's questions in plain words when it has any, and
-//! read the mod list again after. A stop or a refusal leaves the mod list as it was.
+//! Installing a Mod from an archive, the dialog of the Mods page: choose an archive from the ones found (each with its
+//! size, whether it has install options and whether it is installed), answer the install options a page at a time,
+//! review what the install will add, install it as one job that can be stopped, and tell the page when it is done. A
+//! stop or a refusal leaves the mod list as it was, and a stop that came too late to prevent the install takes it
+//! back.
 
 use super::PageCx;
 use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;
-use crate::shell;
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind};
+use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_install::{Installed, Phase, State, install_command, is_archive};
+use raul_ui_model::pages::mods::undo_command;
+use raul_ui_model::pages::mods_install::{
+    Archive, Failure, Installed, Phase, Plan, State, install_command,
+};
 use raul_ui_model::wizard::{AnswerError, FomodQuestion, GroupRule, OptionKind};
-use raul_ui_service::dto::{parse_install_report, parse_questions};
+use raul_ui_service::dto::{parse_install_report, parse_question_images, parse_questions};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Instant;
 
 crate::texts!(TEXTS {
-    SECTION = "Install a Mod";
-    INSTALL = "Install a Mod…";
-
+    INSTALL = "Install mod…";
+    TITLE = "Install a mod";
+    PICK = "Archives in your download folder. Pick one.";
+    NONE_FOUND = "No archives in your download folder. Browse to the one you downloaded.";
+    LOOKING = "Looking for archives";
+    HAS_OPTIONS = "has install options";
+    INSTALLED_TAG = "Installed";
+    BROWSE = "Browse…";
     HINT = "Path of the archive";
-    FOUND = "In your Downloads folder";
-    NONE_FOUND = "No archives in your Downloads folder.";
-    START = "Install";
-    CLOSE = "Close";
+    NEXT = "Next";
+    BACK = "Back";
     CANCEL = "Cancel";
-    PLANNING = "Reading the archive";
-    INSTALLING = "Installing the Mod";
-    STOPPING = "Stopping. The mod list stays as it was.";
-    QUESTIONS = "This Mod asks you to choose how to install it.";
+    CLOSE = "Close";
+    PICK_ANOTHER = "Pick another";
+    READING_ARCHIVE = "Reading {name}";
+    READING_LINE = "Looking at what the archive holds. Nothing is installed yet.";
+    OPTIONS_TITLE = "{name} · install options";
+    PAGE = "Page {n} of {m} · {step}";
     CHOOSE_ONE = "Choose one.";
     CHOOSE_ANY = "Choose any.";
     CHOOSE_AT_MOST_ONE = "Choose none or one.";
@@ -39,14 +50,35 @@ crate::texts!(TEXTS {
     CHOOSE_ALL = "All of these are installed.";
     NEEDED = "Needed";
     RECOMMENDED = "Recommended";
-    DONE = "{name} is installed: {files} files.";
-    DONE_PLUGINS = "{n} plugins are on.";
+    REVIEW_TITLE = "Install {name}";
+    VERSION = "Version";
+    PLUGINS = "Plugins";
+    FILES_ONLY = "None · files only";
+    FILES = "Files";
+    OPTIONS = "Options";
+    DEFAULTS = "Defaults";
+    GROUP = "Group";
+    UNGROUPED = "Ungrouped";
+    LOAD_ORDER_NOTE = "Plugins go to the end of the load order. Sort puts them in place.";
+    INSTALL_ACTION = "Install";
+    INSTALLING = "Installing {name}";
+    INSTALLING_LINE = "Adding the files and the plugins. A big archive takes a while.";
+    STOPPING = "Stopping. The mod list stays as it was.";
+    TAKING_BACK = "Stopping. Taking the install back.";
+    ELAPSED = "{n} s";
+    DAMAGED_TITLE = "This archive is damaged";
+    DAMAGED_WHAT = "{file} can’t be opened";
+    DAMAGED_HELP = "It may be part of a split download. Download the whole file again, then install it.";
+    STOPPED_TITLE = "The install was stopped";
+    STOPPED_BODY = "The mod list is as it was.";
+    FAILED_TITLE = "The Mod was not installed";
+    DONE_TOAST = "Installed {name}";
+    DONE_STATUS = "Mod installed.";
     TOO_FEW = "Choose at least {n} for {group}.";
     TOO_MANY = "Choose at most {n} for {group}.";
     CANNOT_USE = "{option} cannot be installed here.";
     LEAVE_OUT = "{option} has to stay on.";
     UNKNOWN = "{group} has no choice called {option}.";
-    STATUS_DONE = "Mod installed.";
 });
 
 crate::errors!(ERRORS {
@@ -58,102 +90,210 @@ crate::errors!(ERRORS {
         "Your choices could not be saved for the install",
         "Nothing changed in your mod list. The line below says why."
     );
+    UNINSTALL_FAILED = (
+        "The install could not be taken back",
+        "The Mod may be in your mod list. The line below says why."
+    );
 });
 
+/// What the archive reader says when it cannot open a file as an archive.
+const DAMAGED_WORDS: [&str; 5] = [
+    "not a readable",
+    "not an archive",
+    "corrupt",
+    "unexpected end",
+    "invalid",
+];
+
+/// What the dialog is waiting for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
+    /// The plan without answers.
     Plan,
+    /// The plan with the answers: what the install would add.
+    Review,
+    /// The install.
     Install,
+    /// Taking an install back that a stop came too late for.
+    Rollback,
 }
 
-/// The install panel of the Mods page.
+/// The pictures of the options read from the archive: question id, option name, and the decoded picture.
+type Pictures = Vec<(String, String, egui::ColorImage)>;
+
+/// What failed besides the install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FailedAt {
+    /// The choices could not be saved for the install.
+    Answers,
+    /// An install that was stopped too late could not be taken back.
+    TakingBack,
+}
+
+/// The textures of the options' pictures, by question id and option name.
+#[derive(Default)]
+struct Pics(BTreeMap<(String, String), egui::TextureHandle>);
+
+impl std::fmt::Debug for Pics {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} pictures", self.0.len())
+    }
+}
+
+/// The install dialog of the Mods page.
 #[derive(Debug, Default)]
 pub struct Panel {
     /// Its toolkit-free state.
     pub state: State,
     pending: Pending<Step>,
     running: Option<JobId>,
-    /// The choices on screen: question id to the options chosen.
-    chosen: BTreeMap<String, Vec<String>>,
-    /// Why the choices were refused.
-    refused: Option<String>,
-    /// The answers file the install reads.
+    /// The answers file the plan and the install read.
     answers: Option<PathBuf>,
+    /// The archives being looked up.
+    scanning: Option<Receiver<Vec<Archive>>>,
+    /// The pictures being read from the archive.
+    reading_pictures: Option<Receiver<Pictures>>,
+    pictures: Pics,
+    /// The option whose picture shows, when the person pointed at or chose one.
+    shown: Option<(String, String)>,
+    /// When the job that runs began.
+    started: Option<Instant>,
+    /// A stop was asked while the job ran.
+    stop_asked: bool,
+    /// The typed path field is showing (Browse…).
+    typing: bool,
+    /// The folders archives are looked for in; the player's Downloads and the Instance's own when `None`.
+    folders: Option<Vec<PathBuf>>,
+    /// The group the Mod goes into, by name.
+    group: Option<String>,
+    /// The control that opened the dialog, which gets the focus back when it closes.
+    opener: Option<egui::Id>,
+    refocus_frames: u8,
+    /// The instance the dialog was opened for.
+    instance: Option<String>,
+    /// What the last frame found about the Mod being installed, for the toast.
+    finished: Option<(Installed, Option<String>)>,
+    /// What the failure on show is about, when it is not the install itself.
+    failed_at: Option<FailedAt>,
 }
 
-/// What the panel hands the page after a frame.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+/// What the dialog hands the page after a frame.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Outcome {
-    /// A Mod was installed: read the list again.
-    pub installed: bool,
-}
-
-/// The archives in the player's Downloads folder, newest names last, at most `limit`.
-pub fn downloads(limit: usize) -> Vec<String> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    let Some(home) = home else {
-        return Vec::new();
-    };
-    let Ok(entries) = std::fs::read_dir(Path::new(&home).join("Downloads")) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(std::time::SystemTime, String)> = entries
-        .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_str().is_some_and(is_archive))
-        .filter_map(|e| {
-            let at = e.metadata().ok()?.modified().ok()?;
-            Some((at, e.path().to_str()?.to_owned()))
-        })
-        .collect();
-    found.sort_by(|a, b| b.cmp(a));
-    found.into_iter().take(limit).map(|(_, p)| p).collect()
+    /// A Mod was installed, and the group the person chose for it: read the list again.
+    pub installed: Option<(Installed, Option<String>)>,
 }
 
 impl Panel {
     /// A panel in `state`, as a fixture shows it.
     pub fn with(state: State) -> Panel {
-        let mut panel = Panel {
+        Panel {
             state,
             ..Panel::default()
-        };
-        panel.reset_choices();
-        panel
+        }
     }
 
-    fn reset_choices(&mut self) {
-        self.chosen.clear();
-        self.refused = None;
-        if let Some(w) = &self.state.questions {
-            for q in w.questions() {
-                self.chosen.insert(q.id.clone(), w.selection(&q.id));
-            }
+    /// A panel that looks for archives in `folders` only.
+    #[must_use]
+    pub fn looking_in(mut self, folders: Vec<PathBuf>) -> Panel {
+        self.folders = Some(folders);
+        self
+    }
+
+    /// Whether the floating bar can open the dialog now: nothing of it is showing.
+    pub fn can_open(&self) -> bool {
+        self.state.phase == Phase::Closed
+    }
+
+    /// Whether the dialog is showing.
+    pub fn is_open(&self) -> bool {
+        self.state.phase != Phase::Closed
+    }
+
+    /// Remembers the control that opens the dialog, so the focus goes back to it when the dialog closes.
+    pub fn opened_by(&mut self, id: egui::Id) {
+        self.opener = Some(id);
+    }
+
+    /// Whether the focus is to go back to the control that opened the dialog, which is drawn just now (the page's
+    /// action bar); true once after the dialog closes.
+    pub fn take_refocus(&mut self) -> bool {
+        if self.refocus_frames > 0 {
+            self.refocus_frames -= 1;
+            return true;
         }
+        false
+    }
+
+    /// Opens the dialog at the archive choice and starts looking for archives.
+    pub fn open(&mut self, instance: &str) {
+        self.state.open(Vec::new());
+        self.instance = Some(instance.to_owned());
+        self.typing = false;
+        self.group = None;
+        self.failed_at = None;
+        self.look_for_archives(instance);
+    }
+
+    fn look_for_archives(&mut self, instance: &str) {
+        let instance = PathBuf::from(instance);
+        let folders = self
+            .folders
+            .clone()
+            .unwrap_or_else(|| raul_ui_service::archives::folders(&instance));
+        let (send, receive) = channel();
+        std::thread::spawn(move || {
+            let _ = send.send(raul_ui_service::archives::scan(&instance, &folders, 12));
+        });
+        self.scanning = Some(receive);
+    }
+
+    /// Whether a search for archives or pictures is still running.
+    pub fn working(&self) -> bool {
+        self.scanning.is_some() || self.reading_pictures.is_some() || !self.pending.is_empty()
+    }
+
+    fn close(&mut self) {
+        self.state.close();
+        self.scanning = None;
+        self.reading_pictures = None;
+        self.pictures.0.clear();
+        self.shown = None;
+        self.drop_answers();
+        self.refocus_frames = 3;
     }
 
     fn run(&mut self, cx: &mut PageCx<'_>, instance: &str, step: Step) {
-        let answers = if step == Step::Install {
-            self.answers
+        let answers = match step {
+            Step::Review | Step::Install => self
+                .answers
                 .as_ref()
-                .and_then(|p| p.to_str().map(str::to_owned))
-        } else {
-            None
+                .and_then(|p| p.to_str().map(str::to_owned)),
+            Step::Plan | Step::Rollback => None,
         };
-        let command = install_command(
-            instance,
-            self.state.archive_path(),
-            answers.as_deref(),
-            step == Step::Plan,
-        );
+        let command = if step == Step::Rollback {
+            undo_command(instance)
+        } else {
+            install_command(
+                instance,
+                self.state.archive_path(),
+                answers.as_deref(),
+                matches!(step, Step::Plan | Step::Review),
+            )
+        };
         match step {
-            Step::Plan => self.state.planning(),
+            Step::Plan | Step::Review => self.state.planning(),
             Step::Install => self.state.installing(),
+            Step::Rollback => {}
         }
+        self.started = Some(Instant::now());
+        self.failed_at = None;
         match start(cx, &command) {
             Ok(id) => {
                 self.running = Some(id);
                 self.pending.add(step, id);
             }
-            Err(e) => self.state.failed(e.what.to_owned()),
+            Err(e) => self.state.failed(e.what.to_owned(), Failure::Other),
         }
     }
 
@@ -171,297 +311,920 @@ impl Panel {
         }
     }
 
-    /// Takes in what the jobs of the panel printed.
-    fn take_answers(&mut self, cx: &mut PageCx<'_>, instance: &str) -> Outcome {
+    /// Takes in what the archive search, the picture reading and the jobs of the dialog finished. The page calls it
+    /// every frame, whichever page is open, so an install that ends elsewhere is not lost.
+    pub fn background(&mut self, cx: &mut PageCx<'_>) -> Outcome {
+        self.take_archives(cx);
+        self.take_pictures(cx);
+        let Some(instance) = self.instance.clone() else {
+            return Outcome::default();
+        };
         let mut outcome = Outcome::default();
         for (step, result) in self.pending.finished(cx.jobs) {
             self.running = None;
             let out = match result {
                 Ok(out) => out,
                 Err(why) => {
-                    self.state.failed(why);
+                    if std::mem::take(&mut self.stop_asked) {
+                        self.state.failed(STOPPED_BODY.to_owned(), Failure::Stopped);
+                    } else {
+                        self.state.failed(why, Failure::Other);
+                    }
                     continue;
                 }
             };
-            match out.code {
-                Some(0) if step == Step::Plan => {
-                    // No questions: the archive installs as it is.
-                    self.drop_answers();
-                    self.run(cx, instance, Step::Install);
-                }
-                Some(0) => match parse_install_report(&out.stdout) {
-                    Ok(report) => {
-                        self.drop_answers();
-                        self.state.done(Installed {
-                            name: report.mod_name,
-                            files: report.files.len(),
-                            plugins: report.plugins,
-                        });
-                        cx.shell.status = Some(STATUS_DONE.to_owned());
-                        outcome.installed = true;
-                    }
-                    Err(why) => self.state.failed(why),
-                },
-                Some(1) => match parse_questions(&out.stdout) {
-                    Some(questions) => {
-                        self.drop_answers();
-                        self.state.asking(questions);
-                        self.reset_choices();
-                    }
-                    None => self.state.failed(failure_of(&out)),
-                },
-                _ => {
-                    self.drop_answers();
-                    self.state.failed(failure_of(&out));
-                }
+            if let Some(done) = self.take_job(cx, &instance, step, &out) {
+                outcome = done;
             }
         }
+        if let Some(done) = self.finished.take() {
+            outcome.installed = Some(done);
+        }
         outcome
+    }
+
+    fn take_archives(&mut self, cx: &PageCx<'_>) {
+        let Some(receive) = &self.scanning else {
+            return;
+        };
+        match receive.try_recv() {
+            Ok(found) => {
+                self.scanning = None;
+                if self.state.phase == Phase::Choosing {
+                    self.state.found = found;
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if let Some(ctx) = &cx.repaint {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.scanning = None,
+        }
+    }
+
+    fn take_pictures(&mut self, cx: &PageCx<'_>) {
+        let Some(receive) = &self.reading_pictures else {
+            return;
+        };
+        match receive.try_recv() {
+            Ok(found) => {
+                self.reading_pictures = None;
+                if let Some(ctx) = &cx.repaint {
+                    for (id, option, image) in found {
+                        let texture = ctx.load_texture(
+                            format!("fomod-{id}-{option}"),
+                            image,
+                            egui::TextureOptions::LINEAR,
+                        );
+                        self.pictures.0.insert((id, option), texture);
+                    }
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if let Some(ctx) = &cx.repaint {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.reading_pictures = None,
+        }
+    }
+
+    /// Starts reading the pictures the options of `stdout` name from the archive.
+    fn read_pictures(&mut self, stdout: &str) {
+        let named = parse_question_images(stdout);
+        if named.is_empty() {
+            return;
+        }
+        let archive = PathBuf::from(self.state.archive_path());
+        let (send, receive) = channel();
+        std::thread::spawn(move || {
+            let paths: Vec<String> = named.iter().map(|(_, _, p)| p.clone()).collect();
+            let bytes = raul_ui_service::images::read(&archive, &paths);
+            let found: Pictures = named
+                .into_iter()
+                .filter_map(|(id, option, path)| {
+                    let image = decode(bytes.get(&path)?)?;
+                    Some((id, option, image))
+                })
+                .collect();
+            let _ = send.send(found);
+        });
+        self.reading_pictures = Some(receive);
+    }
+
+    /// What one finished job of the dialog means.
+    fn take_job(
+        &mut self,
+        cx: &mut PageCx<'_>,
+        instance: &str,
+        step: Step,
+        out: &raul_ui_service::Output,
+    ) -> Option<Outcome> {
+        if step == Step::Rollback {
+            if out.code == Some(0) {
+                self.state.failed(STOPPED_BODY.to_owned(), Failure::Stopped);
+            } else {
+                self.state.failed(failure_of(out), Failure::Other);
+                self.failed_at = Some(FailedAt::TakingBack);
+            }
+            self.stop_asked = false;
+            return None;
+        }
+        if self.stop_asked {
+            self.stop_asked = false;
+            // The install ended before the stop could reach it: take it back, so the stop is true.
+            if step == Step::Install && out.code == Some(0) {
+                self.state.stopping();
+                self.run(cx, instance, Step::Rollback);
+                self.state.phase = Phase::Stopping;
+                self.stop_asked = true;
+                return None;
+            }
+            self.state.failed(STOPPED_BODY.to_owned(), Failure::Stopped);
+            return None;
+        }
+        match (step, out.code) {
+            (Step::Plan, Some(1)) => match parse_questions(&out.stdout) {
+                Some(questions) => {
+                    self.read_pictures(&out.stdout);
+                    self.state.asking(questions);
+                }
+                None => self.fail(out),
+            },
+            (Step::Plan | Step::Review, Some(0)) => match parse_install_report(&out.stdout) {
+                Ok(report) => {
+                    let version = self.archive_version();
+                    self.state.reviewing(Plan {
+                        name: report.mod_name,
+                        version,
+                        plugins: report.plugins,
+                        files: report.files.len(),
+                    });
+                }
+                Err(why) => self.state.failed(why, Failure::Other),
+            },
+            (Step::Install, Some(0)) => match parse_install_report(&out.stdout) {
+                Ok(report) => {
+                    let installed = Installed {
+                        name: report.mod_name,
+                        files: report.files.len(),
+                        plugins: report.plugins,
+                    };
+                    let group = self.group.take();
+                    self.close_after_install(installed.clone());
+                    cx.shell.status = Some(DONE_STATUS.to_owned());
+                    return Some(Outcome {
+                        installed: Some((installed, group)),
+                    });
+                }
+                Err(why) => self.state.failed(why, Failure::Other),
+            },
+            _ => self.fail(out),
+        }
+        None
+    }
+
+    fn close_after_install(&mut self, installed: Installed) {
+        self.close();
+        self.state.installed = Some(installed);
+    }
+
+    /// The archive's own words for the failure of `out`: damaged when the reader says it cannot read it.
+    fn fail(&mut self, out: &raul_ui_service::Output) {
+        let why = failure_of(out);
+        let lower = why.to_lowercase();
+        let damaged = out.code == Some(3) || DAMAGED_WORDS.iter().any(|w| lower.contains(w));
+        let kind = if damaged {
+            Failure::Damaged
+        } else {
+            Failure::Other
+        };
+        self.state.failed(why, kind);
+    }
+
+    /// The version the archive's file name carries, by the rule nvmod writes a Mod's `meta.ini` with.
+    fn archive_version(&self) -> Option<String> {
+        let name = std::path::Path::new(self.state.archive_path())
+            .file_name()?
+            .to_str()?
+            .to_owned();
+        raul_ui_service::mod_facts::version_of_archive(&name)
     }
 
     fn cancel(&mut self, cx: &mut PageCx<'_>) {
         if let Some(id) = self.running
             && cx.jobs.cancel(id).is_ok()
         {
+            self.stop_asked = true;
             self.state.stopping();
         }
     }
 
-    /// Checks the choices against each question's rule and starts the install when they hold.
-    fn submit(&mut self, cx: &mut PageCx<'_>, instance: &str) {
-        let Some(wizard) = self.state.questions.as_mut() else {
-            return;
-        };
-        let ids: Vec<String> = wizard.questions().iter().map(|q| q.id.clone()).collect();
-        for id in ids {
-            let picked = self.chosen.get(&id).cloned().unwrap_or_default();
-            let names: Vec<&str> = picked.iter().map(String::as_str).collect();
-            if let Err(e) = wizard.answer(&id, &names) {
-                let group = wizard
-                    .questions()
-                    .iter()
-                    .find(|q| q.id == id)
-                    .map_or(id.as_str(), |q| q.group.as_str())
-                    .to_owned();
-                self.refused = Some(refusal(&e, &group));
-                return;
+    /// Checks the page's choices and goes on: the next page, or the plan of the install with the answers.
+    fn next(&mut self, cx: &mut PageCx<'_>, instance: &str) {
+        match self.state.next_page() {
+            Err((group, e)) => self.state.refused = Some(refusal(&e, &group)),
+            Ok(false) => {}
+            Ok(true) => {
+                if let Err(why) = self.write_answers() {
+                    self.state.failed(why, Failure::Other);
+                    self.failed_at = Some(FailedAt::Answers);
+                    return;
+                }
+                self.run(cx, instance, Step::Review);
             }
         }
-        self.refused = None;
-        if let Err(why) = self.write_answers() {
-            self.state.failed(why);
-            self.state.phase = Phase::Failed;
+    }
+
+    /// Draws the dialog when it is open.
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        instance: &str,
+        groups: &[String],
+    ) {
+        if self.state.phase == Phase::Closed {
             return;
         }
-        self.run(cx, instance, Step::Install);
+        let frame = egui::Frame::new()
+            .fill(t.raise.color())
+            .corner_radius(20)
+            .inner_margin(egui::Margin::symmetric(22, 20))
+            .shadow(egui::Shadow {
+                offset: [0, 12],
+                blur: 40,
+                spread: 0,
+                color: egui::Color32::from_black_alpha(150),
+            });
+        let width = 740.0_f32.min(ctx.content_rect().width() - 70.0);
+        let response = egui::Modal::new(egui::Id::unique("mods-install-dialog"))
+            .frame(frame)
+            .backdrop_color(egui::Color32::from_black_alpha(140))
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                self.content(ui, cx, t, instance, groups);
+            });
+        // Escape and a click outside close it, as Cancel does, except while a job runs: Cancel stops that.
+        if response.should_close() && !self.state.busy() && self.state.phase != Phase::Closed {
+            self.close();
+        }
     }
 
-    /// Whether the floating bar can open the panel now: nothing of it is showing.
-    pub fn can_open(&self) -> bool {
-        self.state.phase == Phase::Closed
-    }
-
-    /// Opens the panel at the archive choice, with the archives found in the downloads folder.
-    pub fn open(&mut self) {
-        self.state.open(downloads(8));
-    }
-
-    /// Draws the panel, and reads what its jobs finished.
-    pub fn ui(
+    fn content(
         &mut self,
         ui: &mut egui::Ui,
         cx: &mut PageCx<'_>,
         t: &Tokens,
         instance: &str,
-    ) -> Outcome {
-        let outcome = self.take_answers(cx, instance);
+        groups: &[String],
+    ) {
         match self.state.phase {
-            // Closed: the floating bar's "Install a Mod…" opens it (see [`Panel::open`]).
             Phase::Closed => {}
-            Phase::Choosing | Phase::Failed => self.choosing(ui, cx, t, instance),
-            Phase::Planning | Phase::Installing | Phase::Stopping => self.running_ui(ui, cx, t),
+            Phase::Choosing => self.choosing(ui, cx, t, instance),
+            Phase::Planning => self.busy_ui(ui, cx, t, READING_ARCHIVE, READING_LINE),
+            Phase::Installing => self.busy_ui(ui, cx, t, INSTALLING, INSTALLING_LINE),
+            Phase::Stopping => self.busy_ui(ui, cx, t, INSTALLING, STOPPING),
             Phase::Asking => self.asking(ui, cx, t, instance),
-            Phase::Done => {
-                shell::section_label(ui, t, SECTION, true);
-                if let Some(i) = &self.state.installed {
-                    let mut line = DONE
-                        .replace("{name}", &i.name)
-                        .replace("{files}", &i.files.to_string());
-                    if !i.plugins.is_empty() {
-                        line.push(' ');
-                        line.push_str(&DONE_PLUGINS.replace("{n}", &i.plugins.len().to_string()));
-                    }
-                    ui.label(line);
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), INSTALL)
-                        .clicked()
-                    {
-                        self.state.open(downloads(8));
-                    }
-                    if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::X), CLOSE).clicked() {
-                        self.state.close();
-                    }
-                });
-            }
+            Phase::Reviewing => self.reviewing(ui, cx, t, instance, groups),
+            Phase::Failed => self.failed(ui, cx, t, instance),
         }
-        outcome
+    }
+
+    /// The title of a step: the dialog's heading.
+    fn title(ui: &mut egui::Ui, text: &str) {
+        ui.add(
+            egui::Label::new(
+                RichText::new(text)
+                    .text_style(crate::theme::title_style())
+                    .size(crate::theme::base(ui.ctx()) * 1.25),
+            )
+            .wrap(),
+        );
+        ui.add_space(6.0);
+    }
+
+    fn muted(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+        ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
     }
 
     fn choosing(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        shell::section_label(ui, t, SECTION, true);
-        if self.state.phase == Phase::Failed
-            && let Some(why) = &self.state.problem
-        {
-            error_block(ui, t, &INSTALL_FAILED, Some(why));
-            ui.add_space(8.0);
-        }
-        ui.add(
-            egui::TextEdit::singleline(&mut self.state.archive)
-                .hint_text(HINT)
-                .desired_width(f32::INFINITY),
-        );
-        ui.add_space(6.0);
-        ui.label(RichText::new(FOUND).color(t.muted.color()));
-        if self.state.found.is_empty() {
-            ui.label(RichText::new(NONE_FOUND).color(t.muted.color()));
+        let _ = cx;
+        Self::title(ui, TITLE);
+        Self::muted(ui, t, PICK);
+        ui.add_space(8.0);
+        if self.scanning.is_some() {
+            super::home::mark(ui, t, super::home::Mark::Working, LOOKING);
+        } else if self.state.found.is_empty() {
+            Self::muted(ui, t, NONE_FOUND);
         }
         let mut picked = None;
-        for path in &self.state.found {
-            let name = Path::new(path)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(path);
-            let selected = self.state.archive_path() == path;
-            if ui
-                .add(egui::Button::selectable(selected, name).truncate())
-                .on_hover_text(path)
-                .clicked()
-            {
-                picked = Some(path.clone());
-            }
-        }
+        egui::ScrollArea::vertical()
+            .max_height(340.0)
+            .id_salt("install-archives")
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
+                for a in &self.state.found {
+                    let sub = archive_sub(a);
+                    let selected = self.state.archive_path() == a.path;
+                    if archive_row(ui, t, a, selected, &sub).clicked() && !a.installed {
+                        picked = Some(a.path.clone());
+                    }
+                }
+            });
         if let Some(p) = picked {
             self.state.pick(&p);
         }
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(self.state.can_start(), shell::primary_button(t, START))
-                .clicked()
-            {
-                self.run(cx, instance, Step::Plan);
+        if self.typing {
+            ui.add_space(8.0);
+            let caption = ui.label(RichText::new(HINT).color(t.muted.color()));
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.state.archive)
+                        .hint_text(HINT)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(caption.id);
+            if self.state.archive.is_empty() && !field.has_focus() {
+                field.request_focus();
             }
-            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, CLOSE).clicked() {
-                self.state.close();
+        }
+        ui.add_space(12.0);
+        let mut go = false;
+        let mut close = false;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            go = ui
+                .add_enabled_ui(self.state.can_start(), |ui| {
+                    widgets::button(ui, ButtonKind::Primary, NEXT)
+                })
+                .inner
+                .clicked();
+            close = widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked();
+            if widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE).clicked() {
+                browse(&mut self.typing);
             }
         });
+        if go {
+            self.run(cx, instance, Step::Plan);
+        }
+        if close {
+            self.close();
+        }
     }
 
-    fn running_ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        shell::section_label(ui, t, SECTION, true);
-        let line = match self.state.phase {
-            Phase::Planning => PLANNING,
-            Phase::Stopping => STOPPING,
-            _ => INSTALLING,
-        };
-        ui.horizontal_wrapped(|ui| {
-            super::home::icon(ui, t, super::home::Mark::Working);
-            ui.label(RichText::new(line).color(t.muted.color()));
-        });
-        ui.add_space(6.0);
+    /// A step that runs: what is going on, how long it has been, and Cancel.
+    fn busy_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        title: &str,
+        line: &str,
+    ) {
+        let name = self.mod_name();
+        Self::title(ui, &title.replace("{name}", &name));
+        Self::muted(ui, t, line);
+        ui.add_space(10.0);
+        let fraction = self
+            .running
+            .and_then(|id| cx.jobs.table().get(id))
+            .and_then(|j| {
+                let total = j.total.filter(|t| *t > 0)?;
+                let percent = u16::try_from(j.done.min(total) * 100 / total).ok()?;
+                Some(f32::from(percent) / 100.0)
+            });
+        widgets::progress(ui, fraction);
+        if let Some(at) = self.started {
+            ui.add_space(6.0);
+            let secs = at.elapsed().as_secs();
+            Self::muted(ui, t, &ELAPSED.replace("{n}", &secs.to_string()));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
+        }
+        ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
-        if ui
-            .add_enabled(!stopping, egui::Button::new(CANCEL))
-            .clicked()
-        {
+        let mut cancel = false;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            cancel = ui
+                .add_enabled_ui(!stopping, |ui| {
+                    widgets::button(ui, ButtonKind::Quiet, CANCEL)
+                })
+                .inner
+                .clicked();
+        });
+        if cancel {
             self.cancel(cx);
         }
     }
 
-    fn asking(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        shell::section_label(ui, t, SECTION, true);
-        ui.label(QUESTIONS);
-        ui.add_space(6.0);
-        let questions: Vec<FomodQuestion> = self
-            .state
-            .questions
-            .as_ref()
-            .map_or_else(Vec::new, |w| w.questions().to_vec());
-        for q in &questions {
-            self.question(ui, t, q);
-            ui.add_space(8.0);
-        }
-        if let Some(why) = &self.refused {
-            ui.label(RichText::new(why).color(t.warn.color()));
-            ui.add_space(6.0);
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui.add(shell::primary_button(t, START)).clicked() {
-                self.submit(cx, instance);
-            }
-            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, CANCEL).clicked() {
-                self.state.close();
-            }
-        });
+    /// What the dialog calls the Mod: the archive's file name without its extension.
+    fn mod_name(&self) -> String {
+        let name = std::path::Path::new(self.state.archive_path())
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        name.to_owned()
     }
 
-    fn question(&mut self, ui: &mut egui::Ui, t: &Tokens, q: &FomodQuestion) {
-        let title = if q.step.is_empty() || q.step == q.group {
-            q.group.clone()
-        } else {
-            format!("{}: {}", q.step, q.group)
-        };
-        ui.label(RichText::new(title).strong());
-        ui.label(
-            RichText::new(rule_text(q.rule))
-                .small()
-                .color(t.muted.color()),
+    fn asking(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+        let name = self.mod_name();
+        Self::title(ui, &OPTIONS_TITLE.replace("{name}", &name));
+        let questions: Vec<FomodQuestion> =
+            self.state.page_questions().into_iter().cloned().collect();
+        let total = self.state.pages().len();
+        let step = questions.first().map_or("", |q| q.step.as_str());
+        Self::muted(
+            ui,
+            t,
+            &PAGE
+                .replace("{n}", &(self.state.page + 1).to_string())
+                .replace("{m}", &total.to_string())
+                .replace("{step}", step),
         );
+        ui.add_space(8.0);
+        let pictures_here = questions.iter().any(|q| {
+            q.options.iter().any(|o| {
+                self.pictures
+                    .0
+                    .contains_key(&(q.id.clone(), o.name.clone()))
+            })
+        });
+        let mut touched = None;
+        let columns = if pictures_here { 2 } else { 1 };
+        ui.columns(columns, |cols| {
+            egui::ScrollArea::vertical()
+                .max_height(380.0)
+                .id_salt("install-options")
+                .show(&mut cols[0], |ui| {
+                    for q in &questions {
+                        if let Some(o) = self.group_ui(ui, t, q) {
+                            touched = Some(o);
+                        }
+                    }
+                });
+            if pictures_here {
+                self.picture_ui(&mut cols[1], t, &questions);
+            }
+        });
+        if let Some(o) = touched {
+            self.shown = Some(o);
+        }
+        if let Some(why) = &self.state.refused {
+            ui.add_space(6.0);
+            ui.label(RichText::new(why).color(t.warn.color()));
+        }
+        ui.add_space(12.0);
+        let (mut next, mut back) = (false, false);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            next = widgets::button(ui, ButtonKind::Primary, NEXT).clicked();
+            back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
+        });
+        if next {
+            self.next(cx, instance);
+        }
+        if back {
+            self.state.back_page();
+        }
+    }
+
+    /// One group of options: its name and rule, then a card per option. Returns the option that was pointed at or
+    /// chosen, to show its picture.
+    fn group_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        q: &FomodQuestion,
+    ) -> Option<(String, String)> {
+        let mut touched = None;
+        if !q.group.is_empty() {
+            ui.label(RichText::new(&q.group).strong());
+        }
+        Self::muted(ui, t, rule_text(q.rule));
+        ui.add_space(4.0);
         let one = matches!(
             q.rule,
             GroupRule::SelectExactlyOne | GroupRule::SelectAtMostOne
         );
-        let picked = self.chosen.entry(q.id.clone()).or_default();
+        ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
         for o in &q.options {
             let usable = o.kind != Some(OptionKind::NotUsable) && q.rule != GroupRule::SelectAll;
+            let on = self.state.is_chosen(&q.id, &o.name);
             let fixed = o.kind == Some(OptionKind::Required);
-            let mut on = picked.contains(&o.name);
             let mut label = o.name.clone();
             match o.kind {
-                Some(OptionKind::Required) => {
-                    label.push_str(" (");
-                    label.push_str(NEEDED);
-                    label.push(')');
-                }
-                Some(OptionKind::Recommended) => {
-                    label.push_str(" (");
-                    label.push_str(RECOMMENDED);
-                    label.push(')');
-                }
+                Some(OptionKind::Required) => label = format!("{label} ({NEEDED})"),
+                Some(OptionKind::Recommended) => label = format!("{label} ({RECOMMENDED})"),
                 _ => {}
             }
-            let before = on;
-            let response = ui
-                .add_enabled(usable && !fixed, egui::Checkbox::new(&mut on, label))
-                .on_hover_text(&o.description);
-            if !o.description.is_empty() {
-                ui.label(RichText::new(&o.description).small().color(t.muted.color()));
+            let r = option_card(ui, t, one, on, usable && !fixed, &label, &o.description);
+            if r.hovered() || r.has_focus() {
+                touched = Some((q.id.clone(), o.name.clone()));
             }
-            if response.changed() && on != before {
-                if on {
-                    if one {
-                        picked.clear();
-                    }
-                    picked.push(o.name.clone());
-                } else {
-                    picked.retain(|n| n != &o.name);
+            if r.clicked() {
+                self.state.choose(&q.id, &o.name, !on || one);
+                touched = Some((q.id.clone(), o.name.clone()));
+            }
+        }
+        ui.add_space(10.0);
+        touched
+    }
+
+    /// The picture of the option pointed at or chosen last, else of the first option that has one.
+    fn picture_ui(&self, ui: &mut egui::Ui, t: &Tokens, questions: &[FomodQuestion]) {
+        let first = questions.iter().find_map(|q| {
+            q.options.iter().find_map(|o| {
+                let key = (q.id.clone(), o.name.clone());
+                self.pictures.0.contains_key(&key).then_some(key)
+            })
+        });
+        let key = self
+            .shown
+            .clone()
+            .filter(|k| self.pictures.0.contains_key(k))
+            .or(first);
+        let Some(key) = key else { return };
+        let texture = &self.pictures.0[&key];
+        egui::Frame::new()
+            .fill(t.raise2.color())
+            .corner_radius(widgets::sizes::ROW_RADIUS)
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                let width = ui.available_width();
+                let size = texture.size_vec2();
+                let height = width * size.y / size.x.max(1.0);
+                ui.add(
+                    egui::Image::new((texture.id(), egui::vec2(width, height)))
+                        .corner_radius(8)
+                        .alt_text(format!("Picture of {}", key.1)),
+                );
+                ui.add_space(4.0);
+                ui.label(RichText::new(&key.1).color(t.muted.color()));
+            });
+    }
+
+    fn reviewing(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        instance: &str,
+        groups: &[String],
+    ) {
+        let plan = self.state.plan.clone().unwrap_or_default();
+        Self::title(ui, &REVIEW_TITLE.replace("{name}", &plan.name));
+        egui::Grid::new("install-review")
+            .num_columns(2)
+            .spacing([24.0, 8.0])
+            .show(ui, |ui| {
+                if let Some(v) = &plan.version {
+                    Self::muted(ui, t, VERSION);
+                    ui.label(RichText::new(v).monospace());
+                    ui.end_row();
                 }
+                Self::muted(ui, t, PLUGINS);
+                ui.vertical(|ui| {
+                    if plan.plugins.is_empty() {
+                        ui.label(FILES_ONLY);
+                    }
+                    for p in &plan.plugins {
+                        ui.label(RichText::new(p).monospace());
+                    }
+                });
+                ui.end_row();
+                Self::muted(ui, t, FILES);
+                ui.label(plan.files.to_string());
+                ui.end_row();
+                if let Some(options) = self.chosen_options() {
+                    Self::muted(ui, t, OPTIONS);
+                    ui.add(egui::Label::new(options).wrap());
+                    ui.end_row();
+                }
+                Self::muted(ui, t, GROUP);
+                let picker = egui::ComboBox::from_id_salt("install-group")
+                    .selected_text(self.group.clone().unwrap_or_else(|| UNGROUPED.to_owned()))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.group, None, UNGROUPED);
+                        for g in groups {
+                            ui.selectable_value(&mut self.group, Some(g.clone()), g);
+                        }
+                    });
+                picker
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, GROUP));
+                ui.end_row();
+            });
+        ui.add_space(8.0);
+        Self::muted(ui, t, LOAD_ORDER_NOTE);
+        ui.add_space(12.0);
+        let (mut install, mut back) = (false, false);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            install = widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), INSTALL_ACTION)
+                .clicked();
+            back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
+        });
+        if install {
+            self.run(cx, instance, Step::Install);
+        }
+        if back {
+            self.state.back_from_review();
+        }
+    }
+
+    /// The options chosen, as one line: the names of the options ticked, or `Defaults` when the archive asked
+    /// nothing. `None` for an archive with no questions.
+    fn chosen_options(&self) -> Option<String> {
+        let w = self.state.questions.as_ref()?;
+        let names: Vec<String> = w
+            .questions()
+            .iter()
+            .flat_map(|q| self.state.chosen.get(&q.id).cloned().unwrap_or_default())
+            .collect();
+        Some(if names.is_empty() {
+            DEFAULTS.to_owned()
+        } else {
+            names.join(" · ")
+        })
+    }
+
+    fn failed(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+        let _ = (cx, instance);
+        let file = std::path::Path::new(self.state.archive_path())
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        let said = self.state.problem.clone().unwrap_or_default();
+        match self.state.failure {
+            Some(Failure::Damaged) => {
+                Self::title(ui, DAMAGED_TITLE);
+                widgets::card(ui, |ui| {
+                    ui.label(RichText::new(DAMAGED_WHAT.replace("{file}", &file)).strong());
+                    Self::muted(ui, t, DAMAGED_HELP);
+                });
             }
+            Some(Failure::Stopped) => {
+                Self::title(ui, STOPPED_TITLE);
+                Self::muted(ui, t, STOPPED_BODY);
+            }
+            _ => {
+                Self::title(ui, FAILED_TITLE);
+                let what = match self.failed_at {
+                    Some(FailedAt::TakingBack) => &UNINSTALL_FAILED,
+                    Some(FailedAt::Answers) => &ANSWERS_NOT_SAVED,
+                    None => &INSTALL_FAILED,
+                };
+                error_block(ui, t, what, Some(&said));
+            }
+        }
+        ui.add_space(12.0);
+        let (mut again, mut close) = (false, false);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            close = widgets::button(ui, ButtonKind::Primary, CLOSE).clicked();
+            again = widgets::button(ui, ButtonKind::Quiet, PICK_ANOTHER).clicked();
+        });
+        if again {
+            let instance = self.instance.clone().unwrap_or_default();
+            self.open(&instance);
+        }
+        if close {
+            self.close();
         }
     }
 }
 
+/// Browse…: the route to an archive that is not in the list. It shows a field to type the path in; a native file
+/// dialog takes this function's place.
+fn browse(typing: &mut bool) {
+    *typing = !*typing;
+}
+
+/// A row of the archive list: the archive icon, its name, its size and whether it has install options, and an
+/// Installed tag when a Mod came from it. An installed one cannot be picked. The row is named with all of it.
+fn archive_row(
+    ui: &mut egui::Ui,
+    tokens: &Tokens,
+    archive: &Archive,
+    selected: bool,
+    sub: &str,
+) -> egui::Response {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, widgets::sizes::ROW_MIN_HEIGHT + 6.0),
+        if archive.installed {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::click()
+        },
+    );
+    let label = if archive.installed {
+        format!("{}, {sub}, {INSTALLED_TAG}", archive.name)
+    } else {
+        format!("{}, {sub}", archive.name)
+    };
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, !archive.installed, selected, &label)
+    });
+    let fill = if selected {
+        tokens.sel.color()
+    } else if response.hovered() && !archive.installed {
+        tokens.hover.color()
+    } else {
+        tokens.raise2.color()
+    };
+    let dim = |c: egui::Color32| {
+        if archive.installed {
+            c.gamma_multiply(0.55)
+        } else {
+            c
+        }
+    };
+    let paint = ui.painter();
+    paint.rect_filled(rect, widgets::sizes::ROW_RADIUS, fill);
+    let icon_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 28.0, rect.center().y),
+        egui::vec2(18.0, 18.0),
+    );
+    crate::icons::paint(paint, icon_rect, Icon::Archive, dim(tokens.muted.color()));
+    let title = paint.layout_no_wrap(
+        archive.name.clone(),
+        egui::FontId::proportional(crate::theme::base(ui.ctx())),
+        dim(tokens.text.color()),
+    );
+    let sub_galley = paint.layout_no_wrap(
+        sub.to_owned(),
+        egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
+        dim(tokens.muted.color()),
+    );
+    let title_h = title.size().y;
+    let block = title_h + widgets::sizes::ROW_SUB_GAP + sub_galley.size().y;
+    let top = rect.center().y - block / 2.0;
+    let left = rect.left() + 52.0;
+    paint.galley(egui::pos2(left, top), title, dim(tokens.text.color()));
+    paint.galley(
+        egui::pos2(left, top + title_h + widgets::sizes::ROW_SUB_GAP),
+        sub_galley,
+        dim(tokens.muted.color()),
+    );
+    if response.has_focus() {
+        paint.rect_stroke(
+            rect.expand(2.0),
+            widgets::sizes::ROW_RADIUS,
+            egui::Stroke::new(2.0, tokens.accent.color()),
+            egui::StrokeKind::Outside,
+        );
+    }
+    if archive.installed {
+        let mut tag_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect.shrink2(egui::vec2(widgets::sizes::ROW_PADDING_X, 0.0)))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        widgets::tag(&mut tag_ui, Tone::Ok, INSTALLED_TAG);
+    }
+    response
+}
+
+/// The sub line of an archive's row: its size, and that it has install options when it does.
+fn archive_sub(a: &Archive) -> String {
+    let mut line = raul_ui_model::pages::mods::size_text(a.size);
+    if a.options == Some(true) {
+        line.push_str(" · ");
+        line.push_str(HAS_OPTIONS);
+    }
+    line
+}
+
+/// An option card: a radio (one of the group) or a box (any), the option's name and its description.
+fn option_card(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    radio: bool,
+    on: bool,
+    enabled: bool,
+    label: &str,
+    description: &str,
+) -> egui::Response {
+    let display = crate::theme::display(ui.ctx());
+    let title = ui.painter().layout(
+        label.to_owned(),
+        egui::FontId::proportional(crate::theme::base(ui.ctx())),
+        t.text.color(),
+        ui.available_width() - 70.0,
+    );
+    let sub = (!description.is_empty()).then(|| {
+        ui.painter().layout(
+            description.to_owned(),
+            egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
+            t.muted.color(),
+            ui.available_width() - 70.0,
+        )
+    });
+    let height = 20.0
+        + title.size().y
+        + sub
+            .as_ref()
+            .map_or(0.0, |s| widgets::sizes::ROW_SUB_GAP + s.size().y);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(
+            ui.available_width(),
+            height.max(widgets::sizes::ROW_MIN_HEIGHT),
+        ),
+        if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    );
+    let role = if radio {
+        egui::Role::RadioButton
+    } else {
+        egui::Role::CheckBox
+    };
+    response.widget_info(|| egui::WidgetInfo::selected(role, enabled, on, label));
+    let fill = if on {
+        t.sel.color()
+    } else if response.hovered() && enabled {
+        t.hover.color()
+    } else {
+        t.raise2.color()
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, widgets::sizes::ROW_RADIUS, fill);
+    let stroke = if on {
+        egui::Stroke::new(2.0, t.accent.color())
+    } else if display.high_contrast {
+        egui::Stroke::new(widgets::sizes::HC_STROKE, t.line.color())
+    } else {
+        egui::Stroke::NONE
+    };
+    p.rect_stroke(
+        rect,
+        widgets::sizes::ROW_RADIUS,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    if response.has_focus() {
+        p.rect_stroke(
+            rect.expand(2.0),
+            widgets::sizes::ROW_RADIUS,
+            egui::Stroke::new(2.0, t.accent.color()),
+            egui::StrokeKind::Outside,
+        );
+    }
+    paint_mark(
+        p,
+        t,
+        egui::pos2(rect.left() + 24.0, rect.top() + 24.0),
+        radio,
+        on,
+    );
+    let colour = if enabled {
+        t.text.color()
+    } else {
+        t.muted.color()
+    };
+    let x = rect.left() + 48.0;
+    let mut y = rect.top() + 10.0;
+    let title_h = title.size().y;
+    p.galley(egui::pos2(x, y), title, colour);
+    y += title_h + widgets::sizes::ROW_SUB_GAP;
+    if let Some(sub) = sub {
+        p.galley(egui::pos2(x, y), sub, t.muted.color());
+    }
+    response
+}
+
+/// The radio or the box of an option card, centred on `mark`.
+fn paint_mark(p: &egui::Painter, t: &Tokens, mark: egui::Pos2, radio: bool, on: bool) {
+    if radio {
+        p.circle_stroke(mark, 9.0, egui::Stroke::new(1.5, t.ctl.color()));
+        if on {
+            p.circle_filled(mark, 5.0, t.accent.color());
+        }
+        return;
+    }
+    let box_rect = egui::Rect::from_center_size(mark, egui::vec2(18.0, 18.0));
+    if on {
+        p.rect_filled(box_rect, 5.0, t.accent.color());
+        crate::icons::paint(
+            p,
+            egui::Rect::from_center_size(mark, egui::vec2(13.0, 13.0)),
+            Icon::Check,
+            t.on_accent.color(),
+        );
+    } else {
+        p.rect_stroke(
+            box_rect,
+            5.0,
+            egui::Stroke::new(1.5, t.ctl.color()),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+/// What a rule asks of the person, in plain words.
 fn rule_text(rule: GroupRule) -> &'static str {
     match rule {
         GroupRule::SelectAny => CHOOSE_ANY,
@@ -488,6 +1251,16 @@ fn refusal(e: &AnswerError, group: &str) -> String {
             UNKNOWN.replace("{option}", id).replace("{group}", group)
         }
     }
+}
+
+/// Decodes a picture of an option; `None` for a file that is not a picture this reads.
+fn decode(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let size = [image.width() as usize, image.height() as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        image.as_flat_samples().as_slice(),
+    ))
 }
 
 /// The errors of the panel, for the page's catalogue.

@@ -319,6 +319,25 @@ impl Groups {
         Ok(true)
     }
 
+    /// Puts the group `name` at place `to` among the groups (0 is the first), the groups between shifting by one.
+    /// Returns whether the order changed.
+    ///
+    /// # Errors
+    /// [`GroupError::Ungrouped`] for the bucket and [`GroupError::Unknown`] for a missing group.
+    pub fn move_group_to(&mut self, name: &str, to: usize) -> Result<bool, GroupError> {
+        if name == UNGROUPED {
+            return Err(GroupError::Ungrouped);
+        }
+        let at = self.index(name).ok_or(GroupError::Unknown)?;
+        let to = to.min(self.list.len() - 1);
+        if at == to {
+            return Ok(false);
+        }
+        let group = self.list.remove(at);
+        self.list.insert(to, group);
+        Ok(true)
+    }
+
     /// Drops a mod into a group at `index` among its members (past the end means last), taking it out of the
     /// group it was in. Dropping into [`UNGROUPED`] only removes it from its group.
     ///
@@ -558,5 +577,27 @@ mod tests {
             [("FCO".to_owned(), true)]
         );
         assert!(g.toggle_group(&rows(), "Spare").is_empty());
+    }
+
+    #[test]
+    fn a_group_moves_to_a_place_and_the_ones_between_shift() {
+        let g = |n: &str| Group {
+            name: n.to_owned(),
+            members: vec![],
+            open: true,
+        };
+        let mut groups = Groups::new(vec![g("A"), g("B"), g("C")]);
+        assert_eq!(groups.move_group_to("A", 2), Ok(true));
+        let names = |gs: &Groups| gs.list().iter().map(|g| g.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&groups), ["B", "C", "A"]);
+        assert_eq!(groups.move_group_to("A", 99), Ok(false), "already last");
+        assert_eq!(groups.move_group_to("A", 0), Ok(true));
+        assert_eq!(names(&groups), ["A", "B", "C"]);
+        assert_eq!(groups.move_group_to("B", 1), Ok(false), "on itself");
+        assert_eq!(groups.move_group_to("Z", 0), Err(GroupError::Unknown));
+        assert_eq!(
+            groups.move_group_to(UNGROUPED, 0),
+            Err(GroupError::Ungrouped)
+        );
     }
 }
