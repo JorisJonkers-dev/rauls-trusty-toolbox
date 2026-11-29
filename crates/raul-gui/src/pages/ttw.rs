@@ -9,7 +9,7 @@
 //! when the page is left, and Cancel stops it. A failed or cancelled run leaves the Instance as it was; Resume
 //! continues a stopped one with `--resume`. Done shows the Mod that was added.
 
-use super::home::{Mark, icon};
+use super::home::Mark;
 use super::settings::{Pending, Visits, error_block, read_config, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
@@ -28,11 +28,11 @@ use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::settings::{Answer, Command, Fetch, Key};
 use raul_ui_model::pages::setup::{detect_command, parse_detect};
 use raul_ui_model::pages::ttw::{
-    DOWNLOAD_URL, Found, PackageInfo, Progress, Redirected, Report, Settling, Sources, State, Step,
-    StepNote, check_command, default_downloads, free_bytes_of, install_command, space_command,
+    DOWNLOAD_URL, Found, PackageInfo, Progress, Redirected, Report, Sources, State, Step, StepNote,
+    check_command, default_downloads, free_bytes_of, install_command, space_command,
 };
 use raul_ui_model::pages::{Flow, PageId, View};
-use raul_ui_model::wizard::{Step as FlowStep, TtwNeed};
+use raul_ui_model::wizard::Step as FlowStep;
 use raul_ui_service::Output;
 use raul_ui_service::download;
 use raul_ui_service::dto::TtwReport;
@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_READING = "Reading the sources";
-    STATE_STEP = "Step {n} of 4 · {name}";
+    STATE_STEP = "Step {n} of 4";
     STATE_CHECKING = "Checking the sources";
     STATE_INSTALLING = "Installing";
     STATE_INSTALLING_AT = "Installing · {p}%";
@@ -77,46 +77,30 @@ crate::texts!(TEXTS {
     PATH_HINT = "Type or paste the path";
     USE_FOLDER = "Use this folder";
     FALLOUT3_SAVED = "Fallout 3 folder saved.";
-    MISSING_FALLOUT3 = "To continue, find or browse to the Fallout 3 folder.";
-    MISSING_PACKAGE = "To continue, choose the TTW installer file: browse for it, or let the Toolbox find it.";
-    SECTION_PACKAGE = "The TTW package";
-    PACKAGE_WHAT = "Download the Tale of Two Wastelands installer package from the TTW website. What you download is a .7z file; it does not need to be unpacked.";
-    OPEN_DOWNLOAD = "Open the download page";
-    FIND_IT = "Find it for me";
-    WATCH = "Watch my Downloads folder and use the package when it arrives";
     FINDING = "Looking for the TTW package in your Downloads folder";
     FOUND = "Found the newest TTW package in your Downloads folder:";
     USE_THIS = "Use this file";
     NOT_FOUND = "No TTW package in your Downloads folder or in the folders inside it. Download it, then find it again.";
     LOOKED_IN = "Looked in";
     PACKAGE_SAVED = "TTW package saved.";
-    FACT_INTO = "Installs into";
-    FACT_AS = "Lands in";
     REDIRECTED = "{n} files meant for a place outside the Mod, such as the game folder, were put in the folder {folder} inside the Mod instead: the installer never writes outside its destination.";
-    ADDED_AS = "Mods, as one Mod with its plugins enabled in your load order";
-    FACT_GAMES = "Game folders";
-    GAMES_UNTOUCHED = "Not changed";
+    TITLE = "Add Tale of Two Wastelands";
     FACT_SPACE = "Space needed";
-    SPACE_READING = "Checking the free space";
-    SPACE_ENOUGH = "{free} GB free, {need} GB needed";
-    SPACE_SHORT = "Not enough: {free} GB free, {need} GB needed";
-    SPACE_UNKNOWN = "The free space could not be read. Make sure {need} GB are free.";
-    WAITS_FOR_SPACE = "To continue, free {more} GB on the drive of the storage folder.";
-    CHECKING = "Checking: the package is read and both game copies are checked; nothing is written";
-    SECTION_CHECKS = "Checks";
-    CHECK_FALLOUT3 = "Fallout 3 checked";
-    CHECK_NEW_VEGAS = "New Vegas checked";
-    CHECK_PACKAGE = "Package read";
-    SECTION_PLAN = "What happens";
-    NEW_VEGAS_DEFAULT = "The Instance's own copy";
-    FACT_OUTPUT = "Output";
     FACT_TIME = "Takes about";
-    TIME = "Long: often most of an hour";
-    FACT_STOPS = "If it stops";
-    STOPS = "The Instance stays as it was, and Resume continues the run";
-    FACT_TOOL = "Installer";
-    FACT_TOOL_CHECKED = "Checked and ready";
-    RESUMING = "Install continues the stopped run where it left off.";
+    TIME = "Most of an hour";
+    FACT_AS = "Lands in";
+    ADDED_AS = "Mods, pinned at the top";
+    GET_FILE = "Get the file";
+    SPACE_TITLE = "Not enough space";
+    SPACE_BODY = "Free some space or move the Toolbox storage.";
+    DONE_TITLE = "Tale of Two Wastelands is in your mods";
+    DONE_BODY = "Switch it on or off per profile in Mods.";
+    MINUTES_LEFT = "about {m} min left";
+    SPACE_READING = "Checking the free space";
+    SPACE_ENOUGH = "{need} GB of {free} GB free";
+    SPACE_SHORT = "{need} GB, only {free} GB free";
+    SPACE_UNKNOWN = "The free space could not be read. Make sure {need} GB are free.";
+    CHECKING = "Checking the files";
     CHECK_AGAIN = "Check again";
     BACK = "Back";
     CLOSE = "Close";
@@ -127,7 +111,6 @@ crate::texts!(TEXTS {
     TRY_AGAIN = "Try again";
     CANCEL = "Cancel";
     DONE = "Done";
-    WAITS_FOR_CHECK = "Install waits for the checks.";
     PHASE_STARTING = "Starting";
     PHASE_WORKING = "Working";
     PHASE_PACKAGE = "Reading the package";
@@ -136,10 +119,6 @@ crate::texts!(TEXTS {
     PHASE_POST = "Finishing the files";
     PHASE_ADD_MOD = "Adding the Mod to the Instance";
     PROGRESS_OF = "{done} of {total}";
-    LEAVE = "You can leave this page; the install keeps going.";
-    INSTALLED = "TTW is installed as one Mod, and its plugins are enabled in your load order.";
-    FACT_PLUGINS = "Plugins enabled";
-    FACT_FILES = "Files";
     INSTALLED_STATUS = "TTW installed.";
     UNREADABLE = "The run finished, but what it printed could not be read.";
 });
@@ -187,32 +166,11 @@ crate::errors!(ERRORS {
     );
 });
 
-/// A watch of the Downloads folder: a thread that polls it once a second and sends the first package that is
-/// complete (its size stayed the same for [`SETTLE`]); it ends when `stop` is set or the page drops it.
-#[derive(Debug)]
-struct Watch {
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    found: std::sync::mpsc::Receiver<PackageInfo>,
-}
-
-impl Drop for Watch {
-    fn drop(&mut self) {
-        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
-    }
-}
-
-/// How often the watch looks at the folder.
 /// The folder inside the Mod where the installer puts what the package meant for a place outside it.
 const REDIRECTED_FOLDER: &str = "_ttwright_game_root";
 
 /// What the copied details say was being done.
 const REDIRECTED_DOING: &str = "Installing Tale of Two Wastelands";
-
-const WATCH_EVERY: std::time::Duration = if cfg!(test) {
-    std::time::Duration::from_millis(10)
-} else {
-    std::time::Duration::from_secs(1)
-};
 
 /// The TTW flow.
 #[derive(Debug, Default)]
@@ -227,8 +185,8 @@ pub struct Ttw {
     downloads: Option<PathBuf>,
     /// The search that runs, with the folder it looks in and what it found.
     search: Option<std::sync::mpsc::Receiver<(PathBuf, Option<PackageInfo>)>>,
-    /// The watch of the Downloads folder the user agreed to, if one runs.
-    watch: Option<Watch>,
+    /// When the install started, for the minutes left.
+    started: Option<std::time::Instant>,
     /// Why the package found was not saved.
     save_failed: Option<String>,
     /// The package the flow had before the one found was chosen: the wizard's and the sources', put back when the
@@ -354,6 +312,7 @@ impl Ttw {
                 self.pending.add(job, id);
                 if job == Job::Install {
                     self.install = Some(id);
+                    self.started = Some(std::time::Instant::now());
                 }
             }
             Err(e) => {
@@ -413,7 +372,7 @@ impl Ttw {
         self.search = Some(rx);
     }
 
-    /// The folders a search or a watch looks in: `downloads`, the Desktop of the home folder, then the folders
+    /// The folders a search looks in: `downloads`, the Desktop of the home folder, then the folders
     /// Settings points at, without duplicates.
     fn search_folders(&self, downloads: PathBuf, home: Option<&Path>) -> Vec<PathBuf> {
         let mut folders = vec![downloads];
@@ -428,56 +387,6 @@ impl Ttw {
             }
         }
         folders
-    }
-
-    /// Starts watching the folders the search looks in. Nothing starts until the user asked for it.
-    fn start_watch(&mut self, cx: &PageCx<'_>) {
-        let home = cx.shell.home.as_deref();
-        let folders = self.search_folders(self.downloads(home), home);
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (flag, repaint) = (stop.clone(), cx.repaint.clone());
-        std::thread::spawn(move || {
-            let mut settling: Option<Settling> = None;
-            let mut refused = download::Refused::new();
-            while !flag.load(std::sync::atomic::Ordering::SeqCst) {
-                std::thread::sleep(WATCH_EVERY);
-                // The newest file that is the package, or an archive that holds it (the same rule `raul ttw`
-                // uses); a file that is growing is settled first.
-                let Some(info) = download::newest_accepted(&folders, &mut refused) else {
-                    settling = None;
-                    continue;
-                };
-                let watched = settling.get_or_insert_with(|| Settling::new(info.path.clone()));
-                if watched.path() != info.path {
-                    *watched = Settling::new(info.path.clone());
-                }
-                if !watched.poll(WATCH_EVERY, Some(info.size)) {
-                    continue;
-                }
-                let _ = tx.send(info);
-                if let Some(repaint) = repaint {
-                    repaint.request_repaint();
-                }
-                return;
-            }
-        });
-        self.watch = Some(Watch { stop, found: rx });
-    }
-
-    /// Takes in a package the watch found: it is offered as the one found and saved at once, as if the user had
-    /// pressed "Use this file".
-    fn take_watch(&mut self, cx: &mut PageCx<'_>) {
-        let Some(watch) = &self.watch else {
-            return;
-        };
-        if let Ok(answer) = watch.found.try_recv() {
-            self.watch = None;
-            let info = answer;
-            let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
-            self.state.searched_package(&folder, Some(&info));
-            self.use_found(cx);
-        }
     }
 
     /// Takes in the answer of the search, once it is there.
@@ -542,7 +451,6 @@ impl Ttw {
         self.state = State::new(instance);
         self.install = None;
         self.search = None;
-        self.watch = None;
         self.save_failed = None;
         self.unsaved_from = None;
         self.edit = None;
@@ -641,6 +549,7 @@ impl Ttw {
                 },
                 Job::Install => {
                     self.install = None;
+                    self.started = None;
                     match report_of(&result) {
                         Ok(r) => {
                             let e = match r.status {
@@ -777,21 +686,27 @@ impl Ttw {
         } else {
             (Tone::Warn, STATUS_NOT_SET)
         };
-        let (browse, _) = picker_row(
+        let searching = self.state.found == Found::Searching;
+        let (browse, find) = picker_row(
             ui,
             t,
             ROW_PACKAGE,
             s.package.as_deref().unwrap_or(NO_PACKAGE),
             found,
             (tone, status),
-            None,
+            Some(!searching),
         );
         if browse {
             self.browse(cx, Key::TtwPackage, s.package.as_deref());
         }
+        if find {
+            self.find(cx);
+        }
         self.path_editor(ui, cx, Key::TtwPackage);
-        ui.add_space(8.0);
-        self.package(ui, t, cx);
+        if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Link), GET_FILE).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
+        }
+        self.search_result(ui, t, cx);
     }
 
     /// Browse: the system dialog when one can open, else the field that takes the typed path.
@@ -903,76 +818,36 @@ impl Ttw {
         }
     }
 
-    /// Where the package comes from (the download page) and how to find it on this machine once it is there.
-    fn package(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
-        widgets::card(ui, |ui| self.package_body(ui, t, cx));
-    }
-
-    fn package_body(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
-        shell::section_label(ui, t, SECTION_PACKAGE, true);
-        ui.scope(|ui| {
-            ui.set_max_width(ui.available_width().min(560.0));
-            ui.add(egui::Label::new(RichText::new(PACKAGE_WHAT).color(t.muted.color())).wrap());
-        });
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if widgets::small_button(ui, ButtonKind::Ghost, OPEN_DOWNLOAD).clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
-            }
-            let finding = self.state.found == Found::Searching;
-            if ui
-                .add_enabled_ui(!finding, |ui| {
-                    widgets::small_button(ui, ButtonKind::Ghost, FIND_IT)
-                })
-                .inner
-                .clicked()
-            {
-                self.find(cx);
-            }
-        });
-        ui.add_space(4.0);
-        // Off until the user agrees; it stops when the box is cleared, a package arrives or the flow starts over.
-        let mut watching = self.watch.is_some();
-        if ui.checkbox(&mut watching, WATCH).changed() {
-            if watching {
-                self.start_watch(cx);
-            } else {
-                self.watch = None;
-            }
-        }
+    /// What the search for the package found: the file with "Use this file", or where it looked.
+    fn search_result(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
         match self.state.found.clone() {
             Found::Idle => {}
             Found::Searching => {
-                ui.add_space(8.0);
-                note(ui, t, Mark::Working, FINDING, None);
+                crate::blocks::working_card(ui, t, FINDING, None);
             }
             Found::Found { file, size, .. } => {
-                ui.add_space(8.0);
                 let detail = if size > 0 {
                     format!("{file} ({})", size_text(size))
                 } else {
                     file
                 };
-                note(ui, t, Mark::Ok, FOUND, Some(&detail));
-                ui.add_space(4.0);
-                if widgets::small_button(ui, ButtonKind::Primary, USE_THIS).clicked() {
+                let mut used = false;
+                crate::blocks::notice_card(ui, t, Mark::Ok, FOUND, &detail, |ui| {
+                    used = widgets::small_button(ui, ButtonKind::Primary, USE_THIS).clicked();
+                });
+                if used {
                     self.use_found(cx);
                 }
             }
             Found::NotFound { folder } => {
-                ui.add_space(8.0);
-                ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width().min(560.0));
-                    ui.add(egui::Label::new(RichText::new(NOT_FOUND).color(t.text.color())).wrap());
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(LOOKED_IN).color(t.muted.color()));
-                    ui.add(
-                        egui::Label::new(RichText::new(&folder).monospace().color(t.muted.color()))
-                            .truncate(),
-                    )
-                    .on_hover_text(&folder);
-                });
+                crate::blocks::notice_card(
+                    ui,
+                    t,
+                    Mark::Info,
+                    NOT_FOUND,
+                    &format!("{LOOKED_IN} {folder}"),
+                    |_| (),
+                );
             }
         }
         if let Some(why) = &self.save_failed {
@@ -997,167 +872,97 @@ impl Ttw {
         }
     }
 
-    fn output(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        widgets::card(ui, |ui| self.output_body(ui, t, instance));
-    }
-
-    fn output_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        let space = self.space_line();
-        facts(
-            ui,
-            t,
-            "ttw-output",
-            &[
-                (FACT_SPACE, space.as_str(), false),
-                (FACT_INTO, instance, true),
-                (FACT_AS, ADDED_AS, false),
-                (FACT_GAMES, GAMES_UNTOUCHED, false),
-            ],
-        );
-    }
-
-    fn review(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        if self.state.wizard.flow.step() == FlowStep::Planning {
-            waiting(ui, t, CHECKING, &check_command(instance));
-            return;
-        }
-        if self.state.problem.is_some() {
-            return;
-        }
-        if self.state.check.is_none() {
-            return;
-        }
-        widgets::card(ui, |ui| self.review_body(ui, t));
-    }
-
-    fn review_body(&self, ui: &mut egui::Ui, t: &Tokens) {
-        let Some(check) = &self.state.check else {
-            return;
-        };
-        shell::section_label(ui, t, SECTION_CHECKS, true);
-        let sources = self.state.sources.ready().cloned().unwrap_or_default();
-        for (line, detail) in [
-            (CHECK_FALLOUT3, sources.fallout3.as_deref()),
-            (
-                CHECK_NEW_VEGAS,
-                Some(sources.newvegas.as_deref().unwrap_or(NEW_VEGAS_DEFAULT)),
-            ),
-            (CHECK_PACKAGE, sources.package.as_deref()),
-        ] {
-            note(ui, t, Mark::Ok, line, detail);
-        }
-        ui.add_space(12.0);
-        shell::section_label(ui, t, SECTION_PLAN, true);
-        let mut rows = vec![(FACT_TIME, TIME, false), (FACT_STOPS, STOPS, false)];
-        if check.tool.is_some() {
-            rows.push((FACT_TOOL, FACT_TOOL_CHECKED, true));
-        }
-        facts(ui, t, "ttw-plan", &rows);
-        ui.add_space(8.0);
-        if self.state.resuming {
-            ui.label(RichText::new(RESUMING).color(t.muted.color()));
-        }
-    }
-
-    /// Step 3: the space and the checks before the install, its progress while it runs, nothing else when it
-    /// did not succeed (the problem above says why).
+    /// Step 3: three rows before the install (space, time, where it lands), the progress while it runs.
     fn install_step(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
         if matches!(
             self.state.wizard.flow.step(),
             FlowStep::Applying | FlowStep::Cancelling
         ) {
-            widgets::card(ui, |ui| self.progress_body(ui, t));
+            self.progress_body(ui, t);
             return;
         }
         if self.state.done() {
             return;
         }
-        self.output(ui, t, instance);
-        ui.add_space(8.0);
-        self.review(ui, t, instance);
+        if self.state.wizard.flow.step() == FlowStep::Planning {
+            crate::blocks::working_card(ui, t, CHECKING, None);
+            return;
+        }
+        ui.spacing_mut().item_spacing.y = crate::layout::ROWS_GAP;
+        let space = self.space_line();
+        let short = self.state.space_missing().is_some();
+        widgets::Row {
+            title: FACT_SPACE,
+            sub: None,
+            selected: false,
+        }
+        .show(ui, |ui| {
+            let tone = if short { Tone::Err } else { Tone::Ok };
+            widgets::status_text(ui, tone, &space);
+        });
+        for (label, value) in [(FACT_TIME, TIME), (FACT_AS, ADDED_AS)] {
+            widgets::Row {
+                title: label,
+                sub: None,
+                selected: false,
+            }
+            .show(ui, |ui| {
+                ui.label(RichText::new(value).color(t.text.color()));
+            });
+        }
+        let _ = instance;
+        if short {
+            crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |_| ());
+        }
     }
 
     /// Step 4: the Mod that was added.
-    fn done_step(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+    fn done_step(&self, ui: &mut egui::Ui, t: &Tokens, _instance: &str) {
         if self.state.outcome() == Some(Outcome::Completed) {
-            widgets::card(ui, |ui| self.done_body(ui, t, instance));
+            crate::blocks::notice_card(ui, t, Mark::Ok, DONE_TITLE, DONE_BODY, |_| ());
+            if let Some(r) = &self.state.result
+                && let Some((line, list)) = redirected_note(r)
+            {
+                crate::blocks::notice_card(ui, t, Mark::Warning, &line, "", |ui| {
+                    if widgets::small_button(ui, ButtonKind::Ghost, msg::COPY_DETAILS).clicked() {
+                        ui.ctx()
+                            .copy_text(shell::copy_text(REDIRECTED_DOING, &line, &list));
+                    }
+                });
+            }
         }
     }
 
+    /// The install on its way: the turning mark, the phase, the share done and the minutes left, and the bar.
     fn progress_body(&self, ui: &mut egui::Ui, t: &Tokens) {
         let p = self.state.progress.clone().unwrap_or_default();
-        // Without an estimate the bar stays empty and the phase says what runs; it does not animate, so the
-        // window only repaints when the job reports.
-        widgets::progress(ui, Some(p.fraction().unwrap_or(0.0)));
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(phase_words(&p.phase)).color(t.text.color()));
-            if let Some(f) = p.fraction() {
-                ui.label(RichText::new(format!("{}%", percent(f))).color(t.muted.color()));
+        let mut line = String::new();
+        if let Some(f) = p.fraction() {
+            line = format!("{} %", percent(f));
+            if let Some(m) = self.minutes_left(f) {
+                line.push_str(" · ");
+                line.push_str(&MINUTES_LEFT.replace("{m}", &m.to_string()));
             }
-            if let Some(total) = p.total {
-                ui.label(
-                    RichText::new(
-                        PROGRESS_OF
-                            .replace("{done}", &p.done.to_string())
-                            .replace("{total}", &total.to_string()),
-                    )
-                    .color(t.muted.color()),
-                );
-            }
-        });
-        ui.add_space(8.0);
-        ui.label(RichText::new(LEAVE).color(t.muted.color()));
-    }
-
-    fn done_body(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
-        note(ui, t, Mark::Ok, INSTALLED, None);
-        ui.add_space(12.0);
-        let Some(r) = &self.state.result else {
-            return;
+        }
+        let what = if line.is_empty() {
+            phase_words(&p.phase).to_owned()
+        } else {
+            format!("{} {line}", phase_words(&p.phase))
         };
-        let files = r.files.map_or_else(String::new, |f| f.to_string());
-        let mut rows = vec![(FACT_OUTPUT, instance, true)];
-        if r.files.is_some() {
-            rows.push((FACT_FILES, files.as_str(), false));
-        }
-        facts(ui, t, "ttw-installed", &rows);
-        if let Some((line, list)) = redirected_note(r) {
-            ui.add_space(12.0);
-            note(ui, t, Mark::Warning, &line, None);
-            if widgets::small_button(ui, ButtonKind::Ghost, msg::COPY_DETAILS).clicked() {
-                ui.ctx()
-                    .copy_text(shell::copy_text(REDIRECTED_DOING, &line, &list));
-            }
-        }
-        if !r.plugins.is_empty() {
-            ui.add_space(12.0);
-            shell::section_label(ui, t, FACT_PLUGINS, true);
-            let width = ui.available_width();
-            for p in &r.plugins {
-                ui.allocate_ui_with_layout(
-                    egui::vec2(width, 20.0),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.set_width(width);
-                        ui.add(
-                            egui::Label::new(RichText::new(p).monospace().color(t.text.color()))
-                                .truncate(),
-                        )
-                        .on_hover_text(p);
-                    },
-                );
-            }
-        }
+        crate::blocks::working_card(ui, t, &what, Some(Some(p.fraction().unwrap_or(0.0))));
     }
 
-    /// The line that says what Next waits for, under the step's content (UI-RULES G3).
-    fn waits(&self, ui: &mut egui::Ui, t: &Tokens) {
-        // What Next waits for gets a line of its own, so the buttons keep their room (UI-RULES A6).
-        if let Some(why) = self.waits_line() {
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(why.as_str()).color(t.muted.color())).wrap());
+    /// Whole minutes the install still needs, from the time it took so far; none before it has run a while.
+    fn minutes_left(&self, fraction: f32) -> Option<u64> {
+        let since = self.started?;
+        let secs = since.elapsed().as_secs_f32();
+        if fraction < 0.02 || secs < 5.0 {
+            return None;
         }
+        let left = secs * (1.0 - fraction) / fraction;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let minutes = (left / 60.0).ceil() as u64;
+        Some(minutes.max(1))
     }
 
     /// The buttons of the flow, for the floating action bar: the step's one primary button, Back and Close, drawn
@@ -1237,43 +1042,6 @@ impl Ttw {
             cx.shell.go_to = Some(View::Page(PageId::Mods));
         }
     }
-
-    /// The line shown above the buttons: what a disabled Next waits for, and on Output the space still missing.
-    fn waits_line(&self) -> Option<String> {
-        if self.state.step == Step::Install
-            && let Some(missing) = self.state.space_missing()
-        {
-            return Some(WAITS_FOR_SPACE.replace("{more}", &gb(missing)));
-        }
-        self.waits_for().map(str::to_owned)
-    }
-
-    /// What a disabled Next waits for, in one line (UI-RULES G3).
-    fn waits_for(&self) -> Option<&'static str> {
-        match self.state.step {
-            Step::Fallout3 => self
-                .state
-                .missing()
-                .contains(&TtwNeed::Fallout3)
-                .then_some(MISSING_FALLOUT3),
-            Step::TtwFile => self
-                .state
-                .missing()
-                .contains(&TtwNeed::Package)
-                .then_some(MISSING_PACKAGE),
-            Step::Install
-                if !self.state.can_next()
-                    && self.state.problem.is_none()
-                    && matches!(
-                        self.state.wizard.flow.step(),
-                        FlowStep::Input | FlowStep::Planning
-                    ) =>
-            {
-                Some(WAITS_FOR_CHECK)
-            }
-            _ => None,
-        }
-    }
 }
 
 impl Page for Ttw {
@@ -1282,7 +1050,7 @@ impl Page for Ttw {
     }
 
     fn title(&self) -> &'static str {
-        msg::FLOW_TTW
+        TITLE
     }
 
     fn state_line(&self) -> String {
@@ -1293,24 +1061,7 @@ impl Page for Ttw {
         if s.sources.is_pending() {
             return STATE_READING.to_owned();
         }
-        match s.wizard.flow.step() {
-            FlowStep::Planning => return STATE_CHECKING.to_owned(),
-            FlowStep::Cancelling => return STATE_CANCELLING.to_owned(),
-            FlowStep::Applying => {
-                return match s.progress.as_ref().and_then(Progress::fraction) {
-                    Some(f) => STATE_INSTALLING_AT.replace("{p}", &percent(f).to_string()),
-                    None => STATE_INSTALLING.to_owned(),
-                };
-            }
-            FlowStep::Done if s.outcome() == Some(Outcome::Completed) => {
-                return STATE_INSTALLED.to_owned();
-            }
-            FlowStep::Done => return STATE_NOT_INSTALLED.to_owned(),
-            FlowStep::Input | FlowStep::Review => {}
-        }
-        STATE_STEP
-            .replace("{n}", &s.step.number().to_string())
-            .replace("{name}", step_name(s.step))
+        STATE_STEP.replace("{n}", &s.step.number().to_string())
     }
 
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1338,7 +1089,6 @@ impl Page for Ttw {
         let t = *cx.tokens;
         let back = self.visits.returned(ui.ctx());
         self.take_search();
-        self.take_watch(cx);
         self.follow_instance(cx);
         if !self.visits.loaded {
             self.visits.loaded = true;
@@ -1399,7 +1149,6 @@ impl Page for Ttw {
             Step::Install => self.install_step(ui, &t, &instance),
             Step::Done => self.done_step(ui, &t, &instance),
         }
-        self.waits(ui, &t);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -1611,50 +1360,6 @@ fn gb(bytes: u64) -> String {
     // Decimal gigabytes, as the demo and drive tools show them.
     const GB: u64 = 1000 * 1000 * 1000;
     bytes.div_ceil(GB).to_string()
-}
-
-fn facts(ui: &mut egui::Ui, t: &Tokens, id: &str, rows: &[(&str, &str, bool)]) {
-    let width = (ui.available_width() * 0.6).clamp(120.0, 620.0);
-    egui::Grid::new(id)
-        .num_columns(2)
-        .spacing([18.0, 8.0])
-        .show(ui, |ui| {
-            for (label, value, path) in rows {
-                ui.label(RichText::new(*label).color(t.muted.color()));
-                let text = if *path {
-                    RichText::new(*value).monospace()
-                } else {
-                    RichText::new(*value)
-                };
-                ui.allocate_ui_with_layout(
-                    egui::vec2(width, 20.0),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.set_width(width);
-                        ui.add(egui::Label::new(text.color(t.text.color())).truncate())
-                            .on_hover_text(*value);
-                    },
-                );
-                ui.end_row();
-            }
-        });
-}
-
-/// A note: a mark, a line and an optional detail (a path, truncated).
-fn note(ui: &mut egui::Ui, t: &Tokens, m: Mark, line: &str, detail: Option<&str>) {
-    ui.horizontal_top(|ui| {
-        icon(ui, t, m);
-        ui.vertical(|ui| {
-            ui.label(RichText::new(line).color(t.text.color()));
-            if let Some(d) = detail {
-                ui.add(
-                    egui::Label::new(RichText::new(d).monospace().color(t.muted.color()))
-                        .truncate(),
-                )
-                .on_hover_text(d);
-            }
-        });
-    });
 }
 
 const INSTANCE: &str = "/users/player/raul-storage/instance";
@@ -1975,13 +1680,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hints_say_what_to_do_on_the_step_not_something_below() {
-        for text in [MISSING_FALLOUT3, MISSING_PACKAGE] {
-            assert!(!text.contains("below"), "{text}");
-        }
-    }
-
-    #[test]
     fn the_rail_names_the_demos_steps_and_their_status_lines() {
         assert_eq!(
             Step::ALL.map(step_name),
@@ -1994,40 +1692,58 @@ mod tests {
     }
 
     #[test]
+    fn the_flow_is_titled_and_stepped_like_the_demo() {
+        assert_eq!(
+            Ttw::with(State::default()).title(),
+            "Add Tale of Two Wastelands"
+        );
+        assert_eq!(MINUTES_LEFT.replace("{m}", "14"), "about 14 min left");
+        let mut page = Ttw::with(installing(36, Some(100)));
+        assert_eq!(
+            page.minutes_left(0.36),
+            None,
+            "no estimate before it ran a while"
+        );
+        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(60));
+        assert_eq!(page.minutes_left(0.5), Some(1));
+        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(600));
+        assert_eq!(page.minutes_left(0.25), Some(30));
+    }
+
+    #[test]
+    fn the_install_step_has_three_rows_and_none_of_the_old_text() {
+        use egui_kittest::kittest::Queryable;
+        let page = fixtures()
+            .into_iter()
+            .find(|f| f.name == "install-space")
+            .unwrap();
+        let mut h = harness(page, std::sync::Arc::new(Recording::default()));
+        h.run();
+        for label in [FACT_SPACE, FACT_TIME, FACT_AS] {
+            h.get_by_label(label);
+        }
+        assert!(h.query_by_label_contains("To continue").is_none());
+        assert!(h.query_by_label_contains("Checks").is_none());
+    }
+
+    #[test]
     fn the_header_follows_the_flow() {
         assert_eq!(Ttw::with(State::default()).state_line(), STATE_NO_INSTANCE);
         let s = at(Step::Fallout3, sources(None, None));
-        assert_eq!(Ttw::with(s).state_line(), "Step 1 of 4 · Fallout 3");
+        assert_eq!(Ttw::with(s).state_line(), "Step 1 of 4");
         assert_eq!(
             Ttw::with(installing(12, Some(48))).state_line(),
-            "Installing · 25%"
-        );
-        assert_eq!(
-            Ttw::with(installing(0, None)).state_line(),
-            STATE_INSTALLING
+            "Step 3 of 4"
         );
         let mut done = installing(1, Some(1));
         let _ = done.installed(
             Report::of(Status::Success, false),
             problem(&INSTALL_FAILED, ""),
         );
-        assert_eq!(Ttw::with(done).state_line(), STATE_INSTALLED);
+        assert_eq!(Ttw::with(done).state_line(), "Step 4 of 4");
         assert_eq!(percent(2.0), 100);
         assert_eq!(phase_words("something new"), PHASE_WORKING);
         assert_eq!(phase_words(""), PHASE_STARTING);
-    }
-
-    #[test]
-    fn next_says_what_it_waits_for() {
-        let page = Ttw::with(at(Step::Fallout3, sources(None, Some(PACKAGE))));
-        assert_eq!(page.waits_for(), Some(MISSING_FALLOUT3));
-        let page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
-        assert_eq!(page.waits_for(), Some(MISSING_PACKAGE));
-        let page = Ttw::with(reviewed());
-        assert_eq!(page.waits_for(), None);
-        let mut checking = at(Step::Install, sources(Some(FALLOUT3), Some(PACKAGE)));
-        let _ = checking.checking();
-        assert_eq!(Ttw::with(checking).waits_for(), Some(WAITS_FOR_CHECK));
     }
 
     /// Answers `raul config set` as the contract does and records every command.
@@ -2110,110 +1826,6 @@ mod tests {
     }
 
     #[test]
-    fn a_watched_download_is_used_only_once_it_has_stopped_growing() {
-        use egui_kittest::kittest::Queryable;
-        let (downloads, exec) = fake_downloads("watch");
-        let _ = std::fs::remove_dir_all(downloads.join("unpacked"));
-        let file = downloads.join("TTW_9.9.9.mpi");
-        let mut h = harness(
-            Fixture {
-                page: Box::new(
-                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
-                        .looking_in(downloads.clone()),
-                ),
-                ..fixture("fallout3-missing", State::default())
-            },
-            exec.clone(),
-        );
-        h.run();
-        assert!(exec.calls.lock().unwrap().is_empty());
-        h.get_by_label(WATCH).click();
-        h.run_steps(2);
-        // A download that grows: package-shaped from the first bytes, a megabyte only at the end.
-        let writer = {
-            let file = file.clone();
-            std::thread::spawn(move || {
-                let mut body = vec![0u8; 400_000];
-                body[..4].copy_from_slice(b"BSA\0");
-                for extra in [0usize, 300_000, 300_000] {
-                    body.extend(std::iter::repeat_n(1u8, extra));
-                    std::fs::write(&file, &body).unwrap();
-                    std::thread::sleep(std::time::Duration::from_millis(800));
-                }
-            })
-        };
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        h.run_steps(2);
-        assert!(
-            exec.calls.lock().unwrap().is_empty(),
-            "a file that is still growing is not used"
-        );
-        let want = file.display().to_string();
-        let mut used = false;
-        for _ in 0..1000 {
-            h.run_steps(2);
-            used =
-                exec.calls.lock().unwrap().iter().any(|c| {
-                    c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want)
-                });
-            if used {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        writer.join().unwrap();
-        assert!(used, "the package that arrived is saved and used");
-        let _ = std::fs::remove_dir_all(&downloads);
-    }
-
-    #[test]
-    fn a_download_archive_that_arrives_is_used_as_it_is_and_a_newer_patch_archive_is_not() {
-        use egui_kittest::kittest::Queryable;
-        let (downloads, exec) = fake_downloads("archive");
-        let _ = std::fs::remove_dir_all(downloads.join("unpacked"));
-        let mut package = vec![0u8; 4096];
-        package[..4].copy_from_slice(b"BSA\0");
-        let real = nvmod_testkit::ZipBuilder::new()
-            .file("Tale of Two Wastelands 3.4.mpi", &package)
-            .file("TTW_Installer.exe", b"MZ made-up")
-            .bytes();
-        let patch = nvmod_testkit::ZipBuilder::new()
-            .file("YUPTTW.esm", b"TES4")
-            .bytes();
-        let mut h = harness(
-            Fixture {
-                page: Box::new(
-                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
-                        .looking_in(downloads.clone()),
-                ),
-                ..fixture("fallout3-missing", State::default())
-            },
-            exec.clone(),
-        );
-        h.run();
-        h.get_by_label(WATCH).click();
-        h.run_steps(2);
-        let real_path = downloads.join("Tale of Two Wastelands 3.4-133-[mod.pub].zip");
-        std::fs::write(&real_path, real).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(1200));
-        std::fs::write(downloads.join("YUPTTW 13.9.1-1234.zip"), patch).unwrap();
-        let want = real_path.display().to_string();
-        let mut used = false;
-        for _ in 0..1000 {
-            h.run_steps(2);
-            used =
-                exec.calls.lock().unwrap().iter().any(|c| {
-                    c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want)
-                });
-            if used {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        assert!(used, "the download itself is saved and used");
-    }
-
-    #[test]
     fn find_it_for_me_also_looks_in_the_folder_next_to_the_fallout_3_folder() {
         use egui_kittest::kittest::Queryable;
         let (downloads, exec) = fake_downloads("settings");
@@ -2235,7 +1847,7 @@ mod tests {
             exec,
         );
         h.run();
-        h.get_by_label(FIND_IT).click();
+        h.get_by_label(FIND).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(FOUND).is_some() {
@@ -2267,7 +1879,7 @@ mod tests {
             );
             h.state_mut().shell_mut().home = Some(home.path().to_path_buf());
             h.run();
-            h.get_by_label(FIND_IT).click();
+            h.get_by_label(FIND).click();
             for _ in 0..300 {
                 h.run_steps(2);
                 if h.query_by_label(FOUND).is_some() {
@@ -2303,7 +1915,7 @@ mod tests {
             exec.clone(),
         );
         h.run();
-        h.get_by_label(FIND_IT).click();
+        h.get_by_label(FIND).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(FOUND).is_some() {
@@ -2360,7 +1972,7 @@ mod tests {
             exec.clone(),
         );
         h.run();
-        h.get_by_label(FIND_IT).click();
+        h.get_by_label(FIND).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(FOUND).is_some() {
@@ -2397,7 +2009,7 @@ mod tests {
             "the save failure is shown"
         );
         assert!(
-            h.query_by_label(MISSING_PACKAGE).is_some(),
+            h.query_by_label(NO_PACKAGE).is_some(),
             "the file is not used"
         );
         let _ = std::fs::remove_dir_all(&downloads);
@@ -2573,7 +2185,7 @@ mod tests {
             exec,
         );
         h.run();
-        h.get_by_label(FIND_IT).click();
+        h.get_by_label(FIND).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(NOT_FOUND).is_some() {
@@ -2583,7 +2195,8 @@ mod tests {
         }
         assert!(h.query_by_label(NOT_FOUND).is_some(), "the not found state");
         assert!(
-            h.query_by_label(&empty.display().to_string()).is_some(),
+            h.query_by_label_contains(&empty.display().to_string())
+                .is_some(),
             "it says where it looked"
         );
         let _ = std::fs::remove_dir_all(&empty);
