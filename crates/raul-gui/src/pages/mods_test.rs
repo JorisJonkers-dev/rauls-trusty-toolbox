@@ -163,6 +163,12 @@ impl TestTab {
         }
     }
 
+    /// Whether a stability test, a benchmark or a run of pictures goes on: its result or its log line belongs to the
+    /// profile it started in.
+    pub fn running(&self) -> bool {
+        self.game_busy()
+    }
+
     /// Takes what the profile saved: its benchmark history and its log.
     pub fn restore(&mut self, saved: &crate::store::AppState) {
         self.stability = saved.stability();

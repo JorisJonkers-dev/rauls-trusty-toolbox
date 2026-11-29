@@ -41,6 +41,10 @@ pub struct AppState {
     pub shared: Shared,
     /// What belongs to one profile, by profile id.
     pub per_profile: BTreeMap<String, ProfileData>,
+    /// The profile the pages read and write while the window moves its data in or out; `None`: the active one. It is
+    /// not saved.
+    #[serde(skip)]
+    pub page_profile: Option<String>,
 }
 
 /// The data of all profiles together.
@@ -77,13 +81,18 @@ impl Default for AppState {
             version: VERSION,
             shared: Shared::default(),
             per_profile: BTreeMap::new(),
+            page_profile: None,
         }
     }
 }
 
 impl AppState {
-    /// The id of the active profile, or [`DEFAULT_PROFILE`].
+    /// The id of the profile whose data the pages read and write: the active one (or [`DEFAULT_PROFILE`]) unless
+    /// [`AppState::page_profile`] names another.
     pub fn active_profile(&self) -> &str {
+        if let Some(id) = &self.page_profile {
+            return id;
+        }
         self.shared
             .profiles
             .as_ref()

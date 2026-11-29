@@ -13,7 +13,7 @@ use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
-use crate::icons::Icon;
+use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Tone, segmented, small_button, tag};
 use eframe::egui::{self, RichText};
@@ -2335,52 +2335,41 @@ fn drag_id(name: &str) -> egui::Id {
     egui::Id::unique(("mod-drag", name))
 }
 
-/// The grip a row is dragged by: six dots; while dragged, the Mod's name goes with the pointer.
+/// The grip a row is dragged by: the demo's `grip` icon at 16, in `ctl`; while dragged, the Mod's name goes with
+/// the pointer.
 fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     if ui.ctx().is_being_dragged(drag_id(name)) {
         ui.label(RichText::new(name).color(t.text.color()));
         return;
     }
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), egui::Sense::hover());
-    for col in [-3.0, 3.0] {
-        for row in [-5.0, 0.0, 5.0] {
-            ui.painter()
-                .circle_filled(rect.center() + egui::vec2(col, row), 1.2, t.muted.color());
-        }
-    }
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::hover());
+    icons::paint(ui.painter(), rect, Icon::Grip, t.ctl.color());
 }
 
-/// A magnifying glass at `centre`.
+/// The demo's `search` icon at 16, in `muted`, centred at `centre`.
 pub(crate) fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
-    let stroke = egui::Stroke::new(1.6, t.muted.color());
-    let lens = centre + egui::vec2(-1.5, -1.5);
-    ui.painter().circle_stroke(lens, 4.5, stroke);
-    ui.painter().line_segment(
-        [lens + egui::vec2(3.2, 3.2), centre + egui::vec2(6.0, 6.0)],
-        stroke,
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
+        Icon::Search,
+        t.muted.color(),
     );
 }
 
-/// A chevron at `centre`: pointing right when folded, down when open.
+/// A chevron at `centre`: the demo's `chev` at 16, pointing right when folded and turned a quarter (down) when
+/// open, as the demo's `.fold.on` turns it.
 pub(super) fn chevron(ui: &egui::Ui, centre: egui::Pos2, open: bool, t: &Tokens) {
-    let d = 4.0;
-    let points = if open {
-        [
-            centre + egui::vec2(-d, -d / 2.0),
-            centre + egui::vec2(0.0, d / 2.0),
-            centre + egui::vec2(d, -d / 2.0),
-        ]
-    } else {
-        [
-            centre + egui::vec2(-d / 2.0, -d),
-            centre + egui::vec2(d / 2.0, 0.0),
-            centre + egui::vec2(-d / 2.0, d),
-        ]
-    };
-    ui.painter().add(egui::Shape::line(
-        points.to_vec(),
-        egui::Stroke::new(1.8, t.muted.color()),
-    ));
+    icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
+        Icon::Chev,
+        t.muted.color(),
+        if open {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        },
+    );
 }
 
 /// What the page knows about a row beyond the list: its folder's facts and the master it lacks.
@@ -2538,6 +2527,11 @@ impl Page for Mods {
 
     fn capture(&self, state: &mut crate::store::AppState) {
         self.test.capture(state);
+    }
+
+    fn holds_profile(&self) -> bool {
+        // A run of the Test tab, or an install, belongs to the profile it started in until it ends.
+        self.test.running() || self.install.state.busy()
     }
 
     fn view(&self) -> View {

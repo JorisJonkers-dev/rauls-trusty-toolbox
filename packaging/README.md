@@ -33,7 +33,14 @@ Debian and Ubuntu images in the release workflow and starts `raul --version` and
 `.tar.gz` carry no system libraries; the README lists them. `scripts/check-release-assets.sh` fails a release or a dry run
 that lacks an installer.
 
-`icons/raul.png` is a placeholder gear until a designed icon exists.
+The launcher icon is the demo's `app` icon (a gear and a wrench) in the brand's amber on a rounded tile. One source
+makes every size and format: the path data of `crates/raul-gui/src/icons.rs`. `cargo run --example make_app_icons`
+(from `crates/raul-gui`) writes `icons/raul.svg`, `raul-<size>.png`, `raul.ico` and `raul.icns`, and
+`crates/raul-gui/tests/app_icon_files.rs` fails when a committed file differs from what the source makes. The window
+sets the same icon at run time (`app_icon::window_icon`). cargo-packager takes the PNG sizes for the AppImage and the
+deb, the ICO for the NSIS installer and the ICNS for the macOS app. The icon is not yet embedded in `raul.exe` itself
+(that needs a Windows resource compiler); Windows shows the window icon at run time and the installer's shortcuts use
+the ICO.
 
 ## Signing
 

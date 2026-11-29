@@ -12,7 +12,7 @@ use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
 use crate::pages::{self, NavFacts, Page, PageCx, SetupOffer, ShellState, Task, Untested};
-use crate::store::{AppState, Store};
+use crate::store::{AppState, DEFAULT_PROFILE, ProfileData, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
@@ -27,7 +27,7 @@ use raul_ui_model::profiles::{
     DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
 };
 use raul_ui_model::toast::UndoTarget;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 /// Below this width the sidebar wraps into a bar under the top bar (UI-RULES P1).
@@ -35,7 +35,7 @@ pub const NARROW: f32 = 860.0;
 /// The sidebar's width (SPEC section 4, `.side`).
 const SIDEBAR: f32 = 216.0;
 /// The widest the first-run wizard's column gets (`.wiz .inner`).
-const WIZARD_WIDTH: f32 = 900.0;
+const WIZARD_WIDTH: f32 = crate::layout::WIZARD_WIDTH;
 /// The top bar's row: 56 visible plus the 8 above it (`.top`, margin 8 8 0).
 const TOP_ROW: f32 = 64.0;
 /// The top bar's visible height.
@@ -45,11 +45,11 @@ const FOOT_HEIGHT: f32 = 32.0;
 /// A sidebar item's height (`.nav`).
 const NAV_HEIGHT: f32 = 42.0;
 /// The content's side padding (`.mscroll`).
-const CONTENT_SIDE: f32 = 24.0;
+const CONTENT_SIDE: f32 = crate::layout::PAGE_MARGIN_X;
 /// The content's top padding.
-const CONTENT_TOP: f32 = 18.0;
+const CONTENT_TOP: f32 = crate::layout::PAGE_MARGIN_TOP;
 /// The content's bottom padding, which clears the action bar.
-const CONTENT_BOTTOM: f32 = 84.0;
+const CONTENT_BOTTOM: f32 = crate::layout::PAGE_END_ROOM;
 
 const PROFILE_NEW: &str = "profile-new";
 const PROFILE_DUPLICATE: &str = "profile-duplicate";
@@ -71,6 +71,12 @@ pub struct App {
     instance: InstanceLookup,
     /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
+    /// The data of every profile. The entry of `page_profile` is what the pages held when it was last taken from them.
+    per_profile: BTreeMap<String, ProfileData>,
+    /// The id of the profile whose data the pages hold (see [`App::follow_profile`]).
+    page_profile: String,
+    /// The profile just made as a copy and the one it was made from, until the pages move to it.
+    copied: Option<(String, String)>,
     /// A fixture says the setup is untested; no page owns a record behind it, so the shell keeps it shown.
     untested_pinned: bool,
     store: Option<Store>,
@@ -124,6 +130,9 @@ impl App {
             smoke: None,
             instance: InstanceLookup::default(),
             profiles: default_profiles(),
+            per_profile: BTreeMap::new(),
+            page_profile: DEFAULT_PROFILE.to_owned(),
+            copied: None,
             untested_pinned: false,
             store: None,
             latest: None,
@@ -143,7 +152,9 @@ impl App {
         for page in &mut self.pages {
             page.restore(&state);
         }
-        if let Some(profiles) = state.shared.profiles.clone() {
+        state.active_profile().clone_into(&mut self.page_profile);
+        self.per_profile = state.per_profile;
+        if let Some(profiles) = state.shared.profiles {
             self.profiles = profiles;
         }
         // Setup that was started and neither finished nor left on purpose opens again, where it stopped.
@@ -156,7 +167,11 @@ impl App {
 
     /// The state the window keeps between runs, as it is now.
     fn state(&self, ctx: &egui::Context) -> AppState {
-        let mut state = AppState::default();
+        let mut state = AppState {
+            per_profile: self.per_profile.clone(),
+            page_profile: Some(self.page_profile.clone()),
+            ..AppState::default()
+        };
         state.shared.appearance = theme::display(ctx);
         state.shared.folds = pages::settings::folds(ctx);
         for page in &self.pages {
@@ -164,7 +179,39 @@ impl App {
         }
         state.shared.setup.left |= self.setup_left;
         state.shared.profiles = Some(self.profiles.clone());
+        state.page_profile = None;
+        // A deleted profile takes its data along, so a later profile with its id starts empty.
         state
+            .per_profile
+            .retain(|id, _| self.profiles.get(id).is_some());
+        state
+    }
+
+    /// Moves the pages to the data of the active profile when that changed: takes the data of the one they hold, then
+    /// gives them the data of the new one. A copy starts with the known stable setups of the profile it was made from.
+    /// While a run goes on, the pages keep the profile it started in, so its result is saved there.
+    fn follow_profile(&mut self, ctx: &egui::Context) {
+        if self.profiles.active().id == self.page_profile
+            || !self.shell.stability_passes.is_empty()
+            || self.pages.iter().any(|p| p.holds_profile())
+        {
+            return;
+        }
+        let mut state = self.state(ctx);
+        let active = self.profiles.active().clone();
+        if let Some((id, from)) = self.copied.take()
+            && id == active.id
+            && let Some(source) = state.per_profile.get(&from)
+        {
+            let stability = source.stability.clone();
+            state.per_profile.entry(id).or_default().stability = stability;
+        }
+        for page in &mut self.pages {
+            page.restore(&state);
+        }
+        self.per_profile = state.per_profile;
+        self.page_profile = active.id;
+        ctx.request_repaint();
     }
 
     /// Saves the state when it changed since it was read or last saved.
@@ -205,6 +252,8 @@ impl App {
                 app.shell.active_profile.to_lowercase(),
             );
         }
+        // The fixture's page already shows the data of its profile.
+        app.profiles.active().id.clone_into(&mut app.page_profile);
         app.untested_pinned = app.shell.untested == Untested::Shown;
         // The top bar shows the engine build as the design demo does, whatever a page's fixture gives.
         app.shell
@@ -339,6 +388,7 @@ impl App {
         self.route_stability(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
+        self.follow_profile(&ctx);
         self.persist(&ctx);
         self.shell.picker.end_frame();
         self.track_setup();
@@ -755,22 +805,43 @@ impl App {
             .width(250.0)
             .gap(6.0)
             .frame(
+                // `.menu`: `raise2` with a deep shadow; only high contrast outlines it.
                 egui::Frame::new()
-                    .fill(t.raise.color())
+                    .fill(t.raise2.color())
+                    .stroke(if theme::display(&anchor.ctx).high_contrast {
+                        Stroke::new(1.0, t.line.color())
+                    } else {
+                        Stroke::NONE
+                    })
                     .corner_radius(14)
-                    .inner_margin(egui::Margin::same(6)),
+                    .inner_margin(egui::Margin::same(6))
+                    .shadow(egui::Shadow {
+                        offset: [0, 14],
+                        blur: 40,
+                        spread: 0,
+                        color: Color32::from_black_alpha(153),
+                    }),
             )
             .show(|ui| {
                 ui.set_width(238.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                nav_group_label(ui, &t, msg::PROFILES);
+                menu_head(ui, &t, msg::PROFILES);
                 let mut after_profiles = false;
                 for item in &items {
                     if !after_profiles && !matches!(item.action, ProfileAction::Switch(_)) {
                         after_profiles = true;
-                        ui.add_space(4.0);
-                        hairline(ui, &t);
-                        ui.add_space(4.0);
+                        // `.sepm`: a hairline with 6 above and below and 8 in from each side.
+                        ui.add_space(6.0);
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), 1.0),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().rect_filled(
+                            rect.shrink2(egui::vec2(8.0, 0.0)),
+                            0.0,
+                            t.line.color(),
+                        );
+                        ui.add_space(6.0);
                     }
                     if menu_row(ui, &t, item).clicked() {
                         chosen = Some(item.action.clone());
@@ -856,7 +927,9 @@ impl App {
         }
         if let Some(name) = self.dialogs.take_name(PROFILE_DUPLICATE) {
             let id = fresh_profile_id(&self.profiles);
-            if self.profiles.duplicate(&name, id).is_ok() {
+            let from = self.profiles.active().id.clone();
+            if self.profiles.duplicate(&name, id.clone()).is_ok() {
+                self.copied = Some((id, from));
                 self.shell.toast(format!("Duplicated as {name}"));
             }
         }
@@ -1098,6 +1171,8 @@ impl App {
             egui::Rect::from_min_max(full.min + egui::vec2(gutter, CONTENT_TOP), full.max - side);
         let used = ui
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
+                // The gap below the header is exactly `HEADER_GAP`: no item spacing is added to it.
+                ui.spacing_mut().item_spacing.y = 0.0;
                 shown_line = page.state_line();
                 let icon = header_icon(view);
                 // The wizard has no page header: its step is in the top bar and the step bar is its own.
@@ -1114,7 +1189,7 @@ impl App {
                         },
                     );
                 }
-                ui.add_space(16.0);
+                ui.add_space(crate::layout::HEADER_GAP);
                 page.pinned(ui, &mut cx);
             })
             .response
@@ -1414,7 +1489,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
     let note = item.note.map(|n| {
         ui.painter().layout_no_wrap(
             n.to_owned(),
-            egui::FontId::proportional(base * 0.9),
+            egui::FontId::proportional(base * 16.0 / 14.0 * 0.8),
             t.muted.color(),
         )
     });
@@ -1429,38 +1504,28 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
         egui::WidgetInfo::selected(egui::Role::Button, offered, item.checked, &item.label)
     });
     if offered && (response.hovered() || response.has_focus()) {
-        ui.painter().rect_filled(rect, 10.0, t.raise2.color());
+        ui.painter().rect_filled(rect, 10.0, t.sel.color());
     }
     let p = ui.painter();
+    let at = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 20.0, rect.center().y),
+        egui::vec2(16.0, 16.0),
+    );
     if item.checked {
-        let c = egui::pos2(rect.left() + 17.0, rect.center().y);
-        let s = Stroke::new(1.7, t.ok.color());
-        p.line_segment([c + egui::vec2(-4.0, 0.5), c + egui::vec2(-1.0, 3.5)], s);
-        p.line_segment([c + egui::vec2(-1.0, 3.5), c + egui::vec2(4.5, -3.0)], s);
-    }
-    let dim = if offered || item.checked { 1.0 } else { 0.6 };
-    if !item.checked {
-        widgets::action_icon(
-            p,
-            egui::Rect::from_center_size(
-                egui::pos2(rect.left() + 17.0, rect.center().y),
-                egui::vec2(16.0, 16.0),
-            ),
-            &item.action,
-            colour
-                .color()
-                .gamma_multiply(if offered { 0.85 } else { 0.6 }),
-        );
+        // The demo's `check` at 16 in the accent: the active profile.
+        icons::paint(p, at, Icon::Check, t.accent.color());
+    } else {
+        widgets::action_icon(p, at, &item.action, colour.color());
     }
     p.galley(
-        egui::pos2(rect.left() + 34.0, rect.center().y - label.size().y / 2.0),
+        egui::pos2(rect.left() + 38.0, rect.center().y - label.size().y / 2.0),
         label,
-        colour.color().gamma_multiply(dim),
+        colour.color(),
     );
     if let Some(note) = note {
         p.galley(
             egui::pos2(
-                rect.right() - 14.0 - note.size().x,
+                rect.right() - 12.0 - note.size().x,
                 rect.center().y - note.size().y / 2.0,
             ),
             note,
@@ -1518,6 +1583,22 @@ fn setup_entry(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -
 }
 
 /// A sidebar group label (`.navh`): uppercase 11.8, muted, padding 14 10 6.
+/// A heading in a menu (`.mh`): small uppercase bold muted text, 8 above, 4 below and 12 in from the left.
+fn menu_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new(text.to_uppercase())
+                .size(theme::base(ui.ctx()) * 16.0 / 14.0 * 0.74)
+                .family(egui::FontFamily::Name(theme::SEMIBOLD.into()))
+                .color(t.muted.color())
+                .extra_letter_spacing(0.9),
+        );
+    });
+    ui.add_space(4.0);
+}
+
 fn nav_group_label(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add_space(14.0);
     ui.horizontal(|ui| {
@@ -1912,7 +1993,7 @@ pub(crate) fn home() -> Option<PathBuf> {
 
 /// `line` without the command a tool names at its start (`raul update check: the list could not be read` shows as
 /// `the list could not be read`); the copied details keep the whole line.
-fn without_command(line: &str) -> &str {
+pub(crate) fn without_command(line: &str) -> &str {
     let mut words = line.split_whitespace();
     if matches!(words.next(), Some("raul" | "nvmod"))
         && let Some((_, rest)) = line.split_once(": ")
@@ -1942,28 +2023,7 @@ pub fn error_widget_copying(
     detail: &str,
     copied: &str,
 ) {
-    ui.horizontal_top(|ui| {
-        crate::pages::home::icon(ui, t, crate::pages::home::Mark::Problem);
-        ui.vertical(|ui| {
-            ui.label(RichText::new(what).color(t.muted.color()));
-            ui.add(
-                egui::Label::new(RichText::new(title).color(t.err.color()))
-                    .wrap()
-                    .selectable(true),
-            );
-            for line in detail.lines() {
-                ui.add(
-                    egui::Label::new(RichText::new(without_command(line)).color(t.muted.color()))
-                        .wrap()
-                        .selectable(true),
-                );
-            }
-            ui.add_space(4.0);
-            if ui.button(msg::COPY_DETAILS).clicked() {
-                ui.ctx().copy_text(copy_text(what, title, copied));
-            }
-        });
-    });
+    crate::blocks::error_card(ui, t, what, title, detail, copied);
 }
 
 /// Raul's one short line, only in calm places: the wizard, the Home launch panel and all-clear states (UI-RULES G5).

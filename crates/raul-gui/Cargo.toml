@@ -49,6 +49,9 @@ engine = ["raul-engine/engine"]
 raul-testkit = { workspace = true }
 nvmod-api = { workspace = true }
 egui_kittest = { workspace = true }
+# Reads and writes the launcher icon's PNG files (the example that makes them and the test that checks them); already
+# in the lock through egui_kittest.
+png = "=0.18.1"
 nvmod-testkit = { workspace = true }
 ttwright-testkit = { path = "../../components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-testkit = { path = "../../components/lodwright-rs/crates/lodwright-testkit" }
