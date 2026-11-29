@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795981015797,
+  "lastUpdate": 1795981701250,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16120,6 +16120,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.0359050000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "916c56536f039521f40abf6558bbdfa11cd84aea",
+          "message": "fix(gui): keep the saved data of every profile (#792)\n\n* fix(gui): keep the saved data of every profile\n\nEach save held only the data of the profile that was active when the window\nopened. After a switch and a restart, the next save deleted the benchmarks and\nknown stable setups of the old profile. Every save now keeps all profiles, and\na switch moves the pages from the old profile's data to the new one's. While a\ntest runs they stay with the profile it started in, so its result goes there.\nA copy starts with the known stable setups, and a deleted profile takes its\ndata along.\n\n* test(gui): a test that ends after a switch is saved to its own profile",
+          "timestamp": "2026-11-29T20:46:19+01:00",
+          "tree_id": "e6423c5a00657872c9d73dcc250b8ede5ed353ca",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/916c56536f039521f40abf6558bbdfa11cd84aea"
+        },
+        "date": 1795981700362,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.89434,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.622067000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.162182,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.9775920000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.232837,
             "unit": "ms"
           }
         ]
