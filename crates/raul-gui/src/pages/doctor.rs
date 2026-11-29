@@ -131,6 +131,8 @@ pub struct Doctor {
     done: Option<Done>,
     pending: Pending<()>,
     profile: Option<String>,
+    /// The header parts, refreshed every frame: the summary and the muted rest.
+    shown: [String; 2],
 }
 
 impl Doctor {
@@ -161,6 +163,51 @@ impl Doctor {
     pub fn with_profile(mut self, name: &str) -> Doctor {
         self.profile = Some(name.to_owned());
         self
+    }
+
+    /// The header's coloured summary, and what is muted after it ("Ran just now · Hardcore"; empty before a run).
+    fn summary(&self) -> (String, String) {
+        if let Some(run) = &self.running {
+            let total = run
+                .found
+                .as_ref()
+                .map_or(checks::checks(&SetupState::default()).len(), |f| {
+                    checks::checks(&f.setup).len()
+                });
+            return (
+                STATE_CHECKING
+                    .replace("{n}", &(run.revealed + 1).min(total).to_string())
+                    .replace("{total}", &total.to_string()),
+                String::new(),
+            );
+        }
+        let Some(done) = &self.done else {
+            return (STATE_NOT_RUN.to_owned(), String::new());
+        };
+        let (fails, warns) = counts(&checks::checks(&done.found.setup));
+        let mut parts = Vec::new();
+        if fails > 0 {
+            parts.push(if fails == 1 {
+                STATE_PROBLEM.to_owned()
+            } else {
+                STATE_PROBLEMS.replace("{n}", &fails.to_string())
+            });
+        }
+        if warns > 0 {
+            parts.push(if warns == 1 {
+                STATE_WARNING.to_owned()
+            } else {
+                STATE_WARNINGS.replace("{n}", &warns.to_string())
+            });
+        }
+        if parts.is_empty() {
+            parts.push(STATE_ALL_GOOD.to_owned());
+        }
+        let ran = STATE_RAN.replace(
+            "{ago}",
+            &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
+        );
+        (parts.join(", "), format!("{ran} · {}", self.profile_name()))
     }
 
     fn profile_name(&self) -> &str {
@@ -378,49 +425,40 @@ impl Page for Doctor {
     }
 
     fn state_line(&self) -> String {
-        if let Some(run) = &self.running {
-            let total = run
-                .found
-                .as_ref()
-                .map_or(checks::checks(&SetupState::default()).len(), |f| {
-                    checks::checks(&f.setup).len()
-                });
-            return STATE_CHECKING
-                .replace("{n}", &(run.revealed + 1).min(total).to_string())
-                .replace("{total}", &total.to_string());
+        let (summary, ran) = self.summary();
+        if ran.is_empty() {
+            summary
+        } else {
+            format!("{summary} · {ran}")
         }
-        let Some(done) = &self.done else {
-            return STATE_NOT_RUN.to_owned();
-        };
-        let (fails, warns) = counts(&checks::checks(&done.found.setup));
-        let mut parts = Vec::new();
-        if fails > 0 {
-            parts.push(if fails == 1 {
-                STATE_PROBLEM.to_owned()
-            } else {
-                STATE_PROBLEMS.replace("{n}", &fails.to_string())
+    }
+
+    fn background(&mut self, _cx: &mut PageCx<'_>) {
+        let (summary, ran) = self.summary();
+        self.shown = [summary, ran];
+    }
+
+    fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
+        let [summary, ran] = &self.shown;
+        if summary.is_empty() {
+            return Vec::new();
+        }
+        let mut parts = vec![widgets::SubPart {
+            text: summary,
+            tone: self.state_tone(),
+        }];
+        if !ran.is_empty() {
+            parts.push(widgets::SubPart {
+                text: ran,
+                tone: None,
             });
         }
-        if warns > 0 {
-            parts.push(if warns == 1 {
-                STATE_WARNING.to_owned()
-            } else {
-                STATE_WARNINGS.replace("{n}", &warns.to_string())
-            });
-        }
-        if parts.is_empty() {
-            parts.push(STATE_ALL_GOOD.to_owned());
-        }
-        let ran = STATE_RAN.replace(
-            "{ago}",
-            &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
-        );
-        format!("{} · {ran} · {}", parts.join(", "), self.profile_name())
+        parts
     }
 
     fn state_tone(&self) -> Option<widgets::Tone> {
         if self.running.is_some() {
-            return None;
+            return Some(widgets::Tone::Accent);
         }
         let done = self.done.as_ref()?;
         let (fails, warns) = counts(&checks::checks(&done.found.setup));
@@ -705,10 +743,8 @@ mod tests {
         ] {
             assert!(h.query_all_by_label(fix).next().is_some(), "{fix}");
         }
-        assert!(
-            h.query_by_label("1 problem, 5 warnings · Ran just now · Hardcore")
-                .is_some()
-        );
+        assert!(h.query_by_label("1 problem, 5 warnings").is_some());
+        assert!(h.query_by_label("Ran just now · Hardcore").is_some());
         h.get_by_label(FIX_SHOW_LOAD_ORDER).click();
         h.run_steps(3);
         assert_eq!(h.state().view(), View::Page(PageId::LoadOrder));
