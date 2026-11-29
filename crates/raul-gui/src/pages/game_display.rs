@@ -157,7 +157,7 @@ impl GameDisplay {
             }
             (Fetch::Failed(why), _) => {
                 error_block(ui, &t, &UNREADABLE, Some(why));
-                if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, RETRY).clicked() {
+                if ui.button(RETRY).clicked() {
                     change = Some(None);
                 }
             }
@@ -207,6 +207,7 @@ fn rows(ui: &mut egui::Ui, t: &Tokens, s: &Settings, busy: bool) -> Option<Job> 
                 .response
                 .accessible_name(LABEL_RESOLUTION);
         });
+        ui.add_space(widgets::sizes::ROWS_GAP);
 
         let mut on = s.vsync.unwrap_or(false);
         let before = on;
@@ -233,6 +234,7 @@ fn rows(ui: &mut egui::Ui, t: &Tokens, s: &Settings, busy: bool) -> Option<Job> 
                 change = Some(Job::FrameRate(choices[i]));
             }
         });
+        ui.add_space(widgets::sizes::ROWS_GAP);
     });
     let _ = t;
     change
