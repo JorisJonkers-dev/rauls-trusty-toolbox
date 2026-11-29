@@ -1088,7 +1088,8 @@ fn a_plain_archive_goes_to_the_review_then_installs_with_a_toast_and_undo_that_t
     });
     assert_eq!(f.modlist()[0], "+Fresh-77-1-0-2-1700000000");
     assert!(!has(&h, "Install a mod"), "the dialog is gone");
-    assert!(has(&h, "5 of 5 on"));
+    // The list is read again after the install: the toast can show a frame before the count follows.
+    until(&mut h, "the list with it", |h| has(h, "5 of 5 on"));
     until(&mut h, "its facts", |h| has(h, "1.0.2"));
     // The toast's Undo takes the install back, and says so.
     h.get_all_by_label("Undo").last().unwrap().click();

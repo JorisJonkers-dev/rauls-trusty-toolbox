@@ -16,7 +16,7 @@ use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
-use raul_gui::pages::mods::DISABLE;
+use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
     BENCH_DONE, BENCH_STARTED, BENCHMARK_RUNNING, CANCEL_RUN, CHART_EMPTY, CHART_LEGEND_AVERAGE,
     CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, COULD_NOT_RUN, CRASHED, KNOWN_NONE,
@@ -354,7 +354,7 @@ fn switch_alpha_off(h: &mut Harness<'static, App>) {
     h.run_steps(4);
     h.get_by_label("Alpha").click();
     h.run_steps(4);
-    h.get_by_label(DISABLE).click();
+    h.get_by_label(&format!("{ENABLE_HOVER} Alpha")).click();
     settle(h);
     h.get_by_label(TAB).click();
     h.run_steps(4);
