@@ -369,7 +369,7 @@ impl Row<'_> {
         };
         let p = ui.painter();
         p.rect_filled(rect, sizes::ROW_RADIUS, fill);
-        hc_border(display, p, rect, f32::from(sizes::ROW_RADIUS));
+        hc_border(display, &p, rect, f32::from(sizes::ROW_RADIUS));
         let y = rect.center().y - block_h / 2.0;
         p.galley(
             egui::pos2(rect.left() + sizes::ROW_PADDING_X, y),
@@ -526,6 +526,15 @@ pub fn small_button_icon(
     )
 }
 
+/// The painter of `ui` at full opacity. A disabled `ui` already draws everything at half opacity, each shape over what
+/// is behind it, so a label would fade into its own faded fill; the controls that dim themselves with [`dimmed`] draw
+/// with this one instead, once.
+fn full_opacity(ui: &egui::Ui) -> egui::Painter {
+    let mut painter = ui.painter().clone();
+    painter.set_opacity(1.0);
+    painter
+}
+
 /// What a disabled control's colour `c` looks like: the demo dims the whole control with `opacity: .5`, so every
 /// part, the label too, is half of itself over what is behind the control (`under`), not half of itself over the
 /// control's own fill. That keeps a disabled primary button's dark label dark against its faded fill.
@@ -590,17 +599,18 @@ fn text_button(
             },
         ),
     };
+    let p = full_opacity(ui);
     let under = t.raise.color();
     let dim = |c: egui::Color32| dimmed(under, c, enabled);
     let radius = height / 2.0;
-    ui.painter().rect_filled(rect, radius, dim(fill));
+    p.rect_filled(rect, radius, dim(fill));
     if kind != ButtonKind::Quiet {
-        hc_border(display, ui.painter(), rect, radius);
+        hc_border(display, &p, rect, radius);
     }
     let left = rect.center().x - f32::midpoint(lead, galley.size().x);
     if let Some(icon) = icon {
         icons::paint(
-            ui.painter(),
+            &p,
             egui::Rect::from_center_size(
                 egui::pos2(left + icon_size / 2.0, rect.center().y),
                 egui::vec2(icon_size, icon_size),
@@ -609,7 +619,7 @@ fn text_button(
             dim(text),
         );
     }
-    ui.painter().galley(
+    p.galley(
         egui::pos2(left + lead, rect.center().y - galley.size().y / 2.0),
         galley,
         dim(text),
@@ -632,12 +642,12 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
         egui::Sense::click(),
     );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, icon));
+    let p = full_opacity(ui);
     let under = t.raise.color();
     let dim = |c: egui::Color32| dimmed(under, c, enabled);
-    ui.painter()
-        .rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(t.raise2.color()));
-    hc_border(display, ui.painter(), rect, sizes::ICON_BUTTON / 2.0);
-    ui.painter().galley(
+    p.rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(t.raise2.color()));
+    hc_border(display, &p, rect, sizes::ICON_BUTTON / 2.0);
+    p.galley(
         egui::pos2(
             rect.center().x - galley.size().x / 2.0,
             rect.center().y - galley.size().y / 2.0,
@@ -664,13 +674,13 @@ pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Res
     } else {
         t.raise2
     };
+    let p = full_opacity(ui);
     let under = t.raise.color();
     let dim = |c: egui::Color32| dimmed(under, c, enabled);
-    ui.painter()
-        .rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(fill.color()));
-    hc_border(display, ui.painter(), rect, sizes::ICON_BUTTON / 2.0);
+    p.rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(fill.color()));
+    hc_border(display, &p, rect, sizes::ICON_BUTTON / 2.0);
     icons::paint(
-        ui.painter(),
+        &p,
         egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0)),
         icon,
         dim(t.muted.color()),

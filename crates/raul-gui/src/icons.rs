@@ -672,6 +672,32 @@ pub fn paint_styled(
     }
 }
 
+/// The markup of `icon` in the demo's subset of SVG, the one source of its shape: the launcher icon's SVG carries
+/// the same path data.
+pub const fn markup_of(icon: Icon) -> &'static str {
+    icon.markup()
+}
+
+/// The strokes of `icon` on the 24 unit grid for code that rasterises it without the painter (the launcher icon):
+/// each is its points (a closed shape ends where it began; a dot is one point) and its width in grid units.
+pub fn strokes(icon: Icon) -> Vec<(Vec<Pos2>, f32)> {
+    pieces(icon)
+        .iter()
+        .map(|piece| {
+            let mut points = piece.points.clone();
+            if piece.closed
+                && let Some(first) = points.first().copied()
+            {
+                points.push(first);
+            }
+            if piece.dot {
+                points.truncate(1);
+            }
+            (points, piece.width)
+        })
+        .collect()
+}
+
 /// The width in points of a piece drawn `width` grid units thick when the grid is scaled by `scale`: the demo's
 /// `stroke-width` in a `viewBox`, so it scales with the icon. A piece that has its own width (the dots) keeps it.
 pub(crate) fn stroke_points(width: f32, scale: f32, stroke: Option<f32>) -> f32 {

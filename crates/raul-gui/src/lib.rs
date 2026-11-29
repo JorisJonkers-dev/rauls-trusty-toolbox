@@ -12,6 +12,7 @@
 
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 
+pub mod app_icon;
 pub mod catalogue;
 pub mod dialog;
 pub mod engine_check;
@@ -77,6 +78,7 @@ pub fn native_options() -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(catalogue::BRAND)
+            .with_icon(std::sync::Arc::new(app_icon::window_icon()))
             .with_app_id("dev.jorisjonkers.raul")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([402.0, 480.0]),

@@ -9,7 +9,7 @@
 //! progress and Cancel; Profile puts the Mods of the chosen Mod list that are in the downloads folder into the
 //! Instance and says how many still need a download; LOD sets the real texture-size setting the build uses and builds.
 
-use super::home::{Mark, icon, mark};
+use super::home::{Mark, mark};
 use super::lod::{FarState, hero, step_text};
 use super::settings::{
     Pending, Visits, WAITING, available, config_answer, error_block, failure_of, path_field,
@@ -19,8 +19,8 @@ use super::setup_view::{self, Card};
 use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
-use crate::shell;
 use crate::stepper;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind};
@@ -1160,7 +1160,7 @@ impl Page for Setup {
         let t = *cx.tokens;
         match &self.state.config {
             Fetch::Idle | Fetch::Loading => {
-                let _ = widgets::card(ui, |ui| mark(ui, &t, Mark::Info, READING));
+                let _ = widgets::card(ui, |ui| mark(ui, &t, Mark::Working, READING));
                 return;
             }
             Fetch::Failed(why) => {
@@ -1271,7 +1271,7 @@ impl Setup {
             if let Some(enabled) = find {
                 found = ui
                     .add_enabled_ui(enabled, |ui| {
-                        widgets::small_button(ui, ButtonKind::Ghost, FIND)
+                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
                     })
                     .inner
                     .on_disabled_hover_text(FIND_WAITING)
@@ -1279,7 +1279,7 @@ impl Setup {
             }
             browse = ui
                 .add_enabled_ui(!open, |ui| {
-                    widgets::small_button(ui, ButtonKind::Ghost, BROWSE)
+                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE)
                 })
                 .inner
                 .clicked();
@@ -1313,7 +1313,7 @@ impl Setup {
         let nothing = s.found == Some(None) && s.game.saved.is_none();
         let ok = s.game.saved.is_some() && !s.game.changed() && !refused;
         let (m, word) = if looking {
-            (Mark::Info, ST_LOOKING)
+            (Mark::Working, ST_LOOKING)
         } else if ok {
             (Mark::Ok, ST_FOUND)
         } else if refused {
@@ -1375,7 +1375,7 @@ impl Setup {
         let low = s.low_space();
         let free = s.free_gb();
         let (m, word) = match (&s.space, free) {
-            (Fetch::Loading, _) => (Mark::Info, ST_READING.to_owned()),
+            (Fetch::Loading, _) => (Mark::Working, ST_READING.to_owned()),
             (_, Some(g)) if low => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
             (_, Some(g)) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
             _ => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
@@ -1454,7 +1454,9 @@ impl Setup {
             .map_or_else(|| ROW_ENGINE.to_owned(), |v| format!("{ROW_ENGINE} {v}"));
         let (m, word) = match &self.state.instance_step {
             InstanceStep::Idle => (Mark::Unset, ST_ENGINE_NOT),
-            InstanceStep::Initialising | InstanceStep::Targeting => (Mark::Info, ST_ENGINE_WORKING),
+            InstanceStep::Initialising | InstanceStep::Targeting => {
+                (Mark::Working, ST_ENGINE_WORKING)
+            }
             InstanceStep::Made => (Mark::Ok, ST_ENGINE_READY),
             InstanceStep::Failed(_) => (Mark::Problem, ST_ENGINE_FAILED),
         };
@@ -1521,7 +1523,7 @@ impl Setup {
         let have = !s.fallout3.draft.trim().is_empty() || s.fallout3.saved.is_some();
         let refused = matches!(s.fallout3.save, Save::Refused(_) | Save::Failed(_));
         let (m, word) = if looking {
-            (Mark::Info, ST_LOOKING)
+            (Mark::Working, ST_LOOKING)
         } else if refused {
             (Mark::Problem, ST_NOT_FOUND)
         } else if have {
@@ -1558,7 +1560,7 @@ impl Setup {
         let have = !s.ttw_package.draft.trim().is_empty() || s.ttw_package.saved.is_some();
         let refused = matches!(s.ttw_package.save, Save::Refused(_) | Save::Failed(_));
         let (m, word) = if s.package_search == PackageSearch::Looking {
-            (Mark::Info, ST_LOOKING)
+            (Mark::Working, ST_LOOKING)
         } else if refused {
             (Mark::Problem, ST_NOT_FOUND)
         } else if have {
@@ -1818,8 +1820,19 @@ impl Setup {
         widgets::card(ui, |ui| {
             if ui.available_width() >= 560.0 {
                 ui.columns(2, |cols| {
-                    hero(&mut cols[0], &t, picture);
-                    text(&mut cols[1]);
+                    // The words sit level with the middle of the near/far picture, as in the demo.
+                    let picture_height = cols[0]
+                        .scope(|ui| hero(ui, &t, picture))
+                        .response
+                        .rect
+                        .height();
+                    let width = cols[1].available_width();
+                    cols[1].allocate_ui_with_layout(
+                        egui::vec2(width, picture_height),
+                        egui::Layout::top_down(egui::Align::Min)
+                            .with_main_align(egui::Align::Center),
+                        |ui| text(ui),
+                    );
                 });
             } else {
                 hero(ui, &t, picture);
@@ -1841,8 +1854,6 @@ impl Setup {
     fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         ui.add_space(8.0);
-        widgets::section_header(ui, SECTION_QUALITY);
-        ui.add_space(6.0);
         let known = self.extras.preset != Quality::Unknown;
         let at = match self.extras.preset {
             Quality::Is(p) => PRESETS.iter().position(|r| r.preset == p),
@@ -1851,8 +1862,10 @@ impl Setup {
         .unwrap_or(usize::MAX);
         let enabled = known && self.extras.applying.is_none() && self.state.far != Far::Building;
         let labels: Vec<String> = PRESETS.iter().map(|r| r.name.to_owned()).collect();
-        let clicked = ui
-            .horizontal_wrapped(|ui| {
+        let clicked = widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_QUALITY);
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
                 let c = ui
                     .add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
                     .inner;
@@ -1866,7 +1879,9 @@ impl Setup {
                 ui.label(RichText::new(blurb).color(t.muted.color()));
                 c
             })
-            .inner;
+            .inner
+        })
+        .inner;
         if let Some(why) = &self.extras.quality_failed {
             error_block(ui, &t, &QUALITY_FAILED, Some(why));
         }
@@ -1881,6 +1896,8 @@ impl Setup {
     fn done(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let s = &self.state;
+        // `.rows` keeps 6 between its rows.
+        ui.spacing_mut().item_spacing.y = 6.0;
         egui::Frame::new()
             .fill(t.raise.color())
             .corner_radius(20)
@@ -1931,7 +1948,7 @@ impl Setup {
             .profile_name()
             .unwrap_or_else(|_| FIRST_PROFILE.to_owned());
         wrow(ui, &t, ROW_DONE_PROFILE, None, |ui| {
-            let _ = widgets::tag(ui, widgets::Tone::Neutral, &name);
+            let _ = widgets::tag_icon(ui, widgets::Tone::Neutral, Some(Icon::User), &name);
         });
         let (m, word) = if s.far == Far::Built {
             (Mark::Ok, ST_BUILT)
@@ -1969,7 +1986,6 @@ impl Setup {
     /// Next and Back with the step's own buttons between them, for the floating action bar; drawn right to left.
     #[allow(clippy::too_many_lines)]
     fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
         let step = self.state.step;
         let why = self.waits();
         let label = match step {
@@ -1978,9 +1994,12 @@ impl Setup {
             Step::Ttw if self.state.ttw == Choice::Skipped => NEXT_NO_TTW,
             _ => NEXT,
         };
-        let mut go = ui.add_enabled(
+        let mut go = widgets::bar_button(
+            ui,
             why.is_none() && !self.state.advancing && !self.state.adding,
-            shell::primary_button(&t, label),
+            ButtonKind::Primary,
+            None,
+            label,
         );
         if let Some(why) = why {
             go = go.on_disabled_hover_text(why);
@@ -2005,14 +2024,24 @@ impl Setup {
                         std::path::Path::new(&self.state.instance().unwrap_or_default()).exists();
                     let can = available(&target) && (has || available(&init));
                     let label = if failed { TRY_AGAIN } else { SET_UP_ENGINE };
-                    if ui.add_enabled(can, egui::Button::new(label)).clicked() {
+                    let icon = if failed { Icon::Refresh } else { Icon::Dl };
+                    if widgets::bar_button(ui, can, ButtonKind::Ghost, Some(icon), label).clicked()
+                    {
                         self.set_up(cx, false);
                     }
                 }
             }
             Step::Ttw => match (&self.state.ttw, &self.state.ttw_run) {
                 (_, TtwRun::Installing(..)) => {
-                    if ui.button(TTW_CANCEL).clicked() {
+                    if widgets::bar_button(
+                        ui,
+                        true,
+                        ButtonKind::Ghost,
+                        Some(Icon::Stop),
+                        TTW_CANCEL,
+                    )
+                    .clicked()
+                    {
                         self.stop_ttw(cx);
                     }
                 }
@@ -2028,16 +2057,24 @@ impl Setup {
                     } else {
                         TTW_ADD
                     };
-                    if ui.add_enabled(can, egui::Button::new(label)).clicked() {
+                    let icon = if matches!(run, TtwRun::Failed(_)) {
+                        Icon::Refresh
+                    } else {
+                        Icon::Plus
+                    };
+                    if widgets::bar_button(ui, can, ButtonKind::Ghost, Some(icon), label).clicked()
+                    {
                         self.state.adding = true;
                     }
-                    if ui.button(TTW_SKIP).clicked() {
+                    if widgets::bar_button(ui, true, ButtonKind::Quiet, None, TTW_SKIP).clicked() {
                         self.state.ttw = Choice::Skipped;
                         self.state.ttw_run = TtwRun::Idle;
                     }
                 }
                 (Choice::Skipped, _) => {
-                    if ui.button(TTW_ADD_INSTEAD).clicked() {
+                    if widgets::bar_button(ui, true, ButtonKind::Quiet, None, TTW_ADD_INSTEAD)
+                        .clicked()
+                    {
                         self.state.ask_ttw_again();
                     }
                 }
@@ -2048,21 +2085,27 @@ impl Setup {
                     let can = available(&generate_command(
                         &self.state.instance().unwrap_or_default(),
                     )) && self.extras.applying.is_none();
-                    if ui.add_enabled(can, egui::Button::new(BUILD_NOW)).clicked() {
+                    if widgets::bar_button(ui, can, ButtonKind::Ghost, Some(Icon::Play), BUILD_NOW)
+                        .clicked()
+                    {
                         self.build_far(cx);
                     }
-                    if ui.button(LATER).clicked() {
+                    if widgets::bar_button(ui, true, ButtonKind::Quiet, None, LATER).clicked() {
                         self.state.far = Far::Later;
                     }
                 }
                 Far::Later => {
-                    if ui.button(BUILD_NOW_INSTEAD).clicked() {
+                    if widgets::bar_button(ui, true, ButtonKind::Quiet, None, BUILD_NOW_INSTEAD)
+                        .clicked()
+                    {
                         self.state.far = Far::Undecided;
                         self.build_far(cx);
                     }
                 }
                 Far::Building => {
-                    if ui.button(STOP).clicked() {
+                    if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Stop), STOP)
+                        .clicked()
+                    {
                         self.stop_far(cx);
                     }
                 }
@@ -2072,9 +2115,7 @@ impl Setup {
         }
         // Back waits for a running install, save or build, so it never runs against a changed folder.
         if step != Step::Welcome
-            && ui
-                .add_enabled(!self.busy(), egui::Button::new(BACK))
-                .clicked()
+            && widgets::bar_button(ui, !self.busy(), ButtonKind::Quiet, None, BACK).clicked()
         {
             self.state.back();
             self.entered_step(cx);
@@ -2199,22 +2240,7 @@ fn wrow(
 
 /// A status card (`.banner`): a mark, a semibold title and a muted line under it.
 fn banner(ui: &mut egui::Ui, t: &Tokens, m: Mark, title: &str, body: &str) {
-    ui.add_space(4.0);
-    egui::Frame::new()
-        .fill(t.raise2.color())
-        .corner_radius(12)
-        .inner_margin(egui::Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                icon(ui, t, m);
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
-                    ui.add(egui::Label::new(RichText::new(body).color(t.muted.color())).wrap());
-                });
-            });
-        });
+    let _ = setup_view::banner_frame(ui, t, m, title, body, |_| ());
 }
 
 /// The Welcome card (`.hero`): the art of the Toolbox, then the greeting and how long the setup takes.
@@ -2499,6 +2525,20 @@ pub fn fixtures() -> Vec<Fixture> {
                 Step::Profile,
                 &State {
                     ttw: Choice::Chosen,
+                    ..made.clone()
+                },
+            ),
+        ),
+        fx(
+            "profile-keep",
+            at(
+                Step::Profile,
+                &State {
+                    starting: Starting::Keep,
+                    existing: Fetch::Ready(Existing {
+                        profile: "Default".into(),
+                        mods: 12,
+                    }),
                     ..made.clone()
                 },
             ),

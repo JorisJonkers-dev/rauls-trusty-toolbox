@@ -2,7 +2,7 @@
 //! What only the setup wizard draws, as the demo's `art.js` and `wizard.js` draw it: the Welcome art, the bar of the
 //! Storage step in its warning colour, a status card with a button, and the starting-profile cards.
 
-use super::home::{Mark, icon};
+use super::home::Mark;
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
 use eframe::egui::{self, RichText, Stroke};
@@ -65,8 +65,75 @@ pub fn welcome_art(ui: &mut egui::Ui, t: &Tokens, size: f32) {
     );
 }
 
-/// A status card (`.banner`) with a mark, a title, a muted line and a button at its right end. Returns whether the
-/// button was pressed.
+/// The round tile of a banner (`.banner .bi`): 44 across, `raise2`, with the mark's icon at 22 in its colour.
+fn banner_tile(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), 22.0, t.raise2.color());
+    let (shape, angle) = match m {
+        Mark::Ok => (Icon::Ok, 0.0),
+        Mark::Warning => (Icon::Warn, 0.0),
+        Mark::Problem => (Icon::Err, 0.0),
+        Mark::Info => (Icon::Info, 0.0),
+        Mark::Working => (Icon::Refresh, crate::widgets::spin_angle(ui)),
+        Mark::Unset => (Icon::Off, 0.0),
+    };
+    icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 22.0)),
+        shape,
+        m.colour(t),
+        angle,
+    );
+}
+
+/// A status card (`.banner`): `raise`, 16 round, `14 16` padding, the round tile, a title and a muted line, and
+/// whatever `end` puts at its right end.
+pub fn banner_frame<R>(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    m: Mark,
+    title: &str,
+    body: &str,
+    end: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.add_space(4.0);
+    egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(16)
+        .inner_margin(egui::Margin::symmetric(16, 14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                banner_tile(ui, t, m);
+                ui.vertical(|ui| {
+                    ui.set_max_width((ui.available_width() - 200.0).max(160.0));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(title)
+                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                        )
+                        .wrap(),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(body)
+                                .size(theme::base(ui.ctx()) * 0.92)
+                                .color(t.muted.color()),
+                        )
+                        .wrap(),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), end)
+                    .inner
+            })
+            .inner
+        })
+        .inner
+}
+
+/// A status card with a button at its right end. Returns whether the button was pressed.
 pub fn banner_with_button(
     ui: &mut egui::Ui,
     t: &Tokens,
@@ -76,28 +143,9 @@ pub fn banner_with_button(
     button: &str,
     kind: crate::widgets::ButtonKind,
 ) -> bool {
-    let mut pressed = false;
-    ui.add_space(4.0);
-    egui::Frame::new()
-        .fill(t.raise2.color())
-        .corner_radius(12)
-        .inner_margin(egui::Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                icon(ui, t, m);
-                ui.vertical(|ui| {
-                    ui.set_max_width((ui.available_width() - 200.0).max(160.0));
-                    ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
-                    ui.add(egui::Label::new(RichText::new(body).color(t.muted.color())).wrap());
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    pressed = crate::widgets::small_button(ui, kind, button).clicked();
-                });
-            });
-        });
-    pressed
+    banner_frame(ui, t, m, title, body, |ui| {
+        crate::widgets::small_button(ui, kind, button).clicked()
+    })
 }
 
 /// What one starting-profile card shows.
@@ -168,7 +216,14 @@ pub fn profile_card(
     card: &Card<'_>,
     (width, height): (f32, f32),
 ) -> bool {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    // The card's id comes from its name, not from its place on the page: a card that appears before it (the Keep
+    // card, when the profile has been read) must not lose a press or the focus.
+    let response = ui.interact(
+        rect,
+        egui::Id::unique(("setup-profile-card", card.title)),
+        egui::Sense::click(),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, true, card.chosen, card.title)
     });
