@@ -107,7 +107,8 @@ pub struct Section {
     pub title: String,
     /// Whether this is the implicit bucket (no rename, no delete).
     pub ungrouped: bool,
-    /// The count as the page shows it, such as `3 of 5 on`; it counts every member, not only the visible ones.
+    /// The count as the page shows it, the number of members (the switch beside it says how many are on); it counts every
+    /// member, not only the visible ones.
     pub count: String,
     /// The group switch: `None` when the group has no mods (no switch is drawn).
     pub toggle: Option<Tri>,
@@ -206,7 +207,7 @@ impl Groups {
             Section {
                 title: title.to_owned(),
                 ungrouped,
-                count: format!("{on} of {} on", members.len()),
+                count: members.len().to_string(),
                 toggle,
                 open: open || filtered,
                 rows: members
@@ -418,13 +419,13 @@ mod tests {
     fn sections_count_and_tri_state() {
         let s = groups().sections(&rows(), Filter::All, "", none);
         assert_eq!(s.len(), 4);
-        assert_eq!(s[0].count, "2 of 3 on");
+        assert_eq!(s[0].count, "3");
         assert_eq!(s[0].toggle, Some(Tri::Mixed));
         assert_eq!(names(&s[0]), ["YUP", "NVAC", "WRP"]);
         assert_eq!(s[1].toggle, Some(Tri::On));
         assert!(!s[1].open);
         assert_eq!(s[2].toggle, None);
-        assert_eq!(s[2].count, "0 of 0 on");
+        assert_eq!(s[2].count, "0");
         assert_eq!(s[2].empty_text, Some(EMPTY_GROUP));
         assert_eq!(s[3].title, UNGROUPED);
         assert!(s[3].ungrouped);
@@ -441,7 +442,7 @@ mod tests {
             ["Fixes", "Textures"]
         );
         assert_eq!(names(&on[0]), ["YUP", "WRP"]);
-        assert_eq!(on[0].count, "2 of 3 on");
+        assert_eq!(on[0].count, "3");
         assert!(on[1].open);
         let off = g.sections(&rows(), Filter::Off, "", none);
         assert_eq!(names(&off[0]), ["NVAC"]);

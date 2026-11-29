@@ -4730,6 +4730,7 @@ dependencies = [
  "nvmod-instance",
  "nvmod-journal",
  "nvmod-loadorder",
+ "nvmod-modinstall",
  "nvmod-testkit",
  "raul-cli",
  "raul-core",
@@ -4741,6 +4742,7 @@ dependencies = [
  "serde_json",
  "sevenz-rust2",
  "ttwright-testkit",
+ "zip",
 ]
 
 [[package]]

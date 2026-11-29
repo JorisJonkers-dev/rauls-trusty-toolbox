@@ -14,6 +14,7 @@ nvmod-loadorder = { workspace = true }
 nvmod-backup = { workspace = true }
 nvmod-core = { workspace = true }
 nvmod-instance = { workspace = true }
+nvmod-modinstall = { workspace = true }
 nvmod-formats = { workspace = true }
 nvmod-journal = { workspace = true }
 raul-core = { workspace = true }
@@ -21,13 +22,15 @@ raul-drivers = { workspace = true }
 raul-cli = { workspace = true }
 raul-ui-model = { workspace = true }
 raul-runner = { workspace = true }
+zip = { workspace = true }
+sevenz-rust2 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 raul-testkit = { workspace = true }
 nvmod-testkit = { workspace = true }
-sevenz-rust2 = { version = "=0.25.0", default-features = false, features = ["compress"] }
+sevenz-rust2 = { version = "=0.25.0", default-features = false, features = ["bzip2", "ppmd", "deflate", "compress"] }
 ttwright-testkit = { path = "../../../../components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-testkit = { path = "../../../../components/lodwright-rs/crates/lodwright-testkit" }
 

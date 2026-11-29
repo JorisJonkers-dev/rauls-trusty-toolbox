@@ -548,6 +548,53 @@ pub fn parse_addons(stdout: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// How many bytes a Mod's folder holds, in the units a person reads: `54 KB`, `210 MB`, `1.2 GB`.
+pub fn size_text(bytes: u64) -> String {
+    const KB: u64 = 1000;
+    const MB: u64 = 1000 * KB;
+    const GB: u64 = 1000 * MB;
+    #[allow(clippy::cast_precision_loss)] // a size shown to one decimal place
+    let tenths = |unit: u64| (bytes as f64 / unit as f64 * 10.0).round() / 10.0;
+    if bytes >= GB {
+        format!("{} GB", tenths(GB))
+    } else if bytes >= MB {
+        format!("{} MB", (bytes + MB / 2) / MB)
+    } else if bytes >= KB {
+        format!("{} KB", (bytes + KB / 2) / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// A moment given in milliseconds since 1970 UTC, as the day it is: `29 Nov 2026`.
+pub fn date_text(ms: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    // Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
+    let days = i64::try_from(ms / 86_400_000).unwrap_or(0) + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let name = MONTHS[usize::try_from(month - 1).unwrap_or(0)];
+    format!("{day} {name} {year}")
+}
+
+/// The header's state line: how many of the Mods are on, as `10 of 15 on`.
+pub fn on_of_text(on: usize, all: usize) -> String {
+    format!("{on} of {all} on")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,5 +811,31 @@ mod tests {
         let c = undo_command("/i");
         assert!(c.writes);
         assert_eq!(c.shown(), "raul rollback --instance /i");
+    }
+
+    #[test]
+    fn a_size_is_told_in_the_unit_a_person_reads() {
+        assert_eq!(size_text(0), "0 B");
+        assert_eq!(size_text(999), "999 B");
+        assert_eq!(size_text(1_000), "1 KB");
+        assert_eq!(size_text(54_400), "54 KB");
+        assert_eq!(size_text(210_000_000), "210 MB");
+        assert_eq!(size_text(999_499_999), "999 MB");
+        assert_eq!(size_text(1_240_000_000), "1.2 GB");
+    }
+
+    #[test]
+    fn a_moment_is_told_as_its_utc_day() {
+        assert_eq!(date_text(0), "1 Jan 1970");
+        // 2024-02-29, a leap day, at noon.
+        assert_eq!(date_text(1_709_208_000_000), "29 Feb 2024");
+        assert_eq!(date_text(1_795_000_000_000), "18 Nov 2026");
+        assert_eq!(date_text(951_782_400_000), "29 Feb 2000");
+    }
+
+    #[test]
+    fn the_state_line_counts_the_mods_that_are_on() {
+        assert_eq!(on_of_text(10, 15), "10 of 15 on");
+        assert_eq!(on_of_text(0, 0), "0 of 0 on");
     }
 }

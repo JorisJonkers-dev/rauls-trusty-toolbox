@@ -82,6 +82,8 @@ pub(crate) struct QuestionOptionDto {
     description: String,
     #[serde(rename = "type")]
     kind: Option<OptionKind>,
+    #[serde(default)]
+    image: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -489,10 +491,60 @@ pub fn parse_questions(stdout: &str) -> Option<Vec<FomodQuestion>> {
         .map(|doc| doc.questions.into_iter().map(Into::into).collect())
 }
 
+/// The pictures the options name, as `(question id, option name, path inside the archive)`, in what `raul install
+/// --json` printed when it ended with exit 1.
+pub fn parse_question_images(stdout: &str) -> Vec<(String, String, String)> {
+    serde_json::from_str::<QuestionsDoc>(stdout).map_or_else(
+        |_| Vec::new(),
+        |doc| {
+            doc.questions
+                .into_iter()
+                .flat_map(|q| {
+                    let id = q.id;
+                    q.options
+                        .into_iter()
+                        .filter_map(move |o| Some((id.clone(), o.name, o.image?)))
+                })
+                .collect()
+        },
+    )
+}
+
 /// The report in what `raul install --json` printed on success.
 ///
 /// # Errors
 /// What is wrong with the text, when it is not a report.
 pub fn parse_install_report(stdout: &str) -> Result<InstallReport, String> {
     serde_json::from_str(stdout).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+
+    const DOC: &str = r#"{"status":"questions","questions":[
+        {"id":"Main/Look","step":"Main","group":"Look","kind":"SelectExactlyOne","min":1,"max":1,"options":[
+          {"name":"Plain","description":"d","type":"Recommended","image":"img\\plain.png"},
+          {"name":"Fancy","description":"e"}]}]}"#;
+
+    #[test]
+    fn the_questions_and_the_pictures_their_options_name_are_read() {
+        let questions = parse_questions(DOC).unwrap();
+        assert_eq!(questions[0].options.len(), 2);
+        assert_eq!(
+            parse_question_images(DOC),
+            [(
+                "Main/Look".to_owned(),
+                "Plain".to_owned(),
+                "img\\plain.png".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn what_is_not_a_questions_document_has_no_questions_and_no_pictures() {
+        assert!(parse_questions("not json").is_none());
+        assert!(parse_question_images("not json").is_empty());
+        assert!(parse_question_images(r#"{"status":"installed"}"#).is_empty());
+    }
 }
