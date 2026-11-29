@@ -253,3 +253,121 @@ fn config_set_then_get_reads_it_back() {
             .is_some()
     );
 }
+
+/// A zip of a FOMOD with one question and a picture on an option.
+fn fomod_archive(path: &str) {
+    nvmod_testkit::ZipBuilder::new()
+        .file(
+            "fomod/ModuleConfig.xml",
+            br#"<config><moduleName>Ask</moduleName>
+<installSteps order="Explicit"><installStep name="Look"><optionalFileGroups order="Explicit">
+ <group name="Style" type="SelectExactlyOne"><plugins order="Explicit">
+  <plugin name="Red"><description>red</description><image path="img\red.png"/>
+   <files><file source="red.txt" destination="style.txt"/></files>
+   <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+  <plugin name="Blue"><files><file source="blue.txt" destination="style.txt"/></files>
+   <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+ </plugins></group>
+</optionalFileGroups></installStep></installSteps></config>"#,
+        )
+        .file("img/red.png", b"not really a picture")
+        .file("red.txt", b"red")
+        .file("blue.txt", b"blue")
+        .write(Path::new(path));
+}
+
+#[test]
+fn the_real_raul_plans_asks_installs_and_undoes_an_archive_and_the_pages_read_what_it_prints() {
+    use raul_ui_service::dto::{parse_install_report, parse_question_images, parse_questions};
+    let f = Fixture::new();
+    let instance = f.path("instance");
+    let archive = f.path("Ask.zip");
+    fomod_archive(&archive);
+    // The plan asks its question and names the picture of an option; nothing is installed.
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code, 1, "{err}");
+    let questions = parse_questions(&out).expect("the questions are read");
+    assert_eq!(questions[0].id, "Look/Style");
+    assert_eq!(questions[0].options.len(), 2);
+    assert_eq!(
+        parse_question_images(&out),
+        [(
+            "Look/Style".to_owned(),
+            "Red".to_owned(),
+            "img\\red.png".to_owned()
+        )]
+    );
+    // The answers file the dialog writes makes the plan a report, and the install a Mod.
+    let answers = f.path("answers.json");
+    std::fs::write(&answers, r#"{"Look/Style":["Red"]}"#).unwrap();
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--answers",
+        &answers,
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(parse_install_report(&out).unwrap().mod_name, "Ask");
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--answers",
+        &answers,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let report = parse_install_report(&out).unwrap();
+    assert!(report.files.contains(&"style.txt".to_owned()));
+    assert!(Path::new(&f.path("instance/mods/Ask/style.txt")).is_file());
+    // The same archive again is refused, in a line the dialog shows, and the list stays as it was.
+    let (code, _, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--answers",
+        &answers,
+        "--json",
+    ]);
+    assert_ne!(code, 0);
+    assert!(!err.trim().is_empty());
+    // Undo takes the install back: the rollback report says it was an install, and the folder is gone.
+    let (code, out, err) = f.raul(&["rollback", "--instance", &instance, "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let undone: raul_ui_service::dto::RollbackReport = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(undone.kind, "install");
+    assert!(!Path::new(&f.path("instance/mods/Ask")).exists());
+}
+
+#[test]
+fn the_real_raul_refuses_a_damaged_archive_and_prints_nothing_the_pages_would_take_for_a_report() {
+    use raul_ui_service::dto::{parse_install_report, parse_questions};
+    let f = Fixture::new();
+    let archive = f.path("Broken.zip");
+    std::fs::write(&archive, b"PK\x03\x04 cut short").unwrap();
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &f.path("instance"),
+        "--dry-run",
+        "--json",
+    ]);
+    assert_ne!(code, 0);
+    assert!(parse_questions(&out).is_none());
+    assert!(parse_install_report(&out).is_err());
+    assert!(!err.trim().is_empty(), "the refusal says why");
+}
