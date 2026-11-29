@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795922290133,
+  "lastUpdate": 1795922890186,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15581,6 +15581,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.847242999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff25f1df2d8792c92de72aab4ee7782a66995a90",
+          "message": "test(gui): fuller listed load order fixture (#778)\n\n* test(gui): the listed load order fixture follows demo 58 with all three groups, second lines and the untested banner\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T03:26:14Z",
+          "tree_id": "897985cab12bbfd4c92227c4e12074330c7af1ee",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ff25f1df2d8792c92de72aab4ee7782a66995a90"
+        },
+        "date": 1795922889317,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.882167,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.605397,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.985077,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.080656,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.225979000000001,
             "unit": "ms"
           }
         ]
