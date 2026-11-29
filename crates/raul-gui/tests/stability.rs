@@ -20,6 +20,7 @@ use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -34,6 +35,8 @@ enum Script {
     Pass,
     StopAt(usize),
     WaitForStop,
+    /// Every place passes, once this is let go.
+    Hold(Arc<AtomicBool>),
 }
 
 struct Sweep {
@@ -67,6 +70,11 @@ impl SweepRunner for Sweep {
                     }
                     end.stopped = true;
                     return Ok(end);
+                }
+                Script::Hold(go) => {
+                    while !go.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
                 }
                 Script::StopAt(at) if i == *at => {
                     end.failed.push((
@@ -326,11 +334,11 @@ fn the_benchmark_shows_its_numbers_and_the_next_run_is_compared_with_the_one_bef
 }
 
 /// A benchmark that waits until it is let go.
-struct HeldBench(Arc<std::sync::atomic::AtomicBool>);
+struct HeldBench(Arc<AtomicBool>);
 
 impl BenchRunner for HeldBench {
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
-        while !self.0.load(std::sync::atomic::Ordering::SeqCst) {
+        while !self.0.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(5));
         }
         Bench {
@@ -340,14 +348,16 @@ impl BenchRunner for HeldBench {
     }
 }
 
-#[test]
-fn a_benchmark_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it_ran_in() {
+/// Starts a run with the last button called `button`, makes a new profile while it is held (the menu does not switch
+/// during a run, but a new profile becomes the active one), lets it end, and returns what was saved.
+fn saved_after_a_profile_was_made_during(
+    f: &Fixture,
+    jobs: Jobs,
+    button: &str,
+    go: &AtomicBool,
+) -> raul_gui::store::AppState {
     use raul_gui::store::Store;
-    let f = Fixture::new();
-    let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(HeldBench(go.clone())));
-    let folder = TempDir::new("bench-profile");
-    let file = folder.path().join("state.json");
+    let file = f.path("window-state.json");
     let store = Store::at(file.clone());
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
@@ -357,25 +367,47 @@ fn a_benchmark_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it
     settle(&mut h);
     h.get_by_label(TAB).click();
     h.run_steps(4);
-    h.get_by_label("Run benchmark").click();
+    h.get_all_by_label(button).last().unwrap().click();
     h.run_steps(4);
-    // The menu does not switch during a run, but a new profile becomes the active one.
     h.state_mut()
         .profiles_mut()
         .create("Second", "second".to_owned())
         .expect("a new name");
     h.run_steps(4);
-    go.store(true, std::sync::atomic::Ordering::SeqCst);
+    go.store(true, Ordering::SeqCst);
     settle(&mut h);
     drop(h);
     let state = Store::at(file).load();
     assert_eq!(state.active_profile(), "second");
+    state
+}
+
+#[test]
+fn a_benchmark_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it_ran_in() {
+    let f = Fixture::new();
+    let go = Arc::new(AtomicBool::new(false));
+    let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(HeldBench(go.clone())));
+    let state = saved_after_a_profile_was_made_during(&f, jobs, "Run benchmark", &go);
     let fps = |id: &str| {
-        state
-            .per_profile
-            .get(id)
-            .and_then(|p| p.benchmark.last.as_ref())
-            .map(|r| r.avg_fps)
+        let last = state.per_profile.get(id)?.benchmark.last.as_ref()?;
+        Some(last.avg_fps)
     };
     assert_eq!((fps("default"), fps("second")), (Some(50.0), None));
+}
+
+#[test]
+fn a_stability_pass_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it_ran_in() {
+    let f = Fixture::new();
+    let go = Arc::new(AtomicBool::new(false));
+    let sweep = Arc::new(Sweep {
+        script: Script::Hold(go.clone()),
+        lists: Mutex::new(Vec::new()),
+    });
+    let jobs = Jobs::in_context(f.context()).with_sweep(sweep);
+    let state = saved_after_a_profile_was_made_during(&f, jobs, RUN_STABILITY, &go);
+    let stable = |id: &str| {
+        let data = state.per_profile.get(id);
+        data.is_some_and(|p| p.stability.is_known_stable(&signature(&setup())))
+    };
+    assert_eq!((stable("default"), stable("second")), (true, false));
 }
