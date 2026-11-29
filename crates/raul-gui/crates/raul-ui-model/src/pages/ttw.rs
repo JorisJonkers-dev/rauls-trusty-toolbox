@@ -1149,6 +1149,13 @@ mod tests {
     }
 
     #[test]
+    fn the_package_is_looked_for_in_the_downloads_folder_of_the_home_folder_given() {
+        let home = Path::new("/home/person");
+        assert_eq!(default_downloads(Some(home)), home.join("Downloads"));
+        assert_eq!(default_downloads(None), PathBuf::from("Downloads"));
+    }
+
+    #[test]
     fn the_usual_folders_are_downloads_then_desktop_then_the_settings_ones() {
         let home = Path::new("/home/person");
         assert_eq!(

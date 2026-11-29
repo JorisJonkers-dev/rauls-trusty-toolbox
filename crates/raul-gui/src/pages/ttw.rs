@@ -2249,6 +2249,41 @@ mod tests {
     }
 
     #[test]
+    fn find_it_for_me_looks_in_the_downloads_and_the_desktop_of_the_home_folder_of_the_window() {
+        use egui_kittest::kittest::Queryable;
+        for folder in ["Downloads", "Desktop"] {
+            let home = nvmod_testkit::TempDir::new("ttw-home");
+            let file = home.path().join(folder).join("TTW_3.4.0.mpi");
+            std::fs::create_dir_all(home.path().join(folder)).unwrap();
+            let mut body = vec![0u8; 1_000_000];
+            body[..4].copy_from_slice(b"BSA\0");
+            std::fs::write(&file, body).unwrap();
+            let mut h = harness(
+                Fixture {
+                    page: Box::new(Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))),
+                    ..fixture("fallout3-missing", State::default())
+                },
+                std::sync::Arc::new(Recording::default()),
+            );
+            h.state_mut().shell_mut().home = Some(home.path().to_path_buf());
+            h.run();
+            h.get_by_label(FIND_IT).click();
+            for _ in 0..300 {
+                h.run_steps(2);
+                if h.query_by_label(FOUND).is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(
+                h.query_by_label_contains(&file.display().to_string())
+                    .is_some(),
+                "the file in {folder} is named"
+            );
+        }
+    }
+
+    #[test]
     fn find_it_for_me_shows_the_package_it_found_and_use_this_file_saves_it() {
         use egui_kittest::kittest::Queryable;
         let (downloads, exec) = fake_downloads("found");
