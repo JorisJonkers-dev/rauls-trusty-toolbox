@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The toolkit-free state of the TTW flow (UI-RULES P4): four steps, Sources, Output, Review and Install.
+//! The toolkit-free state of the TTW flow (UI-RULES P4): four steps, as the design demo has them: Fallout 3, TTW
+//! file, Install and Done.
 //!
-//! The sources (the Fallout 3 folder, the New Vegas folder and the TTW package) come from `raul config list`; their
-//! home is Settings (UI-RULES P3). The output is the Instance: `raul ttw` adds TTW to it as one Mod and enables its
-//! plugins in the Profile. Review runs `raul ttw --dry-run`, which reads the package and checks both game copies
-//! without writing anything. Install runs `raul ttw` as a job that keeps going when the page is left; a failed or
-//! cancelled run leaves the Instance as it was, and `--resume` continues it. The plan, review and apply rule is
-//! the one of [`TtwWizard`].
+//! The sources (the Fallout 3 folder, the New Vegas folder and the TTW package) come from `raul config list`; the
+//! Fallout 3 and TTW file steps set them. The output is the Instance: `raul ttw` adds TTW to it as one Mod and
+//! enables its plugins in the Profile. The Install step first shows the space and the checks (it runs
+//! `raul ttw --dry-run`, which reads the package and checks both game copies without writing anything), then
+//! installs: `raul ttw` runs as a job that keeps going when the page is left; a failed or cancelled run leaves the
+//! Instance as it was, and `--resume` continues it. Done shows the finished Mod. The plan, review and apply rule
+//! is the one of [`TtwWizard`].
 
 use super::load_order::Problem;
 use super::settings::{Command, Config, Fetch, Key};
@@ -57,30 +59,51 @@ pub fn install_command(instance: &str, resume: bool) -> Command {
 /// A step of the flow, as its rail shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Step {
-    /// The Fallout 3 folder, the New Vegas folder and the TTW package.
+    /// The Fallout 3 folder.
     #[default]
-    Sources,
-    /// Where TTW goes: the Instance.
-    Output,
-    /// The checks of the dry run, and what the install will do.
-    Review,
-    /// The install, its progress and how it ended.
+    Fallout3,
+    /// The TTW package file, and where to get it.
+    TtwFile,
+    /// The space and the checks, then the install, its progress and how it ended when it did not succeed.
     Install,
+    /// The Mod is in the Instance.
+    Done,
 }
 
 impl Step {
     /// Every step, in order.
-    pub const ALL: [Step; 4] = [Step::Sources, Step::Output, Step::Review, Step::Install];
+    pub const ALL: [Step; 4] = [Step::Fallout3, Step::TtwFile, Step::Install, Step::Done];
 
     /// Its number, 1 to 4.
     pub fn number(self) -> usize {
         match self {
-            Step::Sources => 1,
-            Step::Output => 2,
-            Step::Review => 3,
-            Step::Install => 4,
+            Step::Fallout3 => 1,
+            Step::TtwFile => 2,
+            Step::Install => 3,
+            Step::Done => 4,
         }
     }
+}
+
+/// The small status line under a step in the rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepNote {
+    /// The step's input is there.
+    Found,
+    /// The step's input is not there.
+    NotFound,
+    /// The step has not come yet.
+    Waiting,
+    /// The install runs, with how far it is in whole percent.
+    Percent(u8),
+    /// The install runs without an estimate.
+    Running,
+    /// The step is over.
+    Done,
+    /// The install did not succeed.
+    Failed,
+    /// The Mod is installed.
+    UpToDate,
 }
 
 /// The sources of the install, as `raul config` has them.
@@ -497,7 +520,7 @@ impl State {
             return;
         }
         *self = State {
-            step: Step::Sources,
+            step: Step::Fallout3,
             ..State::new(self.instance.take())
         };
         self.sources_read(sources);
@@ -513,7 +536,7 @@ impl State {
         }
     }
 
-    /// What is still missing before the flow can go past Sources; nothing is known missing before the read.
+    /// What is still missing before the flow can go on; nothing is known missing before the sources are read.
     pub fn missing(&self) -> Vec<TtwNeed> {
         if self.sources.ready().is_some() {
             self.wizard.needs()
@@ -531,45 +554,93 @@ impl State {
             )
     }
 
-    /// Whether Next is enabled on the step shown.
+    /// Whether Next (Install, on the Install step) is enabled on the step shown.
     pub fn can_next(&self) -> bool {
         match self.step {
-            Step::Sources => self.sources.ready().is_some() && self.missing().is_empty(),
-            Step::Output => self.instance.is_some() && self.space_missing().is_none(),
-            Step::Review => self.wizard.flow.can_apply(),
-            Step::Install => false,
+            Step::Fallout3 => {
+                self.sources.ready().is_some() && !self.missing().contains(&TtwNeed::Fallout3)
+            }
+            Step::TtwFile => {
+                self.sources.ready().is_some() && !self.missing().contains(&TtwNeed::Package)
+            }
+            Step::Install => {
+                self.instance.is_some()
+                    && self.space_missing().is_none()
+                    && self.wizard.flow.can_apply()
+            }
+            Step::Done => false,
         }
     }
 
-    /// Next on Sources or Output. On Output it moves to the review, where the page starts the dry run with
-    /// [`State::checking`].
+    /// Next on the Fallout 3 or TTW file step. The Install step then starts the dry run with [`State::checking`].
     pub fn next(&mut self) {
-        if !self.can_next() {
+        if !matches!(self.step, Step::Fallout3 | Step::TtwFile) || !self.can_next() {
             return;
         }
-        self.step = match self.step {
-            Step::Sources => Step::Output,
-            Step::Output => Step::Review,
-            other => other,
+        self.step = if self.step == Step::Fallout3 {
+            Step::TtwFile
+        } else {
+            Step::Install
         };
     }
 
-    /// Back on Output or Review. It waits while a command runs, so nothing runs against a step left behind.
+    /// Back on the TTW file or Install step. It waits while a command runs, so nothing runs against a step left
+    /// behind, and it is not there once the install started.
     pub fn back(&mut self) {
         if self.busy() {
             return;
         }
         match self.step {
-            Step::Output => {
-                self.step = Step::Sources;
+            Step::TtwFile => self.step = Step::Fallout3,
+            Step::Install if self.wizard.flow.step() != FlowStep::Done => {
+                self.step = Step::TtwFile;
                 self.space = Fetch::Idle;
-            }
-            Step::Review => {
-                self.step = Step::Output;
                 self.reset_review();
             }
-            Step::Sources | Step::Install => {}
+            Step::Fallout3 | Step::Install | Step::Done => {}
         }
+    }
+
+    /// The Fallout 3 folder was chosen and saved: it is the folder the flow uses, until the sources are read again.
+    pub fn use_fallout3(&mut self, folder: &str) {
+        self.wizard.set_fallout3(folder);
+        if let Fetch::Ready(sources) = &mut self.sources {
+            sources.fallout3 = Some(folder.to_owned());
+        }
+    }
+
+    /// The status lines under the four steps of the rail.
+    pub fn notes(&self) -> [StepNote; 4] {
+        let has = |need| self.sources.ready().is_some() && !self.missing().contains(&need);
+        let first = if has(TtwNeed::Fallout3) {
+            StepNote::Found
+        } else if self.sources.ready().is_some() {
+            StepNote::NotFound
+        } else {
+            StepNote::Waiting
+        };
+        let second = if has(TtwNeed::Package) {
+            StepNote::Found
+        } else {
+            StepNote::Waiting
+        };
+        let succeeded = self.step == Step::Done;
+        let third = match self.wizard.flow.step() {
+            FlowStep::Applying | FlowStep::Cancelling => self
+                .progress
+                .as_ref()
+                .and_then(Progress::fraction)
+                .map_or(StepNote::Running, |f| StepNote::Percent(percent(f))),
+            FlowStep::Done if succeeded => StepNote::Done,
+            FlowStep::Done => StepNote::Failed,
+            FlowStep::Input | FlowStep::Planning | FlowStep::Review => StepNote::Waiting,
+        };
+        let fourth = if succeeded {
+            StepNote::UpToDate
+        } else {
+            StepNote::Waiting
+        };
+        [first, second, third, fourth]
     }
 
     /// Forgets the dry run: the wizard is back at its input.
@@ -581,15 +652,15 @@ impl State {
         self.problem = None;
     }
 
-    /// Whether the review waits for its dry run to be started: it is shown, and no check ran or runs.
+    /// Whether the Install step waits for its dry run to be started: it is shown, and no check ran or runs.
     pub fn needs_check(&self) -> bool {
-        self.step == Step::Review
+        self.step == Step::Install
             && self.wizard.flow.step() == FlowStep::Input
             && self.check.is_none()
             && self.problem.is_none()
     }
 
-    /// The dry run of the review was started.
+    /// The dry run of the Install step was started.
     ///
     /// # Errors
     /// [`FlowError::Blocked`] while a source is missing, or [`FlowError::WrongStep`].
@@ -672,7 +743,9 @@ impl State {
     pub fn installed(&mut self, report: Report, failed: Problem) -> Result<(), FlowError> {
         let outcome = report.status.outcome(report.dry_run);
         self.wizard.flow.finish(report.exit(), outcome)?;
-        if report.status != Status::Success {
+        if report.status == Status::Success {
+            self.step = Step::Done;
+        } else {
             self.problem = Some(failed);
         }
         self.result = Some(report);
@@ -716,7 +789,7 @@ impl State {
         self.done() && self.result.as_ref().is_some_and(|r| r.resumable)
     }
 
-    /// Resume or Try again after an install that did not succeed: back to the review. With `resume` the review
+    /// Resume or Try again after an install that did not succeed: back to the checks of the Install step. With `resume` the review
     /// of the stopped run still holds and Install continues it; without, the dry run runs again first.
     pub fn again(&mut self, resume: bool) {
         if !self.done() {
@@ -727,7 +800,8 @@ impl State {
         self.progress = None;
         self.result = None;
         self.resuming = false;
-        self.step = Step::Review;
+        self.space = Fetch::Idle;
+        self.step = Step::Install;
         if resume
             && self.wizard.plan().is_ok()
             && self.wizard.flow.plan_ready(0).is_ok()
@@ -737,6 +811,13 @@ impl State {
             self.resuming = true;
         }
     }
+}
+
+/// A share as a whole percentage, 0 to 100.
+fn percent(fraction: f32) -> u8 {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let p = (fraction.clamp(0.0, 1.0) * 100.0).round() as u8;
+    p
 }
 
 #[cfg(test)]
@@ -793,19 +874,19 @@ mod tests {
         s.sources_read(Sources::default());
         assert_eq!(s.missing(), vec![TtwNeed::Fallout3, TtwNeed::Package]);
         s.next();
-        assert_eq!(s.step, Step::Sources);
+        assert_eq!(s.step, Step::Fallout3);
         s.sources_failed("unreadable".into());
         assert!(!s.can_next());
     }
 
     #[test]
-    fn sources_output_review_install_walk_in_order() {
+    fn the_four_steps_walk_in_order() {
         let mut s = ready();
         assert!(!s.busy());
         s.next();
-        assert_eq!(s.step, Step::Output);
+        assert_eq!(s.step, Step::TtwFile);
         s.next();
-        assert_eq!(s.step, Step::Review);
+        assert_eq!(s.step, Step::Install);
         assert!(s.needs_check() && !s.can_next(), "the check has not run");
         s.checking().unwrap();
         assert!(s.busy() && !s.needs_check());
@@ -819,7 +900,9 @@ mod tests {
             total: Some(4),
         });
         assert_eq!(s.progress.as_ref().and_then(Progress::fraction), Some(0.25));
+        assert_eq!(s.notes()[2], StepNote::Percent(25));
         s.installed(success(false), problem()).unwrap();
+        assert_eq!(s.step, Step::Done, "a success moves to Done");
         assert!(s.done() && !s.busy());
         assert_eq!(s.outcome(), Some(Outcome::Completed));
         assert!(s.problem.is_none() && !s.resumable());
@@ -831,10 +914,13 @@ mod tests {
     }
 
     #[test]
-    fn output_waits_only_for_a_known_shortage_of_space() {
+    fn install_waits_only_for_a_known_shortage_of_space() {
         let mut s = ready();
         s.next();
-        assert_eq!(s.step, Step::Output);
+        s.next();
+        s.checking().unwrap();
+        s.checked(success(true), problem()).unwrap();
+        assert_eq!(s.step, Step::Install);
         assert!(s.can_next(), "space not read yet: not blocked");
         s.space_loading();
         assert!(s.can_next());
@@ -846,6 +932,53 @@ mod tests {
         s.space_read(DEFAULT_NEEDED_BYTES);
         assert_eq!(s.space_missing(), None);
         assert!(s.can_next());
+    }
+
+    #[test]
+    fn each_step_waits_for_its_own_source_only() {
+        let mut s = State::new(Some("/i".into()));
+        s.sources_read(Sources {
+            fallout3: None,
+            newvegas: None,
+            package: Some("/p.mpi".into()),
+        });
+        assert!(!s.can_next(), "Fallout 3 is missing");
+        s.use_fallout3("/fo3");
+        assert_eq!(s.sources.ready().unwrap().fallout3.as_deref(), Some("/fo3"));
+        assert!(s.can_next());
+        s.next();
+        assert_eq!(s.step, Step::TtwFile);
+        s.wizard.clear_package();
+        assert!(!s.can_next(), "the package is missing");
+        s.next();
+        assert_eq!(s.step, Step::TtwFile);
+    }
+
+    #[test]
+    fn the_rail_notes_follow_the_flow() {
+        use StepNote::*;
+        let mut s = State::new(Some("/i".into()));
+        assert_eq!(s.notes(), [Waiting, Waiting, Waiting, Waiting]);
+        s.sources_read(Sources::default());
+        assert_eq!(s.notes(), [NotFound, Waiting, Waiting, Waiting]);
+        let mut s = ready();
+        assert_eq!(s.notes(), [Found, Found, Waiting, Waiting]);
+        s.next();
+        s.next();
+        s.checking().unwrap();
+        s.checked(success(true), problem()).unwrap();
+        s.installing().unwrap();
+        assert_eq!(s.notes()[2], Running, "no estimate yet");
+        s.installed(success(false), problem()).unwrap();
+        assert_eq!(s.notes(), [Found, Found, Done, UpToDate]);
+        let mut s = ready();
+        s.step = Step::Install;
+        s.checking().unwrap();
+        s.checked(success(true), problem()).unwrap();
+        s.installing().unwrap();
+        s.install_failed(problem()).unwrap();
+        assert_eq!(s.step, Step::Install, "a failure stays on Install");
+        assert_eq!(s.notes(), [Found, Found, Failed, Waiting]);
     }
 
     #[test]
@@ -886,7 +1019,7 @@ mod tests {
     fn a_re_read_that_finishes_during_a_job_is_applied_when_the_job_ends() {
         let mut s = ready();
         s.next();
-        s.step = Step::Review;
+        s.step = Step::Install;
         s.checking().unwrap();
         let changed = Sources {
             package: Some("/new.mpi".into()),
@@ -899,7 +1032,7 @@ mod tests {
         assert!(s.deferred.is_some());
         s.settle();
         assert_eq!(s.wizard.package(), Some("/new.mpi"));
-        assert!(s.deferred.is_none() && s.step == Step::Sources);
+        assert!(s.deferred.is_none() && s.step == Step::Fallout3);
     }
 
     #[test]
@@ -908,38 +1041,38 @@ mod tests {
         s.next();
         let same = s.sources.ready().cloned().unwrap();
         s.refreshed(same.clone());
-        assert_eq!(s.step, Step::Output, "unchanged sources keep the step");
+        assert_eq!(s.step, Step::TtwFile, "unchanged sources keep the step");
         let changed = Sources {
             package: Some("/other.mpi".into()),
             ..same.clone()
         };
-        s.step = Step::Review;
+        s.step = Step::Install;
         s.checking().unwrap();
         s.refreshed(changed.clone());
-        assert_eq!(s.step, Step::Review, "a running check is not cut off");
+        assert_eq!(s.step, Step::Install, "a running check is not cut off");
         s.checked(success(true), problem()).unwrap();
         s.settle();
         assert_eq!(
             s.step,
-            Step::Sources,
+            Step::Fallout3,
             "the answer that came during the check is applied when it ends"
         );
         let mut s = ready();
         s.next();
-        s.step = Step::Review;
+        s.step = Step::Install;
         s.checking().unwrap();
         s.checked(success(true), problem()).unwrap();
         s.refreshed(changed.clone());
-        assert_eq!(s.step, Step::Sources);
+        assert_eq!(s.step, Step::Fallout3);
         assert!(s.check.is_none() && s.instance.as_deref() == Some("/i"));
         assert_eq!(s.wizard.package(), Some("/other.mpi"));
         assert!(s.can_next());
     }
 
     #[test]
-    fn a_failed_check_stays_on_the_review_and_runs_again() {
+    fn a_failed_check_stays_on_install_and_runs_again() {
         let mut s = ready();
-        s.step = Step::Review;
+        s.step = Step::Install;
         s.checking().unwrap();
         let refused = Report {
             code: Some("missing_input".into()),
@@ -966,21 +1099,21 @@ mod tests {
         s.next();
         s.checking().unwrap();
         s.back();
-        assert_eq!(s.step, Step::Review, "the check runs");
+        assert_eq!(s.step, Step::Install, "the check runs");
         s.checked(success(true), problem()).unwrap();
         s.back();
-        assert_eq!(s.step, Step::Output);
+        assert_eq!(s.step, Step::TtwFile);
         assert!(s.check.is_none() && s.wizard.flow.step() == FlowStep::Input);
         s.back();
-        assert_eq!(s.step, Step::Sources);
+        assert_eq!(s.step, Step::Fallout3);
         s.back();
-        assert_eq!(s.step, Step::Sources);
+        assert_eq!(s.step, Step::Fallout3);
     }
 
     #[test]
     fn a_cancelled_install_can_resume_and_a_failed_one_checks_again() {
         let mut s = ready();
-        s.step = Step::Review;
+        s.step = Step::Install;
         s.checking().unwrap();
         s.checked(success(true), problem()).unwrap();
         s.installing().unwrap();
@@ -998,7 +1131,7 @@ mod tests {
         s.again(true);
         assert!(s.resuming && s.can_next(), "a resume needs no new check");
         assert!(s.check.is_some() && s.problem.is_none());
-        assert_eq!(s.step, Step::Review);
+        assert_eq!(s.step, Step::Install);
         s.installing().unwrap();
         s.install_failed(problem()).unwrap();
         assert_eq!(s.outcome(), Some(Outcome::Failed));

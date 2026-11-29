@@ -14,8 +14,8 @@ use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_core::context::Context;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::ttw::{
-    CANCEL, INSTALL, INSTALL_CANCELLED, INSTALL_FAILED, INSTALL_UNKNOWN, INSTALLED_STATUS, NEXT,
-    RESUME, TRY_AGAIN, UNSUPPORTED_PACKAGE,
+    CANCEL, INSTALL, INSTALL_CANCELLED, INSTALL_FAILED, INSTALL_UNKNOWN, INSTALLED_STATUS,
+    NEXT_INSTALL, NEXT_TTW_FILE, RESUME, TRY_AGAIN, UNSUPPORTED_PACKAGE,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -376,10 +376,10 @@ fn settle(h: &mut Harness<'static, App>) {
     h.run_steps(8);
 }
 
-/// Next on Sources and Output, which starts the review's dry run.
+/// Next on the Fallout 3 and TTW file steps, which starts the Install step's dry run.
 fn to_review(h: &mut Harness<'static, App>) {
-    for _ in 0..2 {
-        h.get_by_role_and_label(Role::Button, NEXT).click();
+    for next in [NEXT_TTW_FILE, NEXT_INSTALL] {
+        h.get_by_role_and_label(Role::Button, next).click();
         settle(h);
     }
 }
@@ -510,8 +510,8 @@ fn press_by_keyboard(h: &mut Harness<'static, App>, label: &str) {
 fn the_flow_reviews_and_installs_with_the_keyboard_only() {
     let f = Fixture::for_window("gui-ttw-keys", &manifest());
     let mut h = f.window();
-    for _ in 0..2 {
-        press_by_keyboard(&mut h, NEXT);
+    for next in [NEXT_TTW_FILE, NEXT_INSTALL] {
+        press_by_keyboard(&mut h, next);
         settle(&mut h);
     }
     assert!(!f.installed(), "the review writes nothing");
@@ -529,8 +529,8 @@ fn cancel_and_resume_are_reachable_by_keyboard_during_an_install() {
     let f = Fixture::for_window("gui-ttw-keys-cancel", &slow_manifest());
     let hold = Hold::at(ASSETS);
     let mut h = f.window_with(Some(Arc::clone(&hold)));
-    for _ in 0..2 {
-        press_by_keyboard(&mut h, NEXT);
+    for next in [NEXT_TTW_FILE, NEXT_INSTALL] {
+        press_by_keyboard(&mut h, next);
         settle(&mut h);
     }
     press_by_keyboard(&mut h, INSTALL);
