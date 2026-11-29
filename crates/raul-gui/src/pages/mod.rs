@@ -239,6 +239,12 @@ pub trait Page {
         Vec::new()
     }
 
+    /// Work the page does every frame whichever page is open: following a game it started, taking the answers of
+    /// its jobs. The shell calls it for every page before it draws the current one. Nothing by default.
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        let _ = cx;
+    }
+
     /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot
     /// right now (nothing to sort, no Instance) does nothing.
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {

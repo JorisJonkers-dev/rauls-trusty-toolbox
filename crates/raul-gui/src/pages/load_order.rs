@@ -534,8 +534,11 @@ impl LoadOrder {
                             let mut on = p.active;
                             let hover = SWITCH_HOVER.replace("{name}", &p.name);
                             let switch = ui
-                                .add_enabled(can_switch, egui::Checkbox::without_text(&mut on))
-                                .on_hover_text(hover);
+                                .add_enabled_ui(can_switch, |ui| {
+                                    widgets::checkbox(ui, &mut on, &hover)
+                                })
+                                .inner
+                                .on_hover_text(&hover);
                             if switch.changed() {
                                 toggled = Some((p.name.clone(), on));
                             }

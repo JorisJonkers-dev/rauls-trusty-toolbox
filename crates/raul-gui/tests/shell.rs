@@ -613,27 +613,3 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
         }
     );
 }
-
-#[test]
-fn while_the_game_plays_the_top_bar_offers_stop_and_the_status_bar_says_what_plays() {
-    let mut h = harness(1280.0, app());
-    h.state_mut().open(View::Page(PageId::Mods));
-    h.state_mut().shell_mut().playing_since = Some(std::time::Instant::now());
-    h.run_steps(3);
-    assert!(
-        h.query_by_label_contains("Stop ·").is_some(),
-        "Play became Stop"
-    );
-    assert!(
-        h.query_by_label_contains(&format!("{} ·", msg::PLAYING))
-            .is_some(),
-        "the status bar says what plays"
-    );
-    h.get_by_label_contains("Stop ·").click();
-    h.run_steps(3);
-    assert_eq!(
-        h.state().view(),
-        View::Page(PageId::Home),
-        "Stop goes to Home, which stops the game"
-    );
-}

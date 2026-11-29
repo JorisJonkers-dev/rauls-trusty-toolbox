@@ -278,6 +278,7 @@ impl App {
         self.shell.now = ctx.input(|i| i.time);
         self.overlay_keys(&ctx);
         self.jobs.poll();
+        self.pages_in_background(&ctx);
         self.track_instance();
         let narrow = ctx.content_rect().width() < NARROW;
         let t = self.tokens;
@@ -370,6 +371,21 @@ impl App {
             } else {
                 Untested::Hidden
             };
+    }
+
+    /// Lets every page do its work that must not wait for the page to be open (see [`Page::background`]).
+    fn pages_in_background(&mut self, ctx: &egui::Context) {
+        let tokens = self.tokens;
+        for page in &mut self.pages {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut self.shell,
+                dialogs: &mut self.dialogs,
+                jobs: &mut self.jobs,
+                repaint: Some(ctx.clone()),
+            };
+            page.background(&mut cx);
+        }
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).
@@ -615,7 +631,6 @@ impl App {
                     .clicked()
                 {
                     self.shell.stop_requested = true;
-                    self.view = View::Page(PageId::Home);
                 }
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_secs(1));

@@ -77,6 +77,8 @@ crate::texts!(TEXTS {
     PLAY_BIG = "Play now";
     STOP_GAME = "Stop the game";
     STOP_ASKED_STATUS = "Asked the game to stop";
+    STOP_FAILED_TOAST = "The game could not be asked to stop. Home says why.";
+    PLAYED_TOAST = "Played {time}. Added to your playtime";
     STARTING = "Starting";
     FACT_INSTANCE = "Instance";
     FACT_NONE = "None yet";
@@ -129,6 +131,7 @@ crate::errors!(ERRORS {
 
 /// The Home page.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Home {
     /// Its toolkit-free state.
     pub state: State,
@@ -143,6 +146,10 @@ pub struct Home {
     watching: Option<Watch>,
     /// Stop was asked for the game that runs.
     stop_asked: bool,
+    /// A Stop was sent and has not been answered yet, so a second click does not send another.
+    stop_sent: bool,
+    /// The play session of the game that runs, kept until it ends and is recorded once.
+    session: Option<raul_core::playtime::Running>,
     /// The profiles, once known; the active one is named on the status card. Saved in the state file; it names
     /// "Default" while no list exists.
     pub profiles: Option<Profiles>,
@@ -331,13 +338,16 @@ impl Home {
                 }
                 Job::Revert => self.reverted(cx, &result),
                 Job::Stop => {
+                    self.stop_sent = false;
                     // The game ends between two frames; Home reads its state again.
                     if let Err(why) = &result {
                         self.state.launch = Launch::Failed(why.clone());
+                        cx.shell.toast(STOP_FAILED_TOAST);
                     } else if let Ok(out) = &result
                         && out.code != Some(0)
                     {
                         self.state.launch = Launch::Failed(failure_of(out));
+                        cx.shell.toast(STOP_FAILED_TOAST);
                     } else {
                         cx.shell.status = Some(STOP_ASKED_STATUS.to_owned());
                         self.stop_asked = true;
@@ -352,6 +362,8 @@ impl Home {
                                 started: std::time::Instant::now(),
                                 last: None,
                             });
+                            self.session =
+                                Some(self.playtime.start(self.profile_name(), now_secs()));
                             Launch::Started
                         }
                         Ok(out) => Launch::Failed(failure_of(out)),
@@ -364,8 +376,12 @@ impl Home {
 
     /// Follows a game started from here: once the Instance lock no longer names it, Home leaves the running state
     /// and says how it ended.
-    fn follow_game(&mut self, ctx: &egui::Context) {
-        if self.state.launch != Launch::Started {
+    fn follow_game(&mut self, cx: &mut PageCx<'_>) {
+        let ctx = cx.repaint.clone().unwrap_or_default();
+        // A refused Stop leaves the failure on Home, but the game still runs: keep following it.
+        let following = self.state.launch == Launch::Started
+            || (matches!(self.state.launch, Launch::Failed(_)) && self.watching.is_some());
+        if !following {
             self.watching = None;
             return;
         }
@@ -392,6 +408,13 @@ impl Home {
             self.state.launch = Launch::Ended {
                 stopped: self.stop_asked,
             };
+            eprintln!("DEBUG gone, session {}", self.session.is_some());
+            // The session is recorded once, whichever page is open when the game ends.
+            if let Some(run) = self.session.take() {
+                let secs = self.playtime.stop(run, now_secs()).seconds();
+                cx.shell
+                    .toast(PLAYED_TOAST.replace("{time}", &duration_text(secs)));
+            }
         } else {
             self.watching = Some(Watch {
                 last: Some(now),
@@ -465,7 +488,9 @@ impl Home {
     /// Pressing Play: start the game, or say what stands in the way and offer the page that fixes it. A press is
     /// never a silent no-op (UI-RULES G3), and a setup that misses a step never starts a game.
     fn play(&mut self, cx: &mut PageCx<'_>) {
-        if matches!(self.state.launch, Launch::Starting | Launch::Started) {
+        if matches!(self.state.launch, Launch::Starting | Launch::Started)
+            || self.watching.is_some()
+        {
             return; // A launch is on its way, or its game runs: one game at a time.
         }
         if self.state.reading() {
@@ -501,8 +526,14 @@ impl Home {
             return;
         };
         match start(cx, &command) {
-            Ok(id) => self.pending.add(Job::Stop, id),
-            Err(e) => self.state.launch = Launch::Failed(e.what.to_owned()),
+            Ok(id) => {
+                self.pending.add(Job::Stop, id);
+                self.stop_sent = true;
+            }
+            Err(e) => {
+                self.state.launch = Launch::Failed(e.what.to_owned());
+                cx.shell.toast(STOP_FAILED_TOAST);
+            }
         }
     }
 
@@ -549,6 +580,19 @@ pub(crate) fn block_text(block: Block) -> ErrorText {
 }
 
 impl Page for Home {
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        self.take_answers(cx);
+        self.follow_game(cx);
+        cx.shell.playing_since = self.watching.map(|w| w.started);
+        // The top bar's Stop is sent from here, so it works from every page and is answered once.
+        if std::mem::take(&mut cx.shell.stop_requested)
+            && self.state.launch == Launch::Started
+            && !self.stop_sent
+        {
+            self.stop_game(cx);
+        }
+    }
+
     fn restore(&mut self, state: &crate::store::AppState) {
         self.profiles.clone_from(&state.shared.profiles);
         self.playtime.clone_from(&state.shared.playtime);
@@ -632,8 +676,9 @@ impl Page for Home {
             cx.shell.play_requested = false;
         }
         if returned && self.state.launch != Launch::Starting && !self.state.reading() {
-            if self.state.launch == Launch::Started {
-                // `raul run` returned once the game started; coming back, Home shows readiness again.
+            if self.state.launch == Launch::Started && self.watching.is_none() {
+                // `raul run` returned once the game started and nothing follows it (an older or unknown run);
+                // coming back, Home shows readiness again. A game that is followed stays running until it ends.
                 self.state.launch = Launch::Idle;
             }
             self.state.config = Fetch::Idle;
@@ -644,14 +689,6 @@ impl Page for Home {
             self.load(cx, first);
         }
         self.take_answers(cx);
-        self.follow_game(ui.ctx());
-        cx.shell.playing_since = self
-            .watching
-            .filter(|_| self.state.launch == Launch::Started)
-            .map(|w| w.started);
-        if std::mem::take(&mut cx.shell.stop_requested) && self.state.launch == Launch::Started {
-            self.stop_game(cx);
-        }
         self.share(cx);
         if self.state.wants_setup() {
             self.state.offered_setup = true;
@@ -1727,7 +1764,7 @@ mod tests {
     }
 
     /// Home as it is a few seconds after a game was started from it in `instance`.
-    fn running_in(instance: &std::path::Path, stop_asked: bool) -> Fixture {
+    fn running_home(instance: &std::path::Path, stop_asked: bool) -> Home {
         let config = Config::with(
             "/users/player/.config/raul/config.toml",
             &[
@@ -1750,7 +1787,11 @@ mod tests {
             started: ago,
             last: None,
         });
-        Fixture::new("running", home)
+        home
+    }
+
+    fn running_in(instance: &std::path::Path, stop_asked: bool) -> Fixture {
+        Fixture::new("running", running_home(instance, stop_asked))
     }
 
     fn lock(instance: &std::path::Path, pid: u32, command: &str) {
@@ -1785,6 +1826,163 @@ mod tests {
                 crate::set_up(&cc.egui_ctx);
                 app
             })
+    }
+
+    /// The app with `home` as its Home page, its jobs recorded in `exec`.
+    fn app_with(home: Home, exec: Arc<Recording>) -> Harness<'static, App> {
+        let app = App::fixture(Fixture::new("running", home), Jobs::new(exec));
+        Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            })
+    }
+
+    fn stops(exec: &Recording) -> usize {
+        exec.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.iter().any(|a| a == "--stop"))
+            .count()
+    }
+
+    #[test]
+    fn stop_in_the_top_bar_sends_one_stop_from_another_page() {
+        let dir = scratch("stop-elsewhere");
+        lock(&dir, std::process::id(), "run nv-rs");
+        let exec = Arc::new(Recording::default());
+        let mut h = app_with(running_home(&dir, false), exec.clone());
+        h.run();
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        for _ in 0..100 {
+            h.run_steps(2);
+            if stops(&exec) > 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.run_steps(6);
+        assert_eq!(stops(&exec), 1, "the stop was sent once, from Settings");
+        assert_eq!(h.state().view(), View::Page(PageId::Settings));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stop_that_fails_is_told_on_the_page_that_is_open() {
+        let dir = scratch("stop-fails");
+        lock(&dir, std::process::id(), "run nv-rs");
+        let exec = Arc::new(Recording::default());
+        *exec.answer.lock().unwrap() = Some(Err(RUN_FAILED_PROBE.to_owned()));
+        let mut h = app_with(running_home(&dir, false), exec.clone());
+        h.run();
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        h.get_by_label_contains("Stop ·").click();
+        for _ in 0..200 {
+            h.run_steps(2);
+            if h.query_by_label(STOP_FAILED_TOAST).is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            h.query_by_label(STOP_FAILED_TOAST).is_some(),
+            "the failure shows on Settings"
+        );
+        assert!(
+            h.query_by_label_contains("Stop ·").is_some(),
+            "the game still runs, so the top bar still offers Stop"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leaving_and_returning_to_home_keeps_a_followed_game_running() {
+        let dir = scratch("return");
+        lock(&dir, std::process::id(), "run nv-rs");
+        let mut h = app_with(running_home(&dir, false), Arc::new(Recording::default()));
+        h.run();
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(4);
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(4);
+        assert!(
+            h.query_all_by_label(STATE_RUNNING).count() > 0,
+            "still playing"
+        );
+        assert!(h.query_by_label_contains("Stop ·").is_some());
+        assert!(
+            h.query_by_label_contains("Playing ·").is_some(),
+            "the status bar says what plays"
+        );
+        assert!(h.get_by_label(PLAY_BIG).accesskit_node().is_disabled());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_game_that_ends_while_another_page_is_open_is_recorded_once_and_the_top_bar_offers_play() {
+        let dir = scratch("ends-elsewhere");
+        lock(&dir, i32::MAX as u32, "run nv-rs");
+        let mut home = running_home(&dir, false);
+        home.session = Some(home.playtime.start(home.profile_name(), now_secs() - 90));
+        // The game is gone from the first look, but Settings is the page that is open.
+        let mut app = App::fixture(
+            Fixture::new("running", home),
+            Jobs::new(Arc::new(Recording::default())),
+        );
+        app.open(View::Page(PageId::Settings));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(h.query_by_label_contains("Stop ·").is_none(), "Stop went");
+        assert!(
+            h.query_by_label("Play").is_some(),
+            "the top bar offers Play"
+        );
+        h.run_steps(3);
+        assert_eq!(
+            h.query_all_by_label_contains("Added to your playtime")
+                .count(),
+            1,
+            "the session was recorded once"
+        );
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(4);
+        assert!(h.query_by_label("1 min").is_some(), "the playtime is 1 min");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn play_does_not_start_a_second_game_while_one_is_followed() {
+        let dir = scratch("second");
+        lock(&dir, std::process::id(), "run nv-rs");
+        let exec = Arc::new(Recording::default());
+        let mut h = app_with(running_home(&dir, false), exec.clone());
+        h.run();
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(3);
+        // The shortcut and the palette ask the same way: through the shell.
+        h.state_mut().shell_mut().play_requested = true;
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(6);
+        assert!(
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|c| c[0] != "run" || c.iter().any(|a| a == "--stop")),
+            "no second game was started"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // Windows cannot tell a gone process from a live one here (the lock is never taken over), so only Unix ends.
