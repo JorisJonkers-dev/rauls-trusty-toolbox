@@ -168,6 +168,17 @@ impl Exec for Machine {
             "detect" => {
                 r#"[{"game":"new-vegas","path":"/games/nv","storefront":"Steam","version":null,"supported_version":null,"missing_dlc":[]},{"game":"fallout3","path":"/games/fo3","storefront":"Steam","version":null,"supported_version":null,"missing_dlc":[]}]"#.to_owned()
             }
+            "target" => {
+                // What `raul target nv-rs` leaves on disk, which a resumed wizard reads to see the engine is set.
+                let dir = std::path::Path::new(&args[3]);
+                std::fs::create_dir_all(dir).unwrap();
+                std::fs::write(
+                    dir.join("nvmod-instance.json"),
+                    r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+                )
+                .unwrap();
+                String::new()
+            }
             "space" => r#"{"folder":"/s","free_bytes":150000000000,"total_bytes":500000000000}"#.to_owned(),
             "profile" => r#"{"schema_version":1,"name":"Default","instance":"/i","created":true}"#.to_owned(),
             "mods" => {
@@ -252,6 +263,17 @@ fn has(h: &Harness<'static, App>, text: &str) -> bool {
     h.query_by_label_contains(text).is_some()
 }
 
+/// A storage folder of this test's own, so what `raul target` leaves on disk never reaches another test.
+fn fresh_storage() -> String {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    format!(
+        "{}/raul-j1-s{n}-{}/storage",
+        std::env::temp_dir().display(),
+        std::process::id()
+    )
+}
+
 /// A picker that answers every Browse with `path`.
 fn picks(path: &str) -> Picker {
     Picker::with(Arc::new(Answers::new(Reply::Chosen(path.into()))))
@@ -297,7 +319,8 @@ fn finish(h: &mut Harness<'static, App>) {
 #[test]
 fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     let m = Machine::new();
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let storage = fresh_storage();
+    let mut h = window(&m, picks(&storage));
     to_ttw(&mut h);
     // TTW: Fallout 3 found by itself, the installer picked with Browse (second Browse on the page), then Add TTW.
     h.get_all_by_label(BROWSE).nth(1).unwrap().click();
@@ -316,17 +339,14 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     finish(&mut h);
     // Each write ran once, with the arguments of the button that started it.
     assert_eq!(m.count(&["config", "set", "game.newvegas", "/games/nv"]), 1);
-    assert_eq!(
-        m.count(&["config", "set", "storage.root", "/tmp/raul-j1/storage"]),
-        1
-    );
+    assert_eq!(m.count(&["config", "set", "storage.root", &storage]), 1);
     assert_eq!(
         m.count(&[
             "init",
             "--base",
             "/games/nv",
             "--instance",
-            "/tmp/raul-j1/storage/instance"
+            &format!("{storage}/instance")
         ]),
         1
     );
@@ -336,7 +356,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
             "target",
             "nv-rs",
             "--instance",
-            "/tmp/raul-j1/storage/instance"
+            &format!("{storage}/instance")
         ]),
         1
     );
@@ -345,7 +365,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
         1
     );
     assert_eq!(
-        m.count(&["ttw", "--instance", "/tmp/raul-j1/storage/instance"]),
+        m.count(&["ttw", "--instance", &format!("{storage}/instance")]),
         1
     );
     assert_eq!(m.count(&["lod", "generate"]), 1);
@@ -363,7 +383,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
 #[test]
 fn j1_ttw_skipped_empty_profile_and_lod_later() {
     let m = Machine::new();
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
@@ -392,7 +412,7 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
         "The installer file is not a TTW package",
         false,
     ));
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     h.get_all_by_label(BROWSE).nth(1).unwrap().click();
     settle(&mut h);
@@ -421,7 +441,7 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
 fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
     let m = Machine::new();
     *m.lod.lock().unwrap() = Source::Stream(lod_stream("failed", "lodwright stopped"));
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
@@ -450,7 +470,7 @@ fn j1_leaving_with_an_install_running_loses_neither_the_job_nor_its_result() {
     let m = Machine::new();
     let gate = Arc::new(Gate::default());
     *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     h.get_all_by_label(BROWSE).nth(1).unwrap().click();
     settle(&mut h);
@@ -488,51 +508,229 @@ fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_se
     assert_eq!(m.count(&["config", "set", "storage.root"]), 0);
 }
 
-#[test]
-fn j1_a_restart_halfway_resumes_where_it_was_left() {
-    let m = Machine::new();
-    let dir = std::env::temp_dir().join(format!("raul-j1-restart-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("state.json");
-    let build = |m: &Arc<Machine>| {
-        let jobs = Jobs::new(m.clone()).scripted(SCRIPTED);
-        let mut h = Harness::builder()
-            .with_size([1280.0, 800.0])
-            .build_eframe(|cc| {
-                App::new(jobs).with_store(raul_gui::store::Store::at(file.clone()), &cc.egui_ctx)
-            });
-        h.state_mut().shell_mut().picker = picks("/tmp/raul-j1-restart/storage");
-        settle(&mut h);
-        h
-    };
-    {
-        let mut h = build(&m);
-        to_ttw(&mut h);
-        assert!(has(&h, "Optional"));
-    }
-    // `raul target nv-rs` wrote the Instance file; the machine has no disk, so the test leaves what the command left.
-    let instance = std::path::Path::new("/tmp/raul-j1-restart/storage/instance");
-    std::fs::create_dir_all(instance).unwrap();
-    std::fs::write(
-        instance.join("nvmod-instance.json"),
-        r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
-    )
-    .unwrap();
-    let mut h = build(&m);
-    // The game folder is saved, so Home does not hand the run to the wizard; the player opens setup again.
-    assert_eq!(h.state().view(), View::Page(PageId::Home));
-    h.state_mut().open(View::Flow(Flow::Setup));
+/// A window on the saved state file `file`, as the app starts: Home first, which hands the run to setup when it must.
+fn start_app(m: &Arc<Machine>, file: &std::path::Path, storage: &str) -> Harness<'static, App> {
+    let jobs = Jobs::new(m.clone()).scripted(SCRIPTED);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            App::new(jobs).with_store(raul_gui::store::Store::at(file.to_path_buf()), &cc.egui_ctx)
+        });
+    h.state_mut().shell_mut().picker = picks(storage);
     settle(&mut h);
-    assert!(has(&h, "Optional"), "the wizard is back on the TTW step");
-    assert!(!has(&h, START));
+    h
+}
+
+/// A folder of this test's own for the state file and the storage folder.
+fn scratch(name: &str) -> (std::path::PathBuf, String) {
+    let dir = std::env::temp_dir().join(format!("raul-j1-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all("/tmp/raul-j1-restart");
+    std::fs::create_dir_all(&dir).unwrap();
+    let storage = dir.join("storage").to_string_lossy().into_owned();
+    (dir.join("state.json"), storage)
+}
+
+/// Clicks from Welcome to the step numbered `step` (2 to 8).
+fn walk_to(h: &mut Harness<'static, App>, step: usize) {
+    assert_eq!(
+        h.state().view(),
+        View::Flow(Flow::Setup),
+        "a first run opens the wizard"
+    );
+    press(h, START);
+    if step >= 3 {
+        press(h, NEXT);
+    }
+    if step >= 4 {
+        press(h, BROWSE);
+        press(h, NEXT);
+    }
+    if step >= 5 {
+        press(h, SET_UP_ENGINE);
+        for _ in 0..100 {
+            if has(h, "Installed") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            settle(h);
+        }
+        press(h, NEXT);
+    }
+    if step >= 6 {
+        press(h, TTW_SKIP);
+        press(h, NEXT_NO_TTW);
+    }
+    if step >= 7 {
+        press(h, NEXT);
+    }
+    if step >= 8 {
+        press(h, LATER);
+        press(h, NEXT);
+    }
+}
+
+/// What each step shows, to tell a resumed step from another.
+const SHOWS: [(usize, &str); 6] = [
+    (3, "Toolbox storage"),
+    (4, "Install the engine"),
+    (5, "Tale of Two Wastelands"),
+    (6, "Pick a starting profile"),
+    (7, "First LOD"),
+    (8, "You're set."),
+];
+
+#[test]
+fn j1_a_restart_at_each_of_steps_3_to_8_reopens_setup_at_that_step() {
+    for (step, shows) in SHOWS {
+        let m = Machine::new();
+        let (file, storage) = scratch(&format!("restart{step}"));
+        {
+            let mut h = start_app(&m, &file, &storage);
+            walk_to(&mut h, step);
+            assert!(has(&h, shows), "step {step} is shown before the restart");
+        }
+        let h = start_app(&m, &file, &storage);
+        assert_eq!(
+            h.state().view(),
+            View::Flow(Flow::Setup),
+            "step {step}: setup reopens on its own"
+        );
+        assert!(has(&h, shows), "step {step}: the saved step is shown");
+        assert!(!has(&h, START));
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[test]
+fn j1_the_choices_made_so_far_come_back_with_the_step() {
+    let m = Machine::new();
+    let (file, storage) = scratch("choices");
+    {
+        let mut h = start_app(&m, &file, &storage);
+        walk_to(&mut h, 6);
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
+            .click();
+        settle(&mut h);
+    }
+    let mut h = start_app(&m, &file, &storage);
+    assert!(has(&h, "Pick a starting profile"));
+    press(&mut h, NEXT);
+    // TTW was skipped before the restart; the Empty card was pressed on the step.
+    assert_eq!(m.count(&["ttw"]), 0);
+    assert!(
+        m.calls()
+            .iter()
+            .all(|c| c[0] != "modlist" || c.contains(&"--dry-run".to_owned()))
+    );
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[test]
+fn j1_a_finished_setup_does_not_reopen() {
+    let m = Machine::new();
+    let (file, storage) = scratch("finished");
+    {
+        let mut h = start_app(&m, &file, &storage);
+        walk_to(&mut h, 8);
+        finish(&mut h);
+    }
+    let h = start_app(&m, &file, &storage);
+    assert_eq!(h.state().view(), View::Page(PageId::Home));
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[test]
+fn j1_leaving_setup_on_purpose_keeps_it_closed_after_a_restart() {
+    for how in ["logo", "number key", "palette"] {
+        let m = Machine::new();
+        let (file, storage) = scratch(&format!("left{}", how.len()));
+        {
+            let mut h = start_app(&m, &file, &storage);
+            walk_to(&mut h, 4);
+            match how {
+                "logo" => h.get_by_label("Leave setup").click(),
+                "number key" => h.key_press(egui::Key::Num1),
+                _ => {
+                    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+                    h.run_steps(4);
+                    h.key_press(egui::Key::Enter);
+                }
+            }
+            h.run_steps(8);
+            assert_ne!(
+                h.state().view(),
+                View::Flow(Flow::Setup),
+                "{how} leaves setup"
+            );
+        }
+        let h = start_app(&m, &file, &storage);
+        assert_ne!(
+            h.state().view(),
+            View::Flow(Flow::Setup),
+            "{how}: setup stays closed"
+        );
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[test]
+fn j1_a_state_file_from_before_this_change_does_not_pull_a_working_setup_back_in() {
+    let m = Machine::new();
+    let (file, storage) = scratch("old");
+    {
+        let mut h = start_app(&m, &file, &storage);
+        walk_to(&mut h, 7);
+    }
+    // The file as an older build wrote it: the wizard's step and choices, and nothing about started or left.
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let setup = doc["shared"]["setup"]
+        .as_object_mut()
+        .expect("the wizard's progress");
+    assert!(
+        setup.remove("started").is_some(),
+        "the new file says whether setup started"
+    );
+    setup.remove("left");
+    std::fs::write(&file, serde_json::to_string(&doc).unwrap()).unwrap();
+    let h = start_app(&m, &file, &storage);
+    assert_eq!(h.state().view(), View::Page(PageId::Home));
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[test]
+fn j1_a_job_cut_off_by_the_restart_shows_what_is_on_disk() {
+    let m = Machine::new();
+    let gate = Arc::new(Gate::default());
+    *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
+    let (file, storage) = scratch("cut");
+    {
+        let mut h = start_app(&m, &file, &storage);
+        walk_to(&mut h, 5);
+        h.get_all_by_label(BROWSE).nth(1).unwrap().click();
+        settle(&mut h);
+        h.get_by_label(TTW_ADD).click();
+        h.run_steps(8);
+        assert!(
+            has(&h, TTW_CANCEL),
+            "the install was running when the app closed"
+        );
+    }
+    // The install never finished, and nothing says it did.
+    let h = start_app(&m, &file, &storage);
+    assert_eq!(h.state().view(), View::Flow(Flow::Setup));
+    assert!(has(&h, "Optional"));
+    assert!(!has(&h, TTW_CANCEL), "no job that no longer runs");
+    assert!(!has(&h, "TTW added"), "no success that did not happen");
+    assert!(has(&h, TTW_ADD) || has(&h, TTW_SKIP));
+    gate.release(TTW_OK.to_owned());
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
 
 #[test]
 fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() {
     let m = Machine::with_mods(3);
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
@@ -555,14 +753,8 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     press(&mut h, START);
     press(&mut h, NEXT);
     press(&mut h, NEXT);
-    press(&mut h, SET_UP_ENGINE);
-    for _ in 0..100 {
-        if has(&h, "Installed") {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-        settle(&mut h);
-    }
+    // The Instance runs on the engine already: the step shows it, with nothing to install.
+    assert!(has(&h, "Installed"));
     press(&mut h, NEXT);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
@@ -580,7 +772,7 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
 #[test]
 fn every_step_has_keyboard_reachable_buttons_with_accessible_names() {
     let m = Machine::new();
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     // Start by keyboard: focus the button and press Enter.
     h.get_by_label(START).focus();
     h.run_steps(2);
@@ -607,7 +799,7 @@ fn reduced_motion_shows_the_working_steps_without_animation() {
     let m = Machine::new();
     let gate = Arc::new(Gate::default());
     *m.lod.lock().unwrap() = Source::Gate(gate.clone());
-    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let mut h = window(&m, picks(&fresh_storage()));
     let ctx = h.ctx.clone();
     let mut d = raul_gui::theme::display(&ctx);
     d.reduce_motion = true;

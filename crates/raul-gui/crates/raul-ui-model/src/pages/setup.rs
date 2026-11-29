@@ -91,8 +91,21 @@ pub struct Progress {
     pub profile: Option<String>,
     /// The starting profile that was chosen, once the Profile step went on.
     pub starting: Option<Starting>,
+    /// The wizard was started (Start was pressed). A state file from before this field has none, so it never asks
+    /// setup to reopen on its own.
+    pub started: bool,
+    /// The player left setup on purpose (the logo, a number key or the palette) without finishing it.
+    pub left: bool,
     /// The wizard reached its end; opening it again starts over.
     pub finished: bool,
+}
+
+impl Progress {
+    /// Whether setup was started and neither finished nor left on purpose: the next start opens it again where it
+    /// stopped.
+    pub fn unfinished(&self) -> bool {
+        self.started && !self.finished && !self.left
+    }
 }
 
 /// The starting profiles the Profile step offers: the Mod list raul carries, and an empty one. There is no Vanilla+
@@ -604,7 +617,10 @@ impl State {
             },
             profile: Some(self.profile.trim().to_owned())
                 .filter(|p| !p.is_empty() && self.step > Step::Profile),
-            starting: (self.step > Step::Profile).then_some(self.starting),
+            starting: (self.step > Step::Profile || self.pick == Pick::Clicked)
+                .then_some(self.starting),
+            started: self.step > Step::Welcome || self.finished,
+            left: false,
             finished: self.finished,
         }
     }
@@ -1042,6 +1058,8 @@ mod tests {
                 lod: Choice::Skipped,
                 profile: Some("Mine".into()),
                 starting: Some(Starting::Beautiful),
+                started: true,
+                left: false,
                 finished: false,
             }
         );
@@ -1256,5 +1274,48 @@ mod tests {
             vec![Key::Fallout3, Key::TtwPackage],
             "Add TTW saves the Fallout 3 folder and the installer file"
         );
+    }
+}
+
+#[cfg(test)]
+mod reopen_tests {
+    use super::*;
+
+    #[test]
+    fn setup_is_unfinished_only_when_started_and_neither_finished_nor_left() {
+        let started = Progress {
+            started: true,
+            ..Progress::default()
+        };
+        assert!(started.unfinished());
+        assert!(
+            !Progress::default().unfinished(),
+            "an older file has no started"
+        );
+        assert!(
+            !Progress {
+                finished: true,
+                ..started.clone()
+            }
+            .unfinished()
+        );
+        assert!(
+            !Progress {
+                left: true,
+                ..started
+            }
+            .unfinished()
+        );
+        // An older file reads, with the new fields off.
+        let old: Progress = serde_json::from_str(r#"{"step":"Lod","ttw":"Skipped"}"#).unwrap();
+        assert!(!old.started && !old.left && !old.unfinished());
+    }
+
+    #[test]
+    fn the_wizard_says_it_started_once_it_is_past_welcome() {
+        let mut s = State::default();
+        assert!(!s.progress().started);
+        s.step = Step::Game;
+        assert!(s.progress().started && s.progress().unfinished());
     }
 }

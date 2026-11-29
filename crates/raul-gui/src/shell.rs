@@ -77,6 +77,10 @@ pub struct App {
     store: Option<Store>,
     /// The state of the last frame, which the exit saves again when a write failed.
     latest: Option<AppState>,
+    /// The view the last frame showed, to see setup being left.
+    last_view: View,
+    /// Setup was left on purpose since it was last shown, which the state file keeps.
+    setup_left: bool,
 }
 
 /// How the shell keeps [`ShellState::instance`] current: one `raul config get instance` at start, and another after
@@ -125,6 +129,8 @@ impl App {
             undone: Vec::new(),
             store: None,
             latest: None,
+            last_view: View::Page(PageId::Home),
+            setup_left: false,
         }
     }
 
@@ -142,6 +148,8 @@ impl App {
         if let Some(profiles) = state.shared.profiles.clone() {
             self.profiles = profiles;
         }
+        // Setup that was started and neither finished nor left on purpose opens again, where it stopped.
+        self.shell.setup_pending = state.shared.setup.unfinished();
         self.store = Some(store);
         self
     }
@@ -154,6 +162,7 @@ impl App {
         for page in &self.pages {
             page.capture(&mut state);
         }
+        state.shared.setup.left |= self.setup_left;
         state.shared.profiles = Some(self.profiles.clone());
         state
     }
@@ -331,6 +340,7 @@ impl App {
         self.keys(&ctx);
         self.persist(&ctx);
         self.shell.picker.end_frame();
+        self.track_setup();
         if let Some(view) = self.shell.go_to.take() {
             self.view = view;
         }
@@ -371,6 +381,18 @@ impl App {
             } else {
                 Untested::Hidden
             };
+    }
+
+    /// Notices setup being left or shown: leaving it by any way but Go to Home is leaving on purpose, and the state file
+    /// keeps that until setup is shown again.
+    fn track_setup(&mut self) {
+        let setup = View::Flow(Flow::Setup);
+        if self.view == setup {
+            self.setup_left = false;
+        } else if self.last_view == setup {
+            self.setup_left = true;
+        }
+        self.last_view = self.view;
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).

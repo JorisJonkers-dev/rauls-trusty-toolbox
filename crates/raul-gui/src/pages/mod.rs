@@ -114,6 +114,8 @@ pub struct ShellState {
     pub picker: crate::picker::Picker,
     /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
     pub setup: SetupOffer,
+    /// The state file says setup was started and not finished or left: Home hands the run to it once.
+    pub setup_pending: bool,
 }
 
 impl ShellState {
