@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795914863863,
+  "lastUpdate": 1795915858627,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15287,6 +15287,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.301538,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5ac94c85dd48417c346a537f4b19174afe5c84d5",
+          "message": "feat(gui): Home untested-setup warning, one-line setup rows, profile menu icons (#772)\n\n* feat(gui): Home warns on an untested setup, single-line setup rows; profile menu icons\n\nThe status card heading takes the warning style while the setup has no stability test. Setup rows are one line with the path in hover text, and the floating Check again pill is gone (Home re-reads when you return). The profile menu shows a person icon per profile and an icon per action, and the Profile button no longer stays highlighted while its menu is open.\n\n* fix(gui): keep the profile chip lit while it has keyboard focus\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T01:29:12Z",
+          "tree_id": "6016023c32dc88e7a8c167391295f78f01055f18",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5ac94c85dd48417c346a537f4b19174afe5c84d5"
+        },
+        "date": 1795915857579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.615505,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.005746,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 28.584155,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.036228,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.240143,
             "unit": "ms"
           }
         ]
