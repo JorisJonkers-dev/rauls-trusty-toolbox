@@ -1751,7 +1751,7 @@ fn looking(name: &'static str, state: State) -> Fixture {
     }
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let mut loading = State::new(Some(INSTANCE.to_owned()));
@@ -2463,10 +2463,11 @@ mod tests {
             let mut h = harness(fixture, exec.clone());
             h.run();
             h.get_by_label(BROWSE).click();
-            for _ in 0..30 {
-                h.run_steps(2);
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            crate::picker::fake::until_answered(|| {
+                h.run_steps(1);
+                h.state_mut().shell_mut().picker.is_open()
+            });
+            h.run_steps(4);
             let field = h
                 .query_by_role(eframe::egui::accesskit::Role::TextInput)
                 .is_some();
@@ -2498,10 +2499,11 @@ mod tests {
             "still open: it blocks a second one"
         );
         backend.release();
-        for _ in 0..40 {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        h.run_steps(4);
         assert!(!h.state_mut().shell_mut().picker.is_open());
         h.state_mut()
             .open(View::Flow(raul_ui_model::pages::Flow::Ttw));

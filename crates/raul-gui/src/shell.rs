@@ -178,7 +178,7 @@ impl App {
         }
     }
 
-    /// The shell showing only `page` with `shell` around it, as the snapshot tests render a fixture.
+    /// The shell showing only `page` with `shell` around it, as the tests show a fixture.
     ///
     /// # Panics
     /// When the fixture's view is not in the page registry, so a fixture never renders as a blank page.

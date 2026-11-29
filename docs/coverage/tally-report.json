@@ -9,7 +9,7 @@
     "implemented": 178,
     "tagged": 172,
     "passing": 172,
-    "covered": 146,
+    "covered": 147,
     "gated": 3,
     "not_applicable": 0,
     "deferred": 1
@@ -22,7 +22,7 @@
       "implemented": 178,
       "tagged": 172,
       "passing": 172,
-      "covered": 146,
+      "covered": 147,
       "gated": 3,
       "not_applicable": 0,
       "deferred": 1
@@ -929,7 +929,7 @@
         "implemented": 15,
         "tagged": 15,
         "passing": 15,
-        "covered": 10,
+        "covered": 11,
         "gated": 0,
         "not_applicable": 0,
         "deferred": 0
@@ -1075,7 +1075,7 @@
             "implemented": 7,
             "tagged": 7,
             "passing": 7,
-            "covered": 6,
+            "covered": 7,
             "gated": 0,
             "not_applicable": 0,
             "deferred": 0
@@ -1124,17 +1124,18 @@
               }
             },
             {
-              "id": "gui.shell.snapshots",
-              "title": "Every page matches its picture",
+              "id": "gui.shell.overlays_by_keyboard",
+              "title": "The palette and the Shortcuts overlay open and close with the keyboard",
               "origin": "ours",
-              "state": "passing",
+              "state": "covered",
               "tests": [
-                "crates/raul-gui/tests/snapshots.rs::every_page_fixture_matches_its_snapshot"
+                "crates/raul-gui/tests/palette.rs::ctrl_k_opens_the_palette_and_escape_closes_it",
+                "crates/raul-gui/tests/palette.rs::the_question_mark_opens_the_shortcuts_and_close_or_escape_ends_them"
               ],
               "platforms": {
                 "linux": true,
-                "macos": false,
-                "windows": false
+                "macos": true,
+                "windows": true
               }
             },
             {

@@ -2938,7 +2938,7 @@ fn out_of_date(state: &str, reason: &str) -> State {
     s
 }
 
-/// The states the snapshot tests render (UI-RULES S1).
+/// The states the tests run (UI-RULES S1).
 #[allow(clippy::too_many_lines)] // one list of named states
 pub fn fixtures() -> Vec<Fixture> {
     let mut empty = State::default();

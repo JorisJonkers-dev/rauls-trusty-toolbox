@@ -1541,7 +1541,7 @@ fn with_mod(state: State, texture: u32, freshness: Option<(&str, &str)>) -> Lod 
     }
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 #[allow(clippy::too_many_lines)] // one list of states
 pub fn fixtures() -> Vec<Fixture> {
     const WORLDS: &[&str] = &["NorthRidge", "OldHighway"];

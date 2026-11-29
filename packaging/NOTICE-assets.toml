@@ -55,6 +55,18 @@ source = "a screenshot of Fallout: New Vegas with Tale of Two Wastelands taken w
 license = "game content is the property of its owners (Bethesda Softworks / ZeniMax); kept as a small screenshot for documentation"
 
 [[asset]]
+path = "docs/images/home.png"
+what = "README picture: raul's Home page with made-up example data, drawn by crates/raul-gui/examples/pictures.rs"
+source = "this repository"
+license = "GPL-3.0-only"
+
+[[asset]]
+path = "docs/images/tour/"
+what = "the pictures of docs/TOUR.md: raul's own pages with made-up example data, drawn by crates/raul-gui/examples/pictures.rs"
+source = "this repository"
+license = "GPL-3.0-only"
+
+[[asset]]
 path = "docs/images/raul-journey.svg"
 what = "README diagram: raul's six steps from finding the game to playing"
 source = "this repository"

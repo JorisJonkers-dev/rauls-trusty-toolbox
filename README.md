@@ -6,7 +6,7 @@ Raul's tRusty Toolbox, or **raul**, is one app that sets up Fallout: New Vegas w
 It works on Linux, Windows and macOS, and it never changes your game folder.
 
 <p align="center">
-  <img src="crates/raul-gui/tests/snapshots/home/home-ready.png" alt="raul's Home page: a check list for the game folder, storage, Tale of Two Wastelands, load order and distant view, and a Play now button" width="800">
+  <img src="docs/images/home.png" alt="raul's Home page: a check list for the game folder, storage, Tale of Two Wastelands, load order and distant view, and a Play now button" width="800">
 </p>
 
 ## From game to playing, in six steps
