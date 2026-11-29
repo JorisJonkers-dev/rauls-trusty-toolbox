@@ -15,7 +15,7 @@ use raul_ui_model::pages::mods_install::{Locked, PageInfo};
 use raul_ui_model::wizard::{FomodOption, FomodQuestion, GroupRule, OptionKind};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
 /// Question id (`step/group`) to the names of the options chosen.
@@ -57,7 +57,8 @@ impl Worker {
     pub fn open(instance: &Path, profile: Option<&str>, archive: &Path) -> Worker {
         let (ask_send, ask_receive) = channel::<Ask>();
         let (reply_send, reply_receive) = channel::<Reply>();
-        let (instance, archive): (PathBuf, PathBuf) = (instance.to_path_buf(), archive.to_path_buf());
+        let (instance, archive): (PathBuf, PathBuf) =
+            (instance.to_path_buf(), archive.to_path_buf());
         let profile = profile.map(str::to_owned);
         let thread = std::thread::spawn(move || {
             let opened = NvmodInstance::open_read_only(&instance)
@@ -110,10 +111,7 @@ impl Worker {
 
     /// The next thing the worker said, if it said anything since the last call.
     pub fn poll(&self) -> Option<Reply> {
-        match self.replies.try_recv() {
-            Ok(reply) => Some(reply),
-            Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
-        }
+        self.replies.try_recv().ok()
     }
 
     /// Lets go of the session: the thread ends after the call it is in, and the scratch folder goes with it.
@@ -253,7 +251,11 @@ pub fn plan_of(plan: &PlanEvent) -> PlanSummary {
             Path::new(f)
                 .extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| ["esp", "esm", "esl"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+                .is_some_and(|e| {
+                    ["esp", "esm", "esl"]
+                        .iter()
+                        .any(|x| e.eq_ignore_ascii_case(x))
+                })
         })
         .cloned()
         .collect();

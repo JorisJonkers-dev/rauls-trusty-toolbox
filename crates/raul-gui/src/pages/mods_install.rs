@@ -10,7 +10,6 @@ use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
-use raul_ui_service::fomod_session::{self, Answers, Ask as Question, Reply as Said, Worker};
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
@@ -22,6 +21,7 @@ use raul_ui_model::pages::mods_install::{
 };
 use raul_ui_model::wizard::{AnswerError, FomodQuestion, GroupRule, OptionKind};
 use raul_ui_service::dto::parse_install_report;
+use raul_ui_service::fomod_session::{self, Answers, Ask as Question, Reply as Said, Worker};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -603,10 +603,11 @@ impl Panel {
                 }
             }
         }
-        if self.worker.is_some() && self.state.phase == Phase::Planning {
-            if let Some(ctx) = &cx.repaint {
-                ctx.request_repaint_after(std::time::Duration::from_millis(50));
-            }
+        if self.worker.is_some()
+            && self.state.phase == Phase::Planning
+            && let Some(ctx) = &cx.repaint
+        {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
 
@@ -949,9 +950,9 @@ impl Panel {
                 _ => {}
             }
             let r = super::mods::stable(ui, ("fomod-option", &q.id, &o.name), |ui| {
-                    option_card(ui, t, one, on, usable && !fixed, &label, &o.description)
-                })
-                .inner;
+                option_card(ui, t, one, on, usable && !fixed, &label, &o.description)
+            })
+            .inner;
             if r.hovered() || r.has_focus() {
                 touched = Some((q.id.clone(), o.name.clone()));
             }

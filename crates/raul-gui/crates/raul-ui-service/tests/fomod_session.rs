@@ -36,7 +36,10 @@ fn wait(worker: &Worker) -> Reply {
         if let Some(reply) = worker.poll() {
             return reply;
         }
-        assert!(start.elapsed() < Duration::from_secs(30), "the worker said nothing");
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the worker said nothing"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -44,24 +47,27 @@ fn wait(worker: &Worker) -> Reply {
 /// How many scratch folders of this process the engine has left in the temp folder.
 fn scratch_folders() -> usize {
     let prefix = format!("nvmod-install-{}-", std::process::id());
-    std::fs::read_dir(std::env::temp_dir())
-        .map(|d| {
-            d.flatten()
-                .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
-                .count()
-        })
-        .unwrap_or(0)
+    std::fs::read_dir(std::env::temp_dir()).map_or(0, |d| {
+        d.flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
+            .count()
+    })
 }
 
 #[test]
-fn one_session_asks_the_page_the_author_settled_and_the_answer_decides_the_plan_and_closing_lets_go() {
+fn one_session_asks_the_page_the_author_settled_and_the_answer_decides_the_plan_and_closing_lets_go()
+ {
     let inst = Instance::new();
     let file = inst.root().join("Vanity.zip");
     archive(&file);
     assert_eq!(scratch_folders(), 0);
     let worker = Worker::open(&inst.root(), None, &file);
     assert_eq!(wait(&worker), Reply::Opened { fomod: true });
-    assert_eq!(scratch_folders(), 1, "the archive is extracted once, for the whole dialog");
+    assert_eq!(
+        scratch_folders(),
+        1,
+        "the archive is extracted once, for the whole dialog"
+    );
     // With no answers the page is asked, with the author's recommendation ticked.
     worker.ask(Ask {
         answers: Answers::new(),
@@ -75,7 +81,7 @@ fn one_session_asks_the_page_the_author_settled_and_the_answer_decides_the_plan_
     };
     let page = page_of(&step);
     assert_eq!(page.questions.len(), 1);
-    assert!(page.info.locked.is_empty());
+    assert_eq!(page.info.locked.len(), 0);
     assert_eq!(page.ticked["Game Version/Runtime"], ["SE"]);
     // The other pick gives the plan with that file.
     worker.ask(Ask {
@@ -98,7 +104,11 @@ fn one_session_asks_the_page_the_author_settled_and_the_answer_decides_the_plan_
     });
     assert!(matches!(wait(&worker), Reply::Failed(_)));
     worker.close_and_wait();
-    assert_eq!(scratch_folders(), 0, "closing removes the extracted archive");
+    assert_eq!(
+        scratch_folders(),
+        0,
+        "closing removes the extracted archive"
+    );
     // An archive that is not there is refused in words (after the count: it shares the process).
     let worker = Worker::open(&inst.root(), None, &inst.root().join("missing.zip"));
     assert!(matches!(wait(&worker), Reply::Failed(why) if !why.is_empty()));

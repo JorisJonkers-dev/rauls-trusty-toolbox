@@ -1696,16 +1696,25 @@ fn pick(h: &mut Harness<'static, App>, role: egui::Role, option: &str) {
     h.run_steps(2);
 }
 
+/// Whether the option `name` of `role` is ticked in the dialog on show.
+fn is_ticked(h: &Harness<'static, App>, role: egui::Role, name: &str) -> bool {
+    h.get_by_role_and_label(role, name)
+        .accesskit_node()
+        .toggled()
+        == Some(egui::accesskit::Toggled::True)
+}
+
 fn mod_files(f: &Instance, name: &str) -> Vec<String> {
     let dir = f.path(&format!("storage/instance/mods/{name}"));
-    let mut files: Vec<String> = std::fs::read_dir(dir)
-        .map(|d| {
+    let mut files: Vec<String> = std::fs::read_dir(dir).map_or_else(
+        |_| Vec::new(),
+        |d| {
             d.flatten()
                 .filter(|e| e.path().is_file() && e.file_name() != "meta.ini")
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .collect()
-        })
-        .unwrap_or_default();
+        },
+    );
     files.sort();
     files
 }
@@ -1823,12 +1832,7 @@ fn back_and_a_different_pick_hide_the_page_and_its_answer_is_not_sent() {
         // Back to the second page, back to the first: the picks are ticked as they were.
         click(&mut h, "Back");
         until(&mut h, "page 2", |h| has(h, "Page 2 · Details"));
-        assert!(
-            h.get_by_role_and_label(egui::Role::RadioButton, "Yankee")
-                .accesskit_node()
-                .toggled()
-                == Some(egui::accesskit::Toggled::True)
-        );
+        assert!(is_ticked(&h, egui::Role::RadioButton, "Yankee"));
         click(&mut h, "Back");
         until(&mut h, "page 1", |h| has(h, "Page 1 · Branch"));
         pick(&mut h, egui::Role::RadioButton, "Beta");
@@ -1836,10 +1840,7 @@ fn back_and_a_different_pick_hide_the_page_and_its_answer_is_not_sent() {
         // Beta hides the Details page: the next page is the last one, with Quebec ticked from before.
         until(&mut h, "the finish page", |h| has(h, "Page 2 · Finish"));
         assert!(
-            h.get_by_role_and_label(egui::Role::CheckBox, "Quebec")
-                .accesskit_node()
-                .toggled()
-                == Some(egui::accesskit::Toggled::True),
+            is_ticked(&h, egui::Role::CheckBox, "Quebec"),
             "the earlier pick of the page that came back is ticked"
         );
         click(&mut h, "Next");
@@ -1856,58 +1857,61 @@ fn back_and_a_different_pick_hide_the_page_and_its_answer_is_not_sent() {
 fn all_kinds() -> ZipBuilder {
     installer(
         "Kinds",
-        &[step(
-            "Everything",
-            "",
-            &[
-                group(
-                    "Core",
-                    "SelectAll",
-                    &[
-                        plugin("Base", None, "base.txt", "Required"),
-                        plugin("Glue", None, "glue.txt", "Optional"),
-                    ],
-                ),
-                group(
-                    "One",
-                    "SelectExactlyOne",
-                    &[
-                        plugin("O1", None, "o1.txt", "Optional"),
-                        plugin("O2", None, "o2.txt", "Recommended"),
-                    ],
-                ),
-                group(
-                    "Any",
-                    "SelectAny",
-                    &[
-                        plugin("A1", None, "a1.txt", "Required"),
-                        plugin("A2", None, "a2.txt", "Optional"),
-                    ],
-                ),
-            ],
-        ), step(
-            "More",
-            "",
-            &[
-                group(
-                    "Most",
-                    "SelectAtMostOne",
-                    &[
-                        plugin("M1", None, "m1.txt", "Optional"),
-                        plugin("M2", None, "m2.txt", "Optional"),
-                    ],
-                ),
-                group(
-                    "Least",
-                    "SelectAtLeastOne",
-                    &[
-                        plugin("L1", None, "l1.txt", "Optional"),
-                        plugin("L2", None, "l2.txt", "CouldBeUsable"),
-                        plugin("L3", None, "l3.txt", "NotUsable"),
-                    ],
-                ),
-            ],
-        )],
+        &[
+            step(
+                "Everything",
+                "",
+                &[
+                    group(
+                        "Core",
+                        "SelectAll",
+                        &[
+                            plugin("Base", None, "base.txt", "Required"),
+                            plugin("Glue", None, "glue.txt", "Optional"),
+                        ],
+                    ),
+                    group(
+                        "One",
+                        "SelectExactlyOne",
+                        &[
+                            plugin("O1", None, "o1.txt", "Optional"),
+                            plugin("O2", None, "o2.txt", "Recommended"),
+                        ],
+                    ),
+                    group(
+                        "Any",
+                        "SelectAny",
+                        &[
+                            plugin("A1", None, "a1.txt", "Required"),
+                            plugin("A2", None, "a2.txt", "Optional"),
+                        ],
+                    ),
+                ],
+            ),
+            step(
+                "More",
+                "",
+                &[
+                    group(
+                        "Most",
+                        "SelectAtMostOne",
+                        &[
+                            plugin("M1", None, "m1.txt", "Optional"),
+                            plugin("M2", None, "m2.txt", "Optional"),
+                        ],
+                    ),
+                    group(
+                        "Least",
+                        "SelectAtLeastOne",
+                        &[
+                            plugin("L1", None, "l1.txt", "Optional"),
+                            plugin("L2", None, "l2.txt", "CouldBeUsable"),
+                            plugin("L3", None, "l3.txt", "NotUsable"),
+                        ],
+                    ),
+                ],
+            ),
+        ],
         &[
             "base.txt", "glue.txt", "o1.txt", "o2.txt", "m1.txt", "m2.txt", "l1.txt", "l2.txt",
             "l3.txt", "a1.txt", "a2.txt",
@@ -1923,19 +1927,11 @@ fn every_kind_of_group_is_shown_and_what_is_chosen_is_what_is_installed() {
     open_archive(&mut h, "Kinds.zip");
     until(&mut h, "the page", |h| has(h, "Page 1 · Everything"));
     // The recommended option is ticked.
-    assert!(
-        h.get_by_role_and_label(egui::Role::RadioButton, "O2 (Recommended)")
-            .accesskit_node()
-            .toggled()
-            == Some(egui::accesskit::Toggled::True)
-    );
+    assert!(is_ticked(&h, egui::Role::RadioButton, "O2 (Recommended)"));
     pick(&mut h, egui::Role::RadioButton, "O1");
     pick(&mut h, egui::Role::CheckBox, "A2");
     assert!(
-        h.get_by_role_and_label(egui::Role::RadioButton, "O1")
-            .accesskit_node()
-            .toggled()
-            == Some(egui::accesskit::Toggled::True),
+        is_ticked(&h, egui::Role::RadioButton, "O1"),
         "the pick replaced the recommended one: {:?}",
         h.query_all(egui_kittest::kittest::by())
             .filter(|n| n.accesskit_node().role() == egui::Role::RadioButton)
@@ -1952,10 +1948,7 @@ fn every_kind_of_group_is_shown_and_what_is_chosen_is_what_is_installed() {
         .click();
     h.run_steps(2);
     assert!(
-        h.get_by_role_and_label(egui::Role::CheckBox, "A1 (Needed)")
-            .accesskit_node()
-            .toggled()
-            == Some(egui::accesskit::Toggled::True),
+        is_ticked(&h, egui::Role::CheckBox, "A1 (Needed)"),
         "a Required option stays on"
     );
     click(&mut h, "Next");
@@ -2004,10 +1997,7 @@ fn a_page_with_a_recommended_option_is_asked_and_the_other_pick_changes_the_file
     open_archive(&mut h, "Vanity.zip");
     until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
     assert!(
-        h.get_by_role_and_label(egui::Role::RadioButton, "Special Edition (Recommended)")
-            .accesskit_node()
-            .toggled()
-            == Some(egui::accesskit::Toggled::True),
+        is_ticked(&h, egui::Role::RadioButton, "Special Edition (Recommended)"),
         "the author's choice is ticked"
     );
     pick(&mut h, egui::Role::RadioButton, "VR");
@@ -2055,17 +2045,16 @@ fn the_keyboard_picks_an_option_and_its_picture_follows_the_focus() {
     until(&mut h, "the pictures", |h| {
         h.query_by_label("Picture of Special Edition").is_some()
     });
-    h.get_by_role_and_label(egui::Role::RadioButton, "VR").focus();
+    h.get_by_role_and_label(egui::Role::RadioButton, "VR")
+        .focus();
     h.run_steps(3);
-    assert!(has(&h, "Picture of VR"), "the focused option's picture shows");
+    assert!(
+        has(&h, "Picture of VR"),
+        "the focused option's picture shows"
+    );
     h.key_press(egui::Key::Space);
     h.run_steps(2);
-    assert!(
-        h.get_by_role_and_label(egui::Role::RadioButton, "VR")
-            .accesskit_node()
-            .toggled()
-            == Some(egui::accesskit::Toggled::True)
-    );
+    assert!(is_ticked(&h, egui::Role::RadioButton, "VR"));
     click(&mut h, "Next");
     install_now(&mut h, "Pictured");
     assert_eq!(mod_files(&f, "Pictured"), ["vr.txt"]);
@@ -2115,7 +2104,9 @@ fn with_late_block(f: &Instance) -> (Harness<'static, App>, Arc<Late>) {
     h.run_steps(6);
     until(&mut h, "the rows", |h| has(h, "4 of 4 on"));
     assert!(
-        h.query_all_by_label_contains("could not be told apart").next().is_none(),
+        h.query_all_by_label_contains("could not be told apart")
+            .next()
+            .is_none(),
         "no block above the rows yet"
     );
     (h, late)

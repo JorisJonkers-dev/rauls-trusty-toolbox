@@ -1322,12 +1322,13 @@ impl Mods {
         let sections = self.sections();
         let query = self.state.query.trim().to_lowercase();
         let extras = self.filter == GroupFilter::All;
-        let shown_builtin = extras
-            && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query))
-                .inner;
+        let shown_builtin =
+            extras && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query)).inner;
         let shown_ttw = extras
-            && stable(ui, "mods-ttw", |ui| self.ttw_card(ui, cx, t, instance, &query))
-                .inner;
+            && stable(ui, "mods-ttw", |ui| {
+                self.ttw_card(ui, cx, t, instance, &query)
+            })
+            .inner;
         if sections.is_empty() && !shown_builtin && !shown_ttw {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -1359,11 +1360,11 @@ impl Mods {
                 .corner_radius(widgets::sizes::CARD_RADIUS);
             // The card keeps its identity by the group, not by its place among the blocks above it.
             let (_, dropped) = stable(ui, ("mods-group", &s.title), |ui| {
-                    ui.dnd_drop_zone::<Drag, _>(frame, |ui| {
-                        widgets::card(ui, |ui| self.group_card(ui, cx, t, instance, s));
-                    })
+                ui.dnd_drop_zone::<Drag, _>(frame, |ui| {
+                    widgets::card(ui, |ui| self.group_card(ui, cx, t, instance, s));
                 })
-                .inner;
+            })
+            .inner;
             // A drop on a row has been taken by the row; a drop elsewhere on the card is this one's.
             match dropped.map(|d| (*d).clone()).or_else(|| self.landed.take()) {
                 // Dropped on the card, not on a row: the Mod goes last in the group.
@@ -1632,15 +1633,15 @@ impl Mods {
             // The row keeps its identity by the Mod, so a banner or a row that appears above it between a press and
             // a release does not lose the click, the drag or the focus.
             let response = stable(ui, ("mods-row", &m.name), |ui| {
-                    widgets::fold_row(
-                        ui,
-                        &m.name,
-                        open,
-                        |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
-                        |ui| self.detail(ui, cx, t, instance, &m),
-                    )
-                })
-                .inner;
+                widgets::fold_row(
+                    ui,
+                    &m.name,
+                    open,
+                    |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
+                    |ui| self.detail(ui, cx, t, instance, &m),
+                )
+            })
+            .inner;
             if response.clicked() {
                 clicked = Some(m.name.clone());
             }
@@ -2455,7 +2456,7 @@ pub(super) fn stable<R>(
     key: impl std::hash::Hash + std::fmt::Debug,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    ui.scope_builder(egui::UiBuilder::new().scope_id(egui::Id::new(key)), add)
+    ui.scope_builder(egui::UiBuilder::new().scope_id(egui::Id::unique(key)), add)
 }
 
 /// The output of a command that ran and exited 0, or why there is none.
@@ -2608,6 +2609,7 @@ impl Page for Mods {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // one page: the tabs, the dialogs' answers and the list
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let back = self.visits.returned(ui.ctx());
@@ -2691,7 +2693,9 @@ impl Page for Mods {
                 .find(|e| e.id == p.id)
                 .copied()
                 .unwrap_or(LIST_FAILED);
-            stable(ui, "mods-problem", |ui| error_block(ui, &t, &e, Some(&p.cause)));
+            stable(ui, "mods-problem", |ui| {
+                error_block(ui, &t, &e, Some(&p.cause));
+            });
             ui.add_space(12.0);
         }
         let groups = self.groups();
@@ -3008,39 +3012,39 @@ pub fn fixtures() -> Vec<Fixture> {
             locked: Vec::new(),
         },
         vec![
-        FomodQuestion {
-            id: "Main/Look".to_owned(),
-            step: "Main".to_owned(),
-            group: "Look".to_owned(),
-            rule: GroupRule::SelectExactlyOne,
-            min: 1,
-            max: 1,
-            options: vec![
-                FomodOption {
-                    name: "Worn".to_owned(),
-                    description: "Scratched and dusty.".to_owned(),
-                    kind: Some(OptionKind::Recommended),
-                },
-                FomodOption {
-                    name: "Clean".to_owned(),
-                    description: String::new(),
+            FomodQuestion {
+                id: "Main/Look".to_owned(),
+                step: "Main".to_owned(),
+                group: "Look".to_owned(),
+                rule: GroupRule::SelectExactlyOne,
+                min: 1,
+                max: 1,
+                options: vec![
+                    FomodOption {
+                        name: "Worn".to_owned(),
+                        description: "Scratched and dusty.".to_owned(),
+                        kind: Some(OptionKind::Recommended),
+                    },
+                    FomodOption {
+                        name: "Clean".to_owned(),
+                        description: String::new(),
+                        kind: None,
+                    },
+                ],
+            },
+            FomodQuestion {
+                id: "Main/Extras".to_owned(),
+                step: "Main".to_owned(),
+                group: "Extras".to_owned(),
+                rule: GroupRule::SelectAny,
+                min: 0,
+                max: 2,
+                options: vec![FomodOption {
+                    name: "Patch".to_owned(),
+                    description: "Fixes a clipping gap.".to_owned(),
                     kind: None,
-                },
-            ],
-        },
-        FomodQuestion {
-            id: "Main/Extras".to_owned(),
-            step: "Main".to_owned(),
-            group: "Extras".to_owned(),
-            rule: GroupRule::SelectAny,
-            min: 0,
-            max: 2,
-            options: vec![FomodOption {
-                name: "Patch".to_owned(),
-                description: "Fixes a clipping gap.".to_owned(),
-                kind: None,
-            }],
-        },
+                }],
+            },
         ],
         &std::collections::BTreeMap::new(),
     );

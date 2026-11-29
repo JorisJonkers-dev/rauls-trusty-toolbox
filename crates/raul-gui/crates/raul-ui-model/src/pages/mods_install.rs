@@ -265,10 +265,7 @@ impl State {
 
     /// Every answer of the pages that are shown: the ones answered, never one of a page that went away.
     pub fn answers(&self) -> BTreeMap<String, Vec<String>> {
-        self.done
-            .iter()
-            .flat_map(|p| p.answers.clone())
-            .collect()
+        self.done.iter().flat_map(|p| p.answers.clone()).collect()
     }
 
     /// Ticks or clears `option` of the question `id`. A choice of one replaces the one before it; an option that
@@ -333,7 +330,12 @@ impl State {
         self.refused = None;
         let answers = questions
             .iter()
-            .map(|q| (q.id.clone(), self.chosen.get(&q.id).cloned().unwrap_or_default()))
+            .map(|q| {
+                (
+                    q.id.clone(),
+                    self.chosen.get(&q.id).cloned().unwrap_or_default(),
+                )
+            })
             .collect();
         self.done.push(DonePage {
             info: self.page.take().unwrap_or_default(),
@@ -649,7 +651,8 @@ mod tests {
         let mut all = question("Main", "All", GroupRule::SelectAll, 0, 3);
         all.options = vec![option("One", None), option("Two", None)];
         s.asking(info("Main"), vec![q, all], &ticked("Main/Core", &["Base"]));
-        s.chosen.insert("Main/All".into(), vec!["One".into(), "Two".into()]);
+        s.chosen
+            .insert("Main/All".into(), vec!["One".into(), "Two".into()]);
         assert!(s.is_chosen("Main/Core", "Base"));
         assert!(s.is_chosen("Main/All", "One") && s.is_chosen("Main/All", "Two"));
         s.choose("Main/Core", "Base", false);
@@ -686,7 +689,13 @@ mod tests {
         // Page 2 is shown and answered.
         s.asking(
             info("Second"),
-            vec![question("Second", "Pick", GroupRule::SelectExactlyOne, 1, 1)],
+            vec![question(
+                "Second",
+                "Pick",
+                GroupRule::SelectExactlyOne,
+                1,
+                1,
+            )],
             &BTreeMap::new(),
         );
         s.choose("Second/Pick", "Fancy", true);
@@ -695,13 +704,23 @@ mod tests {
         // Back to page 2, back to page 1: page 2's pick is only remembered, the answers are page 1's.
         assert!(!s.back_page());
         assert!(!s.back_page());
-        assert_eq!(s.answers(), BTreeMap::new(), "no page is answered while page 1 is on show");
+        assert_eq!(
+            s.answers(),
+            BTreeMap::new(),
+            "no page is answered while page 1 is on show"
+        );
         assert_eq!(s.previous["Second/Pick"], ["Fancy"]);
-        assert!(s.is_chosen("Main/Look", "Plain"), "page 1 is ticked as it was");
+        assert!(
+            s.is_chosen("Main/Look", "Plain"),
+            "page 1 is ticked as it was"
+        );
         // A changed pick on page 1: the answers sent are page 1's alone.
         s.choose("Main/Look", "Fancy", true);
         let again = s.confirm_page().unwrap();
-        assert_eq!(again.keys().map(String::as_str).collect::<Vec<_>>(), ["Main/Extras", "Main/Look"]);
+        assert_eq!(
+            again.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["Main/Extras", "Main/Look"]
+        );
         assert_eq!(again["Main/Look"], ["Fancy"]);
     }
 
@@ -732,7 +751,10 @@ mod tests {
         assert_eq!(s.phase, Phase::Reviewing);
         s.back_from_review();
         assert_eq!(s.phase, Phase::Asking);
-        assert!(s.is_chosen("Main/Look", "Plain"), "the last page as it was answered");
+        assert!(
+            s.is_chosen("Main/Look", "Plain"),
+            "the last page as it was answered"
+        );
         assert!(s.plan_answers.is_none());
         let mut plain = State::default();
         plain.open(vec![]);
