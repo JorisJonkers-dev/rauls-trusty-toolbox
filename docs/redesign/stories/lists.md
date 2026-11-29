@@ -240,6 +240,27 @@ Acceptance:
 Screens: plugin-locked
 Demo handlers: A.plugLock, A.fineUndo, A.tbBack, A.doTbBack
 
+### US-EXTRA-08 See the generated LOD on Mods
+As a player, I want to see the LOD Mod raul made, whether it is current, and to switch it off.
+Acceptance:
+- Once LOD is built, Mods has the row `Generated LOD (<profile>)` with the `Generated` tag; it is not counted among the mods.
+- `LOD out of date` when the mods changed since the build, `LOD may be out of date` when only the quality changed; `Regenerate…` opens LOD.
+- The switch turns it off; the details say `It is off. A new run keeps it off.`
+- `Delete…` asks first and says the next run makes it again, on top and on.
+Screens: mods-generated-lod, mods-generated-lod-stale, mods-generated-lod-off
+Demo handlers: genRow, A.genToggle, A.genDelete
+
+### US-EXTRA-09 Import a Mod Organizer 2 profile
+As a player coming from Mod Organizer 2, I want to start from one of its profiles without losing it.
+Acceptance:
+- The setup's profile step has `Import a profile…`. The dialog picks the MO2 folder, a profile, and `Copy every file`; it says MO2 is only read.
+- Progress shows the four stages and `n of N` folders; `Cancel` keeps nothing.
+- The result shows folders, how many are on, plugins, hard-linked and copied files, and what was left out with severity and code.
+- Refused with nothing written: not an MO2 instance, no profile, the new Instance inside the MO2 instance. When the profile files disagree every finding is listed. When a step fails the new Instance is removed again.
+- `Use this profile` makes it the starting profile; the wizard shows it with `Change`.
+Screens: wizard-6-mo2-link, mo2-pick, mo2-importing, mo2-done, mo2-disagree, mo2-error, mo2-failed, wizard-6-mo2-imported
+Demo handlers: A.mo2Open, A.mo2Go, A.mo2Use
+
 ---
 
-Totals: 31 stories (Mod lists 12, Nexus key 6, Import and export 6, Extras 7). See `redesign/features/lists.feature` for one scenario per story.
+Totals: 33 stories (Mod lists 12, Nexus key 6, Import and export 6, Extras 9). See `redesign/features/lists.feature` for one scenario per story.

@@ -1223,6 +1223,22 @@ System, after an update: "Go back to <version>…" asks first (profiles, mods an
 - Stories: US-EXTRA-07
 - Screenshots: none
 
+### F-EXTRA-08 The generated LOD Mod on Mods
+
+`raul lod mods` lists the generated LOD Mods of the profile. Mods shows `Generated LOD (<profile>)` as the top row once LOD is built (not counted as a mod, hidden while searching or filtering): switch, the `Generated` tag, `LOD out of date` (the mods changed since the build) or `LOD may be out of date` (the quality changed), `Off`, the build time. Details: what it is (made by LOD generation; not checked for updates; its file conflicts are expected, it is meant to win them; a new run replaces it and keeps its place and whether it is on), when it was made, `Regenerate…` (opens LOD), `Delete…` (asks: it leaves the list, files go to the Instance's trash, the next run makes it again on top and on). Off says `It is off. A new run keeps it off.`
+
+- Demo handlers: `genRow`, `A.genToggle`, `A.genDelete`, `A.doGenDelete`
+- Stories: US-EXTRA-08
+- Screenshots: `../design/screenshots/144-mods-generated-lod.png`, `../design/screenshots/145-mods-generated-lod-stale.png`, `../design/screenshots/146-mods-generated-lod-off.png`
+
+### F-EXTRA-09 Import a Mod Organizer 2 profile
+
+`raul setup --import-mo2`: on the setup's profile step, `Coming from Mod Organizer 2?` with `Import a profile…`. The dialog picks the MO2 folder, the profile when there are several (raul asks for a name then), and `Copy every file` (off: hard links where possible). MO2 is only read. Progress: Reading the profile, Checking that the three profile files agree, Copying the profile files, Mirroring the mod folders (n of N). Result: mod folders, how many are on, plugins in the load order and active, hard-linked and copied files, and what was left out with its severity and code (a profile file not used yet, an unmanaged entry, a mod folder missing, the overwrite folder holding files). Refusals before anything is written: not an MO2 instance, no profile, the new Instance would lie inside the MO2 instance. The files disagree (plugin not in loadorder.txt, a different order, a plugin only a disabled mod provides, a missing list): every finding is shown and nothing is written. A step fails: the new Instance is removed again. `Use this profile` makes it the starting profile; the folders in the demo are samples with no real mod names.
+
+- Demo handlers: `A.mo2Open`, `A.mo2Sel`, `A.mo2Copy`, `A.mo2Go`, `A.mo2Cancel`, `A.mo2Again`, `A.mo2Use`
+- Stories: US-EXTRA-09
+- Screenshots: `../design/screenshots/147-wizard-6-mo2-link.png`, `../design/screenshots/148-mo2-pick.png`, `../design/screenshots/149-mo2-importing.png`, `../design/screenshots/150-mo2-done.png`, `../design/screenshots/151-mo2-disagree.png`, `../design/screenshots/152-mo2-error.png`, `../design/screenshots/153-mo2-failed.png`, `../design/screenshots/154-wizard-6-mo2-imported.png`
+
 ### F-EXTRA-06 Watch Downloads for the TTW file
 
 TTW step 2, when the file is not in Downloads: `Browse…`, `Find it for me`, `Watch Downloads` (`Waiting for the file`, then `Found`); `Next` waits for it. Built in the window's TTW page.
