@@ -1050,15 +1050,7 @@ impl Ttw {
 
     /// Whole minutes the install still needs, from the time it took so far; none before it has run a while.
     fn minutes_left(&self, fraction: f32) -> Option<u64> {
-        let since = self.started?;
-        let secs = since.elapsed().as_secs_f32();
-        if fraction < 0.02 || secs < 5.0 {
-            return None;
-        }
-        let left = secs * (1.0 - fraction) / fraction;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let minutes = (left / 60.0).ceil() as u64;
-        Some(minutes.max(1))
+        minutes_left(fraction, self.started?.elapsed().as_secs_f32())
     }
 
     /// The buttons of the flow, for the floating action bar: the step's one primary button, Back and Close, drawn
@@ -1255,6 +1247,17 @@ impl Page for Ttw {
     fn errors(&self) -> &'static [ErrorText] {
         ERRORS
     }
+}
+
+/// Whole minutes left when `fraction` is done after `secs` seconds; none while there is too little to go on.
+fn minutes_left(fraction: f32, secs: f32) -> Option<u64> {
+    if fraction < 0.02 || secs < 5.0 {
+        return None;
+    }
+    let left = secs * (1.0 - fraction) / fraction;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let minutes = (left / 60.0).ceil() as u64;
+    Some(minutes.max(1))
 }
 
 /// The report a finished `raul ttw --json` printed, whatever its status, or why there is none.
@@ -1802,16 +1805,11 @@ mod tests {
             "Add Tale of Two Wastelands"
         );
         assert_eq!(MINUTES_LEFT.replace("{m}", "14"), "about 14 min left");
-        let mut page = Ttw::with(installing(36, Some(100)));
-        assert_eq!(
-            page.minutes_left(0.36),
-            None,
-            "no estimate before it ran a while"
-        );
-        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(60));
-        assert_eq!(page.minutes_left(0.5), Some(1));
-        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(600));
-        assert_eq!(page.minutes_left(0.25), Some(30));
+        let page = Ttw::with(installing(36, Some(100)));
+        assert_eq!(page.minutes_left(0.36), None, "no estimate before it ran");
+        assert_eq!(minutes_left(0.36, 2.0), None, "none before it ran a while");
+        assert_eq!(minutes_left(0.5, 60.0), Some(1));
+        assert_eq!(minutes_left(0.25, 600.0), Some(30));
     }
 
     #[test]
