@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795990205464,
+  "lastUpdate": 1795991120091,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16365,6 +16365,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.830922999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3b9e509ef2958cea30492625b4ecff87b8c0c880",
+          "message": "feat(gui): Mods open row, action bar Undo and install review follow the demo (#795)\n\n* feat(gui): the Mods page open row, action bar and install review follow the demo\n\n* test(gui): wait for the list count after an install",
+          "timestamp": "2026-11-29T23:23:14+01:00",
+          "tree_id": "d428f5a55181aad02153dbfd2249f2bdcd57f8c9",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3b9e509ef2958cea30492625b4ecff87b8c0c880"
+        },
+        "date": 1795991119106,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.96836,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.927192,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.236486,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.1973519999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.149600999999999,
             "unit": "ms"
           }
         ]
