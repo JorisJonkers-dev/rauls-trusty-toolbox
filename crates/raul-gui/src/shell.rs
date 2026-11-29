@@ -149,7 +149,9 @@ impl App {
             self.profiles = profiles;
         }
         // Setup that was started and neither finished nor left on purpose opens again, where it stopped.
-        self.shell.setup_pending = state.shared.setup.unfinished();
+        if state.shared.setup.unfinished() {
+            self.shell.setup = SetupOffer::Resume;
+        }
         self.store = Some(store);
         self
     }

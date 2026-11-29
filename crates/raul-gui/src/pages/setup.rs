@@ -2784,6 +2784,8 @@ mod tests {
             lod: Choice::Undecided,
             profile: Some("Mine".into()),
             starting: Some(Starting::Empty),
+            started: true,
+            left: false,
             finished: false,
         };
         let mut page = Setup::default();

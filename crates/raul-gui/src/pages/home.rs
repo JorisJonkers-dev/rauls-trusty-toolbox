@@ -645,10 +645,10 @@ impl Page for Home {
         self.take_answers(cx);
         self.follow_game(ui.ctx());
         self.share(cx);
-        let resume = std::mem::take(&mut cx.shell.setup_pending)
+        let resume = cx.shell.setup == super::SetupOffer::Resume
             && !self.state.offered_setup
             && self.state.config.ready().is_some();
-        if (self.state.wants_setup() || resume) && cx.shell.setup == super::SetupOffer::Open {
+        if (self.state.wants_setup() && cx.shell.setup == super::SetupOffer::Open) || resume {
             self.state.offered_setup = true;
             cx.shell.go_to = Some(View::Flow(raul_ui_model::pages::Flow::Setup));
         }
