@@ -1155,6 +1155,11 @@ impl Page for Mods {
                 self.test.autostart = true;
                 true
             }
+            Task::RunBenchmark => {
+                self.test.state.tab = Tab::TestSetup;
+                self.test.autostart_bench = true;
+                true
+            }
             Task::OpenMod(name) => {
                 self.test.state.tab = Tab::ModList;
                 self.state.query.clear();
@@ -1172,6 +1177,11 @@ impl Page for Mods {
     // to it through the shell, and a second copy written at the end of each frame would undo its changes.
     fn restore(&mut self, state: &crate::store::AppState) {
         self.test.stability = state.stability();
+        self.test.bench = state.benchmark();
+    }
+
+    fn capture(&self, state: &mut crate::store::AppState) {
+        state.set_benchmark(self.test.bench.clone());
     }
 
     fn view(&self) -> View {

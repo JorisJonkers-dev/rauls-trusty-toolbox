@@ -61,7 +61,7 @@ pub fn parse_summary(text: &str) -> Result<BenchSummary, String> {
     let places = doc
         .pointer("/metrics/phases")
         .and_then(serde_json::Value::as_array)
-        .map(|rows| {
+        .map_or_else(Vec::new, |rows| {
             rows.iter()
                 .filter_map(|row| {
                     let name = row.get("name")?.as_str()?;
@@ -71,8 +71,7 @@ pub fn parse_summary(text: &str) -> Result<BenchSummary, String> {
                     })
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     Ok(BenchSummary {
         name: doc
             .get("name")

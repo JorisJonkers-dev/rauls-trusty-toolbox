@@ -120,6 +120,8 @@ pub enum Task {
     OpenMod(String),
     /// Open the Test your setup tab of the Mods page and start the stability test.
     RunStabilityTest,
+    /// Open the Test your setup tab and start the benchmark.
+    RunBenchmark,
 }
 
 /// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field
