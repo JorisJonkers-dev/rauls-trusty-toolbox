@@ -651,3 +651,49 @@ Also: the install options have a large picture that opens full size on a click, 
 **143. Plugin locked**
 
 ![plugin locked](screenshots/143-plugin-locked.png)
+
+Mods shows the LOD that raul made as a row (`raul lod mods`), and the setup's profile step can import a Mod Organizer 2 profile (`raul setup --import-mo2`).
+
+**144. Mods generated lod**
+
+![mods generated lod](screenshots/144-mods-generated-lod.png)
+
+**145. Mods generated lod stale**
+
+![mods generated lod stale](screenshots/145-mods-generated-lod-stale.png)
+
+**146. Mods generated lod off**
+
+![mods generated lod off](screenshots/146-mods-generated-lod-off.png)
+
+**147. Wizard 6 mo2 link**
+
+![wizard 6 mo2 link](screenshots/147-wizard-6-mo2-link.png)
+
+**148. Mo2 pick**
+
+![mo2 pick](screenshots/148-mo2-pick.png)
+
+**149. Mo2 importing**
+
+![mo2 importing](screenshots/149-mo2-importing.png)
+
+**150. Mo2 done**
+
+![mo2 done](screenshots/150-mo2-done.png)
+
+**151. Mo2 disagree**
+
+![mo2 disagree](screenshots/151-mo2-disagree.png)
+
+**152. Mo2 error**
+
+![mo2 error](screenshots/152-mo2-error.png)
+
+**153. Mo2 failed**
+
+![mo2 failed](screenshots/153-mo2-failed.png)
+
+**154. Wizard 6 mo2 imported**
+
+![wizard 6 mo2 imported](screenshots/154-wizard-6-mo2-imported.png)

@@ -13,8 +13,8 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::lod::{
-    BUILD_LOD, CURRENT_STATUS, DONE_STATUS, GENERATE, REBUILD_LOD, STATE_CURRENT, STOP,
-    STOPPED_STATUS,
+    BUILD_LOD, CURRENT_STATUS, DONE_STATUS, GENERATE, REBUILD_LOD, STATUS_BUILDING, STATUS_CURRENT,
+    STATUS_NEVER, STOP, STOP_ACTION, STOPPED_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -163,8 +163,8 @@ fn generate_keeps_one_enabled_mod_and_a_second_run_finds_it_current() {
     let f = Fixture::new(4);
     let mut h = f.app();
     assert!(
-        h.query_by_label_contains("blocks not generated").is_some(),
-        "the plan is read and its block shown"
+        h.query_all_by_label(STATUS_NEVER).next().is_some(),
+        "the plan is read and the LOD is not built yet"
     );
 
     h.get_by_label(BUILD_LOD).click();
@@ -186,8 +186,8 @@ fn generate_keeps_one_enabled_mod_and_a_second_run_finds_it_current() {
         f.modlist()
     );
     assert!(
-        h.query_by_label(STATE_CURRENT).is_some(),
-        "the header says the blocks are current"
+        h.query_all_by_label(STATUS_CURRENT).next().is_some(),
+        "the header says the LOD is up to date"
     );
 
     generate(&mut h);
@@ -219,12 +219,13 @@ fn stop_ends_the_run_and_adds_nothing() {
     h.run_steps(8);
     assert!(
         // The header and the status line can both say it, so ask for every match.
-        h.query_all_by_label_contains("you can leave this page")
-            .next()
-            .is_some(),
+        h.query_all_by_label(STATUS_BUILDING).next().is_some(),
         "the run shows while it goes"
     );
     h.get_by_label(STOP).click();
+    h.run_steps(4);
+    assert!(h.state().dialogs().is_open(), "Cancel asks first");
+    h.get_all_by_label(STOP_ACTION).last().unwrap().click();
     settle(&mut h);
     // Pressing Stop races the end of the run: on a slow (instrumented) runner the generation can finish before the
     // Stop lands, so both ends are right, and only what is true of either is asserted. The deterministic stop, held at
@@ -271,6 +272,10 @@ fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_rea
     h.run_steps(4);
     if let Some(stop) = h.query_by_label(STOP) {
         stop.click();
+        h.run_steps(4);
+        if let Some(confirm) = h.query_all_by_label(STOP_ACTION).last() {
+            confirm.click();
+        }
     }
     settle(&mut h);
     assert!(

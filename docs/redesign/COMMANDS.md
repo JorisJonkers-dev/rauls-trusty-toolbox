@@ -11,7 +11,7 @@ Status words:
 
 - **shown** means a demo screen shows it. The F-ids are in `FUNCTIONALITY.md`.
 - **new in this change** means it was added to the demo with the Mod lists work.
-- **missing** means (still open after this change) a player needs it and the demo does not show it yet; the reason it was not added is in the last column.
+- **missing** means a player needs it and the demo does not show it yet; the reason it was not added is in the last column.
 - **CLI only on purpose** means the command is for developers, scripts or a terminal, and the player's window does not need it.
 - **planned, not in raul yet** means the demo shows the design first (the demo comes before the app) and `raul` does not do it yet.
 
@@ -34,11 +34,11 @@ Status words:
 | `setup` | The setup wizard, eight steps | shown (F-SETUP-01 to F-SETUP-09) |
 | `setup --resume` | The wizard continues on the same step after a restart | shown (F-SETUP-01) |
 | `setup --restart` | Settings > Advanced "Start setup again…" | shown (F-SETUP-10) |
-| `setup --import-mo2` | none | missing: a player coming from Mod Organizer 2 needs an "Import from Mod Organizer 2" choice; it adds a wizard step, and the wizard is an approved flow. Reported to the owner. |
+| `setup --import-mo2` | Setup step 6 (profile): "Import a profile…" under the cards: folder and profile, copy-only, progress, result with what was left out, and the refusals | new in this change (F-EXTRA-09) |
 | `setup --mod <archive>` | Install mod… on Mods | shown (F-INSTALL-01) |
 | `ttw` | Add Tale of Two Wastelands, four steps; step 2 now also finds or watches the Downloads folder (scenario "TTW file not in Downloads") | shown (F-TTW-01 to F-TTW-05); the Downloads watch is new in this change (F-EXTRA-06) |
 | `lod plan`, `lod estimate`, `lod generate` | LOD page: Build, estimate, progress, details | shown (F-LOD-01 to F-LOD-05) |
-| `lod mods` | none: the Mods list shows no generated LOD row | missing: the app treats the generated LOD mod specially (Regenerate on the LOD page instead of Remove); adding a row changes mod counts on an approved page. Reported to the owner. |
+| `lod mods` | Mods: the row `Generated LOD (<profile>)` with the `Generated` tag, `LOD out of date` or `LOD may be out of date`, and `Off` | new in this change (F-EXTRA-08) |
 | `lod settings show/set/unset/reset` | LOD settings: Fine-tune, Restore defaults | shown (F-LOD-05) |
 | `lod settings undo` | LOD settings: "Undo last change" | new in this change (F-LOD-05) |
 | `stable record/show/revert` | Test tab: known stable setups, "Revert to last stable" | shown (F-TEST-02, F-VERS-03) |
@@ -76,7 +76,7 @@ Status words:
 | `tree` | none | CLI only on purpose: it prints the virtual Data folder for people who debug a load |
 | `catalog` and the masterlist | System: Masterlist, Update masterlist | shown (F-SYSTEM-05) |
 | `tools list` | System: parts list | shown (F-SYSTEM-02) |
-| `import-mo2` | none | missing: see `setup --import-mo2` |
+| `import-mo2` | Setup step 6 | new in this change (F-EXTRA-09) |
 
 ## The window's own commands (the GUI registry)
 
@@ -100,7 +100,7 @@ Each id of `crates/raul-gui/crates/raul-ui-service/src/registry.rs` and the demo
 | `lod-plan`, `lod-estimate`, `lod-generate` | LOD | shown |
 | `lod-settings-show`, `lod-settings-set`, `lod-settings-unset`, `lod-settings-reset` | LOD settings | shown |
 | `lod-settings-undo` | LOD settings | new in this change |
-| `lod-mods` | none | missing: see `lod mods` |
+| `lod-mods` | Mods: the generated LOD row | new in this change (F-EXTRA-08) |
 | `display-show`, `display-set` | Settings > Game settings | shown; window mode new in this change |
 | `stable-revert` | Home banner, Test tab | shown |
 | `stability-sweep` | Test tab | shown |

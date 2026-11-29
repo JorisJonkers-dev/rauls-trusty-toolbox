@@ -9,6 +9,7 @@
 //! `raul lod settings set` or `unset`; Restore defaults asks once (T4) and keeps a restore point that Undo restore
 //! puts back until the next change.
 
+use super::home::{Mark, mark};
 use super::settings::{Pending, Visits, error_block, failure_of, settle, start, waiting};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
@@ -20,8 +21,8 @@ use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};
 use raul_drivers::lod::settings::{catalogue as opt, descriptor};
 use raul_ui_model::pages::lod_quality::{
-    TEXTURE_SIZES, TREE_DENSITIES, TREE_DENSITY_KEY, density_choice, density_text, preset_of,
-    size_text, texture_commands, texture_size, tree_density,
+    TEXTURE_SIZES, TREE_DENSITIES, TREE_DENSITY_KEY, density_choice, preset_of, size_text,
+    texture_commands, texture_size, tree_density,
 };
 use raul_ui_model::pages::lod_settings::{
     Busy, Doc, Field, Kind, OptionRow, State, Warning, parse, reset_command, show_command, text_of,
@@ -39,11 +40,9 @@ crate::texts!(TEXTS {
     SECTION_FINE_TUNE = "Fine-tune";
     TEXTURE_TITLE = "Texture size";
     TEXTURE_SUB = "Bigger looks sharper and uses more video memory.";
-    TEXTURE_SUMMARY = "{help} · {value}";
     CUSTOM = "Custom";
     TREES_TITLE = "Tree density";
-    TREES_SUB = "Trees and big shrubs in the distance. Fewer trees make the LOD smaller and quicker to build.";
-    TREES_SUMMARY = "{help} · {value}";
+    TREES_SUB = "Trees and big shrubs in the distance.";
     DONE = "Done";
     TEXTURE_SET = "Texture size set to {value}.";
     TEXTURE_NOT_SET = "The texture size was not changed";
@@ -55,16 +54,10 @@ crate::texts!(TEXTS {
     WARNING_WORD = "Warning";
     BANNER = "These settings change how distant land is built. The defaults match the game's own LOD. Change them only if you know what each one does. Wrong values can leave LOD missing, slow or broken in the game. Restore defaults undoes every change on this page.";
     RUN_NOTE = "A run is in progress. Changes apply to the next run.";
-    SECTION_BUILT = "What is built";
-    SECTION_OBJECTS = "Objects";
-    SECTION_RESOURCES = "Resources";
     SECTION_ADVANCED = "Advanced settings";
-    SHOW_ADVANCED = "Show advanced settings";
-    HIDE_ADVANCED = "Hide advanced settings";
     UNDERSTAND = "I understand that wrong values can leave distant land missing, slow or broken.";
     LOCKED = "Tick the box above to change these settings.";
     LEVEL = "Terrain level {n}";
-    LEVEL_NOTE = "Each block of this level covers {n} by {n} cells. Texture sizes cost disk space and memory.";
     DEFAULT_IS = "Default: {value}";
     DEFAULT_RUN_TIME = "Default: decided at run time";
     DEFAULT_EMPTY = "Default: none";
@@ -75,7 +68,6 @@ crate::texts!(TEXTS {
     MARK_NOT_SAVED = "Not saved";
     SAVED = "Setting saved.";
     RESTORE = "Restore defaults";
-    RESTORE_NOTHING = "Every setting is at its default.";
     RESTORE_TITLE = "Restore the default LOD settings?";
     RESTORE_COST = "Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.";
     RESTORE_COST_AGAIN = "Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. The settings the last restore kept are replaced by these.";
@@ -160,8 +152,6 @@ pub struct LodSettings {
     visits: Visits,
     /// The "I understand" preference was read (fixtures set it themselves).
     prefs_read: bool,
-    /// Bring the advanced settings into view on the next frame: they were just opened.
-    scroll_to_advanced: bool,
     /// The texture settings still to write, in order, and the size they set.
     queue: std::collections::VecDeque<Command>,
     texture: Option<u32>,
@@ -182,7 +172,6 @@ impl LodSettings {
     /// The view in `state`, as a fixture shows it.
     pub fn with(state: State) -> LodSettings {
         LodSettings {
-            scroll_to_advanced: state.advanced_open,
             state,
             prefs_read: true,
             ..LodSettings::default()
@@ -439,10 +428,8 @@ impl Page for LodSettings {
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
         // The layout runs right to left: Done is the primary button, Restore defaults beside it.
-        if ui
-            .add(shell::primary_button(&t, DONE))
+        if widgets::bar_button(ui, true, ButtonKind::Primary, None, DONE)
             .on_hover_text(BACK_TO_LOD)
             .clicked()
         {
@@ -450,9 +437,14 @@ impl Page for LodSettings {
         }
         let restorable = !self.state.restorable().is_empty();
         let idle = !self.state.saving() && self.texture.is_none();
-        if ui
-            .add_enabled(restorable && idle, egui::Button::new(RESTORE))
-            .clicked()
+        if widgets::bar_button(
+            ui,
+            restorable && idle,
+            ButtonKind::Quiet,
+            Some(Icon::Undo),
+            RESTORE,
+        )
+        .clicked()
         {
             self.ask_restore(cx);
         }
@@ -476,13 +468,11 @@ impl Page for LodSettings {
             };
         }
         let Some(instance) = self.state.instance.clone() else {
-            ui.label(NO_INSTANCE);
-            ui.add_space(8.0);
-            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
-                .clicked()
-            {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
+            crate::blocks::notice_card(ui, &t, Mark::Info, TITLE, NO_INSTANCE, |ui| {
+                if widgets::button(ui, ButtonKind::Ghost, OPEN_SETTINGS).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::Settings));
+                }
+            });
             return;
         };
         if self.state.doc == Fetch::Idle {
@@ -495,25 +485,16 @@ impl Page for LodSettings {
         {
             self.state.busy = Busy::Restoring;
         }
-        if let Fetch::Ready(doc) = &self.state.doc
-            && needs_banner(doc)
-        {
-            banner(ui, &t, BANNER);
-        }
         if self.state.run_in_progress() {
-            ui.horizontal_wrapped(|ui| {
-                super::home::icon(ui, &t, super::home::Mark::Working);
-                ui.label(RUN_NOTE);
-            });
+            crate::blocks::working_card(ui, &t, RUN_NOTE, None);
         }
-        ui.add_space(8.0);
         match self.state.doc.clone() {
             Fetch::Idle | Fetch::Loading => {
                 waiting(ui, &t, STATE_READING, &show_command(&instance));
             }
             Fetch::Failed(why) => {
                 error_block(ui, &t, &UNREADABLE, Some(&why));
-                if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, RETRY).clicked() {
+                if widgets::button(ui, ButtonKind::Ghost, RETRY).clicked() {
                     self.state.doc = Fetch::Idle;
                 }
             }
@@ -531,7 +512,6 @@ impl Page for LodSettings {
 }
 
 impl LodSettings {
-    #[allow(clippy::too_many_lines)] // one page of sections, in the order they are drawn
     fn form(
         &mut self,
         ui: &mut egui::Ui,
@@ -540,84 +520,95 @@ impl LodSettings {
         instance: &str,
         doc: &Doc,
     ) {
-        let mut leave = None;
-        let busy = self.state.saving();
         self.fine_tune(ui, cx, t, instance, doc);
         // Undo restore sits near the top, where it is seen.
         self.restore_row(ui, cx, t);
-        ui.add_space(10.0);
+        if needs_banner(doc) {
+            crate::blocks::notice_card(ui, t, Mark::Warning, WARNING_WORD, BANNER, |_| ());
+        }
+        if let Some(i) = self.advanced(ui, cx, t, doc) {
+            self.save(cx, i, instance);
+        }
+    }
+
+    /// The Advanced settings card: folded on every visit. Opened, it holds the warning, the "I understand" box that
+    /// unlocks the per-level and other risky settings, then every setting that is not a Fine-tune row. Returns the
+    /// field to save, when one was left changed.
+    #[allow(clippy::too_many_lines)] // one card of groups, in the order they are drawn
+    fn advanced(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        doc: &Doc,
+    ) -> Option<usize> {
+        let mut leave = None;
+        let busy = self.state.saving();
+        let open = self.state.advanced_open;
+        let mut toggled = false;
         let tier1 = |k: &str| descriptor(k).is_some_and(|d| d.tier == 1);
-        for (section, keys) in [
-            (
-                SECTION_BUILT,
-                &[
-                    "worlds",
-                    "output.terrain",
-                    "output.land_textures",
-                    "output.water",
-                    "output.objects",
-                    "output.trees",
-                ][..],
-            ),
-            (
-                SECTION_OBJECTS,
-                &[
-                    "inclusion.exclude_plugins",
-                    "inclusion.only_plugins",
-                    "inclusion.exclude_records",
-                    "inclusion.exclude_models",
-                ],
-            ),
-            (SECTION_RESOURCES, &["threads", "memory_mib"]),
-        ] {
-            widgets::card(ui, |ui| {
-                widgets::section_header(ui, section);
-                ui.add_space(6.0);
-                for key in keys.iter().filter(|k| tier1(k)) {
-                    if let Some(i) = self.index(key)
-                        && field(ui, t, &mut self.state.fields[i], true, busy)
+        widgets::card(ui, |ui| {
+            let head = widgets::section_header_open(ui, SECTION_ADVANCED, Some(open));
+            toggled = head.clicked();
+            if !open {
+                return;
+            }
+            widgets::row_frame(ui, false, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    mark(ui, t, Mark::Warning, WARNING_WORD);
+                    ui.label(BANNER);
+                });
+            });
+            let mut understood = self.state.understood;
+            widgets::row_frame(ui, false, |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled_ui(!understood, |ui| {
+                            widgets::checkbox(ui, &mut understood, UNDERSTAND)
+                        })
+                        .inner
+                        .changed()
+                        && understood
                     {
-                        leave = Some(i);
+                        self.understood_now(cx);
                     }
-                    for w in doc.warnings.iter().filter(|w| w.key == *key) {
-                        warning_line(ui, t, w);
-                    }
+                    ui.add(egui::Label::new(UNDERSTAND).wrap());
+                });
+                if !self.state.understood {
+                    ui.label(
+                        RichText::new(LOCKED)
+                            .text_style(theme::secondary_style())
+                            .color(t.muted.color()),
+                    );
                 }
             });
-        }
-        widgets::section_header(ui, SECTION_ADVANCED);
-        ui.add_space(6.0);
-        let toggle = if self.state.advanced_open {
-            HIDE_ADVANCED
-        } else {
-            SHOW_ADVANCED
-        };
-        let toggled = widgets::button(ui, ButtonKind::Ghost, toggle);
-        if self.scroll_to_advanced {
-            toggled.scroll_to_me(Some(egui::Align::TOP));
-            self.scroll_to_advanced = false;
-        }
-        if toggled.clicked() {
-            self.state.advanced_open = !self.state.advanced_open;
-            self.scroll_to_advanced = self.state.advanced_open;
-        }
-        if self.state.advanced_open {
-            ui.add_space(6.0);
-            banner(ui, t, BANNER);
-            let mut understood = self.state.understood;
-            if ui
-                .add_enabled(
-                    !understood,
-                    egui::Checkbox::new(&mut understood, UNDERSTAND),
-                )
-                .changed()
-                && understood
+            let unlocked = self.state.understood;
+            // The settings that only choose what is built are never locked; the risky ones below are.
+            for key in [
+                "worlds",
+                "output.terrain",
+                "output.land_textures",
+                "output.water",
+                "output.objects",
+                "output.trees",
+                "inclusion.exclude_plugins",
+                "inclusion.only_plugins",
+                "inclusion.exclude_records",
+                "inclusion.exclude_models",
+                "threads",
+                "memory_mib",
+            ]
+            .into_iter()
+            .filter(|k| tier1(k))
             {
-                self.understood_now(cx);
-            }
-            let open = self.state.understood;
-            if !open {
-                ui.label(RichText::new(LOCKED).color(t.muted.color()));
+                if let Some(i) = self.index(key)
+                    && field(ui, t, &mut self.state.fields[i], true, busy)
+                {
+                    leave = Some(i);
+                }
+                for w in doc.warnings.iter().filter(|w| w.key == key) {
+                    warning_line(ui, t, w);
+                }
             }
             for key in [
                 "allow_in_repo",
@@ -632,19 +623,12 @@ impl LodSettings {
                 "output.pack",
             ] {
                 if let Some(i) = self.index(key)
-                    && field(ui, t, &mut self.state.fields[i], open, busy)
+                    && field(ui, t, &mut self.state.fields[i], unlocked, busy)
                 {
                     leave = Some(i);
                 }
             }
             for n in raul_drivers::lod::settings::LEVELS {
-                ui.add_space(6.0);
-                ui.label(RichText::new(LEVEL.replace("{n}", &n.to_string())).strong());
-                ui.label(
-                    RichText::new(LEVEL_NOTE.replace("{n}", &n.to_string()))
-                        .text_style(theme::secondary_style())
-                        .color(t.muted.color()),
-                );
                 for field_name in [
                     "quality",
                     "max_vertices",
@@ -655,20 +639,22 @@ impl LodSettings {
                 ] {
                     let key = format!("levels.{n}.{field_name}");
                     if let Some(i) = self.index(&key)
-                        && field(ui, t, &mut self.state.fields[i], open, busy)
+                        && field(ui, t, &mut self.state.fields[i], unlocked, busy)
                     {
                         leave = Some(i);
                     }
                 }
             }
+        });
+        if toggled {
+            self.state.advanced_open = !open;
         }
-        if let Some(i) = leave {
-            self.save(cx, i, instance);
-        }
+        leave
     }
 
-    /// The Fine-tune section: the settings the quality presets stand for, each in its own card with what it is
-    /// now. lodwright builds the texture size only; the other settings of the design are not in lodwright yet.
+    /// The Fine-tune card (`FINE-TUNE`): the settings the quality presets stand for, each a row with what it does.
+    /// lodwright builds the texture size and the tree density. How far LOD reaches and the far desert plants are
+    /// reserved in lodwright (they change no file), so they are not offered.
     fn fine_tune(
         &mut self,
         ui: &mut egui::Ui,
@@ -678,18 +664,15 @@ impl LodSettings {
         doc: &Doc,
     ) {
         let now = texture_size(doc);
+        let density = tree_density(doc);
         let busy = self.state.saving() || self.texture.is_some();
         let mut picked = None;
+        let mut picked_density = None;
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_FINE_TUNE);
-            ui.add_space(6.0);
-            let value = now.map_or_else(|| CUSTOM.to_owned(), size_text);
-            let sub = TEXTURE_SUMMARY
-                .replace("{help}", TEXTURE_SUB.trim_end_matches('.'))
-                .replace("{value}", &value);
             widgets::Row {
                 title: TEXTURE_TITLE,
-                sub: Some(&sub),
+                sub: Some(TEXTURE_SUB),
                 selected: false,
             }
             .show(ui, |ui| {
@@ -701,51 +684,39 @@ impl LodSettings {
                     picked = widgets::segmented(ui, &labels, at);
                 });
             });
+            // Hidden when the generator does not list the option.
+            if let Some(now) = density {
+                widgets::Row {
+                    title: TREES_TITLE,
+                    sub: Some(TREES_SUB),
+                    selected: false,
+                }
+                .show(ui, |ui| {
+                    let labels: Vec<String> = TREE_DENSITIES
+                        .iter()
+                        .map(|(n, _)| (*n).to_owned())
+                        .collect();
+                    ui.add_enabled_ui(!busy, |ui| {
+                        picked_density = widgets::segmented(
+                            ui,
+                            &labels,
+                            density_choice(now).unwrap_or(usize::MAX),
+                        );
+                    });
+                });
+            }
         });
         if let Some(why) = &self.texture_problem {
             error_block(ui, t, &TEXTURE_FAILED, Some(why));
         }
-        self.tree_density(ui, cx, instance, doc);
         if let Some(i) = picked
             && let Some(size) = TEXTURE_SIZES.get(i)
             && now != Some(*size)
         {
             self.set_texture(cx, instance, *size);
         }
-        ui.add_space(10.0);
-    }
-
-    /// The Tree density card: sparse, normal or dense, as lodwright's `trees.density`. Hidden when the generator does
-    /// not list the option. The two other settings of the design, how far LOD reaches and the far desert plants, are
-    /// placeholders in lodwright (they change no file), so they are not offered.
-    fn tree_density(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: &str, doc: &Doc) {
-        let Some(now) = tree_density(doc) else {
-            return;
-        };
-        let busy = self.state.saving() || self.texture.is_some();
-        let mut picked = None;
-        ui.add_space(6.0);
-        widgets::card(ui, |ui| {
-            let sub = TREES_SUMMARY
-                .replace("{help}", TREES_SUB.trim_end_matches('.'))
-                .replace("{value}", &density_text(now));
-            widgets::Row {
-                title: TREES_TITLE,
-                sub: Some(&sub),
-                selected: false,
-            }
-            .show(ui, |ui| {
-                let labels: Vec<String> = TREE_DENSITIES
-                    .iter()
-                    .map(|(n, _)| (*n).to_owned())
-                    .collect();
-                ui.add_enabled_ui(!busy, |ui| {
-                    picked =
-                        widgets::segmented(ui, &labels, density_choice(now).unwrap_or(usize::MAX));
-                });
-            });
-        });
-        if let Some(i) = picked
+        if let Some(i) = picked_density
+            && let Some(now) = density
             && density_choice(now) != Some(i)
             && let Some((_, share)) = TREE_DENSITIES.get(i)
             && let Some(at) = self.index(TREE_DENSITY_KEY)
@@ -759,26 +730,23 @@ impl LodSettings {
         self.state.fields.iter().position(|f| f.row.key == key)
     }
 
+    /// After a restore: what Undo restore puts back, with its button (a notice card), and why a restore failed.
     fn restore_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let restorable = !self.state.restorable().is_empty();
         let idle = !self.state.saving();
-        if self.state.can_undo()
-            && ui
-                .add_enabled_ui(idle, |ui| {
+        if self.state.can_undo() {
+            let undo = crate::blocks::notice_card(ui, t, Mark::Info, RESTORED, UNDO_NOTE, |ui| {
+                ui.add_enabled_ui(idle, |ui| {
                     widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
                 })
                 .inner
                 .clicked()
-            && let Some(instance) = self.state.instance.clone()
-            && self.run(cx, Job::Undo, &undo_command(&instance))
-        {
-            self.state.busy = Busy::Undoing;
-        }
-        if !restorable {
-            ui.label(RichText::new(RESTORE_NOTHING).color(t.muted.color()));
-        }
-        if self.state.can_undo() {
-            ui.label(RichText::new(UNDO_NOTE).color(t.muted.color()));
+            });
+            if undo
+                && let Some(instance) = self.state.instance.clone()
+                && self.run(cx, Job::Undo, &undo_command(&instance))
+            {
+                self.state.busy = Busy::Undoing;
+            }
         }
         if let Some(why) = &self.state.problem {
             error_block(ui, t, &NOT_RESTORED, Some(why));
@@ -799,121 +767,132 @@ fn needs_banner(doc: &Doc) -> bool {
     doc.options.iter().any(|o| o.overridden && !offered(&o.key))
 }
 
-/// The amber warning: colour, icon and a word (UI-RULES C2, C3).
-fn banner(ui: &mut egui::Ui, t: &Tokens, text: &str) {
-    let colour = shell::severity_colour(t, Severity::Warning);
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, colour))
-        .inner_margin(egui::Margin::same(10))
-        .corner_radius(6)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                super::home::mark(ui, t, super::home::Mark::Warning, WARNING_WORD);
-                ui.label(text);
-            });
-        });
-}
-
 fn warning_line(ui: &mut egui::Ui, t: &Tokens, w: &Warning) {
-    ui.horizontal_wrapped(|ui| {
-        super::home::icon(ui, t, super::home::Mark::Warning);
-        let text = match &w.value {
-            Some(v) => format!("{v}: {}", warning_text(w)),
-            None => warning_text(w).to_owned(),
-        };
-        ui.label(RichText::new(text).color(shell::severity_colour(t, Severity::Warning)));
+    widgets::row_frame(ui, false, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            mark(ui, t, Mark::Warning, WARNING_WORD);
+            let text = match &w.value {
+                Some(v) => format!("{v}: {}", warning_text(w)),
+                None => warning_text(w).to_owned(),
+            };
+            ui.label(RichText::new(text).color(shell::severity_colour(t, Severity::Warning)));
+        });
     });
 }
 
-/// One option: its name and help, then a switch (it saves when clicked) or a text field (saves when left),
-/// its default, and its mark. Returns true when it has a change to save.
+/// One option as a row: its name and help at the left, then a switch (it saves when clicked) or a text field (saves
+/// when left) under them, its default, and its mark. Returns true when it has a change to save.
+#[allow(clippy::too_many_lines)] // the switch row and the text row of one option
 fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool) -> bool {
     let mut leave = false;
     let d = descriptor(&f.row.key);
     let label = d.map_or_else(|| f.row.key.clone(), |d| d.label.to_owned());
     let label = label.as_str();
+    // The four terrain levels share their labels: the level comes first in what is drawn.
+    let shown = level_of(&f.row.key).map_or_else(
+        || label.to_owned(),
+        |n| format!("{} · {label}", LEVEL.replace("{n}", &n.to_string())),
+    );
     let help = d.map_or("", |d| d.help);
     let saving = f.save == Save::Saving;
     let editable = enabled && !busy;
-    let mut label_id = None;
     let state_mark = |ui: &mut egui::Ui, f: &Field| match &f.save {
-        Save::Saving => super::home::mark(ui, t, super::home::Mark::Working, MARK_SAVING),
-        Save::Refused(_) | Save::Failed(_) => {
-            super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
-        }
-        Save::Idle if f.row.overridden => {
-            super::home::mark(ui, t, super::home::Mark::Info, MARK_SET);
-        }
+        Save::Saving => mark(ui, t, Mark::Working, MARK_SAVING),
+        Save::Refused(_) | Save::Failed(_) => mark(ui, t, Mark::Problem, MARK_NOT_SAVED),
+        Save::Idle if f.row.overridden => mark(ui, t, Mark::Info, MARK_SET),
         Save::Idle => {}
     };
     let help_line = |ui: &mut egui::Ui| {
-        ui.label(
-            RichText::new(help)
-                .text_style(theme::secondary_style())
-                .color(t.muted.color()),
-        );
-    };
-    if f.row.kind == Kind::Switch {
-        // An on/off row is the demo's row: the name and help at the left, the pill switch at the right.
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(label);
-                    state_mark(ui, f);
-                });
-                help_line(ui);
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut on = f.draft == "true";
-                if ui
-                    .add_enabled_ui(editable, |ui| widgets::switch(ui, &mut on, label))
-                    .inner
-                    .changed()
-                {
-                    f.draft = on.to_string();
-                    leave = true;
-                }
-            });
-        });
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            label_id = Some(ui.label(label).id);
-            state_mark(ui, f);
-        });
-        help_line(ui);
-    }
-    if f.row.kind != Kind::Switch {
-        let hint = if f.row.kind == Kind::Scales {
-            SCALES_HINT
-        } else if matches!(f.row.kind, Kind::Names | Kind::Records) {
-            LIST_HINT
-        } else {
-            ""
-        };
-        let edit = egui::TextEdit::singleline(&mut f.draft)
-            .hint_text(hint)
-            .desired_width(ui.available_width().min(420.0));
-        let mut response = ui.add_enabled(editable && !saving, edit);
-        if let Some(id) = label_id {
-            response = response.labelled_by(id);
-        }
-        if response.lost_focus() && f.changed() && !saving {
-            leave = true;
-        }
-        let default = default_text(&f.row);
-        if !default.is_empty() {
-            ui.label(
-                RichText::new(default)
+        ui.add(
+            egui::Label::new(
+                RichText::new(help)
                     .text_style(theme::secondary_style())
                     .color(t.muted.color()),
-            );
+            )
+            .wrap(),
+        );
+    };
+    widgets::row_frame(ui, false, |ui| {
+        if f.row.kind == Kind::Switch {
+            // The name and help take what the switch leaves, so a long help never runs under it.
+            let text_width =
+                (ui.available_width() - widgets::sizes::SWITCH_WIDTH - widgets::sizes::ROW_GAP)
+                    .max(120.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = widgets::sizes::ROW_GAP;
+                let text = ui.allocate_ui_with_layout(
+                    egui::vec2(text_width, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_width(text_width);
+                        ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
+                        ui.spacing_mut().interact_size.y = 0.0;
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(&shown);
+                            state_mark(ui, f);
+                        });
+                        help_line(ui);
+                    },
+                );
+                // The switch sits at the right end, centred on the text beside it.
+                let mut on = f.draft == "true";
+                ui.vertical(|ui| {
+                    ui.add_space(
+                        ((text.response.rect.height() - widgets::sizes::SWITCH_HEIGHT) / 2.0)
+                            .max(0.0),
+                    );
+                    if ui
+                        .add_enabled_ui(editable, |ui| widgets::switch(ui, &mut on, label))
+                        .inner
+                        .changed()
+                    {
+                        f.draft = on.to_string();
+                        leave = true;
+                    }
+                });
+            });
+        } else {
+            let mut label_id = None;
+            ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
+            ui.scope(|ui| {
+                // The name line is as high as its text, not as a button.
+                ui.spacing_mut().interact_size.y = 0.0;
+                ui.horizontal_wrapped(|ui| {
+                    label_id = Some(ui.label(&shown).id);
+                    state_mark(ui, f);
+                });
+            });
+            help_line(ui);
+            let hint = if f.row.kind == Kind::Scales {
+                SCALES_HINT
+            } else if matches!(f.row.kind, Kind::Names | Kind::Records) {
+                LIST_HINT
+            } else {
+                ""
+            };
+            let edit = egui::TextEdit::singleline(&mut f.draft)
+                .hint_text(hint)
+                .desired_width(ui.available_width().min(420.0));
+            let mut response = ui.add_enabled(editable && !saving, edit);
+            if let Some(id) = label_id {
+                response = response.labelled_by(id);
+            }
+            if response.lost_focus() && f.changed() && !saving {
+                leave = true;
+            }
+            let default = default_text(&f.row);
+            if !default.is_empty() {
+                ui.label(
+                    RichText::new(default)
+                        .text_style(theme::secondary_style())
+                        .color(t.muted.color()),
+                );
+            }
         }
-    }
+    });
     if let Save::Refused(why) | Save::Failed(why) = &f.save {
         error_block(ui, t, &NOT_SAVED, Some(why));
     }
-    ui.add_space(6.0);
     leave
 }
 
@@ -1127,7 +1106,7 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let fixture = fixtures()
             .into_iter()
-            .find(|f| f.name == "defaults")
+            .find(|f| f.name == "advanced-locked")
             .unwrap();
         let app = App::fixture(
             fixture,

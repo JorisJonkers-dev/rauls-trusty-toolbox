@@ -7,7 +7,7 @@
 //! Profile; a new run replaces that Mod. The run keeps going when the page is left, and Stop asks it to end, which
 //! leaves the Instance as it was. The output folder is shown read only; its home is Settings.
 
-use super::home::{Mark, icon, mark};
+use super::home::{Mark, icon};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
@@ -33,55 +33,21 @@ use raul_ui_model::pages::{Attention, Flow, PageId, Severity, View};
 use raul_ui_service::Output;
 
 crate::texts!(TEXTS {
-    OPEN_LOD_SETTINGS = "LOD settings";
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_PLANNING = "Reading the plan";
-    STATE_NOT_GENERATED = "{n} of {m} blocks not generated this session";
     STATE_FAILED = "The last run did not finish";
-    STATE_CURRENT = "All blocks up to date";
-    STATE_MOD_MUST = "The LOD Mod is out of date: generate again";
-    STATE_MOD_MAY = "The LOD Mod may be out of date";
-    STATE_GENERATING = "Generating · {p}% · you can leave this page";
-    STATE_GENERATING_START = "Generating · you can leave this page";
-    STATE_GENERATING_STEP = "{what} · {p}% · {elapsed} · you can leave this page";
-    STATE_GENERATING_STEP_START = "{what} · {elapsed} · you can leave this page";
     STATE_STOPPING = "Stopping";
     GENERATE = "Generate";
     CONFIRM_TITLE = "Generate LOD?";
     CONFIRM_COST = "Reads {n} active plugins and writes LOD for them. This can take a long time; you can leave the page while it runs. The result replaces the Mod LOD. Stop leaves the Mod LOD as it was and keeps a checkpoint: the next run with the same settings continues from it.";
     CONFIRM_COST_ONE = "Reads 1 active plugin and writes LOD for it. This can take a long time; you can leave the page while it runs. The result replaces the Mod LOD. Stop leaves the Mod LOD as it was and keeps a checkpoint: the next run with the same settings continues from it.";
-    STOP = "Stop";
+    STOP = "Cancel…";
+    STOP_TITLE = "Cancel the LOD build?";
+    STOP_COST = "The LOD Mod stays as it was. A checkpoint is kept: the next build with the same settings continues from it.";
+    STOP_ACTION = "Stop the build";
     GENERATE_HOVER = "Generates LOD for the Instance.";
-    STOP_HOVER = "Stops the running LOD generation.";
-    NO_INSTANCE = "LOD is generated for the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     OPEN_SETTINGS = "Settings";
-    SECTION_PLAN = "What a run does";
-    SECTION_BLOCKS = "Blocks";
-    READS = "Reads";
-    READS_VALUE = "{n} active plugins from your mod list";
-    READS_ONE = "1 active plugin from your mod list";
-    WRITES = "Writes";
-    KIND_TERRAIN = "Terrain";
-    KIND_OBJECTS = "Objects";
-    KIND_TREES = "Trees";
-    KIND_NONE = "Nothing: every kind is switched off in the LOD settings";
-    KEEPS = "Keeps it as";
-    EXISTING = "In your mod list";
-    EXISTING_CURRENT = "Generated with LOD generator {v}. Nothing has changed since: it is current.";
-    EXISTING_MAY = "Generated with LOD generator {v}. Something changed since that may show in the LOD.";
-    EXISTING_MUST = "Generated with LOD generator {v}. Something changed since that shows in the LOD: generate again.";
-    EXISTING_UNKNOWN = "Generated with LOD generator {v}. Whether it is still current is not known.";
-    EXISTING_BUILT = "Made {when}, {n} files.";
-    EXISTING_BUILT_ONE = "Made {when}, 1 file.";
-    EXISTING_BUILT_WHEN = "Made {when}.";
-    KEEPS_VALUE = "One Mod in your mod list. A new run replaces it and keeps its place and whether it is on.";
-    WORK_FOLDER = "Work folder";
-    COL_BLOCK = "Block";
-    COL_STATUS = "Status";
-    COL_PROGRESS = "Progress";
-    COL_FILES = "Files";
-    EVERY_WORLD = "Every world with terrain";
-    STATUS_NOT_GENERATED = "Not set";
+    NO_INSTANCE = "LOD is generated for the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     STATUS_BUILDING = "Building";
     STATUS_NEVER = "Not built";
     STATUS_STALE = "Out of date";
@@ -92,27 +58,22 @@ crate::texts!(TEXTS {
     SUB_MATCHES_ONE = "Matches your 1 active plugin.";
     SUB_STALE_MUST = "Mods changed since the last build.";
     SUB_STALE_MAY = "Something changed since the last build that may show.";
-    SUB_STALE_BLOCKS = "Not every block is generated yet: {n} of {m}.";
     SUB_UNFINISHED = "The last run stopped with a problem. The LOD Mod was not touched.";
     TAG_FILES = "{n} files";
     HERO_NEAR = "Near · full detail";
+    HERO_NO_LOD = "No LOD yet";
     HERO_FAR = "LOD";
     HERO_FAR_NEVER = "LOD · not built";
     HERO_FAR_BUILDING = "LOD · building";
     HERO_FAR_STALE = "LOD · out of date";
     HERO_FAR_OK = "LOD · matches your mods";
-    STATUS_BUILT = "Generated";
     STATUS_CURRENT = "Up to date";
-    STATUS_FAILED = "Problem";
-    PROGRESS_TEXT = "{p}%";
     PROGRESS_WAITING = "Starting";
-    FILES_VALUE = "{n} files";
     DONE_BUILT = "LOD generated: {n} files in the Mod.";
     DONE_CURRENT = "Nothing changed: the LOD output is current.";
     DONE_STATUS = "LOD generated.";
     CURRENT_STATUS = "LOD is up to date.";
     STOPPED_STATUS = "LOD generation stopped. The LOD Mod was not touched; a checkpoint is kept for the next run.";
-    OUTPUT_LABEL = "Output";
     STEP_READ_PLUGINS = "Reading the plugins";
     STEP_TERRAIN = "Building distant land";
     STEP_OBJECTS = "Building distant objects";
@@ -130,13 +91,25 @@ crate::texts!(TEXTS {
     FINE_TUNE = "Fine-tune";
     SECTION_QUALITY = "Quality";
     SECTION_DETAILS = "Details";
-    QUALITY_PERFORMANCE = "Smaller textures.";
-    QUALITY_BALANCED = "Sharper textures than Performance.";
-    QUALITY_HIGH = "The sharpest textures.";
-    QUALITY_CUSTOM = "Custom values from Fine-tune.";
+    DETAIL_PROFILE = "Profile";
+    DETAIL_PROFILE_VALUE = "{name} · each profile keeps its own LOD";
+    DETAIL_BUILT = "Built";
+    DETAIL_QUALITY = "Quality";
+    DETAIL_SIZE = "Size";
+    DETAIL_WORLDS = "Worlds";
+    DETAIL_WORLDS_ALL = "Every world with terrain";
+    DETAIL_MODS = "Mods in it";
+    DETAIL_MODS_VALUE = "{n} plugins";
+    DETAIL_MODS_ONE = "1 plugin";
+    DETAIL_NONE = "–";
+    DETAIL_NEVER = "Never";
+    QUALITY_PERFORMANCE = "Smaller textures, nearer distance, sparse trees.";
+    QUALITY_BALANCED = "Matches the game’s own LOD.";
+    QUALITY_HIGH = "Sharper textures, farther, denser trees.";
+    QUALITY_CUSTOM = "Your own values from Fine-tune.";
     QUALITY_UNKNOWN = "Reading the quality settings.";
     SUB_STALE_QUALITY = "Quality changed since the last build.";
-    BUILT_JUST_NOW = "Built just now";
+    WHEN_JUST_NOW = "just now";
     BUILT_AT = "Built {when}";
     CUSTOM = "Custom";
     PRESET_TITLE = "Replace your fine-tune settings?";
@@ -174,37 +147,7 @@ crate::errors!(ERRORS {
 
 const GENERATE_DIALOG: &str = "lod-generate";
 const PRESET_DIALOG: &str = "lod-preset";
-
-/// What the mod list says about the generated LOD Mod: the generator that made it and whether it is current.
-fn existing_line(row: &GeneratedRow) -> String {
-    let text = match row.stale.as_ref().map(|s| s.state.as_str()) {
-        Some("current") => EXISTING_CURRENT,
-        Some("may") => EXISTING_MAY,
-        Some("must") => EXISTING_MUST,
-        _ => EXISTING_UNKNOWN,
-    };
-    let line = text.replace(
-        "{v}",
-        row.lodwright_version
-            .as_deref()
-            .unwrap_or("of an earlier release"),
-    );
-    let when = row.generated_at.map(raul_drivers::lod::utc_minute);
-    let made = match (when, row.files) {
-        (Some(when), Some(1)) => Some(EXISTING_BUILT_ONE.replace("{when}", &when)),
-        (Some(when), Some(n)) => Some(
-            EXISTING_BUILT
-                .replace("{when}", &when)
-                .replace("{n}", &n.to_string()),
-        ),
-        (Some(when), None) => Some(EXISTING_BUILT_WHEN.replace("{when}", &when)),
-        (None, _) => None,
-    };
-    match made {
-        Some(made) => format!("{made} {line}"),
-        None => line,
-    }
-}
+const STOP_DIALOG: &str = "lod-stop";
 
 /// The LOD page.
 #[derive(Debug, Default)]
@@ -571,70 +514,6 @@ impl Lod {
         }
     }
 
-    fn plan_section(
-        ui: &mut egui::Ui,
-        t: &Tokens,
-        plan: &Plan,
-        mod_name: Option<&str>,
-        existing: Option<&GeneratedRow>,
-    ) {
-        let kinds: Vec<&str> = [
-            (plan.terrain, KIND_TERRAIN),
-            (plan.objects, KIND_OBJECTS),
-            (plan.trees, KIND_TREES),
-        ]
-        .into_iter()
-        .filter_map(|(on, k)| on.then_some(k))
-        .collect();
-        let writes = if kinds.is_empty() {
-            KIND_NONE.to_owned()
-        } else {
-            kinds.join(", ")
-        };
-        let reads = if plan.plugins == 1 {
-            READS_ONE.to_owned()
-        } else {
-            READS_VALUE.replace("{n}", &plan.plugins.to_string())
-        };
-        widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_PLAN);
-            ui.add_space(6.0);
-            egui::Grid::new("lod-plan")
-                .num_columns(2)
-                .spacing([18.0, 8.0])
-                .show(ui, |ui| {
-                    let label = |ui: &mut egui::Ui, text: &str| {
-                        ui.label(RichText::new(text).color(t.muted.color()));
-                    };
-                    label(ui, READS);
-                    ui.vertical(|ui| {
-                        ui.label(reads);
-                        path(ui, t, &plan.data_folder);
-                    });
-                    ui.end_row();
-                    label(ui, WRITES);
-                    ui.label(writes);
-                    ui.end_row();
-                    label(ui, KEEPS);
-                    ui.vertical(|ui| {
-                        if let Some(name) = mod_name {
-                            ui.label(RichText::new(name).strong());
-                        }
-                        ui.label(RichText::new(KEEPS_VALUE).color(t.muted.color()));
-                    });
-                    ui.end_row();
-                    if let Some(e) = existing {
-                        label(ui, EXISTING);
-                        ui.add(egui::Label::new(existing_line(e)).wrap());
-                        ui.end_row();
-                    }
-                    label(ui, WORK_FOLDER);
-                    path(ui, t, &plan.output_dir);
-                    ui.end_row();
-                });
-        });
-    }
-
     /// The Quality card: the presets as one segmented control with what the chosen one means. Settings that stand
     /// for no preset show as Custom, with none selected.
     fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
@@ -660,9 +539,7 @@ impl Lod {
                     .inner
             };
             let tune = |ui: &mut egui::Ui, cx: &mut PageCx<'_>| {
-                if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Sliders), FINE_TUNE)
-                    .clicked()
-                {
+                if widgets::small_button(ui, ButtonKind::Quiet, FINE_TUNE).clicked() {
                     cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
                 }
             };
@@ -670,6 +547,9 @@ impl Lod {
                 if let Some(text) = &estimate {
                     ui.label(RichText::new(text).color(t.muted.color()))
                         .on_hover_text(ESTIMATE_HOVER);
+                }
+                if chosen == Some(None) {
+                    widgets::tag(ui, Tone::Info, CUSTOM);
                 }
             };
             if ui.available_width() >= 640.0 {
@@ -705,93 +585,67 @@ impl Lod {
         }
     }
 
-    /// The Details section: what a run does and its blocks, folded until opened.
-    fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, plan: &Plan, mod_name: Option<&str>) {
+    /// The Details section: one card whose header folds the rows open, as the demo's Details.
+    fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, profile: &str) {
         let open = self.details_open;
-        let head = widgets::card(ui, |ui| {
-            widgets::section_header_open(ui, SECTION_DETAILS, Some(open))
-        })
-        .inner;
-        if head.clicked() {
-            self.details_open = !self.details_open;
-        }
-        if self.details_open {
-            Self::plan_section(ui, t, plan, mod_name, self.existing.as_ref());
-            self.blocks(ui, t);
-        }
-    }
-
-    fn blocks(&self, ui: &mut egui::Ui, t: &Tokens) {
+        let mut toggled = false;
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_BLOCKS);
-            ui.add_space(6.0);
-            self.block_rows(ui, t);
+            toggled = widgets::section_header_open(ui, SECTION_DETAILS, Some(open)).clicked();
+            if open {
+                self.detail_rows(ui, t, profile);
+            }
         });
+        if toggled {
+            self.details_open = !open;
+        }
     }
 
-    fn block_rows(&self, ui: &mut egui::Ui, t: &Tokens) {
-        let progress = self.state.progress.percent();
-        let width = ui.available_width();
-        let narrow = width < 480.0;
-        let name_width = (width * 0.28).clamp(if narrow { 56.0 } else { 120.0 }, 320.0);
-        egui::Grid::new("lod-blocks")
-            .num_columns(4)
-            .spacing([if narrow { 8.0 } else { 18.0 }, 10.0])
-            .min_row_height(28.0)
-            .show(ui, |ui| {
-                for h in [COL_BLOCK, COL_STATUS, COL_PROGRESS, COL_FILES] {
-                    ui.label(RichText::new(h).color(t.muted.color()).small());
-                }
-                ui.end_row();
-                for b in self.state.blocks() {
-                    let name = b.world.as_deref().unwrap_or(EVERY_WORLD);
-                    // A truncating label in a grid takes no width of its own: give the column its share.
-                    ui.allocate_ui(egui::vec2(name_width, 28.0), |ui| {
-                        ui.set_min_width(name_width);
-                        ui.add(egui::Label::new(name).truncate())
-                            .on_hover_text(name);
-                    });
-                    let (m, word) = match b.status {
-                        BlockStatus::NotGenerated => (Mark::Unset, STATUS_NOT_GENERATED),
-                        BlockStatus::Building => (Mark::Working, STATUS_BUILDING),
-                        BlockStatus::Built => (Mark::Ok, STATUS_BUILT),
-                        BlockStatus::UpToDate => (Mark::Ok, STATUS_CURRENT),
-                        BlockStatus::Failed => (Mark::Problem, STATUS_FAILED),
-                    };
-                    mark(ui, t, m, word);
-                    let (share, text) = match b.status {
-                        BlockStatus::Building => match progress {
-                            Some(p) => (
-                                f32::from(p) / 100.0,
-                                PROGRESS_TEXT.replace("{p}", &p.to_string()),
-                            ),
-                            None => (0.0, PROGRESS_WAITING.to_owned()),
-                        },
-                        BlockStatus::Built | BlockStatus::UpToDate => {
-                            (1.0, PROGRESS_TEXT.replace("{p}", "100"))
-                        }
-                        BlockStatus::NotGenerated | BlockStatus::Failed => {
-                            (0.0, PROGRESS_TEXT.replace("{p}", "0"))
-                        }
-                    };
-                    ui.horizontal(|ui| {
-                        widgets::progress_sized(
-                            ui,
-                            (width * 0.3).clamp(if narrow { 64.0 } else { 120.0 }, 360.0),
-                            Some(share),
-                            widgets::Tone::Accent,
-                        );
-                        ui.label(RichText::new(text).color(t.muted.color()));
-                    });
-                    let files = if b.files > 0 {
-                        FILES_VALUE.replace("{n}", &b.files.to_string())
-                    } else {
-                        "—".to_owned()
-                    };
-                    ui.label(RichText::new(files).color(t.muted.color()));
-                    ui.end_row();
-                }
-            });
+    /// The facts of the built LOD (`dl.kv`): which profile it is for, when it was built, with what quality, how big
+    /// it is, which worlds it covers and how many plugins went in.
+    fn detail_rows(&self, ui: &mut egui::Ui, t: &Tokens, profile: &str) {
+        let facts = self.facts();
+        let dash = |v: Option<String>| v.unwrap_or_else(|| DETAIL_NONE.to_owned());
+        let built = facts.built.clone().unwrap_or_else(|| {
+            if self.existing.is_none() {
+                DETAIL_NEVER.to_owned()
+            } else {
+                DETAIL_NONE.to_owned()
+            }
+        });
+        let worlds = match self.state.plan.as_ref().map(|p| p.worlds.join(", ")) {
+            Some(w) if !w.is_empty() => w,
+            _ => DETAIL_WORLDS_ALL.to_owned(),
+        };
+        let mods = match self.state.plan.as_ref().map(|p| p.plugins) {
+            Some(1) => DETAIL_MODS_ONE.to_owned(),
+            Some(n) => DETAIL_MODS_VALUE.replace("{n}", &n.to_string()),
+            None => DETAIL_NONE.to_owned(),
+        };
+        let rows = [
+            (
+                DETAIL_PROFILE,
+                DETAIL_PROFILE_VALUE.replace("{name}", profile),
+            ),
+            (DETAIL_BUILT, built),
+            (DETAIL_QUALITY, dash(facts.quality.map(str::to_owned))),
+            (DETAIL_SIZE, dash(facts.size)),
+            (DETAIL_WORLDS, worlds),
+            (DETAIL_MODS, mods),
+        ];
+        ui.horizontal(|ui| {
+            ui.add_space(DETAILS_INSET);
+            egui::Grid::new("lod-details")
+                .num_columns(2)
+                .min_col_width(DETAILS_LABEL_WIDTH)
+                .spacing([0.0, widgets::sizes::ROWS_GAP])
+                .show(ui, |ui| {
+                    for (label, value) in rows {
+                        ui.label(RichText::new(label).color(t.muted.color()));
+                        ui.add(egui::Label::new(value).wrap());
+                        ui.end_row();
+                    }
+                });
+        });
     }
 }
 
@@ -818,37 +672,32 @@ impl Page for Lod {
     }
 
     fn state_line(&self) -> String {
-        let s = &self.state;
-        match s.phase {
+        match self.state.phase {
             Phase::NoInstance => STATE_NO_INSTANCE.to_owned(),
             Phase::Planning => STATE_PLANNING.to_owned(),
-            Phase::Generating => {
-                generating_line(&s.progress, self.started.map(|at| at.elapsed().as_secs()))
-            }
             Phase::Stopping => STATE_STOPPING.to_owned(),
-            Phase::Planned => {
-                let blocks = s.blocks();
-                if blocks.iter().any(|b| b.status == BlockStatus::Failed) {
-                    STATE_FAILED.to_owned()
-                } else if s.not_current() == 0 {
-                    // The Mod can be out of date although every block is current (a setting that rebuilds none,
-                    // such as packing): the header must not say it is all fine then.
-                    match self
-                        .existing
-                        .as_ref()
-                        .and_then(|e| e.stale.as_ref())
-                        .map(|st| st.state.as_str())
-                    {
-                        Some("must") => STATE_MOD_MUST.to_owned(),
-                        Some("may") => STATE_MOD_MAY.to_owned(),
-                        _ => STATE_CURRENT.to_owned(),
-                    }
-                } else {
-                    STATE_NOT_GENERATED
-                        .replace("{n}", &s.not_current().to_string())
-                        .replace("{m}", &blocks.len().to_string())
-                }
+            Phase::Generating | Phase::Planned => match self.far_state() {
+                FarState::Never => STATUS_NEVER,
+                FarState::Building => STATUS_BUILDING,
+                FarState::Done => STATUS_CURRENT,
+                FarState::Stale | FarState::MayBeStale => STATUS_STALE,
+                FarState::Unfinished => STATUS_UNFINISHED,
             }
+            .to_owned(),
+        }
+    }
+
+    /// The colour of the mark before the status: orange until it is built, teal while it builds, green when it is
+    /// current, red when a run did not finish.
+    fn state_tone(&self) -> Option<Tone> {
+        match self.state.phase {
+            Phase::NoInstance | Phase::Planning => None,
+            Phase::Generating | Phase::Stopping | Phase::Planned => Some(match self.far_state() {
+                FarState::Never | FarState::Stale | FarState::MayBeStale => Tone::Warn,
+                FarState::Building => Tone::Accent,
+                FarState::Done => Tone::Ok,
+                FarState::Unfinished => Tone::Err,
+            }),
         }
     }
 
@@ -879,37 +728,39 @@ impl Page for Lod {
         // The layout runs right to left: the primary button comes first, Fine-tune beside it.
         match self.state.phase {
             Phase::Generating => {
-                if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Stop), STOP)
-                    .on_hover_text(STOP_HOVER)
-                    .clicked()
-                {
-                    self.stop(cx);
+                if widgets::bar_button(ui, true, ButtonKind::Ghost, None, STOP).clicked() {
+                    cx.dialogs.open(Dialog::confirm(
+                        STOP_DIALOG,
+                        STOP_TITLE,
+                        STOP_COST,
+                        STOP_ACTION,
+                    ));
                 }
             }
             Phase::Planned if self.state.plan.is_some() => {
-                let label = if self.far_state() == FarState::Never {
-                    BUILD_LOD
+                let never = self.far_state() == FarState::Never;
+                let current = self.far_state() == FarState::Done;
+                let (label, icon) = if never {
+                    (BUILD_LOD, Icon::Play)
                 } else {
-                    REBUILD_LOD
+                    (REBUILD_LOD, Icon::Refresh)
                 };
-                if widgets::bar_button(
-                    ui,
-                    !self.applying_now(),
-                    ButtonKind::Primary,
-                    Some(Icon::Play),
-                    label,
-                )
-                .on_hover_text(GENERATE_HOVER)
-                .clicked()
+                let kind = if current {
+                    ButtonKind::Ghost
+                } else {
+                    ButtonKind::Primary
+                };
+                if widgets::bar_button(ui, !self.applying_now(), kind, Some(icon), label)
+                    .on_hover_text(GENERATE_HOVER)
+                    .clicked()
                 {
                     self.ask_generate(cx, &instance);
                 }
             }
             _ => {}
         }
-        if self.state.phase != Phase::Generating
-            && widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Sliders), FINE_TUNE)
-                .clicked()
+        if widgets::bar_button(ui, true, ButtonKind::Quiet, Some(Icon::Sliders), FINE_TUNE)
+            .clicked()
         {
             cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
         }
@@ -936,6 +787,11 @@ impl Page for Lod {
                 self.run(cx, Job::Generate);
             }
         }
+        if cx.dialogs.take_answer(STOP_DIALOG) == Some(Answer::Confirmed)
+            && self.state.phase == Phase::Generating
+        {
+            self.stop(cx);
+        }
         if cx.dialogs.take_answer(PRESET_DIALOG) == Some(Answer::Confirmed)
             && let Some(preset) = self.asked_preset.take()
         {
@@ -943,13 +799,11 @@ impl Page for Lod {
         }
         self.track_progress(cx);
         let Some(instance) = self.state.instance.clone() else {
-            ui.label(NO_INSTANCE);
-            ui.add_space(8.0);
-            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
-                .clicked()
-            {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
+            crate::blocks::notice_card(ui, &t, Mark::Info, STATE_NO_INSTANCE, NO_INSTANCE, |ui| {
+                if widgets::button(ui, ButtonKind::Ghost, OPEN_SETTINGS).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::Settings));
+                }
+            });
             return;
         };
         if let Some(p) = &self.state.problem {
@@ -966,7 +820,6 @@ impl Page for Lod {
                 &e,
                 (!p.cause.is_empty()).then_some(p.cause.as_str()),
             );
-            ui.add_space(12.0);
         }
         if self.state.phase == Phase::Planning && self.state.plan.is_none() {
             waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
@@ -981,17 +834,11 @@ impl Page for Lod {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs(1));
         }
-        if let Some(plan) = self.state.plan.clone() {
-            let mod_name = self
-                .state
-                .outcome
-                .as_ref()
-                .and_then(|o| o.mod_name.clone())
-                .or_else(|| self.existing.as_ref().map(|e| e.name.clone()));
+        if self.state.plan.is_some() {
             self.quality(ui, cx, &t);
-            self.details(ui, &t, &plan, mod_name.as_deref());
+            let profile = cx.shell.active_profile.clone();
+            self.details(ui, &t, &profile);
         }
-        self.footer(ui, cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -1004,20 +851,6 @@ impl Page for Lod {
 }
 
 impl Lod {
-    /// The output folder, read only, with the way to its home page.
-    fn footer(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        ui.horizontal_wrapped(|ui| {
-            if let Some(plan) = &self.state.plan {
-                ui.label(RichText::new(OUTPUT_LABEL).color(t.muted.color()));
-                path(ui, &t, &plan.output_dir);
-            }
-            if widgets::small_button(ui, ButtonKind::Ghost, OPEN_SETTINGS).clicked() {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
-        });
-    }
-
     /// Which of the demo's four states the LOD is in: never built, building, up to date, or out of date (and the
     /// last run that did not finish).
     fn far_state(&self) -> FarState {
@@ -1051,15 +884,22 @@ impl Lod {
     /// the build or its progress on the right.
     fn status_card(&self, ui: &mut egui::Ui, t: &Tokens) {
         let state = self.far_state();
+        // The picture draws more trees for a better quality: the settings now, else the last build's.
+        let quality = self
+            .settings
+            .as_ref()
+            .and_then(preset_of)
+            .or(self.built_preset)
+            .unwrap_or(Preset::Balanced);
         widgets::card(ui, |ui| {
             let wide = ui.available_width() >= 560.0;
             if wide {
                 ui.columns(2, |cols| {
-                    hero(&mut cols[0], t, state);
+                    hero_with(&mut cols[0], t, state, quality);
                     self.status_text(&mut cols[1], t, state);
                 });
             } else {
-                hero(ui, t, state);
+                hero_with(ui, t, state, quality);
                 ui.add_space(8.0);
                 self.status_text(ui, t, state);
             }
@@ -1085,7 +925,12 @@ impl Lod {
             {
                 text = format!("{text} · {p} %");
             }
-            ui.label(RichText::new(text).size(theme_base(ui) * 1.4).strong());
+            ui.label(
+                RichText::new(text)
+                    .size(theme_base(ui) * 1.4)
+                    .strong()
+                    .color(mark.colour(t)),
+            );
         });
         if state == FarState::Building {
             let what = if s.progress.phase.is_empty() {
@@ -1126,33 +971,22 @@ impl Lod {
             FarState::Unfinished => SUB_UNFINISHED.to_owned(),
             FarState::Building => String::new(),
         };
-        let sub = if state == FarState::Stale
-            && s.not_current() > 0
-            && self.existing.as_ref().is_none_or(|e| e.stale.is_none())
-        {
-            SUB_STALE_BLOCKS
-                .replace("{n}", &s.not_current().to_string())
-                .replace("{m}", &s.blocks().len().to_string())
-        } else {
-            sub
-        };
         ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
-        self.chips(ui, state);
+        self.chips(ui);
     }
 
-    /// The chips under the status: when it was built, how big it is, and the quality it was built with. What is not
-    /// known is left out: lodwright gives no estimate and the mod list no size.
-    fn chips(&self, ui: &mut egui::Ui, state: FarState) {
+    /// What is known of the built LOD: when it was built, how big it is and the quality it was built with. What is
+    /// not known is left out: lodwright gives no estimate and the mod list no size.
+    fn facts(&self) -> Facts {
         let s = &self.state;
+        let state = self.far_state();
         let run = s
             .outcome
             .as_ref()
             .filter(|o| o.status == Status::Success && !o.dry_run);
         let built = match (run.filter(|o| !o.up_to_date), self.existing.as_ref()) {
-            (Some(_), _) => Some(BUILT_JUST_NOW.to_owned()),
-            (None, Some(e)) => e
-                .generated_at
-                .map(|at| BUILT_AT.replace("{when}", &raul_drivers::lod::utc_minute(at))),
+            (Some(_), _) => Some(WHEN_JUST_NOW.to_owned()),
+            (None, Some(e)) => e.generated_at.map(raul_drivers::lod::utc_minute),
             (None, None) => None,
         };
         let bytes: u64 = run.map_or(0, |o| o.written.iter().map(|w| w.bytes).sum());
@@ -1165,17 +999,31 @@ impl Lod {
         };
         // The quality the LOD was built with: this session's run, else what the settings stand for while the LOD
         // is current; once they changed the built one is not known.
-        let quality = self.built_preset.or_else(|| {
+        let quality = self.built_preset.map(Preset::name).or_else(|| {
             (state == FarState::Done)
-                .then(|| self.settings.as_ref().and_then(preset_of))
+                .then(|| {
+                    self.settings
+                        .as_ref()
+                        .map(|d| preset_of(d).map_or(CUSTOM, Preset::name))
+                })
                 .flatten()
         });
-        // The demo's chips: a clock before when it was built and a box before its size.
-        let chips: Vec<(Option<Icon>, String)> = built
+        Facts {
+            built,
+            size,
+            quality,
+        }
+    }
+
+    /// The chips under the status: a clock before when it was built, a box before its size, then the quality.
+    fn chips(&self, ui: &mut egui::Ui) {
+        let facts = self.facts();
+        let chips: Vec<(Option<Icon>, String)> = facts
+            .built
             .into_iter()
-            .map(|b| (Some(Icon::Clock), b))
-            .chain(size.map(|s| (Some(Icon::Box), s)))
-            .chain(quality.map(|p| (None, p.name().to_owned())))
+            .map(|b| (Some(Icon::Clock), BUILT_AT.replace("{when}", &b)))
+            .chain(facts.size.map(|s| (Some(Icon::Box), s)))
+            .chain(facts.quality.map(|q| (None, q.to_owned())))
             .collect();
         if !chips.is_empty() {
             ui.add_space(8.0);
@@ -1187,6 +1035,18 @@ impl Lod {
         }
     }
 }
+
+/// What the page knows of the built LOD.
+struct Facts {
+    built: Option<String>,
+    size: Option<String>,
+    quality: Option<&'static str>,
+}
+
+/// The inset of the Details rows from the card's section inset, and the width of their labels (`dl.kv`). Named here
+/// until the shared layout has them.
+const DETAILS_INSET: f32 = 8.0;
+const DETAILS_LABEL_WIDTH: f32 = 162.0;
 
 /// A size in plain words: `2.2 GB`, `640 MB`.
 #[allow(clippy::cast_precision_loss)] // a figure for people, rounded to a tenth
@@ -1218,6 +1078,12 @@ fn theme_base(ui: &egui::Ui) -> f32 {
 /// drawn in the colour of the state (dashed and bare when nothing is built).
 #[allow(clippy::many_single_char_names, clippy::too_many_lines)] // one drawing in the demo's own coordinates
 pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
+    hero_with(ui, t, state, Preset::Balanced);
+}
+
+/// The picture of the status card for a LOD built with `quality`: the better the quality, the more trees.
+#[allow(clippy::many_single_char_names, clippy::too_many_lines)] // one drawing in the demo's own coordinates
+pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality: Preset) {
     const W: f32 = 560.0;
     const H: f32 = 140.0;
     let width = ui.available_width().min(W);
@@ -1314,6 +1180,13 @@ pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
             line(&[(x, 118.0), ((x + 4.0).min(540.0), 118.0)], far);
             x += 9.0;
         }
+        p.text(
+            at(420.0, 96.0),
+            egui::Align2::CENTER_CENTER,
+            HERO_NO_LOD,
+            small.clone(),
+            t.muted.color(),
+        );
     } else {
         line(
             &[(300.0, 118.0), (330.0, 84.0), (372.0, 84.0), (396.0, 118.0)],
@@ -1334,16 +1207,43 @@ pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
             &[(440.0, 118.0), (440.0, 96.0), (452.0, 96.0), (452.0, 118.0)],
             far,
         );
-        line(
-            &[
-                (462.0, 118.0),
-                (480.0, 104.0),
-                (498.0, 118.0),
-                (514.0, 106.0),
-                (528.0, 118.0),
-            ],
-            far,
-        );
+        // Two rounded hills: `q18 -22 36 0` and `q16 -16 30 0`.
+        for (from, control, to) in [
+            ((462.0, 118.0), (480.0, 96.0), (498.0, 118.0)),
+            ((498.0, 118.0), (514.0, 102.0), (528.0, 118.0)),
+        ] {
+            let hill: Vec<(f32, f32)> = (0..=12_u8)
+                .map(|i| {
+                    let u = f32::from(i) / 12.0;
+                    let w = |a: f32, b: f32, c: f32| {
+                        (1.0 - u) * (1.0 - u) * a + 2.0 * (1.0 - u) * u * b + u * u * c
+                    };
+                    (w(from.0, control.0, to.0), w(from.1, control.1, to.1))
+                })
+                .collect();
+            line(&hill, far);
+        }
+        // Trees: a short trunk with a small arrowhead, more of them at higher quality.
+        let dense: u8 = match quality {
+            Preset::High => 3,
+            Preset::Balanced => 2,
+            Preset::Performance => 1,
+        };
+        let count = dense * 3;
+        let tree = egui::Stroke::new(2.0, far_colour.gamma_multiply(0.8));
+        for i in 0..count {
+            let x = 306.0 + f32::from(i) * (210.0 / f32::from(count));
+            let lift = f32::from(i % 3);
+            line(&[(x, 118.0), (x, 118.0 - (6.0 + lift * 2.0))], tree);
+            line(
+                &[
+                    (x - 3.0, 113.0 - lift),
+                    (x, 109.0 - lift),
+                    (x + 3.0, 113.0 - lift),
+                ],
+                tree,
+            );
+        }
     }
     line(
         &[(14.0, 120.0), (546.0, 120.0)],
@@ -1359,12 +1259,6 @@ fn plan_answer(result: &Result<Output, String>) -> Result<Plan, String> {
         return Err(failure_of(out));
     }
     parse_plan(&out.stdout).map_err(|_| UNREADABLE.to_owned())
-}
-
-/// A path in monospace that truncates, in full in its tooltip (UI-RULES A5).
-fn path(ui: &mut egui::Ui, t: &Tokens, p: &str) {
-    ui.add(egui::Label::new(RichText::new(p).monospace().color(t.text.color())).truncate())
-        .on_hover_text(p);
 }
 
 const INSTANCE: &str = "/users/player/raul-storage/instance";
@@ -1432,32 +1326,6 @@ fn outcome(status: Status, up_to_date: bool, worlds: &[&str]) -> Outcome {
                 "Could not read a terrain record of a synthetic plugin".to_owned(),
             )
         }),
-    }
-}
-
-/// The words for a phase of a LOD run; a phase this build does not know is a step starting, never an error.
-/// The line that says how a running Generate stands: the share of the whole run (lodwright 0.14.0 reports it and it never
-/// goes back), the step the run is in and the time the run has taken. A library that reports only each step's own share
-/// makes the number fall back when a step starts; the step's name then explains the drop.
-fn generating_line(progress: &Progress, elapsed: Option<u64>) -> String {
-    let elapsed = elapsed.map(elapsed_words);
-    if progress.phase.is_empty() {
-        return progress.percent().map_or_else(
-            || STATE_GENERATING_START.to_owned(),
-            |p| STATE_GENERATING.replace("{p}", &p.to_string()),
-        );
-    }
-    let what = step_text(&progress.phase);
-    match (progress.percent(), elapsed) {
-        (Some(p), Some(e)) => STATE_GENERATING_STEP
-            .replace("{what}", what)
-            .replace("{p}", &p.to_string())
-            .replace("{elapsed}", &e),
-        (Some(p), None) => STATE_GENERATING.replace("{p}", &p.to_string()),
-        (None, Some(e)) => STATE_GENERATING_STEP_START
-            .replace("{what}", what)
-            .replace("{elapsed}", &e),
-        (None, None) => STATE_GENERATING_START.to_owned(),
     }
 }
 
@@ -1661,6 +1529,16 @@ pub fn fixtures() -> Vec<Fixture> {
             });
             f
         },
+        {
+            let mut f = fixture("far-details", planned(&["NorthRidge"]));
+            let mut s = planned(&["NorthRidge"]);
+            s.generated(outcome(Status::Success, false, &["NorthRidge"]));
+            let mut page = with_mod(s, 512, Some(("current", "nothing changed")));
+            page.details_open = true;
+            "Beautiful".clone_into(&mut f.shell.active_profile);
+            f.page = Box::new(page);
+            f
+        },
         fixture("generating", generating),
         fixture("generating-objects", objects),
         // A settled page: the settings are read, the estimate is known and the Mod is in the mod list.
@@ -1694,48 +1572,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_run_whose_steps_start_over_at_zero_names_each_step_and_shows_the_time() {
-        // A recorded run: the terrain reached 87 percent, the objects then count from 0 (30 percent a while later), and
-        // the trees count from 0 again. The number alone goes 87, 30, 4; with the step named it reads as the next step.
-        let events = [
-            ("terrain", 87, 100, 200),
-            ("objects", 30, 100, 260),
-            ("trees", 4, 100, 330),
-        ];
-        let lines: Vec<String> = events
-            .iter()
-            .map(|(phase, done, total, secs)| {
-                generating_line(
-                    &Progress {
-                        phase: (*phase).to_owned(),
-                        done: *done,
-                        total: Some(*total),
-                        minutes_left: None,
-                    },
-                    Some(*secs),
-                )
-            })
-            .collect();
-        assert!(lines[0].contains(STEP_TERRAIN) && lines[0].contains("87%"));
-        assert!(lines[1].contains(STEP_OBJECTS) && lines[1].contains("30%"));
-        assert!(lines[2].contains(STEP_TREES) && lines[2].contains("4%"));
-        assert!(lines[0].contains("3 min 20 s") && lines[2].contains("5 min 30 s"));
-        // The time keeps rising over the whole run, which the share does not.
-        assert_ne!(lines[0], lines[1]);
-        // Before the first event, and with no share yet.
-        assert_eq!(
-            generating_line(&Progress::default(), Some(3)),
-            STATE_GENERATING_START
-        );
-        let start = Progress {
-            phase: "read_plugins".to_owned(),
-            ..Progress::default()
-        };
-        assert!(generating_line(&start, Some(3)).contains(STEP_READ_PLUGINS));
-        assert!(generating_line(&start, Some(3)).contains("3 s"));
-    }
-
     use super::*;
 
     #[test]
@@ -1762,10 +1598,7 @@ mod tests {
         );
         page.read_existing(&list(""));
         assert!(page.existing.is_none() && page.state.outcome.is_none());
-        assert_eq!(
-            page.state_line(),
-            "1 of 1 blocks not generated this session"
-        );
+        assert_eq!(page.state_line(), STATUS_NEVER);
     }
 
     #[test]
@@ -1842,32 +1675,28 @@ mod tests {
     }
 
     #[test]
-    fn the_header_follows_the_blocks_and_the_run() {
+    fn the_header_names_the_state_of_the_lod_and_colours_it() {
         let mut s = planned(&["A", "B"]);
-        assert_eq!(
-            Lod::with(s.clone()).state_line(),
-            "2 of 2 blocks not generated this session"
-        );
+        let page = Lod::with(s.clone());
+        assert_eq!(page.state_line(), STATUS_NEVER);
+        assert_eq!(page.state_tone(), Some(Tone::Warn));
         s.generating();
-        assert_eq!(
-            Lod::with(s.clone()).state_line(),
-            "Generating · you can leave this page"
-        );
-        s.progress.total = Some(4);
-        s.progress.done = 2;
-        assert_eq!(
-            Lod::with(s.clone()).state_line(),
-            "Generating · 50% · you can leave this page"
-        );
-        assert_eq!(
-            Lod::with(s.clone()).attention().map(|a| a.severity),
-            Some(Severity::Info)
-        );
+        let page = Lod::with(s.clone());
+        assert_eq!(page.state_line(), STATUS_BUILDING);
+        assert_eq!(page.state_tone(), Some(Tone::Accent));
+        assert_eq!(page.attention().map(|a| a.severity), Some(Severity::Info));
         s.generated(outcome(Status::Success, false, &["A", "B"]));
-        assert_eq!(Lod::with(s.clone()).state_line(), "All blocks up to date");
-        assert!(Lod::with(s.clone()).attention().is_none());
+        let page = Lod::with(s.clone());
+        assert_eq!(page.state_line(), STATUS_CURRENT);
+        assert_eq!(page.state_tone(), Some(Tone::Ok));
+        assert!(page.attention().is_none());
         s.generated(outcome(Status::Failed, false, &["A", "B"]));
-        assert_eq!(Lod::with(s).state_line(), "The last run did not finish");
+        let page = Lod::with(s);
+        assert_eq!(page.state_line(), STATUS_UNFINISHED);
+        assert_eq!(page.state_tone(), Some(Tone::Err));
+        assert_eq!(Lod::default().state_tone(), None);
+        let never = Lod::with(State::default());
+        assert_eq!(never.state_line(), STATE_NO_INSTANCE);
     }
 
     #[test]
@@ -1905,50 +1734,7 @@ mod tests {
     }
 
     #[test]
-    fn the_note_about_the_existing_mod_says_how_current_it_is() {
-        let row = |state: Option<&str>, version: Option<&str>| GeneratedRow {
-            name: FIXTURE_MOD.to_owned(),
-            own: true,
-            legacy: false,
-            lodwright_version: version.map(str::to_owned),
-            stale: state.map(|s| raul_ui_model::pages::mods::StaleRow {
-                state: s.to_owned(),
-                reason: String::new(),
-            }),
-            generated_at: None,
-            files: None,
-        };
-        assert!(existing_line(&row(Some("current"), Some("0.8.0"))).contains("it is current"));
-        assert!(existing_line(&row(Some("may"), Some("0.8.0"))).contains("may show"));
-        assert!(existing_line(&row(Some("must"), Some("0.8.0"))).contains("generate again"));
-        let unknown = existing_line(&row(None, None));
-        assert!(unknown.contains("not known") && unknown.contains("an earlier release"));
-        assert!(!unknown.contains("Made"), "no date without a marker time");
-    }
-
-    #[test]
-    fn the_note_about_the_existing_mod_gives_its_date_and_file_count() {
-        let mut row = GeneratedRow {
-            name: FIXTURE_MOD.to_owned(),
-            own: true,
-            legacy: false,
-            lodwright_version: Some("0.8.0".to_owned()),
-            stale: None,
-            generated_at: Some(1_795_221_599),
-            files: Some(26_921),
-        };
-        assert!(
-            existing_line(&row)
-                .starts_with("Made 2026-11-21 00:39 UTC, 26921 files. Generated with")
-        );
-        row.files = Some(1);
-        assert!(existing_line(&row).starts_with("Made 2026-11-21 00:39 UTC, 1 file. "));
-        row.files = None;
-        assert!(existing_line(&row).starts_with("Made 2026-11-21 00:39 UTC. "));
-    }
-
-    #[test]
-    fn the_header_does_not_say_all_is_current_when_the_mod_is_out_of_date() {
+    fn the_header_does_not_say_up_to_date_when_the_mod_is_out_of_date() {
         let row = |state: Option<&str>| GeneratedRow {
             name: FIXTURE_MOD.to_owned(),
             own: true,
@@ -1964,12 +1750,16 @@ mod tests {
         let mut s = planned(&["A", "B"]);
         s.generated(outcome(Status::Success, false, &["A", "B"]));
         let mut page = Lod::with(s);
-        assert_eq!(page.state_line(), STATE_CURRENT, "no existing Mod read yet");
+        assert_eq!(
+            page.state_line(),
+            STATUS_CURRENT,
+            "no existing Mod read yet"
+        );
         for (state, line) in [
-            (Some("current"), STATE_CURRENT),
-            (None, STATE_CURRENT),
-            (Some("may"), STATE_MOD_MAY),
-            (Some("must"), STATE_MOD_MUST),
+            (Some("current"), STATUS_CURRENT),
+            (None, STATUS_CURRENT),
+            (Some("may"), STATUS_STALE),
+            (Some("must"), STATUS_STALE),
         ] {
             page.existing = Some(row(state));
             assert_eq!(page.state_line(), line, "{state:?}");
