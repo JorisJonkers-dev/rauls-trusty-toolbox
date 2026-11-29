@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795915858627,
+  "lastUpdate": 1795917035019,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15336,6 +15336,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.240143,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "847cff69d01d6ed5833b031049d7a6e7405bb613",
+          "message": "feat(gui): run the benchmark from the Test your setup tab (#773)\n\n* feat(cli): read the in-engine benchmark summary, in process and as JSON\n\n* feat(gui): run the benchmark from the Test your setup tab and show its result against the run before\n\nThe benchmark card starts raul bench game over the quick suite as a job in this process, shows the average frame\nrate, the 1 % low, the frame time and the change against the previous run as four tiles, and draws the frame rate\nof each place of the run with the previous run dashed. The last two results are kept per profile. The palette's\nRun the benchmark opens the tab and starts it, and the Test tab shows the untested-setup banner like Home and\nLoad order.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T01:48:29Z",
+          "tree_id": "35229e8593c283f31bce904db0e7cd4b318e4336",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/847cff69d01d6ed5833b031049d7a6e7405bb613"
+        },
+        "date": 1795917033926,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.074614,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 4.650409000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 21.601385,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5088460000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.197959,
             "unit": "ms"
           }
         ]
