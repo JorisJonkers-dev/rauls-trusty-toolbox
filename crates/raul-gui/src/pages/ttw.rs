@@ -28,8 +28,8 @@ use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::settings::{Answer, Command, Fetch, Key};
 use raul_ui_model::pages::setup::{detect_command, parse_detect};
 use raul_ui_model::pages::ttw::{
-    DOWNLOAD_URL, Found, PackageInfo, Progress, Redirected, Report, Sources, State, Step, StepNote,
-    check_command, default_downloads, free_bytes_of, install_command, space_command,
+    DOWNLOAD_URL, Found, PackageInfo, Progress, Redirected, Report, Settling, Sources, State, Step,
+    StepNote, check_command, default_downloads, free_bytes_of, install_command, space_command,
 };
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_model::wizard::Step as FlowStep;
@@ -66,7 +66,12 @@ crate::texts!(TEXTS {
     ROW_FALLOUT3 = "Fallout 3";
     ROW_PACKAGE = "TTW installer file";
     NO_FALLOUT3 = "No Fallout 3 folder found";
-    NO_PACKAGE = "No TTW installer file chosen";
+    NO_PACKAGE = "Not in your Downloads folder";
+    FIND_IT = "Find it for me";
+    WATCH = "Watch Downloads";
+    STOP_WATCH = "Stop watching";
+    STATUS_WAITING = "Waiting for the file";
+    GET_NOTE = "Download the TTW installer file. The Toolbox picks it up from your Downloads folder when it arrives.";
     FALLOUT3_HELP = "TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.";
     STATUS_FOUND = "Found";
     STATUS_NOT_FOUND = "Not found";
@@ -166,11 +171,32 @@ crate::errors!(ERRORS {
     );
 });
 
+/// A watch of the Downloads folder: a thread that polls it once a second and sends the first package that is
+/// complete (its size stayed the same for [`SETTLE`]); it ends when `stop` is set or the page drops it.
+#[derive(Debug)]
+struct Watch {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    found: std::sync::mpsc::Receiver<PackageInfo>,
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// How often the watch looks at the folder.
 /// The folder inside the Mod where the installer puts what the package meant for a place outside it.
 const REDIRECTED_FOLDER: &str = "_ttwright_game_root";
 
 /// What the copied details say was being done.
 const REDIRECTED_DOING: &str = "Installing Tale of Two Wastelands";
+
+const WATCH_EVERY: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(10)
+} else {
+    std::time::Duration::from_secs(1)
+};
 
 /// The TTW flow.
 #[derive(Debug, Default)]
@@ -185,6 +211,8 @@ pub struct Ttw {
     downloads: Option<PathBuf>,
     /// The search that runs, with the folder it looks in and what it found.
     search: Option<std::sync::mpsc::Receiver<(PathBuf, Option<PackageInfo>)>>,
+    /// The watch of the Downloads folder the user agreed to, if one runs.
+    watch: Option<Watch>,
     /// When the install started, for the minutes left.
     started: Option<std::time::Instant>,
     /// Why the package found was not saved.
@@ -389,6 +417,56 @@ impl Ttw {
         folders
     }
 
+    /// Starts watching the folders the search looks in. Nothing starts until the user asked for it.
+    fn start_watch(&mut self, cx: &PageCx<'_>) {
+        let home = cx.shell.home.as_deref();
+        let folders = self.search_folders(self.downloads(home), home);
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (flag, repaint) = (stop.clone(), cx.repaint.clone());
+        std::thread::spawn(move || {
+            let mut settling: Option<Settling> = None;
+            let mut refused = download::Refused::new();
+            while !flag.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(WATCH_EVERY);
+                // The newest file that is the package, or an archive that holds it (the same rule `raul ttw`
+                // uses); a file that is growing is settled first.
+                let Some(info) = download::newest_accepted(&folders, &mut refused) else {
+                    settling = None;
+                    continue;
+                };
+                let watched = settling.get_or_insert_with(|| Settling::new(info.path.clone()));
+                if watched.path() != info.path {
+                    *watched = Settling::new(info.path.clone());
+                }
+                if !watched.poll(WATCH_EVERY, Some(info.size)) {
+                    continue;
+                }
+                let _ = tx.send(info);
+                if let Some(repaint) = repaint {
+                    repaint.request_repaint();
+                }
+                return;
+            }
+        });
+        self.watch = Some(Watch { stop, found: rx });
+    }
+
+    /// Takes in a package the watch found: it is offered as the one found and saved at once, as if the user had
+    /// pressed "Use this file".
+    fn take_watch(&mut self, cx: &mut PageCx<'_>) {
+        let Some(watch) = &self.watch else {
+            return;
+        };
+        if let Ok(answer) = watch.found.try_recv() {
+            self.watch = None;
+            let info = answer;
+            let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
+            self.state.searched_package(&folder, Some(&info));
+            self.use_found(cx);
+        }
+    }
+
     /// Takes in the answer of the search, once it is there.
     fn take_search(&mut self) {
         let Some(rx) = &self.search else {
@@ -448,6 +526,7 @@ impl Ttw {
 
     /// The flow from its first step, for `instance`; the sources are read again on the next frame.
     fn start_over(&mut self, instance: Option<String>) {
+        self.watch = None;
         self.state = State::new(instance);
         self.install = None;
         self.search = None;
@@ -648,14 +727,15 @@ impl Ttw {
         } else {
             (Tone::Warn, STATUS_NOT_FOUND)
         };
-        let (browse, find) = picker_row(
+        let (browse, find, _) = picker_row(
             ui,
             t,
             ROW_FALLOUT3,
             s.fallout3.as_deref().unwrap_or(NO_FALLOUT3),
             found,
             (tone, status),
-            Some(!self.looking_fallout3),
+            Some((FIND, !self.looking_fallout3)),
+            None,
         );
         if browse {
             self.browse(cx, Key::Fallout3, s.fallout3.as_deref());
@@ -681,20 +761,26 @@ impl Ttw {
     /// Step 2: the TTW installer file as one row, and where to get it.
     fn ttw_file_step(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>, s: &Sources) {
         let found = s.package.is_some();
+        let searching = self.state.found == Found::Searching;
+        let watching = self.watch.is_some();
         let (tone, status) = if found {
             (Tone::Ok, STATUS_FOUND)
+        } else if searching {
+            (Tone::Neutral, STATUS_LOOKING)
+        } else if watching {
+            (Tone::Neutral, STATUS_WAITING)
         } else {
-            (Tone::Warn, STATUS_NOT_SET)
+            (Tone::Err, STATUS_NOT_FOUND)
         };
-        let searching = self.state.found == Found::Searching;
-        let (browse, find) = picker_row(
+        let (browse, find, watch) = picker_row(
             ui,
             t,
             ROW_PACKAGE,
             s.package.as_deref().unwrap_or(NO_PACKAGE),
             found,
             (tone, status),
-            Some(!searching),
+            (!found).then_some((FIND_IT, !searching)),
+            (!found).then_some(if watching { STOP_WATCH } else { WATCH }),
         );
         if browse {
             self.browse(cx, Key::TtwPackage, s.package.as_deref());
@@ -702,7 +788,17 @@ impl Ttw {
         if find {
             self.find(cx);
         }
+        if watch {
+            if watching {
+                self.watch = None;
+            } else {
+                self.start_watch(cx);
+            }
+        }
         self.path_editor(ui, cx, Key::TtwPackage);
+        if !found {
+            ui.add(egui::Label::new(RichText::new(GET_NOTE).color(t.muted.color())).wrap());
+        }
         if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Link), GET_FILE).clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
         }
@@ -1089,6 +1185,7 @@ impl Page for Ttw {
         let t = *cx.tokens;
         let back = self.visits.returned(ui.ctx());
         self.take_search();
+        self.take_watch(cx);
         self.follow_instance(cx);
         if !self.visits.loaded {
             self.visits.loaded = true;
@@ -1301,8 +1398,9 @@ fn size_text(bytes: u64) -> String {
 }
 
 /// One input as a card row, like the demo's: its label and value (a path, truncated with the whole in a
-/// tooltip), then its status tag, Browse, and Find when `find` says whether it can be pressed. Returns whether
-/// Browse and whether Find were pressed.
+/// tooltip), then its status, Browse, and when given Find (with its label and whether it can be pressed) and a
+/// watch button (its label). Returns whether Browse, Find and the watch button were pressed.
+#[allow(clippy::too_many_arguments)]
 fn picker_row(
     ui: &mut egui::Ui,
     t: &Tokens,
@@ -1310,23 +1408,29 @@ fn picker_row(
     value: &str,
     is_path: bool,
     status: (Tone, &str),
-    find: Option<bool>,
-) -> (bool, bool) {
-    let (mut browse, mut found) = (false, false);
+    find: Option<(&str, bool)>,
+    watch: Option<&str>,
+) -> (bool, bool, bool) {
+    let (mut browse, mut found, mut watched) = (false, false, false);
     widgets::row_frame(ui, false, |ui| {
         let size = egui::vec2(ui.available_width(), 40.0);
         ui.allocate_ui_with_layout(
             size,
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                if let Some(enabled) = find {
+                if let Some(name) = watch {
+                    watched =
+                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Eye), name)
+                            .clicked();
+                }
+                if let Some((name, enabled)) = find {
                     found = ui
                         .add_enabled_ui(enabled, |ui| {
                             widgets::small_button_icon(
                                 ui,
                                 ButtonKind::Ghost,
                                 Some(Icon::Search),
-                                FIND,
+                                name,
                             )
                         })
                         .inner
@@ -1351,7 +1455,7 @@ fn picker_row(
             },
         );
     });
-    (browse, found)
+    (browse, found, watched)
 }
 
 /// Label and value rows; a path value is monospace and truncates with the whole in a tooltip.
@@ -1718,7 +1822,7 @@ mod tests {
             .find(|f| f.name == "install-space")
             .unwrap();
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run();
+        h.run_steps(20);
         for label in [FACT_SPACE, FACT_TIME, FACT_AS] {
             h.get_by_label(label);
         }
@@ -1826,6 +1930,110 @@ mod tests {
     }
 
     #[test]
+    fn a_watched_download_is_used_only_once_it_has_stopped_growing() {
+        use egui_kittest::kittest::Queryable;
+        let (downloads, exec) = fake_downloads("watch");
+        let _ = std::fs::remove_dir_all(downloads.join("unpacked"));
+        let file = downloads.join("TTW_9.9.9.mpi");
+        let mut h = harness(
+            Fixture {
+                page: Box::new(
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
+                        .looking_in(downloads.clone()),
+                ),
+                ..fixture("fallout3-missing", State::default())
+            },
+            exec.clone(),
+        );
+        h.run();
+        assert!(exec.calls.lock().unwrap().is_empty());
+        h.get_by_label(WATCH).click();
+        h.run_steps(2);
+        // A download that grows: package-shaped from the first bytes, a megabyte only at the end.
+        let writer = {
+            let file = file.clone();
+            std::thread::spawn(move || {
+                let mut body = vec![0u8; 400_000];
+                body[..4].copy_from_slice(b"BSA\0");
+                for extra in [0usize, 300_000, 300_000] {
+                    body.extend(std::iter::repeat_n(1u8, extra));
+                    std::fs::write(&file, &body).unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                }
+            })
+        };
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        h.run_steps(2);
+        assert!(
+            exec.calls.lock().unwrap().is_empty(),
+            "a file that is still growing is not used"
+        );
+        let want = file.display().to_string();
+        let mut used = false;
+        for _ in 0..1000 {
+            h.run_steps(2);
+            used =
+                exec.calls.lock().unwrap().iter().any(|c| {
+                    c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want)
+                });
+            if used {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        writer.join().unwrap();
+        assert!(used, "the package that arrived is saved and used");
+        let _ = std::fs::remove_dir_all(&downloads);
+    }
+
+    #[test]
+    fn a_download_archive_that_arrives_is_used_as_it_is_and_a_newer_patch_archive_is_not() {
+        use egui_kittest::kittest::Queryable;
+        let (downloads, exec) = fake_downloads("archive");
+        let _ = std::fs::remove_dir_all(downloads.join("unpacked"));
+        let mut package = vec![0u8; 4096];
+        package[..4].copy_from_slice(b"BSA\0");
+        let real = nvmod_testkit::ZipBuilder::new()
+            .file("Tale of Two Wastelands 3.4.mpi", &package)
+            .file("TTW_Installer.exe", b"MZ made-up")
+            .bytes();
+        let patch = nvmod_testkit::ZipBuilder::new()
+            .file("YUPTTW.esm", b"TES4")
+            .bytes();
+        let mut h = harness(
+            Fixture {
+                page: Box::new(
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
+                        .looking_in(downloads.clone()),
+                ),
+                ..fixture("fallout3-missing", State::default())
+            },
+            exec.clone(),
+        );
+        h.run();
+        h.get_by_label(WATCH).click();
+        h.run_steps(2);
+        let real_path = downloads.join("Tale of Two Wastelands 3.4-133-[mod.pub].zip");
+        std::fs::write(&real_path, real).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        std::fs::write(downloads.join("YUPTTW 13.9.1-1234.zip"), patch).unwrap();
+        let want = real_path.display().to_string();
+        let mut used = false;
+        for _ in 0..1000 {
+            h.run_steps(2);
+            used =
+                exec.calls.lock().unwrap().iter().any(|c| {
+                    c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want)
+                });
+            if used {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(used, "the download itself is saved and used");
+    }
+
+    #[test]
     fn find_it_for_me_also_looks_in_the_folder_next_to_the_fallout_3_folder() {
         use egui_kittest::kittest::Queryable;
         let (downloads, exec) = fake_downloads("settings");
@@ -1847,7 +2055,7 @@ mod tests {
             exec,
         );
         h.run();
-        h.get_by_label(FIND).click();
+        h.get_by_label(FIND_IT).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(FOUND).is_some() {
@@ -1879,7 +2087,7 @@ mod tests {
             );
             h.state_mut().shell_mut().home = Some(home.path().to_path_buf());
             h.run();
-            h.get_by_label(FIND).click();
+            h.get_by_label(FIND_IT).click();
             for _ in 0..300 {
                 h.run_steps(2);
                 if h.query_by_label(FOUND).is_some() {
@@ -1915,7 +2123,7 @@ mod tests {
             exec.clone(),
         );
         h.run();
-        h.get_by_label(FIND).click();
+        h.get_by_label(FIND_IT).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(FOUND).is_some() {
@@ -1972,7 +2180,7 @@ mod tests {
             exec.clone(),
         );
         h.run();
-        h.get_by_label(FIND).click();
+        h.get_by_label(FIND_IT).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(FOUND).is_some() {
@@ -2185,7 +2393,7 @@ mod tests {
             exec,
         );
         h.run();
-        h.get_by_label(FIND).click();
+        h.get_by_label(FIND_IT).click();
         for _ in 0..100 {
             h.run_steps(2);
             if h.query_by_label(NOT_FOUND).is_some() {
