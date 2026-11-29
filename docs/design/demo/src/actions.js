@@ -267,7 +267,7 @@ function wizEnter() {
   if (w.step === 1 && !w.game && !J['find:wfnv']) A.findFolder('wfnv');
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
-  if (w.step === 6 && !['empty', 'mlist', 'mimport'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
+  if (w.step === 6 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
 A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; commit(); }, { label: 'Installing TTW' }); return; } commit(); };

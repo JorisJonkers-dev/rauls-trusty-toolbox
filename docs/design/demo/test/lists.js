@@ -285,6 +285,23 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await has('Go back to 0.5.0'), 'System offers to go back to the previous Toolbox version'); await ev(() => A.tbBack()); await w(100); await pg.keyboard.press('Enter'); await w(150);
   ok(await ev(() => S.g.tbVer === '0.5.0' && !S.g.tbPrev), 'going back puts the earlier version back');
 
+  // ---------- D4: `raul lod mods` (the generated LOD row) and `raul setup --import-mo2` ----------
+  await ready(); await ev(() => { const p = P(); p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: 1, n: 3 }; U.tab = 'list'; render(); }); await w(150);
+  ok(await has('Generated LOD (Mine)') && await has('Generated'), 'the generated LOD is a row with the Generated tag');
+  ok(await ev(() => (document.querySelector('.seg [data-k="filt:all"], .segc [data-k="filt:all"]') || { textContent: '' }).textContent.trim() === 'All ' + P().mods.length), 'the row is not counted as a mod');
+  await ev(() => { P().far.built.sig = 'x'; render(); }); await w(100); ok(await has('LOD out of date'), 'stale: LOD out of date');
+  await click(act('genToggle')); ok(await has('Off'), 'off is shown'); await click(act('rowOpen', 'gen')); ok(await has('A new run keeps it off'), 'off says a new run keeps it off');
+  await click(act('genDelete')); ok(await has('Delete the generated LOD?'), 'delete asks first'); await pg.keyboard.press('Enter'); await w(150); ok(!(await has('Generated LOD (Mine)')), 'delete takes the row away');
+  await fresh();
+  await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
+  const fits = await ev(() => { const l = document.querySelector('.wizm .pcards').getBoundingClientRect(), win = document.getElementById('win').getBoundingClientRect(); return l.bottom <= win.bottom; }); ok(fits, 'the cards still fit with the MO2 line');
+  await click(act('mo2Open')); await click('[data-act="mo2Sel"][data-arg="2"]'); await click(act('mo2Go')); ok(await has('not a Mod Organizer 2 instance'), 'not an MO2 folder: refused, nothing imported');
+  await click('[data-act="mo2Sel"][data-arg="4"]'); await click(act('mo2Go')); await waitText('The profile files disagree', 8000); ok(await has('import.plugin-not-in-loadorder') && await has('Nothing was written'), 'disagreement: every finding with its code, nothing written'); await click(act('mo2Again'));
+  await click('[data-act="mo2Sel"][data-arg="7"]'); await click(act('mo2Go')); await waitText('Nothing was kept', 8000); await click(act('mo2Again'));
+  await click('[data-act="mo2Sel"][data-arg="0"]'); await click(act('mo2Go')); await waitText('imported', 8000); ok(await has('hard-linked') && await has('MO2 was not changed'), 'the result counts the folders, the links and the copies'); await click(act('mo2Use'));
+  ok(await ev(() => S.wiz.prof === 'mo2' && S.wiz.mo2.profile === 'Default'), 'Use this profile sets the starting profile'); await click(act('wizNext')); await click(act('wizFar', 'later')); await click(act('wizNext')); await click(act('wizFinish')); await w(300);
+  ok(await ev(() => P().name === 'Default'), 'the profile has the MO2 profile name');
+
   console.log('console errors:', errs.length); errs.forEach(e => console.log('  ', e));
   console.log('failed checks:', fails.length); fails.forEach(f => console.log('  FAIL', f));
   await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
