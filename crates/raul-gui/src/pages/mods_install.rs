@@ -88,13 +88,12 @@ pub struct Outcome {
     pub installed: bool,
 }
 
-/// The archives in the player's Downloads folder, newest names last, at most `limit`.
-pub fn downloads(limit: usize) -> Vec<String> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+/// The archives in the Downloads folder of `home`, newest first, at most `limit`; none without a home folder.
+pub fn downloads(home: Option<&Path>, limit: usize) -> Vec<String> {
     let Some(home) = home else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(Path::new(&home).join("Downloads")) else {
+    let Ok(entries) = std::fs::read_dir(home.join("Downloads")) else {
         return Vec::new();
     };
     let mut found: Vec<(std::time::SystemTime, String)> = entries
@@ -262,8 +261,8 @@ impl Panel {
     }
 
     /// Opens the panel at the archive choice, with the archives found in the downloads folder.
-    pub fn open(&mut self) {
-        self.state.open(downloads(8));
+    pub fn open(&mut self, home: Option<&Path>) {
+        self.state.open(downloads(home, 8));
     }
 
     /// Draws the panel, and reads what its jobs finished.
@@ -297,7 +296,7 @@ impl Panel {
                     if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), INSTALL)
                         .clicked()
                     {
-                        self.state.open(downloads(8));
+                        self.state.open(downloads(cx.shell.home.as_deref(), 8));
                     }
                     if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::X), CLOSE).clicked() {
                         self.state.close();

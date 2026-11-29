@@ -16,9 +16,16 @@ use raul_core::config::{Config, Key};
 use raul_core::context::Context;
 
 mod benchmark;
+mod pictures;
 mod stability;
 pub use benchmark::{BenchEnd, BenchPlace, BenchSummary, bench_built_in, parse_summary};
-pub use stability::{SweepEnd, SweepList, SweepWhere, sweep_built_in};
+pub use pictures::{
+    PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
+    read_picture, write_picture,
+};
+pub use stability::{
+    ENGINE_LINES_MAX, EngineLine, SweepEnd, SweepList, SweepWhere, sweep_built_in,
+};
 
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";

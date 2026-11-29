@@ -28,17 +28,18 @@ pub struct BenchmarkRequest {
 }
 
 /// What one benchmark measured: the `result` line of the stream.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BenchmarkResult {
     /// Unix seconds when it finished.
     pub at_secs: u64,
     /// Average frames per second.
     pub avg_fps: f64,
-    /// The 1 % low, in frames per second.
+    /// The 1 % low, in frames per second: the engine works it out from the frame times of each place, and the run's is the
+    /// lowest of the places' (the engine does not pool the frames of the whole run).
     pub low1_fps: f64,
     /// The average frame time in milliseconds.
     pub frame_ms: f64,
-    /// The 99th percentile frame time in milliseconds.
+    /// The 99th percentile frame time in milliseconds: the worst place's.
     pub p99_ms: f64,
     /// Frames per second at each place of the run, in order: the line of the chart.
     pub samples: Vec<f64>,
@@ -58,28 +59,151 @@ impl BenchmarkResult {
     }
 }
 
-/// The last benchmark of a profile and the one before it.
+/// One benchmark run as the window keeps it: what it measured and the setup it measured.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct BenchmarkRun {
+    /// What the run measured.
+    pub result: BenchmarkResult,
+    /// The signature of the mod setup at the time (`raul_core::stability::signature`); empty for a run saved before the
+    /// window kept it, which no setup change can be told from.
+    pub signature: String,
+    /// The mods that were on, in order, so a change of setup can say what changed.
+    pub mods: Vec<String>,
+}
+
+/// A change of the mod setup between two runs of the history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupChange {
+    /// The run after the change: the change sits between it and the run before it.
+    pub at: usize,
+    /// Mods that are on now and were not.
+    pub added: Vec<String>,
+    /// Mods that were on and are not.
+    pub removed: Vec<String>,
+}
+
+impl SetupChange {
+    /// "Added A, B; removed C", or "Mods reordered" when the same mods are on in another order or plugins changed.
+    pub fn text(&self) -> String {
+        let mut parts = Vec::new();
+        if !self.added.is_empty() {
+            parts.push(format!("Added {}", self.added.join(", ")));
+        }
+        if !self.removed.is_empty() {
+            parts.push(format!("removed {}", self.removed.join(", ")));
+        }
+        if parts.is_empty() {
+            return "Setup changed".to_owned();
+        }
+        let text = parts.join("; ");
+        let mut chars = text.chars();
+        chars.next().map_or_else(String::new, |c| {
+            c.to_uppercase().chain(chars).collect::<String>()
+        })
+    }
+}
+
+/// The most runs a profile keeps; the oldest go first.
+pub const RUNS_MAX: usize = 200;
+
+/// The benchmark runs of a profile, oldest first. A record saved before the history (the last run and the one before it)
+/// reads as the first runs of the history.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "RecordOnDisk")]
 pub struct BenchmarkRecord {
-    /// The latest run.
-    pub last: Option<BenchmarkResult>,
-    /// The run before it: what the latest is compared with.
-    pub previous: Option<BenchmarkResult>,
+    /// Every kept run, oldest first.
+    pub runs: Vec<BenchmarkRun>,
+}
+
+/// What is read from disk: the history, or the two runs older versions kept.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RecordOnDisk {
+    runs: Vec<BenchmarkRun>,
+    last: Option<BenchmarkResult>,
+    previous: Option<BenchmarkResult>,
+}
+
+impl From<RecordOnDisk> for BenchmarkRecord {
+    fn from(disk: RecordOnDisk) -> Self {
+        let mut runs = disk.runs;
+        if runs.is_empty() {
+            runs = disk
+                .previous
+                .into_iter()
+                .chain(disk.last)
+                .map(|result| BenchmarkRun {
+                    result,
+                    ..BenchmarkRun::default()
+                })
+                .collect();
+        }
+        Self { runs }
+    }
 }
 
 impl BenchmarkRecord {
-    /// Keeps `result` as the latest run; the one it replaces becomes the previous one.
-    pub fn push(&mut self, result: BenchmarkResult) {
-        self.previous = self.last.replace(result);
+    /// Keeps `result` as the latest run, measured on the setup `signature` with `mods` on.
+    pub fn push(&mut self, result: BenchmarkResult, signature: &str, mods: &[String]) {
+        self.runs.push(BenchmarkRun {
+            result,
+            signature: signature.to_owned(),
+            mods: mods.to_vec(),
+        });
+        if self.runs.len() > RUNS_MAX {
+            self.runs.remove(0);
+        }
+    }
+
+    /// The latest run.
+    pub fn last(&self) -> Option<&BenchmarkResult> {
+        self.runs.last().map(|r| &r.result)
+    }
+
+    /// The run before the latest.
+    pub fn previous(&self) -> Option<&BenchmarkResult> {
+        self.runs
+            .len()
+            .checked_sub(2)
+            .and_then(|i| self.runs.get(i))
+            .map(|r| &r.result)
     }
 
     /// How much the average frame rate changed since the previous run, in percent (positive: faster); `None` without a
     /// previous run, or one that ran at no frames.
     pub fn against_percent(&self) -> Option<f64> {
-        let (last, previous) = (self.last.as_ref()?, self.previous.as_ref()?);
+        let (last, previous) = (self.last()?, self.previous()?);
         (previous.avg_fps > 0.0)
             .then(|| (last.avg_fps - previous.avg_fps) / previous.avg_fps * 100.0)
+    }
+
+    /// Where the mod setup changed between two runs that both know theirs, oldest first.
+    pub fn setup_changes(&self) -> Vec<SetupChange> {
+        self.runs
+            .windows(2)
+            .enumerate()
+            .filter(|(_, w)| {
+                !w[0].signature.is_empty()
+                    && !w[1].signature.is_empty()
+                    && w[0].signature != w[1].signature
+            })
+            .map(|(i, w)| SetupChange {
+                at: i + 1,
+                added: w[1]
+                    .mods
+                    .iter()
+                    .filter(|m| !w[0].mods.contains(m))
+                    .cloned()
+                    .collect(),
+                removed: w[0]
+                    .mods
+                    .iter()
+                    .filter(|m| !w[1].mods.contains(m))
+                    .cloned()
+                    .collect(),
+            })
+            .collect()
     }
 }
 
@@ -307,18 +431,82 @@ mod tests {
         }
     }
 
+    fn pushed(record: &mut BenchmarkRecord, avg: f64, sig: &str, mods: &[&str]) {
+        let mods: Vec<String> = mods.iter().map(|m| (*m).to_owned()).collect();
+        record.push(result(avg), sig, &mods);
+    }
+
     #[test]
-    fn the_record_keeps_the_run_before_and_compares_with_it() {
+    fn the_record_keeps_every_run_and_compares_with_the_one_before() {
         let mut record = BenchmarkRecord::default();
         assert_eq!(record.against_percent(), None);
-        record.push(result(50.0));
+        assert_eq!((record.last(), record.previous()), (None, None));
+        pushed(&mut record, 50.0, "a", &[]);
         assert_eq!(record.against_percent(), None);
-        record.push(result(52.0));
-        assert_eq!(record.previous, Some(result(50.0)));
+        assert_eq!(record.previous(), None);
+        pushed(&mut record, 52.0, "a", &[]);
+        assert_eq!(record.previous(), Some(&result(50.0)));
         assert!((record.against_percent().unwrap() - 4.0).abs() < 1e-9);
-        record.push(result(0.0));
-        record.push(result(10.0));
+        pushed(&mut record, 0.0, "a", &[]);
+        pushed(&mut record, 10.0, "a", &[]);
         assert_eq!(record.against_percent(), None, "no frames before it");
+        assert_eq!(record.runs.len(), 4, "all of them are kept");
+    }
+
+    #[test]
+    fn the_oldest_runs_go_when_the_history_is_full() {
+        let mut record = BenchmarkRecord::default();
+        for i in 0..RUNS_MAX + 3 {
+            pushed(&mut record, f64::from(u32::try_from(i).unwrap()), "a", &[]);
+        }
+        assert_eq!(record.runs.len(), RUNS_MAX);
+        assert!((record.runs[0].result.avg_fps - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_change_of_setup_between_two_runs_says_what_changed_and_unknown_setups_say_nothing() {
+        let mut record = BenchmarkRecord::default();
+        pushed(&mut record, 50.0, "", &[]);
+        pushed(&mut record, 51.0, "s1", &["A", "B"]);
+        pushed(&mut record, 52.0, "s1", &["A", "B"]);
+        pushed(&mut record, 53.0, "s2", &["A", "C", "D"]);
+        pushed(&mut record, 54.0, "s3", &["A", "C", "D"]);
+        let changes = record.setup_changes();
+        assert_eq!(
+            changes.len(),
+            2,
+            "a run saved without a setup marks nothing"
+        );
+        assert_eq!(changes[0].at, 3);
+        assert_eq!(changes[0].text(), "Added C, D; removed B");
+        assert_eq!(changes[1].at, 4);
+        assert_eq!(
+            changes[1].text(),
+            "Setup changed",
+            "same mods, another order"
+        );
+        let only_removed = SetupChange {
+            at: 1,
+            added: vec![],
+            removed: vec!["X".into()],
+        };
+        assert_eq!(only_removed.text(), "Removed X");
+    }
+
+    #[test]
+    fn a_record_saved_before_the_history_reads_as_its_first_runs() {
+        let old = r#"{"last":{"at_secs":2,"avg_fps":60.0,"low1_fps":40.0,"frame_ms":16.0,"p99_ms":25.0,"samples":[1.0]},
+            "previous":{"at_secs":1,"avg_fps":50.0,"low1_fps":30.0,"frame_ms":20.0,"p99_ms":30.0,"samples":[]}}"#;
+        let record: BenchmarkRecord = serde_json::from_str(old).unwrap();
+        assert_eq!(record.runs.len(), 2);
+        assert_eq!(record.previous().unwrap().at_secs, 1);
+        assert_eq!(record.last().unwrap().samples, [1.0]);
+        assert!(record.runs.iter().all(|r| r.signature.is_empty()));
+        let again: BenchmarkRecord =
+            serde_json::from_str(&serde_json::to_string(&record).unwrap()).unwrap();
+        assert_eq!(again, record, "the new shape reads back as it was written");
+        let none: BenchmarkRecord = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.runs.len(), 0);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Each profile keeps its own benchmarks and known stable setups: through a switch, a restart, a copy and a delete.
+//! Each profile keeps its own benchmarks, test log and known stable setups: through a switch, a restart, a copy and a delete.
 
 use eframe::egui;
 use egui_kittest::Harness;
@@ -8,6 +8,7 @@ use nvmod_testkit::TempDir;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
 use raul_gui::store::{AppState, ProfileData, Store};
+use raul_ui_model::pages::mods_test::{Level, LogLine};
 use raul_ui_model::profiles::{Profile, Profiles};
 use raul_ui_service::benchmark::BenchmarkResult;
 use raul_ui_service::{Exec, Output};
@@ -26,17 +27,20 @@ impl Exec for Quiet {
     }
 }
 
-/// What a profile keeps: a benchmark of `fps` and a known stable setup named `stable`.
+/// What a profile keeps: a benchmark of `fps`, a log line, and a known stable setup named `stable`.
 fn data(fps: f64, stable: &str) -> ProfileData {
     let mut data = ProfileData::default();
-    data.benchmark.push(BenchmarkResult {
+    let result = BenchmarkResult {
         at_secs: 1,
         avg_fps: fps,
         low1_fps: 30.0,
         frame_ms: 18.0,
         p99_ms: 25.0,
         samples: vec![fps],
-    });
+    };
+    data.benchmark.push(result, stable, &[stable.to_owned()]);
+    data.test_log
+        .push(LogLine::new(Level::Error, "11:02", "Stopped", stable));
     data.stability
         .record_pass(stable.to_owned(), stable.to_owned(), 1);
     data
@@ -166,6 +170,7 @@ fn a_copy_keeps_the_known_stable_setups_and_starts_its_test_history_fresh() {
     let state = saved(&file);
     let mut expected = data(60.0, "stable-default");
     expected.benchmark = ProfileData::default().benchmark;
+    expected.test_log.clear();
     keeps(&state, &copy.id, &expected);
     keeps(&state, "default", &data(60.0, "stable-default"));
     keeps(&state, "hardcore", &data(50.0, "stable-hardcore"));

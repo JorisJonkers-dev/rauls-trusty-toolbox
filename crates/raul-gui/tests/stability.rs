@@ -255,8 +255,8 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
-        h.query_by_label_contains(&place).is_some(),
-        "the card names {place}"
+        h.query_all_by_label_contains(&place).count() >= 2,
+        "the card and the log name {place}"
     );
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
@@ -389,7 +389,7 @@ fn a_benchmark_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it
     let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(HeldBench(go.clone())));
     let state = saved_after_a_profile_was_made_during(&f, jobs, "Run benchmark", &go);
     let fps = |id: &str| {
-        let last = state.per_profile.get(id)?.benchmark.last.as_ref()?;
+        let last = state.per_profile.get(id)?.benchmark.last()?;
         Some(last.avg_fps)
     };
     assert_eq!((fps("default"), fps("second")), (Some(50.0), None));

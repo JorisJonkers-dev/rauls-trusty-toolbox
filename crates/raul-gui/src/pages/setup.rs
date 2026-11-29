@@ -391,11 +391,7 @@ impl Setup {
             Key::TtwPackage | Key::Instance => Ask::file(
                 DIALOG_PACKAGE,
                 &["7z", "zip", "rar", "mpi", "ttw"],
-                start_in.or_else(|| {
-                    std::env::var_os("HOME")
-                        .or_else(|| std::env::var_os("USERPROFILE"))
-                        .map(|h| PathBuf::from(h).join("Downloads"))
-                }),
+                start_in.or_else(|| cx.shell.home.as_ref().map(|h| h.join("Downloads"))),
             ),
         };
         cx.shell.picker.ask(tag_of(key), ask, cx.repaint.clone());
@@ -459,7 +455,6 @@ impl Setup {
         if self.extras.package_search.is_some() {
             return;
         }
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
         let near_fallout3: Vec<PathBuf> = self
             .state
             .fallout3
@@ -474,7 +469,7 @@ impl Setup {
                     .into_iter()
                     .collect()
             });
-        let folders = usual_folders(home.as_deref().map(Path::new), &near_fallout3);
+        let folders = usual_folders(cx.shell.home.as_deref(), &near_fallout3);
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = cx.repaint.clone();
         std::thread::spawn(move || {
