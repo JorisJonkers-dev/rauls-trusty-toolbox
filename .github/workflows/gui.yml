@@ -1,6 +1,6 @@
 # The GUI workspace (crates/raul-gui, ADR-0004) has its own lock file, so ci.yml's workspace jobs never see it.
 # This workflow runs its checks as two parallel jobs: lint (format, lint, doc tests, a headless start of the `raul`
-# window (#16), licences and advisories) and test (tests with the 70% changed-line coverage gate, docs/COVERAGE.md,
+# window (#16), licences and advisories) and test (tests with the 90% coverage gate, docs/COVERAGE.md,
 # and the page snapshots). There is no GPU: snapshots render on Mesa's software Vulkan (lavapipe) and the window
 # opens under Xvfb on Mesa's software OpenGL (llvmpipe).
 name: GUI
@@ -150,8 +150,13 @@ jobs:
             crates/raul-gui/tests/snapshots/**/*.diff.png
           if-no-files-found: ignore
 
-      - name: Changed-line coverage gate (70%)
+      # 90% of the changed lines on every run. The 90% total only when the whole workspace was tested: a run of some
+      # packages would count the others' lines as not covered.
+      - name: Coverage gate (90%)
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          MIN: "90"
+          TOTAL_IN: crates/raul-gui
+          TOTAL_MIN: ${{ (inputs.args || '--workspace') == '--workspace' && '90' || '' }}
         run: ../../scripts/ci/coverage-gate.sh lcov.info

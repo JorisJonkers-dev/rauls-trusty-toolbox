@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The changed-line coverage gate.
+//! The coverage gate: the lines a change touches and, when asked, the total of a folder.
 //!
 //! ```text
-//! coverage-gate --lcov lcov.info --base <commit> [--min 70] [--summary <file>]
+//! coverage-gate --lcov lcov.info [--base <commit>] [--min 70] [--total-in <folder> --min-total <percent>]
+//!     [--summary <file>]
 //! ```
 //!
 //! It takes the lines a change adds or edits (`git diff -U0 -M <base>...HEAD`), keeps those that the coverage
 //! report counts as executable, and fails when fewer than `--min` percent of them ran in a test. A change with no
 //! executable changed line passes. Moved files count only their edited lines, because renames are detected.
+//! With `--total-in` and `--min-total`, every executable line of the report below that folder counts too, changed or
+//! not, and the gate also fails when fewer than that percent ran. A folder with no line in the report is an error, so
+//! a wrong path never passes. Only a report of every test of the folder gives a true total. `--base` may be left out
+//! when the total is asked for: then only the total is checked.
 //! The report (per file, with the uncovered line numbers) goes to stdout and, with `--summary`, is appended to that
 //! file as Markdown (the job summary on CI).
 
@@ -32,8 +37,10 @@ fn main() -> ExitCode {
 
 struct Options {
     lcov: String,
-    base: String,
+    base: Option<String>,
     min: f64,
+    /// The folder whose total is checked, and the least percent of its lines that must run.
+    total: Option<(String, f64)>,
     summary: Option<String>,
 }
 
@@ -41,6 +48,8 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut lcov = None;
     let mut base = None;
     let mut min = 70.0;
+    let mut total_in = None;
+    let mut min_total = None;
     let mut summary = None;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -48,40 +57,67 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
         match flag.as_str() {
             "--lcov" => lcov = Some(value()?),
             "--base" => base = Some(value()?),
-            "--min" => {
-                min = value()?
-                    .parse()
-                    .map_err(|_| "--min takes a number".to_owned())?;
-            }
+            "--min" => min = percent(flag, &value()?)?,
+            "--total-in" => total_in = Some(value()?),
+            "--min-total" => min_total = Some(percent(flag, &value()?)?),
             "--summary" => summary = Some(value()?),
             other => return Err(format!("unknown option {other}")),
         }
     }
+    let total = match (total_in, min_total) {
+        (Some(folder), Some(least)) => Some((folder, least)),
+        (None, None) => None,
+        _ => return Err("--total-in and --min-total go together".to_owned()),
+    };
+    if base.is_none() && total.is_none() {
+        return Err("--base is required without --total-in".to_owned());
+    }
     Ok(Options {
         lcov: lcov.ok_or("--lcov is required")?,
-        base: base.ok_or("--base is required")?,
+        base,
         min,
+        total,
         summary,
     })
+}
+
+/// A percentage from 0 to 100: anything else (`NaN` too) would make a gate that never or always fails.
+fn percent(flag: &str, value: &str) -> Result<f64, String> {
+    value
+        .parse()
+        .ok()
+        .filter(|p| (0.0..=100.0).contains(p))
+        .ok_or(format!("{flag} takes a number from 0 to 100"))
 }
 
 fn run(args: Vec<String>) -> Result<bool, String> {
     let options = parse_options(&args)?;
     let root = git(&["rev-parse", "--show-toplevel"])?.trim().to_owned();
-    let diff = git(&[
-        "diff",
-        "-U0",
-        "-M",
-        "--no-color",
-        "--no-ext-diff",
-        &format!("{}...HEAD", options.base),
-        "--",
-        "*.rs",
-    ])?;
-    let changed = changed_lines(&diff);
     let lcov = std::fs::read_to_string(&options.lcov)
         .map_err(|e| format!("cannot read {}: {e}", options.lcov))?;
-    let report = gate(&changed, &parse_lcov(&lcov, &root), options.min);
+    let coverage = parse_lcov(&lcov, &root);
+    let mut report = Report {
+        passed: true,
+        text: String::new(),
+    };
+    if let Some(base) = &options.base {
+        let diff = git(&[
+            "diff",
+            "-U0",
+            "-M",
+            "--no-color",
+            "--no-ext-diff",
+            &format!("{base}...HEAD"),
+            "--",
+            "*.rs",
+        ])?;
+        report = gate(&changed_lines(&diff), &coverage, options.min);
+    }
+    if let Some((folder, least)) = &options.total {
+        let total = gate_total(&coverage, folder, *least)?;
+        report.passed &= total.passed;
+        report.text.push_str(&total.text);
+    }
     print!("{}", report.text);
     if let Some(path) = options.summary {
         use std::io::Write as _;
@@ -227,6 +263,33 @@ fn gate(changed: &Lines, coverage: &BTreeMap<String, BTreeMap<u32, bool>>, min: 
     Report { passed, text }
 }
 
+/// The share of every executable line below `folder` that ran. An error when the report has no line there.
+fn gate_total(
+    coverage: &BTreeMap<String, BTreeMap<u32, bool>>,
+    folder: &str,
+    min: f64,
+) -> Result<Report, String> {
+    let (mut total, mut covered) = (0usize, 0usize);
+    for (path, lines) in coverage {
+        if Path::new(path).starts_with(folder) {
+            total += lines.len();
+            covered += lines.values().filter(|ran| **ran).count();
+        }
+    }
+    if total == 0 {
+        return Err(format!("the report has no executable line in {folder}"));
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let share = covered as f64 * 100.0 / total as f64;
+    let passed = share + 1e-9 >= min;
+    let text = format!(
+        "## Total coverage of `{folder}`\n\n{covered} of {total} executable lines ran in a test: \
+         **{share:.1}%** (minimum {min}%). {}\n\n",
+        if passed { "Passed." } else { "Failed." }
+    );
+    Ok(Report { passed, text })
+}
+
 /// `3-5, 9` from `[3, 4, 5, 9]`.
 fn ranges(lines: &[u32]) -> String {
     let mut out: Vec<String> = Vec::new();
@@ -333,8 +396,42 @@ diff --git a/src/gone.rs b/src/gone.rs
         let args = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
         assert!(parse_options(&args("--lcov a")).is_err());
         let o = parse_options(&args("--lcov a --base b --min 80 --summary s")).unwrap();
-        assert_eq!((o.lcov.as_str(), o.base.as_str(), o.min), ("a", "b", 80.0));
+        assert_eq!(
+            (o.lcov.as_str(), o.base.as_deref(), o.min),
+            ("a", Some("b"), 80.0)
+        );
+        assert!(o.total.is_none());
         assert_eq!(o.summary.as_deref(), Some("s"));
         assert!(parse_options(&args("--what")).is_err());
+    }
+
+    #[test]
+    fn a_total_needs_its_folder_and_its_minimum_but_no_base() {
+        let args = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        let o = parse_options(&args("--lcov a --total-in crates/gui --min-total 90")).unwrap();
+        assert_eq!(o.total, Some(("crates/gui".to_owned(), 90.0)));
+        assert!(o.base.is_none());
+        assert!(parse_options(&args("--lcov a --base b --total-in crates/gui")).is_err());
+        assert!(parse_options(&args("--lcov a --base b --min-total 90")).is_err());
+        for bad in ["NaN", "-1", "101", "x"] {
+            assert!(parse_options(&args(&format!("--lcov a --base b --min {bad}"))).is_err());
+        }
+    }
+
+    #[test]
+    fn the_total_counts_every_line_of_the_folder_and_nothing_beside_it() {
+        let lines = |ran: usize, missed: usize| -> BTreeMap<u32, bool> {
+            (1..).zip((0..ran + missed).map(|i| i < ran)).collect()
+        };
+        let coverage = BTreeMap::from([
+            ("crates/gui/src/a.rs".to_owned(), lines(8, 0)),
+            ("crates/gui/crates/model/src/b.rs".to_owned(), lines(1, 1)),
+            ("crates/gui-other/src/c.rs".to_owned(), lines(0, 50)),
+        ]);
+        let report = gate_total(&coverage, "crates/gui", 90.0).unwrap();
+        assert!(report.passed, "{}", report.text);
+        assert!(report.text.contains("9 of 10"));
+        assert!(!gate_total(&coverage, "crates/gui", 90.1).unwrap().passed);
+        assert!(gate_total(&coverage, "crates/nowhere", 90.0).is_err());
     }
 }
