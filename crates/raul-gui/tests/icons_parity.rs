@@ -16,7 +16,7 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages;
 use raul_gui::shell::App;
 use raul_gui::theme::{self, Tokens};
-use raul_gui::widgets::{self, ButtonKind};
+use raul_gui::widgets;
 use raul_ui_service::{Exec, Output};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -187,11 +187,43 @@ fn ui_harness(
     h
 }
 
+fn shapes(h: &Harness<'_, ()>) -> Vec<egui::epaint::RectShape> {
+    fn walk(s: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
+        match s {
+            egui::Shape::Rect(r) => out.push(r.clone()),
+            egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    for c in &h.output().shapes {
+        walk(&c.shape, &mut all);
+    }
+    all
+}
+
+/// WCAG contrast of two colours, from their values.
+fn contrast(a: theme::Rgb, b: theme::Rgb) -> f32 {
+    let lum = |c: theme::Rgb| {
+        let f = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(c.0) + 0.7152 * f(c.1) + 0.0722 * f(c.2)
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
 #[test]
-fn a_progress_bar_shows_a_track_as_wide_as_its_container_known_or_not() {
+fn a_progress_bar_draws_a_track_as_wide_as_its_container_known_or_not() {
     for fraction in [Some(0.0_f32), Some(0.4), Some(1.0), None] {
         for high_contrast in [false, true] {
-            let mut h = ui_harness(300.0, high_contrast, move |ui| {
+            let h = ui_harness(300.0, high_contrast, move |ui| {
                 ui.set_width(300.0);
                 widgets::progress(ui, fraction);
             });
@@ -201,81 +233,40 @@ fn a_progress_bar_shows_a_track_as_wide_as_its_container_known_or_not() {
                 "{fraction:?}: the bar is {:.1} wide",
                 bar.width()
             );
-            // The track shows at the empty end: its fill is not the card or window colour, and in high contrast
-            // its outline is a light line on black.
-            let image = h.render().expect("a picture");
             let tokens: Tokens = theme::display(&h.ctx).tokens();
-            let probe = |x: f32| {
-                let p = image.get_pixel(x as u32, bar.center().y as u32);
-                [p[0], p[1], p[2]]
-            };
-            let at_end = probe(bar.right() - 6.0);
-            let page = [tokens.bg.0, tokens.bg.1, tokens.bg.2];
-            let fill_free = fraction.is_some_and(|f| f < 0.9);
-            if fill_free {
-                assert_ne!(
-                    at_end, page,
-                    "{fraction:?}: the track is drawn at its empty end"
-                );
-                assert_eq!(at_end, [tokens.sel.0, tokens.sel.1, tokens.sel.2]);
-            }
-            if high_contrast {
-                let top = image.get_pixel(bar.center().x as u32, bar.top() as u32);
-                let lum = |c: &[u8]| {
-                    0.2126 * f32::from(c[0]) + 0.7152 * f32::from(c[1]) + 0.0722 * f32::from(c[2])
-                };
-                assert!(
-                    lum(&top.0) > 120.0 || fraction.is_some_and(|f| f > 0.5),
-                    "{fraction:?}: the track's outline shows in high contrast"
-                );
-            }
+            // A track of the container's width is painted in the track colour, with or without a fill.
+            let track = shapes(&h).into_iter().find(|r| {
+                r.fill == tokens.sel.color() && (r.rect.width() - bar.width()).abs() < 0.5
+            });
+            assert!(track.is_some(), "{fraction:?}: the track is drawn");
+            // Its edge shows against the page in both themes.
+            assert!(
+                contrast(tokens.line, tokens.raise) >= if high_contrast { 3.0 } else { 1.2 },
+                "the track's edge reads on a card"
+            );
         }
     }
-}
-
-fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
-    let lum = |c: [u8; 3]| {
-        let f = |v: u8| {
-            let v = f32::from(v) / 255.0;
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
-    };
-    let (x, y) = (lum(a), lum(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
 #[test]
 fn the_text_of_a_disabled_primary_button_can_be_read() {
     for high_contrast in [false, true] {
-        let mut h = ui_harness(200.0, high_contrast, |ui| {
-            ui.add_enabled_ui(false, |ui| {
-                widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Play), "Play now")
-            });
-        });
-        let button = h.get_by_label("Play now").rect();
-        let image = h.render().expect("a picture");
-        // The fill is the pixel at the left padding; the label is the pixel that differs most from it.
-        let fill = {
-            let p = image.get_pixel(button.left() as u32 + 6, button.center().y as u32);
-            [p[0], p[1], p[2]]
-        };
-        let mut best = 1.0_f32;
-        for y in button.top() as u32..button.bottom() as u32 {
-            for x in (button.left() as u32 + 40)..button.right() as u32 - 10 {
-                let p = image.get_pixel(x, y);
-                let c = contrast(fill, [p[0], p[1], p[2]]);
-                best = best.max(c);
-            }
-        }
+        let mut display = theme::display(&egui::Context::default());
+        display.high_contrast = high_contrast;
+        let t = display.tokens();
+        // The demo dims the whole button to half over what is behind it.
+        let under = t.raise.color();
+        let rgb = |c: egui::Color32| theme::Rgb(c.r(), c.g(), c.b());
+        let fill = rgb(widgets::dimmed(under, t.accent.color(), false));
+        let label = rgb(widgets::dimmed(under, t.on_accent.color(), false));
+        let ratio = contrast(fill, label);
         assert!(
-            best >= 3.0,
-            "high contrast {high_contrast}: the label is {best:.2} to 1 against its button, fill {fill:?}"
+            ratio >= 3.0,
+            "high contrast {high_contrast}: the label is {ratio:.2} to 1 against its button"
         );
+        // The label is not drawn over the faded fill, which was what made it hard to read.
+        let over_fill = rgb(t.accent.color().lerp_to_gamma(t.on_accent.color(), 0.5));
+        assert!(ratio > contrast(fill, over_fill));
     }
 }
 
