@@ -15,7 +15,7 @@ use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
-use crate::icons::Icon;
+use crate::icons::{self, Icon};
 use crate::shell;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone, segmented};
@@ -496,7 +496,13 @@ impl LoadOrder {
                         if let Some(m) = moved {
                             let n = m.from.abs_diff(m.to).to_string();
                             let text = if m.up() { TAG_UP } else { TAG_DOWN };
-                            widgets::tag(ui, Tone::Accent, &text.replace("{n}", &n));
+                            let arrow = if m.up() { Icon::Up } else { Icon::Down };
+                            widgets::tag_icon(
+                                ui,
+                                Tone::Accent,
+                                Some(arrow),
+                                &text.replace("{n}", &n),
+                            );
                         } else if misordered {
                             widgets::tag(ui, Tone::Warn, TAG_OUT_OF_ORDER);
                         }
@@ -721,7 +727,8 @@ impl LoadOrder {
                     selected: false,
                 }
                 .show(ui, |ui| {
-                    widgets::tag(ui, Tone::Accent, &text.replace("{n}", &n));
+                    let arrow = if m.up() { Icon::Up } else { Icon::Down };
+                    widgets::tag_icon(ui, Tone::Accent, Some(arrow), &text.replace("{n}", &n));
                 });
             }
             ui.label(RichText::new(RESTORE_NOTE).color(t.muted.color()));
@@ -1077,7 +1084,7 @@ fn drop_target(rects: &[(String, egui::Rect)], name: &str, y: f32) -> Option<Pla
     }
 }
 
-/// The grip at the left of a row (two columns of three dots), in `muted`: drag it, or focus it and press Alt+Up or
+/// The grip at the left of a row (the demo's `grip` icon at 16, in `ctl`, `text` on hover): drag it, or focus it and press Alt+Up or
 /// Alt+Down. It does nothing while `enabled` is false.
 fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str, enabled: bool) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 24.0), egui::Sense::hover());
@@ -1105,15 +1112,17 @@ fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str, enabled: bool) -> egui::Respo
             egui::StrokeKind::Outside,
         );
     }
-    for col in [-2.5_f32, 2.5] {
-        for row in [-5.0_f32, 0.0, 5.0] {
-            ui.painter().circle_filled(
-                rect.center() + egui::vec2(col, row),
-                1.2,
-                t.muted.color().gamma_multiply(0.7),
-            );
-        }
-    }
+    let colour = if response.hovered() && enabled {
+        t.text.color()
+    } else {
+        t.ctl.color()
+    };
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        Icon::Grip,
+        colour,
+    );
     response
 }
 

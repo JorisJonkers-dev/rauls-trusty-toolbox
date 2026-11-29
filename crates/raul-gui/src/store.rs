@@ -41,6 +41,10 @@ pub struct AppState {
     pub shared: Shared,
     /// What belongs to one profile, by profile id.
     pub per_profile: BTreeMap<String, ProfileData>,
+    /// The profile the pages read and write while the window moves its data in or out; `None`: the active one. It is
+    /// not saved.
+    #[serde(skip)]
+    pub page_profile: Option<String>,
 }
 
 /// The data of all profiles together.
@@ -65,8 +69,10 @@ pub struct Shared {
 pub struct ProfileData {
     /// Known-stable setups and dismissed banners.
     pub stability: Stability,
-    /// The last benchmark and the one before it.
+    /// Every benchmark run of the profile, with the setup it measured.
     pub benchmark: BenchmarkRecord,
+    /// The log of the Test your setup tab: the warnings and errors of the last runs.
+    pub test_log: Vec<raul_ui_model::pages::mods_test::LogLine>,
 }
 
 impl Default for AppState {
@@ -75,13 +81,18 @@ impl Default for AppState {
             version: VERSION,
             shared: Shared::default(),
             per_profile: BTreeMap::new(),
+            page_profile: None,
         }
     }
 }
 
 impl AppState {
-    /// The id of the active profile, or [`DEFAULT_PROFILE`].
+    /// The id of the profile whose data the pages read and write: the active one (or [`DEFAULT_PROFILE`]) unless
+    /// [`AppState::page_profile`] names another.
     pub fn active_profile(&self) -> &str {
+        if let Some(id) = &self.page_profile {
+            return id;
+        }
         self.shared
             .profiles
             .as_ref()
@@ -106,6 +117,19 @@ impl AppState {
     pub fn set_benchmark(&mut self, benchmark: BenchmarkRecord) {
         let id = self.active_profile().to_owned();
         self.per_profile.entry(id).or_default().benchmark = benchmark;
+    }
+
+    /// The log of the Test tab of the active profile; empty when it has none yet.
+    pub fn test_log(&self) -> Vec<raul_ui_model::pages::mods_test::LogLine> {
+        self.per_profile
+            .get(self.active_profile())
+            .map_or_else(Vec::new, |p| p.test_log.clone())
+    }
+
+    /// Replaces the log of the Test tab of the active profile.
+    pub fn set_test_log(&mut self, log: Vec<raul_ui_model::pages::mods_test::LogLine>) {
+        let id = self.active_profile().to_owned();
+        self.per_profile.entry(id).or_default().test_log = log;
     }
 
     /// Replaces the stability data of the active profile.
@@ -267,19 +291,23 @@ mod tests {
         assert_eq!(Store::at(path).load(), state);
     }
 
+    fn run(avg: f64) -> raul_ui_service::benchmark::BenchmarkResult {
+        raul_ui_service::benchmark::BenchmarkResult {
+            at_secs: 1,
+            avg_fps: avg,
+            low1_fps: 30.0,
+            frame_ms: 18.0,
+            p99_ms: 25.0,
+            samples: vec![avg],
+        }
+    }
+
     #[test]
     fn the_benchmarks_of_a_profile_are_kept_in_the_file() {
         let path = dir("bench").join(FILE_NAME);
         let mut record = BenchmarkRecord::default();
         for avg in [50.0, 55.0] {
-            record.push(raul_ui_service::benchmark::BenchmarkResult {
-                at_secs: 1,
-                avg_fps: avg,
-                low1_fps: 30.0,
-                frame_ms: 18.0,
-                p99_ms: 25.0,
-                samples: vec![avg],
-            });
+            record.push(run(avg), "sig", &["A".to_owned()]);
         }
         let mut state = AppState::default();
         assert_eq!(state.benchmark(), BenchmarkRecord::default());
@@ -288,6 +316,35 @@ mod tests {
         let loaded = Store::at(path).load();
         assert_eq!(loaded.benchmark(), record);
         assert!((loaded.benchmark().against_percent().unwrap() - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_state_saved_with_the_last_two_benchmarks_still_loads_as_the_start_of_the_history() {
+        let path = dir("bench-old").join(FILE_NAME);
+        let old = r#"{"version":1,"per_profile":{"default":{"benchmark":{
+            "last":{"at_secs":2,"avg_fps":60.0,"low1_fps":40.0,"frame_ms":16.0,"p99_ms":25.0,"samples":[]},
+            "previous":{"at_secs":1,"avg_fps":50.0,"low1_fps":30.0,"frame_ms":20.0,"p99_ms":30.0,"samples":[]}}}}}"#;
+        std::fs::write(&path, old).unwrap();
+        let state = Store::at(path).load();
+        let record = state.benchmark();
+        assert_eq!(record.runs.len(), 2, "kept, not thrown away as damaged");
+        assert!((record.against_percent().unwrap() - 20.0).abs() < 1e-9);
+        assert_eq!(state.test_log().len(), 0);
+    }
+
+    #[test]
+    fn the_log_of_the_test_tab_is_kept_per_profile_in_the_file() {
+        use raul_ui_model::pages::mods_test::{Level, LogLine};
+        let path = dir("test-log").join(FILE_NAME);
+        let mut state = AppState::default();
+        assert_eq!(state.test_log().len(), 0);
+        let log = vec![
+            LogLine::new(Level::Warning, "03:12", "Missing texture", "grey"),
+            LogLine::new(Level::Error, "11:02", "Stopped in Freeside", ""),
+        ];
+        state.set_test_log(log.clone());
+        Store::at(path.clone()).save(&state);
+        assert_eq!(Store::at(path).load().test_log(), log);
     }
 
     #[test]

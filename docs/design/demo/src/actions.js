@@ -79,8 +79,9 @@ A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open;
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
 function moveGroup(id, to) { const p = P(), from = p.groups.findIndex(g => g.id === id); if (to < 0 || to >= p.groups.length || to === from) return render(); const g = p.groups[from]; change(`Moved group ${g.name}`, pp => { const [x] = pp.groups.splice(from, 1); pp.groups.splice(to, 0, x); }, { event: 'Mod order changed' }); }
-A.grpDelete = a => { U.menu = null; const g = P().groups.find(x => x.id === a); confirmDlg(`Delete the group “${esc(g.name)}”?`, 'Its mods move to Ungrouped. Nothing is uninstalled.', 'Delete group', 'doDeleteGroup', a, true); };
-A.doDeleteGroup = a => { U.dlg = null; const g = P().groups.find(x => x.id === a); change(`Deleted group ${g.name}`, p => { p.mods.forEach(m => { if (m.g === a) m.g = 'ug'; }); p.groups = p.groups.filter(x => x.id !== a); }); };
+const belowOf = (p, id) => { const i = p.groups.findIndex(x => x.id === id); return p.groups[i + 1] || p.groups.find(x => x.id === 'ug'); };
+A.grpDelete = a => { U.menu = null; const p = P(), g = p.groups.find(x => x.id === a), b = belowOf(p, a); confirmDlg(`Delete the group “${esc(g.name)}”?`, b.id === 'ug' ? 'Its mods move to Ungrouped. Nothing is uninstalled.' : `Its mods join ${esc(b.name)}, the group below, and keep their priority. Nothing is uninstalled.`, 'Delete group', 'doDeleteGroup', a, true); };
+A.doDeleteGroup = a => { U.dlg = null; const g = P().groups.find(x => x.id === a), to = belowOf(P(), a).id; change(`Deleted group ${g.name}`, p => { p.mods.forEach(m => { if (m.g === a) m.g = to; }); p.groups = p.groups.filter(x => x.id !== a); }); };
 A.modMove = a => { const [id, d] = a.split(':'); moveModBy(id, +d); };
 function moveModBy(id, d) {
   const p = P(), list = modsInOrder(p), i = list.findIndex(m => m.id === id), j = i + d;

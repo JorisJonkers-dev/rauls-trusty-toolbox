@@ -80,6 +80,20 @@ impl Fixture {
             (Action::Mods, ["enable" | "disable" | "remove"]) => {
                 vec!["Alpha", "--instance", &instance]
             }
+            // The group commands in the registry's order: a group is made, renamed and removed in every profile; a
+            // move of a group that is not there and the adoption of a Mod that is not there are refused, which the
+            // command understood.
+            (Action::Mods, ["separator", "add"]) => vec!["Grp", "--top", "--instance", &instance],
+            (Action::Mods, ["separator", "rename"]) => {
+                vec!["Grp", "Renamed", "--all-profiles", "--instance", &instance]
+            }
+            (Action::Mods, ["separator", "remove"]) => {
+                vec!["Renamed", "--all-profiles", "--instance", &instance]
+            }
+            (Action::Mods, ["separator", "move"]) => {
+                vec!["Nope", "--before", "Other", "--instance", &instance]
+            }
+            (Action::Mods, ["adopt"]) => vec!["Missing", "--enabled", "--instance", &instance],
             (Action::Mods, ["reorder"]) => {
                 vec!["Alpha", "--position", "1", "--instance", &instance]
             }
@@ -198,6 +212,7 @@ fn expected(command: &Command) -> i32 {
         {
             2
         }
+        Action::Mods if matches!(command.words, ["separator", "move"] | ["adopt"]) => 2,
         Action::Doctor => 1,
         // The fixture's Profile has no `FalloutPrefs.ini` yet, so the change is refused.
         Action::Display if command.writes => 2,
@@ -254,6 +269,124 @@ fn config_set_then_get_reads_it_back() {
             .next()
             .is_some()
     );
+}
+
+/// A zip of a FOMOD with one question and a picture on an option.
+fn fomod_archive(path: &str) {
+    nvmod_testkit::ZipBuilder::new()
+        .file(
+            "fomod/ModuleConfig.xml",
+            br#"<config><moduleName>Ask</moduleName>
+<installSteps order="Explicit"><installStep name="Look"><optionalFileGroups order="Explicit">
+ <group name="Style" type="SelectExactlyOne"><plugins order="Explicit">
+  <plugin name="Red"><description>red</description><image path="img\red.png"/>
+   <files><file source="red.txt" destination="style.txt"/></files>
+   <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+  <plugin name="Blue"><files><file source="blue.txt" destination="style.txt"/></files>
+   <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+ </plugins></group>
+</optionalFileGroups></installStep></installSteps></config>"#,
+        )
+        .file("img/red.png", b"not really a picture")
+        .file("red.txt", b"red")
+        .file("blue.txt", b"blue")
+        .write(Path::new(path));
+}
+
+#[test]
+fn the_real_raul_plans_asks_installs_and_undoes_an_archive_and_the_pages_read_what_it_prints() {
+    use raul_ui_service::dto::{parse_install_report, parse_question_images, parse_questions};
+    let f = Fixture::new();
+    let instance = f.path("instance");
+    let archive = f.path("Ask.zip");
+    fomod_archive(&archive);
+    // The plan asks its question and names the picture of an option; nothing is installed.
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code, 1, "{err}");
+    let questions = parse_questions(&out).expect("the questions are read");
+    assert_eq!(questions[0].id, "Look/Style");
+    assert_eq!(questions[0].options.len(), 2);
+    assert_eq!(
+        parse_question_images(&out),
+        [(
+            "Look/Style".to_owned(),
+            "Red".to_owned(),
+            "img\\red.png".to_owned()
+        )]
+    );
+    // The answers file the dialog writes makes the plan a report, and the install a Mod.
+    let answers = f.path("answers.json");
+    std::fs::write(&answers, r#"{"Look/Style":["Red"]}"#).unwrap();
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--answers",
+        &answers,
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(parse_install_report(&out).unwrap().mod_name, "Ask");
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--answers",
+        &answers,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let report = parse_install_report(&out).unwrap();
+    assert!(report.files.contains(&"style.txt".to_owned()));
+    assert!(Path::new(&f.path("instance/mods/Ask/style.txt")).is_file());
+    // The same archive again is refused, in a line the dialog shows, and the list stays as it was.
+    let (code, _, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &instance,
+        "--answers",
+        &answers,
+        "--json",
+    ]);
+    assert_ne!(code, 0);
+    assert_ne!(err.trim(), "");
+    // Undo takes the install back: the rollback report says it was an install, and the folder is gone.
+    let (code, out, err) = f.raul(&["rollback", "--instance", &instance, "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let undone: raul_ui_service::dto::RollbackReport = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(undone.kind, "install");
+    assert!(!Path::new(&f.path("instance/mods/Ask")).exists());
+}
+
+#[test]
+fn the_real_raul_refuses_a_damaged_archive_and_prints_nothing_the_pages_would_take_for_a_report() {
+    use raul_ui_service::dto::{parse_install_report, parse_questions};
+    let f = Fixture::new();
+    let archive = f.path("Broken.zip");
+    std::fs::write(&archive, b"PK\x03\x04 cut short").unwrap();
+    let (code, out, err) = f.raul(&[
+        "install",
+        &archive,
+        "--instance",
+        &f.path("instance"),
+        "--dry-run",
+        "--json",
+    ]);
+    assert_ne!(code, 0);
+    assert!(parse_questions(&out).is_none());
+    assert!(parse_install_report(&out).is_err());
+    assert_ne!(err.trim(), "", "the refusal says why");
 }
 
 /// What the setup wizard reads from the real `raul`: the Mod list preview and install, the game folder, and a refused
@@ -344,4 +477,106 @@ fn the_wizards_commands_are_read_correctly_from_the_real_raul() {
     })
     .unwrap();
     assert_eq!(report.status, raul_ui_model::events::Status::Refused);
+}
+
+/// What the Mods page reads of the group commands, from the real `raul`: the group of each entry, the report of a
+/// move and of a dry run over every profile, and the installed Mods a profile lacks.
+#[test]
+fn the_group_commands_are_read_correctly_from_the_real_raul() {
+    use raul_ui_model::mod_groups::Groups;
+    use raul_ui_model::pages::mods::{parse_list, parse_report, parse_unlisted};
+    let f = Fixture::new();
+    let instance = f.path("instance");
+    for name in ["Beta", "Gamma"] {
+        assert_eq!(
+            f.raul(&["mods", "create", name, "--instance", &instance]).0,
+            0
+        );
+    }
+    // Alpha is the fixture's; Beta and Gamma went to the top. Two groups, the second after the first.
+    let (code, _, err) = f.raul(&[
+        "mods",
+        "separator",
+        "add",
+        "Fixes",
+        "--after",
+        "Beta",
+        "--instance",
+        &instance,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _, err) = f.raul(&[
+        "mods",
+        "separator",
+        "add",
+        "Looks",
+        "--after",
+        "Fixes_separator",
+        "--instance",
+        &instance,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let list = |f: &Fixture| {
+        let (code, out, err) = f.raul(&["mods", "list", "--instance", &instance, "--json"]);
+        assert_eq!(code, 0, "{err}");
+        parse_list(&out).unwrap().1
+    };
+    let before = list(&f);
+    let groups = Groups::from_entries(&before);
+    let names: Vec<&str> = groups.list().iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["Fixes", "Looks"]);
+    assert_eq!(groups.group_of("Beta"), Some("Fixes"));
+    assert_eq!(
+        groups.loose(),
+        ["Alpha"],
+        "the Mod below the last separator belongs to none"
+    );
+    // The move's report names the entries that moved and the ones they passed; the file is written.
+    let (code, out, err) = f.raul(&[
+        "mods",
+        "separator",
+        "move",
+        "Fixes",
+        "--after",
+        "Looks",
+        "--instance",
+        &instance,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let report = parse_report(&out).unwrap();
+    assert_eq!(report.status, "changed");
+    assert!(report.journal.is_some());
+    assert_eq!(
+        Groups::from_entries(&list(&f)).list()[0].name,
+        "Looks",
+        "the order was saved"
+    );
+    // A dry run over every profile writes nothing and says which other profiles change.
+    let (code, out, err) = f.raul(&[
+        "mods",
+        "separator",
+        "rename",
+        "Looks",
+        "Views",
+        "--all-profiles",
+        "--dry-run",
+        "--instance",
+        &instance,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let dry = parse_report(&out).unwrap();
+    assert_eq!(dry.status, "dry-run");
+    assert!(dry.other_profiles.is_empty(), "the fixture has one profile");
+    assert_eq!(Groups::from_entries(&list(&f)).list()[0].name, "Looks");
+    // A Mod in the folder that the list does not have.
+    std::fs::create_dir_all(Path::new(&instance).join("mods/Spare")).unwrap();
+    std::fs::write(Path::new(&instance).join("mods/Spare/spare.esp"), b"x").unwrap();
+    let (code, out, err) = f.raul(&["mods", "unlisted", "--instance", &instance, "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let (_, unlisted) = parse_unlisted(&out).unwrap();
+    assert_eq!(unlisted.len(), 1);
+    assert_eq!(unlisted[0].name, "Spare");
+    assert_eq!(unlisted[0].plugins, ["spare.esp"]);
 }

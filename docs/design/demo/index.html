@@ -149,7 +149,8 @@ select.inp{padding-right:8px}
 .err-text{color:var(--err);font-size:.88rem}
 .rng{accent-color:var(--accent);width:220px}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.pb{height:8px;border-radius:4px;background:var(--raise2);overflow:hidden;position:relative}
+/* the track is always visible, as wide as its container: sel with a line edge (a light outline in high contrast) */
+.pb{height:8px;border-radius:4px;background:var(--sel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;position:relative}
 .pb i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .35s ease;background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.25) 50%,rgba(255,255,255,0) 100%);background-size:60px 100%;background-repeat:no-repeat;animation:sheen 1.4s linear infinite}
 .pb.warn i{background-color:var(--warn)}.pb.err i{background-color:var(--err)}
 .pb.ind i{position:absolute;width:30%;animation:slide 1.2s ease-in-out infinite;background-image:none}
@@ -286,7 +287,7 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .wiz h1{font-size:1.9rem;margin:0 0 8px;letter-spacing:-.01em}
 .wiz .lead{color:var(--muted);font-size:1.05rem;margin:0 0 10px;max-width:520px}
 .wizbar{grid-column:1/3;display:flex;justify-content:flex-end}
-.pcards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.pcards{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:1fr;gap:10px}
 .pcard{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--raise2);border-radius:16px;padding:14px 16px;cursor:pointer}
 .pcard:hover{background:var(--hover)}
 .pcard[aria-checked="true"]{box-shadow:inset 0 0 0 2px var(--accent);background:var(--sel)}
@@ -1451,7 +1452,7 @@ function menuHTML() {
     const p = P(), g = p.groups.find(x => x.id === m.gid), gi = p.groups.indexOf(g);
     if (g.id !== 'ug') items.push({ label: 'Rename…', icon: 'edit', act: 'grpRename', arg: g.id });
     items.push({ label: 'Move up', icon: 'up', act: 'grpMove', arg: g.id + ':-1', dis: gi === 0 }, { label: 'Move down', icon: 'down', act: 'grpMove', arg: g.id + ':1', dis: gi === p.groups.length - 1 });
-    if (g.id !== 'ug') items.push({ sep: 1 }, { label: 'Delete group…', icon: 'trash', act: 'grpDelete', arg: g.id, danger: 1, title: 'Its mods move to Ungrouped' });
+    if (g.id !== 'ug') items.push({ sep: 1 }, { label: 'Delete group…', icon: 'trash', act: 'grpDelete', arg: g.id, danger: 1, title: belowOf(p, g.id).id === 'ug' ? 'Its mods move to Ungrouped' : 'Its mods join ' + belowOf(p, g.id).name });
   }
   if (m.id === 'pt') {
     const p = P(), r = p.bench[m.run], v = p.versions.find(x => x.id === r.vid), cur = v && v.id === p.cur;
@@ -2284,8 +2285,9 @@ A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open;
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
 function moveGroup(id, to) { const p = P(), from = p.groups.findIndex(g => g.id === id); if (to < 0 || to >= p.groups.length || to === from) return render(); const g = p.groups[from]; change(`Moved group ${g.name}`, pp => { const [x] = pp.groups.splice(from, 1); pp.groups.splice(to, 0, x); }, { event: 'Mod order changed' }); }
-A.grpDelete = a => { U.menu = null; const g = P().groups.find(x => x.id === a); confirmDlg(`Delete the group “${esc(g.name)}”?`, 'Its mods move to Ungrouped. Nothing is uninstalled.', 'Delete group', 'doDeleteGroup', a, true); };
-A.doDeleteGroup = a => { U.dlg = null; const g = P().groups.find(x => x.id === a); change(`Deleted group ${g.name}`, p => { p.mods.forEach(m => { if (m.g === a) m.g = 'ug'; }); p.groups = p.groups.filter(x => x.id !== a); }); };
+const belowOf = (p, id) => { const i = p.groups.findIndex(x => x.id === id); return p.groups[i + 1] || p.groups.find(x => x.id === 'ug'); };
+A.grpDelete = a => { U.menu = null; const p = P(), g = p.groups.find(x => x.id === a), b = belowOf(p, a); confirmDlg(`Delete the group “${esc(g.name)}”?`, b.id === 'ug' ? 'Its mods move to Ungrouped. Nothing is uninstalled.' : `Its mods join ${esc(b.name)}, the group below, and keep their priority. Nothing is uninstalled.`, 'Delete group', 'doDeleteGroup', a, true); };
+A.doDeleteGroup = a => { U.dlg = null; const g = P().groups.find(x => x.id === a), to = belowOf(P(), a).id; change(`Deleted group ${g.name}`, p => { p.mods.forEach(m => { if (m.g === a) m.g = to; }); p.groups = p.groups.filter(x => x.id !== a); }); };
 A.modMove = a => { const [id, d] = a.split(':'); moveModBy(id, +d); };
 function moveModBy(id, d) {
   const p = P(), list = modsInOrder(p), i = list.findIndex(m => m.id === id), j = i + d;

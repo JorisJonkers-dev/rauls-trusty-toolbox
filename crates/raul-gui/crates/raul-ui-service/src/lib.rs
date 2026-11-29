@@ -15,6 +15,7 @@
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 #![cfg_attr(test, allow(clippy::assert_is_empty))]
 
+pub mod archives;
 pub mod benchmark;
 pub mod conflicts;
 pub mod direct;
@@ -22,11 +23,15 @@ pub mod download;
 pub mod dto;
 pub mod exec;
 pub mod fake;
+pub mod fomod_session;
 pub mod hold;
+pub mod images;
 pub mod inproc;
 pub mod jobs;
 pub mod lifecycle;
+pub mod mod_facts;
 pub mod nexus;
+pub mod pictures;
 pub mod registry;
 pub mod service;
 pub mod stability;

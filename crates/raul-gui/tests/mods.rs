@@ -161,7 +161,7 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     let f = Fixture::new();
     let mut h = f.app();
     assert!(
-        h.query_by_label("3 Mods, 3 enabled").is_some(),
+        h.query_by_label("3 of 3 on").is_some(),
         "the header counts them"
     );
     assert_eq!(
@@ -243,7 +243,7 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     assert!(!f.path("storage/instance/mods/Alpha").exists());
     assert_eq!(f.modlist(), ["+Beta".to_owned(), format!("+{LOD}")]);
     assert!(
-        h.query_by_label("2 Mods, 2 enabled").is_some(),
+        h.query_by_label("2 of 2 on").is_some(),
         "the list is read again"
     );
 
@@ -260,13 +260,13 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     assert!(!f.path(&format!("storage/instance/mods/{LOD}")).exists());
 }
 
-/// The Profile of a packed LOD: the Mod `Tale of Two Wastelands` holds the game's first master, and the stub Plugin
+/// The Profile of a packed LOD: the Mod `Master Pack` holds the game's first master, and the stub Plugin
 /// of the generated LOD names it as its master.
 fn packed_lod(f: &Fixture) {
     let instance = f.path("storage/instance");
     write_file(
         &instance,
-        "mods/Tale of Two Wastelands/FalloutNV.esm",
+        "mods/Master Pack/FalloutNV.esm",
         &PluginBuilder::master().build(),
     );
     write_file(
@@ -288,7 +288,7 @@ fn packed_lod(f: &Fixture) {
     };
     list(
         "modlist.txt",
-        &["+Alpha", &format!("+{LOD}"), "+Tale of Two Wastelands"],
+        &["+Alpha", &format!("+{LOD}"), "+Master Pack"],
     );
     list("plugins.txt", &["FalloutNV.esm", "Lodwright LOD.esp"]);
     list("loadorder.txt", &["FalloutNV.esm", "Lodwright LOD.esp"]);
@@ -301,7 +301,7 @@ fn removing_the_mod_that_the_packed_lod_needs_takes_the_generated_lod_out_with_i
     let f = Fixture::new();
     packed_lod(&f);
     let mut h = f.app();
-    h.get_by_label("Tale of Two Wastelands").click();
+    h.get_by_label("Master Pack").click();
     h.run_steps(4);
     h.get_by_label(REMOVE).click();
     h.run_steps(4);
@@ -309,10 +309,7 @@ fn removing_the_mod_that_the_packed_lod_needs_takes_the_generated_lod_out_with_i
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(REMOVED_WITH_LOD_STATUS));
     assert_eq!(f.modlist(), ["+Alpha".to_owned()], "both Mods are gone");
-    assert!(
-        !f.path("storage/instance/mods/Tale of Two Wastelands")
-            .exists()
-    );
+    assert!(!f.path("storage/instance/mods/Master Pack").exists());
     assert!(!f.path(&format!("storage/instance/mods/{LOD}")).exists());
     assert!(
         h.query_all_by_label_contains("--force").next().is_none(),
@@ -322,9 +319,9 @@ fn removing_the_mod_that_the_packed_lod_needs_takes_the_generated_lod_out_with_i
     h.get_by_label(UNDO).click();
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(UNDONE_STATUS));
-    assert!(f.modlist().contains(&"+Tale of Two Wastelands".to_owned()));
+    assert!(f.modlist().contains(&"+Master Pack".to_owned()));
     assert!(
-        f.path("storage/instance/mods/Tale of Two Wastelands/FalloutNV.esm")
+        f.path("storage/instance/mods/Master Pack/FalloutNV.esm")
             .is_file()
     );
 }
@@ -352,15 +349,14 @@ fn removing_a_mod_that_a_plain_mod_needs_is_refused_in_plain_words_with_no_flag(
     std::fs::write(path, text).unwrap();
     f.raul(&["stage", "--instance", &f.s("storage/instance")]);
     let mut h = f.app();
-    h.get_by_label("Tale of Two Wastelands").click();
+    h.get_by_label("Master Pack").click();
     h.run_steps(4);
     h.get_by_label(REMOVE).click();
     h.run_steps(4);
     h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
     settle(&mut h);
     assert!(
-        f.path("storage/instance/mods/Tale of Two Wastelands")
-            .is_dir(),
+        f.path("storage/instance/mods/Master Pack").is_dir(),
         "nothing was removed"
     );
     assert!(

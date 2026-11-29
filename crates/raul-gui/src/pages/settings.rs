@@ -794,6 +794,8 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         super::home::mark(ui, &t, Mark::Ok, MARK_ADDED);
     });
     if show {
+        // The Mods page opens with the Tale of Two Wastelands row selected.
+        cx.shell.task = Some(super::Task::OpenMod(TTW_MOD.to_owned()));
         cx.shell.go_to = Some(View::Page(PageId::Mods));
     }
 }
@@ -1307,10 +1309,7 @@ impl Visits {
 /// A read on its way: a spinner and what is read. The command that reads it is kept as a parameter so callers
 /// still compile, but is no longer drawn on screen.
 pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Command) {
-    ui.horizontal_wrapped(|ui| {
-        super::home::icon(ui, t, super::home::Mark::Working);
-        ui.label(RichText::new(what).color(t.muted.color()));
-    });
+    crate::blocks::working_card(ui, t, what, None);
 }
 
 /// An error where it occurred (UI-RULES W3, G4): what went wrong, the plain detail, and what the command said.

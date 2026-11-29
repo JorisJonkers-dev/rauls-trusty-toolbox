@@ -112,6 +112,8 @@ pub struct ShellState {
     pub toasts: Toasts,
     /// The time of the frame being drawn, in seconds; the clock the toasts count on.
     pub now: f64,
+    /// The changes whose toast had Undo pressed; the page that made the change takes its own and runs the undo.
+    pub undone: Vec<raul_ui_model::toast::UndoTarget>,
     /// The names of all profiles, which the setup wizard's profile step checks a new name against.
     pub profile_names: Vec<String>,
     /// The name of the active profile, which is the one the wizard names (it may keep its own name).
@@ -122,6 +124,9 @@ pub struct ShellState {
     pub restart_setup: bool,
     /// The native folder and file dialogs behind the Browse buttons; a shell that is not the real window has none.
     pub picker: crate::picker::Picker,
+    /// The player's home folder, where Downloads and Desktop are searched. Only the real window has one, so a test
+    /// never reads the files of the person who runs it; a test that needs a home folder gives one of its own.
+    pub home: Option<std::path::PathBuf>,
     /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
     pub setup: SetupOffer,
 }
@@ -230,6 +235,12 @@ pub trait Page {
     /// Puts what the page keeps between runs into `state`, for the save after a frame that changed it.
     fn capture(&self, state: &mut crate::store::AppState) {
         let _ = state;
+    }
+
+    /// Whether a run goes on whose result belongs to the profile it started in. Until it ends, the pages keep the data of
+    /// that profile, also when another one becomes active.
+    fn holds_profile(&self) -> bool {
+        false
     }
 
     /// The Known stable record this page owns, if it is the one that does; the shell shares it with the other pages.

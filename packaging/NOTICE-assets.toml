@@ -5,8 +5,8 @@
 # that folder.
 
 [[asset]]
-path = "packaging/icons/raul.png"
-what = "placeholder app icon (a generated gear), to be replaced by the designed wrench-on-cog icon"
+path = "packaging/icons/"
+what = "the launcher icon: the demo's `app` icon (gear and wrench) as an SVG, PNG sizes, ICO and ICNS, all made from one source by crates/raul-gui/examples/make_app_icons.rs"
 source = "this repository"
 license = "GPL-3.0-only"
 

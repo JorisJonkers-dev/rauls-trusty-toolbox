@@ -12,12 +12,15 @@
 
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 
+pub mod app_icon;
+pub mod blocks;
 pub mod catalogue;
 pub mod dialog;
 pub mod engine_check;
 pub mod fonts;
 pub mod icons;
 pub mod jobs;
+pub mod layout;
 pub mod overlays;
 pub mod pages;
 pub mod picker;
@@ -77,6 +80,7 @@ pub fn native_options() -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(catalogue::BRAND)
+            .with_icon(std::sync::Arc::new(app_icon::window_icon()))
             .with_app_id("dev.jorisjonkers.raul")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([402.0, 480.0]),
@@ -95,6 +99,7 @@ pub fn open() -> ExitCode {
         Box::new(move |cc| {
             let mut app = shell::App::new(jobs::Jobs::real());
             app.shell_mut().picker = picker::Picker::native();
+            app.shell_mut().home = shell::home();
             let app = if let Some(store) = store::Store::standard() {
                 app.with_store(store, &cc.egui_ctx)
             } else {
