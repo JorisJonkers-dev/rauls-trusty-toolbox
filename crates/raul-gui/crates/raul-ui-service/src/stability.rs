@@ -45,6 +45,17 @@ impl StabilityRequest {
     }
 }
 
+/// A warning or an error the engine logged during the run, for the log of the Test tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineEntry {
+    /// Seconds into the run.
+    pub at_secs: u64,
+    /// An error; otherwise a warning.
+    pub error: bool,
+    /// What the engine said.
+    pub text: String,
+}
+
 /// How the stability test ended: the `result` line of the stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StabilityResult {
@@ -60,6 +71,9 @@ pub struct StabilityResult {
     pub hitches: u32,
     /// Minutes the run took, rounded.
     pub minutes: u32,
+    /// The warnings and errors the engine logged, oldest first.
+    #[serde(default)]
+    pub engine_log: Vec<EngineEntry>,
 }
 
 /// The result a finished job printed, if it printed one.
@@ -144,7 +158,9 @@ fn run(
     let mut done = 0usize;
     let mut failed: Vec<(String, String)> = Vec::new();
     let mut hitches = 0u32;
+    let mut engine_log: Vec<EngineEntry> = Vec::new();
     for list in request.lists() {
+        let list_began = started.elapsed().as_secs();
         let size = list.places().len();
         let before = done;
         let ended = runner.sweep(list, stop, &mut |at: &SweepWhere| {
@@ -169,6 +185,11 @@ fn run(
             Ok(end) => {
                 hitches += end.hitches;
                 failed.extend(end.failed);
+                engine_log.extend(end.engine_log.into_iter().map(|l| EngineEntry {
+                    at_secs: list_began + l.at_secs,
+                    error: l.error,
+                    text: l.text,
+                }));
             }
         }
         done += size;
@@ -187,6 +208,7 @@ fn run(
             .collect(),
         hitches,
         minutes: u32::try_from((secs + 30) / 60).unwrap_or(u32::MAX),
+        engine_log,
     };
     let code = u8::from(!result.passed);
     events.say(
@@ -318,6 +340,11 @@ mod tests {
                 }
                 end.passed += 1;
             }
+            end.engine_log = vec![raul_cli::scene::EngineLine {
+                at_secs: 5,
+                error: false,
+                text: format!("slow load in {list:?}"),
+            }];
             Ok(end)
         }
     }
@@ -379,6 +406,27 @@ mod tests {
         );
         assert_eq!(out.code, Some(0));
         assert_eq!(*fake.asked.lock().unwrap(), [SweepList::Mojave]);
+    }
+
+    #[test]
+    fn the_warnings_of_the_engine_come_with_the_result_in_the_order_of_the_lists() {
+        let fake = Fake::new(Script::Pass);
+        let (_, out) = run_job(request(true), &fake, &CancelHandle::new());
+        let log = parse_result(&out.stdout).unwrap().engine_log;
+        let texts: Vec<_> = log.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["slow load in Mojave", "slow load in CapitalWasteland"]
+        );
+        assert!(log.iter().all(|l| !l.error && l.at_secs >= 5));
+        let old =
+            r#"{"passed":true,"places":80,"crashed_at":null,"lines":[],"hitches":0,"minutes":1}"#;
+        let old: StabilityResult = serde_json::from_str(old).unwrap();
+        assert_eq!(
+            old.engine_log.len(),
+            0,
+            "a result without the log still reads"
+        );
     }
 
     #[test]
