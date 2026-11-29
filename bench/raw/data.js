@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795973990309,
+  "lastUpdate": 1795977104427,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16022,6 +16022,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.527436,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "09f32c923ca200872a6561a6ccd863dfc698d8ac",
+          "message": "test(gui): remove the tests that compare pictures (#789)\n\n* test(gui): remove the tests that compare pictures\n\nThey failed on every change of the look and hid real failures among the\npicture changes. Behaviour, focus, accessible names and layout are tested as\nbefore. The pictures example draws every page for a person to look at, and\nnothing compares its files.\n\n* docs: keep the tour's pictures beside the README's and list them\n\nThe tour linked to the saved test pictures. Two of those links were already\nbroken. Its pictures are in docs/images/tour now, the asset list names them,\nand the asset test no longer skips the folder that is gone.",
+          "timestamp": "2026-11-29T19:29:49+01:00",
+          "tree_id": "86a81f98d76bce77090e1717c8b67a8b65e1e5e7",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/09f32c923ca200872a6561a6ccd863dfc698d8ac"
+        },
+        "date": 1795977103618,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.889436,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.571826,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.127016,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.935119,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.169161,
             "unit": "ms"
           }
         ]
