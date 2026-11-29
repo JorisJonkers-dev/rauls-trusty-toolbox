@@ -104,7 +104,7 @@ Acceptance:
 - Shown when mods are on and the exact setup has no stability test. Title "This mod setup hasn't been tested yet."; sub "A 20-minute test checks this exact set and order."
 - Three buttons when a passed earlier version exists: "Not now" (ghost), "Revert to last stable" (secondary), "Run stability test" (primary). Without an earlier passing version, two buttons.
 - "Not now" hides it for this exact setup; it stays hidden after reload until the mod setup changes.
-- "Revert to last stable" opens "Revert to the version from {date}?" with the body "Mods, order and game settings become “…” again. Other versions stay in the list." and buttons Cancel and Revert.
+- "Revert to last stable" opens "Revert to {version name}?" with the body "Mods, order and game settings become “…” again. Other versions stay in the list." and buttons Cancel and Revert.
 - "Run stability test" leaves Home for Mods > Test your setup and starts a 9 s job; banner text on Home becomes "Stability test running · NN %" with "Show test". On pass, toast "Stability test passed. This setup is now Tested stable" and the banner goes.
 - Vanilla+ and Beautiful (tested stable) show no banner.
 Screens: 33-stability-banner.png, 34-revert-to-last-stable-dialog.png, 35-stability-test-tab.png, 36-stability-running-banner.png, 37-stability-passed-home.png

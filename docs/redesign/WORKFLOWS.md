@@ -10,7 +10,7 @@ How to deliver the tickets in `TICKETS.md`: the order, what can run side by side
 | M1 First start to first play | A new player can set up, see Home, press Play and stop. Use case UC-1. | GUI-05, GUI-06, GUI-07, GUI-08, GUI-09, CORE-04, CORE-05, CORE-06, CORE-08, CORE-09, NV-05, NV-06 |
 | M2 Mods, order, LOD, TTW, profiles | Add and organise mods, change the load order, build LOD, add TTW, manage profiles. Use cases UC-2, 3, 4, 6, 7, 8. | GUI-10, GUI-11, GUI-12, GUI-16, GUI-17, GUI-18, GUI-19, NVMOD-01, NVMOD-02, LOOT-01, LOD-01, TTW-01 |
 | M3 Test, versions, update, doctor, settings | Keep a stable setup, update, troubleshoot. Use cases UC-5, 9, 10, 11. | GUI-13, GUI-14, GUI-15, GUI-20, GUI-21, GUI-22, CORE-07, LOOT-02, NV-01, NV-02, NV-03, NV-04 |
-| M4 Acceptance | Every one of the 89 design pictures matched, every Gherkin scenario passing, demo-bug decisions applied, keyboard and display-option walk. | no new tickets; closes gaps found |
+| M4 Acceptance | Every one of the 137 design pictures matched, every Gherkin scenario passing, demo-bug decisions applied, keyboard and display-option walk. | no new tickets; closes gaps found |
 
 ## Order and parallel lanes
 
@@ -59,7 +59,7 @@ a regression test before they are closed.
 - M1 gate: UC-1 passes end to end against the fake service, and once against the real engine on a test machine.
 - M2 gate: UC-2, 3, 4, 6, 7, 8 pass; load order and LOD pictures match `58` to `61` and `26` to `31`.
 - M3 gate: UC-5, 9, 10, 11 pass; pictures `49` to `56` and `72` to `86` match.
-- M4 gate: all 113 scenarios pass, all 89 design pictures have a snapshot, the owner has seen the app side by side with the demo.
+- M4 gate: all 143 scenarios pass, all 137 design pictures have a snapshot, the owner has seen the app side by side with the demo.
 
 ## Reporting
 

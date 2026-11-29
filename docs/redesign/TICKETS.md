@@ -56,6 +56,15 @@ it holds a rule that more than one page reads, it is core. If it is drawn or cli
 | CORE-10 | Fake service and scenario states for app tests | raul core/orchestration (raul-core, Toolbox app logic) | M | M0 | none | 0/0/1 | JorisJonkers-dev/rauls-trusty-toolbox#672 |
 | GUI-23 | Mod-list screens in the demo, then the GUI | raul GUI (crates/raul-gui) | M | M2 | GUI-02, GUI-04 | new | JorisJonkers-dev/rauls-trusty-toolbox#720 |
 | GUI-24 / CORE-11 | Continue from a save on Home, with the save's profile | raul GUI and raul core | M | M1 | CORE-01, CORE-04, GUI-09, NV-06 | new | JorisJonkers-dev/rauls-trusty-toolbox#719 |
+| GUI-25 | Mod-list screens in the window (choose, plan, install, questions, by-hand downloads, summary, resume, errors, setup card) | raul GUI (crates/raul-gui) | L | M2 | GUI-23, GUI-02, GUI-04 | new | JorisJonkers-dev/rauls-trusty-toolbox#690 |
+| GUI-26 | Nexus key in Settings and the short prompt on a plan | raul GUI (crates/raul-gui) | M | M2 | GUI-23, GUI-22 | new | none yet: no issue exists |
+| GUI-27 | Import and export of Mod lists (file picker and drop, preview, errors, duplicate names, export) | raul GUI (crates/raul-gui) | M | M2 | GUI-23, GUI-25 | new | none yet: no issue exists (the window part of #690) |
+| CORE-12 | "My lists": keep imported lists, replace or keep both, remove | raul core/orchestration | M | M2 | GUI-27 | new | none yet: no issue exists |
+| CORE-13 | A Mod list install that can be cancelled and resumed, with progress, minutes left and named errors (disk full, Instance in use) | raul core/orchestration | M | M2 | GUI-25 | new | JorisJonkers-dev/rauls-trusty-toolbox#690 |
+| CORE-14 | Automatic downloads with a Premium key (planned, not in raul yet) | raul core/orchestration | L | M3 | GUI-26 | new | JorisJonkers-dev/rauls-trusty-toolbox#685 |
+| CORE-15 | `nxm://` links for Free accounts (planned, not in raul yet; the demo's Free path is by hand) | raul core/orchestration | L | M3 | CORE-14 | new | JorisJonkers-dev/rauls-trusty-toolbox#686 |
+| CORE-16 | Nexus app registration or written permission (not code; a public release needs it) | the owner | S | M3 | none | new | JorisJonkers-dev/rauls-trusty-toolbox#692 |
+| GUI-28 | Other things raul does that the window lacks: add-ons tag, file conflicts, window mode, Copy details, bug report, TTW Downloads watch (see `COMMANDS.md`) | raul GUI (crates/raul-gui) | M | M3 | GUI-23 | new | none yet: no issue exists |
 | NVMOD-01 | Archive inspection and install with options | nvmod-rs | L | M2 | none | 0/4/1 | JorisJonkers-dev/nvmod-rs#291 |
 | NVMOD-02 | Mod library: toggle, remove, plugins, kinds, masters | nvmod-rs | M | M2 | none | 0/5/0 | JorisJonkers-dev/nvmod-rs#292 |
 | LOOT-01 | Sort preview with reasons, notes and missing masters | loot-rs | M | M2 | none | 0/2/1 | JorisJonkers-dev/loot-rs#117 |
@@ -211,7 +220,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: F-INSTALL-01, F-INSTALL-02, F-INSTALL-03, F-INSTALL-04, F-INSTALL-05
 - Stories: US-MODS-26, US-MODS-27, US-MODS-28, US-MODS-29
 - Gap now (exists/differs/missing): 0/4/1
-- Acceptance: Pick, options pages with preview, review with group, busy with cancel, broken archive.
+- Acceptance: Pick, options pages with a large picture that opens full size on a click, review with group, busy with cancel, broken archive. Deleting a mod (F-MODS-10) names the profiles and their versions.
 - Gherkin: `features/mods.feature`, scenarios `@US-MODS-26` `@US-MODS-27` `@US-MODS-28` `@US-MODS-29`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -244,8 +253,8 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#655
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-10, CORE-01.
-- Functions: F-VERS-01, F-VERS-02, F-VERS-03
-- Stories: US-TESTS-11, US-TESTS-12
+- Functions: F-VERS-01, F-VERS-02, F-VERS-03, F-VERS-04 (a version is made only when the player saves: the floating bar with "Update <name>" and "Save as new version…")
+- Stories: US-TESTS-11, US-TESTS-12, US-TESTS-20
 - Gap now (exists/differs/missing): 0/0/3
 - Acceptance: Timeline, chips, expand, Revert and Use this version with confirm, Revert to last stable.
 - Gherkin: `features/tests.feature`, scenarios `@US-TESTS-11` `@US-TESTS-12`
@@ -460,8 +469,10 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#720
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M2. Depends on: GUI-02, GUI-04.
-- Functions: new, added to `FUNCTIONALITY.md` once the demo has the screens.
-- Acceptance: Demo screens first (list picker, plan view, install progress, manual-download list), then new F-ids, stories and scenarios; #690 is built to them.
+- Functions: F-LISTS-01 to F-LISTS-12, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01 to F-EXTRA-07, F-VERS-04 (the demo has them; see `COMMANDS.md`).
+- Stories: US-LISTS-01 to US-EXTRA-07 (`stories/lists.md`), US-TESTS-20.
+- Acceptance: Demo screens first (list picker, plan view, install progress, manual-download list), then new F-ids, stories and scenarios; #690 is built to them. Done in the demo: Mod lists, the Nexus key with automatic downloads (planned, #685), import and export, and the extras.
+- Gherkin: `features/lists.feature`
 
 ### GUI-24 / CORE-11 Continue from a save on Home, with the save's profile
 
@@ -470,6 +481,98 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Size: M. Milestone: M1. Depends on: CORE-01, CORE-04, GUI-09, NV-06.
 - Functions: new, added to `FUNCTIONALITY.md` once the demo has the screen.
 - Acceptance: "Continue from" picker on Home's status card; saves the Toolbox starts are tagged with their profile, older saves match by plugin list; a save from another profile offers "Switch to <profile>"; Play starts straight into the picked save; each save shows its in-game time, while Home's total stays the Toolbox session record.
+
+### GUI-25 Mod-list screens in the window
+
+- Issue: JorisJonkers-dev/rauls-trusty-toolbox#690
+- Project: raul GUI (crates/raul-gui)
+- Size: L. Milestone: M2. Depends on: GUI-23, GUI-02, GUI-04.
+- Functions: F-LISTS-01 to F-LISTS-12
+- Stories: US-LISTS-01 to US-LISTS-12
+- Acceptance: The window matches the demo's Mod lists tab, plan, confirmation, progress, questions, by-hand downloads, summary, resume and errors, and the profile step's "Beautiful list" card. The plan reads `raul modlist plan`, the run is `raul modlist install`, the downloads are `raul modlist fetch` and `watch`. A list of 332 mods stays fast.
+- Gherkin: `features/lists.feature`, scenarios `@US-LISTS-01` to `@US-LISTS-12`
+- Check: the scenarios above against the app, snapshot against the design pictures 90 to 104.
+
+### GUI-26 Nexus key in Settings and the short prompt on a plan
+
+- Issue: none yet: no issue exists
+- Project: raul GUI (crates/raul-gui)
+- Size: M. Milestone: M2. Depends on: GUI-23, GUI-22.
+- Functions: F-NEXUS-01 to F-NEXUS-06
+- Stories: US-NEXUS-01 to US-NEXUS-04
+- Acceptance: The Settings section and the prompt of the demo, on `raul nexus key set`, `status` and `clear`: a masked field, the check with Premium, Free, refused and offline, where the key is kept (keyring, a private file, the environment), replace and remove. The key is never shown after it is saved and never enters the saved state or a log. No registration or sign-in flow is made up (#692).
+- Gherkin: `features/lists.feature`, scenarios `@US-NEXUS-01` to `@US-NEXUS-04`
+- Check: the scenarios above against the app, snapshot against the design pictures 105 to 113.
+
+### GUI-27 Import and export of Mod lists
+
+- Issue: none yet: no issue exists (the window part of #690)
+- Project: raul GUI (crates/raul-gui)
+- Size: M. Milestone: M2. Depends on: GUI-23, GUI-25.
+- Functions: F-IMPORT-01 to F-IMPORT-08
+- Stories: US-IMPORT-01 to US-IMPORT-06
+- Acceptance: Import by picking, Browse or drop, with the check and the preview before anything changes; every error in plain words, with all broken rules listed; same-name choice; export with what is included and the by-hand note. Text from a file is shown as plain text.
+- Gherkin: `features/lists.feature`, scenarios `@US-IMPORT-01` to `@US-IMPORT-06`
+- Check: the scenarios above against the app, snapshot against the design pictures 118 to 132.
+
+### CORE-12 "My lists"
+
+- Issue: none yet: no issue exists
+- Project: raul core/orchestration
+- Size: M. Milestone: M2. Depends on: GUI-27.
+- Functions: F-LISTS-01, F-IMPORT-02, F-IMPORT-04, F-IMPORT-06, F-IMPORT-07
+- Stories: US-LISTS-01, US-IMPORT-03, US-IMPORT-05
+- Acceptance: Planned, not in raul yet: `raul modlist` only takes a path to a file today. A place for the player's own lists, with keep, replace, keep both and remove; removing a list leaves the mods installed from it.
+- Gherkin: `features/lists.feature`, scenarios `@US-IMPORT-03` `@US-IMPORT-05`
+- Check: unit tests for the rules and the scenarios above.
+
+### CORE-13 An install that can be cancelled and resumed, with named errors
+
+- Issue: JorisJonkers-dev/rauls-trusty-toolbox#690
+- Project: raul core/orchestration
+- Size: M. Milestone: M2. Depends on: GUI-25.
+- Functions: F-LISTS-06, F-LISTS-10, F-LISTS-11
+- Stories: US-LISTS-06, US-LISTS-10, US-LISTS-11
+- Acceptance: Planned, not in raul yet: `raul modlist install` is safe to run again and reports a failed mod without stopping, but has no cancel, no saved run state, no minutes left, and no named errors for a full disk or a busy Instance. The window needs them.
+- Gherkin: `features/lists.feature`, scenarios `@US-LISTS-06` `@US-LISTS-10` `@US-LISTS-11`
+- Check: unit tests for the rules and the scenarios above.
+
+### CORE-14 Automatic downloads with a Premium key
+
+- Issue: JorisJonkers-dev/rauls-trusty-toolbox#685
+- Project: raul core/orchestration
+- Size: L. Milestone: M3. Depends on: GUI-26.
+- Functions: F-NEXUS-07, F-NEXUS-08
+- Stories: US-NEXUS-05, US-NEXUS-06
+- Acceptance: Planned, not in raul yet: the Nexus client can ask for a link and nothing downloads with it. Queue, speed, pause, resume after a restart, a damaged file downloaded again, the request limit with a time to continue, Premium ending and the key being removed during a run.
+- Gherkin: `features/lists.feature`, scenarios `@US-NEXUS-05` `@US-NEXUS-06`
+- Check: unit tests for the rules and the scenarios above.
+
+### CORE-15 `nxm://` links for Free accounts
+
+- Issue: JorisJonkers-dev/rauls-trusty-toolbox#686
+- Project: raul core/orchestration
+- Size: L. Milestone: M3. Depends on: CORE-14.
+- Functions: none yet (the demo's Free path is: open the page, download by hand, the Toolbox picks the file up)
+- Acceptance: Planned, not in raul yet. Needs its own design when it is built.
+
+### CORE-16 Nexus app registration or written permission
+
+- Issue: JorisJonkers-dev/rauls-trusty-toolbox#692
+- Project: the owner (not code)
+- Size: S. Milestone: M3. Depends on: none.
+- Acceptance: Nexus says personal keys are for personal use; a public release needs an app registration or written permission. The demo has no registration or sign-in flow, on purpose.
+
+### GUI-28 Other things raul does that the window lacks
+
+- Issue: none yet: no issue exists
+- Project: raul GUI (crates/raul-gui)
+- Size: M. Milestone: M3. Depends on: GUI-23.
+- Functions: F-EXTRA-01 to F-EXTRA-06
+- Stories: US-EXTRA-01 to US-EXTRA-06
+- Acceptance: The add-ons tag, file conflicts in a mod's details, window mode, Copy details on errors, the bug report and the TTW Downloads watch, as in the demo, where the window does not have them. `COMMANDS.md` also lists what the demo still lacks (Mod Organizer 2 import, plugin lock, the generated LOD row, Toolbox rollback, LOD settings undo).
+- Gherkin: `features/lists.feature`, scenarios `@US-EXTRA-01` to `@US-EXTRA-06`
+- Check: the scenarios above against the app, snapshot against the design pictures 133 to 137.
 
 ### NVMOD-01 Archive inspection and install with options
 
