@@ -1246,6 +1246,19 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
         p.line_segment([c + egui::vec2(-1.0, 3.5), c + egui::vec2(4.5, -3.0)], s);
     }
     let dim = if offered || item.checked { 1.0 } else { 0.6 };
+    if !item.checked {
+        widgets::action_icon(
+            p,
+            egui::Rect::from_center_size(
+                egui::pos2(rect.left() + 17.0, rect.center().y),
+                egui::vec2(16.0, 16.0),
+            ),
+            &item.action,
+            colour
+                .color()
+                .gamma_multiply(if offered { 0.85 } else { 0.6 }),
+        );
+    }
     p.galley(
         egui::pos2(rect.left() + 34.0, rect.center().y - label.size().y / 2.0),
         label,

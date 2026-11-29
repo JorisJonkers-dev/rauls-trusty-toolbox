@@ -46,7 +46,6 @@ crate::texts!(TEXTS {
     STEP_LOAD_ORDER = "fix the load order";
     WHY_NO_SETTINGS = "the settings could not be read";
     WHY_NO_INSTANCE = "the Instance folder is not there yet";
-    CHECK_AGAIN = "Check again";
     SECTION_SETUP = "Setup";
     ROW_NEW_VEGAS = "Game folder";
     ROW_STORAGE = "Storage";
@@ -527,7 +526,7 @@ impl Page for Home {
         if self.state.reading() {
             return STATE_CHECKING.to_owned();
         }
-        match self.state.attention().len() {
+        match self.warnings() {
             0 => STATE_READY.to_owned(),
             1 => STATE_ONE.to_owned(),
             n => STATE_MANY.replace("{n}", &n.to_string()),
@@ -544,16 +543,6 @@ impl Page for Home {
         super::NavFacts {
             order_errors: self.state.order_errors.ready().copied(),
             ..super::NavFacts::default()
-        }
-    }
-
-    fn tools(&mut self, ui: &mut egui::Ui, _cx: &mut PageCx<'_>) {
-        let busy = self.state.reading();
-        if ui
-            .add_enabled(!busy, egui::Button::new(CHECK_AGAIN))
-            .clicked()
-        {
-            self.state.config = Fetch::Idle;
         }
     }
 
@@ -631,7 +620,7 @@ impl Home {
     /// The tone and phrase of the status card's headline, and its mark.
     fn headline(&self) -> (widgets::Tone, Mark, String) {
         let phrase = self.state_line();
-        let attention = !self.state.attention().is_empty();
+        let attention = self.warnings() > 0;
         let (tone, mark) = if self.state.launch == Launch::Started {
             (widgets::Tone::Ok, Mark::Ok)
         } else if self.state.block().is_some() || matches!(self.state.launch, Launch::Failed(_)) {
@@ -654,7 +643,7 @@ impl Home {
         let block = self.state.block();
         let checking = self.state.reading();
         let readiness = self.state.readiness();
-        let warned = !self.state.attention().is_empty();
+        let warned = self.warnings() > 0;
         let (tone, mark, phrase) = self.headline();
         let tone_colour = match tone {
             widgets::Tone::Ok => t.ok.color(),
@@ -756,7 +745,7 @@ impl Home {
         let block = self.state.block();
         let checking = self.state.reading();
         let readiness = self.state.readiness();
-        let warned = !self.state.attention().is_empty();
+        let warned = self.warnings() > 0;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             icon(ui, &t, mark);
@@ -865,7 +854,7 @@ impl Home {
                     .unwrap_or_else(|| mark_word(row).to_owned());
                 let clicked = widgets::Row {
                     title: row_title(row.id),
-                    sub: Some(&detail),
+                    sub: None,
                     selected: false,
                 }
                 .show(ui, |ui| {
@@ -877,6 +866,7 @@ impl Home {
                     );
                     icon(ui, &t, m);
                 })
+                .on_hover_text(&detail)
                 .clicked();
                 if clicked {
                     cx.shell.go_to = Some(row.id.home());
@@ -899,6 +889,7 @@ impl Home {
                         );
                         icon(ui, &t, m);
                     })
+                    .on_hover_text(&sub)
                     .clicked();
                     if clicked {
                         cx.shell.go_to = Some(View::Page(PageId::Mods));
@@ -946,6 +937,12 @@ impl Home {
     fn banner_shows(&self) -> bool {
         self.setup()
             .is_some_and(|s| self.stability.banner_for(&s) == Banner::RecommendTest)
+    }
+
+    /// How many things the page asks a look at: the rows that need attention, and the setup when it has mods on
+    /// and has not passed a stability test (the demo counts that as a warning).
+    fn warnings(&self) -> usize {
+        self.state.attention().len() + usize::from(self.stable_tag() == Some(false))
     }
 
     /// The "Tested stable" / "Not tested yet" tag: `None` when no mod is on, so there is nothing to test.
@@ -1718,6 +1715,18 @@ mod tests {
         home.playtime.stop(other, 9_999);
         assert_eq!(home.playtime_line(), "1 h 35 min");
         assert_eq!(home.last_played_line(1_000 + 95 * 60 + 300), "5 min ago");
+    }
+
+    #[test]
+    fn an_untested_setup_is_a_warning_on_the_status_card_until_it_passes() {
+        let mut home = ready_home(&[("A", true)]);
+        let before = home.warnings();
+        assert!(before >= 1, "an untested setup counts as a warning");
+        assert_ne!(home.state_line(), STATE_READY);
+        let sig = signature(&home.setup().unwrap());
+        home.stability.record_pass(sig, "ok".into(), 1);
+        assert_eq!(home.warnings(), before - 1);
+        assert_eq!(ready_home(&[("A", false)]).warnings(), 0);
     }
 
     #[test]
