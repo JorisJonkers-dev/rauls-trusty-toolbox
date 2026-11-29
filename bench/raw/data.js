@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795922890186,
+  "lastUpdate": 1795924106156,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15630,6 +15630,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.225979000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3b5d0cf749d7f432807e57443b2086fa3bf81a7e",
+          "message": "test(gui): fixtures keep the untested banner, the Hardcore profile and a user's own plugin names (#779)\n\n* test(gui): fixtures keep the untested banner, the Hardcore profile and a user's own plugin names\n\nThe load order fixture said the setup was untested, but the shell derives that from the page that owns the\nKnown stable record every frame, so the banner and the header's untested change never showed. A fixture's\nuntested state now stays as given until it is dismissed, and a fixture can name the active profile for the\ntop bar and the page header. The synthetic user plugin YUPTTW.esm is renamed: it is a user mod, and the TTW\nsection is decided by TTW's own plugin names.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T03:46:18Z",
+          "tree_id": "b5229facf91ab1ea529fb0751955297bb1a0aaf1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3b5d0cf749d7f432807e57443b2086fa3bf81a7e"
+        },
+        "date": 1795924104988,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.178621,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.21487,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 23.930211,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.686091,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.026982,
             "unit": "ms"
           }
         ]
