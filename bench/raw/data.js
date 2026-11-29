@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795987651341,
+  "lastUpdate": 1795990205464,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16316,6 +16316,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.311916,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fda784a5772888386428a19e0f5edb4a057087c6",
+          "message": "chore(deps): bump nv-rs to 0.28.0, nvmod-rs to 0.21.0, lodwright-rs to 0.22.0 (#796)\n\n* fix(scripts): bump-component.sh replaces the loot-rs tag with BSD sed too\n\n* chore(deps): bump nv-rs to 0.28.0, nvmod-rs to 0.21.0, lodwright-rs to 0.22.0",
+          "timestamp": "2026-11-29T23:07:42+01:00",
+          "tree_id": "1c64b119bba1d8c5093e1d51b003f91141389e4d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fda784a5772888386428a19e0f5edb4a057087c6"
+        },
+        "date": 1795990204068,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.294596,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.409291,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.496575,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.1243110000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.830922999999999,
             "unit": "ms"
           }
         ]
