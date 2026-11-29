@@ -965,8 +965,7 @@ pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) ->
             t.raise2
         };
         p.rect_filled(rect, height / 2.0, fill.color());
-    } else if response.hovered() {
-        // Only the pointer lights the chip: it does not stay a pill while its menu is open.
+    } else if response.hovered() || response.has_focus() {
         p.rect_filled(rect, 10.0, t.raise2.color());
     }
     user_icon(
