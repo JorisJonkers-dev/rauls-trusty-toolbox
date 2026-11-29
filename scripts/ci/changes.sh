@@ -34,7 +34,7 @@ touches_code() { grep -qvE '^(docs/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$)'; }
 
 # Paths that select no Rust build or test: the site, release and repository tooling, and the other workflows (each has
 # its own path filters; the policy job lints all of them).
-IGNORED='^(docs/|site/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-version|installed-files|measure-build|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|engine|installer-smoke|pages|release|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
+IGNORED='^(docs/|site/|tools/motion-bench/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-version|installed-files|measure-build|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|engine|installer-smoke|pages|release|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
 # Paths that decide the GUI workspace on its own: its manifest and lock (the umbrella never reads them).
 GUI_ONLY='^crates/raul-gui/(Cargo\.(toml|lock)|deny\.toml|\.config/)'
 # Platform-specific changes: these run Windows and macOS on a pull request.
@@ -116,6 +116,7 @@ if [ "${1:-}" = --self-test ]; then
     [ "$got" = "$1" ] || { echo "FAIL expected ignored=$1 for: $2"; fail=1; }
   }
   ign yes site/build.py; ign yes docs/wiki/a.md; ign yes .github/workflows/pages.yml; ign yes scripts/release-contents.sh
+  ign yes tools/motion-bench/run.py; ign no tools/coverage-gate/src/main.rs
   ign no .github/workflows/ci.yml; ign no scripts/ci/changes.sh; ign no crates/raul-core/src/lib.rs; ign no Cargo.toml
   ign no contracts/a.json; ign no scripts/ci/coverage-gate.sh
   plat() { # plat <yes|no> <path>
