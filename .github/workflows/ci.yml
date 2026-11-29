@@ -142,6 +142,11 @@ jobs:
           scripts/installed-files.sh --self-test
           scripts/ci/changes.sh --self-test
 
+      # Generated meshes and pictures only: no game files and no engine.
+      - name: Motion bench self-tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover tools/motion-bench
+
       - name: Lint GitHub Actions workflows
         if: ${{ !cancelled() }}
         run: mise exec -- actionlint -color .github/workflows/*.yml
