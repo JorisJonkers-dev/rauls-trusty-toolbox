@@ -102,8 +102,22 @@ fn the_shell_dialogs_match_their_snapshots() {
                 .wait_for_jobs(std::time::Duration::from_secs(10))
         );
         h.run();
-        h.get_by_label(label).click();
+        if label == msg::ABOUT {
+            // About is an entry of the palette.
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+            h.run();
+            h.get_by_role(egui::accesskit::Role::TextInput)
+                .type_text(msg::ABOUT);
+            h.run();
+            h.key_press(egui::Key::Enter);
+        } else {
+            h.get_by_label(label).click();
+        }
         h.run();
+        assert!(
+            h.state().dialogs().is_open(),
+            "{label} opened its dialog before the picture"
+        );
         h.snapshot_options(name, &options("shell"));
         results.extend_harness(&mut h);
     }
