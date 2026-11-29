@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795914190034,
+  "lastUpdate": 1795914863863,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15238,6 +15238,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.191244,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "07aad417f26f983d55d458f70a613fd81d37c788",
+          "message": "fix(gui): Run stability test shows as available on the Test tab (#771)\n\n* fix(gui): the Test tab fixtures carry an Instance, so Run stability test shows as available\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T01:12:24Z",
+          "tree_id": "c9a7f34912b84aebdb86e2fb8081cb90351205f4",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/07aad417f26f983d55d458f70a613fd81d37c788"
+        },
+        "date": 1795914862621,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.8720830000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.551104,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.79247,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.94337,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.301538,
             "unit": "ms"
           }
         ]
