@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795912366294,
+  "lastUpdate": 1795913274679,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15140,6 +15140,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.960105,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a11b17b3eeaa9d5468ccd9cc71bffa50e66d02f9",
+          "message": "feat(gui): System page name and header status icon (#769)\n\n* feat(gui): rename About and updates to System and add the header status icon\n\nDoctor and System now draw the demo's coloured status mark before the header status line.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T00:45:55Z",
+          "tree_id": "8163e0bde37e97e032429b3fc08e51877a6cd155",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a11b17b3eeaa9d5468ccd9cc71bffa50e66d02f9"
+        },
+        "date": 1795913273723,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.897218,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.604232,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.309209,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.102812,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.4704109999999995,
             "unit": "ms"
           }
         ]
