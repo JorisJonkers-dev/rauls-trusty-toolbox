@@ -8,6 +8,9 @@
 //! The Known stable record lives in `raul_core::stability::Stability`; the window calls `record_pass` with the label
 //! [`State::finish_passed`] returns.
 
+pub mod chart;
+pub mod pictures;
+
 /// Places the Mojave sweep loads.
 pub const MOJAVE_PLACES: u32 = 80;
 /// Places the Capital Wasteland sweep adds when Tale of Two Wastelands is in.
@@ -198,7 +201,7 @@ impl Chip {
 }
 
 /// How serious a log line is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Level {
     /// Plain progress.
     Info,
@@ -209,7 +212,7 @@ pub enum Level {
 }
 
 /// One line of the log of the last runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LogLine {
     /// Its level.
     pub level: Level,
@@ -267,6 +270,14 @@ impl LogFilter {
     }
 }
 
+/// The most lines the log keeps; the oldest go first.
+pub const LOG_MAX: usize = 5000;
+
+/// "03:12" for 192 seconds; minutes go past 59 for a long run.
+pub fn clock(secs: u64) -> String {
+    format!("{:02}:{:02}", secs / 60, secs % 60)
+}
+
 /// The state of the tab.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct State {
@@ -289,6 +300,16 @@ pub struct State {
 }
 
 impl State {
+    /// Adds a line to the log; the oldest line goes when the log is full, and the line opened stays the same line.
+    pub fn push_log(&mut self, line: LogLine) {
+        self.log.push(line);
+        if self.log.len() > LOG_MAX {
+            let over = self.log.len() - LOG_MAX;
+            self.log.drain(..over);
+            self.opened = self.opened.and_then(|i| i.checked_sub(over));
+        }
+    }
+
     /// Starts a run over `total` places. Refused (and `false`) while one runs.
     pub fn start(&mut self, total: u32) -> bool {
         if self.running.is_some() {
@@ -582,5 +603,37 @@ mod tests {
         let s = State::default();
         assert_eq!(s.note(false), "Loads 80 places, travels, about 40 min");
         assert_eq!(s.note(true), "Loads 122 places, travels, about 61 min");
+    }
+
+    #[test]
+    fn the_log_keeps_the_newest_lines_and_the_opened_line_stays_the_same_line() {
+        let mut s = State::default();
+        for i in 0..LOG_MAX {
+            s.push_log(LogLine::new(Level::Info, "00:00", &format!("line {i}"), ""));
+        }
+        s.toggle_line(LOG_MAX - 1);
+        s.push_log(LogLine::new(Level::Warning, "00:01", "newest", ""));
+        assert_eq!(s.log.len(), LOG_MAX);
+        assert_eq!(s.log[0].text, "line 1");
+        assert_eq!(s.log[LOG_MAX - 1].text, "newest");
+        assert_eq!(s.opened, Some(LOG_MAX - 2));
+        assert_eq!(s.log[LOG_MAX - 2].text, "line 4999");
+        s.toggle_line(0);
+        s.push_log(LogLine::new(Level::Info, "00:02", "x", ""));
+        assert_eq!(s.opened, None, "the opened line went with the oldest");
+    }
+
+    #[test]
+    fn a_clock_reads_minutes_and_seconds() {
+        assert_eq!(clock(0), "00:00");
+        assert_eq!(clock(192), "03:12");
+        assert_eq!(clock(7_325), "122:05");
+    }
+
+    #[test]
+    fn a_log_line_is_saved_and_read_back() {
+        let line = LogLine::new(Level::Error, "11:02", "Stopped", "why");
+        let text = serde_json::to_string(&line).unwrap();
+        assert_eq!(serde_json::from_str::<LogLine>(&text).unwrap(), line);
     }
 }
