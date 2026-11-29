@@ -1197,7 +1197,7 @@ fn size_words(bytes: u64) -> String {
 
 /// The states of the status card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FarState {
+pub(crate) enum FarState {
     Never,
     Building,
     Done,
@@ -1213,7 +1213,7 @@ fn theme_base(ui: &egui::Ui) -> f32 {
 /// The picture of the status card (`farHero`): near objects at full detail on the left, the LOD on the right,
 /// drawn in the colour of the state (dashed and bare when nothing is built).
 #[allow(clippy::many_single_char_names, clippy::too_many_lines)] // one drawing in the demo's own coordinates
-fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
+pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
     const W: f32 = 560.0;
     const H: f32 = 140.0;
     let width = ui.available_width().min(W);

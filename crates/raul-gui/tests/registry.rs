@@ -125,6 +125,8 @@ impl Fixture {
             // real archive is covered by the service test with a synthetic one.
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
             (Action::Detect | Action::Space, _) => vec!["--folder", "BASE"],
+            // A dry run of the bundled list: the fixture has no archive for any Mod, so nothing is written.
+            (Action::Modlist, _) => vec!["beautiful", "--instance", &instance, "--dry-run"],
             // The default profile of an Instance that already has one: nothing changes.
             (Action::Profile, _) => vec!["--name", "Default", "--instance", &instance],
             // A dry run: the launch plan is printed and nothing is started.
@@ -252,4 +254,94 @@ fn config_set_then_get_reads_it_back() {
             .next()
             .is_some()
     );
+}
+
+/// What the setup wizard reads from the real `raul`: the Mod list preview and install, the game folder, and a refused
+/// TTW run, each parsed by the model the window uses, on the synthetic Instance.
+#[test]
+fn the_wizards_commands_are_read_correctly_from_the_real_raul() {
+    use raul_ui_model::pages::setup::{parse_game_info, parse_list_plan};
+    let f = Fixture::new();
+    let instance = f.path("instance");
+    // Preview: nothing is written, and every Mod of the list is counted as still to download.
+    let (code, out, err) = f.raul(&[
+        "modlist",
+        "install",
+        "beautiful",
+        "--instance",
+        &instance,
+        "--profile",
+        "Default",
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let plan = parse_list_plan(&out).unwrap();
+    assert_eq!((plan.installable, plan.held), (0, 0));
+    assert!(plan.to_download > 100, "{plan:?}");
+    // A profile that is not there is refused, and no plan is read from the refusal.
+    let (code, out, _) = f.raul(&[
+        "modlist",
+        "install",
+        "beautiful",
+        "--instance",
+        &instance,
+        "--profile",
+        "Nowhere",
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code, 2);
+    assert!(parse_list_plan(&out).is_err());
+    // An actual install of one synthetic archive the list names: it goes in, and the next preview counts it present.
+    let archive = "ROOGNVSE-77415-3-3-3b-1736213734.7z";
+    let downloads = f.root.path().join("instance/downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    nvmod_testkit::ZipBuilder::new()
+        .file("Data/Synthetic.esp", b"TES4")
+        .write(&downloads.join(archive));
+    let (code, out, err) = f.raul(&[
+        "modlist",
+        "install",
+        "beautiful",
+        "--instance",
+        &instance,
+        "--profile",
+        "Default",
+        "--no-sort",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}\n{out}");
+    let done = parse_list_plan(&out).unwrap();
+    assert_eq!(done.installable, 1, "{out}");
+    let (_, again, _) = f.raul(&[
+        "modlist",
+        "install",
+        "beautiful",
+        "--instance",
+        &instance,
+        "--profile",
+        "Default",
+        "--dry-run",
+        "--json",
+    ]);
+    let again = parse_list_plan(&again).unwrap();
+    assert_eq!(again.installable, 0);
+    assert!(again.present >= 1, "{again:?}");
+    // The game folder: the answer reads, and a folder with no game says so.
+    let (_, out, _) = f.raul(&["detect", "--folder", &f.path("base"), "--json"]);
+    assert!(parse_game_info(&out).unwrap().is_some());
+    let (code, out, _) = f.raul(&["detect", "--folder", &f.path("config"), "--json"]);
+    assert_ne!(code, 0);
+    assert_eq!(parse_game_info(&out).unwrap(), None);
+    // TTW with no Fallout 3 folder is refused, and the stream still reads as a report.
+    let (code, out, _) = f.raul(&["ttw", "--instance", &instance, "--json"]);
+    assert_eq!(code, 2);
+    let report = raul_ui_service::dto::TtwReport::from_output(&raul_ui_service::Output {
+        code: Some(i64::from(code)),
+        stdout: out,
+        stderr: String::new(),
+    })
+    .unwrap();
+    assert_eq!(report.status, raul_ui_model::events::Status::Refused);
 }

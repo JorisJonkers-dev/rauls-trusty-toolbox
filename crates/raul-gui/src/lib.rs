@@ -20,6 +20,7 @@ pub mod icons;
 pub mod jobs;
 pub mod overlays;
 pub mod pages;
+pub mod picker;
 pub mod shell;
 pub mod stepper;
 pub mod store;
@@ -92,7 +93,8 @@ pub fn open() -> ExitCode {
         catalogue::BRAND,
         native_options(),
         Box::new(move |cc| {
-            let app = shell::App::new(jobs::Jobs::real());
+            let mut app = shell::App::new(jobs::Jobs::real());
+            app.shell_mut().picker = picker::Picker::native();
             let app = if let Some(store) = store::Store::standard() {
                 app.with_store(store, &cc.egui_ctx)
             } else {

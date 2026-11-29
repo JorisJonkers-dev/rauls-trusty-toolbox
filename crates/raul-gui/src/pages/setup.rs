@@ -1,39 +1,61 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The setup wizard on the shell (UI-RULES P2, G3, G5), as the demo draws it: eight steps (Welcome, Game, Storage,
-//! Engine, TTW, Profile, LOD, Done), the step bar under the header, the step's card, and Back and Next in the action
+//! Engine, TTW, Profile, LOD, Done), the step bar under the top bar, the step's card, and Back and Next in the action
 //! bar. The step and what was skipped are kept in the state file, so the wizard resumes where it was left. Nothing
 //! changes in a game folder.
+//!
+//! What the steps really do: Game and Storage save the folders with `raul config set` (Browse opens the system dialog,
+//! see [`crate::picker`]); Engine makes the Instance; TTW runs the real `raul ttw` install on that Instance, with its
+//! progress and Cancel; Profile puts the Mods of the chosen Mod list that are in the downloads folder into the
+//! Instance and says how many still need a download; LOD sets the real texture-size setting the build uses and builds.
 
 use super::home::{Mark, icon, mark};
-use super::lod::step_text;
+use super::lod::{FarState, hero, step_text};
 use super::settings::{
     Pending, Visits, WAITING, available, config_answer, error_block, failure_of, path_field,
     read_config, settle, share_config, start, start_then,
 };
+use super::setup_view::{self, Card};
+use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::picker::{Ask, Reply};
 use crate::shell;
 use crate::stepper;
 use crate::theme::{self, Tokens};
-use crate::widgets::{self, Tone};
-use eframe::egui::{self, RichText, Stroke};
+use crate::widgets::{self, ButtonKind};
+use eframe::egui::{self, RichText};
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
-use raul_ui_model::pages::lod::{Progress as LodProgress, generate_command, read_result};
+use raul_ui_model::pages::lod::{
+    Estimate, Progress as LodProgress, estimate_command, generate_command, parse_estimate,
+    read_result, size_words,
+};
+use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
+use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
+use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
 use raul_ui_model::pages::setup::{
-    Choice, FIRST_PROFILE, Far, GB, InstanceStep, Missing, NEEDED_GB, Progress, State, Step,
-    detect_command, init_and_profile_command, init_and_profile_commands, parse_detect,
-    suggest_storage, target_command,
+    Choice, Existing, FIRST_PROFILE, Far, GB, GameInfo, InstanceStep, ListPlan, Missing, NEEDED_GB,
+    PackageSearch, Progress, Starting, State, Step, TtwRun, detect_command, detect_folder_command,
+    init_and_profile_command, init_and_profile_commands, list_install_command,
+    list_preview_command, parse_detect, parse_game_info, parse_list_plan, suggest_storage,
+    target_command,
 };
-use raul_ui_model::pages::ttw::{free_bytes_of, space_command};
+use raul_ui_model::pages::ttw::{
+    DEFAULT_NEEDED_BYTES, Progress as TtwProgress, free_bytes_of, install_command, space_command,
+    usual_folders,
+};
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
+use std::collections::VecDeque;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 
 crate::texts!(TEXTS {
-    STATE_STEP = "Step {n} of 8";
-    SKIP = "Skip setup";
+    STATE_STEP = "step {n} of 8";
     BACK = "Back";
     NEXT = "Next";
     START = "Start";
@@ -48,15 +70,15 @@ crate::texts!(TEXTS {
     RAIL_LOD = "LOD";
     RAIL_DONE = "Done";
     WELCOME_TITLE = "Let's get New Vegas ready.";
-    WELCOME_LEAD = "A few steps: find the game, set up the engine, name your first profile. Nothing in your game folder changes.";
+    WELCOME_LEAD = "A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes.";
     WELCOME_TIME = "About 5 minutes, plus the LOD build if you want it now.";
     TITLE_GAME = "Find Fallout: New Vegas";
     TITLE_STORAGE = "Toolbox storage";
-    TITLE_ENGINE = "Set up the engine";
+    TITLE_ENGINE = "Install the engine";
     SUB_ENGINE = "The engine is built into the Toolbox, so there is nothing to download.";
     TITLE_TTW = "Tale of Two Wastelands";
     SUB_TTW = "Plays Fallout 3 inside New Vegas. You can add it later from Home.";
-    TITLE_PROFILE = "Name your first profile";
+    TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
     TITLE_LOD = "First LOD";
     SUB_LOD = "LOD is what you see in the distance. Build it now, or later from the LOD page.";
@@ -66,7 +88,9 @@ crate::texts!(TEXTS {
     ROW_SPACE = "Space";
     ROW_ENGINE = "Engine";
     ROW_FALLOUT3 = "Fallout 3";
+    ROW_PACKAGE = "TTW installer file";
     NO_FOLDER = "No folder yet";
+    NO_FILE = "No file yet";
     LOOKING_IN = "Looking in your Steam and GOG libraries…";
     LABEL_GAME = "Game folder";
     HINT_GAME = "Holds FalloutNV.exe";
@@ -74,37 +98,42 @@ crate::texts!(TEXTS {
     HINT_STORAGE = "Where the Toolbox keeps its files";
     LABEL_FALLOUT3 = "Fallout 3 folder";
     HINT_FALLOUT3 = "Needed for TTW";
-    LABEL_PROFILE = "Profile name";
+    LABEL_PACKAGE = "TTW installer file";
+    HINT_PACKAGE = "The package from taleoftwowastelands.com";
+    BROWSE = "Browse…";
     FIND = "Find";
+    DIALOG_GAME = "Pick the Fallout: New Vegas folder";
+    DIALOG_STORAGE = "Pick the Toolbox storage folder";
+    DIALOG_FALLOUT3 = "Pick the Fallout 3 folder";
+    DIALOG_PACKAGE = "Pick the TTW installer file";
+    NO_DIALOG = "No file dialog can open here. Type the path instead.";
     ST_LOOKING = "Looking…";
     ST_FOUND = "Found";
     ST_NOT_CHECKED = "Not checked";
     ST_NOT_FOUND = "Not found";
     ST_WRONG = "No game in this folder";
-    ST_ENGINE_READY = "Ready";
-    ST_ENGINE_NOT = "Not set up";
+    ST_ENGINE_READY = "Installed";
+    ST_ENGINE_NOT = "Not installed";
     ST_ENGINE_WORKING = "Working";
-    ST_ENGINE_FAILED = "Setup failed";
+    ST_ENGINE_FAILED = "Install failed";
     ST_FREE = "{n} GB free";
     ST_FREE_UNKNOWN = "Free space unknown";
     ST_READING = "Reading";
     ST_BUILT = "Built";
-    ST_LATER = "Later";
     ST_NOT_BUILT = "Not built";
-    ST_ADDED = "Wanted";
+    ST_ADDED = "Added";
     ST_NOT_ADDED = "Not added";
-    ST_ENGINE_BUILT_IN = "Built in";
     BAN_NOT_FOUND = "Fallout: New Vegas was not found";
     BAN_WRONG = "That folder has no FalloutNV.exe";
-    BAN_FIND_BODY = "Type the folder that holds FalloutNV.exe, usually in your Steam or GOG library.";
-    FIND_WAITING = "Find is not in this build yet. Type the folder instead.";
-    GAME_FOUND_NOTE = "Nothing in the game folder changed.";
+    BAN_FIND_BODY = "Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library.";
+    FIND_WAITING = "Find is not in this build yet. Pick the folder instead.";
     SPACE_NEEDED = "About 30 GB for mods, LOD and TTW";
     BAN_LOW = "Low on space";
-    BAN_LOW_BODY = "You can go on; TTW and a High LOD may not fit. Type another folder above to use another drive.";
+    BAN_LOW_BODY = "You can go on; TTW and a High LOD may not fit.";
+    PICK_ANOTHER_DRIVE = "Pick another drive";
     STORAGE_NOTE = "Mods live here, never in the game folder.";
     ENGINE_SUB = "Runs the game · script extenders built in · no download";
-    SET_UP_ENGINE = "Set up engine";
+    SET_UP_ENGINE = "Install engine";
     TRY_AGAIN = "Try again";
     INITIALISING = "Making the Instance in the storage folder";
     TARGETING = "Pointing the Instance at the built-in engine";
@@ -113,39 +142,48 @@ crate::texts!(TEXTS {
     TTW_SKIP = "Skip for now";
     TTW_ADD = "Add TTW";
     TTW_ADD_INSTEAD = "Add TTW instead";
-    BAN_TTW_WANTED = "TTW is on your list";
-    BAN_TTW_WANTED_BODY = "Setup keeps the Fallout 3 folder. Set TTW up from the TTW flow when setup is done.";
+    TTW_CANCEL = "Cancel";
+    TTW_TRY_AGAIN = "Try TTW again";
+    TTW_NO_PACKAGE = "Download the TTW installer from taleoftwowastelands.com, then Find it or Browse to it.";
+    BAN_TTW_ADDED = "TTW added";
+    BAN_TTW_ADDED_BODY = "It is in Mods now, with its plugins on.";
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Add it any time.";
-    PROFILE_CARD = "Empty";
-    PROFILE_CARD_SUB = "Every mod off. Build your own setup.";
-    PROFILE_CARD_TAG = "0 mods on";
-    PROFILE_NAME_EMPTY = "A profile needs a name.";
+    BAN_TTW_SPACE = "Not enough space for TTW";
+    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or add it later from Home.";
+    TTW_STOPPED = "Stopped. Nothing was added; Add TTW starts again where it stopped.";
+    PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
+    PROFILE_EMPTY_FACTS = "0 mods on";
+    PROFILE_BEAUTIFUL_ABOUT = "The bundled Beautiful list: TTW with new textures, lighting, flora and a generated LOD.";
+    PROFILE_READING = "Reading the list…";
+    PROFILE_NEEDS_TTW = "Needs TTW";
+    PROFILE_ADD_TTW_LATER = "add it later";
+    PROFILE_NAME_TAKEN = "A profile with this name is there already.";
+    PROFILE_DOWNLOADS = "Setup puts in the Mods whose archive is in your downloads folder. The rest need a download from Nexus; Mods shows where.";
+    PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
+    PROFILE_KEEPS = "Nothing is put in: {name} keeps its {n} Mods and its name.";
+    PROFILE_LIST_INTO = "The list goes into {name}, which has {n} Mods. They stay, and it keeps its name.";
     LATER = "Later";
     BUILD_NOW = "Build now";
     BUILD_NOW_INSTEAD = "Build now instead";
     STOP = "Stop";
-    LOD_IDLE = "It reads your mods, so it is quicker when you have few. Quality and settings are on the LOD page.";
     LOD_LATER = "Later · shows as Not built";
     LOD_NOT_BUILT = "The far view was not built.";
     BUILD_WAITING = "This build cannot build the far view from the window yet.";
+    SECTION_QUALITY = "Quality";
+    QUALITY_UNKNOWN = "The quality is read once the Instance is.";
+    QUALITY_CUSTOM = "Your own texture sizes; pick a preset to replace them.";
+    ESTIMATE_NONE = "No estimate yet";
+    ESTIMATE_HOVER = "What the LOD plan expects for the terrain; the objects and trees add to it.";
     DONE_TITLE = "You're set.";
     DONE_LEAD = "Press Play any time. Raul checks your setup first.";
-    SET_UP_TTW = "Set up TTW…";
+    DONE_DOWNLOADS = "{list} still needs {n} Mods from Nexus. Mods shows where to get each.";
     ROW_DONE_GAME = "Fallout: New Vegas";
     ROW_DONE_STORAGE = "Toolbox storage";
     ROW_DONE_TTW = "Tale of Two Wastelands";
     ROW_DONE_PROFILE = "Profile";
     ROW_DONE_LOD = "LOD";
-    MISSING_GAME = "Next needs the game folder.";
-    MISSING_STORAGE = "Next needs a storage folder.";
-    MISSING_SAVING = "Saving the folders.";
-    MISSING_ENGINE = "Next needs the engine set up.";
-    MISSING_TTW = "Add TTW or skip it to go on.";
-    MISSING_PROFILE = "Next needs a name for the profile.";
-    MISSING_FAR = "Build the far view now, or choose Later.";
-    MISSING_BUILDING = "The far view is being built.";
-    MISSING_REFUSED = "Fix the folder above, then press Next.";
+    ST_ENGINE_BUILT_IN = "Built in";
     READING = "Reading the settings";
     RETRY = "Try again";
     NO_STORAGE_YET = "There is no storage folder yet; go back to the Storage step.";
@@ -164,7 +202,62 @@ crate::errors!(ERRORS {
         "The settings could not be read",
         "Nothing changed. The detail below says why."
     );
+    TTW_FAILED = (
+        "TTW was not added",
+        "Nothing in your game folders changed. The detail below says why."
+    );
+    LIST_FAILED = (
+        "The Mod list was not put in",
+        "Nothing in your game folder changed. Pick Empty to go on, or try again."
+    );
+    QUALITY_FAILED = (
+        "The quality was not changed",
+        "The LOD keeps the settings it had."
+    );
 });
+
+/// What the LOD settings say about quality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Quality {
+    /// Not read yet.
+    #[default]
+    Unknown,
+    /// The person's own texture sizes, which no preset stands for.
+    Custom,
+    /// The sizes of this preset.
+    Is(Preset),
+}
+
+impl Quality {
+    fn of(preset: Option<Preset>) -> Quality {
+        preset.map_or(Quality::Custom, Quality::Is)
+    }
+}
+
+/// The wizard's own state beside [`State`]: what only the window knows.
+#[derive(Debug, Default)]
+struct Extras {
+    /// The folders whose path is typed instead of picked, because no dialog can open.
+    typed: Vec<Key>,
+    /// The search for the TTW installer file, running off the UI thread.
+    package_search: Option<Receiver<Option<PathBuf>>>,
+    /// The game folder `raul detect --folder` was asked about last, so it is read once per folder.
+    info_for: Option<String>,
+    /// The preset the settings stand for.
+    preset: Quality,
+    /// What `raul lod estimate` expects, once read.
+    estimate: Option<Estimate>,
+    /// The commands of a preset still to run, one after the other.
+    queue: VecDeque<Command>,
+    /// The preset being written.
+    applying: Option<Preset>,
+    /// Why the preset was not written.
+    quality_failed: Option<String>,
+    /// Whether the quality was asked for on this visit of the LOD step.
+    quality_asked: bool,
+    /// `raul ttw --resume` continues the run that stopped.
+    ttw_resume: bool,
+}
 
 /// The setup wizard.
 #[derive(Debug, Default)]
@@ -176,6 +269,8 @@ pub struct Setup {
     pending: Pending<Job>,
     visits: Visits,
     generate: Option<JobId>,
+    ttw_job: Option<JobId>,
+    extras: Extras,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +282,25 @@ enum Job {
     Init,
     Target,
     Generate,
+    GameInfo,
+    Ttw,
+    Existing,
+    ListPlan,
+    ListInstall,
+    Quality,
+    Estimate,
+    Apply,
+}
+
+/// The name a Browse button goes by in the [`crate::picker::Picker`].
+fn tag_of(key: Key) -> &'static str {
+    match key {
+        Key::NewVegas => "setup.game",
+        Key::StorageRoot => "setup.storage",
+        Key::Fallout3 => "setup.fallout3",
+        Key::TtwPackage => "setup.package",
+        Key::Instance => "setup.instance",
+    }
 }
 
 impl Setup {
@@ -196,6 +310,22 @@ impl Setup {
             state,
             ..Setup::default()
         }
+    }
+
+    /// The same, with the preset and the estimate the LOD step read.
+    #[must_use]
+    pub fn with_quality(mut self, preset: Option<Preset>, estimate: Option<Estimate>) -> Setup {
+        self.extras.preset = Quality::of(preset);
+        self.extras.estimate = estimate;
+        self.extras.quality_asked = true;
+        self
+    }
+
+    /// The same, with the TTW installer search shown as done: the dialog-less rows of a fixture.
+    #[must_use]
+    pub fn typing_in(mut self, key: Key) -> Setup {
+        self.extras.typed.push(key);
+        self
     }
 
     fn load(&mut self, cx: &mut PageCx<'_>, first: bool) {
@@ -237,6 +367,144 @@ impl Setup {
                 self.state.find_failed = None;
             }
             Err(e) => self.state.find_failed = Some(e.what.to_owned()),
+        }
+    }
+
+    /// Opens the system dialog for `key`'s row; the answer comes back through [`Setup::take_picked`].
+    fn browse(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        let current = self
+            .state
+            .field(key)
+            .map(|f| f.draft.trim().to_owned())
+            .filter(|d| !d.is_empty());
+        let start_in = current.map(PathBuf::from).and_then(|p| {
+            if p.is_dir() {
+                Some(p)
+            } else {
+                p.parent().map(Path::to_path_buf)
+            }
+        });
+        let ask = match key {
+            Key::NewVegas => Ask::folder(DIALOG_GAME, start_in),
+            Key::StorageRoot => Ask::folder(DIALOG_STORAGE, start_in),
+            Key::Fallout3 => Ask::folder(DIALOG_FALLOUT3, start_in),
+            Key::TtwPackage | Key::Instance => Ask::file(
+                DIALOG_PACKAGE,
+                &["7z", "zip", "rar", "mpi", "ttw"],
+                start_in.or_else(|| {
+                    std::env::var_os("HOME")
+                        .or_else(|| std::env::var_os("USERPROFILE"))
+                        .map(|h| PathBuf::from(h).join("Downloads"))
+                }),
+            ),
+        };
+        cx.shell.picker.ask(tag_of(key), ask, cx.repaint.clone());
+    }
+
+    /// Takes the answers of the dialogs: a chosen path is saved as if it had been typed; Cancel changes nothing; a
+    /// machine that cannot open a dialog shows the field to type in.
+    fn take_picked(&mut self, cx: &mut PageCx<'_>) {
+        for key in [
+            Key::NewVegas,
+            Key::StorageRoot,
+            Key::Fallout3,
+            Key::TtwPackage,
+        ] {
+            match cx.shell.picker.take(tag_of(key)) {
+                Some(Reply::Chosen(path)) => {
+                    let path = path.to_string_lossy().into_owned();
+                    self.use_path(cx, key, &path);
+                }
+                Some(Reply::Unavailable) if !self.extras.typed.contains(&key) => {
+                    self.extras.typed.push(key);
+                }
+                Some(Reply::Unavailable | Reply::Cancelled) | None => {}
+            }
+        }
+    }
+
+    /// Puts `path` in the field of `key` and saves it, the way leaving the typed field does.
+    fn use_path(&mut self, cx: &mut PageCx<'_>, key: Key, path: &str) {
+        let saving = self.state.saving();
+        if let Some(f) = self.state.field_mut(key) {
+            path.clone_into(&mut f.draft);
+            f.save = Save::Idle;
+        }
+        if key == Key::NewVegas {
+            self.state.game_info = None;
+            self.extras.info_for = None;
+        }
+        if !saving {
+            self.save(cx, key);
+        }
+    }
+
+    /// Reads the version and the DLC of the saved game folder, once per folder.
+    fn read_game_info(&mut self, cx: &mut PageCx<'_>) {
+        let Some(folder) = self.state.game.saved.clone() else {
+            return;
+        };
+        if self.extras.info_for.as_deref() == Some(folder.as_str()) {
+            return;
+        }
+        self.extras.info_for = Some(folder.clone());
+        self.state.game_info = None;
+        if let Ok(id) = start(cx, &detect_folder_command(&folder)) {
+            self.pending.add(Job::GameInfo, id);
+        }
+    }
+
+    /// Looks for the TTW installer file in the usual download folders, off the UI thread.
+    fn find_package(&mut self, cx: &PageCx<'_>) {
+        if self.extras.package_search.is_some() {
+            return;
+        }
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+        let near_fallout3: Vec<PathBuf> = self
+            .state
+            .fallout3
+            .draft
+            .trim()
+            .is_empty()
+            .then(Vec::new)
+            .unwrap_or_else(|| {
+                Path::new(self.state.fallout3.draft.trim())
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .into_iter()
+                    .collect()
+            });
+        let folders = usual_folders(home.as_deref().map(Path::new), &near_fallout3);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = cx.repaint.clone();
+        std::thread::spawn(move || {
+            let found = raul_ui_service::download::find(&folders).map(|p| p.path);
+            let _ = tx.send(found);
+            if let Some(repaint) = repaint {
+                repaint.request_repaint();
+            }
+        });
+        self.extras.package_search = Some(rx);
+        self.state.package_search = PackageSearch::Looking;
+    }
+
+    fn take_package_search(&mut self) {
+        let Some(rx) = &self.extras.package_search else {
+            return;
+        };
+        if let Ok(found) = rx.try_recv() {
+            self.extras.package_search = None;
+            self.state.package_search = PackageSearch::Idle;
+            match found {
+                Some(path) => {
+                    let f = &mut self.state.ttw_package;
+                    if !f.changed() && f.save != Save::Saving {
+                        f.draft = path.to_string_lossy().into_owned();
+                        f.save = Save::Idle;
+                    }
+                }
+                None => self.state.package_search = PackageSearch::NotFound,
+            }
         }
     }
 
@@ -291,6 +559,48 @@ impl Setup {
         }
     }
 
+    /// The real TTW install: `raul ttw --instance <dir>`, the job of the TTW page, on the Instance the Engine step
+    /// made. It needs the Fallout 3 folder and the installer file saved (`config set`), which Add TTW did first.
+    fn start_ttw(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        match start(cx, &install_command(&instance, self.extras.ttw_resume)) {
+            Ok(id) => {
+                self.pending.add(Job::Ttw, id);
+                self.ttw_job = Some(id);
+                self.state.ttw_run = TtwRun::Installing(None, String::new());
+            }
+            Err(e) => self.state.ttw_run = TtwRun::Failed(e.what.to_owned()),
+        }
+    }
+
+    fn stop_ttw(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(id) = self.ttw_job {
+            let _ = cx.jobs.cancel(id);
+        }
+    }
+
+    fn track_ttw(&mut self, cx: &PageCx<'_>) {
+        let Some(job) = self.ttw_job.and_then(|id| cx.jobs.table().get(id)) else {
+            return;
+        };
+        if matches!(job.state, JobState::Running | JobState::Cancelling) {
+            let progress = TtwProgress {
+                phase: job.phase.clone(),
+                done: job.done,
+                total: job.total,
+            };
+            let percent = progress.fraction().map(|f| {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let p = (f.clamp(0.0, 1.0) * 100.0).round() as u8;
+                p
+            });
+            self.state.ttw_run =
+                TtwRun::Installing(percent, phase_words(&progress.phase).to_owned());
+        }
+    }
+
     /// The first far-view build: the LOD page's own job, `raul lod generate` on the Instance.
     fn build_far(&mut self, cx: &mut PageCx<'_>) {
         let Some(instance) = self.state.instance() else {
@@ -330,6 +640,120 @@ impl Setup {
         }
     }
 
+    /// Reads the real quality setting and the estimate the build will have, from the Instance.
+    fn read_quality(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        self.extras.quality_asked = true;
+        if let Ok(id) = start(cx, &show_command(&instance)) {
+            self.pending.add(Job::Quality, id);
+        }
+        self.read_estimate(cx);
+    }
+
+    fn read_estimate(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        if let Ok(id) = start(cx, &estimate_command(&instance)) {
+            self.pending.add(Job::Estimate, id);
+        }
+    }
+
+    /// A preset was chosen: the texture size of every terrain level is written to the Instance's LOD settings, the
+    /// same settings `raul lod generate` reads.
+    fn choose_quality(&mut self, cx: &mut PageCx<'_>, preset: Preset) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        if self.extras.applying.is_some() || self.state.far == Far::Building {
+            return;
+        }
+        self.extras.quality_failed = None;
+        self.extras.queue = preset_commands(&instance, preset).into();
+        self.extras.applying = Some(preset);
+        self.next_apply(cx);
+    }
+
+    fn next_apply(&mut self, cx: &mut PageCx<'_>) {
+        let Some(command) = self.extras.queue.pop_front() else {
+            return;
+        };
+        match start(cx, &command) {
+            Ok(id) => self.pending.add(Job::Apply, id),
+            Err(e) => {
+                self.extras.queue.clear();
+                self.extras.applying = None;
+                self.extras.quality_failed = Some(e.what.to_owned());
+            }
+        }
+    }
+
+    /// Chooses the starting profile: its name, and what the list would put in.
+    fn choose_profile(&mut self, cx: &mut PageCx<'_>, starting: Starting) {
+        if self.state.list_install == Fetch::Loading {
+            return;
+        }
+        let active = cx.shell.active_profile.clone();
+        self.state.choose_starting(starting, &active);
+        self.read_list_plan(cx);
+    }
+
+    /// Reads the Instance's Profile and its Mods, so the Mod list goes into the profile named, never another one.
+    fn read_existing(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        match start(cx, &list_command(&instance)) {
+            Ok(id) => {
+                self.pending.add(Job::Existing, id);
+                self.state.existing = Fetch::Loading;
+            }
+            Err(e) => self.state.existing = Fetch::Failed(e.what.to_owned()),
+        }
+    }
+
+    fn read_list_plan(&mut self, cx: &mut PageCx<'_>) {
+        let (Some(list), Some(instance)) = (self.state.starting.list(), self.state.instance())
+        else {
+            return;
+        };
+        let profile = self.state.target_profile().map(str::to_owned);
+        match start(
+            cx,
+            &list_preview_command(list, &instance, profile.as_deref()),
+        ) {
+            Ok(id) => {
+                self.pending.add(Job::ListPlan, id);
+                self.state.list_plan = Fetch::Loading;
+            }
+            Err(e) => self.state.list_plan = Fetch::Failed(e.what.to_owned()),
+        }
+    }
+
+    fn install_list(&mut self, cx: &mut PageCx<'_>) {
+        let (Some(list), Some(instance)) = (self.state.starting.list(), self.state.instance())
+        else {
+            return;
+        };
+        let profile = self.state.target_profile().map(str::to_owned);
+        match start(
+            cx,
+            &list_install_command(list, &instance, profile.as_deref()),
+        ) {
+            Ok(id) => {
+                self.pending.add(Job::ListInstall, id);
+                self.state.list_install = Fetch::Loading;
+            }
+            Err(e) => {
+                self.state.list_install = Fetch::Failed(e.what.to_owned());
+                self.state.advancing = false;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             match job {
@@ -349,6 +773,7 @@ impl Setup {
                         }
                         state.resume(&self.restored);
                         self.state = state;
+                        self.extras.info_for = None;
                         self.entered_step(cx);
                     }
                     Err(why) => self.state.config = Fetch::Failed(why),
@@ -369,9 +794,17 @@ impl Setup {
                         && let Ok(Answer::Entries(c)) = &answer
                     {
                         cx.shell.new_vegas = c.get(Key::NewVegas).map(str::to_owned);
+                        self.read_game_info(cx);
                     }
                     if key == Key::StorageRoot && matches!(answer, Ok(Answer::Entries(_))) {
                         self.read_space(cx);
+                    }
+                }
+                Job::GameInfo => {
+                    if let Ok(out) = &result
+                        && let Ok(info) = parse_game_info(&out.stdout)
+                    {
+                        self.state.game_info = info;
                     }
                 }
                 Job::Find(key, step) => {
@@ -428,6 +861,82 @@ impl Setup {
                         Err(why) => InstanceStep::Failed(why.clone()),
                     };
                 }
+                Job::Ttw => {
+                    self.ttw_job = None;
+                    self.take_ttw(cx, &result);
+                }
+                Job::Existing => {
+                    let read = result.as_ref().map_err(Clone::clone).and_then(|o| {
+                        if o.code == Some(0) {
+                            parse_list(&o.stdout)
+                        } else {
+                            Err(failure_of(o))
+                        }
+                    });
+                    match read {
+                        Ok((profile, mods)) => {
+                            let mods = mods.iter().filter(|m| !m.separator && m.installed).count();
+                            let active = cx.shell.active_profile.clone();
+                            self.state
+                                .existing_read(Existing { profile, mods }, &active);
+                        }
+                        Err(why) => self.state.existing = Fetch::Failed(why),
+                    }
+                }
+                Job::ListPlan => {
+                    self.state.list_plan = match &result {
+                        Ok(out) if out.code == Some(0) => {
+                            parse_list_plan(&out.stdout).map_or_else(Fetch::Failed, Fetch::Ready)
+                        }
+                        Ok(out) => Fetch::Failed(failure_of(out)),
+                        Err(why) => Fetch::Failed(why.clone()),
+                    };
+                }
+                Job::ListInstall => {
+                    self.state.list_install = match &result {
+                        Ok(out) if out.code == Some(0) => {
+                            parse_list_plan(&out.stdout).map_or_else(Fetch::Failed, Fetch::Ready)
+                        }
+                        Ok(out) => Fetch::Failed(failure_of(out)),
+                        Err(why) => Fetch::Failed(why.clone()),
+                    };
+                    if matches!(self.state.list_install, Fetch::Failed(_)) {
+                        self.state.advancing = false;
+                    }
+                }
+                Job::Quality => {
+                    if let Ok(out) = &result
+                        && let Ok(doc) = parse_settings(&out.stdout)
+                        && doc.error.is_none()
+                    {
+                        self.extras.preset = Quality::of(preset_of(&doc));
+                    }
+                }
+                Job::Estimate => {
+                    self.extras.estimate = match &result {
+                        Ok(out) if out.code == Some(0) => parse_estimate(&out.stdout).ok(),
+                        _ => None,
+                    };
+                }
+                Job::Apply => {
+                    let wrote = matches!(&result, Ok(out) if out.code == Some(0));
+                    if wrote && !self.extras.queue.is_empty() {
+                        self.next_apply(cx);
+                    } else {
+                        let preset = self.extras.applying.take();
+                        self.extras.queue.clear();
+                        if wrote {
+                            self.extras.preset = preset.map_or(Quality::Custom, Quality::Is);
+                            self.extras.estimate = None;
+                            self.read_estimate(cx);
+                        } else {
+                            self.extras.quality_failed = Some(match &result {
+                                Ok(out) => failure_of(out),
+                                Err(why) => why.clone(),
+                            });
+                        }
+                    }
+                }
                 Job::Generate => {
                     self.generate = None;
                     self.state.far = far_outcome(&result);
@@ -436,8 +945,29 @@ impl Setup {
         }
     }
 
-    /// Next: saves what the step holds, one path at a time, then moves on. Add TTW saves the Fallout 3 folder and
-    /// stays.
+    /// How the install of TTW ended: added, or why it was not.
+    fn take_ttw(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
+        match report_of(result) {
+            Ok(r) if r.status == Status::Success => {
+                self.state.ttw = Choice::Chosen;
+                self.state.ttw_run = TtwRun::Idle;
+                self.extras.ttw_resume = false;
+                cx.shell.status = Some(BAN_TTW_ADDED.to_owned());
+            }
+            Ok(r) => {
+                self.extras.ttw_resume = r.resumable;
+                self.state.ttw_run = TtwRun::Failed(if r.status == Status::Cancelled {
+                    TTW_STOPPED.to_owned()
+                } else {
+                    r.message.unwrap_or_else(|| TTW_FAILED.what.to_owned())
+                });
+            }
+            Err(why) => self.state.ttw_run = TtwRun::Failed(why),
+        }
+    }
+
+    /// Next: saves what the step holds, one path at a time, then moves on. Add TTW saves the Fallout 3 folder and the
+    /// installer file, then starts the install and stays.
     fn drive_next(&mut self, cx: &mut PageCx<'_>) {
         if !(self.state.advancing || self.state.adding) || self.state.saving() {
             return;
@@ -448,17 +978,33 @@ impl Setup {
         }
         if self.state.adding {
             self.state.adding = false;
-            let blocked = self.state.fallout3.changed()
-                || matches!(self.state.fallout3.save, Save::Refused(_) | Save::Failed(_));
-            if !blocked {
-                self.state.ttw = Choice::Chosen;
+            let refused =
+                |f: &Field| f.changed() || matches!(f.save, Save::Refused(_) | Save::Failed(_));
+            if !refused(&self.state.fallout3) && !refused(&self.state.ttw_package) {
+                self.start_ttw(cx);
             }
             return;
         }
+        // The Mods of the chosen list go in before the step is left.
+        if self.state.step == Step::Profile && self.state.starting.list().is_some() {
+            match &self.state.list_install {
+                Fetch::Idle => {
+                    self.install_list(cx);
+                    return;
+                }
+                Fetch::Loading => return,
+                Fetch::Failed(_) => {
+                    self.state.advancing = false;
+                    return;
+                }
+                Fetch::Ready(_) => {}
+            }
+        }
         let from = self.state.step;
         if self.state.advance() {
-            if from == Step::Profile {
+            if from == Step::Profile && self.state.renames_profile() {
                 // The profile the wizard names is the active one; the shell renames it and keeps it in the store.
+                // A profile that has Mods keeps its name.
                 cx.shell.rename_profile = self.state.profile_name().ok();
             }
         } else {
@@ -467,9 +1013,10 @@ impl Setup {
         self.entered_step(cx);
     }
 
-    /// What a step does when it is shown: Game and TTW look for the game on their own, Storage reads the free space,
-    /// and Engine notices an Instance that already runs on the engine (its capabilities are written when the target
-    /// is set).
+    /// What a step does when it is shown: Game reads the version, Game and TTW look for the game and the installer
+    /// on their own, Storage reads the free space, Engine notices an Instance that already runs on the engine (its
+    /// capabilities are written when the target is set), Profile reads what the list would put in, LOD reads the
+    /// quality and the estimate.
     fn entered_step(&mut self, cx: &mut PageCx<'_>) {
         let s = &self.state;
         let idle = s.finding.is_none() && s.found.is_none() && s.find_failed.is_none();
@@ -477,20 +1024,46 @@ impl Setup {
             Step::Game if idle && s.game.saved.is_none() && s.game.draft.is_empty() => {
                 self.find(cx, Key::NewVegas);
             }
+            Step::Game => self.read_game_info(cx),
             Step::Storage if s.space == Fetch::Idle => self.read_space(cx),
             Step::Engine if s.instance_step == InstanceStep::Idle => {
                 if s.instance().is_some_and(|i| runs_on_engine(&i)) {
                     self.state.instance_step = InstanceStep::Made;
                 }
             }
-            Step::Ttw
-                if idle
+            Step::Ttw => {
+                let looking = idle
                     && s.ttw == Choice::Undecided
                     && s.fallout3.saved.is_none()
-                    && s.fallout3.draft.is_empty() =>
-            {
-                self.find(cx, Key::Fallout3);
+                    && s.fallout3.draft.is_empty();
+                let package = s.ttw == Choice::Undecided
+                    && s.ttw_package.saved.is_none()
+                    && s.ttw_package.draft.is_empty();
+                if looking {
+                    self.find(cx, Key::Fallout3);
+                }
+                if package {
+                    self.find_package(cx);
+                }
             }
+            _ => {}
+        }
+    }
+
+    /// What the Profile and LOD steps read when they are shown, also when the wizard resumed on them.
+    fn read_what_the_step_shows(&mut self, cx: &mut PageCx<'_>) {
+        if self.state.config.ready().is_none() || self.state.instance_step != InstanceStep::Made {
+            return;
+        }
+        match self.state.step {
+            Step::Profile if self.state.existing == Fetch::Idle => self.read_existing(cx),
+            Step::Profile
+                if self.state.list_plan == Fetch::Idle
+                    && matches!(self.state.existing, Fetch::Ready(_) | Fetch::Failed(_)) =>
+            {
+                self.read_list_plan(cx);
+            }
+            Step::Lod if !self.extras.quality_asked => self.read_quality(cx),
             _ => {}
         }
     }
@@ -502,6 +1075,8 @@ impl Setup {
                 InstanceStep::Initialising | InstanceStep::Targeting
             )
             || self.state.far == Far::Building
+            || matches!(self.state.ttw_run, TtwRun::Installing(..))
+            || self.state.list_install == Fetch::Loading
     }
 
     fn pending_is_empty(&mut self) -> bool {
@@ -535,7 +1110,7 @@ impl Page for Setup {
     }
 
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        // The step bar stays under the header while the step scrolls.
+        // The step bar stays under the top bar while the step scrolls.
         if self.state.config.ready().is_some() {
             let names = Step::ALL.map(rail_name);
             stepper::stepper(ui, cx.tokens, &names, self.state.step.number() - 1, false);
@@ -547,22 +1122,22 @@ impl Page for Setup {
             return;
         }
         self.buttons(ui, cx);
-        if ui.button(SKIP).clicked() {
-            cx.shell.go_to = Some(View::Page(PageId::Home));
-        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if std::mem::take(&mut cx.shell.restart_setup) {
+            cx.shell.setup = super::SetupOffer::Open;
             // Run setup again forgets what the wizard remembered and starts at Welcome.
             self.restored = Progress::default();
             self.state = State::default();
+            self.extras = Extras::default();
         } else if self.visits.returned(ui.ctx()) && self.pending_is_empty() {
             // Opened again: start from what is saved, at the step it was left on unless it ran to its end.
             if self.state.config.ready().is_some() {
                 self.restored = self.state.progress();
             }
             self.state = State::default();
+            self.extras = Extras::default();
         }
         if self.state.config == Fetch::Idle {
             let first = !self.visits.loaded;
@@ -576,7 +1151,11 @@ impl Page for Setup {
             }
         }
         self.take_answers(cx);
+        self.take_picked(cx);
+        self.take_package_search();
         self.track_far(cx);
+        self.track_ttw(cx);
+        self.read_what_the_step_shows(cx);
         self.drive_next(cx);
         let t = *cx.tokens;
         match &self.state.config {
@@ -642,21 +1221,19 @@ impl Setup {
             Step::Engine => self.engine(ui, cx),
             Step::Ttw => self.ttw(ui, cx),
             Step::Profile => self.profile(ui, cx),
-            Step::Lod => self.lod(ui, &t),
-            Step::Done => self.done(ui, &t),
-        }
-        // What Next waits for gets a line of its own under the step (UI-RULES A6).
-        if let Some(why) = self.waits() {
-            ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
+            Step::Lod => self.lod(ui, cx),
+            Step::Done => self.done(ui, cx),
         }
     }
 
-    fn field(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, key: Key) {
+    /// The typed path of a folder row, for a machine where no dialog opens: the same field Settings has.
+    fn typed_field(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, key: Key) {
         let t = *cx.tokens;
         let (label, hint) = match key {
             Key::NewVegas => (LABEL_GAME, HINT_GAME),
             Key::Fallout3 => (LABEL_FALLOUT3, HINT_FALLOUT3),
-            _ => (LABEL_STORAGE, HINT_STORAGE),
+            Key::TtwPackage | Key::Instance => (LABEL_PACKAGE, HINT_PACKAGE),
+            Key::StorageRoot => (LABEL_STORAGE, HINT_STORAGE),
         };
         let busy = self.state.saving();
         let left = self
@@ -668,16 +1245,63 @@ impl Setup {
         }
     }
 
-    /// The Find button of a folder row, drawn right to left.
-    fn find_button(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, key: Key) {
-        let can = available(&detect_command()) && self.state.finding.is_none();
-        if ui
-            .add_enabled(can, egui::Button::new(FIND))
-            .on_disabled_hover_text(FIND_WAITING)
-            .clicked()
-        {
-            self.find(cx, key);
+    /// Whether the typed path of `key` shows: no dialog can open here, or one just said so.
+    fn typing(&self, cx: &PageCx<'_>, key: Key) -> bool {
+        self.extras.typed.contains(&key) || !cx.shell.picker.available()
+    }
+
+    /// One row of a folder or file: its name and path, then Find when it has one, Browse… and the status. One row
+    /// only: the typed path shows under it when no dialog can open.
+    #[allow(clippy::too_many_arguments)]
+    fn path_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        key: Key,
+        name: &str,
+        sub: &str,
+        status: (Mark, &str),
+        find: Option<bool>,
+        locked: bool,
+    ) {
+        let t = *cx.tokens;
+        let open = cx.shell.picker.is_open() || locked;
+        let (mut browse, mut found) = (false, false);
+        wrow(ui, &t, name, Some(sub), |ui| {
+            if let Some(enabled) = find {
+                found = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        widgets::small_button(ui, ButtonKind::Ghost, FIND)
+                    })
+                    .inner
+                    .on_disabled_hover_text(FIND_WAITING)
+                    .clicked();
+            }
+            browse = ui
+                .add_enabled_ui(!open, |ui| {
+                    widgets::small_button(ui, ButtonKind::Ghost, BROWSE)
+                })
+                .inner
+                .clicked();
+            mark(ui, &t, status.0, status.1);
+        });
+        if browse {
+            self.browse(cx, key);
         }
+        if found {
+            match key {
+                Key::TtwPackage => self.find_package(cx),
+                _ => self.find(cx, key),
+            }
+        }
+        if self.typing(cx, key) {
+            ui.label(RichText::new(NO_DIALOG).color(t.muted.color()));
+            self.typed_field(ui, cx, key);
+        }
+    }
+
+    fn find_enabled(&self) -> bool {
+        available(&detect_command()) && self.state.finding.is_none()
     }
 
     fn game(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -704,23 +1328,43 @@ impl Setup {
         } else {
             path_or(&s.game, NO_FOLDER)
         };
+        let can_find = self.find_enabled();
+        let info = ok
+            .then(|| s.game_info.as_ref().map(GameInfo::line))
+            .flatten();
         let find_failed = s.find_failed.clone();
-        wrow(ui, &t, ROW_GAME, Some(&sub), |ui| {
-            self.find_button(ui, cx, Key::NewVegas);
-            mark(ui, &t, m, word);
-        });
-        self.field(ui, cx, Key::NewVegas);
+        let wrong_path = !s.game.draft.trim().is_empty();
+        let not_found = nothing && !s.game.changed();
+        self.path_row(
+            ui,
+            cx,
+            Key::NewVegas,
+            ROW_GAME,
+            &sub,
+            (m, word),
+            Some(can_find),
+            false,
+        );
         if let Some(why) = find_failed.filter(|w| w != WAITING.what) {
             ui.label(RichText::new(why).monospace().color(t.muted.color()));
         }
-        let s = &self.state;
-        let refused = matches!(s.game.save, Save::Refused(_) | Save::Failed(_));
-        if refused {
-            banner(ui, &t, Mark::Problem, BAN_WRONG, BAN_FIND_BODY);
-        } else if s.found == Some(None) && s.game.saved.is_none() && !s.game.changed() {
-            banner(ui, &t, Mark::Problem, BAN_NOT_FOUND, BAN_FIND_BODY);
-        } else if s.game.saved.is_some() && !s.game.changed() {
-            note(ui, &t, GAME_FOUND_NOTE);
+        if (refused && wrong_path) || (not_found && !looking) {
+            let title = if refused { BAN_WRONG } else { BAN_NOT_FOUND };
+            if setup_view::banner_with_button(
+                ui,
+                &t,
+                Mark::Problem,
+                title,
+                BAN_FIND_BODY,
+                BROWSE,
+                ButtonKind::Primary,
+            ) && !cx.shell.picker.is_open()
+            {
+                self.browse(cx, Key::NewVegas);
+            }
+        }
+        if let Some(line) = info {
+            note(ui, &t, &line);
         }
     }
 
@@ -737,35 +1381,64 @@ impl Setup {
             _ => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
         };
         let sub = path_or(&s.storage, NO_FOLDER);
-        wrow(ui, &t, ROW_STORAGE, Some(&sub), |ui| mark(ui, &t, m, &word));
-        self.field(ui, cx, Key::StorageRoot);
+        self.path_row(
+            ui,
+            cx,
+            Key::StorageRoot,
+            ROW_STORAGE,
+            &sub,
+            (m, &word),
+            None,
+            false,
+        );
         let fraction = free.map(|g| {
             #[allow(clippy::cast_precision_loss)]
             let f = NEEDED_GB as f32 / g.max(1) as f32;
             f.min(1.0)
         });
+        let fill = if low { t.warn } else { t.accent }.color();
         widgets::row_frame(ui, false, |ui| {
             let needed = RichText::new(SPACE_NEEDED).color(t.muted.color());
+            let bar = |ui: &mut egui::Ui| match fraction {
+                Some(f) => setup_view::bar(ui, &t, f, fill),
+                None => {
+                    let _ = widgets::progress(ui, None);
+                }
+            };
             if ui.available_width() < 520.0 {
                 ui.vertical(|ui| {
                     ui.label(ROW_SPACE);
-                    widgets::progress(ui, fraction);
+                    ui.add_space(6.0);
+                    bar(ui);
                     ui.add(egui::Label::new(needed).wrap());
                 });
             } else {
                 ui.horizontal(|ui| {
-                    ui.label(ROW_SPACE);
-                    ui.add_space(12.0);
                     ui.vertical(|ui| {
-                        ui.set_width((ui.available_width() - 260.0).max(60.0));
-                        widgets::progress(ui, fraction);
+                        ui.set_width((ui.available_width() - 270.0).max(60.0));
+                        ui.label(ROW_SPACE);
+                        ui.add_space(6.0);
+                        bar(ui);
                     });
-                    ui.label(needed);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(needed);
+                    });
                 });
             }
         });
-        if low {
-            banner(ui, &t, Mark::Warning, BAN_LOW, BAN_LOW_BODY);
+        if low
+            && setup_view::banner_with_button(
+                ui,
+                &t,
+                Mark::Warning,
+                BAN_LOW,
+                BAN_LOW_BODY,
+                PICK_ANOTHER_DRIVE,
+                ButtonKind::Ghost,
+            )
+            && !cx.shell.picker.is_open()
+        {
+            self.browse(cx, Key::StorageRoot);
         }
         note(ui, &t, STORAGE_NOTE);
     }
@@ -820,15 +1493,37 @@ impl Setup {
         )
     }
 
+    /// Whether the storage folder has room for TTW; room that is not known is room.
+    fn ttw_room(&self) -> bool {
+        self.state
+            .space
+            .ready()
+            .is_none_or(|free| *free >= DEFAULT_NEEDED_BYTES)
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn ttw(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        heading(ui, &t, TITLE_TTW, Some(SUB_TTW));
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(TITLE_TTW)
+                    .text_style(theme::title_style())
+                    .size(theme::base(ui.ctx()) * 1.25),
+            );
+            let _ = widgets::tag(ui, widgets::Tone::Neutral, TAG_OPTIONAL);
+        });
+        ui.add(egui::Label::new(RichText::new(SUB_TTW).color(t.muted.color())).wrap());
+        ui.add_space(8.0);
         let s = &self.state;
+        // The Fallout 3 row.
         let looking = s.finding == Some(Key::Fallout3);
-        let ok = s.fallout3.saved.is_some() && !s.fallout3.changed();
+        let have = !s.fallout3.draft.trim().is_empty() || s.fallout3.saved.is_some();
+        let refused = matches!(s.fallout3.save, Save::Refused(_) | Save::Failed(_));
         let (m, word) = if looking {
             (Mark::Info, ST_LOOKING)
-        } else if ok {
+        } else if refused {
+            (Mark::Problem, ST_NOT_FOUND)
+        } else if have {
             (Mark::Ok, ST_FOUND)
         } else if s.found == Some(None) {
             (Mark::Problem, ST_NOT_FOUND)
@@ -840,14 +1535,95 @@ impl Setup {
         } else {
             path_or(&s.fallout3, NO_FOLDER)
         };
-        wrow(ui, &t, ROW_FALLOUT3, Some(&sub), |ui| {
-            self.find_button(ui, cx, Key::Fallout3);
-            mark(ui, &t, m, word);
-        });
-        self.field(ui, cx, Key::Fallout3);
+        let fo3_refusal = refusal_of(&s.fallout3);
+        let can_find = self.find_enabled();
+        let locked = self.state.ttw != Choice::Undecided
+            || matches!(self.state.ttw_run, TtwRun::Installing(..));
+        self.path_row(
+            ui,
+            cx,
+            Key::Fallout3,
+            ROW_FALLOUT3,
+            &sub,
+            (m, word),
+            Some(can_find && !locked),
+            locked,
+        );
+        if let Some(why) = fo3_refusal {
+            ui.label(RichText::new(why).color(t.err.color()));
+        }
+        // The installer file row.
+        let s = &self.state;
+        let have = !s.ttw_package.draft.trim().is_empty() || s.ttw_package.saved.is_some();
+        let refused = matches!(s.ttw_package.save, Save::Refused(_) | Save::Failed(_));
+        let (m, word) = if s.package_search == PackageSearch::Looking {
+            (Mark::Info, ST_LOOKING)
+        } else if refused {
+            (Mark::Problem, ST_NOT_FOUND)
+        } else if have {
+            (Mark::Ok, ST_FOUND)
+        } else if s.package_search == PackageSearch::NotFound {
+            (Mark::Problem, ST_NOT_FOUND)
+        } else {
+            (Mark::Unset, ST_NOT_CHECKED)
+        };
+        let sub = if s.package_search == PackageSearch::Looking {
+            ST_LOOKING.to_owned()
+        } else {
+            path_or(&s.ttw_package, NO_FILE)
+        };
+        let package_refusal = refusal_of(&s.ttw_package);
+        let missing_file = !have && s.package_search == PackageSearch::NotFound;
+        self.path_row(
+            ui,
+            cx,
+            Key::TtwPackage,
+            ROW_PACKAGE,
+            &sub,
+            (m, word),
+            Some(!locked && self.extras.package_search.is_none()),
+            locked,
+        );
+        if let Some(why) = package_refusal {
+            ui.label(RichText::new(why).color(t.err.color()));
+        } else if missing_file {
+            note(ui, &t, TTW_NO_PACKAGE);
+        }
+        match &self.state.ttw_run {
+            TtwRun::Installing(percent, phase) => {
+                let phase = if phase.is_empty() {
+                    ST_ENGINE_WORKING
+                } else {
+                    phase.as_str()
+                };
+                ui.add_space(8.0);
+                widgets::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(phase).strong());
+                        if let Some(p) = percent {
+                            ui.label(RichText::new(format!("{p} %")).color(t.muted.color()));
+                        }
+                    });
+                    ui.add_space(8.0);
+                    widgets::progress(ui, percent.map(|p| f32::from(p) / 100.0));
+                });
+            }
+            TtwRun::Failed(why) => {
+                ui.add_space(8.0);
+                error_block(ui, &t, &TTW_FAILED, Some(why));
+            }
+            TtwRun::Idle => {}
+        }
         match self.state.ttw {
-            Choice::Chosen => banner(ui, &t, Mark::Ok, BAN_TTW_WANTED, BAN_TTW_WANTED_BODY),
+            Choice::Chosen => banner(ui, &t, Mark::Ok, BAN_TTW_ADDED, BAN_TTW_ADDED_BODY),
             Choice::Skipped => banner(ui, &t, Mark::Info, BAN_TTW_SKIPPED, BAN_TTW_SKIPPED_BODY),
+            Choice::Undecided if !self.ttw_room() => {
+                let free = self.state.free_gb().unwrap_or(0);
+                let body = BAN_TTW_SPACE_BODY
+                    .replace("{need}", &(DEFAULT_NEEDED_BYTES / GB).to_string())
+                    .replace("{free}", &free.to_string());
+                banner(ui, &t, Mark::Warning, BAN_TTW_SPACE, &body);
+            }
             Choice::Undecided => {}
         }
     }
@@ -855,48 +1631,156 @@ impl Setup {
     fn profile(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         heading(ui, &t, TITLE_PROFILE, Some(SUB_PROFILE));
-        let check = self.state.profile_name();
-        egui::Frame::new()
-            .fill(t.sel.color())
-            .stroke(Stroke::new(1.0, t.accent.color()))
-            .corner_radius(8)
-            .inner_margin(egui::Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(PROFILE_CARD)
-                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                );
-                ui.label(RichText::new(PROFILE_CARD_SUB).color(t.muted.color()));
-                let _ = widgets::tag(ui, Tone::Neutral, PROFILE_CARD_TAG);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    let label = ui.label(LABEL_PROFILE).id;
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.state.profile)
-                            .char_limit(NAME_MAX)
-                            .hint_text(FIRST_PROFILE)
-                            .desired_width(280.0),
-                    )
-                    .labelled_by(label);
+        let ttw_added = self.state.ttw == Choice::Chosen;
+        let mut offered = Vec::new();
+        if self.state.profile_has_mods() {
+            offered.push(Starting::Keep);
+        }
+        offered.extend(Starting::ALL);
+        let cards: Vec<(Starting, String, String)> = offered
+            .iter()
+            .map(|s| {
+                let (about, facts) = match s {
+                    Starting::Keep => (PROFILE_KEEP_ABOUT.to_owned(), self.keep_facts()),
+                    Starting::Beautiful => (
+                        PROFILE_BEAUTIFUL_ABOUT.to_owned(),
+                        self.beautiful_facts(ttw_added),
+                    ),
+                    Starting::Empty => (
+                        PROFILE_EMPTY_ABOUT.to_owned(),
+                        PROFILE_EMPTY_FACTS.to_owned(),
+                    ),
+                };
+                (*s, about, facts)
+            })
+            .collect();
+        let wide = ui.available_width() >= 560.0;
+        let width = if wide {
+            (ui.available_width() - 10.0) / 2.0
+        } else {
+            ui.available_width()
+        };
+        let mut chosen = None;
+        let mut draw = |ui: &mut egui::Ui, (s, about, facts): &(Starting, String, String)| {
+            let card = Card {
+                title: s.card(),
+                about,
+                facts,
+                // A starting profile has no stability test of its own yet; only a real test result may say so.
+                stable: false,
+                chosen: self.state.starting == *s,
+                empty: *s != Starting::Beautiful,
+            };
+            if setup_view::profile_card(ui, &t, &card, width) {
+                chosen = Some(*s);
+            }
+        };
+        if wide {
+            for row in cards.chunks(2) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    for c in row {
+                        draw(ui, c);
+                    }
                 });
-                match check {
-                    Err(NameError::Duplicate) => {
-                        if let Some(text) = NameError::Duplicate.text(Named::Profile) {
-                            ui.label(RichText::new(text).color(t.err.color()));
-                        }
-                    }
-                    Err(_) => {
-                        ui.label(RichText::new(PROFILE_NAME_EMPTY).color(t.muted.color()));
-                    }
-                    Ok(_) => {}
+                ui.add_space(6.0);
+            }
+        } else {
+            for c in &cards {
+                draw(ui, c);
+                ui.add_space(6.0);
+            }
+        }
+        if let Some(s) = chosen {
+            self.choose_profile(cx, s);
+        }
+        // What the choice will do, in one line, before Next does it.
+        note(ui, &t, &self.what_will_happen());
+        match self.state.profile_name() {
+            Err(NameError::Duplicate) => {
+                if let Some(text) = NameError::Duplicate.text(Named::Profile) {
+                    ui.label(RichText::new(text).color(t.err.color()));
                 }
-            });
+            }
+            Err(NameError::TooLong) => {
+                ui.label(
+                    RichText::new(format!("{PROFILE_NAME_TAKEN} ({NAME_MAX})"))
+                        .color(t.err.color()),
+                );
+            }
+            Err(_) | Ok(_) => {}
+        }
+        if let Fetch::Failed(why) = &self.state.list_install {
+            ui.add_space(8.0);
+            error_block(ui, &t, &LIST_FAILED, Some(why));
+        }
     }
 
-    fn lod(&mut self, ui: &mut egui::Ui, t: &Tokens) {
-        heading(ui, t, TITLE_LOD, Some(SUB_LOD));
-        widgets::card(ui, |ui| match &self.state.far {
+    /// The Instance's profile with its name and Mods, for the cards that speak of it.
+    fn existing_line(&self) -> (String, usize) {
+        self.state.existing.ready().map_or_else(
+            || (self.state.profile.clone(), 0),
+            |e| (e.profile.clone(), e.mods),
+        )
+    }
+
+    fn keep_facts(&self) -> String {
+        let (name, mods) = self.existing_line();
+        format!("{name} · {mods} mods on")
+    }
+
+    /// The line under the cards: what Next will do to the profile, and what it will leave alone.
+    fn what_will_happen(&self) -> String {
+        let (name, mods) = self.existing_line();
+        let has = self.state.profile_has_mods();
+        match (self.state.starting, has) {
+            (Starting::Keep, _) | (Starting::Empty, true) => PROFILE_KEEPS
+                .replace("{name}", &name)
+                .replace("{n}", &mods.to_string()),
+            (Starting::Beautiful, true) => PROFILE_LIST_INTO
+                .replace("{name}", &name)
+                .replace("{n}", &mods.to_string()),
+            (Starting::Beautiful, false) => PROFILE_DOWNLOADS.to_owned(),
+            (Starting::Empty, false) => String::new(),
+        }
+    }
+
+    /// What the Beautiful card says it holds, from what `raul modlist install --dry-run` read.
+    fn beautiful_facts(&self, ttw_added: bool) -> String {
+        let mut line = match &self.state.list_plan {
+            Fetch::Ready(p) => {
+                let mut s = format!("{} mods", p.total());
+                if p.installable > 0 {
+                    let _ = write!(s, " · {} ready in your downloads", p.installable);
+                }
+                if p.to_download > 0 {
+                    let _ = write!(s, " · {} to download", p.to_download);
+                }
+                s
+            }
+            Fetch::Failed(why) => why.clone(),
+            Fetch::Idle | Fetch::Loading => PROFILE_READING.to_owned(),
+        };
+        line.push_str(" · ");
+        line.push_str(PROFILE_NEEDS_TTW);
+        if !ttw_added {
+            line.push_str(", ");
+            line.push_str(PROFILE_ADD_TTW_LATER);
+        }
+        line
+    }
+
+    fn lod(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        heading(ui, &t, TITLE_LOD, Some(SUB_LOD));
+        let far = self.state.far.clone();
+        let picture = match far {
+            Far::Building => FarState::Building,
+            Far::Built => FarState::Done,
+            _ => FarState::Never,
+        };
+        let estimate = self.extras.estimate.as_ref().map(estimate_words);
+        let text = |ui: &mut egui::Ui| match &far {
             Far::Building => {
                 let what = if self.state.far_phase.is_empty() {
                     ST_ENGINE_WORKING
@@ -912,11 +1796,25 @@ impl Setup {
                 ui.add_space(8.0);
                 widgets::progress(ui, self.state.far_percent.map(|p| f32::from(p) / 100.0));
             }
-            Far::Built => mark(ui, t, Mark::Ok, ST_BUILT),
-            Far::Later => mark(ui, t, Mark::Unset, LOD_LATER),
-            Far::Failed(why) => error_block(ui, t, &LOD_FAILED, Some(why)),
+            Far::Built => mark(ui, &t, Mark::Ok, ST_BUILT),
+            Far::Later => mark(ui, &t, Mark::Unset, LOD_LATER),
+            Far::Failed(why) => error_block(ui, &t, &LOD_FAILED, Some(why)),
             Far::Undecided => {
-                ui.add(egui::Label::new(RichText::new(LOD_IDLE).color(t.muted.color())).wrap());
+                let line = estimate.clone().unwrap_or_else(|| ESTIMATE_NONE.to_owned());
+                ui.label(RichText::new(line).color(t.muted.color()))
+                    .on_hover_text(ESTIMATE_HOVER);
+            }
+        };
+        widgets::card(ui, |ui| {
+            if ui.available_width() >= 560.0 {
+                ui.columns(2, |cols| {
+                    hero(&mut cols[0], &t, picture);
+                    text(&mut cols[1]);
+                });
+            } else {
+                hero(ui, &t, picture);
+                ui.add_space(8.0);
+                text(ui);
             }
         });
         if self.state.far == Far::Undecided
@@ -924,82 +1822,142 @@ impl Setup {
                 &self.state.instance().unwrap_or_default(),
             ))
         {
-            note(ui, t, BUILD_WAITING);
+            note(ui, &t, BUILD_WAITING);
+        }
+        self.quality(ui, cx);
+    }
+
+    /// The Quality row: the presets as the LOD page has them, writing the real texture-size settings.
+    fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        ui.add_space(8.0);
+        widgets::section_header(ui, SECTION_QUALITY);
+        ui.add_space(6.0);
+        let known = self.extras.preset != Quality::Unknown;
+        let at = match self.extras.preset {
+            Quality::Is(p) => PRESETS.iter().position(|r| r.preset == p),
+            Quality::Unknown | Quality::Custom => None,
+        }
+        .unwrap_or(usize::MAX);
+        let enabled = known && self.extras.applying.is_none() && self.state.far != Far::Building;
+        let labels: Vec<String> = PRESETS.iter().map(|r| r.name.to_owned()).collect();
+        let clicked = ui
+            .horizontal_wrapped(|ui| {
+                let c = ui
+                    .add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
+                    .inner;
+                let blurb = match self.extras.preset {
+                    Quality::Unknown => QUALITY_UNKNOWN,
+                    Quality::Custom => QUALITY_CUSTOM,
+                    Quality::Is(Preset::Performance) => super::lod::QUALITY_PERFORMANCE,
+                    Quality::Is(Preset::Balanced) => super::lod::QUALITY_BALANCED,
+                    Quality::Is(Preset::High) => super::lod::QUALITY_HIGH,
+                };
+                ui.label(RichText::new(blurb).color(t.muted.color()));
+                c
+            })
+            .inner;
+        if let Some(why) = &self.extras.quality_failed {
+            error_block(ui, &t, &QUALITY_FAILED, Some(why));
+        }
+        if let Some(i) = clicked
+            && let Some(row) = PRESETS.get(i)
+            && self.extras.preset != Quality::Is(row.preset)
+        {
+            self.choose_quality(cx, row.preset);
         }
     }
 
-    fn done(&mut self, ui: &mut egui::Ui, t: &Tokens) {
+    fn done(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
         let s = &self.state;
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 18.0;
-                icon(ui, t, Mark::Ok);
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(DONE_TITLE)
-                            .text_style(theme::title_style())
-                            .size(theme::base(ui.ctx()) * 1.25),
-                    );
-                    ui.add(
-                        egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color())).wrap(),
-                    );
+        egui::Frame::new()
+            .fill(t.raise.color())
+            .corner_radius(20)
+            .inner_margin(egui::Margin::same(28))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 18.0;
+                    setup_view::big_tick(ui, &t, 56.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(DONE_TITLE)
+                                .text_style(theme::title_style())
+                                .size(theme::base(ui.ctx()) * 1.9),
+                        );
+                        ui.add(
+                            egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color()))
+                                .wrap(),
+                        );
+                    });
                 });
             });
-        });
-        wrow(ui, t, ROW_DONE_GAME, None, |ui| {
-            mark(ui, t, Mark::Ok, ST_FOUND);
+        ui.add_space(12.0);
+        wrow(ui, &t, ROW_DONE_GAME, None, |ui| {
+            mark(ui, &t, Mark::Ok, ST_FOUND);
         });
         let (m, word) = match (s.free_gb(), s.low_space()) {
             (Some(g), true) => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
             (Some(g), false) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
             _ => (Mark::Ok, ST_FOUND.to_owned()),
         };
-        wrow(ui, t, ROW_DONE_STORAGE, None, |ui| mark(ui, t, m, &word));
-        wrow(ui, t, ROW_ENGINE, None, |ui| {
-            mark(ui, t, Mark::Ok, ST_ENGINE_BUILT_IN);
+        wrow(ui, &t, ROW_DONE_STORAGE, None, |ui| mark(ui, &t, m, &word));
+        let engine = cx
+            .shell
+            .engine_version
+            .clone()
+            .unwrap_or_else(|| ST_ENGINE_BUILT_IN.to_owned());
+        wrow(ui, &t, ROW_ENGINE, None, |ui| {
+            mark(ui, &t, Mark::Ok, &engine);
         });
         let (m, word) = if s.want_ttw() {
-            (Mark::Info, ST_ADDED)
+            (Mark::Ok, ST_ADDED)
         } else {
             (Mark::Unset, ST_NOT_ADDED)
         };
-        wrow(ui, t, ROW_DONE_TTW, None, |ui| mark(ui, t, m, word));
+        wrow(ui, &t, ROW_DONE_TTW, None, |ui| mark(ui, &t, m, word));
         let name = s
             .profile_name()
             .unwrap_or_else(|_| FIRST_PROFILE.to_owned());
-        wrow(ui, t, ROW_DONE_PROFILE, None, |ui| {
-            let _ = widgets::tag(ui, Tone::Neutral, &name);
+        wrow(ui, &t, ROW_DONE_PROFILE, None, |ui| {
+            let _ = widgets::tag(ui, widgets::Tone::Neutral, &name);
         });
         let (m, word) = if s.far == Far::Built {
             (Mark::Ok, ST_BUILT)
         } else {
             (Mark::Unset, ST_NOT_BUILT)
         };
-        wrow(ui, t, ROW_DONE_LOD, None, |ui| mark(ui, t, m, word));
+        wrow(ui, &t, ROW_DONE_LOD, None, |ui| mark(ui, &t, m, word));
+        if let Fetch::Ready(done) = &s.list_install
+            && done.to_download > 0
+        {
+            let line = DONE_DOWNLOADS
+                .replace("{list}", s.starting.name())
+                .replace("{n}", &done.to_download.to_string());
+            note(ui, &t, &line);
+        }
     }
 
-    /// What a disabled Next waits for, in one line.
+    /// What a disabled Next waits for, in one line: shown on hover, since the demo shows none under the step.
     fn waits(&self) -> Option<&'static str> {
-        let refused = self.state.step_fields().iter().any(|k| {
-            self.state
-                .field(*k)
-                .is_some_and(|f| matches!(f.save, Save::Refused(_) | Save::Failed(_)))
-        });
         match self.state.missing() {
-            Some(Missing::Game) => Some(MISSING_GAME),
-            Some(Missing::Storage) => Some(MISSING_STORAGE),
-            Some(Missing::Saving) => Some(MISSING_SAVING),
-            Some(Missing::Instance) => Some(MISSING_ENGINE),
-            Some(Missing::Ttw) => Some(MISSING_TTW),
-            Some(Missing::ProfileName) => Some(MISSING_PROFILE),
-            Some(Missing::Far) => Some(MISSING_FAR),
-            Some(Missing::Building) => Some(MISSING_BUILDING),
-            None if refused => Some(MISSING_REFUSED),
+            Some(Missing::Game) => Some("Next needs the game folder."),
+            Some(Missing::Storage) => Some("Next needs a storage folder."),
+            Some(Missing::Saving) => Some("Saving the folders."),
+            Some(Missing::Instance) => Some("Next needs the engine installed."),
+            Some(Missing::Ttw) => Some("Add TTW or skip it to go on."),
+            Some(Missing::ProfileName) => Some("Next needs a free name for the profile."),
+            Some(Missing::Far) => Some("Build the far view now, or choose Later."),
+            Some(Missing::Building) => Some("The far view is being built."),
+            Some(Missing::TtwInstalling) => Some("TTW is being added."),
+            Some(Missing::ProfileInstalling) => Some("The Mod list is being put in."),
             None => None,
         }
     }
 
     /// Next and Back with the step's own buttons between them, for the floating action bar; drawn right to left.
+    #[allow(clippy::too_many_lines)]
     fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let step = self.state.step;
@@ -1010,15 +1968,21 @@ impl Setup {
             Step::Ttw if self.state.ttw == Choice::Skipped => NEXT_NO_TTW,
             _ => NEXT,
         };
-        let go = ui.add_enabled(
+        let mut go = ui.add_enabled(
             why.is_none() && !self.state.advancing && !self.state.adding,
             shell::primary_button(&t, label),
         );
+        if let Some(why) = why {
+            go = go.on_disabled_hover_text(why);
+        }
         if go.clicked() {
             if step == Step::Done {
                 self.state.finished = true;
                 cx.shell.go_to = Some(View::Page(PageId::Home));
             } else {
+                if step == Step::Profile && matches!(self.state.list_install, Fetch::Failed(_)) {
+                    self.state.list_install = Fetch::Idle;
+                }
                 self.state.advancing = true;
             }
         }
@@ -1036,28 +2000,44 @@ impl Setup {
                     }
                 }
             }
-            Step::Ttw => match self.state.ttw {
-                Choice::Undecided => {
-                    let can = !self.state.fallout3.draft.trim().is_empty() && !self.state.adding;
-                    if ui.add_enabled(can, egui::Button::new(TTW_ADD)).clicked() {
+            Step::Ttw => match (&self.state.ttw, &self.state.ttw_run) {
+                (_, TtwRun::Installing(..)) => {
+                    if ui.button(TTW_CANCEL).clicked() {
+                        self.stop_ttw(cx);
+                    }
+                }
+                (Choice::Undecided, run) => {
+                    let have = |f: &Field| !f.draft.trim().is_empty();
+                    let can = have(&self.state.fallout3)
+                        && have(&self.state.ttw_package)
+                        && self.ttw_room()
+                        && !self.state.adding
+                        && !self.state.saving();
+                    let label = if matches!(run, TtwRun::Failed(_)) {
+                        TTW_TRY_AGAIN
+                    } else {
+                        TTW_ADD
+                    };
+                    if ui.add_enabled(can, egui::Button::new(label)).clicked() {
                         self.state.adding = true;
                     }
                     if ui.button(TTW_SKIP).clicked() {
                         self.state.ttw = Choice::Skipped;
+                        self.state.ttw_run = TtwRun::Idle;
                     }
                 }
-                Choice::Skipped => {
+                (Choice::Skipped, _) => {
                     if ui.button(TTW_ADD_INSTEAD).clicked() {
                         self.state.ask_ttw_again();
                     }
                 }
-                Choice::Chosen => {}
+                (Choice::Chosen, _) => {}
             },
             Step::Lod => match self.state.far {
                 Far::Undecided | Far::Failed(_) => {
                     let can = available(&generate_command(
                         &self.state.instance().unwrap_or_default(),
-                    ));
+                    )) && self.extras.applying.is_none();
                     if ui.add_enabled(can, egui::Button::new(BUILD_NOW)).clicked() {
                         self.build_far(cx);
                     }
@@ -1078,10 +2058,6 @@ impl Setup {
                 }
                 Far::Built => {}
             },
-            Step::Done if self.state.want_ttw() && ui.button(SET_UP_TTW).clicked() => {
-                self.state.finished = true;
-                cx.shell.go_to = Some(View::Flow(Flow::Ttw));
-            }
             _ => {}
         }
         // Back waits for a running install, save or build, so it never runs against a changed folder.
@@ -1093,6 +2069,23 @@ impl Setup {
             self.state.back();
             self.entered_step(cx);
         }
+    }
+}
+
+/// The estimate in the demo's words: `About 15 min · 2.2 GB`.
+fn estimate_words(e: &Estimate) -> String {
+    format!(
+        "About {} min · {}",
+        e.expected_seconds.div_ceil(60).max(1),
+        size_words(e.output_bytes).trim_start_matches("about ")
+    )
+}
+
+/// What the command said when it refused the path of `f`, to show under its row.
+fn refusal_of(f: &Field) -> Option<String> {
+    match &f.save {
+        Save::Refused(why) | Save::Failed(why) => Some(why.clone()),
+        _ => None,
     }
 }
 
@@ -1158,7 +2151,16 @@ fn wrow(
     widgets::row_frame(ui, false, |ui| {
         let narrow = ui.available_width() < 520.0;
         let left = |ui: &mut egui::Ui| {
-            ui.label(name);
+            if sub.is_none() {
+                // A row with no path under its name keeps the name level with what is at the right.
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 28.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| ui.label(name),
+                );
+            } else {
+                ui.label(name);
+            }
             if let Some(sub) = sub {
                 ui.add(
                     egui::Label::new(RichText::new(sub).monospace().color(t.muted.color()))
@@ -1174,7 +2176,7 @@ fn wrow(
             });
         } else {
             ui.horizontal(|ui| {
-                let room = (ui.available_width() - 270.0).max(120.0);
+                let room = (ui.available_width() - 330.0).max(120.0);
                 ui.vertical(|ui| {
                     ui.set_max_width(room);
                     left(ui);
@@ -1205,64 +2207,76 @@ fn banner(ui: &mut egui::Ui, t: &Tokens, m: Mark, title: &str, body: &str) {
         });
 }
 
-/// The Welcome card (`.hero`): the mark of the Toolbox, then the greeting and how long the setup takes.
+/// The Welcome card (`.hero`): the art of the Toolbox, then the greeting and how long the setup takes.
 fn welcome(ui: &mut egui::Ui, t: &Tokens) {
-    widgets::card(ui, |ui| {
-        let narrow = ui.available_width() < 560.0;
-        let mark_size = if narrow { 96.0 } else { 160.0 };
-        let text = |ui: &mut egui::Ui| {
-            ui.label(
-                RichText::new(WELCOME_TITLE)
-                    .text_style(theme::title_style())
-                    .size(theme::base(ui.ctx()) * 1.9),
-            );
-            ui.add(egui::Label::new(RichText::new(WELCOME_LEAD).color(t.muted.color())).wrap());
-            ui.add_space(6.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(WELCOME_TIME)
-                        .text_style(theme::secondary_style())
-                        .color(t.muted.color()),
-                )
-                .wrap(),
-            );
-        };
-        if narrow {
-            ui.vertical(|ui| {
-                welcome_mark(ui, t, mark_size);
-                ui.add_space(8.0);
-                text(ui);
-            });
-        } else {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 28.0;
-                welcome_mark(ui, t, mark_size);
-                ui.vertical(text);
-            });
-        }
-    });
+    egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(20)
+        .inner_margin(egui::Margin::same(28))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let narrow = ui.available_width() < 560.0;
+            let art = if narrow { 120.0 } else { 180.0 };
+            let text = |ui: &mut egui::Ui| {
+                ui.label(
+                    RichText::new(WELCOME_TITLE)
+                        .text_style(theme::title_style())
+                        .size(theme::base(ui.ctx()) * 1.9),
+                );
+                ui.add_space(4.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(WELCOME_LEAD)
+                            .size(theme::base(ui.ctx()) * 1.05)
+                            .color(t.muted.color()),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(6.0);
+                ui.add(egui::Label::new(RichText::new(WELCOME_TIME).color(t.muted.color())).wrap());
+            };
+            if narrow {
+                ui.vertical(|ui| {
+                    setup_view::welcome_art(ui, t, art);
+                    ui.add_space(8.0);
+                    text(ui);
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 28.0;
+                    setup_view::welcome_art(ui, t, art);
+                    ui.vertical(|ui| {
+                        ui.set_max_width(520.0);
+                        text(ui);
+                    });
+                });
+            }
+        });
 }
 
-/// The round mark on the Welcome card: a gear in the brand colour on a raised disc.
-fn welcome_mark(ui: &mut egui::Ui, tokens: &Tokens, size: f32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-    let painter = ui.painter();
-    let centre = rect.center();
-    painter.circle_filled(centre, size / 2.0, tokens.raise2.color());
-    let brand = Stroke::new(size / 22.0, tokens.brand.color());
-    painter.circle_stroke(centre, size * 0.2, brand);
-    painter.circle_stroke(centre, size * 0.07, brand);
-    for tooth in 0..8_u8 {
-        let angle = f32::from(tooth) * std::f32::consts::FRAC_PI_4;
-        let (sin, cos) = angle.sin_cos();
-        painter.line_segment(
-            [
-                centre + egui::vec2(cos, sin) * (size * 0.2),
-                centre + egui::vec2(cos, sin) * (size * 0.28),
-            ],
-            brand,
-        );
+/// A fixture whose window can open a dialog, so Browse shows as the demo draws it.
+fn fx(name: &'static str, page: Setup) -> Fixture {
+    let mut fixture = Fixture::new(name, page);
+    fixture.shell.picker = crate::picker::Picker::with(std::sync::Arc::new(
+        crate::picker::fake::Answers::new(Reply::Cancelled),
+    ));
+    fixture
+}
+
+/// What the Beautiful list comes to in a fixture's Instance: its Mods all still to download, but two built here.
+fn beautiful_plan() -> ListPlan {
+    ListPlan {
+        installable: 0,
+        to_download: 330,
+        present: 0,
+        elsewhere: 2,
+        held: 0,
     }
+}
+
+/// The estimate the LOD step shows in a fixture.
+fn fixture_estimate() -> Option<Estimate> {
+    parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":1500,"threads":8}"#).ok()
 }
 
 /// The states the snapshot tests render.
@@ -1270,6 +2284,7 @@ fn welcome_mark(ui: &mut egui::Ui, tokens: &Tokens, size: f32) {
 pub fn fixtures() -> Vec<Fixture> {
     let nv = "/games/steamapps/common/Fallout New Vegas";
     let fo3 = "/games/steamapps/common/Fallout 3 goty";
+    let package = "/users/player/Downloads/TTW_3.4.7z";
     let storage = "/users/player/raul-storage";
     let file = "/users/player/.config/raul/config.toml";
     let config = Config::with(
@@ -1286,17 +2301,31 @@ pub fn fixtures() -> Vec<Fixture> {
             Some("/users/player/.local/share/raul"),
         )
     };
-    let base = State::opened(config, None);
+    let base = State {
+        game_info: Some(GameInfo {
+            version: Some("1.4.0.525".into()),
+            missing_dlc: Vec::new(),
+        }),
+        ..State::opened(config, None)
+    };
     let made = State {
         instance_step: InstanceStep::Made,
         space: Fetch::Ready(180 * GB),
+        list_plan: Fetch::Ready(beautiful_plan()),
         ..base.clone()
     };
     let at = |step: Step, s: &State| Setup::with(State { step, ..s.clone() });
-    let with_fo3 = {
-        let mut s = made.clone();
-        s.fallout3 = Field::new(Key::Fallout3, Some(fo3));
-        s
+    let lod_at = |s: &State| {
+        Setup::with(State {
+            step: Step::Lod,
+            ..s.clone()
+        })
+        .with_quality(Some(Preset::High), fixture_estimate())
+    };
+    let with_ttw_files = State {
+        fallout3: Field::new(Key::Fallout3, Some(fo3)),
+        ttw_package: Field::new(Key::TtwPackage, Some(package)),
+        ..made.clone()
     };
     let mut wrong = empty();
     wrong.step = Step::Game;
@@ -1315,35 +2344,63 @@ pub fn fixtures() -> Vec<Fixture> {
     let mut looking = empty();
     looking.step = Step::Game;
     looking.finding = Some(Key::NewVegas);
-    let mut taken = made.clone();
-    taken.step = Step::Profile;
-    taken.profile = "Hardcore".into();
-    taken.other_profiles = vec!["Hardcore".into()];
+    let taken = State {
+        step: Step::Profile,
+        starting: Starting::Empty,
+        profile: FIRST_PROFILE.into(),
+        other_profiles: vec![FIRST_PROFILE.into()],
+        ..made.clone()
+    };
     let mut no_fo3 = made.clone();
     no_fo3.step = Step::Ttw;
     no_fo3.found = Some(None);
+    no_fo3.package_search = PackageSearch::NotFound;
     let done = State {
         step: Step::Done,
         ttw: Choice::Chosen,
         far: Far::Built,
-        profile: "Beautiful".into(),
+        list_install: Fetch::Ready(beautiful_plan()),
         ..made.clone()
     };
+    let ttw_at = |ttw: Choice, run: TtwRun| {
+        at(
+            Step::Ttw,
+            &State {
+                ttw,
+                ttw_run: run,
+                ..with_ttw_files.clone()
+            },
+        )
+    };
     vec![
-        Fixture::new(
+        fx(
             "reading",
             Setup::with(State {
                 config: Fetch::Loading,
                 ..State::default()
             }),
         ),
-        Fixture::new("welcome", Setup::with(base.clone())),
-        Fixture::new("game-looking", Setup::with(looking)),
-        Fixture::new("game-found", at(Step::Game, &base)),
-        Fixture::new("game-not-found", Setup::with(missing)),
-        Fixture::new("game-wrong-folder", Setup::with(wrong)),
-        Fixture::new("storage", at(Step::Storage, &made)),
-        Fixture::new(
+        fx("welcome", Setup::with(base.clone())),
+        fx("game-looking", Setup::with(looking)),
+        fx("game-found", at(Step::Game, &base)),
+        fx(
+            "game-found-unknown-version",
+            at(
+                Step::Game,
+                &State {
+                    game_info: Some(GameInfo::default()),
+                    ..base.clone()
+                },
+            ),
+        ),
+        fx("game-not-found", Setup::with(missing)),
+        fx("game-wrong-folder", Setup::with(wrong)),
+        fx(
+            "game-no-dialog",
+            at(Step::Game, &base).typing_in(Key::NewVegas),
+        ),
+        fx("storage", at(Step::Storage, &made)),
+        fx(
             "storage-low",
             at(
                 Step::Storage,
@@ -1353,8 +2410,8 @@ pub fn fixtures() -> Vec<Fixture> {
                 },
             ),
         ),
-        Fixture::new("engine", at(Step::Engine, &base)),
-        Fixture::new(
+        fx("engine", at(Step::Engine, &base)),
+        fx(
             "engine-working",
             at(
                 Step::Engine,
@@ -1364,7 +2421,7 @@ pub fn fixtures() -> Vec<Fixture> {
                 },
             ),
         ),
-        Fixture::new(
+        fx(
             "engine-failed",
             at(
                 Step::Engine,
@@ -1376,20 +2433,25 @@ pub fn fixtures() -> Vec<Fixture> {
                 },
             ),
         ),
-        Fixture::new("engine-made", at(Step::Engine, &made)),
-        Fixture::new("ttw", Setup::with(no_fo3)),
-        Fixture::new("ttw-found", at(Step::Ttw, &with_fo3)),
-        Fixture::new(
-            "ttw-wanted",
-            at(
-                Step::Ttw,
-                &State {
-                    ttw: Choice::Chosen,
-                    ..with_fo3.clone()
-                },
+        fx("engine-made", at(Step::Engine, &made)),
+        fx("ttw", Setup::with(no_fo3)),
+        fx("ttw-found", at(Step::Ttw, &with_ttw_files)),
+        fx(
+            "ttw-installing",
+            ttw_at(
+                Choice::Undecided,
+                TtwRun::Installing(Some(45), "Building archives".into()),
             ),
         ),
-        Fixture::new(
+        fx("ttw-added", ttw_at(Choice::Chosen, TtwRun::Idle)),
+        fx(
+            "ttw-failed",
+            ttw_at(
+                Choice::Undecided,
+                TtwRun::Failed("The installer file is not a TTW package".into()),
+            ),
+        ),
+        fx(
             "ttw-skipped",
             at(
                 Step::Ttw,
@@ -1399,55 +2461,72 @@ pub fn fixtures() -> Vec<Fixture> {
                 },
             ),
         ),
-        Fixture::new("profile", at(Step::Profile, &made)),
-        Fixture::new("profile-taken", Setup::with(taken)),
-        Fixture::new("lod", at(Step::Lod, &made)),
-        Fixture::new(
+        fx(
+            "ttw-no-space",
+            at(
+                Step::Ttw,
+                &State {
+                    space: Fetch::Ready(12 * GB),
+                    ..with_ttw_files.clone()
+                },
+            ),
+        ),
+        fx("profile", at(Step::Profile, &made)),
+        fx(
+            "profile-empty",
+            at(
+                Step::Profile,
+                &State {
+                    starting: Starting::Empty,
+                    profile: FIRST_PROFILE.into(),
+                    ..made.clone()
+                },
+            ),
+        ),
+        fx(
+            "profile-ttw-added",
+            at(
+                Step::Profile,
+                &State {
+                    ttw: Choice::Chosen,
+                    ..made.clone()
+                },
+            ),
+        ),
+        fx("profile-taken", Setup::with(taken)),
+        fx("lod", lod_at(&made)),
+        fx(
             "lod-building",
-            at(
-                Step::Lod,
-                &State {
-                    far: Far::Building,
-                    far_percent: Some(40),
-                    far_phase: "terrain".into(),
-                    ..made.clone()
-                },
-            ),
+            lod_at(&State {
+                far: Far::Building,
+                far_percent: Some(40),
+                far_phase: "terrain".into(),
+                ..made.clone()
+            }),
         ),
-        Fixture::new(
+        fx(
             "lod-failed",
-            at(
-                Step::Lod,
-                &State {
-                    far: Far::Failed(
-                        "Could not read a terrain record of a synthetic plugin".into(),
-                    ),
-                    ..made.clone()
-                },
-            ),
+            lod_at(&State {
+                far: Far::Failed("Could not read a terrain record of a synthetic plugin".into()),
+                ..made.clone()
+            }),
         ),
-        Fixture::new(
+        fx(
             "lod-built",
-            at(
-                Step::Lod,
-                &State {
-                    far: Far::Built,
-                    ..made.clone()
-                },
-            ),
+            lod_at(&State {
+                far: Far::Built,
+                ..made.clone()
+            }),
         ),
-        Fixture::new(
+        fx(
             "lod-later",
-            at(
-                Step::Lod,
-                &State {
-                    far: Far::Later,
-                    ..made.clone()
-                },
-            ),
+            lod_at(&State {
+                far: Far::Later,
+                ..made.clone()
+            }),
         ),
-        Fixture::new("done", Setup::with(done)),
-        Fixture::new(
+        fx("done", Setup::with(done)),
+        fx(
             "done-skipped",
             at(
                 Step::Done,
@@ -1455,6 +2534,8 @@ pub fn fixtures() -> Vec<Fixture> {
                     ttw: Choice::Skipped,
                     far: Far::Later,
                     space: Fetch::Ready(12 * GB),
+                    starting: Starting::Empty,
+                    profile: FIRST_PROFILE.into(),
                     ..made
                 },
             ),
@@ -1466,36 +2547,121 @@ pub fn fixtures() -> Vec<Fixture> {
 mod tests {
     use super::*;
     use crate::jobs::Jobs;
+    use crate::picker::{Picker, fake::Answers};
     use crate::shell::App;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use raul_ui_service::Exec;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
+
+    /// A finished `raul ttw` stream that succeeded.
+    const TTW_OK: &str = concat!(
+        r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"ttw","event":"result","result":{"schema_version":1,"contract":"raul-ttw-result","status":"success","dry_run":false,"resumed":false,"instance":"/i","profile":"Default","mod":null,"plugins_enabled":["TaleOfTwoWastelands.esm"],"files":3,"staging":"/i/s","resumable":false,"tool":{"name":"ttwright","path":"/t","sha256":"00","version":"0.3.0"},"ttwright":null,"error":null}}"#,
+        "\n{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"ttw\",\"event\":\"finished\",\"status\":\"success\",\"exit_code\":0,\"code\":null,\"message\":null,\"resumable\":false,\"changed\":true}"
+    );
+
+    /// A `raul ttw` stream the installer refused.
+    const TTW_REFUSED: &str = concat!(
+        r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"ttw","event":"result","result":{"schema_version":1,"contract":"raul-ttw-result","status":"refused","dry_run":false,"resumed":false,"instance":"/i","profile":"Default","mod":null,"plugins_enabled":[],"files":null,"staging":"/i/s","resumable":false,"tool":{"name":"ttwright","path":"/t","sha256":"00","version":"0.3.0"},"ttwright":null,"error":{"code":"refused","message":"The installer file is not a TTW package","ttwright_code":"refused"}}}"#,
+        "\n{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"ttw\",\"event\":\"finished\",\"status\":\"refused\",\"exit_code\":2,\"code\":\"refused\",\"message\":\"The installer file is not a TTW package\",\"resumable\":false,\"changed\":false}"
+    );
+
+    /// The answer of `raul modlist install --dry-run --json` for a list of three Mods: one ready, two to download.
+    const LIST_PLAN: &str = r#"{"list":"beautiful","profile":"Default","dry_run":true,"present":0,"steps":[{"position":0,"id":"a","name":"A","archive":"a.7z","place":"top","enabled":true,"result":"would-install","why":null}],"missing":[{"id":"b"},{"id":"c"}],"elsewhere":[],"sort":null}"#;
 
     /// Answers each command as `raul` does on success and records them.
     #[derive(Default)]
     struct Script {
         calls: Mutex<Vec<Vec<String>>>,
+        /// What `raul ttw` prints; the success stream when empty.
+        ttw: &'static str,
+        /// The version `raul detect --folder` reads from the game, if any.
+        version: Option<&'static str>,
+        /// The Mods the Instance's profile has, and its name (Default when empty).
+        mods: usize,
+        profile: &'static str,
+    }
+
+    impl Script {
+        fn config(args: &[String]) -> String {
+            let (key, value) = match args.get(1).map(String::as_str) {
+                Some("set") => (args.get(2).cloned(), args.get(3).cloned()),
+                _ => (None, None),
+            };
+            // A list answers with the folders the wizard needs, so Home does not send the player back to setup.
+            let entries = key.map_or_else(
+                || {
+                    r#"{"key":"game.newvegas","value":"/games/nv"},{"key":"storage.root","value":"/s"}"#
+                        .to_owned()
+                },
+                |k| format!(r#"{{"key":"{k}","value":"{}"}}"#, value.unwrap_or_default()),
+            );
+            format!(
+                r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{entries}]}}"#
+            )
+        }
     }
 
     impl Exec for Script {
         fn run(&self, args: &[String]) -> Result<Output, String> {
             self.calls.lock().unwrap().push(args.to_vec());
+            let mut code = 0;
             let stdout = match args.first().map(String::as_str) {
                 // `raul profile create` prints its profile as JSON.
                 Some("profile") => {
                     r#"{"schema_version":1,"name":"Default","instance":"/i","created":true}"#
+                        .to_owned()
                 }
-                Some("detect") => "[]",
+                Some("detect") if args.iter().any(|a| a == "--folder") => {
+                    let version = self
+                        .version
+                        .map_or_else(|| "null".to_owned(), |v| format!("\"{v}\""));
+                    format!(
+                        r#"[{{"game":"new-vegas","path":"/games/new","storefront":"Steam","version":{version},"supported_version":true,"missing_dlc":[]}}]"#
+                    )
+                }
+                Some("detect") => "[]".to_owned(),
+                Some("config") => Self::config(args),
                 Some("space") => {
                     r#"{"folder":"/s","free_bytes":150000000000,"total_bytes":500000000000}"#
+                        .to_owned()
                 }
-                _ => "",
+                Some("modlist") => LIST_PLAN.to_owned(),
+                Some("mods") => {
+                    let rows: Vec<String> = (0..self.mods)
+                        .map(|i| {
+                            format!(
+                                r#"{{"position":{i},"name":"M{i}","state":"enabled","kind":"mod","installed":true}}"#
+                            )
+                        })
+                        .collect();
+                    let profile = if self.profile.is_empty() {
+                        "Default"
+                    } else {
+                        self.profile
+                    };
+                    format!(r#"{{"profile":"{profile}","mods":[{}]}}"#, rows.join(","))
+                }
+                Some("lod") if args.get(1).map(String::as_str) == Some("estimate") => {
+                    r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#.to_owned()
+                }
+                Some("ttw") => {
+                    let stream = if self.ttw.is_empty() {
+                        TTW_OK
+                    } else {
+                        self.ttw
+                    };
+                    if stream == TTW_REFUSED {
+                        code = 2;
+                    }
+                    stream.to_owned()
+                }
+                _ => String::new(),
             };
             Ok(Output {
-                code: Some(0),
-                stdout: stdout.into(),
+                code: Some(code),
+                stdout,
                 stderr: String::new(),
             })
         }
@@ -1510,13 +2676,21 @@ mod tests {
         "config-unset",
         "detect",
         "space",
+        "ttw",
+        "mods-list",
+        "modlist-preview",
+        "modlist-install",
+        "lod-estimate",
+        "lod-settings-set",
+        "lod-settings-show",
     ];
 
-    fn harness(state: State, exec: &Arc<Script>) -> Harness<'static, App> {
-        let app = App::fixture(
+    fn harness_with(state: State, exec: &Arc<Script>, picker: Picker) -> Harness<'static, App> {
+        let mut app = App::fixture(
             Fixture::new("flow", Setup::with(state)),
             Jobs::new(exec.clone()).scripted(SCRIPTED),
         );
+        app.shell_mut().picker = picker;
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(|cc| {
@@ -1525,6 +2699,15 @@ mod tests {
             });
         h.run();
         h
+    }
+
+    /// A window whose dialog answers `reply` at once.
+    fn harness(state: State, exec: &Arc<Script>) -> Harness<'static, App> {
+        harness_with(
+            state,
+            exec,
+            Picker::with(Arc::new(Answers::new(Reply::Cancelled))),
+        )
     }
 
     /// Runs frames until the jobs have ended and the page has taken their answers.
@@ -1551,6 +2734,23 @@ mod tests {
             ),
             None,
         )
+    }
+
+    /// Whether a recorded command line starts with these words.
+    fn starts(call: &[String], words: &[&str]) -> bool {
+        call.len() >= words.len() && call.iter().zip(words).all(|(a, b)| a == b)
+    }
+
+    fn calls(exec: &Arc<Script>) -> Vec<Vec<String>> {
+        exec.calls.lock().unwrap().clone()
+    }
+
+    fn made(step: Step) -> State {
+        State {
+            step,
+            instance_step: InstanceStep::Made,
+            ..configured("/s")
+        }
     }
 
     #[test]
@@ -1583,6 +2783,9 @@ mod tests {
             ttw: Choice::Skipped,
             lod: Choice::Undecided,
             profile: Some("Mine".into()),
+            starting: Some(Starting::Empty),
+            started: true,
+            left: false,
             finished: false,
         };
         let mut page = Setup::default();
@@ -1596,12 +2799,14 @@ mod tests {
             step: Step::Done,
             ttw: Choice::Skipped,
             far: Far::Later,
+            starting: Starting::Empty,
             ..configured("/s")
         };
         page.capture(&mut out);
         assert_eq!(out.shared.setup.step, Step::Done);
         assert_eq!(out.shared.setup.ttw, Choice::Skipped);
         assert_eq!(out.shared.setup.lod, Choice::Skipped);
+        assert_eq!(out.shared.setup.starting, Some(Starting::Empty));
         let json = serde_json::to_string(&out).unwrap();
         let read: crate::store::AppState = serde_json::from_str(&json).unwrap();
         assert_eq!(read.shared.setup, out.shared.setup);
@@ -1614,13 +2819,14 @@ mod tests {
         let exec = Arc::new(Script::default());
         let mut h = harness(configured(&storage), &exec);
         press(&mut h, START);
-        assert!(h.query_by_label_contains("Step 2 of 8").is_some());
+        // The top bar carries the step; the page has no header of its own.
+        assert!(h.query_by_label_contains("step 2 of 8").is_some());
         press(&mut h, NEXT);
         // Storage: the free space was read, and the step goes on.
         press(&mut h, NEXT);
         press(&mut h, SET_UP_ENGINE);
         for _ in 0..200 {
-            if exec.calls.lock().unwrap().len() >= 5 {
+            if calls(&exec).len() >= 5 {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -1631,15 +2837,15 @@ mod tests {
         // TTW: skip it, and Next without it.
         press(&mut h, TTW_SKIP);
         press(&mut h, NEXT_NO_TTW);
-        // Profile: the default name is fine.
+        // Profile: the Beautiful list is chosen from the start; Next puts in what is in the downloads folder.
         press(&mut h, NEXT);
-        assert_eq!(h.state().profiles().active().name, FIRST_PROFILE);
+        assert_eq!(h.state().profiles().active().name, "Beautiful");
         // LOD: later, then the summary.
         press(&mut h, LATER);
         press(&mut h, NEXT);
         press(&mut h, FINISH);
         assert_eq!(h.state().view(), View::Page(PageId::Home));
-        let calls = exec.calls.lock().unwrap();
+        let calls = calls(&exec);
         let instance = format!("{storage}/instance");
         let ran: Vec<&Vec<String>> = calls
             .iter()
@@ -1678,25 +2884,299 @@ mod tests {
             calls.iter().any(|c| c[0] == "detect"),
             "the TTW step looked for Fallout 3: {calls:?}"
         );
+        assert!(
+            calls
+                .iter()
+                .any(|c| starts(c, &["modlist", "install", "beautiful"])
+                    && c.contains(&"--no-sort".to_owned())
+                    && !c.contains(&"--dry-run".to_owned())),
+            "the Mod list was put in: {calls:?}"
+        );
+    }
+
+    #[test]
+    fn setup_has_no_skip_button_and_can_still_be_left() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(configured("/s"), &exec);
+        h.run_steps(4);
+        assert!(h.query_by_label("Skip setup").is_none());
+        // The demo has no way out but its Reset; here the number keys and the palette stay, and Home opens.
+        h.key_press(egui::Key::Num1);
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Home));
+    }
+
+    #[test]
+    fn the_wizards_bars_are_the_demos_logo_and_step_and_setup_or_working() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(made(Step::Game), &exec);
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("Setup · step 2 of 8").is_some());
+        for gone in ["Play", "About", "Search", "Engine"] {
+            assert!(
+                h.query_by_label(gone).is_none(),
+                "{gone} is not in the top or status bar during setup"
+            );
+        }
+        assert!(h.query_by_label("Setup").is_some());
+    }
+
+    #[test]
+    fn browse_saves_the_folder_picked_and_a_cancelled_dialog_changes_nothing() {
+        let exec = Arc::new(Script::default());
+        let asked = Arc::new(Answers::new(Reply::Chosen("/games/new".into())));
+        let mut h = harness_with(
+            State {
+                step: Step::Game,
+                ..State::opened(Config::with("/c", &[]), None)
+            },
+            &exec,
+            Picker::with(asked.clone()),
+        );
+        press(&mut h, BROWSE);
+        let sent = calls(&exec);
+        assert!(
+            sent.iter()
+                .any(|c| starts(c, &["config", "set", "game.newvegas", "/games/new"])),
+            "the folder is saved like a typed one: {sent:?}"
+        );
+        assert_eq!(asked.asked.lock().unwrap()[0].title, DIALOG_GAME);
+        assert!(
+            h.query_by_label(LABEL_GAME).is_none(),
+            "one row, no typed field"
+        );
+
+        let exec = Arc::new(Script::default());
+        let mut h = harness(
+            State {
+                step: Step::Game,
+                ..State::opened(Config::with("/c", &[]), None)
+            },
+            &exec,
+        );
+        press(&mut h, BROWSE);
+        assert!(
+            !calls(&exec).iter().any(|c| c[0] == "config"),
+            "Cancel changes nothing"
+        );
+    }
+
+    #[test]
+    fn without_a_dialog_the_path_is_typed() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness_with(
+            State {
+                step: Step::Game,
+                ..State::opened(Config::with("/c", &[]), None)
+            },
+            &exec,
+            Picker::default(),
+        );
+        h.run_steps(4);
+        assert!(h.query_by_label(LABEL_GAME).is_some());
+        assert!(h.query_by_label_contains(NO_DIALOG).is_some());
+        // A dialog that says it cannot open at the click also shows the field.
+        let mut h = harness_with(
+            State {
+                step: Step::Game,
+                ..State::opened(Config::with("/c", &[]), None)
+            },
+            &Arc::new(Script::default()),
+            Picker::with(Arc::new(Answers::new(Reply::Unavailable))),
+        );
+        press(&mut h, BROWSE);
+        assert!(h.query_by_label(LABEL_GAME).is_some());
+    }
+
+    #[test]
+    fn the_game_row_says_the_version_read_from_the_game_and_leaves_it_out_when_unknown() {
+        for (version, line) in [
+            (Some("1.4.0.525"), Some("Version 1.4.0.525 · all DLC found")),
+            (None, Some("All DLC found")),
+        ] {
+            let exec = Arc::new(Script {
+                version,
+                ..Script::default()
+            });
+            let mut h = harness_with(
+                State {
+                    step: Step::Game,
+                    ..State::opened(Config::with("/c", &[]), None)
+                },
+                &exec,
+                Picker::with(Arc::new(Answers::new(Reply::Chosen("/games/new".into())))),
+            );
+            press(&mut h, BROWSE);
+            settle(&mut h);
+            let sent = calls(&exec);
+            assert!(
+                sent.iter()
+                    .any(|c| c[0] == "detect" && c.contains(&"--folder".to_owned())),
+                "{sent:?}"
+            );
+            assert!(line.is_some_and(|l| h.query_by_label_contains(l).is_some()));
+            if version.is_none() {
+                assert!(h.query_by_label_contains("Version").is_none());
+            }
+        }
+    }
+
+    fn ttw_state() -> State {
+        State {
+            ttw_package: Field::new(Key::TtwPackage, Some("/downloads/ttw.7z")),
+            fallout3: Field::new(Key::Fallout3, Some("/games/fo3")),
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Ttw)
+        }
+    }
+
+    #[test]
+    fn add_ttw_runs_the_install_on_the_instance_and_ends_in_ttw_added() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(ttw_state(), &exec);
+        press(&mut h, TTW_ADD);
+        let sent = calls(&exec);
+        assert!(
+            sent.iter().any(|c| c[0] == "ttw"
+                && c.contains(&"--instance".to_owned())
+                && !c.contains(&"--dry-run".to_owned())),
+            "the real install ran: {sent:?}"
+        );
+        assert!(h.query_by_label_contains(BAN_TTW_ADDED).is_some());
+        assert_eq!(
+            h.state_mut().shell_mut().status.as_deref(),
+            Some(BAN_TTW_ADDED)
+        );
+        // The step can go on: Next, with TTW.
+        assert!(h.query_by_label(NEXT).is_some());
+    }
+
+    #[test]
+    fn a_refused_ttw_install_says_why_and_leaves_the_choice_open_with_skip_still_there() {
+        let exec = Arc::new(Script {
+            ttw: TTW_REFUSED,
+            ..Script::default()
+        });
+        let mut h = harness(ttw_state(), &exec);
+        press(&mut h, TTW_ADD);
+        assert!(
+            h.query_by_label_contains("The installer file is not a TTW package")
+                .is_some()
+        );
+        assert!(h.query_by_label(TTW_TRY_AGAIN).is_some());
+        press(&mut h, TTW_SKIP);
+        assert!(h.query_by_label(NEXT_NO_TTW).is_some());
+    }
+
+    #[test]
+    fn the_ttw_page_progress_and_cancel_are_shared_with_the_wizard() {
+        let mut page = Setup::with(ttw_state());
+        page.state.ttw_run = TtwRun::Installing(Some(40), "Building archives".into());
+        assert!(page.busy());
+        assert_eq!(page.state.missing(), Some(Missing::TtwInstalling));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                App::fixture(
+                    Fixture::new("ttw-installing", page),
+                    Jobs::new(Arc::new(Script::default())),
+                )
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("Building archives").is_some());
+        assert!(h.query_by_label(TTW_CANCEL).is_some());
+        assert!(h.get_by_label(BACK).accesskit_node().is_disabled());
+    }
+
+    #[test]
+    fn an_empty_profile_puts_nothing_in_and_the_list_card_says_what_is_left_to_download() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(made(Step::Profile), &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        // 3 Mods: one with an archive ready, two to download from Nexus; the card says exactly that.
+        assert!(
+            h.query_by_label_contains("3 mods · 1 ready in your downloads · 2 to download")
+                .is_some()
+        );
+        assert!(
+            h.query_by_label_contains("Tested stable").is_none(),
+            "no test result says it is stable"
+        );
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
+            .click();
+        settle(&mut h);
+        press(&mut h, NEXT);
+        assert!(
+            !calls(&exec)
+                .iter()
+                .any(|c| c[0] == "modlist" && !c.contains(&"--dry-run".to_owned())),
+            "nothing is put in for Empty"
+        );
+        assert_eq!(h.state().profiles().active().name, FIRST_PROFILE);
+    }
+
+    #[test]
+    fn the_quality_choice_writes_the_real_setting_and_reads_the_estimate_again() {
+        let exec = Arc::new(Script::default());
+        let page = Setup::with(made(Step::Lod)).with_quality(
+            Some(Preset::Balanced),
+            parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#)
+                .ok(),
+        );
+        let app = App::fixture(
+            Fixture::new("lod", page),
+            Jobs::new(exec.clone()).scripted(SCRIPTED),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("About 15 min · 2.2 GB").is_some());
+        press(&mut h, "High");
+        // The eight writes follow one another, one frame apart; the estimate is read after the last.
+        for _ in 0..200 {
+            if calls(&exec).iter().any(|c| starts(c, &["lod", "estimate"])) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            h.run_steps(2);
+        }
+        settle(&mut h);
+        let sent = calls(&exec);
+        assert!(
+            sent.iter().any(|c| starts(
+                c,
+                &["lod", "settings", "set", "levels.4.diffuse_size", "1024"]
+            )),
+            "the texture size the build reads was set: {sent:?}"
+        );
+        assert!(
+            sent.iter().any(|c| starts(c, &["lod", "estimate"])),
+            "the estimate was read again: {sent:?}"
+        );
     }
 
     #[test]
     fn a_taken_profile_name_holds_next_and_says_so() {
         let exec = Arc::new(Script::default());
         let mut taken = State {
-            step: Step::Profile,
-            instance_step: InstanceStep::Made,
-            profile: "Hardcore".into(),
-            ..configured("/s")
+            starting: Starting::Empty,
+            profile: FIRST_PROFILE.into(),
+            ..made(Step::Profile)
         };
-        taken.other_profiles = vec!["Hardcore".into()];
+        taken.other_profiles = vec![FIRST_PROFILE.into()];
         let mut h = harness(taken, &exec);
         h.run_steps(4);
         assert!(
             h.query_by_label_contains("A profile with that name exists.")
                 .is_some()
         );
-        assert!(h.query_by_label(MISSING_PROFILE).is_some());
+        assert!(h.get_by_label(NEXT).accesskit_node().is_disabled());
     }
 
     #[test]
@@ -1718,14 +3198,14 @@ mod tests {
         }
         h.get_by_label(SET_UP_ENGINE).click();
         for _ in 0..200 {
-            let done = exec.calls.lock().unwrap().iter().any(|c| c[0] == "target");
+            let done = calls(&exec).iter().any(|c| c[0] == "target");
             if done {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
             h.run_steps(2);
         }
-        let calls = exec.calls.lock().unwrap();
+        let calls = calls(&exec);
         let writes: Vec<_> = calls
             .iter()
             .filter(|c| matches!(c[0].as_str(), "init" | "profile" | "target"))
@@ -1740,5 +3220,180 @@ mod tests {
             ]],
             "only the target is set: the Instance exists already"
         );
+    }
+
+    /// The Profile step, walked to the end with `choose` pressed first; the commands it ran.
+    fn profile_walk(exec: &Arc<Script>, choose: Option<&str>) -> (Vec<Vec<String>>, String) {
+        let mut h = harness(made(Step::Profile), exec);
+        h.run_steps(4);
+        settle(&mut h);
+        if let Some(card) = choose {
+            h.get_by_role_and_label(egui::accesskit::Role::RadioButton, card)
+                .click();
+            settle(&mut h);
+        }
+        press(&mut h, NEXT);
+        let name = h.state().profiles().active().name.clone();
+        (calls(exec), name)
+    }
+
+    fn list_runs(calls: &[Vec<String>]) -> Vec<&Vec<String>> {
+        calls.iter().filter(|c| c[0] == "modlist").collect()
+    }
+
+    #[test]
+    fn a_first_run_puts_the_list_into_the_one_profile_and_names_it() {
+        let exec = Arc::new(Script::default());
+        let (calls, name) = profile_walk(&exec, None);
+        let runs = list_runs(&calls);
+        let (preview, install): (Vec<&Vec<String>>, Vec<&Vec<String>>) = runs
+            .iter()
+            .partition(|c| c.contains(&"--dry-run".to_owned()));
+        assert!(!preview.is_empty() && install.len() == 1, "{runs:?}");
+        for c in preview.iter().chain(install.iter()) {
+            assert!(
+                c.windows(2).any(|w| w == ["--profile", "Default"]),
+                "the preview and the install name the same profile: {c:?}"
+            );
+        }
+        assert_eq!(name, "Beautiful");
+    }
+
+    #[test]
+    fn a_rerun_on_a_profile_with_mods_keeps_its_mods_and_its_name() {
+        let exec = Arc::new(Script {
+            mods: 3,
+            ..Script::default()
+        });
+        let mut h = harness(made(Step::Profile), &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        assert!(
+            h.query_by_label_contains("Default keeps its 3 Mods and its name")
+                .is_some(),
+            "the step says what will happen"
+        );
+        press(&mut h, NEXT);
+        let calls = calls(&exec);
+        assert!(
+            !calls
+                .iter()
+                .any(|c| c[0] == "modlist" && !c.contains(&"--dry-run".to_owned())),
+            "no install ran: {calls:?}"
+        );
+        assert_eq!(h.state().profiles().active().name, "Default");
+    }
+
+    #[test]
+    fn choosing_the_list_on_a_profile_with_mods_installs_into_it_and_still_keeps_its_name() {
+        let exec = Arc::new(Script {
+            mods: 3,
+            ..Script::default()
+        });
+        let (calls, name) = profile_walk(&exec, Some("Beautiful"));
+        let installs: Vec<_> = list_runs(&calls)
+            .into_iter()
+            .filter(|c| !c.contains(&"--dry-run".to_owned()))
+            .collect();
+        assert_eq!(installs.len(), 1, "{calls:?}");
+        assert!(
+            installs[0]
+                .windows(2)
+                .any(|w| w == ["--profile", "Default"])
+        );
+        assert_eq!(name, "Default");
+    }
+
+    #[test]
+    fn with_several_profiles_the_list_goes_into_the_one_the_instance_resolved() {
+        let exec = Arc::new(Script {
+            profile: "Hardcore",
+            ..Script::default()
+        });
+        let (calls, _) = profile_walk(&exec, None);
+        let runs = list_runs(&calls);
+        assert!(runs.len() >= 2, "{runs:?}");
+        for c in runs {
+            assert!(
+                c.windows(2).any(|w| w == ["--profile", "Hardcore"]),
+                "{c:?}"
+            );
+        }
+    }
+
+    /// `raul ttw` that does not answer until the test lets it.
+    struct Gate {
+        inner: Script,
+        open: Mutex<bool>,
+        opened: std::sync::Condvar,
+    }
+
+    impl Exec for Gate {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if args[0] == "ttw" {
+                let mut open = self.open.lock().unwrap();
+                while !*open {
+                    open = self.opened.wait(open).unwrap();
+                }
+            }
+            self.inner.run(args)
+        }
+    }
+
+    #[test]
+    fn the_logo_leaves_setup_for_home_by_mouse_and_keyboard_and_a_running_job_is_not_lost() {
+        let gate = Arc::new(Gate {
+            inner: Script::default(),
+            open: Mutex::new(false),
+            opened: std::sync::Condvar::new(),
+        });
+        let mut app = App::fixture(
+            Fixture::new("flow", Setup::with(ttw_state())),
+            Jobs::new(gate.clone()).scripted(SCRIPTED),
+        );
+        app.shell_mut().picker = Picker::default();
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h.get_by_label(TTW_ADD).click();
+        h.run_steps(8);
+        assert!(h.query_by_label(TTW_CANCEL).is_some(), "the install runs");
+        // By mouse.
+        h.get_by_label(msg::LEAVE_SETUP).click();
+        h.run_steps(8);
+        assert_eq!(h.state().view(), View::Page(PageId::Home));
+        for _ in 0..20 {
+            h.run_steps(2);
+        }
+        assert_eq!(
+            h.state().view(),
+            View::Page(PageId::Home),
+            "Home does not send the player back into setup"
+        );
+        // The install finishes while Home shows; coming back, its result is there.
+        *gate.open.lock().unwrap() = true;
+        gate.opened.notify_all();
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(30)));
+        h.state_mut().open(View::Flow(Flow::Setup));
+        h.run_steps(8);
+        assert!(h.query_by_label_contains(BAN_TTW_ADDED).is_some());
+    }
+
+    #[test]
+    fn the_logo_is_a_focusable_button_the_keyboard_can_press() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(configured("/s"), &exec);
+        h.run_steps(4);
+        let logo = h.get_by_label(msg::LEAVE_SETUP);
+        assert!(!logo.accesskit_node().is_disabled());
+        logo.focus();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(8);
+        assert_eq!(h.state().view(), View::Page(PageId::Home));
     }
 }
