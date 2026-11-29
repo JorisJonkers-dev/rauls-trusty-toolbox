@@ -1307,10 +1307,7 @@ impl Visits {
 /// A read on its way: a spinner and what is read. The command that reads it is kept as a parameter so callers
 /// still compile, but is no longer drawn on screen.
 pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Command) {
-    ui.horizontal_wrapped(|ui| {
-        super::home::icon(ui, t, super::home::Mark::Working);
-        ui.label(RichText::new(what).color(t.muted.color()));
-    });
+    crate::blocks::working_card(ui, t, what, None);
 }
 
 /// An error where it occurred (UI-RULES W3, G4): what went wrong, the plain detail, and what the command said.

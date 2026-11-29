@@ -35,7 +35,7 @@ pub const NARROW: f32 = 860.0;
 /// The sidebar's width (SPEC section 4, `.side`).
 const SIDEBAR: f32 = 216.0;
 /// The widest the first-run wizard's column gets (`.wiz .inner`).
-const WIZARD_WIDTH: f32 = 900.0;
+const WIZARD_WIDTH: f32 = crate::layout::WIZARD_WIDTH;
 /// The top bar's row: 56 visible plus the 8 above it (`.top`, margin 8 8 0).
 const TOP_ROW: f32 = 64.0;
 /// The top bar's visible height.
@@ -45,11 +45,11 @@ const FOOT_HEIGHT: f32 = 32.0;
 /// A sidebar item's height (`.nav`).
 const NAV_HEIGHT: f32 = 42.0;
 /// The content's side padding (`.mscroll`).
-const CONTENT_SIDE: f32 = 24.0;
+const CONTENT_SIDE: f32 = crate::layout::PAGE_MARGIN_X;
 /// The content's top padding.
-const CONTENT_TOP: f32 = 18.0;
+const CONTENT_TOP: f32 = crate::layout::PAGE_MARGIN_TOP;
 /// The content's bottom padding, which clears the action bar.
-const CONTENT_BOTTOM: f32 = 84.0;
+const CONTENT_BOTTOM: f32 = crate::layout::PAGE_END_ROOM;
 
 const PROFILE_NEW: &str = "profile-new";
 const PROFILE_DUPLICATE: &str = "profile-duplicate";
@@ -808,22 +808,43 @@ impl App {
             .width(250.0)
             .gap(6.0)
             .frame(
+                // `.menu`: `raise2` with a deep shadow; only high contrast outlines it.
                 egui::Frame::new()
-                    .fill(t.raise.color())
+                    .fill(t.raise2.color())
+                    .stroke(if theme::display(&anchor.ctx).high_contrast {
+                        Stroke::new(1.0, t.line.color())
+                    } else {
+                        Stroke::NONE
+                    })
                     .corner_radius(14)
-                    .inner_margin(egui::Margin::same(6)),
+                    .inner_margin(egui::Margin::same(6))
+                    .shadow(egui::Shadow {
+                        offset: [0, 14],
+                        blur: 40,
+                        spread: 0,
+                        color: Color32::from_black_alpha(153),
+                    }),
             )
             .show(|ui| {
                 ui.set_width(238.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                nav_group_label(ui, &t, msg::PROFILES);
+                menu_head(ui, &t, msg::PROFILES);
                 let mut after_profiles = false;
                 for item in &items {
                     if !after_profiles && !matches!(item.action, ProfileAction::Switch(_)) {
                         after_profiles = true;
-                        ui.add_space(4.0);
-                        hairline(ui, &t);
-                        ui.add_space(4.0);
+                        // `.sepm`: a hairline with 6 above and below and 8 in from each side.
+                        ui.add_space(6.0);
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), 1.0),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().rect_filled(
+                            rect.shrink2(egui::vec2(8.0, 0.0)),
+                            0.0,
+                            t.line.color(),
+                        );
+                        ui.add_space(6.0);
                     }
                     if menu_row(ui, &t, item).clicked() {
                         chosen = Some(item.action.clone());
@@ -1152,6 +1173,8 @@ impl App {
             egui::Rect::from_min_max(full.min + egui::vec2(gutter, CONTENT_TOP), full.max - side);
         let used = ui
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
+                // The gap below the header is exactly `HEADER_GAP`: no item spacing is added to it.
+                ui.spacing_mut().item_spacing.y = 0.0;
                 shown_line = page.state_line();
                 let icon = header_icon(view);
                 // The wizard has no page header: its step is in the top bar and the step bar is its own.
@@ -1168,7 +1191,7 @@ impl App {
                         },
                     );
                 }
-                ui.add_space(16.0);
+                ui.add_space(crate::layout::HEADER_GAP);
                 page.pinned(ui, &mut cx);
             })
             .response
@@ -1468,7 +1491,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
     let note = item.note.map(|n| {
         ui.painter().layout_no_wrap(
             n.to_owned(),
-            egui::FontId::proportional(base * 0.9),
+            egui::FontId::proportional(base * 16.0 / 14.0 * 0.8),
             t.muted.color(),
         )
     });
@@ -1483,38 +1506,28 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
         egui::WidgetInfo::selected(egui::Role::Button, offered, item.checked, &item.label)
     });
     if offered && (response.hovered() || response.has_focus()) {
-        ui.painter().rect_filled(rect, 10.0, t.raise2.color());
+        ui.painter().rect_filled(rect, 10.0, t.sel.color());
     }
     let p = ui.painter();
+    let at = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 20.0, rect.center().y),
+        egui::vec2(16.0, 16.0),
+    );
     if item.checked {
-        let c = egui::pos2(rect.left() + 17.0, rect.center().y);
-        let s = Stroke::new(1.7, t.ok.color());
-        p.line_segment([c + egui::vec2(-4.0, 0.5), c + egui::vec2(-1.0, 3.5)], s);
-        p.line_segment([c + egui::vec2(-1.0, 3.5), c + egui::vec2(4.5, -3.0)], s);
-    }
-    let dim = if offered || item.checked { 1.0 } else { 0.6 };
-    if !item.checked {
-        widgets::action_icon(
-            p,
-            egui::Rect::from_center_size(
-                egui::pos2(rect.left() + 17.0, rect.center().y),
-                egui::vec2(16.0, 16.0),
-            ),
-            &item.action,
-            colour
-                .color()
-                .gamma_multiply(if offered { 0.85 } else { 0.6 }),
-        );
+        // The demo's `check` at 16 in the accent: the active profile.
+        icons::paint(p, at, Icon::Check, t.accent.color());
+    } else {
+        widgets::action_icon(p, at, &item.action, colour.color());
     }
     p.galley(
-        egui::pos2(rect.left() + 34.0, rect.center().y - label.size().y / 2.0),
+        egui::pos2(rect.left() + 38.0, rect.center().y - label.size().y / 2.0),
         label,
-        colour.color().gamma_multiply(dim),
+        colour.color(),
     );
     if let Some(note) = note {
         p.galley(
             egui::pos2(
-                rect.right() - 14.0 - note.size().x,
+                rect.right() - 12.0 - note.size().x,
                 rect.center().y - note.size().y / 2.0,
             ),
             note,
@@ -1572,6 +1585,22 @@ fn setup_entry(ui: &mut egui::Ui, t: &Tokens, what: &str, value: Option<&str>) -
 }
 
 /// A sidebar group label (`.navh`): uppercase 11.8, muted, padding 14 10 6.
+/// A heading in a menu (`.mh`): small uppercase bold muted text, 8 above, 4 below and 12 in from the left.
+fn menu_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new(text.to_uppercase())
+                .size(theme::base(ui.ctx()) * 16.0 / 14.0 * 0.74)
+                .family(egui::FontFamily::Name(theme::SEMIBOLD.into()))
+                .color(t.muted.color())
+                .extra_letter_spacing(0.9),
+        );
+    });
+    ui.add_space(4.0);
+}
+
 fn nav_group_label(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add_space(14.0);
     ui.horizontal(|ui| {
@@ -1966,7 +1995,7 @@ pub(crate) fn home() -> Option<PathBuf> {
 
 /// `line` without the command a tool names at its start (`raul update check: the list could not be read` shows as
 /// `the list could not be read`); the copied details keep the whole line.
-fn without_command(line: &str) -> &str {
+pub(crate) fn without_command(line: &str) -> &str {
     let mut words = line.split_whitespace();
     if matches!(words.next(), Some("raul" | "nvmod"))
         && let Some((_, rest)) = line.split_once(": ")
@@ -1996,28 +2025,7 @@ pub fn error_widget_copying(
     detail: &str,
     copied: &str,
 ) {
-    ui.horizontal_top(|ui| {
-        crate::pages::home::icon(ui, t, crate::pages::home::Mark::Problem);
-        ui.vertical(|ui| {
-            ui.label(RichText::new(what).color(t.muted.color()));
-            ui.add(
-                egui::Label::new(RichText::new(title).color(t.err.color()))
-                    .wrap()
-                    .selectable(true),
-            );
-            for line in detail.lines() {
-                ui.add(
-                    egui::Label::new(RichText::new(without_command(line)).color(t.muted.color()))
-                        .wrap()
-                        .selectable(true),
-                );
-            }
-            ui.add_space(4.0);
-            if ui.button(msg::COPY_DETAILS).clicked() {
-                ui.ctx().copy_text(copy_text(what, title, copied));
-            }
-        });
-    });
+    crate::blocks::error_card(ui, t, what, title, detail, copied);
 }
 
 /// Raul's one short line, only in calm places: the wizard, the Home launch panel and all-clear states (UI-RULES G5).

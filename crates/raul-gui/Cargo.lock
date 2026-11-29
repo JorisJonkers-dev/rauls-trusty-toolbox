@@ -4617,6 +4617,7 @@ dependencies = [
  "nvmod-modinstall",
  "nvmod-run",
  "nvmod-testkit",
+ "png",
  "raul-cli",
  "raul-core",
  "raul-drivers",

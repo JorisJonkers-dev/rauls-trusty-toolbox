@@ -64,7 +64,19 @@ authors = ["Joris Jonkers <security@jorisjonkers.dev>"]
 copyright = "Copyright (c) Joris Jonkers and the authors of the Components"
 category = "Game"
 license-file = "../../LICENSE"
-icons = ["../../packaging/icons/raul.png"]
+# One source makes them all (crates/raul-gui/src/app_icon.rs, examples/make_app_icons.rs): the PNG sizes for the Linux
+# packages, the ICO for the Windows installer and the ICNS for the macOS app.
+icons = [
+  "../../packaging/icons/raul-16.png",
+  "../../packaging/icons/raul-32.png",
+  "../../packaging/icons/raul-48.png",
+  "../../packaging/icons/raul-64.png",
+  "../../packaging/icons/raul-128.png",
+  "../../packaging/icons/raul-256.png",
+  "../../packaging/icons/raul-512.png",
+  "../../packaging/icons/raul.ico",
+  "../../packaging/icons/raul.icns",
+]
 out-dir = "../../target/packages"
 binaries-dir = "../../target/release"
 binaries = [{ path = "raul", main = true }]
