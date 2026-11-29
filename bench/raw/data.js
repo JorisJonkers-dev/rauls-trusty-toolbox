@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795913274679,
+  "lastUpdate": 1795914190034,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15189,6 +15189,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.4704109999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3f8179818d2ee91bd57bb15c3fbfaa371a0bf2b1",
+          "message": "feat(gui): bring the LOD page and LOD settings closer to the design demo (#770)\n\n* feat(gui): bring the LOD page and LOD settings closer to the design demo\n\nThe quality choice shows its estimate and a Fine-tune link beside it, the title carries the Render distance hint, Details has the round chevron, on/off settings are pill switches, and the warning on LOD settings shows only when a setting beyond the Fine-tune cards is changed. The generated and up-to-date fixtures are a settled page with the settings read and the estimate known.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T01:01:13Z",
+          "tree_id": "4786be6b838658405f9068a2fb1416f664c2b62b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3f8179818d2ee91bd57bb15c3fbfaa371a0bf2b1"
+        },
+        "date": 1795914189171,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.861125,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.534,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.777620000000006,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.071525,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.191244,
             "unit": "ms"
           }
         ]
