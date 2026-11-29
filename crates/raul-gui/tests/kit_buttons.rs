@@ -143,6 +143,11 @@ fn fine_tune_without_an_instance_offers_open_settings() {
             app
         });
     h.run_steps(10);
+    assert!(
+        h.query_by_label_contains("the LOD settings belong to its Instance")
+            .is_some(),
+        "the LOD settings flow says it needs an Instance"
+    );
     h.get_by_label("Open Settings").click();
     h.run_steps(6);
     assert_eq!(h.state().view(), View::Page(PageId::Settings));
