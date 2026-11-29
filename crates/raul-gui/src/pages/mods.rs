@@ -2540,10 +2540,6 @@ impl Page for Mods {
         self.test.capture(state);
     }
 
-    fn background(&mut self, cx: &mut PageCx<'_>) {
-        self.test.background(cx);
-    }
-
     fn view(&self) -> View {
         View::Page(PageId::Mods)
     }
@@ -2724,6 +2720,7 @@ impl Page for Mods {
     /// Work the page does whichever page is open: taking the answers of its jobs and of the install, so an install
     /// that ends while another page shows is not lost, and the Undo of its toast.
     fn background(&mut self, cx: &mut PageCx<'_>) {
+        self.test.background(cx);
         self.take_answers(cx);
         self.take_facts(cx);
         self.install.follow_profile(self.wanted.clone());
