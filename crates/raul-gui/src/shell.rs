@@ -10,7 +10,7 @@ use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
-use crate::pages::{self, NavFacts, Page, PageCx, ShellState, Task, Untested};
+use crate::pages::{self, NavFacts, Page, PageCx, SetupOffer, ShellState, Task, Untested};
 use crate::store::{AppState, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -275,6 +275,7 @@ impl App {
             return;
         }
         self.shell.now = ctx.input(|i| i.time);
+        self.shell.picker.begin_frame();
         self.overlay_keys(&ctx);
         self.jobs.poll();
         self.track_instance();
@@ -329,6 +330,7 @@ impl App {
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.persist(&ctx);
+        self.shell.picker.end_frame();
         if let Some(view) = self.shell.go_to.take() {
             self.view = view;
         }
@@ -566,12 +568,44 @@ impl App {
         );
         let ui = &mut bar;
         ui.spacing_mut().item_spacing.x = 6.0;
-        brand_mark(ui, &t);
-        ui.label(
-            RichText::new(msg::BRAND)
-                .color(t.brand.color())
-                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-        );
+        let logo = ui
+            .scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                brand_mark(ui, &t);
+                ui.label(
+                    RichText::new(msg::BRAND)
+                        .color(t.brand.color())
+                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                );
+            })
+            .response;
+        // During setup the logo is the way out for a mouse or the keyboard: a button that opens Home.
+        if self.view == View::Flow(Flow::Setup) {
+            let button = ui
+                .interact(
+                    logo.rect,
+                    ui.make_persistent_id("leave-setup"),
+                    egui::Sense::click(),
+                )
+                .on_hover_text(msg::LEAVE_SETUP_HOVER)
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            button.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, msg::LEAVE_SETUP)
+            });
+            if button.has_focus() {
+                ui.painter().rect_stroke(
+                    logo.rect.expand(3.0),
+                    8.0,
+                    Stroke::new(2.0, t.accent.color()),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            if button.clicked() {
+                // Home must not send the player back into setup; what setup started keeps running.
+                self.shell.setup = SetupOffer::Left;
+                self.view = View::Page(PageId::Home);
+            }
+        }
         ui.add_space(10.0);
         // During setup the bar is the logo and the step only: no game, engine, profile, search or Play (demo 01 to 17).
         if self.view == View::Flow(Flow::Setup) {

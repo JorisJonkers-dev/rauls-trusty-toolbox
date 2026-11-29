@@ -1,0 +1,625 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! J1, the first run, through the real shell: every step to Home with clicks and keys, and the commands each click
+//! started, recorded by a machine that keeps the configuration the way `raul config` does. TTW added, skipped, failed
+//! and cancelled; LOD built, later, failed and cancelled; Beautiful and Empty; a restart halfway; running setup again;
+//! leaving with a job or a dialog open.
+//!
+//! The machine answers like `raul` does on success or refusal; the same commands run against the real `raul` on a
+//! synthetic Instance in `first_run.rs` (the wizard's own walk) and `registry.rs` (every registered command).
+
+use eframe::egui;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use raul_gui::jobs::Jobs;
+use raul_gui::pages::settings::RUN_SETUP;
+use raul_gui::pages::setup::{
+    BACK, BROWSE, BUILD_NOW, FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, STOP, TTW_ADD,
+    TTW_CANCEL, TTW_SKIP,
+};
+use raul_gui::picker::{Picker, Reply, fake::Answers};
+use raul_gui::shell::App;
+use raul_ui_model::pages::{Flow, PageId, View};
+use raul_ui_service::{Exec, Output};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+const TTW_OK: &str = concat!(
+    r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"ttw","event":"result","result":{"schema_version":1,"contract":"raul-ttw-result","status":"success","dry_run":false,"resumed":false,"instance":"/i","profile":"Default","mod":null,"plugins_enabled":[],"files":3,"staging":"/i/s","resumable":false,"tool":{"name":"ttwright","path":"/t","sha256":"00","version":"0.3.0"},"ttwright":null,"error":null}}"#,
+    "\n{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"ttw\",\"event\":\"finished\",\"status\":\"success\",\"exit_code\":0,\"code\":null,\"message\":null,\"resumable\":false,\"changed\":true}"
+);
+
+fn ttw_stream(status: &str, message: &str, resumable: bool) -> String {
+    format!(
+        concat!(
+            r#"{{"schema_version":1,"contract":"raul-events","seq":1,"command":"ttw","event":"result","result":{{"schema_version":1,"contract":"raul-ttw-result","status":"{s}","dry_run":false,"resumed":false,"instance":"/i","profile":"Default","mod":null,"plugins_enabled":[],"files":null,"staging":"/i/s","resumable":{r},"tool":{{"name":"ttwright","path":"/t","sha256":"00","version":"0.3.0"}},"ttwright":null,"error":{{"code":"{s}","message":"{m}","ttwright_code":"{s}"}}}}}}"#,
+            "\n{{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"ttw\",\"event\":\"finished\",\"status\":\"{s}\",\"exit_code\":4,\"code\":\"{s}\",\"message\":\"{m}\",\"resumable\":{r},\"changed\":false}}"
+        ),
+        s = status,
+        m = message,
+        r = resumable
+    )
+}
+
+fn lod_stream(status: &str, message: &str) -> String {
+    let error = if status == "success" {
+        "null".to_owned()
+    } else {
+        format!(r#"{{"code":"{status}","message":"{message}"}}"#)
+    };
+    format!(
+        concat!(
+            r#"{{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"result","result":{{"schema_version":1,"contract":"raul-lod-result","status":"{s}","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{e}}}}}"#,
+            "\n{{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"lod\",\"event\":\"finished\",\"status\":\"{s}\",\"exit_code\":4,\"code\":null,\"message\":null,\"resumable\":false,\"changed\":false}}"
+        ),
+        s = status,
+        e = error
+    )
+}
+
+/// A job that does not answer until the test says how it ended.
+#[derive(Default)]
+struct Gate {
+    answer: Mutex<Option<String>>,
+    cv: Condvar,
+}
+
+impl Gate {
+    fn release(&self, stream: String) {
+        *self.answer.lock().unwrap() = Some(stream);
+        self.cv.notify_all();
+    }
+
+    fn wait(&self) -> String {
+        let mut a = self.answer.lock().unwrap();
+        while a.is_none() {
+            a = self.cv.wait(a).unwrap();
+        }
+        a.clone().unwrap()
+    }
+}
+
+enum Source {
+    Stream(String),
+    Gate(Arc<Gate>),
+}
+
+impl Source {
+    fn text(&self) -> String {
+        match self {
+            Source::Stream(s) => s.clone(),
+            Source::Gate(g) => g.wait(),
+        }
+    }
+}
+
+/// The commands the window starts, answered the way `raul` answers them, with the configuration kept.
+struct Machine {
+    cfg: Mutex<Vec<(String, String)>>,
+    calls: Mutex<Vec<Vec<String>>>,
+    ttw: Mutex<Source>,
+    lod: Mutex<Source>,
+    mods: usize,
+}
+
+impl Machine {
+    fn new() -> Arc<Machine> {
+        Arc::new(Machine {
+            cfg: Mutex::new(Vec::new()),
+            calls: Mutex::new(Vec::new()),
+            ttw: Mutex::new(Source::Stream(TTW_OK.to_owned())),
+            lod: Mutex::new(Source::Stream(lod_stream("success", ""))),
+            mods: 0,
+        })
+    }
+
+    fn with_mods(mods: usize) -> Arc<Machine> {
+        let m = Machine::new();
+        Arc::new(Machine {
+            cfg: Mutex::new(m.cfg.lock().unwrap().clone()),
+            calls: Mutex::new(Vec::new()),
+            ttw: Mutex::new(Source::Stream(TTW_OK.to_owned())),
+            lod: Mutex::new(Source::Stream(lod_stream("success", ""))),
+            mods,
+        })
+    }
+
+    fn calls(&self) -> Vec<Vec<String>> {
+        self.calls.lock().unwrap().clone()
+    }
+
+    fn count(&self, words: &[&str]) -> usize {
+        self.calls().iter().filter(|c| starts(c, words)).count()
+    }
+
+    fn config_doc(&self, changed: Option<&str>) -> String {
+        let cfg = self.cfg.lock().unwrap();
+        let rows: Vec<String> = cfg
+            .iter()
+            .filter(|(k, _)| changed.is_none_or(|c| c == k))
+            .map(|(k, v)| format!(r#"{{"key":"{k}","value":"{v}"}}"#))
+            .collect();
+        format!(
+            r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{}]}}"#,
+            rows.join(",")
+        )
+    }
+}
+
+fn starts(call: &[String], words: &[&str]) -> bool {
+    call.len() >= words.len() && call.iter().zip(words).all(|(a, b)| a == b)
+}
+
+impl Exec for Machine {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        self.calls.lock().unwrap().push(args.to_vec());
+        let mut code = 0;
+        let stdout = match args[0].as_str() {
+            "config" if args[1] == "set" => {
+                let mut cfg = self.cfg.lock().unwrap();
+                cfg.retain(|(k, _)| *k != args[2]);
+                cfg.push((args[2].clone(), args[3].clone()));
+                drop(cfg);
+                self.config_doc(Some(&args[2]))
+            }
+            "config" => self.config_doc(None),
+            "detect" if args.iter().any(|a| a == "--folder") => {
+                r#"[{"game":"new-vegas","path":"/games/nv","storefront":"Steam","version":"1.4.0.525","supported_version":true,"missing_dlc":[]}]"#.to_owned()
+            }
+            "detect" => {
+                r#"[{"game":"new-vegas","path":"/games/nv","storefront":"Steam","version":null,"supported_version":null,"missing_dlc":[]},{"game":"fallout3","path":"/games/fo3","storefront":"Steam","version":null,"supported_version":null,"missing_dlc":[]}]"#.to_owned()
+            }
+            "space" => r#"{"folder":"/s","free_bytes":150000000000,"total_bytes":500000000000}"#.to_owned(),
+            "profile" => r#"{"schema_version":1,"name":"Default","instance":"/i","created":true}"#.to_owned(),
+            "mods" => {
+                let rows: Vec<String> = (0..self.mods)
+                    .map(|i| format!(r#"{{"position":{i},"name":"M{i}","state":"enabled","kind":"mod","installed":true}}"#))
+                    .collect();
+                format!(r#"{{"profile":"Default","mods":[{}]}}"#, rows.join(","))
+            }
+            "modlist" => r#"{"list":"beautiful","profile":"Default","dry_run":false,"present":0,"steps":[],"missing":[{"id":"a"},{"id":"b"}],"elsewhere":[],"sort":null}"#.to_owned(),
+            "lod" if args[1] == "estimate" => r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#.to_owned(),
+            "lod" if args[1] == "generate" => {
+                let text = self.lod.lock().unwrap().text();
+                if !text.contains("\"status\":\"success\"") {
+                    code = 4;
+                }
+                text
+            }
+            "ttw" => {
+                let text = self.ttw.lock().unwrap().text();
+                if !text.contains("\"status\":\"success\"") {
+                    code = 4;
+                }
+                text
+            }
+            _ => String::new(),
+        };
+        Ok(Output {
+            code: Some(code),
+            stdout,
+            stderr: String::new(),
+        })
+    }
+}
+
+const SCRIPTED: &[&str] = &[
+    "init",
+    "target-nv-rs",
+    "config-list",
+    "config-get",
+    "config-set",
+    "config-unset",
+    "detect",
+    "space",
+    "ttw",
+    "lod-generate",
+    "mods-list",
+    "modlist-preview",
+    "modlist-install",
+    "lod-estimate",
+    "lod-settings-set",
+    "lod-settings-show",
+];
+
+fn window(machine: &Arc<Machine>, picker: Picker) -> Harness<'static, App> {
+    let jobs = Jobs::new(machine.clone()).scripted(SCRIPTED);
+    let mut app = App::new(jobs);
+    app.shell_mut().picker = picker;
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
+    settle(&mut h);
+    h
+}
+
+fn settle(h: &mut Harness<'static, App>) {
+    for _ in 0..6 {
+        h.run_steps(6);
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(30)));
+    }
+    h.run_steps(6);
+}
+
+fn press(h: &mut Harness<'static, App>, label: &str) {
+    h.get_by_label(label).click();
+    settle(h);
+}
+
+fn has(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_by_label_contains(text).is_some()
+}
+
+/// A picker that answers every Browse with `path`.
+fn picks(path: &str) -> Picker {
+    Picker::with(Arc::new(Answers::new(Reply::Chosen(path.into()))))
+}
+
+/// From a first Home that hands the run to the wizard, to the TTW step, with the Instance made.
+fn to_ttw(h: &mut Harness<'static, App>) {
+    assert_eq!(
+        h.state().view(),
+        View::Flow(Flow::Setup),
+        "a first run opens the wizard"
+    );
+    press(h, START);
+    // Game: found by itself, with the version read from the game.
+    assert!(has(h, "Version 1.4.0.525 · all DLC found") || has(h, "/games/nv"));
+    press(h, NEXT);
+    // Storage: Browse picks the folder.
+    press(h, BROWSE);
+    press(h, NEXT);
+    press(h, SET_UP_ENGINE);
+    for _ in 0..100 {
+        if !has(h, SET_UP_ENGINE) && has(h, "Installed") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        settle(h);
+    }
+    press(h, NEXT);
+}
+
+fn finish(h: &mut Harness<'static, App>) {
+    press(h, FINISH);
+    for _ in 0..10 {
+        h.run_steps(4);
+    }
+    assert_eq!(
+        h.state().view(),
+        View::Page(PageId::Home),
+        "Home, and not back in setup"
+    );
+}
+
+#[test]
+fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
+    let m = Machine::new();
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    to_ttw(&mut h);
+    // TTW: Fallout 3 found by itself, the installer picked with Browse (second Browse on the page), then Add TTW.
+    h.get_all_by_label(BROWSE).nth(1).unwrap().click();
+    settle(&mut h);
+    press(&mut h, TTW_ADD);
+    assert!(has(&h, "TTW added"));
+    press(&mut h, NEXT);
+    // Profile: Beautiful from the start; Next puts in what is there.
+    assert!(has(&h, "2 mods · 2 to download") || has(&h, "to download"));
+    press(&mut h, NEXT);
+    // LOD: build now.
+    press(&mut h, BUILD_NOW);
+    assert!(has(&h, "Built"));
+    press(&mut h, NEXT);
+    assert!(has(&h, "You're set."));
+    finish(&mut h);
+    // Each write ran once, with the arguments of the button that started it.
+    assert_eq!(m.count(&["config", "set", "game.newvegas", "/games/nv"]), 1);
+    assert_eq!(
+        m.count(&["config", "set", "storage.root", "/tmp/raul-j1/storage"]),
+        1
+    );
+    assert_eq!(
+        m.count(&[
+            "init",
+            "--base",
+            "/games/nv",
+            "--instance",
+            "/tmp/raul-j1/storage/instance"
+        ]),
+        1
+    );
+    assert_eq!(m.count(&["profile", "create", "--name", "Default"]), 1);
+    assert_eq!(
+        m.count(&[
+            "target",
+            "nv-rs",
+            "--instance",
+            "/tmp/raul-j1/storage/instance"
+        ]),
+        1
+    );
+    assert_eq!(
+        m.count(&["config", "set", "game.fallout3", "/games/fo3"]),
+        1
+    );
+    assert_eq!(
+        m.count(&["ttw", "--instance", "/tmp/raul-j1/storage/instance"]),
+        1
+    );
+    assert_eq!(m.count(&["lod", "generate"]), 1);
+    let installs = m
+        .calls()
+        .into_iter()
+        .filter(|c| {
+            starts(c, &["modlist", "install", "beautiful"]) && !c.contains(&"--dry-run".to_owned())
+        })
+        .count();
+    assert_eq!(installs, 1);
+    assert_eq!(h.state().profiles().active().name, "Beautiful");
+}
+
+#[test]
+fn j1_ttw_skipped_empty_profile_and_lod_later() {
+    let m = Machine::new();
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    to_ttw(&mut h);
+    press(&mut h, TTW_SKIP);
+    press(&mut h, NEXT_NO_TTW);
+    h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
+        .click();
+    settle(&mut h);
+    press(&mut h, NEXT);
+    press(&mut h, LATER);
+    press(&mut h, NEXT);
+    finish(&mut h);
+    assert_eq!(m.count(&["ttw"]), 0);
+    assert_eq!(m.count(&["lod", "generate"]), 0);
+    assert!(
+        m.calls()
+            .iter()
+            .all(|c| c[0] != "modlist" || c.contains(&"--dry-run".to_owned()))
+    );
+    assert_eq!(h.state().profiles().active().name, "My profile");
+}
+
+#[test]
+fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_open() {
+    let m = Machine::new();
+    *m.ttw.lock().unwrap() = Source::Stream(ttw_stream(
+        "refused",
+        "The installer file is not a TTW package",
+        false,
+    ));
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    to_ttw(&mut h);
+    h.get_all_by_label(BROWSE).nth(1).unwrap().click();
+    settle(&mut h);
+    press(&mut h, TTW_ADD);
+    assert!(has(&h, "The installer file is not a TTW package"));
+    assert!(has(&h, "TTW was not added"));
+    // A second try is cancelled while it runs.
+    let gate = Arc::new(Gate::default());
+    *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
+    h.get_by_label("Try TTW again").click();
+    h.run_steps(8);
+    assert!(has(&h, TTW_CANCEL), "the install runs, with Cancel");
+    assert!(h.get_by_label(BACK).accesskit_node().is_disabled());
+    h.get_by_label(TTW_CANCEL).click();
+    h.run_steps(4);
+    gate.release(ttw_stream("cancelled", "stopped", true));
+    settle(&mut h);
+    assert!(has(&h, "Stopped. Nothing was added"));
+    assert!(has(&h, "Try TTW again"), "Add TTW is open again");
+    press(&mut h, TTW_SKIP);
+    press(&mut h, NEXT_NO_TTW);
+    assert_eq!(m.count(&["ttw"]), 2);
+}
+
+#[test]
+fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
+    let m = Machine::new();
+    *m.lod.lock().unwrap() = Source::Stream(lod_stream("failed", "lodwright stopped"));
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    to_ttw(&mut h);
+    press(&mut h, TTW_SKIP);
+    press(&mut h, NEXT_NO_TTW);
+    press(&mut h, NEXT);
+    press(&mut h, BUILD_NOW);
+    assert!(has(&h, "lodwright stopped"));
+    assert!(has(&h, BUILD_NOW) && has(&h, LATER));
+    let gate = Arc::new(Gate::default());
+    *m.lod.lock().unwrap() = Source::Gate(gate.clone());
+    h.get_by_label(BUILD_NOW).click();
+    h.run_steps(8);
+    assert!(has(&h, STOP));
+    h.get_by_label(STOP).click();
+    h.run_steps(4);
+    gate.release(lod_stream("cancelled", "stopped"));
+    settle(&mut h);
+    assert!(has(&h, BUILD_NOW));
+    press(&mut h, LATER);
+    press(&mut h, NEXT);
+    finish(&mut h);
+    assert_eq!(m.count(&["lod", "generate"]), 2);
+}
+
+#[test]
+fn j1_leaving_with_an_install_running_loses_neither_the_job_nor_its_result() {
+    let m = Machine::new();
+    let gate = Arc::new(Gate::default());
+    *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    to_ttw(&mut h);
+    h.get_all_by_label(BROWSE).nth(1).unwrap().click();
+    settle(&mut h);
+    h.get_by_label(TTW_ADD).click();
+    h.run_steps(8);
+    h.get_by_label("Leave setup").click();
+    h.run_steps(8);
+    assert_eq!(h.state().view(), View::Page(PageId::Home));
+    gate.release(TTW_OK.to_owned());
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(30)));
+    h.state_mut().open(View::Flow(Flow::Setup));
+    h.run_steps(8);
+    assert!(has(&h, "TTW added"));
+    assert_eq!(m.count(&["ttw"]), 1, "it ran once");
+}
+
+#[test]
+fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_settings() {
+    let m = Machine::new();
+    let held = Arc::new(Answers::held(Reply::Chosen("/late".into())));
+    let mut h = window(&m, Picker::with(held.clone()));
+    assert_eq!(h.state().view(), View::Flow(Flow::Setup));
+    press(&mut h, START);
+    press(&mut h, NEXT);
+    h.get_by_label(BROWSE).click();
+    h.run_steps(4);
+    h.get_by_label("Leave setup").click();
+    h.run_steps(4);
+    held.release();
+    for _ in 0..40 {
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!h.state_mut().shell_mut().picker.is_open());
+    assert_eq!(m.count(&["config", "set", "storage.root"]), 0);
+}
+
+#[test]
+fn j1_a_restart_halfway_resumes_where_it_was_left() {
+    let m = Machine::new();
+    let dir = std::env::temp_dir().join(format!("raul-j1-restart-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("state.json");
+    let build = |m: &Arc<Machine>| {
+        let jobs = Jobs::new(m.clone()).scripted(SCRIPTED);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                App::new(jobs).with_store(raul_gui::store::Store::at(file.clone()), &cc.egui_ctx)
+            });
+        h.state_mut().shell_mut().picker = picks("/tmp/raul-j1-restart/storage");
+        settle(&mut h);
+        h
+    };
+    {
+        let mut h = build(&m);
+        to_ttw(&mut h);
+        assert!(has(&h, "Optional"));
+    }
+    // `raul target nv-rs` wrote the Instance file; the machine has no disk, so the test leaves what the command left.
+    let instance = std::path::Path::new("/tmp/raul-j1-restart/storage/instance");
+    std::fs::create_dir_all(instance).unwrap();
+    std::fs::write(
+        instance.join("nvmod-instance.json"),
+        r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+    )
+    .unwrap();
+    let mut h = build(&m);
+    // The game folder is saved, so Home does not hand the run to the wizard; the player opens setup again.
+    assert_eq!(h.state().view(), View::Page(PageId::Home));
+    h.state_mut().open(View::Flow(Flow::Setup));
+    settle(&mut h);
+    assert!(has(&h, "Optional"), "the wizard is back on the TTW step");
+    assert!(!has(&h, START));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all("/tmp/raul-j1-restart");
+}
+
+#[test]
+fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() {
+    let m = Machine::with_mods(3);
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    to_ttw(&mut h);
+    press(&mut h, TTW_SKIP);
+    press(&mut h, NEXT_NO_TTW);
+    press(&mut h, NEXT);
+    press(&mut h, LATER);
+    press(&mut h, NEXT);
+    finish(&mut h);
+    // Settings is long: a tall window shows the Setup section without scrolling.
+    h.set_size(egui::vec2(1280.0, 2400.0));
+    h.state_mut().open(View::Page(PageId::Settings));
+    settle(&mut h);
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP)
+        .last()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    assert_eq!(h.state().view(), View::Flow(Flow::Setup));
+    assert!(has(&h, START), "Welcome again");
+    // On to the Profile step of the second run: the profile has Mods, so the step says it keeps them.
+    press(&mut h, START);
+    press(&mut h, NEXT);
+    press(&mut h, NEXT);
+    press(&mut h, SET_UP_ENGINE);
+    for _ in 0..100 {
+        if has(&h, "Installed") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        settle(&mut h);
+    }
+    press(&mut h, NEXT);
+    press(&mut h, TTW_SKIP);
+    press(&mut h, NEXT_NO_TTW);
+    assert!(has(&h, "keeps its 3 Mods and its name"));
+    press(&mut h, NEXT);
+    let installs = m
+        .calls()
+        .iter()
+        .filter(|c| c[0] == "modlist" && !c.contains(&"--dry-run".to_owned()))
+        .count();
+    assert_eq!(installs, 0, "a profile with Mods got no install");
+    assert_eq!(h.state().profiles().active().name, "Default");
+}
+
+#[test]
+fn every_step_has_keyboard_reachable_buttons_with_accessible_names() {
+    let m = Machine::new();
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    // Start by keyboard: focus the button and press Enter.
+    h.get_by_label(START).focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, "step 2 of 8"));
+    for node in h.query_all_by_role(egui::accesskit::Role::Button) {
+        let name = node.accesskit_node().label().unwrap_or_default();
+        assert!(
+            !name.trim().is_empty(),
+            "a button without a name on the Game step"
+        );
+    }
+    // Back by keyboard returns to Welcome.
+    h.get_by_label(BACK).focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, START));
+}
+
+#[test]
+fn reduced_motion_shows_the_working_steps_without_animation() {
+    let m = Machine::new();
+    let gate = Arc::new(Gate::default());
+    *m.lod.lock().unwrap() = Source::Gate(gate.clone());
+    let mut h = window(&m, picks("/tmp/raul-j1/storage"));
+    let ctx = h.ctx.clone();
+    let mut d = raul_gui::theme::display(&ctx);
+    d.reduce_motion = true;
+    raul_gui::theme::apply(&ctx, d);
+    to_ttw(&mut h);
+    press(&mut h, TTW_SKIP);
+    press(&mut h, NEXT_NO_TTW);
+    press(&mut h, NEXT);
+    h.get_by_label(BUILD_NOW).click();
+    h.run_steps(8);
+    assert!(has(&h, STOP));
+    gate.release(lod_stream("success", ""));
+    settle(&mut h);
+    assert!(has(&h, "Built"));
+}

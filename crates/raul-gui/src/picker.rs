@@ -11,8 +11,7 @@
 //! [`Reply::Cancelled`]: nothing changes.
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
 
 /// What to ask the person for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,16 +137,31 @@ impl Backend for Nothing {
     }
 }
 
+/// Where the open dialog is: waiting for the person, or answered and not collected yet.
+#[derive(Debug)]
+enum Progress {
+    Waiting,
+    Answered(Reply),
+}
+
+/// The dialog that was opened, for the button called `tag`.
+struct Open {
+    tag: String,
+    state: Arc<Mutex<Progress>>,
+    /// The answer was there when the frame began, so the page that asked had its frame to take it.
+    stale: bool,
+}
+
 /// The open dialog, and the backend that opens the next.
 pub struct Picker {
     backend: Arc<dyn Backend>,
-    open: Option<(String, Receiver<Reply>)>,
+    open: Option<Open>,
 }
 
 impl std::fmt::Debug for Picker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Picker")
-            .field("open", &self.open.as_ref().map(|(tag, _)| tag))
+            .field("open", &self.open.as_ref().map(|o| &o.tag))
             .finish_non_exhaustive()
     }
 }
@@ -156,6 +170,18 @@ impl Default for Picker {
     /// No dialogs: a window that is not started by the real shell (a test, a fixture) never opens one.
     fn default() -> Picker {
         Picker::with(Arc::new(Nothing))
+    }
+}
+
+impl Open {
+    fn waiting(&self) -> bool {
+        matches!(
+            *self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Progress::Waiting
+        )
     }
 }
 
@@ -178,51 +204,77 @@ impl Picker {
         self.backend.available()
     }
 
-    /// Whether a dialog is open (it is modal: no second one starts).
+    /// Whether a dialog is really open and waits for the person (it is modal: no second one starts). An answer
+    /// nobody has taken yet does not count.
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.as_ref().is_some_and(Open::waiting)
     }
 
     /// Whether the open dialog is the one `tag` asked for.
     pub fn is_open_for(&self, tag: &str) -> bool {
-        self.open.as_ref().is_some_and(|(t, _)| t == tag)
+        self.open
+            .as_ref()
+            .is_some_and(|o| o.tag == tag && o.waiting())
     }
 
     /// Opens a dialog for the button called `tag`, on a thread of its own, and asks `repaint` for a frame when it is
-    /// answered. Does nothing while a dialog is open.
+    /// answered. Does nothing while a dialog is open; an answer that is still lying there is dropped.
     pub fn ask(&mut self, tag: &str, ask: Ask, repaint: Option<eframe::egui::Context>) {
-        if self.open.is_some() {
+        if self.is_open() {
             return;
         }
-        let (tx, rx) = channel();
-        let backend = Arc::clone(&self.backend);
+        let state = Arc::new(Mutex::new(Progress::Waiting));
+        let (backend, slot) = (Arc::clone(&self.backend), Arc::clone(&state));
         std::thread::spawn(move || {
             let reply = backend.pick(&ask);
-            let _ = tx.send(reply);
+            *slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Progress::Answered(reply);
             if let Some(ctx) = repaint {
                 ctx.request_repaint();
             }
         });
-        self.open = Some((tag.to_owned(), rx));
+        self.open = Some(Open {
+            tag: tag.to_owned(),
+            state,
+            stale: false,
+        });
     }
 
     /// The answer to the dialog `tag` opened, once it is there; `None` while it is open, or when `tag` asked nothing.
     pub fn take(&mut self, tag: &str) -> Option<Reply> {
-        let (open, rx) = self.open.as_ref()?;
-        if open != tag {
+        let open = self.open.as_ref()?;
+        if open.tag != tag {
             return None;
         }
-        match rx.try_recv() {
-            Ok(reply) => {
-                self.open = None;
-                Some(reply)
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => None,
-            // The thread ended without answering: as if the person closed it.
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.open = None;
-                Some(Reply::Cancelled)
-            }
+        let mut state = open
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if matches!(*state, Progress::Waiting) {
+            return None;
+        }
+        let Progress::Answered(reply) = std::mem::replace(&mut *state, Progress::Waiting) else {
+            return None;
+        };
+        drop(state);
+        self.open = None;
+        Some(reply)
+    }
+
+    /// The shell calls this when a frame begins: an answer that was already there and is still there at the end of the
+    /// frame was left by a page that is not shown, and [`Picker::end_frame`] drops it.
+    pub fn begin_frame(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.stale = !open.waiting();
+        }
+    }
+
+    /// The shell calls this when a frame ends: an answer nobody took in the frame after it came is dropped, so a page
+    /// opened much later never applies it, and the next dialog is free to open.
+    pub fn end_frame(&mut self) {
+        if self.open.as_ref().is_some_and(|o| o.stale && !o.waiting()) {
+            self.open = None;
         }
     }
 }
@@ -230,7 +282,7 @@ impl Picker {
 /// A backend that answers what a test says, at once, and records what it was asked.
 pub mod fake {
     use super::{Ask, Backend, Reply};
-    use std::sync::Mutex;
+    use std::sync::{Condvar, Mutex};
 
     /// Answers with `reply` and keeps every question.
     #[derive(Debug)]
@@ -238,6 +290,11 @@ pub mod fake {
         reply: Reply,
         /// What it was asked.
         pub asked: Mutex<Vec<Ask>>,
+        /// `Some(false)` holds the answer until [`Answers::release`].
+        hold: Mutex<Option<bool>>,
+        released: Condvar,
+        /// Says a dialog can open although the answer is [`Reply::Unavailable`]: the dialog fails at the click.
+        claims: bool,
     }
 
     impl Answers {
@@ -246,18 +303,60 @@ pub mod fake {
             Answers {
                 reply,
                 asked: Mutex::new(Vec::new()),
+                hold: Mutex::new(None),
+                released: Condvar::new(),
+                claims: false,
             }
+        }
+
+        /// A backend that says it can open a dialog and then cannot.
+        pub fn failing_at_the_click() -> Answers {
+            Answers {
+                claims: true,
+                ..Answers::new(Reply::Unavailable)
+            }
+        }
+
+        /// A backend whose dialog stays open until [`Answers::release`]: the person has not answered yet.
+        pub fn held(reply: Reply) -> Answers {
+            let a = Answers::new(reply);
+            *a.hold
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(false);
+            a
+        }
+
+        /// The person answers.
+        pub fn release(&self) {
+            *self
+                .hold
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(true);
+            self.released.notify_all();
         }
     }
 
     impl Backend for Answers {
         fn pick(&self, ask: &Ask) -> Reply {
-            self.asked.lock().expect("asked").push(ask.clone());
+            self.asked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(ask.clone());
+            let mut hold = self
+                .hold
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            while *hold == Some(false) {
+                hold = self
+                    .released
+                    .wait(hold)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
             self.reply.clone()
         }
 
         fn available(&self) -> bool {
-            self.reply != Reply::Unavailable
+            self.claims || self.reply != Reply::Unavailable
         }
     }
 }
@@ -277,12 +376,21 @@ mod tests {
         panic!("no answer");
     }
 
+    fn answered(picker: &Picker) {
+        for _ in 0..500 {
+            if !picker.is_open() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("no answer");
+    }
+
     #[test]
     fn a_chosen_path_comes_back_to_the_button_that_asked() {
-        let backend = Arc::new(Answers::new(Reply::Chosen(PathBuf::from("/games/nv"))));
+        let backend = Arc::new(Answers::new(Reply::Chosen("/games/nv".into())));
         let mut picker = Picker::with(backend.clone());
         picker.ask("game", Ask::folder("Pick", None), None);
-        assert!(picker.is_open_for("game") && picker.is_open());
         assert_eq!(picker.take("other"), None);
         assert_eq!(wait(&mut picker, "game"), Reply::Chosen("/games/nv".into()));
         assert!(!picker.is_open());
@@ -290,20 +398,55 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_is_an_answer_and_a_second_dialog_waits_for_the_first() {
-        let mut picker = Picker::with(Arc::new(Answers::new(Reply::Cancelled)));
+    fn a_dialog_that_is_really_open_blocks_a_second_one() {
+        let gate = Arc::new(Answers::held(Reply::Cancelled));
+        let mut picker = Picker::with(gate.clone());
         picker.ask("a", Ask::file("File", &["zip"], None), None);
         picker.ask("b", Ask::folder("Folder", None), None);
-        assert!(picker.is_open_for("a") && !picker.is_open_for("b"));
+        assert!(picker.is_open() && picker.is_open_for("a") && !picker.is_open_for("b"));
+        gate.release();
         assert_eq!(wait(&mut picker, "a"), Reply::Cancelled);
     }
 
     #[test]
-    fn the_default_picker_has_no_dialog_and_says_so() {
-        let mut picker = Picker::default();
-        assert!(!picker.available());
-        picker.ask("a", Ask::folder("Folder", None), None);
-        assert_eq!(wait(&mut picker, "a"), Reply::Unavailable);
+    fn an_answer_nobody_took_does_not_block_the_next_dialog_and_is_never_applied_later() {
+        let mut picker = Picker::with(Arc::new(Answers::new(Reply::Chosen("/old".into()))));
+        picker.ask("settings.game", Ask::folder("Pick", None), None);
+        answered(&picker);
+        // The page that asked was left: the frame that saw the answer waiting ends and drops it.
+        picker.begin_frame();
+        picker.end_frame();
+        assert_eq!(picker.take("settings.game"), None, "not applied later");
+        // Another page may open its own dialog at once.
+        picker.ask("ttw.package", Ask::folder("Pick", None), None);
+        assert_eq!(
+            wait(&mut picker, "ttw.package"),
+            Reply::Chosen("/old".into())
+        );
+    }
+
+    #[test]
+    fn an_answer_that_arrives_during_a_frame_is_kept_for_the_page_of_the_next() {
+        let mut picker = Picker::with(Arc::new(Answers::new(Reply::Cancelled)));
+        picker.begin_frame();
+        picker.ask("a", Ask::folder("Pick", None), None);
+        answered(&picker);
+        picker.end_frame();
+        assert_eq!(picker.take("a"), Some(Reply::Cancelled));
+    }
+
+    #[test]
+    fn a_second_dialog_replaces_an_answer_left_lying_and_the_default_picker_has_none() {
+        let mut picker = Picker::with(Arc::new(Answers::new(Reply::Cancelled)));
+        picker.ask("a", Ask::folder("Pick", None), None);
+        answered(&picker);
+        picker.ask("b", Ask::folder("Pick", None), None);
+        assert_eq!(picker.take("a"), None);
+        assert_eq!(wait(&mut picker, "b"), Reply::Cancelled);
+        let mut none = Picker::default();
+        assert!(!none.available());
+        none.ask("a", Ask::folder("Folder", None), None);
+        assert_eq!(wait(&mut none, "a"), Reply::Unavailable);
         assert!(Picker::native().available() || !Native.available());
     }
 }

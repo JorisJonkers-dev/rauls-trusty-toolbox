@@ -80,6 +80,8 @@ texts!(SHELL {
     PAGE_SETTINGS = "Settings";
     FLOW_SETUP = "Setup";
     WORKING = "Working…";
+    LEAVE_SETUP = "Leave setup";
+    LEAVE_SETUP_HOVER = "Leave setup and go to Home. What it started keeps running, and Run setup again in Settings picks it up.";
     FLOW_TTW = "Tale of Two Wastelands";
     STUB_STATE = "Not built yet";
     STUB_BODY = "This page is still being built.";

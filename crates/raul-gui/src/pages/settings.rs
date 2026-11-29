@@ -33,6 +33,7 @@ crate::texts!(TEXTS {
     STATE_SAVING = "Saving";
     FIND = "Find";
     BROWSE = "Browse…";
+    NO_DIALOG = "No file dialog can open here. Type the path in the field instead.";
     LABEL_TTW_MOD = "Tale of Two Wastelands";
     MARK_ADDED = "Added";
     SHOW_IN_MODS = "Show in Mods";
@@ -470,13 +471,17 @@ impl Settings {
             Key::TtwPackage,
             Key::StorageRoot,
         ] {
-            if let Some(Reply::Chosen(path)) =
-                cx.shell.picker.take(&format!("settings.{}", key.name()))
-                && let Some(f) = self.state.field_mut(key)
-            {
-                f.draft = path.to_string_lossy().into_owned();
-                f.save = Save::Idle;
-                self.save(cx, key);
+            match cx.shell.picker.take(&format!("settings.{}", key.name())) {
+                Some(Reply::Chosen(path)) => {
+                    if let Some(f) = self.state.field_mut(key) {
+                        f.draft = path.to_string_lossy().into_owned();
+                        f.save = Save::Idle;
+                        self.save(cx, key);
+                    }
+                }
+                // The path fields stay on the page: say so, and the field is where to type.
+                Some(Reply::Unavailable) => cx.shell.status = Some(NO_DIALOG.to_owned()),
+                Some(Reply::Cancelled) | None => {}
             }
         }
     }
@@ -1956,5 +1961,70 @@ mod tests {
             assert_eq!(got, shown);
             assert!(!got.contains("--") && !got.contains("`raul") && !got.contains("`nvmod"));
         }
+    }
+
+    fn settings_window(
+        picker: crate::picker::Picker,
+        exec: &Arc<Recording>,
+    ) -> Harness<'static, App> {
+        let mut fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
+        fixture.shell.picker = picker;
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).scripted(&["config-set"]));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        h
+    }
+
+    #[test]
+    fn a_dialog_answered_after_the_page_was_left_neither_blocks_other_pages_nor_applies_later() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Recording::default());
+        let backend = Arc::new(Answers::held(Reply::Chosen("/late/folder".into())));
+        let mut h = settings_window(Picker::with(backend.clone()), &exec);
+        h.get_all_by_label(BROWSE).next().unwrap().click();
+        h.run_steps(4);
+        h.state_mut().open(View::Page(PageId::Versions));
+        h.run_steps(4);
+        assert!(
+            h.state_mut().shell_mut().picker.is_open(),
+            "a dialog that is really open still blocks a second one"
+        );
+        backend.release();
+        for _ in 0..40 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(
+            !h.state_mut().shell_mut().picker.is_open(),
+            "the answer nobody collected does not block the other pages"
+        );
+        h.state_mut().open(View::Page(PageId::Settings));
+        h.run_steps(8);
+        assert!(
+            exec.calls.lock().unwrap().is_empty(),
+            "the old answer is not applied when the page comes back"
+        );
+    }
+
+    #[test]
+    fn a_dialog_that_cannot_open_says_so_in_settings() {
+        use crate::picker::{Picker, fake::Answers};
+        let exec = Arc::new(Recording::default());
+        let mut h = settings_window(
+            Picker::with(Arc::new(Answers::failing_at_the_click())),
+            &exec,
+        );
+        h.get_all_by_label(BROWSE).next().unwrap().click();
+        for _ in 0..30 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(h.query_by_label_contains(NO_DIALOG).is_some());
+        assert!(exec.calls.lock().unwrap().is_empty());
     }
 }

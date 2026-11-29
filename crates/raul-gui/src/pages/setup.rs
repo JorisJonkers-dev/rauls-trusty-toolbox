@@ -34,9 +34,10 @@ use raul_ui_model::pages::lod::{
 };
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
+use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
 use raul_ui_model::pages::setup::{
-    Choice, FIRST_PROFILE, Far, GB, GameInfo, InstanceStep, ListPlan, Missing, NEEDED_GB,
+    Choice, Existing, FIRST_PROFILE, Far, GB, GameInfo, InstanceStep, ListPlan, Missing, NEEDED_GB,
     PackageSearch, Progress, Starting, State, Step, TtwRun, detect_command, detect_folder_command,
     init_and_profile_command, init_and_profile_commands, list_install_command,
     list_preview_command, parse_detect, parse_game_info, parse_list_plan, suggest_storage,
@@ -159,6 +160,9 @@ crate::texts!(TEXTS {
     PROFILE_ADD_TTW_LATER = "add it later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
     PROFILE_DOWNLOADS = "Setup puts in the Mods whose archive is in your downloads folder. The rest need a download from Nexus; Mods shows where.";
+    PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
+    PROFILE_KEEPS = "Nothing is put in: {name} keeps its {n} Mods and its name.";
+    PROFILE_LIST_INTO = "The list goes into {name}, which has {n} Mods. They stay, and it keeps its name.";
     LATER = "Later";
     BUILD_NOW = "Build now";
     BUILD_NOW_INSTEAD = "Build now instead";
@@ -280,6 +284,7 @@ enum Job {
     Generate,
     GameInfo,
     Ttw,
+    Existing,
     ListPlan,
     ListInstall,
     Quality,
@@ -687,13 +692,26 @@ impl Setup {
 
     /// Chooses the starting profile: its name, and what the list would put in.
     fn choose_profile(&mut self, cx: &mut PageCx<'_>, starting: Starting) {
-        if self.state.starting == starting || self.state.list_install == Fetch::Loading {
+        if self.state.list_install == Fetch::Loading {
             return;
         }
-        self.state.starting = starting;
-        starting.name().clone_into(&mut self.state.profile);
-        self.state.list_install = Fetch::Idle;
+        let active = cx.shell.active_profile.clone();
+        self.state.choose_starting(starting, &active);
         self.read_list_plan(cx);
+    }
+
+    /// Reads the Instance's Profile and its Mods, so the Mod list goes into the profile named, never another one.
+    fn read_existing(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        match start(cx, &list_command(&instance)) {
+            Ok(id) => {
+                self.pending.add(Job::Existing, id);
+                self.state.existing = Fetch::Loading;
+            }
+            Err(e) => self.state.existing = Fetch::Failed(e.what.to_owned()),
+        }
     }
 
     fn read_list_plan(&mut self, cx: &mut PageCx<'_>) {
@@ -701,7 +719,11 @@ impl Setup {
         else {
             return;
         };
-        match start(cx, &list_preview_command(list, &instance)) {
+        let profile = self.state.target_profile().map(str::to_owned);
+        match start(
+            cx,
+            &list_preview_command(list, &instance, profile.as_deref()),
+        ) {
             Ok(id) => {
                 self.pending.add(Job::ListPlan, id);
                 self.state.list_plan = Fetch::Loading;
@@ -715,7 +737,11 @@ impl Setup {
         else {
             return;
         };
-        match start(cx, &list_install_command(list, &instance)) {
+        let profile = self.state.target_profile().map(str::to_owned);
+        match start(
+            cx,
+            &list_install_command(list, &instance, profile.as_deref()),
+        ) {
             Ok(id) => {
                 self.pending.add(Job::ListInstall, id);
                 self.state.list_install = Fetch::Loading;
@@ -839,6 +865,24 @@ impl Setup {
                     self.ttw_job = None;
                     self.take_ttw(cx, &result);
                 }
+                Job::Existing => {
+                    let read = result.as_ref().map_err(Clone::clone).and_then(|o| {
+                        if o.code == Some(0) {
+                            parse_list(&o.stdout)
+                        } else {
+                            Err(failure_of(o))
+                        }
+                    });
+                    match read {
+                        Ok((profile, mods)) => {
+                            let mods = mods.iter().filter(|m| !m.separator && m.installed).count();
+                            let active = cx.shell.active_profile.clone();
+                            self.state
+                                .existing_read(Existing { profile, mods }, &active);
+                        }
+                        Err(why) => self.state.existing = Fetch::Failed(why),
+                    }
+                }
                 Job::ListPlan => {
                     self.state.list_plan = match &result {
                         Ok(out) if out.code == Some(0) => {
@@ -958,8 +1002,9 @@ impl Setup {
         }
         let from = self.state.step;
         if self.state.advance() {
-            if from == Step::Profile {
+            if from == Step::Profile && self.state.renames_profile() {
                 // The profile the wizard names is the active one; the shell renames it and keeps it in the store.
+                // A profile that has Mods keeps its name.
                 cx.shell.rename_profile = self.state.profile_name().ok();
             }
         } else {
@@ -1011,7 +1056,13 @@ impl Setup {
             return;
         }
         match self.state.step {
-            Step::Profile if self.state.list_plan == Fetch::Idle => self.read_list_plan(cx),
+            Step::Profile if self.state.existing == Fetch::Idle => self.read_existing(cx),
+            Step::Profile
+                if self.state.list_plan == Fetch::Idle
+                    && matches!(self.state.existing, Fetch::Ready(_) | Fetch::Failed(_)) =>
+            {
+                self.read_list_plan(cx);
+            }
             Step::Lod if !self.extras.quality_asked => self.read_quality(cx),
             _ => {}
         }
@@ -1075,6 +1126,7 @@ impl Page for Setup {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if std::mem::take(&mut cx.shell.restart_setup) {
+            cx.shell.setup = super::SetupOffer::Open;
             // Run setup again forgets what the wizard remembered and starts at Welcome.
             self.restored = Progress::default();
             self.state = State::default();
@@ -1580,10 +1632,16 @@ impl Setup {
         let t = *cx.tokens;
         heading(ui, &t, TITLE_PROFILE, Some(SUB_PROFILE));
         let ttw_added = self.state.ttw == Choice::Chosen;
-        let cards: Vec<(Starting, String, String)> = Starting::ALL
+        let mut offered = Vec::new();
+        if self.state.profile_has_mods() {
+            offered.push(Starting::Keep);
+        }
+        offered.extend(Starting::ALL);
+        let cards: Vec<(Starting, String, String)> = offered
             .iter()
             .map(|s| {
                 let (about, facts) = match s {
+                    Starting::Keep => (PROFILE_KEEP_ABOUT.to_owned(), self.keep_facts()),
                     Starting::Beautiful => (
                         PROFILE_BEAUTIFUL_ABOUT.to_owned(),
                         self.beautiful_facts(ttw_added),
@@ -1611,19 +1669,22 @@ impl Setup {
                 // A starting profile has no stability test of its own yet; only a real test result may say so.
                 stable: false,
                 chosen: self.state.starting == *s,
-                empty: *s == Starting::Empty,
+                empty: *s != Starting::Beautiful,
             };
             if setup_view::profile_card(ui, &t, &card, width) {
                 chosen = Some(*s);
             }
         };
         if wide {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                for c in &cards {
-                    draw(ui, c);
-                }
-            });
+            for row in cards.chunks(2) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    for c in row {
+                        draw(ui, c);
+                    }
+                });
+                ui.add_space(6.0);
+            }
         } else {
             for c in &cards {
                 draw(ui, c);
@@ -1633,9 +1694,8 @@ impl Setup {
         if let Some(s) = chosen {
             self.choose_profile(cx, s);
         }
-        if self.state.starting.list().is_some() {
-            note(ui, &t, PROFILE_DOWNLOADS);
-        }
+        // What the choice will do, in one line, before Next does it.
+        note(ui, &t, &self.what_will_happen());
         match self.state.profile_name() {
             Err(NameError::Duplicate) => {
                 if let Some(text) = NameError::Duplicate.text(Named::Profile) {
@@ -1653,6 +1713,35 @@ impl Setup {
         if let Fetch::Failed(why) = &self.state.list_install {
             ui.add_space(8.0);
             error_block(ui, &t, &LIST_FAILED, Some(why));
+        }
+    }
+
+    /// The Instance's profile with its name and Mods, for the cards that speak of it.
+    fn existing_line(&self) -> (String, usize) {
+        self.state.existing.ready().map_or_else(
+            || (self.state.profile.clone(), 0),
+            |e| (e.profile.clone(), e.mods),
+        )
+    }
+
+    fn keep_facts(&self) -> String {
+        let (name, mods) = self.existing_line();
+        format!("{name} · {mods} mods on")
+    }
+
+    /// The line under the cards: what Next will do to the profile, and what it will leave alone.
+    fn what_will_happen(&self) -> String {
+        let (name, mods) = self.existing_line();
+        let has = self.state.profile_has_mods();
+        match (self.state.starting, has) {
+            (Starting::Keep, _) | (Starting::Empty, true) => PROFILE_KEEPS
+                .replace("{name}", &name)
+                .replace("{n}", &mods.to_string()),
+            (Starting::Beautiful, true) => PROFILE_LIST_INTO
+                .replace("{name}", &name)
+                .replace("{n}", &mods.to_string()),
+            (Starting::Beautiful, false) => PROFILE_DOWNLOADS.to_owned(),
+            (Starting::Empty, false) => String::new(),
         }
     }
 
@@ -1782,18 +1871,28 @@ impl Setup {
     fn done(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let s = &self.state;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 18.0;
-            setup_view::big_tick(ui, &t, 56.0);
-            ui.vertical(|ui| {
-                ui.label(
-                    RichText::new(DONE_TITLE)
-                        .text_style(theme::title_style())
-                        .size(theme::base(ui.ctx()) * 1.9),
-                );
-                ui.add(egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color())).wrap());
+        egui::Frame::new()
+            .fill(t.raise.color())
+            .corner_radius(20)
+            .inner_margin(egui::Margin::same(28))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 18.0;
+                    setup_view::big_tick(ui, &t, 56.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(DONE_TITLE)
+                                .text_style(theme::title_style())
+                                .size(theme::base(ui.ctx()) * 1.9),
+                        );
+                        ui.add(
+                            egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color()))
+                                .wrap(),
+                        );
+                    });
+                });
             });
-        });
         ui.add_space(12.0);
         wrow(ui, &t, ROW_DONE_GAME, None, |ui| {
             mark(ui, &t, Mark::Ok, ST_FOUND);
@@ -2054,9 +2153,14 @@ fn wrow(
         let left = |ui: &mut egui::Ui| {
             if sub.is_none() {
                 // A row with no path under its name keeps the name level with what is at the right.
-                ui.add_space(10.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 28.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| ui.label(name),
+                );
+            } else {
+                ui.label(name);
             }
-            ui.label(name);
             if let Some(sub) = sub {
                 ui.add(
                     egui::Label::new(RichText::new(sub).monospace().color(t.muted.color()))
@@ -2474,6 +2578,9 @@ mod tests {
         ttw: &'static str,
         /// The version `raul detect --folder` reads from the game, if any.
         version: Option<&'static str>,
+        /// The Mods the Instance's profile has, and its name (Default when empty).
+        mods: usize,
+        profile: &'static str,
     }
 
     impl Script {
@@ -2521,6 +2628,21 @@ mod tests {
                         .to_owned()
                 }
                 Some("modlist") => LIST_PLAN.to_owned(),
+                Some("mods") => {
+                    let rows: Vec<String> = (0..self.mods)
+                        .map(|i| {
+                            format!(
+                                r#"{{"position":{i},"name":"M{i}","state":"enabled","kind":"mod","installed":true}}"#
+                            )
+                        })
+                        .collect();
+                    let profile = if self.profile.is_empty() {
+                        "Default"
+                    } else {
+                        self.profile
+                    };
+                    format!(r#"{{"profile":"{profile}","mods":[{}]}}"#, rows.join(","))
+                }
                 Some("lod") if args.get(1).map(String::as_str) == Some("estimate") => {
                     r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#.to_owned()
                 }
@@ -2555,6 +2677,7 @@ mod tests {
         "detect",
         "space",
         "ttw",
+        "mods-list",
         "modlist-preview",
         "modlist-install",
         "lod-estimate",
@@ -3095,5 +3218,180 @@ mod tests {
             ]],
             "only the target is set: the Instance exists already"
         );
+    }
+
+    /// The Profile step, walked to the end with `choose` pressed first; the commands it ran.
+    fn profile_walk(exec: &Arc<Script>, choose: Option<&str>) -> (Vec<Vec<String>>, String) {
+        let mut h = harness(made(Step::Profile), exec);
+        h.run_steps(4);
+        settle(&mut h);
+        if let Some(card) = choose {
+            h.get_by_role_and_label(egui::accesskit::Role::RadioButton, card)
+                .click();
+            settle(&mut h);
+        }
+        press(&mut h, NEXT);
+        let name = h.state().profiles().active().name.clone();
+        (calls(exec), name)
+    }
+
+    fn list_runs(calls: &[Vec<String>]) -> Vec<&Vec<String>> {
+        calls.iter().filter(|c| c[0] == "modlist").collect()
+    }
+
+    #[test]
+    fn a_first_run_puts_the_list_into_the_one_profile_and_names_it() {
+        let exec = Arc::new(Script::default());
+        let (calls, name) = profile_walk(&exec, None);
+        let runs = list_runs(&calls);
+        let (preview, install): (Vec<&Vec<String>>, Vec<&Vec<String>>) = runs
+            .iter()
+            .partition(|c| c.contains(&"--dry-run".to_owned()));
+        assert!(!preview.is_empty() && install.len() == 1, "{runs:?}");
+        for c in preview.iter().chain(install.iter()) {
+            assert!(
+                c.windows(2).any(|w| w == ["--profile", "Default"]),
+                "the preview and the install name the same profile: {c:?}"
+            );
+        }
+        assert_eq!(name, "Beautiful");
+    }
+
+    #[test]
+    fn a_rerun_on_a_profile_with_mods_keeps_its_mods_and_its_name() {
+        let exec = Arc::new(Script {
+            mods: 3,
+            ..Script::default()
+        });
+        let mut h = harness(made(Step::Profile), &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        assert!(
+            h.query_by_label_contains("Default keeps its 3 Mods and its name")
+                .is_some(),
+            "the step says what will happen"
+        );
+        press(&mut h, NEXT);
+        let calls = calls(&exec);
+        assert!(
+            !calls
+                .iter()
+                .any(|c| c[0] == "modlist" && !c.contains(&"--dry-run".to_owned())),
+            "no install ran: {calls:?}"
+        );
+        assert_eq!(h.state().profiles().active().name, "Default");
+    }
+
+    #[test]
+    fn choosing_the_list_on_a_profile_with_mods_installs_into_it_and_still_keeps_its_name() {
+        let exec = Arc::new(Script {
+            mods: 3,
+            ..Script::default()
+        });
+        let (calls, name) = profile_walk(&exec, Some("Beautiful"));
+        let installs: Vec<_> = list_runs(&calls)
+            .into_iter()
+            .filter(|c| !c.contains(&"--dry-run".to_owned()))
+            .collect();
+        assert_eq!(installs.len(), 1, "{calls:?}");
+        assert!(
+            installs[0]
+                .windows(2)
+                .any(|w| w == ["--profile", "Default"])
+        );
+        assert_eq!(name, "Default");
+    }
+
+    #[test]
+    fn with_several_profiles_the_list_goes_into_the_one_the_instance_resolved() {
+        let exec = Arc::new(Script {
+            profile: "Hardcore",
+            ..Script::default()
+        });
+        let (calls, _) = profile_walk(&exec, None);
+        let runs = list_runs(&calls);
+        assert!(runs.len() >= 2, "{runs:?}");
+        for c in runs {
+            assert!(
+                c.windows(2).any(|w| w == ["--profile", "Hardcore"]),
+                "{c:?}"
+            );
+        }
+    }
+
+    /// `raul ttw` that does not answer until the test lets it.
+    struct Gate {
+        inner: Script,
+        open: Mutex<bool>,
+        opened: std::sync::Condvar,
+    }
+
+    impl Exec for Gate {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if args[0] == "ttw" {
+                let mut open = self.open.lock().unwrap();
+                while !*open {
+                    open = self.opened.wait(open).unwrap();
+                }
+            }
+            self.inner.run(args)
+        }
+    }
+
+    #[test]
+    fn the_logo_leaves_setup_for_home_by_mouse_and_keyboard_and_a_running_job_is_not_lost() {
+        let gate = Arc::new(Gate {
+            inner: Script::default(),
+            open: Mutex::new(false),
+            opened: std::sync::Condvar::new(),
+        });
+        let mut app = App::fixture(
+            Fixture::new("flow", Setup::with(ttw_state())),
+            Jobs::new(gate.clone()).scripted(SCRIPTED),
+        );
+        app.shell_mut().picker = Picker::default();
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h.get_by_label(TTW_ADD).click();
+        h.run_steps(8);
+        assert!(h.query_by_label(TTW_CANCEL).is_some(), "the install runs");
+        // By mouse.
+        h.get_by_label(msg::LEAVE_SETUP).click();
+        h.run_steps(8);
+        assert_eq!(h.state().view(), View::Page(PageId::Home));
+        for _ in 0..20 {
+            h.run_steps(2);
+        }
+        assert_eq!(
+            h.state().view(),
+            View::Page(PageId::Home),
+            "Home does not send the player back into setup"
+        );
+        // The install finishes while Home shows; coming back, its result is there.
+        *gate.open.lock().unwrap() = true;
+        gate.opened.notify_all();
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(30)));
+        h.state_mut().open(View::Flow(Flow::Setup));
+        h.run_steps(8);
+        assert!(h.query_by_label_contains(BAN_TTW_ADDED).is_some());
+    }
+
+    #[test]
+    fn the_logo_is_a_focusable_button_the_keyboard_can_press() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(configured("/s"), &exec);
+        h.run_steps(4);
+        let logo = h.get_by_label(msg::LEAVE_SETUP);
+        assert!(!logo.accesskit_node().is_disabled());
+        logo.focus();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(8);
+        assert_eq!(h.state().view(), View::Page(PageId::Home));
     }
 }

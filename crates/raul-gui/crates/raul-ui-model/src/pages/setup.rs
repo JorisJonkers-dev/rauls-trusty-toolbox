@@ -104,10 +104,12 @@ pub enum Starting {
     Beautiful,
     /// Every mod off.
     Empty,
+    /// The profile the Instance has already, with its Mods and its name. Offered only when it has Mods.
+    Keep,
 }
 
 impl Starting {
-    /// Both cards, in the order they are shown.
+    /// The cards of a first run, in the order they are shown; [`Starting::Keep`] is added when the profile has Mods.
     pub const ALL: [Starting; 2] = [Starting::Beautiful, Starting::Empty];
 
     /// The name the profile gets.
@@ -115,6 +117,8 @@ impl Starting {
         match self {
             Starting::Beautiful => "Beautiful",
             Starting::Empty => FIRST_PROFILE,
+            // The name the profile has; the page puts it in `State::profile`.
+            Starting::Keep => "",
         }
     }
 
@@ -123,6 +127,7 @@ impl Starting {
         match self {
             Starting::Beautiful => "Beautiful",
             Starting::Empty => "Empty",
+            Starting::Keep => "Keep my profile",
         }
     }
 
@@ -130,7 +135,7 @@ impl Starting {
     pub fn list(self) -> Option<&'static str> {
         match self {
             Starting::Beautiful => Some("beautiful"),
-            Starting::Empty => None,
+            Starting::Empty | Starting::Keep => None,
         }
     }
 }
@@ -160,37 +165,22 @@ impl ListPlan {
 /// What the install of the list reported, after it ran.
 pub type ListInstall = ListPlan;
 
-/// `raul modlist install <list> --instance <dir> --dry-run`: what the list would put in; nothing is written.
-pub fn list_preview_command(list: &str, instance: &str) -> Command {
-    Command::read(
-        "modlist-preview",
-        2,
-        &[
-            "modlist",
-            "install",
-            list,
-            "--instance",
-            instance,
-            "--dry-run",
-        ],
-    )
+/// `raul modlist install <list> --instance <dir> [--profile <name>] --dry-run`: what the list would put in; nothing is
+/// written.
+pub fn list_preview_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
+    let mut words = vec!["modlist", "install", list, "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    words.push("--dry-run");
+    Command::read("modlist-preview", 2, &words)
 }
 
-/// `raul modlist install <list> --instance <dir> --no-sort`: puts in the Mods whose archive is in the downloads folder,
-/// in the list's order. The sort is the Load order page's.
-pub fn list_install_command(list: &str, instance: &str) -> Command {
-    Command::write(
-        "modlist-install",
-        2,
-        &[
-            "modlist",
-            "install",
-            list,
-            "--instance",
-            instance,
-            "--no-sort",
-        ],
-    )
+/// `raul modlist install <list> --instance <dir> [--profile <name>] --no-sort`: puts in the Mods whose archive is in
+/// the downloads folder, in the list's order. The sort is the Load order page's.
+pub fn list_install_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
+    let mut words = vec!["modlist", "install", list, "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    words.push("--no-sort");
+    Command::write("modlist-install", 2, &words)
 }
 
 /// Reads what `raul modlist install --json` printed (a dry run or a run).
@@ -227,6 +217,26 @@ pub fn parse_list_plan(stdout: &str) -> Result<ListPlan, String> {
         elsewhere: count("elsewhere"),
         held: count("steps") - installed,
     })
+}
+
+/// The Profile the Mod list would go into, as `raul mods list` resolves it: the preview and the install both name it
+/// with `--profile`, so they cannot land in different ones.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Existing {
+    /// Its name.
+    pub profile: String,
+    /// The Mods it has already.
+    pub mods: usize,
+}
+
+/// Whether the starting profile was left as it came or the player pressed a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pick {
+    /// The card that came selected.
+    #[default]
+    Default,
+    /// The player chose it, or setup resumed with their choice.
+    Clicked,
 }
 
 /// Where the search for the TTW installer file is.
@@ -493,6 +503,10 @@ pub struct State {
     pub game_info: Option<GameInfo>,
     /// The starting profile chosen.
     pub starting: Starting,
+    /// The Profile of the Instance and what it holds, once read.
+    pub existing: Fetch<Existing>,
+    /// Whether the starting profile was picked by the player.
+    pub pick: Pick,
     /// What the chosen Mod list comes to in this Instance, once read.
     pub list_plan: Fetch<ListPlan>,
     /// What the install of the list did, once it ran.
@@ -538,6 +552,8 @@ impl Default for State {
             ttw_run: TtwRun::Idle,
             game_info: None,
             starting: Starting::Beautiful,
+            existing: Fetch::Idle,
+            pick: Pick::Default,
             list_plan: Fetch::Idle,
             list_install: Fetch::Idle,
             adding: false,
@@ -611,6 +627,7 @@ impl State {
         }
         if let Some(starting) = progress.starting {
             self.starting = starting;
+            self.pick = Pick::Clicked;
         }
         self.clamp();
     }
@@ -775,6 +792,45 @@ impl State {
     /// Skipping TTW is undone: the choice is open again.
     pub fn ask_ttw_again(&mut self) {
         self.ttw = Choice::Undecided;
+    }
+
+    /// The Profile the Mod list goes into: the one the Instance resolved, when it was read.
+    pub fn target_profile(&self) -> Option<&str> {
+        self.existing.ready().map(|e| e.profile.as_str())
+    }
+
+    /// Whether the Instance's profile has Mods that setup must not replace.
+    pub fn profile_has_mods(&self) -> bool {
+        self.existing.ready().is_some_and(|e| e.mods > 0)
+    }
+
+    /// Whether finishing the Profile step gives the profile the name of its card: not when it has Mods or the card
+    /// keeps it.
+    pub fn renames_profile(&self) -> bool {
+        self.starting != Starting::Keep && !self.profile_has_mods()
+    }
+
+    /// The Profile was read: a profile with Mods stays as it is unless the player picked a card.
+    pub fn existing_read(&mut self, existing: Existing, active_name: &str) {
+        let has_mods = existing.mods > 0;
+        self.existing = Fetch::Ready(existing);
+        if has_mods && self.pick == Pick::Default {
+            self.starting = Starting::Keep;
+            active_name.clone_into(&mut self.profile);
+        }
+    }
+
+    /// The player pressed a starting-profile card.
+    pub fn choose_starting(&mut self, starting: Starting, active_name: &str) {
+        self.pick = Pick::Clicked;
+        self.starting = starting;
+        let name = if starting == Starting::Keep {
+            active_name
+        } else {
+            starting.name()
+        };
+        name.clone_into(&mut self.profile);
+        self.list_install = Fetch::Idle;
     }
 
     /// Whether TTW is wanted.
@@ -1155,11 +1211,11 @@ mod tests {
         assert!(parse_list_plan("{}").is_err());
         assert!(parse_list_plan("nope").is_err());
         assert_eq!(
-            list_preview_command("beautiful", "/i").shown(),
-            "raul modlist install beautiful --instance /i --dry-run"
+            list_preview_command("beautiful", "/i", Some("Default")).shown(),
+            "raul modlist install beautiful --instance /i --profile Default --dry-run"
         );
-        assert!(!list_preview_command("beautiful", "/i").writes);
-        let install = list_install_command("beautiful", "/i");
+        assert!(!list_preview_command("beautiful", "/i", None).writes);
+        let install = list_install_command("beautiful", "/i", None);
         assert!(install.writes);
         assert_eq!(
             install.shown(),

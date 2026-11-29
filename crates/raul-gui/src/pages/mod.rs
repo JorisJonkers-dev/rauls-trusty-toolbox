@@ -52,6 +52,16 @@ pub enum Untested {
     Dismissed,
 }
 
+/// Whether setup is offered: the player left it by its logo, so Home does not hand the run back to it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SetupOffer {
+    /// Home may offer setup on a first run.
+    #[default]
+    Open,
+    /// Left by the logo, until Run setup again.
+    Left,
+}
+
 /// What the shell shares with the page it draws.
 #[derive(Debug, Default)]
 pub struct ShellState {
@@ -102,6 +112,8 @@ pub struct ShellState {
     pub restart_setup: bool,
     /// The native folder and file dialogs behind the Browse buttons; a shell that is not the real window has none.
     pub picker: crate::picker::Picker,
+    /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
+    pub setup: SetupOffer,
 }
 
 impl ShellState {

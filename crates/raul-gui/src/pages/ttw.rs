@@ -818,15 +818,34 @@ impl Ttw {
             .ask(&format!("ttw.{}", key.name()), ask, cx.repaint.clone());
     }
 
-    /// Saves the path a dialog gave; Cancel changes nothing.
+    /// Saves the path a dialog gave; Cancel changes nothing; a dialog that cannot open shows the typed path.
     fn take_picked(&mut self, cx: &mut PageCx<'_>) {
-        if let Some(Reply::Chosen(path)) = cx.shell.picker.take("ttw.game.fallout3") {
-            self.edit = None;
-            self.save_fallout3(cx, &path.to_string_lossy());
-        }
-        if let Some(Reply::Chosen(path)) = cx.shell.picker.take("ttw.ttw.package") {
-            self.edit = None;
-            self.save_package(cx, &path.to_string_lossy());
+        for (tag, key) in [
+            ("ttw.game.fallout3", Key::Fallout3),
+            ("ttw.ttw.package", Key::TtwPackage),
+        ] {
+            match cx.shell.picker.take(tag) {
+                Some(Reply::Chosen(path)) => {
+                    self.edit = None;
+                    let path = path.to_string_lossy();
+                    if key == Key::Fallout3 {
+                        self.save_fallout3(cx, &path);
+                    } else {
+                        self.save_package(cx, &path);
+                    }
+                }
+                Some(Reply::Unavailable) => {
+                    let current = self.state.sources.ready().and_then(|s| {
+                        if key == Key::Fallout3 {
+                            s.fallout3.clone()
+                        } else {
+                            s.package.clone()
+                        }
+                    });
+                    self.edit = Some((key, current.unwrap_or_default()));
+                }
+                Some(Reply::Cancelled) | None => {}
+            }
         }
     }
 
@@ -2403,6 +2422,77 @@ mod tests {
             h.query_by_role(eframe::egui::accesskit::Role::TextInput)
                 .is_none(),
             "no typed field when the dialog opened"
+        );
+    }
+
+    #[test]
+    fn a_dialog_that_cannot_open_shows_the_typed_path_and_cancel_changes_nothing() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        use egui_kittest::kittest::Queryable;
+        for (picker, typed) in [
+            (Answers::failing_at_the_click(), true),
+            (Answers::new(Reply::Cancelled), false),
+        ] {
+            let exec = std::sync::Arc::new(Recording::default());
+            let mut fixture = Fixture {
+                page: Box::new(Ttw::with(at(Step::Fallout3, sources(None, Some(PACKAGE))))),
+                ..fixture("fallout3-missing", State::default())
+            };
+            fixture.shell.picker = Picker::with(std::sync::Arc::new(picker));
+            let mut h = harness(fixture, exec.clone());
+            h.run();
+            h.get_by_label(BROWSE).click();
+            for _ in 0..30 {
+                h.run_steps(2);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let field = h
+                .query_by_role(eframe::egui::accesskit::Role::TextInput)
+                .is_some();
+            assert_eq!(field, typed);
+            assert!(exec.calls.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_dialog_answered_after_the_ttw_page_was_left_is_dropped_and_blocks_nothing() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        use egui_kittest::kittest::Queryable;
+        use raul_ui_model::pages::{PageId, View};
+        let exec = std::sync::Arc::new(Recording::default());
+        let backend = std::sync::Arc::new(Answers::held(Reply::Chosen("/late/fo3".into())));
+        let mut fixture = Fixture {
+            page: Box::new(Ttw::with(at(Step::Fallout3, sources(None, Some(PACKAGE))))),
+            ..fixture("fallout3-missing", State::default())
+        };
+        fixture.shell.picker = Picker::with(backend.clone());
+        let mut h = harness(fixture, exec.clone());
+        h.run();
+        h.get_by_label(BROWSE).click();
+        h.run_steps(4);
+        h.state_mut().open(View::Page(PageId::Versions));
+        h.run_steps(4);
+        assert!(
+            h.state_mut().shell_mut().picker.is_open(),
+            "still open: it blocks a second one"
+        );
+        backend.release();
+        for _ in 0..40 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!h.state_mut().shell_mut().picker.is_open());
+        h.state_mut()
+            .open(View::Flow(raul_ui_model::pages::Flow::Ttw));
+        h.run_steps(8);
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(1).is_some_and(|w| w == "set")),
+            "the old answer is not applied later"
         );
     }
 
