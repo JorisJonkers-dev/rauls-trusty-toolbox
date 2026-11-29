@@ -120,7 +120,7 @@ Feature: The Nexus key
 
   @US-NEXUS-02
   Scenario: Know what the check says
-    Then a Premium check shows "Premium", "Example account", "450 requests left this hour" and "Automatic"
+    Then a Premium check shows "Premium", "Example account", "450 requests left this hour" and the "Planned" chip for automatic downloads (#685)
     Given the test situation "Nexus check: Free account"
     Then it shows "Free" and "By hand"
     Given the test situation "Nexus check: key refused"
@@ -141,7 +141,7 @@ Feature: The Nexus key
   Scenario: Be asked for the key where a list needs it
     Given there is no key
     When I open "Beautiful"
-    Then I see "Add your Nexus key to download for you"
+    Then I see "Add your Nexus key"
     When I click "Add key…" and type a key and press Enter
     Then the dialog says "Premium account"
 
@@ -277,3 +277,26 @@ Feature: The extras
     Given the Toolbox was just updated
     When I click "Go back to" the earlier version on System and confirm
     Then the earlier version is shown
+
+  @US-EXTRA-08
+  Scenario: See the generated LOD on Mods
+    Given LOD is built for the profile
+    Then Mods has the row "Generated LOD" with the tag "Generated" and it is not counted as a mod
+    When the mods change after the build
+    Then the row says "LOD out of date"
+    When I switch the row off
+    Then its details say "It is off. A new run keeps it off."
+    When I click "Delete…" and confirm
+    Then the row is gone
+
+  @US-EXTRA-09
+  Scenario: Import a Mod Organizer 2 profile in setup
+    Given I am on the profile step of setup
+    When I click "Import a profile…" and pick a folder that is not Mod Organizer 2
+    Then I see "not a Mod Organizer 2 instance" and nothing is imported
+    When I pick a profile whose files disagree and click "Import"
+    Then I see every finding with its code and "Nothing was written"
+    When I pick a good profile and click "Import"
+    Then I see the progress and then the folders, hard-linked and copied files and what was left out
+    When I click "Use this profile"
+    Then setup starts with that profile

@@ -469,8 +469,8 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#720
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M2. Depends on: GUI-02, GUI-04.
-- Functions: F-LISTS-01 to F-LISTS-12, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01 to F-EXTRA-07, F-VERS-04 (the demo has them; see `COMMANDS.md`).
-- Stories: US-LISTS-01 to US-EXTRA-07 (`stories/lists.md`), US-TESTS-20.
+- Functions: F-LISTS-01 to F-LISTS-12, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01 to F-EXTRA-09, F-VERS-04 (the demo has them; see `COMMANDS.md`).
+- Stories: US-LISTS-01 to US-EXTRA-09 (`stories/lists.md`), US-TESTS-20.
 - Acceptance: Demo screens first (list picker, plan view, install progress, manual-download list), then new F-ids, stories and scenarios; #690 is built to them. Done in the demo: Mod lists, the Nexus key with automatic downloads (planned, #685), import and export, and the extras.
 - Gherkin: `features/lists.feature`
 
