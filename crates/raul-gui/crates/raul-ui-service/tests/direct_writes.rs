@@ -414,6 +414,36 @@ fn a_mods_page_command_without_its_mod_or_position_ends_as_a_usage_error_and_a_r
 }
 
 #[test]
+fn the_plugin_move_command_is_a_direct_job_and_needs_its_plugin_and_exactly_one_place() {
+    let words = |w: &[&str]| w.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+    let spec = JobSpec::new(JobId(6), Action::Plugins, Vec::new()).writing();
+    for rest in [
+        words(&["--before", "B.esp", "--instance", "/i"]),
+        words(&["A.esp", "--instance", "/i"]),
+        words(&[
+            "A.esp",
+            "--before",
+            "B.esp",
+            "--after",
+            "C.esp",
+            "--instance",
+            "/i",
+        ]),
+    ] {
+        let job = direct::for_command("plugins-move", &rest).unwrap();
+        let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+        assert_eq!(out.code, Some(5), "{rest:?}: {out:?}");
+    }
+    let nowhere = s(&std::env::temp_dir().join("no-such-instance-for-the-move"));
+    for place in ["--before", "--after"] {
+        let rest = words(&["A.esp", place, "B.esp", "--instance", &nowhere]);
+        let job = direct::for_command("plugins-move", &rest).unwrap();
+        let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+        assert_ne!(out.code, Some(0), "{place}: {out:?}");
+    }
+}
+
+#[test]
 fn the_plugin_switch_commands_are_direct_jobs_and_a_missing_plugin_is_a_usage_error() {
     let words = |w: &[&str]| w.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
     let spec = JobSpec::new(JobId(5), Action::Plugins, Vec::new()).writing();

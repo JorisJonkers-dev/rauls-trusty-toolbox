@@ -12,7 +12,8 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::load_order::{
-    APPLIED_STATUS, DISABLED_STATUS, ENABLED_STATUS, SORT, SWITCH_ACTION, UNDO, UNDONE_STATUS,
+    APPLIED_STATUS, DISABLED_STATUS, ENABLED_STATUS, MOVED_STATUS, SORT, SWITCH_ACTION, UNDO,
+    UNDONE_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -401,5 +402,90 @@ fn turning_on_a_plugin_whose_master_is_off_says_what_to_turn_on_first_and_names_
     assert!(
         !active(&f).contains(&"Patch.esp".to_owned()),
         "nothing was turned on"
+    );
+}
+
+/// The plugins of `loadorder.txt`, top to bottom.
+fn order(f: &Fixture) -> Vec<String> {
+    String::from_utf8(f.lists().1)
+        .unwrap()
+        .lines()
+        .map(|l| l.trim().to_owned())
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect()
+}
+
+fn on_load_order(f: &Fixture) -> Harness<'static, App> {
+    let jobs = Jobs::new(Arc::new(f.exec())).with_context(f.context());
+    let app = App::new(jobs);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 1000.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
+    settle(&mut h);
+    h.get_all_by_label(msg::PAGE_LOAD_ORDER)
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    h
+}
+
+#[test]
+fn alt_arrows_on_a_focused_grip_move_the_plugin_and_undo_puts_it_back() {
+    let f = Fixture::new();
+    let mut h = on_load_order(&f);
+    assert_eq!(
+        order(&f),
+        ["FalloutNV.esm", "Patch.esp", "Base.esp", "Other.esp"]
+    );
+
+    h.get_by_label("Move Other.esp").focus();
+    h.run_steps(4);
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    settle(&mut h);
+    assert_eq!(
+        order(&f),
+        ["FalloutNV.esm", "Patch.esp", "Other.esp", "Base.esp"]
+    );
+    assert_eq!(
+        h.state_mut().shell_mut().status.as_deref(),
+        Some(MOVED_STATUS.replace("{name}", "Other.esp").as_str())
+    );
+
+    // The grip keeps the focus after the list is read again, so the move can go on.
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    settle(&mut h);
+    assert_eq!(
+        order(&f),
+        ["FalloutNV.esm", "Patch.esp", "Base.esp", "Other.esp"]
+    );
+    let rested = f.lists();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    settle(&mut h);
+    assert_ne!(f.lists(), rested);
+
+    h.get_by_label(UNDO).click();
+    settle(&mut h);
+    assert_eq!(f.lists(), rested, "Undo restores both lists byte for byte");
+}
+
+#[test]
+fn dragging_a_grip_onto_another_row_moves_the_plugin_there() {
+    let f = Fixture::new();
+    let mut h = on_load_order(&f);
+    let grip = h.get_by_label("Move Other.esp").rect().center();
+    let target = h.get_by_label("Patch.esp").rect();
+    h.drag_at(grip);
+    h.run_steps(2);
+    h.hover_at(egui::pos2(grip.x, target.top()));
+    h.run_steps(2);
+    h.drop_at(egui::pos2(grip.x, target.top()));
+    settle(&mut h);
+    assert_eq!(
+        order(&f),
+        ["FalloutNV.esm", "Other.esp", "Patch.esp", "Base.esp"]
     );
 }
