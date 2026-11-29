@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795949841745,
+  "lastUpdate": 1795950484331,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15728,6 +15728,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.685014000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4bb459ec15a926a809837e08f7c2b9b534bc97c",
+          "message": "ci: hold the GUI to a 90% coverage floor (#782)\n\n* ci: hold the GUI to a 90% coverage floor\n\nThe GUI's tests must now run 90% of the lines a change touches, up from 70%,\nand 90% of all the workspace's lines. The total is checked only when the whole\nworkspace is tested, because a run of some packages would give a wrong total.\nA folder with no line in the report is an error, so a wrong path never passes.\nThe root crates keep the 70% rule for changed lines.\n\n* ci: test the whole GUI workspace so every pull request checks the total\n\nA pull request that selects only some of its packages would have skipped the\ntotal, and a drop would only have shown on main.",
+          "timestamp": "2026-11-29T11:05:45Z",
+          "tree_id": "f83794e19dd8e1ec52273c8272d74254e90d5356",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e4bb459ec15a926a809837e08f7c2b9b534bc97c"
+        },
+        "date": 1795950483197,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2962059999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.540726,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 46.341412999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.295775,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.164099,
             "unit": "ms"
           }
         ]
