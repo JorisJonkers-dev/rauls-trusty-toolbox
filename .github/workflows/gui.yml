@@ -125,7 +125,8 @@ jobs:
         env:
           # The ci profile of this workspace's .config/nextest.toml: no retries and a JUnit file for the feature catalogue.
           NEXTEST_PROFILE: ci
-          SELECT: ${{ inputs.args || '--workspace' }}
+          # Always the whole workspace, whatever the change selected: the total below needs every test.
+          SELECT: --workspace
         run: |
           # shellcheck disable=SC2086
           mise exec -- cargo llvm-cov nextest $SELECT --locked --lcov --output-path lcov.info
@@ -150,13 +151,12 @@ jobs:
             crates/raul-gui/tests/snapshots/**/*.diff.png
           if-no-files-found: ignore
 
-      # 90% of the changed lines on every run. The 90% total only when the whole workspace was tested: a run of some
-      # packages would count the others' lines as not covered.
+      # 90% of the changed lines and 90% of all the workspace's lines, on every run.
       - name: Coverage gate (90%)
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           MIN: "90"
           TOTAL_IN: crates/raul-gui
-          TOTAL_MIN: ${{ (inputs.args || '--workspace') == '--workspace' && '90' || '' }}
+          TOTAL_MIN: "90"
         run: ../../scripts/ci/coverage-gate.sh lcov.info

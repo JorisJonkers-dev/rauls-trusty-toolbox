@@ -8,9 +8,8 @@
 A pull request must run that share of the executable lines it adds or edits in a test. Both steps run
 `scripts/ci/coverage-gate.sh` and `Pipeline Complete` gates on them, so a pull request below the line cannot merge. The
 70% rule is the estate's (nv-rs `docs/fork/COVERAGE.md`, ttwright-rs `docs/COVERAGE.md`, which this copies); the GUI
-has the higher floor. The GUI's total counts every executable line of its workspace in the report. It is checked only
-when the whole workspace is tested: when CI tests some of its packages, the total would be wrong, and only the changed
-lines are gated. The floor is reached with tests, never by leaving files or lines out. A line that ran is not yet a
+has the higher floor. The GUI's total counts every executable line of its workspace in the report. A run of some
+packages would give a wrong total, so the tests job of `gui.yml` always tests the whole workspace. The floor is reached with tests, never by leaving files or lines out. A line that ran is not yet a
 behaviour that was checked, so flows still need tests that assert on what they do.
 
 1. `cargo llvm-cov nextest --workspace --lcov --output-path lcov.info` runs the workspace tests once, instrumented.
