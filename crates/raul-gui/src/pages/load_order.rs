@@ -1397,7 +1397,7 @@ fn preview() -> State {
     s
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 pub fn fixtures() -> Vec<Fixture> {
     let large: Vec<String> = (1..=60)
         .map(|i| format!("SamplePlugin{i:02}.esp"))

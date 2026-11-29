@@ -101,8 +101,8 @@ eframe = { version = "=0.37.0", default-features = false, features = ["accesskit
 # The native file and folder dialogs (MIT). On Linux they go through the XDG desktop portal over D-Bus, so there is no
 # GTK to build or ship; on Windows and macOS they are the system dialogs.
 rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal"] }
-# Headless page tests; snapshots render through wgpu, on a software adapter in CI.
-egui_kittest = { version = "=0.37.0", features = ["eframe", "snapshot", "wgpu"] }
+# Headless page tests. `wgpu` is for `examples/pictures.rs` only, which draws the pages for a person to look at.
+egui_kittest = { version = "=0.37.0", features = ["eframe", "wgpu"] }
 
 # Cargo reads [patch] and [profile] from the root of the build only, so the settings of nv-rs's root Cargo.toml that
 # the engine needs are repeated here; tools/check-component-locks keeps them equal. wgpu-hal is nv-rs's vendored

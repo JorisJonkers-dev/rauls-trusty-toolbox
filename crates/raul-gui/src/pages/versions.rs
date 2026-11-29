@@ -740,7 +740,7 @@ fn update_answer(out: &Output) -> Result<(Shipped, Option<Release>), String> {
     parse_update(&out.stdout).map_err(|_| UPDATE_FAILED.detail.to_owned())
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 pub fn fixtures() -> Vec<Fixture> {
     let shipped = Shipped {
         raul: "0.2.0".into(),
@@ -811,7 +811,7 @@ pub fn fixtures() -> Vec<Fixture> {
     .collect()
 }
 
-/// The states of the update steps the snapshot tests render.
+/// The states of the update steps the tests run.
 fn step_fixtures(shipped: &Shipped) -> Vec<Fixture> {
     let steps = |apply: Apply, previous: Option<&str>| {
         Versions::with(State {

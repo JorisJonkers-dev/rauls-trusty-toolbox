@@ -280,10 +280,10 @@ pub trait Page {
     }
 }
 
-/// A named state of a page that the snapshot tests render (UI-RULES S1): empty, loading, error, long text, large
+/// A named state of a page that the tests run (UI-RULES S1): empty, loading, error, long text, large
 /// list, done.
 pub struct Fixture {
-    /// The state's name; the snapshot is `<view>-<name>.png` in `tests/snapshots/<view>/`.
+    /// The state's name; `examples/pictures.rs` draws it as `<view>/<view>-<name>.png`.
     pub name: &'static str,
     /// The page in that state.
     pub page: Box<dyn Page>,

@@ -19,10 +19,6 @@ const GAME_EXTENSIONS: [&str; 9] = [
 ];
 const GAME_FOLDERS: [&str; 6] = ["meshes", "textures", "interface", "sound", "music", "video"];
 
-/// Folders whose images our own tests make (rendered screenshots of the window): they are output of the code, not
-/// assets, and are not listed one by one.
-const GENERATED: [&str; 1] = ["crates/raul-gui/tests/snapshots/"];
-
 fn extension(path: &str) -> String {
     Path::new(path)
         .extension()
@@ -46,7 +42,6 @@ fn problems(files: &[String], listed: &BTreeSet<String>) -> Vec<String> {
             found.push(format!("{file}: a game-style path ({folder}/)"));
         }
         if ASSET_EXTENSIONS.contains(&ext.as_str())
-            && !GENERATED.iter().any(|g| file.starts_with(g))
             && !listed.contains(file)
             && !listed
                 .iter()
@@ -175,12 +170,9 @@ fn game_style_formats_and_paths_fail_even_when_listed() {
 }
 
 #[test]
-fn a_listed_asset_that_is_gone_fails_and_generated_screenshots_need_no_listing() {
+fn a_listed_asset_that_is_gone_fails() {
     let listed: BTreeSet<String> = ["gone.png".to_owned()].into();
-    let found = problems(
-        &strings(&["crates/raul-gui/tests/snapshots/home/home.png"]),
-        &listed,
-    );
+    let found = problems(&[], &listed);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("but not in the repository"));
 }
