@@ -153,6 +153,12 @@ impl Stability {
         self.known.retain(|k| k.signature != sig);
     }
 
+    /// Every known-stable setup, in the order they were first recorded.
+    #[must_use]
+    pub fn known(&self) -> &[KnownStable] {
+        &self.known
+    }
+
     /// Returns the most recent known-stable entry.
     #[must_use]
     pub fn last_stable(&self) -> Option<&KnownStable> {
@@ -298,5 +304,22 @@ mod tests {
             ttw: false,
         };
         assert_eq!(st.banner_for(&one_on), Banner::RecommendTest);
+    }
+
+    #[test]
+    fn the_known_setups_are_listed_in_the_order_they_passed_and_forgotten_ones_are_gone() {
+        let mut st = Stability::default();
+        assert_eq!(st.known().len(), 0);
+        st.record_pass("a".into(), "one".into(), 10);
+        st.record_pass("b".into(), "two".into(), 20);
+        st.record_pass("a".into(), "again".into(), 30);
+        let names: Vec<_> = st
+            .known()
+            .iter()
+            .map(|k| (k.signature.as_str(), k.at_secs))
+            .collect();
+        assert_eq!(names, [("a", 30), ("b", 20)]);
+        st.forget("a");
+        assert_eq!(st.known().len(), 1);
     }
 }

@@ -27,6 +27,7 @@ pub mod inproc;
 pub mod jobs;
 pub mod lifecycle;
 pub mod nexus;
+pub mod pictures;
 pub mod registry;
 pub mod service;
 pub mod stability;

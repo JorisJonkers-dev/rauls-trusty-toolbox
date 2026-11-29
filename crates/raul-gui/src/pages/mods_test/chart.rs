@@ -1,0 +1,401 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The benchmark card's result: the four numbers of the latest run and the history chart of every run kept for the
+//! profile (average frame rate, the 1 % low dashed, a marker where the mod setup changed), drawn with the painter.
+//!
+//! Each run is a point that can be hovered, reached with Tab and the arrow keys, and read: the line under the chart says
+//! what the point under the pointer or the key says. Nothing here makes up a run: no run, no chart.
+
+use super::{
+    CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, TILE_AGAINST,
+    TILE_AVERAGE, TILE_FIRST, TILE_FRAME, TILE_LOW, TILE_LOW_NOTE,
+};
+use crate::theme::Tokens;
+use crate::widgets::{self, Tone, tag};
+use eframe::egui::{self, RichText};
+use raul_ui_model::pages::mods_test::chart::{CHART_RUNS, Scale, point_text, step_focus};
+use raul_ui_model::pages::mods_test::short_date;
+use raul_ui_service::benchmark::{BenchmarkRecord, BenchmarkResult, SetupChange};
+
+/// What the chart remembers between frames: the point the pointer or the keyboard last chose.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ChartState {
+    /// The point last activated or focused, by index in the history.
+    pub chosen: Option<usize>,
+}
+
+/// "14:05" (UTC) of Unix seconds.
+fn hour_minute(secs: u64) -> String {
+    format!("{:02}:{:02}", secs % 86_400 / 3600, secs % 3600 / 60)
+}
+
+/// The labels under the points: the day, and the time too where a neighbour is on the same day.
+fn labels_of(times: &[u64]) -> Vec<String> {
+    times
+        .iter()
+        .enumerate()
+        .map(|(i, at)| {
+            let day = short_date(*at);
+            let shares = |j: usize| times.get(j).is_some_and(|o| short_date(*o) == day);
+            if shares(i.wrapping_sub(1)) || shares(i + 1) {
+                format!("{day} {}", hour_minute(*at))
+            } else {
+                day
+            }
+        })
+        .collect()
+}
+
+/// The four numbers of the latest run and the history chart under them.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn result_view(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    record: &BenchmarkRecord,
+    state: &mut ChartState,
+) {
+    let Some(last) = record.last() else {
+        return;
+    };
+    tiles(ui, t, last, record);
+    ui.add_space(12.0);
+    history(ui, t, record, state);
+}
+
+/// The four stat tiles.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn tiles(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &BenchmarkRecord) {
+    let against = record.against_percent();
+    let when = record.previous().map(|p| short_date(p.at_secs));
+    let gap = 8.0;
+    // Four tiles in a row, two by two in a narrow window.
+    let columns: f32 = if ui.available_width() >= 560.0 {
+        4.0
+    } else {
+        2.0
+    };
+    let width = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor();
+    let (value, color) = match against {
+        Some(p) => (
+            format!("{p:+.0} %"),
+            Some(if p >= 0.0 {
+                t.ok.color()
+            } else {
+                t.warn.color()
+            }),
+        ),
+        None => ("\u{2014}".to_owned(), None),
+    };
+    let title = when
+        .as_ref()
+        .map_or_else(|| TILE_FIRST.to_owned(), |d| format!("{TILE_AGAINST} {d}"));
+    let average = format!("{:.0} fps", last.avg_fps);
+    let low = format!("{:.0} fps", last.low1_fps);
+    let frame = format!("{:.1} ms", last.frame_ms);
+    let p99 = format!("p99 {:.1} ms", last.p99_ms);
+    let tiles = [
+        (TILE_AVERAGE, average, Some(t.ok.color()), None),
+        (TILE_LOW, low, None, Some(TILE_LOW_NOTE.to_owned())),
+        (TILE_FRAME, frame, None, Some(p99)),
+        (title.as_str(), value, color, None),
+    ];
+    for row in tiles.chunks(columns as usize) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (label, value, color, sub) in row {
+                tile(ui, t, width, label, value, *color, sub.as_deref());
+            }
+        });
+        ui.add_space(gap);
+    }
+}
+
+/// One stat tile: its label, its big value (in `color` when given) and a small line under it.
+fn tile(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    width: f32,
+    label: &str,
+    value: &str,
+    color: Option<egui::Color32>,
+    sub: Option<&str>,
+) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 92.0), egui::Sense::hover());
+    let name = sub.map_or_else(
+        || format!("{label}: {value}"),
+        |sub| format!("{label}: {value}, {sub}"),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    ui.painter()
+        .rect_filled(rect, widgets::sizes::ROW_RADIUS, t.raise2.color());
+    let mut inner = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink(14.0))
+            .layout(egui::Layout::top_down(egui::Align::LEFT)),
+    );
+    inner.add(egui::Label::new(RichText::new(label).color(t.muted.color())).truncate());
+    inner.label(
+        RichText::new(value)
+            .size(22.0)
+            .color(color.unwrap_or_else(|| t.text.color()))
+            .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
+    );
+    if let Some(sub) = sub {
+        inner.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).truncate());
+    }
+}
+
+/// The geometry of the plot for `n` points in `rect`.
+struct Plot {
+    area: egui::Rect,
+    n: usize,
+    scale: Scale,
+}
+
+impl Plot {
+    fn x(&self, i: usize) -> f32 {
+        if self.n < 2 {
+            self.area.center().x
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            let at = i as f32 / (self.n - 1) as f32;
+            self.area.left() + self.area.width() * at
+        }
+    }
+
+    fn y(&self, value: f64) -> f32 {
+        self.area.bottom() - self.scale.fraction(value) * self.area.height()
+    }
+}
+
+/// The history chart: the last [`CHART_RUNS`] runs, the legend and the line that reads the point chosen.
+#[allow(clippy::too_many_lines)]
+fn history(ui: &mut egui::Ui, t: &Tokens, record: &BenchmarkRecord, state: &mut ChartState) {
+    let total = record.runs.len();
+    if total < 2 {
+        ui.label(RichText::new(CHART_EMPTY).color(t.muted.color()));
+        return;
+    }
+    let first = total.saturating_sub(CHART_RUNS);
+    let runs = &record.runs[first..];
+    let times: Vec<u64> = runs.iter().map(|r| r.result.at_secs).collect();
+    let labels = labels_of(&times);
+    let changes: Vec<SetupChange> = record
+        .setup_changes()
+        .into_iter()
+        .filter(|c| c.at > first)
+        .collect();
+    let Some(scale) = Scale::of(
+        runs.iter()
+            .flat_map(|r| [r.result.avg_fps, r.result.low1_fps]),
+    ) else {
+        return;
+    };
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 214.0),
+        egui::Sense::hover(),
+    );
+    let plot = Plot {
+        area: egui::Rect::from_min_max(
+            rect.min + egui::vec2(44.0, 20.0),
+            rect.max - egui::vec2(24.0, 44.0),
+        ),
+        n: runs.len(),
+        scale,
+    };
+    let painter = ui.painter_at(rect);
+    let font = egui::FontId::proportional(12.0);
+    for tick in scale.ticks() {
+        let at = plot.y(tick);
+        painter.hline(
+            plot.area.x_range(),
+            at,
+            egui::Stroke::new(1.0, t.line.color()),
+        );
+        painter.text(
+            egui::pos2(plot.area.left() - 8.0, at),
+            egui::Align2::RIGHT_CENTER,
+            format!("{tick:.0}"),
+            font.clone(),
+            t.muted.color(),
+        );
+    }
+    // The labels under the points: all of them when they fit, else every few.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let every = ((plot.n as f32 * 76.0 / plot.area.width().max(1.0)).ceil() as usize).max(1);
+    for (i, label) in labels.iter().enumerate() {
+        if i % every == 0 || i + 1 == plot.n {
+            painter.text(
+                egui::pos2(plot.x(i).min(rect.right() - 36.0), rect.bottom() - 22.0),
+                egui::Align2::CENTER_TOP,
+                label,
+                font.clone(),
+                t.muted.color(),
+            );
+        }
+    }
+    // The markers where the setup changed, between the two runs it changed.
+    let mut marker_hit: Option<String> = None;
+    for change in &changes {
+        let i = change.at - first;
+        let x = f32::midpoint(plot.x(i - 1), plot.x(i));
+        painter.add(egui::Shape::dashed_line(
+            &[
+                egui::pos2(x, plot.area.top() - 4.0),
+                egui::pos2(x, plot.area.bottom()),
+            ],
+            egui::Stroke::new(1.0, t.info.color()),
+            3.0,
+            4.0,
+        ));
+        let spot = egui::pos2(x, plot.area.top() - 6.0);
+        painter.circle_filled(spot, 4.5, t.info.color());
+        let text = change.text();
+        let response = ui.interact(
+            egui::Rect::from_center_size(spot, egui::vec2(24.0, 24.0)),
+            ui.scope_id().with(("setup-change", change.at)),
+            egui::Sense::click(),
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Setup changed: {text}"))
+        });
+        if response.hovered() || response.has_focus() {
+            marker_hit = Some(format!("Setup changed: {text}"));
+            painter.circle_stroke(spot, 8.0, egui::Stroke::new(1.5, t.text.color()));
+        }
+    }
+    // The lines.
+    let low: Vec<egui::Pos2> = runs
+        .iter()
+        .enumerate()
+        .map(|(i, r)| egui::pos2(plot.x(i), plot.y(r.result.low1_fps)))
+        .collect();
+    let avg: Vec<egui::Pos2> = runs
+        .iter()
+        .enumerate()
+        .map(|(i, r)| egui::pos2(plot.x(i), plot.y(r.result.avg_fps)))
+        .collect();
+    painter.extend(egui::Shape::dashed_line(
+        &low,
+        egui::Stroke::new(1.6, t.muted.color()),
+        5.0,
+        5.0,
+    ));
+    painter.add(egui::Shape::line(
+        avg.clone(),
+        egui::Stroke::new(2.4, t.accent.color()),
+    ));
+    // The points: each one is a control that can be hovered, tabbed to and read.
+    let mut pointed: Option<usize> = None;
+    let ids: Vec<egui::Id> = (0..runs.len())
+        .map(|i| ui.scope_id().with(("run-point", first + i)))
+        .collect();
+    let mut move_to: Option<usize> = None;
+    for (i, run) in runs.iter().enumerate() {
+        let text = point_text(
+            run.result.avg_fps,
+            run.result.low1_fps,
+            &labels[i],
+            changes
+                .iter()
+                .find(|c| c.at - first == i)
+                .map(SetupChange::text)
+                .as_deref(),
+        );
+        let response = ui.interact(
+            egui::Rect::from_center_size(avg[i], egui::vec2(24.0, 24.0)),
+            ids[i],
+            egui::Sense::click(),
+        );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+        let focused = response.has_focus();
+        if focused {
+            // The arrows walk the points here: the toolkit must not also move the focus on its own.
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        ..egui::EventFilter::default()
+                    },
+                );
+            });
+            let keys = ui.input(|input| {
+                (
+                    input.key_pressed(egui::Key::ArrowRight),
+                    input.key_pressed(egui::Key::ArrowLeft),
+                )
+            });
+            if keys.0 {
+                move_to = step_focus(Some(i), runs.len(), true);
+            } else if keys.1 {
+                move_to = step_focus(Some(i), runs.len(), false);
+            }
+        }
+        if response.clicked() {
+            state.chosen = Some(first + i);
+        }
+        if response.hovered() || focused {
+            pointed = Some(i);
+            if focused {
+                state.chosen = Some(first + i);
+            }
+        }
+        let radius = if pointed == Some(i) || state.chosen == Some(first + i) {
+            6.5
+        } else {
+            4.5
+        };
+        painter.circle_filled(avg[i], radius, t.accent.color());
+        if focused {
+            painter.circle_stroke(avg[i], radius + 4.0, egui::Stroke::new(2.0, t.text.color()));
+        }
+    }
+    if let Some(to) = move_to {
+        ui.memory_mut(|m| m.request_focus(ids[to]));
+    }
+    // The legend, and the line that reads the point.
+    ui.horizontal_wrapped(|ui| {
+        tag(ui, Tone::Accent, CHART_LEGEND_AVERAGE);
+        tag(ui, Tone::Neutral, CHART_LEGEND_LOW);
+        if !changes.is_empty() {
+            tag(ui, Tone::Info, CHART_LEGEND_CHANGES);
+        }
+    });
+    ui.add_space(4.0);
+    let shown = pointed
+        .or_else(|| state.chosen.and_then(|c| c.checked_sub(first)))
+        .filter(|i| *i < runs.len())
+        .unwrap_or(runs.len() - 1);
+    let reading = marker_hit.unwrap_or_else(|| {
+        let run = &runs[shown];
+        point_text(
+            run.result.avg_fps,
+            run.result.low1_fps,
+            &labels[shown],
+            changes
+                .iter()
+                .find(|c| c.at - first == shown)
+                .map(SetupChange::text)
+                .as_deref(),
+        )
+    });
+    ui.add(egui::Label::new(RichText::new(reading).color(t.muted.color())).wrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_carry_the_time_only_where_a_day_repeats() {
+        let day = 1_732_752_000_u64;
+        let labels = labels_of(&[day - 86_400 * 3, day, day + 3600, day + 86_400 * 2]);
+        assert_eq!(labels, ["25 Nov", "28 Nov 00:00", "28 Nov 01:00", "30 Nov"]);
+        assert_eq!(labels_of(&[]).len(), 0);
+        assert_eq!(hour_minute(day + 14 * 3600 + 5 * 60), "14:05");
+    }
+}
