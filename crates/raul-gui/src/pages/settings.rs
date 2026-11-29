@@ -11,6 +11,7 @@ use super::home::Mark;
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::jobs::Jobs;
+use crate::picker::{Ask, Reply};
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Row, Tone};
@@ -436,46 +437,119 @@ impl Page for Settings {
 }
 
 impl Settings {
+    /// Opens the system dialog for the path of `key`: a folder, or the installer file.
+    fn browse(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        let start = self
+            .state
+            .field(key)
+            .map(|f| f.draft.trim().to_owned())
+            .filter(|d| !d.is_empty())
+            .map(std::path::PathBuf::from)
+            .and_then(|p| {
+                if p.is_dir() {
+                    Some(p)
+                } else {
+                    p.parent().map(std::path::Path::to_path_buf)
+                }
+            });
+        let ask = if key == Key::TtwPackage {
+            Ask::file(label_of(key), &["7z", "zip", "rar", "mpi", "ttw"], start)
+        } else {
+            Ask::folder(label_of(key), start)
+        };
+        cx.shell
+            .picker
+            .ask(&format!("settings.{}", key.name()), ask, cx.repaint.clone());
+    }
+
+    /// Saves the path a dialog gave, as if it had been typed; Cancel changes nothing.
+    fn take_picked(&mut self, cx: &mut PageCx<'_>) {
+        for key in [
+            Key::NewVegas,
+            Key::Fallout3,
+            Key::TtwPackage,
+            Key::StorageRoot,
+        ] {
+            if let Some(Reply::Chosen(path)) =
+                cx.shell.picker.take(&format!("settings.{}", key.name()))
+                && let Some(f) = self.state.field_mut(key)
+            {
+                f.draft = path.to_string_lossy().into_owned();
+                f.save = Save::Idle;
+                self.save(cx, key);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, file: &str, instance: Option<&str>) {
         let mut leave = None;
         let mut find = None;
+        let mut browse = None;
+        let dialog = cx.shell.picker.available();
+        self.take_picked(cx);
         let ttw_added = self.ttw_installed == Some(true);
         section(ui, "games", SECTION_GAMES, |ui| {
             for key in [Key::NewVegas, Key::Fallout3] {
                 if let Some(f) = self.state.field_mut(key) {
-                    let act = path_row(ui, f, label_of(key), hint_of(key), required(key), true);
+                    let act = path_row(
+                        ui,
+                        f,
+                        label_of(key),
+                        hint_of(key),
+                        required(key),
+                        true,
+                        dialog,
+                    );
                     if act.leave {
                         leave = Some(key);
                     }
                     if act.find {
                         find = Some(key);
                     }
+                    if act.browse {
+                        browse = Some(key);
+                    }
                 }
             }
             if ttw_added {
                 ttw_mod_row(ui, cx);
-            } else if let Some(f) = self.state.field_mut(Key::TtwPackage)
-                && installer_row(ui, f)
-            {
-                leave = Some(Key::TtwPackage);
+            } else if let Some(f) = self.state.field_mut(Key::TtwPackage) {
+                let act = installer_row(ui, f, dialog);
+                if act.leave {
+                    leave = Some(Key::TtwPackage);
+                }
+                if act.browse {
+                    browse = Some(Key::TtwPackage);
+                }
             }
         });
         section(ui, "storage", SECTION_STORAGE, |ui| {
-            if let Some(f) = self.state.field_mut(Key::StorageRoot)
-                && path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true, false).leave
-            {
-                leave = Some(Key::StorageRoot);
+            if let Some(f) = self.state.field_mut(Key::StorageRoot) {
+                let act = path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true, false, dialog);
+                if act.leave {
+                    leave = Some(Key::StorageRoot);
+                }
+                if act.browse {
+                    browse = Some(Key::StorageRoot);
+                }
             }
             value_row(ui, LABEL_INSTANCE, HINT_INSTANCE, instance, true);
             value_row(ui, CONFIG_FILE, "", Some(file), true);
             // The installer path stays reachable once TTW is a Mod: it is only needed to install again.
-            if ttw_added
-                && let Some(f) = self.state.field_mut(Key::TtwPackage)
-                && installer_row(ui, f)
-            {
-                leave = Some(Key::TtwPackage);
+            if ttw_added && let Some(f) = self.state.field_mut(Key::TtwPackage) {
+                let act = installer_row(ui, f, dialog);
+                if act.leave {
+                    leave = Some(Key::TtwPackage);
+                }
+                if act.browse {
+                    browse = Some(Key::TtwPackage);
+                }
             }
         });
+        if let Some(key) = browse {
+            self.browse(cx, key);
+        }
         if let Some(key) = leave {
             self.save(cx, key);
         }
@@ -643,6 +717,7 @@ fn path_row(
     hint: &str,
     required: bool,
     find: bool,
+    dialog: bool,
 ) -> PathAction {
     let mut act = PathAction::default();
     let mut browse = false;
@@ -675,8 +750,10 @@ fn path_row(
             .hint_text(MARK_NOT_SET)
             .desired_width((ui.available_width() - 200.0).clamp(80.0, 340.0));
         let response = ui.add_enabled(!saving, edit).accessible_name(label);
-        if browse && !saving {
-            // Browse is typed-path editing, as on the TTW page: it puts the cursor in the field.
+        act.browse = browse && dialog && !saving;
+        if browse && !dialog && !saving {
+            // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor in the
+            // field.
             response.request_focus();
         }
         if !f.draft.is_empty() {
@@ -695,10 +772,10 @@ fn path_row(
     act
 }
 
-/// The TTW installer path row; it is left when its field was left with a change to save.
-fn installer_row(ui: &mut egui::Ui, f: &mut Field) -> bool {
+/// The TTW installer path row.
+fn installer_row(ui: &mut egui::Ui, f: &mut Field, dialog: bool) -> PathAction {
     let key = Key::TtwPackage;
-    path_row(ui, f, label_of(key), hint_of(key), false, false).leave
+    path_row(ui, f, label_of(key), hint_of(key), false, false, dialog)
 }
 
 /// The demo's Tale of Two Wastelands row: TTW is a Mod, with a link to it in the mod list.
@@ -727,6 +804,8 @@ struct PathAction {
     leave: bool,
     /// Find was pressed.
     find: bool,
+    /// Browse was pressed and a dialog can open: the page asks the shell's picker.
+    browse: bool,
 }
 
 impl Settings {
@@ -1501,6 +1580,38 @@ mod tests {
         assert_eq!(h.query_all_by_label(FIND).count(), 2);
         assert!(h.query_all_by_label(MARK_FOUND).count() >= 3);
         assert!(h.query_by_label(LABEL_TTW_MOD).is_none());
+    }
+
+    #[test]
+    fn browse_opens_the_dialog_and_saves_the_folder_it_gives_and_cancel_changes_nothing() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        for (reply, saved) in [
+            (Reply::Chosen("/picked/new-vegas".into()), true),
+            (Reply::Cancelled, false),
+        ] {
+            let exec = Arc::new(Recording::default());
+            let mut fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
+            fixture.shell.picker = Picker::with(Arc::new(Answers::new(reply)));
+            let app = App::fixture(fixture, Jobs::new(exec.clone()).scripted(&["config-set"]));
+            let mut h = Harness::builder()
+                .with_size([1280.0, 1800.0])
+                .build_eframe(|cc| {
+                    crate::set_up(&cc.egui_ctx);
+                    app
+                });
+            h.run_steps(8);
+            h.get_all_by_label(BROWSE).next().unwrap().click();
+            for _ in 0..50 {
+                h.run_steps(2);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let calls = exec.calls.lock().unwrap().clone();
+            let set = calls.iter().any(|c| {
+                c.starts_with(&["config".to_owned(), "set".into(), "game.newvegas".into()])
+                    && c[3] == "/picked/new-vegas"
+            });
+            assert_eq!(set, saved, "{calls:?}");
+        }
     }
 
     #[test]

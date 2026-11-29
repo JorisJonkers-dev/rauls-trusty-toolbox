@@ -99,6 +99,8 @@ pub struct ShellState {
     pub rename_profile: Option<String>,
     /// Set by Settings when "Run setup again" is pressed: the wizard forgets its progress and starts at Welcome.
     pub restart_setup: bool,
+    /// The native folder and file dialogs behind the Browse buttons; a shell that is not the real window has none.
+    pub picker: crate::picker::Picker,
 }
 
 impl ShellState {
