@@ -656,6 +656,66 @@ pub fn show(ui: &mut egui::Ui, icon: Icon, size: f32, colour: Color32) -> egui::
 mod tests {
     use super::*;
 
+    /// Every icon of the set.
+    const ALL: &[Icon] = &[
+        Icon::Home,
+        Icon::Mods,
+        Icon::Load,
+        Icon::Lod,
+        Icon::Versions,
+        Icon::Doctor,
+        Icon::Settings,
+        Icon::Ttw,
+        Icon::App,
+        Icon::Check,
+        Icon::Ok,
+        Icon::Warn,
+        Icon::Err,
+        Icon::Info,
+        Icon::Off,
+        Icon::Run,
+        Icon::Search,
+        Icon::Play,
+        Icon::Stop,
+        Icon::Chev,
+        Icon::Chevd,
+        Icon::Up,
+        Icon::Down,
+        Icon::Dl,
+        Icon::Folder,
+        Icon::Copy,
+        Icon::Term,
+        Icon::Lock,
+        Icon::Refresh,
+        Icon::Plus,
+        Icon::X,
+        Icon::Undo,
+        Icon::Bolt,
+        Icon::Flask,
+        Icon::Camera,
+        Icon::Clock,
+        Icon::Box,
+        Icon::Sliders,
+        Icon::Trash,
+        Icon::Edit,
+        Icon::Dup,
+        Icon::Help,
+        Icon::Star,
+        Icon::Link,
+        Icon::Ext,
+        Icon::User,
+        Icon::Drive,
+        Icon::Eye,
+        Icon::Shield,
+        Icon::Redo,
+        Icon::Key,
+        Icon::Pin,
+        Icon::More,
+        Icon::Folderplus,
+        Icon::Code,
+        Icon::Archive,
+    ];
+
     #[test]
     fn every_icon_parses_to_pieces_inside_the_grid() {
         for icon in [
@@ -726,5 +786,71 @@ mod tests {
             3,
             "the three dots of the more icon"
         );
+    }
+
+    #[test]
+    fn every_icon_of_the_set_has_shapes_in_the_grid() {
+        for icon in ALL.iter().copied() {
+            let pieces = pieces(icon);
+            assert!(!pieces.is_empty(), "{icon:?} has no shapes");
+            assert!(
+                pieces
+                    .iter()
+                    .flat_map(|p| p.points.iter())
+                    .all(|q| q.x.is_finite()
+                        && (-1.0..=25.0).contains(&q.x)
+                        && (-1.0..=25.0).contains(&q.y)),
+                "{icon:?} leaves the grid"
+            );
+        }
+    }
+
+    #[test]
+    fn every_icon_paints_at_any_turn_and_in_a_small_size() {
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([200.0, 200.0])
+            .build_ui(|ui| {
+                for icon in ALL.iter().copied() {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                    paint(ui.painter(), rect, icon, Color32::WHITE);
+                    paint_turned(ui.painter(), rect, icon, Color32::WHITE, 1.0);
+                    show(ui, icon, 12.0, Color32::WHITE);
+                }
+            });
+        h.run();
+    }
+
+    #[test]
+    fn path_data_reads_curves_smooth_curves_arcs_and_closing() {
+        let shapes = path("M1 1 Q2 3 3 1 S5 -1 6 1 C7 2 8 2 9 1 z m1 1 l2 0 h1 v1 a2 2 0 11 2 2");
+        assert_eq!(
+            shapes.len(),
+            2,
+            "a close ends the first piece, m starts the next"
+        );
+        assert!(shapes[0].1, "the closed piece is closed");
+        assert!(shapes[0].0.len() > 20, "the curves are flattened to points");
+        assert!(!shapes[1].1);
+        // A zero-sized arc is a straight line to its end; an unknown command ends the path.
+        let flat = path("M0 0 A0 5 0 00 4 4");
+        assert_eq!(flat[0].0.last().copied(), Some(Pos2::new(4.0, 4.0)));
+        let stopped = path("M0 0 L1 1 X 5 5 L9 9");
+        assert_eq!(stopped[0].0.len(), 2, "nothing after an unknown command");
+        assert_eq!(path("").len(), 0);
+    }
+
+    #[test]
+    fn a_square_rect_a_round_rect_and_an_unknown_element_parse() {
+        let square = parse(r#"<rect x="1" y="1" width="4" height="4"/>"#);
+        assert_eq!(square[0].points.len(), 4, "no radius is four corners");
+        let round = parse(r#"<rect x="1" y="1" width="8" height="8" rx="2"/>"#);
+        assert!(round[0].points.len() > 4);
+        assert!(
+            parse(r#"<text x="1"/>"#).is_empty(),
+            "elements the set does not use are skipped"
+        );
+        let dim = parse(r#"<circle cx="5" cy="5" r="4" opacity=".25"/>"#);
+        assert!((dim[0].alpha - 0.25).abs() < f32::EPSILON);
     }
 }
