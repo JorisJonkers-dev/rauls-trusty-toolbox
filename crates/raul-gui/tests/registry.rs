@@ -182,7 +182,14 @@ fn expected(command: &Command) -> i32 {
         // The estimate plans the worlds first, and the fixture's game master is not a plugin that can be read: refused.
         Action::Lod if command.words.first() == Some(&"estimate") => 2,
         // A plugin that is not in the Load order is refused, after the command understood the words.
-        Action::Plugins if matches!(command.words.first(), Some(&"enable" | &"disable")) => 2,
+        Action::Plugins
+            if matches!(
+                command.words.first(),
+                Some(&"enable" | &"disable" | &"move")
+            ) =>
+        {
+            2
+        }
         Action::Doctor => 1,
         // The fixture's Profile has no `FalloutPrefs.ini` yet, so the change is refused.
         Action::Display if command.writes => 2,
