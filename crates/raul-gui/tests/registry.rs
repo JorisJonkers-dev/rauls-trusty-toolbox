@@ -88,6 +88,16 @@ impl Fixture {
             (Action::Plugins, ["enable" | "disable"]) => {
                 vec!["Missing.esp", "--instance", &instance]
             }
+            // A move of a plugin that is not there is refused, which the command understood.
+            (Action::Plugins, ["move"]) => {
+                vec![
+                    "Missing.esp",
+                    "--after",
+                    "Other.esp",
+                    "--instance",
+                    &instance,
+                ]
+            }
             // In the registry's order: set one LOD option, unset another one (nothing to change), Restore defaults
             // removes the first and keeps a restore point, and Undo puts it back; each succeeds.
             (Action::Lod, ["settings", "set"]) => {

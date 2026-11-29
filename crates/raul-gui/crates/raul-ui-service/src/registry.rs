@@ -492,7 +492,7 @@ pub const COMMANDS: &[Command] = &[
         words: &["move"],
         flags: &["--instance", "--profile", "--json", "--before", "--after"],
         writes: true,
-        awaits: None,
+        awaits: Some("nvmod-rs#305"),
     },
     Command {
         id: "sort-preview",
