@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795983935932,
+  "lastUpdate": 1795987651341,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16267,6 +16267,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.6143160000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fb0e9e4f8b097c87fdc21b5a13d02f8d1752d80d",
+          "message": "feat(demo): mod lists, Nexus key and TOML import (#793)\n\n* wip(demo): mod lists, Nexus key and TOML import screens\n\n* feat(demo): save a version only on request, large install-option pictures, delete names profiles\n\nA change no longer makes a version: a floating bar names the current version and offers\nUpdate or Save as new version. The install options show a large picture that opens full\nsize. Deleting a mod lists the profiles and their versions. Plugin lock, Undo last LOD\nsetting and Go back a Toolbox version are added from raul's commands.\n\n* docs(design): describe saved versions, install pictures, delete dialog and the added commands\n\nRefs #720",
+          "timestamp": "2026-11-29T22:22:31+01:00",
+          "tree_id": "70a7d0adbc15ec8f16019c43df865bcf7638c936",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fb0e9e4f8b097c87fdc21b5a13d02f8d1752d80d"
+        },
+        "date": 1795987650163,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.237611,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.400369,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 25.232003,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.807705,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.311916,
             "unit": "ms"
           }
         ]
