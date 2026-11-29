@@ -88,12 +88,36 @@ impl Native {
     /// Whether this machine can show a dialog: always on Windows and macOS; on the rest, when a session bus is there
     /// for the desktop portal to be asked on.
     fn can_open() -> bool {
-        if cfg!(any(target_os = "windows", target_os = "macos")) {
-            return true;
+        Self::can_open_with(
+            cfg!(any(target_os = "windows", target_os = "macos")),
+            std::env::var_os("DBUS_SESSION_BUS_ADDRESS"),
+            std::env::var_os("XDG_RUNTIME_DIR"),
+        )
+    }
+
+    /// [`Native::can_open`] for a platform that always can, and the session bus address and runtime folder it found.
+    fn can_open_with(
+        always: bool,
+        bus: Option<std::ffi::OsString>,
+        runtime: Option<std::ffi::OsString>,
+    ) -> bool {
+        always
+            || bus.is_some_and(|v| !v.is_empty())
+            || runtime.is_some_and(|d| std::path::Path::new(&d).join("bus").exists())
+    }
+
+    /// The dialog for `ask`, built and not shown: its title, where it opens and the files it offers.
+    fn dialog_for(ask: &Ask) -> rfd::FileDialog {
+        let mut dialog = rfd::FileDialog::new().set_title(&ask.title);
+        if let Some(start) = ask.start.as_ref().filter(|p| p.is_dir()) {
+            dialog = dialog.set_directory(start);
         }
-        std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|v| !v.is_empty())
-            || std::env::var_os("XDG_RUNTIME_DIR")
-                .is_some_and(|d| std::path::Path::new(&d).join("bus").exists())
+        match &ask.kind {
+            Kind::File { extensions } if !extensions.is_empty() => {
+                dialog.add_filter("Files", extensions)
+            }
+            Kind::File { .. } | Kind::Folder => dialog,
+        }
     }
 }
 
@@ -102,18 +126,12 @@ impl Backend for Native {
         if !Self::can_open() {
             return Reply::Unavailable;
         }
-        let mut dialog = rfd::FileDialog::new().set_title(&ask.title);
-        if let Some(start) = ask.start.as_ref().filter(|p| p.is_dir()) {
-            dialog = dialog.set_directory(start);
-        }
-        let chosen = match &ask.kind {
-            Kind::Folder => dialog.pick_folder(),
-            Kind::File { extensions } => {
-                if !extensions.is_empty() {
-                    dialog = dialog.add_filter("Files", extensions);
-                }
-                dialog.pick_file()
-            }
+        let dialog = Self::dialog_for(ask);
+        // The only lines that show a window, and so the only ones no test runs: they wait for the person.
+        let chosen = if ask.kind == Kind::Folder {
+            dialog.pick_folder()
+        } else {
+            dialog.pick_file()
         };
         chosen.map_or(Reply::Cancelled, Reply::Chosen)
     }
@@ -254,12 +272,13 @@ impl Picker {
         if matches!(*state, Progress::Waiting) {
             return None;
         }
-        let Progress::Answered(reply) = std::mem::replace(&mut *state, Progress::Waiting) else {
-            return None;
-        };
+        let answered = std::mem::replace(&mut *state, Progress::Waiting);
         drop(state);
         self.open = None;
-        Some(reply)
+        match answered {
+            Progress::Answered(reply) => Some(reply),
+            Progress::Waiting => None,
+        }
     }
 
     /// The shell calls this when a frame begins: an answer that was already there and is still there at the end of the
@@ -367,23 +386,66 @@ mod tests {
     use super::*;
 
     fn wait(picker: &mut Picker, tag: &str) -> Reply {
-        for _ in 0..500 {
-            if let Some(r) = picker.take(tag) {
-                return r;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("no answer");
+        (0..500)
+            .find_map(|_| {
+                picker.take(tag).or_else(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    None
+                })
+            })
+            .expect("an answer")
     }
 
     fn answered(picker: &Picker) {
-        for _ in 0..500 {
-            if !picker.is_open() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("no answer");
+        (0..500)
+            .find(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                !picker.is_open()
+            })
+            .expect("an answer");
+    }
+
+    #[test]
+    fn a_machine_can_open_a_dialog_when_the_platform_always_can_or_a_session_bus_is_there() {
+        use std::ffi::OsString;
+        assert!(Native::can_open_with(true, None, None));
+        assert!(Native::can_open_with(
+            false,
+            Some(OsString::from("unix:path=/x")),
+            None
+        ));
+        assert!(!Native::can_open_with(false, Some(OsString::new()), None));
+        assert!(!Native::can_open_with(
+            false,
+            None,
+            Some(OsString::from("/no/such/dir"))
+        ));
+        let dir = std::env::temp_dir().join(format!("raul-picker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!Native::can_open_with(
+            false,
+            None,
+            Some(dir.clone().into())
+        ));
+        std::fs::write(dir.join("bus"), b"").unwrap();
+        assert!(Native::can_open_with(false, None, Some(dir.clone().into())));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(Native.available(), Native::can_open());
+    }
+
+    #[test]
+    fn the_dialogs_are_built_for_a_folder_and_for_a_file_without_showing_one() {
+        let dir = std::env::temp_dir();
+        let _ = Native::dialog_for(&Ask::folder("Pick", Some(dir.clone())));
+        let _ = Native::dialog_for(&Ask::file("Pick", &["7z"], Some(dir)));
+        let _ = Native::dialog_for(&Ask::file("Pick", &[], None));
+    }
+
+    #[test]
+    fn a_picker_names_its_open_dialog_when_debugged() {
+        let mut picker = Picker::with(Arc::new(Answers::held(Reply::Cancelled)));
+        picker.ask("a", Ask::folder("Pick", None), None);
+        assert!(format!("{picker:?}").contains("\"a\""));
     }
 
     #[test]
