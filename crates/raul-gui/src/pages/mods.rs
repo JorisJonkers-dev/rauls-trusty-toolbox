@@ -1186,12 +1186,14 @@ impl Page for Mods {
             .collect()
     }
 
-    fn palette_task(&mut self, task: &Task, _cx: &mut PageCx<'_>) -> bool {
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
         match task {
             Task::InstallMod => {
                 self.test.state.tab = Tab::ModList;
                 if self.install.state.phase == InstallPhase::Closed {
-                    self.install.state.open(install_panel::downloads(8));
+                    self.install
+                        .state
+                        .open(install_panel::downloads(cx.shell.home.as_deref(), 8));
                 }
                 true
             }
@@ -1264,7 +1266,7 @@ impl Page for Mods {
 
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
-    fn tools(&mut self, ui: &mut egui::Ui, _cx: &mut PageCx<'_>) {
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if self.test.state.tab != Tab::ModList || self.state.instance.is_none() {
             return;
         }
@@ -1278,7 +1280,7 @@ impl Page for Mods {
         )
         .clicked()
         {
-            self.install.open();
+            self.install.open(cx.shell.home.as_deref());
         }
         if !self.state.mods.is_empty()
             && widgets::bar_button(
@@ -1765,8 +1767,22 @@ mod tests {
     fn the_install_pill_opens_the_panel_once() {
         let mut page = grouped();
         assert!(page.install.can_open());
-        page.install.open();
+        page.install.open(None);
         assert!(!page.install.can_open());
+    }
+
+    #[test]
+    fn the_archives_offered_are_those_of_the_home_folder_given_and_none_without_one() {
+        let home = nvmod_testkit::TempDir::new("install-home");
+        let downloads = home.path().join("Downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::write(downloads.join("Example.zip"), b"x").unwrap();
+        std::fs::write(downloads.join("notes.txt"), b"x").unwrap();
+        assert_eq!(
+            install_panel::downloads(Some(home.path()), 8),
+            [downloads.join("Example.zip").to_string_lossy()]
+        );
+        assert_eq!(install_panel::downloads(None, 8), Vec::<String>::new());
     }
 
     #[test]

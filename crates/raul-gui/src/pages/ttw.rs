@@ -284,10 +284,10 @@ impl Ttw {
     }
 
     /// The folder the search looks in.
-    fn downloads(&self) -> PathBuf {
+    fn downloads(&self, home: Option<&Path>) -> PathBuf {
         self.downloads
             .clone()
-            .unwrap_or_else(|| PathBuf::from(default_downloads()))
+            .unwrap_or_else(|| default_downloads(home))
     }
 
     fn command(&self, job: Job) -> Option<Command> {
@@ -397,9 +397,10 @@ impl Ttw {
             return;
         }
         self.state.searching();
-        let folder = self.downloads();
+        let home = cx.shell.home.as_deref();
+        let folder = self.downloads(home);
         // Downloads first (the one the page was given), then the Desktop of the home folder.
-        let folders = self.search_folders(folder.clone());
+        let folders = self.search_folders(folder.clone(), home);
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = cx.repaint.clone();
         std::thread::spawn(move || {
@@ -414,11 +415,10 @@ impl Ttw {
 
     /// The folders a search or a watch looks in: `downloads`, the Desktop of the home folder, then the folders
     /// Settings points at, without duplicates.
-    fn search_folders(&self, downloads: PathBuf) -> Vec<PathBuf> {
+    fn search_folders(&self, downloads: PathBuf, home: Option<&Path>) -> Vec<PathBuf> {
         let mut folders = vec![downloads];
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
         if let Some(home) = home {
-            folders.push(PathBuf::from(home).join("Desktop"));
+            folders.push(home.join("Desktop"));
         }
         if let Some(sources) = self.state.sources.ready() {
             for folder in sources.search_folders() {
@@ -432,7 +432,8 @@ impl Ttw {
 
     /// Starts watching the folders the search looks in. Nothing starts until the user asked for it.
     fn start_watch(&mut self, cx: &PageCx<'_>) {
-        let folders = self.search_folders(self.downloads());
+        let home = cx.shell.home.as_deref();
+        let folders = self.search_folders(self.downloads(home), home);
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
         let (flag, repaint) = (stop.clone(), cx.repaint.clone());
@@ -808,7 +809,7 @@ impl Ttw {
                     p.parent().map(Path::to_path_buf)
                 }
             })
-            .or_else(|| (key == Key::TtwPackage).then(|| self.downloads()));
+            .or_else(|| (key == Key::TtwPackage).then(|| self.downloads(cx.shell.home.as_deref())));
         let ask = if key == Key::Fallout3 {
             Ask::folder(ROW_FALLOUT3, start)
         } else {

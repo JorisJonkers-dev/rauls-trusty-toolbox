@@ -23,6 +23,7 @@ use raul_gui::picker::{
 use raul_gui::shell::App;
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::{Exec, Output};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -236,9 +237,20 @@ const SCRIPTED: &[&str] = &[
 ];
 
 fn window(machine: &Arc<Machine>, picker: Picker) -> Harness<'static, App> {
+    window_in(machine, picker, None)
+}
+
+/// A window whose player has the home folder `home`; without one it searches no folder of a person.
+fn window_in(
+    machine: &Arc<Machine>,
+    picker: Picker,
+    home: Option<PathBuf>,
+) -> Harness<'static, App> {
     let jobs = Jobs::new(machine.clone()).scripted(SCRIPTED);
     let mut app = App::new(jobs);
+    assert_eq!(app.shell_mut().home, None, "only the real window has one");
     app.shell_mut().picker = picker;
+    app.shell_mut().home = home;
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
         .build_eframe(|cc| {
@@ -388,6 +400,30 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
         .count();
     assert_eq!(installs, 1);
     assert_eq!(h.state().profiles().active().name, "Beautiful");
+}
+
+/// The installer file is searched for in the Downloads folder of the home folder the window has, and nowhere else.
+#[test]
+fn j1_the_installer_is_found_only_in_the_home_folder_of_the_window() {
+    let home = nvmod_testkit::TempDir::new("setup-home");
+    let downloads = home.path().join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    let mut package = vec![0_u8; 1_000_000];
+    package[..4].copy_from_slice(b"BSA\0");
+    std::fs::write(downloads.join("Example 3.4.0.mpi"), package).unwrap();
+    for (given, found) in [(Some(home.path().to_path_buf()), true), (None, false)] {
+        let m = Machine::new();
+        let mut h = window_in(&m, picks(&fresh_storage()), given);
+        to_ttw(&mut h);
+        for _ in 0..200 {
+            if has(&h, "Example 3.4.0.mpi") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(if found { 10 } else { 2 }));
+            h.run_steps(1);
+        }
+        assert_eq!(has(&h, "Example 3.4.0.mpi"), found);
+    }
 }
 
 #[test]
