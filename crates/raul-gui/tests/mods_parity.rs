@@ -452,61 +452,414 @@ fn alt_arrows_on_a_focused_row_move_the_mod_and_undo_puts_it_back() {
     assert_eq!(f.modlist(), ["+Alpha", "+Beta", "+Gamma", "+Delta"]);
 }
 
+// ---- groups are the separators of modlist.txt ----
+
+impl Instance {
+    /// The Profile's `modlist.txt` as bytes.
+    fn modlist_bytes(&self, profile: &str) -> Vec<u8> {
+        std::fs::read(self.path(&format!("storage/instance/profiles/{profile}/modlist.txt")))
+            .unwrap()
+    }
+
+    /// An Instance whose Default profile has two groups and two Mods that belong to none:
+    /// `Alpha | Fixes_separator | Beta | Looks_separator | Gamma Delta`. The separator folders are shared.
+    fn with_groups() -> Instance {
+        let f = Instance::new();
+        f.write_list(
+            "Default",
+            &["+Alpha", "-Fixes_separator", "+Beta", "-Looks_separator", "+Gamma", "+Delta"],
+        );
+        for label in ["Fixes", "Looks"] {
+            write_file(
+                &f.path("storage/instance"),
+                &format!("mods/{label}_separator/meta.ini"),
+                b"[General]\r\ncolor=@Variant(\\0\\0\\0\\x43\\xff\\xff\\0\\0\\0\\0\\0\\0\\0\\0)\r\n",
+            );
+        }
+        f
+    }
+
+    fn write_list(&self, profile: &str, lines: &[&str]) {
+        let mut text = HEADER.to_owned();
+        for l in lines {
+            text.push_str(l);
+            text.push_str("\r\n");
+        }
+        let dir = format!("profiles/{profile}");
+        for name in ["plugins.txt", "loadorder.txt"] {
+            if !self.path(&format!("storage/instance/{dir}/{name}")).exists() {
+                write_file(&self.path("storage/instance"), &format!("{dir}/{name}"), b"");
+            }
+        }
+        write_file(
+            &self.path("storage/instance"),
+            &format!("{dir}/modlist.txt"),
+            text.as_bytes(),
+        );
+    }
+
+    /// The window on the Mods page with the real command line behind it, every command recorded.
+    fn recorded(&self) -> (Harness<'static, App>, Arc<Held>) {
+        let held = Held::new(self, true);
+        let h = self.app_shown(
+            Jobs::new(held.clone())
+                .with_context(self.context())
+                .scripted(&["mods-list", "mods-reorder", "mods-enable", "rollback"]),
+            ModsState::default(),
+            raul_gui::theme::Display::default(),
+        );
+        (h, held)
+    }
+}
+
+/// The commands that started with `words`, in the order they ran.
+fn calls_with(held: &Held, words: &[&str]) -> Vec<Vec<String>> {
+    held.calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.len() >= words.len() && c.iter().zip(words).all(|(a, b)| a == b))
+        .cloned()
+        .collect()
+}
+
+fn lines(bytes: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn drag_header(h: &mut Harness<'static, App>, from: &str, onto: &str) {
+    let a = h.get_by_label(from).rect().center();
+    let b = h.get_by_label(onto).rect().center();
+    h.drag_at(a);
+    h.run_steps(2);
+    h.hover_at(b);
+    h.run_steps(2);
+    h.drop_at(b);
+    settle(h);
+}
+
 #[test]
-fn the_group_header_is_dragged_and_moved_with_alt_arrows() {
-    let f = Instance::new();
-    let mut h = grouped(&f);
-    // New group, named: it is the first card beside the bucket of Mods without a group.
-    click(&mut h, "New group");
-    h.event(egui::Event::Text("Fixes".to_owned()));
-    h.key_press(egui::Key::Enter);
-    h.run_steps(4);
-    click(&mut h, "New group");
-    h.event(egui::Event::Text("Looks".to_owned()));
-    h.key_press(egui::Key::Enter);
-    h.run_steps(4);
-    let order = |h: &Harness<'static, App>| {
-        let y = |name: &str| h.get_by_label(name).rect().top();
-        y("Fixes") < y("Looks")
-    };
-    assert!(order(&h), "Fixes is above Looks as made");
-    // Alt+Down on the focused header moves the group below the next one.
+fn a_group_dragged_by_its_header_is_one_separator_move_and_the_toasts_undo_restores_the_bytes() {
+    let f = Instance::with_groups();
+    let (mut h, held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes") && has(h, "Looks"));
+    let before = f.modlist_bytes("Default");
+    drag_header(&mut h, "Fixes", "Looks");
+    assert_eq!(
+        lines(&f.modlist_bytes("Default")),
+        ["+Beta", "-Looks_separator", "+Alpha", "-Fixes_separator", "+Gamma", "+Delta"],
+        "the group went with its Mod, below Looks, and the loose Mods stayed below the last group"
+    );
+    let moves = calls_with(&held, &["mods", "separator", "move"]);
+    assert_eq!(moves.len(), 1, "one command: {moves:?}");
+    assert_eq!(
+        &moves[0][..6],
+        ["mods", "separator", "move", "Fixes", "--after", "Looks"]
+    );
+    assert!(
+        !moves[0].iter().any(|w| w == "--all-profiles"),
+        "a move changes only this profile"
+    );
+    let y = |h: &Harness<'static, App>, n: &str| h.get_by_label(n).rect().top();
+    assert!(y(&h, "Looks") < y(&h, "Fixes"), "the page shows the saved order");
+    h.get_all_by_label("Undo").last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(f.modlist_bytes("Default"), before, "byte for byte");
+    assert_eq!(calls_with(&held, &["rollback"]).len(), 1, "one rollback");
+    assert!(y(&h, "Fixes") < y(&h, "Looks"));
+}
+
+#[test]
+fn alt_arrows_and_the_group_menu_each_run_one_separator_move_and_the_focus_follows() {
+    let f = Instance::with_groups();
+    let (mut h, held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes") && has(h, "Looks"));
     h.get_by_label("Fixes").focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default"))[..4],
+        ["+Beta", "-Looks_separator", "+Alpha", "-Fixes_separator"]
+    );
+    assert!(h.get_by_label("Fixes").accesskit_node().is_focused(), "the focus followed");
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default"))[..4],
+        ["+Alpha", "-Fixes_separator", "+Beta", "-Looks_separator"]
+    );
+    // The menu of the first group: Move down.
+    h.get_all_by_label("Group options").next().unwrap().click();
     h.run_steps(4);
-    assert!(!order(&h), "Looks is above Fixes now");
+    h.get_by_label("Move down").click();
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default"))[..4],
+        ["+Beta", "-Looks_separator", "+Alpha", "-Fixes_separator"]
+    );
+    assert_eq!(calls_with(&held, &["mods", "separator", "move"]).len(), 3);
+}
+
+#[test]
+fn a_mod_dropped_on_a_card_goes_last_in_that_group_or_out_of_every_group_and_a_new_group_never_takes_the_loose_mods() {
+    let f = Instance::with_groups();
+    let (mut h, held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes") && has(h, "Looks"));
+    let grip_of = |h: &Harness<'static, App>, at: usize| {
+        h.get_all_by_label("Drag to move to another group.")
+            .nth(at)
+            .unwrap()
+            .rect()
+            .center()
+    };
+    // Beta (second grip) onto the header of Fixes: last in Fixes, before Fixes_separator.
+    let grip = grip_of(&h, 1);
+    let onto = h.get_by_label("Fixes").rect().center();
+    h.drag_at(grip);
+    h.run_steps(2);
+    h.hover_at(onto);
+    h.run_steps(2);
+    h.drop_at(onto);
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default")),
+        ["+Alpha", "+Beta", "-Fixes_separator", "-Looks_separator", "+Gamma", "+Delta"],
+        "Beta is in Fixes, and Looks is empty"
+    );
+    let r = calls_with(&held, &["mods", "reorder"]);
+    assert!(r.is_empty() || r[0].iter().any(|w| w == "--before"), "{r:?}");
+    // Out to Ungrouped: --bottom.
+    let grip = grip_of(&h, 1);
+    let onto = h.get_by_label("Ungrouped").rect().center();
+    h.drag_at(grip);
+    h.run_steps(2);
+    h.hover_at(onto);
+    h.run_steps(2);
+    h.drop_at(onto);
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default")),
+        ["+Alpha", "-Fixes_separator", "-Looks_separator", "+Gamma", "+Delta", "+Beta"]
+    );
+    // A new group goes after the last separator, not to the bottom where it would take Gamma, Delta and Beta in.
+    click(&mut h, "New group");
+    h.event(egui::Event::Text("Extras".to_owned()));
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default")),
+        [
+            "+Alpha",
+            "-Fixes_separator",
+            "-Looks_separator",
+            "-Extras_separator",
+            "+Gamma",
+            "+Delta",
+            "+Beta"
+        ]
+    );
+    let adds = calls_with(&held, &["mods", "separator", "add"]);
+    assert_eq!(adds.len(), 1);
+    assert!(adds[0].iter().any(|w| w == "--after") && !adds[0].iter().any(|w| w == "--bottom"));
+}
+
+#[test]
+fn renaming_a_group_shows_the_other_profiles_from_the_dry_run_before_anything_is_written() {
+    let f = Instance::with_groups();
+    f.write_list("Hardcore", &["+Beta", "-Fixes_separator", "+Gamma"]);
+    let (mut h, held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes"));
+    let other = f.modlist_bytes("Hardcore");
+    let own = f.modlist_bytes("Default");
+    h.get_all_by_label("Group options").next().unwrap().click();
+    h.run_steps(4);
+    h.get_by_label("Rename…").click();
+    h.run_steps(4);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text("Repairs".to_owned()));
+    h.key_press(egui::Key::Enter);
+    until(&mut h, "the question", |h| has(h, "This also changes other profiles"));
+    assert!(h.query_all_by_label_contains("Hardcore").next().is_some());
+    assert_eq!(f.modlist_bytes("Hardcore"), other, "nothing is written before the answer");
+    assert_eq!(f.modlist_bytes("Default"), own);
+    let dry = calls_with(&held, &["mods", "separator", "rename"]);
+    assert!(dry.iter().any(|c| c.iter().any(|w| w == "--dry-run")), "{dry:?}");
+    click(&mut h, "Change them all");
+    settle(&mut h);
+    assert!(
+        lines(&f.modlist_bytes("Hardcore")).contains(&"-Repairs_separator".to_owned()),
+        "{:?}",
+        lines(&f.modlist_bytes("Hardcore"))
+    );
+    assert!(lines(&f.modlist_bytes("Default")).contains(&"-Repairs_separator".to_owned()));
+    assert!(f.path("storage/instance/mods/Repairs_separator").is_dir());
+    h.get_all_by_label("Undo").last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(f.modlist_bytes("Hardcore"), other, "one rollback restores every profile");
+    assert_eq!(f.modlist_bytes("Default"), own);
+}
+
+#[test]
+fn deleting_a_group_says_where_its_mods_go_and_keeps_every_priority() {
+    let f = Instance::with_groups();
+    let (mut h, _held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes"));
+    h.get_all_by_label("Group options").next().unwrap().click();
+    h.run_steps(4);
+    h.get_by_label("Delete group…").click();
+    h.run_steps(4);
+    assert!(
+        h.query_all_by_label_contains("join Looks").next().is_some(),
+        "the Mods of Fixes join the group below, as nvmod does it"
+    );
+    click(&mut h, "Delete group");
+    settle(&mut h);
+    assert_eq!(
+        lines(&f.modlist_bytes("Default")),
+        ["+Alpha", "+Beta", "-Looks_separator", "+Gamma", "+Delta"],
+        "no entry changed its place"
+    );
+}
+
+#[test]
+fn a_list_another_program_changed_is_read_again_and_the_move_is_not_made() {
+    let f = Instance::with_groups();
+    let (mut h, held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes"));
+    // Another program puts Delta first while the page still shows the old list.
+    f.write_list(
+        "Default",
+        &["+Delta", "+Alpha", "-Fixes_separator", "+Beta", "-Looks_separator", "+Gamma"],
+    );
+    let changed = f.modlist_bytes("Default");
+    drag_header(&mut h, "Fixes", "Looks");
+    assert_eq!(f.modlist_bytes("Default"), changed, "the move was not applied to the old list");
+    assert!(calls_with(&held, &["mods", "separator", "move"]).is_empty());
+    assert!(has(&h, "The mod list changed since it was read, so nothing was moved. It is shown as it is now; try again."));
+}
+
+#[test]
+fn a_refusal_is_shown_in_plain_words_and_the_page_still_shows_what_the_instance_has() {
+    let f = Instance::with_groups();
+    f.write_list(
+        "Default",
+        &["+Alpha", "-Fixes_separator", "+Beta", "+Alpha", "-Looks_separator", "+Gamma"],
+    );
+    let (mut h, _held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes"));
+    let before = f.modlist_bytes("Default");
+    drag_header(&mut h, "Fixes", "Looks");
+    assert_eq!(f.modlist_bytes("Default"), before);
+    assert!(
+        h.query_all_by_label_contains("more than once").next().is_some(),
+        "nvmod's own refusal"
+    );
+    assert!(has(&h, "Fixes") && has(&h, "Looks"), "the list is still the Instance's");
+}
+
+/// An exec that holds a group move until it is released, and runs everything else for real.
+struct Slow {
+    inner: InProcessExec,
+    release: Mutex<bool>,
+    calls: Mutex<Vec<Vec<String>>>,
+}
+
+impl Exec for Slow {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        self.calls.lock().unwrap().push(args.to_vec());
+        if args.get(1).is_some_and(|a| a == "separator") {
+            let begun = Instant::now();
+            while !*self.release.lock().unwrap() && begun.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        self.inner.run(args)
+    }
+}
+
+#[test]
+fn a_second_change_while_one_runs_is_not_started_and_says_so() {
+    let f = Instance::with_groups();
+    let slow = Arc::new(Slow {
+        inner: InProcessExec::with_context(f.context()),
+        release: Mutex::new(false),
+        calls: Mutex::new(Vec::new()),
+    });
+    let mut h = f.app_shown(
+        Jobs::new(slow.clone()).with_context(f.context()),
+        ModsState::default(),
+        raul_gui::theme::Display::default(),
+    );
+    until(&mut h, "the groups", |h| has(h, "Fixes"));
+    let a = h.get_by_label("Fixes").rect().center();
+    let b = h.get_by_label("Looks").rect().center();
+    h.drag_at(a);
+    h.run_steps(2);
+    h.hover_at(b);
+    h.run_steps(2);
+    h.drop_at(b);
+    until(&mut h, "the move to run", |_| {
+        slow.calls.lock().unwrap().iter().any(|c| c.get(1).is_some_and(|w| w == "separator"))
+    });
+    // A key while it runs.
+    h.get_by_label("Looks").focus();
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
     h.run_steps(4);
-    assert!(order(&h), "and back");
-    // Dragging the header of Fixes onto Looks puts it there; Escape in the middle of a drag cancels it.
-    let from = h.get_by_label("Fixes").rect().center();
-    let onto = h.get_by_label("Looks").rect().center();
-    h.drag_at(from);
-    h.run_steps(2);
-    h.hover_at(onto);
-    h.run_steps(2);
-    h.key_press(egui::Key::Escape);
-    h.run_steps(2);
-    h.drop_at(onto);
-    h.run_steps(4);
-    assert!(order(&h), "the cancelled drag changed nothing");
-    h.drag_at(from);
-    h.run_steps(2);
-    h.hover_at(onto);
-    h.run_steps(2);
-    h.drop_at(onto);
-    h.run_steps(4);
-    assert!(!order(&h), "the dropped drag moved the group");
-    // A drop on itself changes nothing.
-    let at = h.get_by_label("Fixes").rect().center();
-    h.drag_at(at);
-    h.run_steps(2);
-    h.hover_at(at + egui::vec2(2.0, 2.0));
-    h.run_steps(2);
-    h.drop_at(at + egui::vec2(2.0, 2.0));
-    h.run_steps(4);
-    assert!(!order(&h));
+    *slow.release.lock().unwrap() = true;
+    settle(&mut h);
+    let moves = slow
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.get(1).is_some_and(|w| w == "separator"))
+        .count();
+    assert_eq!(moves, 1, "the second was not started");
+}
+
+#[test]
+fn an_empty_profile_lists_the_installed_mods_off_and_adding_one_without_plugins_is_one_undoable_change() {
+    let f = Instance::new();
+    f.write_list("Default", &[]);
+    let (mut h, held) = f.recorded();
+    until(&mut h, "the library", |h| has(h, "Installed, not in Default"));
+    assert_eq!(
+        h.query_all_by_label("Has plugins").count(),
+        2,
+        "Alpha and Delta have plugins"
+    );
+    let before = f.modlist_bytes("Default");
+    let add = h.get_by_label("Add Alpha to this profile, on");
+    assert!(add.accesskit_node().is_disabled(), "its plugins would stay off");
+    h.get_by_label("Add Beta to this profile, on").click();
+    settle(&mut h);
+    assert_eq!(lines(&f.modlist_bytes("Default")), ["+Beta"]);
+    assert_eq!(calls_with(&held, &["mods", "adopt"]).len(), 1);
+    h.get_all_by_label("Undo").last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(f.modlist_bytes("Default"), before);
+}
+
+#[test]
+fn after_a_profile_switch_the_page_shows_that_profiles_own_order() {
+    let f = Instance::with_groups();
+    f.write_list("Hardcore", &["+Gamma", "+Alpha"]);
+    let (mut h, _held) = f.recorded();
+    until(&mut h, "the groups", |h| has(h, "Fixes"));
+    h.state_mut()
+        .profiles_mut()
+        .create("Hardcore", "hardcore".to_owned())
+        .unwrap();
+    until(&mut h, "the other profile", |h| has(h, "Gamma") && !has(h, "Fixes"));
+    let y = |h: &Harness<'static, App>, n: &str| h.get_by_label(n).rect().top();
+    assert!(y(&h, "Gamma") < y(&h, "Alpha"));
+    h.state_mut().profiles_mut().switch("default");
+    until(&mut h, "the first profile", |h| has(h, "Fixes"));
 }
 
 // ---- the install dialog ----

@@ -2,15 +2,20 @@
 //! The groups of the Mods page: which mods sit in which group, the sections the page draws for a search and a
 //! filter, the group menu and the drag and drop rules (F-MODS-02, F-MODS-06, F-MODS-09, F-MODS-12).
 //!
-//! Group names, their order and their members are shared by every profile (F-PROF-04). Which mods are on and
-//! their load order are per profile, so the model never stores them: every question takes the profile's
-//! [`ModRow`]s as input and a change of the enabled set is returned for the caller to apply.
+//! Nothing here is stored. A group is a separator of the profile's `modlist.txt`, and the model reads the groups
+//! off the rows `raul mods list` printed ([`Groups::from_entries`]); every change is a `raul mods` command that the
+//! page starts, and the model only says which one: where a group goes ([`Spot`]), where a new group goes, where a
+//! Mod dropped on a card goes ([`Landing`]), where an installed Mod goes ([`Install`]) and what a delete does to the
+//! Mods of the group ([`Groups::delete_note`]). The groups, their order and their members are per profile (the file
+//! is); the separator folders, and so the labels, are shared by every profile (nvmod's decision of 2026-11-29).
 //!
-//! Mods that are in no group fall into the implicit [`UNGROUPED`] bucket, which always comes last, cannot be
-//! renamed or deleted and is not stored.
+//! In the file a separator closes its group: the entries above it, back to the previous separator, are its
+//! members, and the entries below the last separator are in no group. They fall into the implicit [`UNGROUPED`]
+//! bucket, which always comes last and cannot be renamed, moved or deleted.
 
 use crate::dialog::{NameError, validate_name};
 use crate::mods::ModRow;
+use crate::pages::mods::ModEntry;
 
 /// The implicit bucket of mods that are in no group.
 pub const UNGROUPED: &str = "Ungrouped";
@@ -22,8 +27,8 @@ pub const MENU_MOVE_UP: &str = "Move up";
 pub const MENU_MOVE_DOWN: &str = "Move down";
 /// Menu item: delete a group (not offered for [`UNGROUPED`]).
 pub const MENU_DELETE: &str = "Delete group…";
-/// Tooltip of [`MENU_DELETE`].
-pub const MENU_DELETE_HINT: &str = "Its mods move to Ungrouped";
+/// Tooltip of [`MENU_DELETE`] when the group is the last one.
+pub const MENU_DELETE_HINT: &str = "Its Mods move to Ungrouped";
 /// The button that opens the new-group dialog.
 pub const NEW_GROUP_BUTTON: &str = "New group";
 /// Title of the new-group dialog.
@@ -36,8 +41,8 @@ pub const RENAME_TITLE: &str = "Rename group";
 pub const RENAME_OK: &str = "Rename";
 /// The OK button of the delete confirmation.
 pub const DELETE_OK: &str = "Delete group";
-/// Body of the delete confirmation.
-pub const DELETE_BODY: &str = "Its mods move to Ungrouped. Nothing is uninstalled.";
+/// Body of the delete confirmation for the last group.
+pub const DELETE_BODY: &str = "Its Mods move to Ungrouped. Nothing is uninstalled.";
 /// Text of an empty group.
 pub const EMPTY_GROUP: &str =
     "Empty group. Drag mods here, or use Move to group in a mod’s details.";
@@ -89,15 +94,16 @@ pub enum Tri {
     Mixed,
 }
 
-/// One group: a name, the mods in it and whether it is unfolded. Shared by every profile.
+/// One group: the label of its separator and the entries it holds, in file order (position 1 first).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
-    /// The group's name, unique ignoring case.
+    /// The group's label, as `raul mods list` names it.
     pub name: String,
-    /// The names of its mods, in the order of the group.
+    /// The name of its separator entry in the list (`<label>_separator`): what a Mod is placed before to be last in
+    /// the group, and after to be first in the next one.
+    pub separator: String,
+    /// The names of its entries, in the order of the list.
     pub members: Vec<String>,
-    /// Whether the group is unfolded.
-    pub open: bool,
 }
 
 /// What the page draws for one group.
@@ -120,28 +126,77 @@ pub struct Section {
     pub empty_text: Option<&'static str>,
 }
 
-/// The refusals of a group operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GroupError {
-    /// The name is not acceptable.
-    Name(NameError),
-    /// There is no group of this name.
-    Unknown,
-    /// [`UNGROUPED`] cannot be renamed or deleted.
-    Ungrouped,
+/// Where a group goes, as `raul mods separator move` takes it: next to another group, named by its label. The group
+/// goes to the place of the group it is dropped on, so the one it passes shifts the other way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spot {
+    /// `--before <label>`: above that group.
+    Before(String),
+    /// `--after <label>`: below that group.
+    After(String),
 }
 
-/// The ordered groups, with the implicit [`UNGROUPED`] bucket after them.
+/// Where a Mod goes when it is dropped on a card and not on a row, as `raul mods reorder` takes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Landing {
+    /// `--before <label>_separator`: last in that group, which is also the way into an empty one.
+    EndOf(String),
+    /// `--bottom`: out of every group, last among the Mods that belong to none.
+    Bottom,
+}
+
+/// Where an installed Mod goes, as `raul install` takes it: first in the group that was picked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Install {
+    /// No flag, the top of the list: the first group starts there, and a list with no group has nothing else.
+    Top,
+    /// `--after <separator>`: right after the separator that closes the group above, which is the top of the group.
+    After(String),
+}
+
+/// What a new group's separator is placed next to, as `raul mods separator add` takes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewSpot {
+    /// `--top`: the list has no separator yet, and a separator at the top is an empty group above every Mod.
+    Top,
+    /// `--after <separator>`: below the last group, above the Mods that belong to none. Never `--bottom`, which
+    /// would take them into the new group.
+    After(String),
+}
+
+/// The ordered groups read off the list, with the implicit [`UNGROUPED`] bucket after them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Groups {
     list: Vec<Group>,
+    loose: Vec<String>,
 }
 
 impl Groups {
-    /// The groups from stored data, in order.
+    /// The groups of a list as `raul mods list` printed it: a separator that is not the game's own closes a group,
+    /// and each entry belongs to the group its `group` field names.
     #[must_use]
-    pub const fn new(list: Vec<Group>) -> Self {
-        Self { list }
+    pub fn from_entries(entries: &[ModEntry]) -> Self {
+        let mut list: Vec<Group> = entries
+            .iter()
+            .filter(|e| e.boundary())
+            .map(|e| Group {
+                name: e.label().to_owned(),
+                separator: e.name.clone(),
+                members: Vec::new(),
+            })
+            .collect();
+        let mut loose = Vec::new();
+        for e in entries.iter().filter(|e| !e.boundary()) {
+            match e
+                .group
+                .as_deref()
+                .and_then(|g| list.iter_mut().find(|x| x.name == g))
+            {
+                Some(group) => group.members.push(e.name.clone()),
+                None => loose.push(e.name.clone()),
+            }
+        }
+        Self { list, loose }
     }
 
     /// The groups in order, without the implicit bucket.
@@ -150,12 +205,14 @@ impl Groups {
         &self.list
     }
 
-    fn index(&self, name: &str) -> Option<usize> {
-        self.list.iter().position(|g| g.name == name)
+    /// The names of the entries that belong to no group.
+    #[must_use]
+    pub fn loose(&self) -> &[String] {
+        &self.loose
     }
 
-    fn names(&self) -> Vec<&str> {
-        self.list.iter().map(|g| g.name.as_str()).collect()
+    fn index(&self, name: &str) -> Option<usize> {
+        self.list.iter().position(|g| g.name == name)
     }
 
     /// The name of the group a mod is in, or `None` for [`UNGROUPED`].
@@ -169,13 +226,15 @@ impl Groups {
 
     /// The sections to draw: the groups in order, then [`UNGROUPED`]. Rows are in load order. A search (case
     /// insensitive, on the mod name) or a filter other than `All` hides the sections without a match and
-    /// unfolds the rest; without them every group shows, empty ones too.
+    /// unfolds the rest; without them every group shows, empty ones too. `open` says whether a group is unfolded
+    /// (the page keeps that; it is not part of the list).
     pub fn sections(
         &self,
         rows: &[ModRow],
         filter: Filter,
         query: &str,
         attention: impl Fn(&ModRow) -> bool,
+        open: impl Fn(&str) -> bool,
     ) -> Vec<Section> {
         let needle = query.to_lowercase();
         let filtered = !needle.is_empty() || filter != Filter::All;
@@ -226,7 +285,7 @@ impl Groups {
                     .iter()
                     .filter(|r| g.members.contains(&r.name))
                     .collect();
-                build(&g.name, false, g.open, members)
+                build(&g.name, false, open(&g.name), members)
             })
             .collect();
         let loose = rows
@@ -240,128 +299,93 @@ impl Groups {
         out
     }
 
-    /// Creates a group before [`UNGROUPED`] (at the end of the list), unfolded.
+    /// The label a new group is refused for, in the page's field: [`validate_name`] over the labels in use and
+    /// [`UNGROUPED`].
     ///
     /// # Errors
-    /// [`GroupError::Name`] when the name is empty, too long or taken (ignoring case, [`UNGROUPED`] included).
-    pub fn create(&mut self, name: &str) -> Result<String, GroupError> {
-        let mut taken = self.names();
+    /// The [`NameError`] of the first rule the name breaks.
+    pub fn check_label(&self, name: &str, current: Option<&str>) -> Result<String, NameError> {
+        let mut taken: Vec<&str> = self.list.iter().map(|g| g.name.as_str()).collect();
         taken.push(UNGROUPED);
-        let name = validate_name(name, &taken, None).map_err(GroupError::Name)?;
-        self.list.push(Group {
-            name: name.clone(),
-            members: Vec::new(),
-            open: true,
-        });
-        Ok(name)
+        validate_name(name, &taken, current)
     }
 
-    /// Renames a group, keeping its place and members.
-    ///
-    /// # Errors
-    /// [`GroupError::Ungrouped`] for the bucket, [`GroupError::Unknown`] for a missing group and
-    /// [`GroupError::Name`] for an unacceptable name.
-    pub fn rename(&mut self, from: &str, to: &str) -> Result<String, GroupError> {
-        if from == UNGROUPED {
-            return Err(GroupError::Ungrouped);
-        }
-        let at = self.index(from).ok_or(GroupError::Unknown)?;
-        let mut taken = self.names();
-        taken.push(UNGROUPED);
-        let name = validate_name(to, &taken, Some(from)).map_err(GroupError::Name)?;
-        self.list[at].name.clone_from(&name);
-        Ok(name)
+    /// Where a new group goes: below the last group and above the Mods that belong to none.
+    #[must_use]
+    pub fn new_group_spot(&self) -> NewSpot {
+        self.list
+            .last()
+            .map_or(NewSpot::Top, |g| NewSpot::After(g.separator.clone()))
     }
 
-    /// Deletes a group; its mods fall into [`UNGROUPED`].
-    ///
-    /// # Errors
-    /// [`GroupError::Ungrouped`] for the bucket and [`GroupError::Unknown`] for a missing group.
-    pub fn delete(&mut self, name: &str) -> Result<(), GroupError> {
-        if name == UNGROUPED {
-            return Err(GroupError::Ungrouped);
-        }
-        let at = self.index(name).ok_or(GroupError::Unknown)?;
-        self.list.remove(at);
-        Ok(())
+    /// Where the group `name` goes when it takes the place of the group `onto`; `None` when it is dropped on
+    /// itself, on [`UNGROUPED`] while it is the last group (nothing changes), or either is unknown. A drop on
+    /// [`UNGROUPED`] puts the group last.
+    #[must_use]
+    pub fn spot_onto(&self, name: &str, onto: &str) -> Option<Spot> {
+        let from = self.index(name)?;
+        let last = self.list.len() - 1;
+        let to = if onto == UNGROUPED {
+            last
+        } else {
+            self.index(onto)?
+        };
+        self.spot_at(from, to)
     }
 
-    /// Folds or unfolds a group. [`UNGROUPED`] has no stored state and is ignored.
-    ///
-    /// # Errors
-    /// [`GroupError::Unknown`] for a missing group.
-    pub fn set_open(&mut self, name: &str, open: bool) -> Result<(), GroupError> {
-        if name == UNGROUPED {
-            return Ok(());
-        }
-        let at = self.index(name).ok_or(GroupError::Unknown)?;
-        self.list[at].open = open;
-        Ok(())
-    }
-
-    /// Moves a group one place up (`delta` -1) or down (1), as the menu and Alt+Up and Alt+Down do. Returns
-    /// whether it moved; the first group cannot go up and the last cannot go down.
-    ///
-    /// # Errors
-    /// [`GroupError::Ungrouped`] for the bucket and [`GroupError::Unknown`] for a missing group.
-    pub fn move_group(&mut self, name: &str, delta: i8) -> Result<bool, GroupError> {
-        if name == UNGROUPED {
-            return Err(GroupError::Ungrouped);
-        }
-        let at = self.index(name).ok_or(GroupError::Unknown)?;
+    /// Where the group `name` goes when it moves one place up (`delta` -1) or down (1); `None` at the end.
+    #[must_use]
+    pub fn spot_step(&self, name: &str, delta: i8) -> Option<Spot> {
+        let from = self.index(name)?;
         let to = if delta < 0 {
-            at.checked_sub(1)
+            from.checked_sub(1)?
         } else {
-            Some(at + 1).filter(|t| *t < self.list.len())
+            from + 1
         };
-        let Some(to) = to else { return Ok(false) };
-        self.list.swap(at, to);
-        Ok(true)
+        self.spot_at(from, to)
     }
 
-    /// Puts the group `name` at place `to` among the groups (0 is the first), the groups between shifting by one.
-    /// Returns whether the order changed.
-    ///
-    /// # Errors
-    /// [`GroupError::Ungrouped`] for the bucket and [`GroupError::Unknown`] for a missing group.
-    pub fn move_group_to(&mut self, name: &str, to: usize) -> Result<bool, GroupError> {
-        if name == UNGROUPED {
-            return Err(GroupError::Ungrouped);
+    fn spot_at(&self, from: usize, to: usize) -> Option<Spot> {
+        let other = self.list.get(to)?;
+        match to.cmp(&from) {
+            std::cmp::Ordering::Less => Some(Spot::Before(other.name.clone())),
+            std::cmp::Ordering::Greater => Some(Spot::After(other.name.clone())),
+            std::cmp::Ordering::Equal => None,
         }
-        let at = self.index(name).ok_or(GroupError::Unknown)?;
-        let to = to.min(self.list.len() - 1);
-        if at == to {
-            return Ok(false);
-        }
-        let group = self.list.remove(at);
-        self.list.insert(to, group);
-        Ok(true)
     }
 
-    /// Drops a mod into a group at `index` among its members (past the end means last), taking it out of the
-    /// group it was in. Dropping into [`UNGROUPED`] only removes it from its group.
-    ///
-    /// # Errors
-    /// [`GroupError::Unknown`] when the target group is missing.
-    pub fn move_member(
-        &mut self,
-        mod_name: &str,
-        to_group: &str,
-        index: usize,
-    ) -> Result<(), GroupError> {
-        let target = if to_group == UNGROUPED {
-            None
+    /// Where a Mod dropped on the card of `group` goes: last in it, or out of every group for [`UNGROUPED`].
+    #[must_use]
+    pub fn drop_on(&self, group: &str) -> Landing {
+        if group == UNGROUPED {
+            Landing::Bottom
         } else {
-            Some(self.index(to_group).ok_or(GroupError::Unknown)?)
+            Landing::EndOf(group.to_owned())
+        }
+    }
+
+    /// Where an installed Mod goes to be first in `group` (`None` for [`UNGROUPED`]).
+    #[must_use]
+    pub fn install_in(&self, group: Option<&str>) -> Install {
+        let above = match group {
+            None => self.list.last(),
+            Some(name) => self.index(name).and_then(|i| i.checked_sub(1)).and_then(|i| self.list.get(i)),
         };
-        for g in &mut self.list {
-            g.members.retain(|m| m != mod_name);
-        }
-        if let Some(at) = target {
-            let members = &mut self.list[at].members;
-            members.insert(index.min(members.len()), mod_name.to_owned());
-        }
-        Ok(())
+        above.map_or(Install::Top, |g| Install::After(g.separator.clone()))
+    }
+
+    /// What deleting the group `name` does to its Mods, for the confirmation: they join the group below, or no
+    /// group when it is the last one. Their priority does not change, so nothing else moves.
+    #[must_use]
+    pub fn delete_note(&self, name: &str) -> Option<String> {
+        let at = self.index(name)?;
+        Some(match self.list.get(at + 1) {
+            Some(below) => format!(
+                "Its Mods join {}, the group below, and keep their priority. Nothing is uninstalled.",
+                below.name
+            ),
+            None => DELETE_BODY.to_owned(),
+        })
     }
 
     /// The enabled changes the group switch makes: if every mod of the group is on they all go off, otherwise
@@ -400,30 +424,47 @@ mod tests {
         }
     }
 
-    fn group(name: &str, members: &[&str], open: bool) -> Group {
-        Group {
-            name: name.to_owned(),
-            members: members.iter().map(|m| (*m).to_owned()).collect(),
-            open,
+    fn entry(name: &str, group: Option<&str>) -> ModEntry {
+        ModEntry {
+            group: group.map(str::to_owned),
+            ..ModEntry::named(name, 1)
         }
+    }
+
+    fn sep(label: &str) -> ModEntry {
+        ModEntry {
+            separator: true,
+            group: Some(label.to_owned()),
+            ..ModEntry::named(format!("{label}_separator"), 1)
+        }
+    }
+
+    /// The file as nvmod lists it: a separator closes the group of the entries above it.
+    fn entries() -> Vec<ModEntry> {
+        vec![
+            entry("YUP", Some("Fixes")),
+            entry("NVAC", Some("Fixes")),
+            entry("WRP", Some("Fixes")),
+            sep("Fixes"),
+            entry("Ojo Bueno", Some("Textures")),
+            sep("Textures"),
+            sep("Spare"),
+            entry("FCO", None),
+        ]
     }
 
     fn rows() -> Vec<ModRow> {
         vec![
             row("YUP", true),
             row("NVAC", false),
-            row("Ojo Bueno", true),
             row("WRP", true),
+            row("Ojo Bueno", true),
             row("FCO", false),
         ]
     }
 
     fn groups() -> Groups {
-        Groups::new(vec![
-            group("Fixes", &["YUP", "NVAC", "WRP"], true),
-            group("Textures", &["Ojo Bueno"], false),
-            group("Spare", &[], true),
-        ])
+        Groups::from_entries(&entries())
     }
 
     fn names(s: &Section) -> Vec<&str> {
@@ -434,9 +475,41 @@ mod tests {
         false
     }
 
+    fn unfolded(name: &str) -> bool {
+        name != "Textures"
+    }
+
+    #[test]
+    fn the_groups_are_the_separators_and_each_entry_is_in_the_group_its_field_names() {
+        let g = groups();
+        let names: Vec<&str> = g.list().iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["Fixes", "Textures", "Spare"]);
+        assert_eq!(g.list()[0].members, ["YUP", "NVAC", "WRP"]);
+        assert_eq!(g.list()[0].separator, "Fixes_separator");
+        assert!(g.list()[2].members.is_empty(), "a separator right after another");
+        assert_eq!(g.loose(), ["FCO"]);
+        assert_eq!(g.group_of("Ojo Bueno"), Some("Textures"));
+        assert_eq!(g.group_of("FCO"), None);
+        // A separator the game manages is a member, not a boundary.
+        let mut list = entries();
+        list.insert(
+            0,
+            ModEntry {
+                foreign: true,
+                separator: true,
+                group: Some("Fixes".to_owned()),
+                ..ModEntry::named("Game_separator", 1)
+            },
+        );
+        let g = Groups::from_entries(&list);
+        assert_eq!(g.list().len(), 3);
+        assert_eq!(g.list()[0].members[0], "Game_separator");
+        assert!(Groups::from_entries(&[]).list().is_empty());
+    }
+
     #[test]
     fn sections_count_and_tri_state() {
-        let s = groups().sections(&rows(), Filter::All, "", none);
+        let s = groups().sections(&rows(), Filter::All, "", none, unfolded);
         assert_eq!(s.len(), 4);
         assert_eq!(s[0].count, "3");
         assert_eq!(s[0].toggle, Some(Tri::Mixed));
@@ -455,7 +528,7 @@ mod tests {
     #[test]
     fn filters_on_off_attention() {
         let g = groups();
-        let on = g.sections(&rows(), Filter::On, "", none);
+        let on = g.sections(&rows(), Filter::On, "", none, unfolded);
         assert_eq!(
             on.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(),
             ["Fixes", "Textures"]
@@ -463,23 +536,23 @@ mod tests {
         assert_eq!(names(&on[0]), ["YUP", "WRP"]);
         assert_eq!(on[0].count, "3");
         assert!(on[1].open);
-        let off = g.sections(&rows(), Filter::Off, "", none);
+        let off = g.sections(&rows(), Filter::Off, "", none, unfolded);
         assert_eq!(names(&off[0]), ["NVAC"]);
         assert_eq!(names(&off[1]), ["FCO"]);
-        let att = g.sections(&rows(), Filter::Attention, "", |r| r.name == "WRP");
+        let att = g.sections(&rows(), Filter::Attention, "", |r| r.name == "WRP", unfolded);
         assert_eq!(att.len(), 1);
         assert_eq!(names(&att[0]), ["WRP"]);
     }
 
     #[test]
     fn search_is_case_insensitive_on_the_name() {
-        let s = groups().sections(&rows(), Filter::All, "oJO", none);
+        let s = groups().sections(&rows(), Filter::All, "oJO", none, unfolded);
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].title, "Textures");
         assert!(s[0].open);
         assert!(
             groups()
-                .sections(&rows(), Filter::All, "zzz", none)
+                .sections(&rows(), Filter::All, "zzz", none, unfolded)
                 .is_empty()
         );
     }
@@ -487,72 +560,100 @@ mod tests {
     #[test]
     fn empty_groups_show_only_without_search_or_filter() {
         let g = groups();
-        assert!(
-            g.sections(&rows(), Filter::All, "", none)
+        let has_spare = |filter, query| {
+            g.sections(&rows(), filter, query, none, unfolded)
                 .iter()
                 .any(|s| s.title == "Spare")
-        );
-        assert!(
-            !g.sections(&rows(), Filter::On, "", none)
-                .iter()
-                .any(|s| s.title == "Spare")
-        );
-        assert!(
-            !g.sections(&rows(), Filter::All, "y", none)
-                .iter()
-                .any(|s| s.title == "Spare")
-        );
-        let empty = Groups::default().sections(&[], Filter::All, "", none);
+        };
+        assert!(has_spare(Filter::All, ""));
+        assert!(!has_spare(Filter::On, ""));
+        assert!(!has_spare(Filter::All, "y"));
+        let empty = Groups::default().sections(&[], Filter::All, "", none, unfolded);
         assert_eq!(empty[0].empty_text, Some(EMPTY_UNGROUPED));
     }
 
     #[test]
-    fn create_validates_and_goes_before_ungrouped() {
-        let mut g = groups();
-        assert_eq!(g.create("  Fixes2 "), Ok("Fixes2".to_owned()));
-        assert_eq!(g.list().last().map(|x| x.name.as_str()), Some("Fixes2"));
+    fn a_label_is_checked_against_the_labels_in_use_ignoring_case_and_ungrouped() {
+        let g = groups();
+        assert_eq!(g.check_label("  Fixes2 ", None), Ok("Fixes2".to_owned()));
         assert_eq!(
-            g.create("fixes"),
-            Err(GroupError::Name(NameError::Duplicate))
+            g.check_label("fixes", None),
+            Err(NameError::Duplicate),
+            "a label that exists, with other capitals"
+        );
+        assert_eq!(g.check_label("UNGROUPED", None), Err(NameError::Duplicate));
+        assert_eq!(g.check_label("  ", None), Err(NameError::Empty));
+        assert_eq!(
+            g.check_label("FIXES", Some("Fixes")),
+            Ok("FIXES".to_owned()),
+            "a rename may change the capitals of its own label"
         );
         assert_eq!(
-            g.create("UNGROUPED"),
-            Err(GroupError::Name(NameError::Duplicate))
+            g.check_label("textures", Some("Fixes")),
+            Err(NameError::Duplicate)
         );
-        assert_eq!(g.create("  "), Err(GroupError::Name(NameError::Empty)));
-        assert_eq!(
-            g.rename("Fixes", "textures"),
-            Err(GroupError::Name(NameError::Duplicate))
-        );
-        assert_eq!(g.rename("Fixes", "FIXES"), Ok("FIXES".to_owned()));
-        assert_eq!(g.rename(UNGROUPED, "x"), Err(GroupError::Ungrouped));
     }
 
     #[test]
-    fn delete_moves_members_to_ungrouped() {
-        let mut g = groups();
-        assert_eq!(g.delete("Fixes"), Ok(()));
-        let s = g.sections(&rows(), Filter::All, "", none);
-        assert_eq!(s.last().map(names), Some(vec!["YUP", "NVAC", "WRP", "FCO"]));
-        assert_eq!(g.delete(UNGROUPED), Err(GroupError::Ungrouped));
-        assert_eq!(g.delete("Nope"), Err(GroupError::Unknown));
+    fn a_new_group_goes_below_the_last_group_never_to_the_bottom() {
+        assert_eq!(
+            groups().new_group_spot(),
+            NewSpot::After("Spare_separator".to_owned())
+        );
+        assert_eq!(Groups::default().new_group_spot(), NewSpot::Top);
     }
 
     #[test]
-    fn move_member_sets_group_and_order() {
-        let mut g = groups();
-        assert_eq!(g.move_member("FCO", "Fixes", 1), Ok(()));
-        assert_eq!(g.list()[0].members, ["YUP", "FCO", "NVAC", "WRP"]);
-        assert_eq!(g.move_member("YUP", "Textures", 99), Ok(()));
-        assert_eq!(g.list()[1].members, ["Ojo Bueno", "YUP"]);
-        assert_eq!(g.group_of("YUP"), Some("Textures"));
-        assert_eq!(g.move_member("WRP", UNGROUPED, 0), Ok(()));
-        assert_eq!(g.group_of("WRP"), None);
-        assert_eq!(g.move_member("WRP", "Nope", 0), Err(GroupError::Unknown));
-        assert_eq!(g.move_group("Spare", -1), Ok(true));
-        assert_eq!(g.move_group("Fixes", -1), Ok(false));
-        assert_eq!(g.set_open("Fixes", false), Ok(()));
-        assert!(!g.list()[0].open);
+    fn a_group_takes_the_place_of_the_group_it_is_dropped_on_and_the_ones_between_shift() {
+        let g = groups();
+        assert_eq!(g.spot_onto("Fixes", "Spare"), Some(Spot::After("Spare".to_owned())));
+        assert_eq!(g.spot_onto("Spare", "Fixes"), Some(Spot::Before("Fixes".to_owned())));
+        assert_eq!(
+            g.spot_onto("Fixes", UNGROUPED),
+            Some(Spot::After("Spare".to_owned())),
+            "on the bucket it goes last among the groups"
+        );
+        assert_eq!(g.spot_onto("Spare", UNGROUPED), None, "already last");
+        assert_eq!(g.spot_onto("Fixes", "Fixes"), None, "on itself");
+        assert_eq!(g.spot_onto("Nope", "Fixes"), None);
+        assert_eq!(g.spot_onto("Fixes", "Nope"), None);
+        assert_eq!(g.spot_step("Textures", -1), Some(Spot::Before("Fixes".to_owned())));
+        assert_eq!(g.spot_step("Textures", 1), Some(Spot::After("Spare".to_owned())));
+        assert_eq!(g.spot_step("Fixes", -1), None, "the first cannot go up");
+        assert_eq!(g.spot_step("Spare", 1), None, "the last cannot go down");
+        assert_eq!(g.spot_step("Nope", 1), None);
+    }
+
+    #[test]
+    fn a_mod_dropped_on_a_card_goes_last_in_its_group_or_out_of_every_group() {
+        let g = groups();
+        assert_eq!(g.drop_on("Spare"), Landing::EndOf("Spare".to_owned()));
+        assert_eq!(g.drop_on(UNGROUPED), Landing::Bottom);
+    }
+
+    #[test]
+    fn an_installed_mod_goes_first_in_its_group_after_the_separator_above_it() {
+        let g = groups();
+        assert_eq!(g.install_in(Some("Fixes")), Install::Top);
+        assert_eq!(
+            g.install_in(Some("Textures")),
+            Install::After("Fixes_separator".to_owned())
+        );
+        assert_eq!(
+            g.install_in(None),
+            Install::After("Spare_separator".to_owned()),
+            "Ungrouped starts below the last separator"
+        );
+        assert_eq!(Groups::default().install_in(None), Install::Top);
+        assert_eq!(g.install_in(Some("Gone")), Install::Top);
+    }
+
+    #[test]
+    fn deleting_a_group_says_where_its_mods_go() {
+        let g = groups();
+        assert!(g.delete_note("Fixes").is_some_and(|t| t.contains("join Textures")));
+        assert_eq!(g.delete_note("Spare").as_deref(), Some(DELETE_BODY));
+        assert_eq!(g.delete_note("Nope"), None);
     }
 
     #[test]
@@ -577,27 +678,5 @@ mod tests {
             [("FCO".to_owned(), true)]
         );
         assert!(g.toggle_group(&rows(), "Spare").is_empty());
-    }
-
-    #[test]
-    fn a_group_moves_to_a_place_and_the_ones_between_shift() {
-        let g = |n: &str| Group {
-            name: n.to_owned(),
-            members: vec![],
-            open: true,
-        };
-        let mut groups = Groups::new(vec![g("A"), g("B"), g("C")]);
-        assert_eq!(groups.move_group_to("A", 2), Ok(true));
-        let names = |gs: &Groups| gs.list().iter().map(|g| g.name.clone()).collect::<Vec<_>>();
-        assert_eq!(names(&groups), ["B", "C", "A"]);
-        assert_eq!(groups.move_group_to("A", 99), Ok(false), "already last");
-        assert_eq!(groups.move_group_to("A", 0), Ok(true));
-        assert_eq!(names(&groups), ["A", "B", "C"]);
-        assert_eq!(groups.move_group_to("B", 1), Ok(false), "on itself");
-        assert_eq!(groups.move_group_to("Z", 0), Err(GroupError::Unknown));
-        assert_eq!(
-            groups.move_group_to(UNGROUPED, 0),
-            Err(GroupError::Ungrouped)
-        );
     }
 }

@@ -12,16 +12,22 @@ use super::settings::Command;
 use crate::wizard::{AnswerError, FomodQuestion, FomodWizard, GroupRule, OptionKind};
 use std::collections::BTreeMap;
 
-/// `raul install <archive> --instance <dir> [--answers <file>] [--dry-run]`.
+/// `raul install <archive> --instance <dir> [--answers <file>] [--after <separator>] [--dry-run]`: with `--after`
+/// the Mod is listed right below that separator, which is the first place of the group under it, in the one change
+/// that installs it.
 pub fn install_command(
     instance: &str,
     archive: &str,
     answers: Option<&str>,
+    spot: &crate::mod_groups::Install,
     dry_run: bool,
 ) -> Command {
     let mut words = vec!["install", archive, "--instance", instance];
     if let Some(file) = answers {
         words.extend(["--answers", file]);
+    }
+    if let crate::mod_groups::Install::After(separator) = spot {
+        words.extend(["--after", separator]);
     }
     if dry_run {
         words.push("--dry-run");
@@ -440,7 +446,13 @@ mod tests {
 
     #[test]
     fn the_command_names_the_archive_first_and_the_flags_after() {
-        let c = install_command("/i", "/d/a b.zip", Some("/t/answers.json"), true);
+        let c = install_command(
+            "/i",
+            "/d/a b.zip",
+            Some("/t/answers.json"),
+            &crate::mod_groups::Install::Top,
+            true,
+        );
         assert_eq!(
             c.words,
             [
@@ -455,8 +467,33 @@ mod tests {
         );
         assert_eq!(c.rest()[0], "/d/a b.zip");
         assert!(c.writes);
-        let plain = install_command("/i", "/d/a.zip", None, false);
+        let plain = install_command(
+            "/i",
+            "/d/a.zip",
+            None,
+            &crate::mod_groups::Install::Top,
+            false,
+        );
         assert_eq!(plain.words, ["install", "/d/a.zip", "--instance", "/i"]);
+        let placed = install_command(
+            "/i",
+            "/d/a.zip",
+            None,
+            &crate::mod_groups::Install::After("Fixes_separator".to_owned()),
+            false,
+        );
+        assert_eq!(
+            placed.words,
+            [
+                "install",
+                "/d/a.zip",
+                "--instance",
+                "/i",
+                "--after",
+                "Fixes_separator"
+            ],
+            "installed in one change, first in the group under that separator"
+        );
     }
 
     #[test]

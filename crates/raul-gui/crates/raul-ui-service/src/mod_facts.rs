@@ -68,6 +68,17 @@ pub fn last_change_installed(instance: &Path, profile: &str, name: &str) -> bool
         })
 }
 
+/// The id of the last complete change in the journal of `profile`: the one change Undo would take back. A toast that
+/// offers Undo remembers it, and only takes it back while it is still the last.
+#[must_use]
+pub fn last_change_id(instance: &Path, profile: &str) -> Option<String> {
+    let open = NvmodInstance::open_read_only(instance).ok()?;
+    nvmod_journal::list(&open, profile)
+        .into_iter()
+        .rfind(|e| e.status == "complete")
+        .map(|e| e.id)
+}
+
 /// The version an archive's file name carries when it is named the way Nexus Mods names its files
 /// (`<name>-<modid>-<version>-<timestamp>.<ext>`): the rule nvmod writes a Mod's `meta.ini` version with.
 #[must_use]

@@ -20,15 +20,17 @@ use eframe::egui::{self, RichText};
 use raul_core::stability::Setup;
 use raul_ui_model::dialog::{NAME_MAX, Named};
 use raul_ui_model::mod_groups::{
-    self as grouping, Filter as GroupFilter, GroupError, Groups, Section, Tri,
+    self as grouping, Filter as GroupFilter, Groups, Landing, NewSpot, Section, Tri,
 };
 use raul_ui_model::mods::ModRow;
 use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::load_order::list_command as plugins_command;
 use raul_ui_model::pages::mods::{
-    GeneratedList, GeneratedRow, ModEntry, Phase, Problem, StaleRow, Staleness, State,
-    addons_command, disable_command, enable_command, generated_command, list_command, move_command,
-    parse_addons, parse_generated, parse_list, remove_command, undo_command,
+    Anchor, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp, StaleRow, Staleness,
+    State, Unlisted, addons_command, adopt_command, disable_command, dry_run, enable_command,
+    generated_command, in_profile, list_command, move_command, parse_addons, parse_generated,
+    parse_list, parse_report, parse_unlisted, remove_command, reorder_command, separator_command,
+    undo_command, unlisted_command,
 };
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
 use raul_ui_model::pages::mods_test::Tab;
@@ -146,6 +148,32 @@ crate::texts!(TEXTS {
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
     UNDO_MOVED = "Undo puts {name} back where it was.";
     UNDO_REMOVED = "Undo brings {name} back from the trash.";
+    UNDO_GROUP_MOVED = "Undo puts the group {name} back where it was.";
+    UNDO_GROUP_ADDED = "Undo takes the group {name} away again.";
+    UNDO_GROUP_RENAMED = "Undo gives the group its old name back.";
+    UNDO_GROUP_DELETED = "Undo brings the group {name} back.";
+    UNDO_ADOPTED = "Undo takes {name} out of the list again.";
+    STATUS_GROUP_MOVED = "Group moved.";
+    STATUS_GROUP_ADDED = "Group added.";
+    STATUS_GROUP_RENAMED = "Group renamed.";
+    STATUS_GROUP_DELETED = "Group deleted.";
+    STATUS_ADOPTED = "Mod added to the list.";
+    TOAST_GROUP_MOVED = "Moved the group {name}";
+    TOAST_GROUP_ADDED = "Added the group {name}";
+    TOAST_GROUP_RENAMED = "Renamed the group to {name}";
+    TOAST_GROUP_DELETED = "Deleted the group {name}";
+    TOAST_ADOPTED = "Added {name} to the list";
+    STALE_LIST = "The mod list changed since it was read, so nothing was moved. It is shown as it is now; try again.";
+    BUSY_CHANGE = "A change is still running. Try again when it is done.";
+    OTHERS_TITLE = "This also changes other profiles";
+    OTHERS_BODY = "The group's folder and name are shared, so these profiles change too: {profiles}.";
+    OTHERS_OK = "Change them all";
+    UNLISTED_TITLE = "Installed, not in {profile}";
+    UNLISTED_INFO = "These Mods are in the Instance and this profile does not list them.";
+    UNLISTED_PLUGINS = "Has plugins";
+    UNLISTED_PLUGINS_HOVER = "Adding it would not turn its plugins on, so it would not work in the game. nvmod's mods adopt does not do that yet.";
+    UNLISTED_ADD = "Add {name} to this profile, on";
+    UNLISTED_ELSEWHERE = "In {profiles}";
     UNDONE_STATUS = "Last change undone.";
     UNREADABLE = "The command finished, but what it printed could not be read.";
 });
@@ -175,12 +203,24 @@ crate::errors!(ERRORS {
         "The Mod was not removed",
         "Nothing changed. The line below says why."
     );
+    GROUP_FAILED = (
+        "The mod list was not changed",
+        "Nothing was written. The list below is what the Instance has. The line below says why."
+    );
+    UNLISTED_FAILED = (
+        "The installed Mods could not be listed",
+        "Nothing changed. The line below says why."
+    );
 });
 
 const REMOVE_DIALOG: &str = "mods-remove";
 /// The start of the change id of the toast that offers to take an install back; the Mod's name follows.
 const INSTALL_CHANGE: &str = "mods-install:";
 const GROUP_DIALOG: &str = "mods-group-delete";
+/// The dialog that shows what a change does in the other profiles, from the dry run.
+const OTHERS_DIALOG: &str = "mods-group-others";
+/// The start of the change id of the toast that offers to take a change of the list back; the journal id follows.
+const CHANGE_TOAST: &str = "mods-change:";
 
 /// What a refused Remove names as the active plugins that need a plugin of the Mod: the list after the Mod's name, up
 /// to the hint, as nvmod words it (need a plugin of `X`: A.esp, B.esp; pass --force to remove it anyway).
@@ -256,18 +296,60 @@ pub struct Mods {
     landed: Option<Drag>,
     /// A Mod to open as soon as the list has it: the palette or Settings asked before the list was read.
     open_after: Option<String>,
-    /// The groups of the list. They live in memory only: nothing stores them between runs yet (F-PROF-04).
-    groups: Groups,
+    /// Which groups are folded. The groups themselves are the separators of `modlist.txt`; only this is the page's.
+    folds: BTreeMap<String, bool>,
+    /// The change in flight: read again, planned, asked about, or running.
+    stage: Stage,
+    /// The installed Mods this profile does not list.
+    unlisted: Vec<Unlisted>,
+    /// The group or Mod that takes the focus once the list after a change has been read.
+    focus_after_read: Option<String>,
+    /// The profile the commands name: the shell's active one when the Instance has a profile of that name.
+    wanted: Option<String>,
     /// Which Mods the page lists.
     filter: GroupFilter,
     /// The inline name field of a new or renamed group (no name dialog is drawn in the app yet).
     edit: Option<NameEdit>,
+    /// The name field was confirmed in this frame.
+    edit_done: bool,
     /// The group the open Delete dialog names.
     asked_group: Option<String>,
     /// The enable changes a group switch still has to make, one command at a time.
     queue: VecDeque<(String, bool)>,
     /// The Test your setup tab and the tab strip's choice.
     pub(super) test: TestTab,
+}
+
+/// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
+#[derive(Debug, Default)]
+enum Stage {
+    #[default]
+    Idle,
+    /// The list is read again; the change goes on only if it is the list the person saw.
+    Checking(Planned),
+    /// A dry run says what the change does in other profiles.
+    Planning(Planned),
+    /// The person is asked about the other profiles.
+    Confirming(Planned),
+    /// The change itself runs.
+    Running(Planned),
+}
+
+/// One change of the list, ready to run.
+#[derive(Debug, Clone)]
+struct Planned {
+    command: Command,
+    /// The dry run to show what changes elsewhere first, for a rename or a delete.
+    dry: Option<Command>,
+    status: &'static str,
+    undo: String,
+    toast: String,
+    /// The group or Mod whose header takes the focus once the list is read.
+    focus: Option<String>,
+    /// The fold the group keeps under its new name.
+    renamed: Option<(String, String)>,
+    /// What the change does in each other profile, one line with `{profile}` in it, for the question.
+    others: String,
 }
 
 /// The name field of a group being created (`target` is `None`) or renamed.
@@ -287,9 +369,18 @@ enum Job {
     Plugins,
     Enable,
     Disable,
-    Move,
     Remove,
     Undo,
+    /// The list, read again before a change, to see it is the one the person saw.
+    Recheck,
+    /// The dry run of a change that reaches other profiles.
+    Plan,
+    /// The change of a group or of a Mod's place.
+    Apply,
+    /// The list, read again after a failure, so the page shows what the Instance has.
+    Refresh,
+    /// The installed Mods this profile does not list.
+    Unlisted,
 }
 
 impl Mods {
@@ -332,21 +423,30 @@ impl Mods {
 
     fn command(&self, job: Job) -> Option<Command> {
         let i = self.state.instance.as_deref()?;
-        let (name, to) = match (&self.target, job) {
-            (_, Job::List | Job::Generated | Job::Addons | Job::Plugins | Job::Undo) => ("", 0),
-            (Some((name, to)), _) => (name.as_str(), *to),
-            (None, _) => return None,
+        let p = self.wanted.as_deref();
+        let (name, _) = match (&self.target, job) {
+            (Some((name, to)), Job::Enable | Job::Disable | Job::Remove) => (name.as_str(), *to),
+            (None, Job::Enable | Job::Disable | Job::Remove) => return None,
+            _ => ("", 0),
         };
         Some(match job {
-            Job::List => list_command(i),
-            Job::Generated => generated_command(i),
-            Job::Addons => addons_command(i),
-            Job::Plugins => plugins_command(i),
-            Job::Enable => enable_command(i, name),
-            Job::Disable => disable_command(i, name),
-            Job::Move => move_command(i, name, to),
+            Job::List | Job::Recheck | Job::Refresh => in_profile(list_command(i), p),
+            Job::Generated => in_profile(generated_command(i), p),
+            Job::Addons => in_profile(addons_command(i), p),
+            Job::Plugins => in_profile(plugins_command(i), p),
+            Job::Unlisted => in_profile(unlisted_command(i), p),
+            Job::Enable => in_profile(enable_command(i, name), p),
+            Job::Disable => in_profile(disable_command(i, name), p),
             Job::Remove => remove_command(i, name),
             Job::Undo => undo_command(i),
+            Job::Plan => match &self.stage {
+                Stage::Planning(planned) => planned.dry.clone()?,
+                _ => return None,
+            },
+            Job::Apply => match &self.stage {
+                Stage::Running(planned) => planned.command.clone(),
+                _ => return None,
+            },
         })
     }
 
@@ -366,7 +466,11 @@ impl Mods {
         };
         match job {
             Job::List => self.state.loading(),
-            Job::Generated | Job::Addons | Job::Plugins => {}
+            Job::Generated
+            | Job::Addons
+            | Job::Plugins
+            | Job::Refresh
+            | Job::Unlisted => {}
             _ => self.state.changing(),
         }
         match start(cx, &command) {
@@ -385,6 +489,148 @@ impl Mods {
         self.run(cx, Job::Generated);
         self.run(cx, Job::Addons);
         self.run(cx, Job::Plugins);
+        self.run(cx, Job::Unlisted);
+    }
+
+    /// The profile the commands name: the shell's active profile, when the Instance has a folder for it.
+    fn profile_wanted(cx: &PageCx<'_>) -> Option<String> {
+        let (instance, name) = (cx.shell.instance.as_deref()?, &cx.shell.active_profile);
+        (!name.is_empty()
+            && std::path::Path::new(instance)
+                .join("profiles")
+                .join(name)
+                .is_dir())
+        .then(|| name.clone())
+    }
+
+    /// Starts one change of the list. Only one runs at a time: while one does, this says so and starts nothing. The
+    /// list is read again first; the change goes on only when it is still the list the person saw.
+    fn begin(&mut self, cx: &mut PageCx<'_>, planned: Planned) {
+        if self.state.phase != Phase::Listed || !matches!(self.stage, Stage::Idle) {
+            cx.shell.status = Some(BUSY_CHANGE.to_owned());
+            return;
+        }
+        self.stage = Stage::Checking(planned);
+        self.run(cx, Job::Recheck);
+    }
+
+    /// A change of a group or of a Mod's place, with the lines that say what Undo takes back.
+    fn planned(command: Command, status: &'static str, undo: &str, toast: &str) -> Planned {
+        Planned {
+            command,
+            dry: None,
+            status,
+            undo: undo.to_owned(),
+            toast: toast.to_owned(),
+            focus: None,
+            renamed: None,
+            others: String::new(),
+        }
+    }
+
+    /// Puts the Mod `name` at place `to`, counted from the top of the list as it was read.
+    fn place_at(&mut self, cx: &mut PageCx<'_>, name: &str, to: usize) {
+        let Some(i) = self.state.instance.clone() else {
+            return;
+        };
+        let command = in_profile(move_command(&i, name, to), self.wanted.as_deref());
+        let mut planned = Self::planned(command, MOVED_STATUS, &UNDO_MOVED.replace("{name}", name), "");
+        planned.focus = Some(name.to_owned());
+        self.begin(cx, planned);
+    }
+
+    /// Puts the Mod `name` next to an entry, or last.
+    fn place_next_to(&mut self, cx: &mut PageCx<'_>, name: &str, to: &Anchor) {
+        let Some(i) = self.state.instance.clone() else {
+            return;
+        };
+        let command = in_profile(reorder_command(&i, name, to), self.wanted.as_deref());
+        let mut planned = Self::planned(command, MOVED_STATUS, &UNDO_MOVED.replace("{name}", name), "");
+        planned.focus = Some(name.to_owned());
+        self.begin(cx, planned);
+    }
+
+    /// One group op: the command, what it says, and for a rename or a delete the dry run that shows other profiles.
+    fn group_op(&mut self, cx: &mut PageCx<'_>, op: &SeparatorOp) {
+        let Some(i) = self.state.instance.clone() else {
+            return;
+        };
+        let command = in_profile(separator_command(&i, op), self.wanted.as_deref());
+        let planned = match op {
+            SeparatorOp::Add { label, .. } => {
+                let mut p = Self::planned(
+                    command,
+                    STATUS_GROUP_ADDED,
+                    &UNDO_GROUP_ADDED.replace("{name}", label),
+                    &TOAST_GROUP_ADDED.replace("{name}", label),
+                );
+                p.focus = Some(label.clone());
+                p
+            }
+            SeparatorOp::Move { label, .. } => {
+                let mut p = Self::planned(
+                    command,
+                    STATUS_GROUP_MOVED,
+                    &UNDO_GROUP_MOVED.replace("{name}", label),
+                    &TOAST_GROUP_MOVED.replace("{name}", label),
+                );
+                p.focus = Some(label.clone());
+                p
+            }
+            SeparatorOp::Rename { from, to } => {
+                let mut p = Self::planned(
+                    command.clone(),
+                    STATUS_GROUP_RENAMED,
+                    UNDO_GROUP_RENAMED,
+                    &TOAST_GROUP_RENAMED.replace("{name}", to),
+                );
+                p.dry = Some(dry_run(command));
+                p.focus = Some(to.clone());
+                p.renamed = Some((from.clone(), to.clone()));
+                p.others = format!("{{profile}}: the line {from}_separator becomes {to}_separator.");
+                p
+            }
+            SeparatorOp::Remove { label } => {
+                let mut p = Self::planned(
+                    command.clone(),
+                    STATUS_GROUP_DELETED,
+                    &UNDO_GROUP_DELETED.replace("{name}", label),
+                    &TOAST_GROUP_DELETED.replace("{name}", label),
+                );
+                p.dry = Some(dry_run(command));
+                p.others = format!(
+                    "{{profile}}: the line {label}_separator goes; its Mods stay where they are."
+                );
+                p
+            }
+        };
+        self.begin(cx, planned);
+    }
+
+    /// Lists an installed Mod that this profile lacks, on: the Mod has no plugin, so nothing else has to follow.
+    fn adopt(&mut self, cx: &mut PageCx<'_>, name: &str) {
+        let Some(i) = self.state.instance.clone() else {
+            return;
+        };
+        let command = in_profile(adopt_command(&i, name), self.wanted.as_deref());
+        let planned = Self::planned(
+            command,
+            STATUS_ADOPTED,
+            &UNDO_ADOPTED.replace("{name}", name),
+            &TOAST_ADOPTED.replace("{name}", name),
+        );
+        self.begin(cx, planned);
+    }
+
+    /// A change failed: the page says why and reads the Instance again, so it shows what the Instance has.
+    fn failed_change(&mut self, cx: &mut PageCx<'_>, cause: String, command: Option<String>) {
+        self.stage = Stage::Idle;
+        self.state.failed(Problem {
+            id: GROUP_FAILED.id,
+            cause: plain_refusal(&cause),
+            command,
+        });
+        self.run(cx, Job::Refresh);
     }
 
     /// Reads what each Mod's folder says, and the engine's built-in extenders, off the window's thread.
@@ -459,9 +705,16 @@ impl Mods {
     /// Follows the Instance the shell knows: a new one is read, none clears the page. A command that runs for the
     /// old one ends first.
     fn follow_instance(&mut self, cx: &mut PageCx<'_>) {
-        if cx.shell.instance == self.state.instance || self.state.busy() {
+        let wanted = Self::profile_wanted(cx);
+        if (cx.shell.instance == self.state.instance && wanted == self.wanted)
+            || self.state.busy()
+            || !matches!(self.stage, Stage::Idle)
+        {
             return;
         }
+        // Another Instance or another profile: what the page held belongs to the old one.
+        self.wanted = wanted;
+        self.unlisted.clear();
         self.state = State {
             instance: cx.shell.instance.clone(),
             ..State::default()
@@ -484,6 +737,9 @@ impl Mods {
                         self.state.listed(profile, mods);
                         self.reveal();
                         self.read_facts();
+                        if let Some(name) = self.focus_after_read.take() {
+                            self.focus_next = Some((name, 0));
+                        }
                     }
                     Err(why) => self.state.failed(problem(&LIST_FAILED, why)),
                 },
@@ -517,7 +773,27 @@ impl Mods {
                     }
                     Err(why) => self.state.failed(problem(&UNDO_FAILED, why)),
                 },
-                Job::Enable | Job::Disable | Job::Move | Job::Remove => {
+                Job::Unlisted => match answer(&result).and_then(|out| parse_unlisted(&out.stdout)) {
+                    Ok((_, rows)) => self.unlisted = rows,
+                    Err(why) => {
+                        self.unlisted.clear();
+                        if self.state.problem.is_none() {
+                            self.state.problem = Some(problem(&UNLISTED_FAILED, why));
+                        }
+                    }
+                },
+                Job::Refresh => {
+                    if let Ok((profile, mods)) =
+                        answer(&result).and_then(|out| parse_list(&out.stdout))
+                        && self.state.phase == Phase::Listed
+                    {
+                        self.state.listed(profile, mods);
+                    }
+                }
+                Job::Recheck => self.rechecked(cx, &result, &command),
+                Job::Plan => self.planned_answer(cx, &result, &command),
+                Job::Apply => self.applied(cx, &result, command.clone()),
+                Job::Enable | Job::Disable | Job::Remove => {
                     let failed = if job == Job::Remove {
                         &REMOVE_FAILED
                     } else {
@@ -537,7 +813,6 @@ impl Mods {
                                 match job {
                                     Job::Enable => ENABLED_STATUS,
                                     Job::Disable => DISABLED_STATUS,
-                                    Job::Move => MOVED_STATUS,
                                     _ if with_lod => REMOVED_WITH_LOD_STATUS,
                                     _ => REMOVED_STATUS,
                                 }
@@ -547,12 +822,11 @@ impl Mods {
                                 let what = match job {
                                     Job::Enable => UNDO_ENABLED,
                                     Job::Disable => UNDO_DISABLED,
-                                    Job::Move => UNDO_MOVED,
                                     _ if with_lod => UNDO_REMOVED_WITH_LOD,
                                     _ => UNDO_REMOVED,
                                 }
                                 .replace("{name}", name);
-                                if matches!(job, Job::Enable | Job::Disable | Job::Move) {
+                                if matches!(job, Job::Enable | Job::Disable) {
                                     self.state.undoable(what);
                                 } else {
                                     self.state.undoable_removal(what, name);
@@ -583,6 +857,113 @@ impl Mods {
                 }
             }
         }
+    }
+
+    /// The list read before a change: it goes on when it is the list the page shows, and otherwise the page shows the
+    /// new list and the change is not made.
+    fn rechecked(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>, command: &Option<String>) {
+        let stage = std::mem::take(&mut self.stage);
+        let Stage::Checking(planned) = stage else {
+            self.stage = stage;
+            return;
+        };
+        match answer(result).and_then(|out| parse_list(&out.stdout)) {
+            Ok((profile, fresh)) if same_list(&self.state.mods, &fresh) && self.state.profile.as_deref() == Some(profile.as_str()) => {
+                if planned.dry.is_some() {
+                    self.stage = Stage::Planning(planned);
+                    self.run(cx, Job::Plan);
+                } else {
+                    self.stage = Stage::Running(planned);
+                    self.run(cx, Job::Apply);
+                }
+            }
+            Ok((profile, fresh)) => {
+                self.state.listed(profile, fresh);
+                cx.shell.status = Some(STALE_LIST.to_owned());
+                self.read(cx);
+            }
+            Err(why) => {
+                self.state.failed(Problem {
+                    id: GROUP_FAILED.id,
+                    cause: why,
+                    command: command.clone(),
+                });
+            }
+        }
+    }
+
+    /// The dry run of a rename or a delete: other profiles that change are shown before anything is written.
+    fn planned_answer(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>, command: &Option<String>) {
+        let stage = std::mem::take(&mut self.stage);
+        let Stage::Planning(planned) = stage else {
+            self.stage = stage;
+            return;
+        };
+        match answer(result).and_then(|out| parse_report(&out.stdout)) {
+            Ok(report) if report.other_profiles.is_empty() => {
+                self.stage = Stage::Running(planned);
+                self.run(cx, Job::Apply);
+            }
+            Ok(report) => {
+                let lines: Vec<String> = report
+                    .other_profiles
+                    .iter()
+                    .map(|p| planned.others.replace("{profile}", p))
+                    .collect();
+                cx.dialogs.open(Dialog::confirm(
+                    OTHERS_DIALOG,
+                    OTHERS_TITLE,
+                    format!(
+                        "{}\n{}",
+                        OTHERS_BODY.replace("{profiles}", &report.other_profiles.join(", ")),
+                        lines.join("\n")
+                    ),
+                    OTHERS_OK,
+                ));
+                self.state.phase = Phase::Listed;
+                self.stage = Stage::Confirming(planned);
+            }
+            Err(why) => {
+                self.stage = Stage::Planning(planned);
+                self.failed_change(cx, why, command.clone());
+            }
+        }
+    }
+
+    /// The change ran: what it says and how it is undone, or why it did not happen.
+    fn applied(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>, command: Option<String>) {
+        let stage = std::mem::take(&mut self.stage);
+        let Stage::Running(planned) = stage else {
+            self.stage = stage;
+            return;
+        };
+        if let Err(why) = answer(result) {
+            self.failed_change(cx, why, command);
+            return;
+        }
+        cx.shell.status = Some(planned.status.to_owned());
+        if let Some((from, to)) = &planned.renamed
+            && let Some(open) = self.folds.remove(from)
+        {
+            self.folds.insert(to.clone(), open);
+        }
+        self.state.undoable(planned.undo.clone());
+        if !planned.toast.is_empty()
+            && let (Some(instance), Some(profile)) =
+                (self.state.instance.clone(), self.state.profile.clone())
+            && let Some(id) = mod_facts::last_change_id(std::path::Path::new(&instance), &profile)
+        {
+            cx.shell.toasts.push(
+                planned.toast.clone(),
+                Some(UndoTarget {
+                    change_id: format!("{CHANGE_TOAST}{id}"),
+                    label: planned.undo.clone(),
+                }),
+                cx.shell.now,
+            );
+        }
+        self.focus_after_read = planned.focus;
+        self.read(cx);
     }
 
     /// The name of the generated LOD Mod of the Profile, when the list has one.
@@ -635,11 +1016,10 @@ impl Mods {
     /// The Mods as the groups model sees them. `changeable` keeps only the ones a switch can turn on or off; a
     /// search or a filter leaves out separators.
     fn model_rows(&self, changeable: bool) -> Vec<ModRow> {
-        let hide_separators = self.filtering();
         self.state
             .mods
             .iter()
-            .filter(|m| (!changeable || m.changeable()) && !(hide_separators && m.separator))
+            .filter(|m| (!changeable || m.changeable()) && !m.boundary())
             .filter(|m| m.name != TTW_MOD)
             .map(|m| ModRow {
                 name: m.name.clone(),
@@ -671,19 +1051,30 @@ impl Mods {
     /// The sections the page draws for the search and the filter.
     fn sections(&self) -> Vec<Section> {
         let needs = self.attention();
-        self.groups.sections(
+        self.groups().sections(
             &self.model_rows(false),
             self.filter,
             self.state.query.trim(),
             |r| needs.contains(&r.name),
+            |name| self.is_open(name),
         )
+    }
+
+    /// The groups of the list as the Instance has it: its separators, nothing the page holds.
+    fn groups(&self) -> Groups {
+        Groups::from_entries(&self.state.mods)
+    }
+
+    /// Whether a group is unfolded: all are until folded.
+    fn is_open(&self, name: &str) -> bool {
+        self.folds.get(name).copied().unwrap_or(true)
     }
 
     /// The group switch: every Mod of the group goes on, or all go off when they all were on. The changes run one
     /// after another through the page's own enable and disable commands.
     fn toggle_group(&mut self, group: &str) {
         let rows = self.model_rows(true);
-        let changes = self.groups.toggle_group(&rows, group);
+        let changes = self.groups().toggle_group(&rows, group);
         self.queue.extend(changes);
     }
 
@@ -708,10 +1099,25 @@ impl Mods {
         }
     }
 
-    /// Drops a Mod into a group: it goes last among the group's members.
-    fn drop_mod(&mut self, name: &str, group: &str) {
-        // The group is one of the sections just drawn, so it exists.
-        let _ = self.groups.move_member(name, group, usize::MAX);
+    /// Drops a Mod on a group's card: it goes last in that group, or out of every group for Ungrouped. The place is
+    /// next to the group's separator, never a number, so it cannot land in the group beside it.
+    fn drop_mod(&mut self, cx: &mut PageCx<'_>, name: &str, group: &str) {
+        let to = match self.groups().drop_on(group) {
+            Landing::EndOf(label) => {
+                let Some(separator) = self
+                    .groups()
+                    .list()
+                    .iter()
+                    .find(|g| g.name == label)
+                    .map(|g| g.separator.clone())
+                else {
+                    return;
+                };
+                Anchor::Before(separator)
+            }
+            Landing::Bottom => Anchor::Bottom,
+        };
+        self.place_next_to(cx, name, &to);
     }
 
     /// Opens the name field for a new group (`None`) or for renaming `target`.
@@ -725,15 +1131,29 @@ impl Mods {
     }
 
     /// Applies the name field: the group is created or renamed, or the field says what is wrong.
-    fn finish_edit(&mut self) {
+    fn finish_edit(&mut self, cx: &mut PageCx<'_>) {
+        let groups = self.groups();
         let Some(edit) = &mut self.edit else { return };
-        let done = match &edit.target {
-            None => self.groups.create(&edit.text),
-            Some(from) => self.groups.rename(from, &edit.text),
-        };
-        match done {
-            Err(GroupError::Name(e)) => edit.error = e.text(Named::Group),
-            Ok(_) | Err(_) => self.edit = None,
+        match groups.check_label(&edit.text, edit.target.as_deref()) {
+            Err(e) => edit.error = e.text(Named::Group),
+            Ok(label) => {
+                let target = edit.target.clone();
+                self.edit = None;
+                if target.as_deref() == Some(label.as_str()) {
+                    return;
+                }
+                let op = match target {
+                    None => SeparatorOp::Add {
+                        label,
+                        after: match groups.new_group_spot() {
+                            NewSpot::Top => None,
+                            NewSpot::After(separator) => Some(separator),
+                        },
+                    },
+                    Some(from) => SeparatorOp::Rename { from, to: label },
+                };
+                self.group_op(cx, &op);
+            }
         }
     }
 
@@ -856,9 +1276,8 @@ impl Mods {
         if let Some(error) = edit.error {
             ui.label(RichText::new(error).color(t.err.color()));
         }
-        if confirm {
-            self.finish_edit();
-        } else if cancel {
+        self.edit_done = confirm;
+        if cancel {
             self.edit = None;
         }
     }
@@ -911,8 +1330,8 @@ impl Mods {
             // A drop on a row has been taken by the row; a drop elsewhere on the card is this one's.
             match dropped.map(|d| (*d).clone()).or_else(|| self.landed.take()) {
                 // Dropped on the card, not on a row: the Mod goes last in the group.
-                Some(Drag::Mod(name)) => self.drop_mod(&name, &s.title),
-                Some(Drag::Group(name)) => self.drop_group(&name, &s.title),
+                Some(Drag::Mod(name)) => self.drop_mod(cx, &name, &s.title),
+                Some(Drag::Group(name)) => self.drop_group(cx, &name, &s.title),
                 None => {}
             }
         }
@@ -923,17 +1342,10 @@ impl Mods {
 
     /// Drops the group `name` onto the card of `onto`: it takes that card's place, and the ones between shift. A drop
     /// on itself, or on the bucket of Mods without a group (which is always last), changes nothing there.
-    fn drop_group(&mut self, name: &str, onto: &str) {
-        if name == onto {
-            return;
+    fn drop_group(&mut self, cx: &mut PageCx<'_>, name: &str, onto: &str) {
+        if let Some(to) = self.groups().spot_onto(name, onto) {
+            self.group_op(cx, &SeparatorOp::Move { label: name.to_owned(), to });
         }
-        let to = self
-            .groups
-            .list()
-            .iter()
-            .position(|g| g.name == onto)
-            .unwrap_or(usize::MAX);
-        let _ = self.groups.move_group_to(name, to);
     }
 
     /// The "Built into the engine" card: the script extenders the engine carries, from its own capabilities file.
@@ -1133,14 +1545,14 @@ impl Mods {
         let head = widgets::section_header_open(ui, &s.title, Some(s.open));
         let rect = head.rect;
         if !s.ungrouped {
-            self.group_head_moves(ui, &head, &s.title);
+            self.group_head_moves(ui, cx, &head, &s.title);
         }
         if self.focus_due(ui, &s.title) {
             head.request_focus();
         }
         self.group_controls(ui, cx, t, s, rect);
         if head.clicked() && !self.filtering() {
-            let _ = self.groups.set_open(&s.title, !s.open);
+            self.folds.insert(s.title.clone(), !s.open);
         }
         if !s.open {
             return;
@@ -1187,7 +1599,7 @@ impl Mods {
             if self.focus_due(ui, &m.name) {
                 response.request_focus();
             }
-            if let Some(drop) = self.row_drop(&response, &m, &s.title) {
+            if let Some(drop) = self.row_drop(&response, &m) {
                 moved = Some(drop);
             }
             if let Some(to) = self.row_key_move(ui, &response, &m) {
@@ -1206,7 +1618,7 @@ impl Mods {
             self.change(cx, job, name, 0);
         }
         if let Some((name, to)) = moved {
-            self.change(cx, Job::Move, name, to);
+            self.place_at(cx, &name, to);
         }
     }
 
@@ -1219,25 +1631,16 @@ impl Mods {
             return;
         }
         self.open_after = None;
-        if let Some(group) = self
-            .groups
-            .list()
-            .iter()
-            .find(|g| g.members.contains(&name))
-            .map(|g| g.name.clone())
-        {
-            let _ = self.groups.set_open(&group, true);
+        if let Some(group) = self.groups().group_of(&name).map(str::to_owned) {
+            self.folds.insert(group, true);
         }
         self.state.selected = Some(name);
     }
 
     /// A Mod was installed: the list is read again, the Mod is opened, the group the person chose takes it, and a
     /// toast says so with Undo.
-    fn installed(&mut self, cx: &mut PageCx<'_>, installed: &Installed, group: Option<String>) {
+    fn installed(&mut self, cx: &mut PageCx<'_>, installed: &Installed) {
         let name = installed.name.clone();
-        if let Some(group) = group {
-            let _ = self.groups.move_member(&name, &group, usize::MAX);
-        }
         self.state.undoable(UNDO_INSTALLED.replace("{name}", &name));
         self.state.select(&name);
         self.installed = Some(name.clone());
@@ -1258,6 +1661,7 @@ impl Mods {
         if self.state.busy() {
             return;
         }
+        self.take_change_undo(cx);
         let Some(at) = cx
             .shell
             .undone
@@ -1285,6 +1689,90 @@ impl Mods {
         }
     }
 
+    /// The Undo of the toast of a change of the list: one rollback, and only while that change is still the last one.
+    fn take_change_undo(&mut self, cx: &mut PageCx<'_>) {
+        let Some(at) = cx
+            .shell
+            .undone
+            .iter()
+            .position(|u| u.change_id.starts_with(CHANGE_TOAST))
+        else {
+            return;
+        };
+        let target = cx.shell.undone.remove(at);
+        let id = &target.change_id[CHANGE_TOAST.len()..];
+        let (Some(instance), Some(profile)) =
+            (self.state.instance.clone(), self.state.profile.clone())
+        else {
+            return;
+        };
+        if mod_facts::last_change_id(std::path::Path::new(&instance), &profile).as_deref()
+            == Some(id)
+        {
+            self.run(cx, Job::Undo);
+        } else {
+            self.state.problem = Some(Problem {
+                id: UNDO_OTHER.id,
+                cause: NOT_LAST.replace("{name}", &target.label),
+                command: None,
+            });
+        }
+    }
+
+    /// The installed Mods this profile does not list, all off. A Mod without plugins can be added, on, in one change
+    /// that Undo takes back. A Mod with plugins cannot: `mods adopt --enabled` turns none of its plugins on, so it
+    /// would look on and not work in the game.
+    fn unlisted_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        if self.unlisted.is_empty() {
+            return;
+        }
+        let profile = self.state.profile.clone().unwrap_or_default();
+        let busy = self.state.busy() || !matches!(self.stage, Stage::Idle);
+        let mut adopt = None;
+        ui.push_id("mods-unlisted", |ui| {
+            widgets::card(ui, |ui| {
+                ui.label(
+                    RichText::new(UNLISTED_TITLE.replace("{profile}", &profile)).strong(),
+                );
+                ui.add(
+                    egui::Label::new(RichText::new(UNLISTED_INFO).color(t.muted.color())).wrap(),
+                );
+                for m in &self.unlisted {
+                    ui.push_id(("unlisted", &m.name), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            let mut on = false;
+                            let label = UNLISTED_ADD.replace("{name}", &m.name);
+                            let r = ui
+                                .add_enabled_ui(!busy && m.plugins.is_empty(), |ui| {
+                                    widgets::checkbox(ui, &mut on, &label)
+                                })
+                                .inner;
+                            if r.changed() && on {
+                                adopt = Some(m.name.clone());
+                            }
+                            ui.label(RichText::new(&m.name).color(t.muted.color()));
+                            if !m.plugins.is_empty() {
+                                tag(ui, Tone::Warn, UNLISTED_PLUGINS)
+                                    .on_hover_text(UNLISTED_PLUGINS_HOVER);
+                            }
+                            if !m.listed_in.is_empty() {
+                                ui.label(
+                                    RichText::new(
+                                        UNLISTED_ELSEWHERE.replace("{profiles}", &m.listed_in.join(", ")),
+                                    )
+                                    .color(t.muted.color()),
+                                );
+                            }
+                        });
+                    });
+                }
+            });
+        });
+        if let Some(name) = adopt {
+            self.adopt(cx, &name);
+        }
+    }
+
     /// The empty profile: what it has, what the engine carries, and the way to its first Mod.
     fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let profile = self.state.profile.clone().unwrap_or_default();
@@ -1304,21 +1792,16 @@ impl Mods {
             }
         });
         ui.add_space(8.0);
+        self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
         self.ttw_card(ui, cx, t, instance, "");
     }
 
     /// What is dropped on the row of `m` in the group `group`: a Mod takes the row's place in the list and joins the
     /// group (returned as the Mod and its new place); a group is left for the card to take.
-    fn row_drop(
-        &mut self,
-        response: &egui::Response,
-        m: &ModEntry,
-        group: &str,
-    ) -> Option<(String, usize)> {
+    fn row_drop(&mut self, response: &egui::Response, m: &ModEntry) -> Option<(String, usize)> {
         match response.dnd_release_payload::<Drag>().as_deref() {
             Some(Drag::Mod(dragged)) if *dragged != m.name && m.changeable() => {
-                let _ = self.groups.move_member(dragged, group, usize::MAX);
                 Some((dragged.clone(), m.position))
             }
             Some(Drag::Group(dragged)) => {
@@ -1346,7 +1829,6 @@ impl Mods {
             )
         });
         let to = self.state.step(&m.name, up).filter(|_| up || down)?;
-        self.focus_next = Some((m.name.clone(), ui.ctx().cumulative_pass_nr()));
         Some(to)
     }
 
@@ -1365,7 +1847,13 @@ impl Mods {
 
     /// What the header of a group does besides folding: dragging it starts a move of the group, and Alt with the up or
     /// down arrow moves it one place while it has the focus.
-    fn group_head_moves(&mut self, ui: &mut egui::Ui, head: &egui::Response, name: &str) {
+    fn group_head_moves(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        head: &egui::Response,
+        name: &str,
+    ) {
         let (pressed, down, from, to) = ui.input(|i| {
             (
                 i.pointer.primary_pressed(),
@@ -1405,20 +1893,19 @@ impl Mods {
                 )
             });
             if (up || down)
-                && self
-                    .groups
-                    .move_group(name, if up { -1 } else { 1 })
-                    .unwrap_or(false)
+                && let Some(to) = self.groups().spot_step(name, if up { -1 } else { 1 })
             {
-                self.focus_next = Some((name.to_owned(), ui.ctx().cumulative_pass_nr()));
+                self.group_op(cx, &SeparatorOp::Move { label: name.to_owned(), to });
             }
         }
     }
 
     /// The group's "⋯" menu: Rename, Move up, Move down and Delete.
     fn group_menu(&mut self, cx: &mut PageCx<'_>, button: &egui::Response, group: &str) {
-        let at = self.groups.list().iter().position(|g| g.name == group);
-        let last = self.groups.list().len().saturating_sub(1);
+        let groups = self.groups();
+        let at = groups.list().iter().position(|g| g.name == group);
+        let last = groups.list().len().saturating_sub(1);
+        let busy = self.state.busy() || !matches!(self.stage, Stage::Idle);
         egui::Popup::menu(button).show(|ui| {
             if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, grouping::MENU_RENAME)
                 .clicked()
@@ -1427,25 +1914,28 @@ impl Mods {
             }
             if ui
                 .add_enabled(
-                    at.is_some_and(|i| i > 0),
+                    !busy && at.is_some_and(|i| i > 0),
                     egui::Button::new(grouping::MENU_MOVE_UP),
                 )
                 .clicked()
+                && let Some(to) = groups.spot_step(group, -1)
             {
-                let _ = self.groups.move_group(group, -1);
+                self.group_op(cx, &SeparatorOp::Move { label: group.to_owned(), to });
             }
             if ui
                 .add_enabled(
-                    at.is_some_and(|i| i < last),
+                    !busy && at.is_some_and(|i| i < last),
                     egui::Button::new(grouping::MENU_MOVE_DOWN),
                 )
                 .clicked()
+                && let Some(to) = groups.spot_step(group, 1)
             {
-                let _ = self.groups.move_group(group, 1);
+                self.group_op(cx, &SeparatorOp::Move { label: group.to_owned(), to });
             }
+            let note = groups.delete_note(group).unwrap_or_default();
             if ui
-                .button(grouping::MENU_DELETE)
-                .on_hover_text(grouping::MENU_DELETE_HINT)
+                .add_enabled(!busy, egui::Button::new(grouping::MENU_DELETE))
+                .on_hover_text(&note)
                 .clicked()
             {
                 self.asked_group = Some(group.to_owned());
@@ -1453,7 +1943,7 @@ impl Mods {
                     Dialog::confirm(
                         GROUP_DIALOG,
                         grouping::delete_title(group),
-                        grouping::DELETE_BODY,
+                        note,
                         grouping::DELETE_OK,
                     )
                     .danger(),
@@ -1538,6 +2028,7 @@ impl Mods {
         }
         let busy = self.state.busy();
         let mut next = None;
+        let mut to_place = None;
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(!busy, |ui| {
                 let toggle = if m.enabled { DISABLE } else { ENABLE };
@@ -1556,12 +2047,15 @@ impl Mods {
                 if r.clicked()
                     && let Some(to) = to
                 {
-                    next = Some((Job::Move, to));
+                    to_place = Some(to);
                 }
             }
         });
         if let Some((job, to)) = next {
             self.change(cx, job, m.name.clone(), to);
+        }
+        if let Some(to) = to_place {
+            self.place_at(cx, &m.name, to);
         }
         ui.add_space(8.0);
         match &m.generated {
@@ -1871,6 +2365,22 @@ fn addon_names(result: &Result<Output, String>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether two reads of the list are the same list: the same entries in the same order, in the same groups and
+/// with the same switches. What the page marks on them (generated, add-on) is not part of the file.
+fn same_list(a: &[ModEntry], b: &[ModEntry]) -> bool {
+    let key = |m: &ModEntry| {
+        (
+            m.name.clone(),
+            m.enabled,
+            m.separator,
+            m.foreign,
+            m.installed,
+            m.group.clone(),
+        )
+    };
+    a.len() == b.len() && a.iter().map(key).eq(b.iter().map(key))
+}
+
 /// The output of a command that ran and exited 0, or why there is none.
 fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
     let out = result.as_ref().map_err(Clone::clone)?;
@@ -2045,9 +2555,22 @@ impl Page for Mods {
             }
         }
         if let Some(answer) = cx.dialogs.take_answer(GROUP_DIALOG)
-            && let (Answer::Confirmed, Some(name)) = (answer, self.asked_group.take())
+            && let (Answer::Confirmed, Some(label)) = (answer, self.asked_group.take())
         {
-            let _ = self.groups.delete(&name);
+            self.group_op(cx, &SeparatorOp::Remove { label });
+        }
+        if let Some(answer) = cx.dialogs.take_answer(OTHERS_DIALOG) {
+            match (answer, std::mem::take(&mut self.stage)) {
+                (Answer::Confirmed, Stage::Confirming(planned)) => {
+                    self.stage = Stage::Running(planned);
+                    self.run(cx, Job::Apply);
+                }
+                (_, Stage::Confirming(_)) => {}
+                (_, other) => self.stage = other,
+            }
+        }
+        if std::mem::take(&mut self.edit_done) {
+            self.finish_edit(cx);
         }
         self.run_queue(cx);
         if !self.queue.is_empty() {
@@ -2094,7 +2617,7 @@ impl Page for Mods {
             error_block(ui, &t, &e, Some(&p.cause));
             ui.add_space(12.0);
         }
-        let groups: Vec<String> = self.groups.list().iter().map(|g| g.name.clone()).collect();
+        let groups = self.groups();
         self.install.ui(ui.ctx(), cx, &t, &instance, &groups);
         ui.add_space(12.0);
         self.undo_row(ui, cx, &t, &instance);
@@ -2109,6 +2632,8 @@ impl Page for Mods {
         self.search(ui, &t);
         ui.add_space(12.0);
         self.list(ui, cx, &t, &instance);
+        ui.add_space(8.0);
+        self.unlisted_card(ui, cx, &t);
     }
 
     /// Work the page does whichever page is open: taking the answers of its jobs and of the install, so an install
@@ -2117,8 +2642,8 @@ impl Page for Mods {
         self.take_answers(cx);
         self.take_facts(cx);
         let done = self.install.background(cx);
-        if let Some((installed, group)) = done.installed {
-            self.installed(cx, &installed, group);
+        if let Some(installed) = done.installed {
+            self.installed(cx, &installed);
         }
         self.take_toast_undo(cx);
     }
@@ -2183,56 +2708,66 @@ fn install_fixture(name: &'static str, state: State, install: install_model::Sta
 
 /// The Mods of the design demo's list: twelve in three groups, a few switched off, none missing, none open.
 fn demo_list() -> Mods {
-    let names = [
-        "Sample Bug Fixes",
-        "Sample Stutter Fix",
-        "Sample Crash Patch",
-        "Sample Texture Pack",
-        "Sample Weather",
-        "Sample Interface",
-        "Sample Weapons",
-        "Sample Armour",
-        "Sample Radio",
-        "Sample Lighting",
-        "Sample Quest Pack",
-        "Sample Companions",
-    ];
-    let mut mods = entries(&names);
-    for i in [5, 9, 11] {
-        mods[i].enabled = false;
-    }
-    let mut state = State::default();
-    state.listed("Beautiful".to_owned(), mods);
-    state.instance = Some(INSTANCE.to_owned());
-    let group = |name: &str, members: &[&str], open: bool| grouping::Group {
-        name: name.to_owned(),
-        members: members.iter().map(|m| (*m).to_owned()).collect(),
-        open,
-    };
-    Mods {
-        groups: Groups::new(vec![
-            group(
+    let mut page = Mods::with(State {
+        instance: Some(INSTANCE.to_owned()),
+        ..State::default()
+    });
+    let mods = grouped_entries(
+        &[
+            (
                 "Fixes",
                 &[
                     "Sample Bug Fixes",
                     "Sample Stutter Fix",
                     "Sample Crash Patch",
                 ],
-                false,
             ),
-            group(
+            (
                 "Textures",
                 &["Sample Texture Pack", "Sample Weather", "Sample Interface"],
-                true,
             ),
-            group(
+            (
                 "Gameplay",
                 &["Sample Weapons", "Sample Armour", "Sample Radio"],
-                false,
             ),
-        ]),
-        ..Mods::with(state)
+        ],
+        &["Sample Lighting", "Sample Quest Pack", "Sample Companions"],
+    );
+    page.state.listed("Beautiful".to_owned(), mods);
+    for name in ["Sample Interface", "Sample Lighting", "Sample Companions"] {
+        if let Some(m) = page.state.mods.iter_mut().find(|m| m.name == name) {
+            m.enabled = false;
+        }
     }
+    page.folds.insert("Fixes".to_owned(), false);
+    page.folds.insert("Gameplay".to_owned(), false);
+    page
+}
+
+/// Entries in file order as nvmod lists them: each group's members, then its separator, then the entries that belong
+/// to no group.
+fn grouped_entries(groups: &[(&str, &[&str])], loose: &[&str]) -> Vec<ModEntry> {
+    let mut out = Vec::new();
+    for (label, members) in groups {
+        for name in *members {
+            out.push(ModEntry {
+                group: Some((*label).to_owned()),
+                ..ModEntry::named(*name, 0)
+            });
+        }
+        out.push(ModEntry {
+            separator: true,
+            group: Some((*label).to_owned()),
+            ..ModEntry::named(format!("{label}_separator"), 0)
+        });
+    }
+    for name in loose {
+        out.push(ModEntry::named(*name, 0));
+    }
+    for (i, m) in out.iter_mut().enumerate() {
+        m.position = i + 1;
+    }
+    out
 }
 
 /// [`demo_list`] with a recorded passing stability test for exactly this setup.
@@ -2261,27 +2796,22 @@ fn demo_fixture(name: &'static str, page: Mods) -> Fixture {
 
 /// [`listed`] with its Mods in groups: one unfolded, one folded, one empty, and one Mod left over.
 fn grouped_fixture(name: &'static str, state: State) -> Fixture {
-    let group = |name: &str, members: &[&str], open: bool| grouping::Group {
-        name: name.to_owned(),
-        members: members.iter().map(|m| (*m).to_owned()).collect(),
-        open,
-    };
     let mut f = fixture(name, state);
-    f.page = Box::new(Mods {
-        groups: Groups::new(vec![
-            group(
-                "Textures",
-                &["Sample Texture Pack", "Sample Interface"],
-                true,
-            ),
-            group("Gameplay", &["Sample Weapons", "Sample Radio"], false),
-            group("Fixes", &[], true),
-        ]),
-        ..Mods::with(State {
-            instance: Some(INSTANCE.to_owned()),
-            ..listed()
-        })
+    let mut page = Mods::with(State {
+        instance: Some(INSTANCE.to_owned()),
+        ..State::default()
     });
+    let mods = grouped_entries(
+        &[
+            ("Textures", &["Sample Texture Pack", "Sample Interface"]),
+            ("Gameplay", &["Sample Weapons", "Sample Radio"]),
+            ("Fixes", &[]),
+        ],
+        &["Sample Lighting"],
+    );
+    page.state.listed("Default".to_owned(), mods);
+    page.folds.insert("Gameplay".to_owned(), false);
+    f.page = Box::new(page);
     f
 }
 
@@ -2536,22 +3066,23 @@ mod tests {
     }
 
     fn grouped() -> Mods {
-        let mut page = Mods::with(listed());
-        page.groups = Groups::new(vec![grouping::Group {
-            name: "Textures".to_owned(),
-            members: vec![
-                "Sample Texture Pack".to_owned(),
-                "Sample Weapons".to_owned(),
-            ],
-            open: true,
-        }]);
+        let mut page = Mods::with(State::default());
+        page.state.listed(
+            "Default".to_owned(),
+            grouped_entries(
+                &[(
+                    "Textures",
+                    &["Sample Texture Pack", "Sample Weapons"][..],
+                )],
+                &["Sample Radio", "Sample Lighting"],
+            ),
+        );
         page
     }
 
     #[test]
     fn the_group_switch_queues_the_changes_the_model_names() {
         let mut page = grouped();
-        page.state.mods[1].enabled = false;
         // Sample Weapons is on, Sample Texture Pack is on: all on, so all go off.
         page.toggle_group("Textures");
         assert_eq!(
@@ -2569,35 +3100,30 @@ mod tests {
     }
 
     #[test]
-    fn a_dropped_row_moves_into_the_group_and_out_of_the_other() {
-        let mut page = grouped();
-        page.groups
-            .create("Gameplay")
-            .expect("a new group name is accepted");
-        page.drop_mod("Sample Weapons", "Gameplay");
-        assert_eq!(page.groups.group_of("Sample Weapons"), Some("Gameplay"));
-        assert_eq!(
-            page.groups.group_of("Sample Texture Pack"),
-            Some("Textures")
-        );
-        page.drop_mod("Sample Weapons", grouping::UNGROUPED);
-        assert_eq!(page.groups.group_of("Sample Weapons"), None);
+    fn the_groups_are_read_off_the_list_and_a_separator_is_no_row() {
+        let page = grouped();
+        let groups = page.groups();
+        assert_eq!(groups.group_of("Sample Weapons"), Some("Textures"));
+        assert_eq!(groups.group_of("Sample Radio"), None);
+        let rows: Vec<String> = page.model_rows(false).into_iter().map(|r| r.name).collect();
+        assert!(!rows.iter().any(|n| n.ends_with("_separator")), "{rows:?}");
+        assert!(page.is_open("Textures"), "a group is unfolded until folded");
     }
 
     #[test]
-    fn the_name_field_creates_and_renames_and_names_a_taken_name() {
-        let mut page = grouped();
-        page.start_edit(None);
-        "gameplay".clone_into(&mut page.edit.as_mut().unwrap().text);
-        page.finish_edit();
-        assert!(page.edit.is_none());
-        page.start_edit(Some("gameplay".to_owned()));
-        "Textures".clone_into(&mut page.edit.as_mut().unwrap().text);
-        page.finish_edit();
-        assert_eq!(
-            page.edit.as_ref().unwrap().error,
-            Some("A group with that name exists.")
-        );
+    fn two_reads_are_the_same_list_only_with_the_same_order_groups_and_switches() {
+        let page = grouped();
+        let mut other = page.state.mods.clone();
+        assert!(same_list(&page.state.mods, &other));
+        other.swap(0, 1);
+        assert!(!same_list(&page.state.mods, &other), "another order");
+        let mut other = page.state.mods.clone();
+        other[0].enabled = false;
+        assert!(!same_list(&page.state.mods, &other), "another switch");
+        let mut other = page.state.mods.clone();
+        other[0].group = None;
+        assert!(!same_list(&page.state.mods, &other), "another group");
+        assert!(!same_list(&page.state.mods, &[]));
     }
 
     #[test]

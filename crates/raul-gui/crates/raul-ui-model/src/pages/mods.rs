@@ -91,6 +91,204 @@ pub fn remove_command(instance: &str, name: &str) -> Command {
     )
 }
 
+/// The command with `--profile <name>` added, when the page works on a profile it was told to.
+#[must_use]
+pub fn in_profile(mut command: Command, profile: Option<&str>) -> Command {
+    if let Some(profile) = profile {
+        command.words.push("--profile".to_owned());
+        command.words.push(profile.to_owned());
+    }
+    command
+}
+
+/// The command as a dry run: `--dry-run` last, so it plans and writes nothing.
+#[must_use]
+pub fn dry_run(mut command: Command) -> Command {
+    command.words.push("--dry-run".to_owned());
+    command
+}
+
+/// Where `mods reorder` puts a Mod when the place is not a number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Anchor {
+    /// `--before <entry>`.
+    Before(String),
+    /// `--bottom`.
+    Bottom,
+}
+
+/// `raul mods reorder <mod> --before <entry>` or `--bottom`: the Mod goes next to an entry of the list (last in a
+/// group is before its separator) or to the end, instead of to a number counted from a list that may be old.
+pub fn reorder_command(instance: &str, name: &str, to: &Anchor) -> Command {
+    let mut words = vec!["mods", "reorder", name];
+    match to {
+        Anchor::Before(other) => words.extend(["--before", other]),
+        Anchor::Bottom => words.push("--bottom"),
+    }
+    words.extend(["--instance", instance]);
+    Command::write("mods-reorder", 2, &words)
+}
+
+/// What a group command does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SeparatorOp {
+    /// `separator add <label>` below the entry (a separator's name), or at the top of a list that has none.
+    Add {
+        /// The new label.
+        label: String,
+        /// The separator it goes below; `None` is the top.
+        after: Option<String>,
+    },
+    /// `separator rename <from> <to>`, in every profile that lists it.
+    Rename {
+        /// The label now.
+        from: String,
+        /// The new label.
+        to: String,
+    },
+    /// `separator remove <label>`, in every profile that lists it.
+    Remove {
+        /// The label.
+        label: String,
+    },
+    /// `separator move <label> (--before|--after) <label>`, in this profile only.
+    Move {
+        /// The group that moves.
+        label: String,
+        /// Next to which group, and on which side.
+        to: crate::mod_groups::Spot,
+    },
+}
+
+/// `raul mods separator add|rename|remove|move ...`: one change of a group, one journal entry. Rename and remove
+/// take `--all-profiles` so that no profile is left with a line whose folder is gone; a move never does, because
+/// it changes which files win and that is per profile.
+pub fn separator_command(instance: &str, op: &SeparatorOp) -> Command {
+    use crate::mod_groups::Spot;
+    let (id, mut words): (&'static str, Vec<&str>) = match op {
+        SeparatorOp::Add { label, after } => (
+            "mods-separator-add",
+            match after {
+                Some(after) => vec!["mods", "separator", "add", label, "--after", after],
+                None => vec!["mods", "separator", "add", label, "--top"],
+            },
+        ),
+        SeparatorOp::Rename { from, to } => (
+            "mods-separator-rename",
+            vec!["mods", "separator", "rename", from, to, "--all-profiles"],
+        ),
+        SeparatorOp::Remove { label } => (
+            "mods-separator-remove",
+            vec!["mods", "separator", "remove", label, "--all-profiles"],
+        ),
+        SeparatorOp::Move { label, to } => (
+            "mods-separator-move",
+            match to {
+                Spot::Before(other) => {
+                    vec!["mods", "separator", "move", label, "--before", other]
+                }
+                Spot::After(other) => vec!["mods", "separator", "move", label, "--after", other],
+            },
+        ),
+    };
+    words.extend(["--instance", instance]);
+    Command::write(id, 3, &words)
+}
+
+/// `raul mods unlisted --instance <dir>`: the installed Mods the profile's list does not have (read only).
+pub fn unlisted_command(instance: &str) -> Command {
+    Command::read(
+        "mods-unlisted",
+        2,
+        &["mods", "unlisted", "--instance", instance],
+    )
+}
+
+/// `raul mods adopt <mod> --enabled --instance <dir>`: lists an installed Mod the profile lacks, on, at the bottom.
+pub fn adopt_command(instance: &str, name: &str) -> Command {
+    Command::write(
+        "mods-adopt",
+        2,
+        &["mods", "adopt", name, "--enabled", "--instance", instance],
+    )
+}
+
+/// What one other profile would see of a move, as a dry run with `--all-profiles` reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ProfileMove {
+    /// The profile.
+    pub profile: String,
+    /// The entries that move there.
+    #[serde(default)]
+    pub moved: Vec<String>,
+    /// The entries they pass.
+    #[serde(default)]
+    pub passed: Vec<String>,
+}
+
+/// What a group command printed with `--json`: what it did, or with `--dry-run` what it would do.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct ChangeReport {
+    /// `changed`, `unchanged` or `dry-run`.
+    #[serde(default)]
+    pub status: String,
+    /// The separator or Mod it was about.
+    #[serde(default)]
+    pub name: String,
+    /// A remove says here where the entries of the group went.
+    #[serde(default)]
+    pub detail: Option<String>,
+    /// The other profiles it changes (or would).
+    #[serde(default)]
+    pub other_profiles: Vec<String>,
+    /// What a move does in each of them.
+    #[serde(default)]
+    pub other_profile_moves: Vec<ProfileMove>,
+    /// The other profiles that do not list the separator.
+    #[serde(default)]
+    pub other_profiles_unaffected: Vec<String>,
+    /// The journal id `raul rollback` takes back, when something was written.
+    #[serde(default)]
+    pub journal: Option<String>,
+}
+
+/// Reads what a `raul mods separator ... --json` or `raul mods adopt ... --json` printed.
+///
+/// # Errors
+/// The output is not such a document, in words.
+pub fn parse_report(stdout: &str) -> Result<ChangeReport, String> {
+    serde_json::from_str(stdout.trim()).map_err(|e| format!("not a report: {e}"))
+}
+
+/// An installed Mod the profile does not list.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Unlisted {
+    /// The folder name.
+    pub name: String,
+    /// The plugins at the top of its folder.
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    /// The other profiles that list it.
+    #[serde(default)]
+    pub listed_in: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct UnlistedDoc {
+    profile: String,
+    mods: Vec<Unlisted>,
+}
+
+/// Reads what `raul mods unlisted --json` printed: the profile and the Mods it lacks.
+///
+/// # Errors
+/// The output is not such a document, in words.
+pub fn parse_unlisted(stdout: &str) -> Result<(String, Vec<Unlisted>), String> {
+    let doc: UnlistedDoc =
+        serde_json::from_str(stdout.trim()).map_err(|e| format!("not an unlisted list: {e}"))?;
+    Ok((doc.profile, doc.mods))
+}
+
 /// How out of date a generated LOD Mod is, as the run's recorded fingerprint and the Load order and settings now say
 /// (raul#66). The page shows it as a chip next to the Mod; a Mod that is current or not measured has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +334,13 @@ pub struct ModEntry {
     pub generated: Option<Generated>,
     /// It is one of raul's add-ons, made on this machine (`raul addons`).
     pub addon: bool,
+    /// The label of the group it belongs to: the separator that closes it, which is the first one below it in
+    /// `modlist.txt`. A separator carries its own label. `None` for an entry below the last separator (Ungrouped).
+    pub group: Option<String>,
 }
+
+/// The ending a separator's folder name has; what comes before it is the group's label.
+pub const SEPARATOR_SUFFIX: &str = "_separator";
 
 impl ModEntry {
     /// An enabled, installed Mod at `position`, as fixtures and tests write one.
@@ -150,7 +354,20 @@ impl ModEntry {
             installed: true,
             generated: None,
             addon: false,
+            group: None,
         }
+    }
+
+    /// Whether the entry closes a group: a separator that is not one the game manages (`*..._separator`).
+    pub fn boundary(&self) -> bool {
+        self.separator && !self.foreign
+    }
+
+    /// The label of the group a separator closes.
+    pub fn label(&self) -> &str {
+        self.name
+            .strip_suffix(SEPARATOR_SUFFIX)
+            .unwrap_or(&self.name)
     }
 
     /// Whether the page may change it: a Mod, not a separator or an entry the game manages.
@@ -420,6 +637,8 @@ struct RowDoc {
     state: String,
     kind: String,
     installed: bool,
+    #[serde(default)]
+    group: Option<String>,
 }
 
 /// Reads what `raul mods list --json` printed: the Profile and its entries.
@@ -441,6 +660,7 @@ pub fn parse_list(stdout: &str) -> Result<(String, Vec<ModEntry>), String> {
             name: r.name,
             generated: None,
             addon: false,
+            group: r.group,
         })
         .collect();
     Ok((doc.profile, mods))
@@ -837,5 +1057,120 @@ mod tests {
     fn the_state_line_counts_the_mods_that_are_on() {
         assert_eq!(on_of_text(10, 15), "10 of 15 on");
         assert_eq!(on_of_text(0, 0), "0 of 0 on");
+    }
+
+    #[test]
+    fn the_list_names_each_entrys_group_and_a_separator_its_own_label() {
+        let doc = r#"{"profile":"Default","mods":[
+          {"position":1,"name":"A","state":"enabled","kind":"mod","installed":true,"group":"Fixes"},
+          {"position":2,"name":"Fixes_separator","state":"enabled","kind":"separator","installed":true,"group":"Fixes"},
+          {"position":3,"name":"Loose","state":"disabled","kind":"mod","installed":true}]}"#;
+        let (_, mods) = parse_list(doc).unwrap();
+        assert_eq!(mods[0].group.as_deref(), Some("Fixes"));
+        assert!(mods[1].boundary());
+        assert_eq!(mods[1].label(), "Fixes");
+        assert_eq!(mods[2].group, None, "below the last separator");
+        let mut game = ModEntry::named("Game_separator", 1);
+        game.separator = true;
+        game.foreign = true;
+        assert!(!game.boundary(), "a separator the game manages closes no group");
+        assert_eq!(ModEntry::named("Plain", 1).label(), "Plain");
+    }
+
+    #[test]
+    fn a_group_command_names_its_flags_and_only_rename_and_remove_reach_other_profiles() {
+        use crate::mod_groups::Spot;
+        let words = |op: SeparatorOp| separator_command("/i", &op).words.join(" ");
+        assert_eq!(
+            words(SeparatorOp::Add {
+                label: "New".into(),
+                after: Some("B_separator".into())
+            }),
+            "mods separator add New --after B_separator --instance /i"
+        );
+        assert_eq!(
+            words(SeparatorOp::Add {
+                label: "New".into(),
+                after: None
+            }),
+            "mods separator add New --top --instance /i"
+        );
+        assert_eq!(
+            words(SeparatorOp::Rename {
+                from: "A".into(),
+                to: "B".into()
+            }),
+            "mods separator rename A B --all-profiles --instance /i"
+        );
+        assert_eq!(
+            words(SeparatorOp::Remove { label: "A".into() }),
+            "mods separator remove A --all-profiles --instance /i"
+        );
+        assert_eq!(
+            words(SeparatorOp::Move {
+                label: "A".into(),
+                to: Spot::Before("B".into())
+            }),
+            "mods separator move A --before B --instance /i"
+        );
+        let after = separator_command(
+            "/i",
+            &SeparatorOp::Move {
+                label: "A".into(),
+                to: Spot::After("B".into()),
+            },
+        );
+        assert_eq!(after.id, "mods-separator-move");
+        assert!(after.writes);
+        assert_eq!(after.rest().join(" "), "A --after B --instance /i");
+        assert_eq!(
+            dry_run(after).words.last().map(String::as_str),
+            Some("--dry-run")
+        );
+        assert_eq!(
+            in_profile(unlisted_command("/i"), Some("Hardcore")).shown(),
+            "raul mods unlisted --instance /i --profile Hardcore"
+        );
+        assert_eq!(in_profile(unlisted_command("/i"), None).words.len(), 4);
+        assert_eq!(
+            adopt_command("/i", "Alpha").shown(),
+            "raul mods adopt Alpha --enabled --instance /i"
+        );
+    }
+
+    #[test]
+    fn a_mod_is_placed_next_to_an_entry_and_not_by_a_number_that_may_be_old() {
+        assert_eq!(
+            reorder_command("/i", "M", &Anchor::Before("G_separator".into())).shown(),
+            "raul mods reorder M --before G_separator --instance /i"
+        );
+        assert_eq!(
+            reorder_command("/i", "M", &Anchor::Bottom).shown(),
+            "raul mods reorder M --bottom --instance /i"
+        );
+    }
+
+    #[test]
+    fn what_a_group_command_and_the_unlisted_list_print_is_read() {
+        let r = parse_report(
+            r#"{"status":"dry-run","name":"A_separator","other_profiles":["Hardcore"],
+            "other_profile_moves":[{"profile":"Hardcore","moved":["x"],"passed":["y"]}],
+            "other_profiles_unaffected":["Spare"],"journal":null,"detail":"2 entr(ies) now belong to no group"}"#,
+        )
+        .unwrap();
+        assert_eq!(r.status, "dry-run");
+        assert_eq!(r.other_profiles, ["Hardcore"]);
+        assert_eq!(r.other_profile_moves[0].passed, ["y"]);
+        assert_eq!(r.other_profiles_unaffected, ["Spare"]);
+        assert!(parse_report("nope").is_err());
+        let (profile, mods) = parse_unlisted(
+            r#"{"profile":"Empty","mods":[{"name":"Alpha","plugins":["a.esp"],"listed_in":["Default"]},{"name":"Beta"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(profile, "Empty");
+        assert_eq!(mods[0].plugins, ["a.esp"]);
+        assert_eq!(mods[0].listed_in, ["Default"]);
+        assert!(mods[1].plugins.is_empty());
+        assert!(parse_unlisted("[]").is_err());
     }
 }

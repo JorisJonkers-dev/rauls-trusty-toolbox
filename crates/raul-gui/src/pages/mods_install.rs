@@ -9,6 +9,7 @@ use super::PageCx;
 use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;
+use raul_ui_model::mod_groups::Groups;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
@@ -166,13 +167,15 @@ pub struct Panel {
     folders: Option<Vec<PathBuf>>,
     /// The group the Mod goes into, by name.
     group: Option<String>,
+    /// The groups of the list the dialog was shown with: where "first in this group" is.
+    groups: Groups,
     /// The control that opened the dialog, which gets the focus back when it closes.
     opener: Option<egui::Id>,
     refocus_frames: u8,
     /// The instance the dialog was opened for.
     instance: Option<String>,
     /// What the last frame found about the Mod being installed, for the toast.
-    finished: Option<(Installed, Option<String>)>,
+    finished: Option<Installed>,
     /// What the failure on show is about, when it is not the install itself.
     failed_at: Option<FailedAt>,
 }
@@ -180,8 +183,8 @@ pub struct Panel {
 /// What the dialog hands the page after a frame.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Outcome {
-    /// A Mod was installed, and the group the person chose for it: read the list again.
-    pub installed: Option<(Installed, Option<String>)>,
+    /// A Mod was installed, in the group the person chose for it: read the list again.
+    pub installed: Option<Installed>,
 }
 
 impl Panel {
@@ -278,6 +281,7 @@ impl Panel {
                 instance,
                 self.state.archive_path(),
                 answers.as_deref(),
+                &self.groups.install_in(self.group.as_deref()),
                 matches!(step, Step::Plan | Step::Review),
             )
         };
@@ -471,11 +475,10 @@ impl Panel {
                         files: report.files.len(),
                         plugins: report.plugins,
                     };
-                    let group = self.group.take();
                     self.close_after_install(installed.clone());
                     cx.shell.status = Some(DONE_STATUS.to_owned());
                     return Some(Outcome {
-                        installed: Some((installed, group)),
+                        installed: Some(installed),
                     });
                 }
                 Err(why) => self.state.failed(why, Failure::Other),
@@ -544,7 +547,7 @@ impl Panel {
         cx: &mut PageCx<'_>,
         t: &Tokens,
         instance: &str,
-        groups: &[String],
+        groups: &Groups,
     ) {
         if self.state.phase == Phase::Closed {
             return;
@@ -579,7 +582,7 @@ impl Panel {
         cx: &mut PageCx<'_>,
         t: &Tokens,
         instance: &str,
-        groups: &[String],
+        groups: &Groups,
     ) {
         match self.state.phase {
             Phase::Closed => {}
@@ -870,7 +873,7 @@ impl Panel {
         cx: &mut PageCx<'_>,
         t: &Tokens,
         instance: &str,
-        groups: &[String],
+        groups: &Groups,
     ) {
         let plan = self.state.plan.clone().unwrap_or_default();
         Self::title(ui, &REVIEW_TITLE.replace("{name}", &plan.name));
@@ -902,12 +905,13 @@ impl Panel {
                     ui.end_row();
                 }
                 Self::muted(ui, t, GROUP);
+                self.groups = groups.clone();
                 let picker = egui::ComboBox::from_id_salt("install-group")
                     .selected_text(self.group.clone().unwrap_or_else(|| UNGROUPED.to_owned()))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.group, None, UNGROUPED);
-                        for g in groups {
-                            ui.selectable_value(&mut self.group, Some(g.clone()), g);
+                        for g in groups.list() {
+                            ui.selectable_value(&mut self.group, Some(g.name.clone()), &g.name);
                         }
                     });
                 picker

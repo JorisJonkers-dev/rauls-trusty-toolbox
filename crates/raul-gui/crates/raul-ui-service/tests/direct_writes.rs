@@ -458,3 +458,38 @@ fn the_plugin_switch_commands_are_direct_jobs_and_a_missing_plugin_is_a_usage_er
         assert_ne!(out.code, Some(0), "{id}: {out:?}");
     }
 }
+
+#[test]
+fn the_reorder_job_takes_next_to_an_entry_or_the_end_as_the_command_line_does() {
+    let words = |w: &[&str]| w.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+    for place in [
+        &["--bottom"][..],
+        &["--top"],
+        &["--before", "Second"],
+        &["--after", "Second"],
+    ] {
+        let (direct_inst, cli_inst) = (Instance::new(), Instance::new());
+        for inst in [&direct_inst, &cli_inst] {
+            install_plain(inst);
+            let list = std::fs::read_to_string(modlist(inst)).unwrap();
+            std::fs::write(modlist(inst), format!("{list}+Second\r\n+Third\r\n")).unwrap();
+        }
+        let mut rest = words(&["Plain Mod"]);
+        rest.extend(words(place));
+        rest.extend(words(&["--instance", &s(&direct_inst.root())]));
+        let job = direct::for_command("mods-reorder", &rest).expect("a direct job");
+        let spec = JobSpec::new(JobId(9), Action::Mods, Vec::new()).writing();
+        let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+        assert_eq!(out.code, Some(0), "{place:?}: {out:?}");
+        let mut cli = words(&["mods", "reorder", "Plain Mod"]);
+        cli.extend(words(place));
+        cli.extend(words(&["--instance", &s(&cli_inst.root()), "--json"]));
+        let cli_out = InProcessExec::new().run(&cli).unwrap();
+        assert_eq!(cli_out.code, Some(0), "{place:?}: {cli_out:?}");
+        assert_eq!(
+            std::fs::read_to_string(modlist(&direct_inst)).unwrap(),
+            std::fs::read_to_string(modlist(&cli_inst)).unwrap(),
+            "{place:?}: the direct job leaves the modlist the command leaves"
+        );
+    }
+}
