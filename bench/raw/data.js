@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795921327829,
+  "lastUpdate": 1795922290133,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15532,6 +15532,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.966506,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dba66718788030d3db3b71f504e918e77403935c",
+          "message": "test(gui): demo-like fixtures for the top bar, Home and Mods (#777)\n\n* test(gui): demo-like fixtures for the top bar, Home and Mods\n\nThe fixture shell shows the Engine version pill and the top bar names the game as the demo does (the folder\nis in the hover text). Home gets an untested fixture and Mods a grouped, mixed demo list plus a tested one.\nThe Undo strip on Mods shows only when there is something to undo.\n\n* test(gui): refresh snapshots for the redesigned page",
+          "timestamp": "2026-11-29T03:15:48Z",
+          "tree_id": "acc57649724b2f1a41a8329694a708cc8d374a8b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/dba66718788030d3db3b71f504e918e77403935c"
+        },
+        "date": 1795922288887,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.285311,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.42347,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.375527,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.149845999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.847242999999999,
             "unit": "ms"
           }
         ]
