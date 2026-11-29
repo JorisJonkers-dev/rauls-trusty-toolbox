@@ -1315,7 +1315,7 @@ fn with_full_list() -> State {
     ]));
     let mods: [(&str, &str, &[&str]); 10] = [
         ("SampleLibrary.esm", "Default", &[]),
-        ("YUPTTW.esm", "Fixes", &["TaleOfTwoWastelands.esm"]),
+        ("SampleTtwPatch.esm", "Fixes", &["TaleOfTwoWastelands.esm"]),
         ("SampleQuestPack.esp", "Quests", &["SampleLibrary.esm"]),
         ("SampleInterior.esp", "Locations", &["FalloutNV.esm"]),
         ("SampleLighting.esp", "Visuals", &["SampleInterior.esp"]),
@@ -1437,6 +1437,7 @@ pub fn fixtures() -> Vec<Fixture> {
         Fixture {
             shell: ShellState {
                 untested: Untested::Shown,
+                active_profile: "Hardcore".to_owned(),
                 ..fixture("listed", State::default()).shell
             },
             ..fixture("listed", with_full_list())

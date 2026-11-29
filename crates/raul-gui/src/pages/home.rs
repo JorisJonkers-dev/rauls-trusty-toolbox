@@ -1538,6 +1538,7 @@ fn untested_fixture(config: &Config) -> Fixture {
         page: Box::new(home),
         shell: ShellState {
             new_vegas: config.get(Key::NewVegas).map(str::to_owned),
+            active_profile: "Hardcore".to_owned(),
             ..ShellState::default()
         },
     }
