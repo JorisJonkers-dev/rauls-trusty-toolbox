@@ -125,6 +125,8 @@ impl Fixture {
             // real archive is covered by the service test with a synthetic one.
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
             (Action::Detect | Action::Space, _) => vec!["--folder", "BASE"],
+            // A dry run of the bundled list: the fixture has no archive for any Mod, so nothing is written.
+            (Action::Modlist, _) => vec!["beautiful", "--instance", &instance, "--dry-run"],
             // The default profile of an Instance that already has one: nothing changes.
             (Action::Profile, _) => vec!["--name", "Default", "--instance", &instance],
             // A dry run: the launch plan is printed and nothing is started.
