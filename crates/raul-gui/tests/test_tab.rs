@@ -263,19 +263,19 @@ impl Fixture {
                 App::new(jobs).with_store(Store::at(file), &cc.egui_ctx)
             });
         settle(&mut h);
-        // The window opens on Home, or on the first-run wizard: get to the Mods page and its Test your setup tab.
-        for _ in 0..10 {
-            if h.query_by_label(TAB).is_some() {
-                break;
-            }
-            if let Some(mods) = h.get_all_by_label(msg::PAGE_MODS).next() {
-                mods.click();
-            }
-            settle(&mut h);
-        }
+        leave_setup(&mut h);
+        open_mods(&mut h);
         h.get_by_label(TAB).click();
         h.run_steps(4);
         h
+    }
+}
+
+/// Leaves the first-run wizard, which has no sidebar, with the number key of the first page.
+fn leave_setup(h: &mut Harness<'static, App>) {
+    if h.query_by_label_contains("Setup · step").is_some() {
+        h.key_press(egui::Key::Num1);
+        settle(h);
     }
 }
 
@@ -1419,15 +1419,8 @@ fn the_tab_fits_the_smallest_window_and_every_control_can_still_be_reached() {
             App::new(jobs)
         });
     settle(&mut h);
-    for _ in 0..10 {
-        if h.query_by_label(TAB).is_some() {
-            break;
-        }
-        if let Some(mods) = h.get_all_by_label(msg::PAGE_MODS).next() {
-            mods.click();
-        }
-        settle(&mut h);
-    }
+    leave_setup(&mut h);
+    open_mods(&mut h);
     h.get_by_label(TAB).click();
     h.run_steps(6);
     // Everything is on the page, in a column, and scrolls: a control that is off screen is scrolled to and used.
@@ -1488,15 +1481,8 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
             App::new(jobs)
         });
     settle(&mut h);
-    for _ in 0..10 {
-        if h.query_by_label(TAB).is_some() {
-            break;
-        }
-        if let Some(mods) = h.get_all_by_label(msg::PAGE_MODS).next() {
-            mods.click();
-        }
-        settle(&mut h);
-    }
+    leave_setup(&mut h);
+    open_mods(&mut h);
     h.get_by_label(TAB).click();
     h.run_steps(4);
     run_benchmark(&mut h);
