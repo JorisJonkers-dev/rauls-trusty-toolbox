@@ -105,13 +105,23 @@ Demo handlers: A.logFilter, IN.logQ, A.sec(fulllog)
 ### US-TESTS-11 See versions and revert
 As a player, I want to see every version of my setup and go back to one, so that a bad change can be undone.
 Acceptance:
-- Versions tab header "Versions" with "N · newest first"; each row: date label, summary (for example "Started with 9 mods on"), tags "Current", "N fps", and one of "Stable", "Crashed", "Not tested".
+- Versions tab header "Versions" with "N · newest first" (and "unsaved changes" while there are some); each row: the version's name, then date and summary (for example "Started with 9 mods on"), tags "Current", "N fps", and one of "Stable", "Crashed", "Not tested".
 - Clicking a row expands details: Mods (on of total, TTW), Plugins, Game settings, Stability, Benchmark.
 - Older versions show "Revert…"; newer versions show "Use this version…"; the current one shows no button.
-- Dialog: "Revert to the version from <date>?" (or "Go to the version from <date>?"), text "Mods, order and game settings become “<summary>” again. Other versions stay in the list.", buttons "Cancel" and "Revert" (or "Use this version").
-- Escape or Cancel changes nothing; confirm moves Current, shows toast "Now on the version from <date>", and keeps all versions.
+- Dialog: "Revert to <version name>?" (or "Go to <version name>?"), text "Mods, order and game settings become “<summary>” again. Other versions stay in the list.", buttons "Cancel" and "Revert" (or "Use this version").
+- Escape or Cancel changes nothing; confirm moves Current, shows toast "Now on <version name>", and keeps all versions.
 Screens: versions-list, versions-expanded, revert-dialog, versions-after-revert
 Demo handlers: A.vexp, A.vRevert, A.doRevert
+
+### US-TESTS-20 Save a version after a change
+As a player, I want a version to be made only when I choose, so that the list holds setups I meant to keep.
+Acceptance:
+- After a change to mods, order, plugins, TTW or game settings, no version is made. A floating bar says "Changed since <version name>" with "Save as new version…" and "Update <version name>".
+- "Update <name>" puts the new state in the version you are on; the bar goes.
+- "Save as new version…" opens a dialog with a name field; Enter saves, an empty name is not accepted, a name in use is refused ("A version with that name exists."). The new version becomes Current.
+- Going to another version while there are unsaved changes says they are dropped.
+Screens: version-bar, version-save-dialog
+Demo handlers: A.vUpdate, A.vNew, A.nameOk (verNew), versionBar
 
 ### US-TESTS-12 Revert to last stable
 As a player, I want one button to return to the last version that passed, so that I recover quickly after a crash.

@@ -4,6 +4,7 @@ function overlays() {
   let h = '';
   if (U.menu) h += menuHTML();
   if (U.dlg) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
+  if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
   h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
@@ -26,7 +27,7 @@ function menuHTML() {
   }
   if (m.id === 'pt') {
     const p = P(), r = p.bench[m.run], v = p.versions.find(x => x.id === r.vid), cur = v && v.id === p.cur;
-    items.push({ head: v ? `Version · ${vLabel(v.t)}` : fdate(r.t) });
+    items.push({ head: v ? `Version · ${esc(vName(v))}` : fdate(r.t) });
     if (v) items.push({ label: v.summary, icon: 'info', act: 'noop', arg: '', dis: 1 });
     items.push({ label: `${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
@@ -35,14 +36,15 @@ function menuHTML() {
 }
 function dlgHTML() {
   const d = U.dlg;
-  const wrap = (title, body, acts, wide) => `<div class="dlg ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><h2 id="dlgT">${title}</h2>${body}<div class="cca">${acts}</div></div>`;
-  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
+  const wrap = (title, body, acts, wide) => `<div class="dlg ${wide === 'xl' ? 'wide xl' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><h2 id="dlgT">${title}</h2>${body}<div class="cca">${acts}</div></div>`;
+  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
   if (d.t === 'name') return wrap(d.title, `<div class="field"><label for="nameIn">${d.label || 'Name'}</label><input id="nameIn" class="inp" value="${esc(d.v)}" data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" autocomplete="off" maxlength="40">${d.err ? `<span class="err-text" role="alert">${d.err}</span>` : ''}</div>${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
     const list = FOLDERS[d.kind.replace(/^w/, '')];
     return wrap(d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : 'folder', 18)}<div style="min-width:0"><div class="nm">${f[0]}</div><div class="sub mono">${esc(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}</div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+  if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);
   return '';
 }
@@ -53,10 +55,9 @@ function installHTML(d, wrap) {
   const a = ARCH[d.sel], c = a.mod ? CAT[a.mod] : null;
   if (d.step === 'opts') {
     const g = a.fomod[d.page];
-    const prev = g.id === 'style' ? (d.ch.style === '2d' ? 'Flat scope overlay' : 'Real lens view') : g.id === 'ed' ? (d.ch.ed === 'full' ? 'Storms and dust wall' : 'Weather and skies') : 'Patches for mods you have';
-    return wrap(`${esc(c.name)} · install options`, `<p>Page ${d.page + 1} of ${a.fomod.length} · ${g.t}</p><div class="fomod"><div role="${g.kind === 'one' ? 'radiogroup' : 'group'}" aria-label="${g.t}">${g.opts.map(o => { const on = g.kind === 'one' ? d.ch[g.id] === o[0] : (d.ch[g.id] || []).includes(o[0]); const rec = g.id === 'patch' && ((o[0] === 'wmx' && have.has('wmx')) || (o[0] === 'wrp' && have.has('wrp'))); return `<button type="button" class="opt" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${on}" data-act="optPick" data-arg="${g.id}:${o[0]}:${g.kind}" data-k="opt:${o[0]}">${g.kind === 'one' ? '<span class="rd"></span>' : `<span class="cb" aria-checked="${on}">${on ? ic('check', 14) : ''}</span>`}<span><b>${o[1]}</b>${rec ? ' ' + tag('You have this mod', 'acc') : ''}<div class="od">${o[2]}</div></span></button>`; }).join('')}</div>
-      <div class="prev">${scene(g.id === 'ed' ? 'red' : 'gs', { q: 'balanced', trees: false, look: d.ch.ed === 'full' ? 1 : 0, seed: 'opt' + JSON.stringify(d.ch), label: prev }).replace('<svg ', '<svg style="width:100%;border-radius:8px;display:block" ')}<div class="sub" style="margin-top:6px">${prev}</div></div></div>`,
-      btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) + btn('Next', { k: 'primary', act: 'instNext', arg: '' }), true);
+    const opts = g.opts.map(o => { const on = g.kind === 'one' ? d.ch[g.id] === o[0] : (d.ch[g.id] || []).includes(o[0]); const rec = g.id === 'patch' && ((o[0] === 'wmx' && have.has('wmx')) || (o[0] === 'wrp' && have.has('wrp'))); return `<button type="button" class="opt" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${on}" data-act="optPick" data-arg="${g.id}:${o[0]}:${g.kind}" data-k="opt:${o[0]}">${g.kind === 'one' ? '<span class="rd"></span>' : `<span class="cb" aria-checked="${on}">${on ? ic('check', 14) : ''}</span>`}<span><b>${o[1]}</b>${rec ? ' ' + tag('You have this mod', 'acc') : ''}<div class="od">${o[2]}</div></span></button>`; }).join('');
+    return wrap(`${esc(c.name)} · install options`, `<p>Page ${d.page + 1} of ${a.fomod.length} · ${g.t}</p>${fomodBlock(g, opts, fomodPicOf(d))}`,
+      btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) + btn('Next', { k: 'primary', act: 'instNext', arg: '' }), 'xl');
   }
   if (d.step === 'review') {
     const plugs = instPlugins(d), mm = plugs.flatMap(f => pinfo(f).masters.filter(x => !allActiveFiles(p).includes(x) && !plugs.includes(x)).map(x => [f, x]));
@@ -65,8 +66,24 @@ function installHTML(d, wrap) {
       (a.fomod ? btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) : btn('Back', { k: 'ghost', act: 'instBack', arg: '' })) + btn('Install', { k: 'primary', icon: 'dl', act: 'instGo', arg: '' }), true);
   }
   if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `<p>${j ? ['Unpacking', 'Checking files', 'Adding plugins'][Math.min(2, Math.floor(j.p * 3))] : 'Finishing'}</p>${pbar(j ? j.p : 1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
-  if (d.step === 'error') return wrap('This archive is damaged', `<div class="banner err" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(a.file)} can’t be opened</div><div class="bs">It looks like part of a split download. Download the whole file again, then install it.</div></div></div>`, btn('Pick another', { k: 'ghost', act: 'instBack', arg: 'pick' }) + btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), true);
+  if (d.step === 'error') return wrap('This archive is damaged', `<div class="banner err" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(a.file)} can’t be opened</div><div class="bs">It looks like part of a split download. Download the whole file again, then install it.</div></div></div>`, cdBtn('archive') + btn('Pick another', { k: 'ghost', act: 'instBack', arg: 'pick' }) + btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), true);
   return '';
+}
+/* the install-options dialog: the picture is the main part (click: full size), the choices sit under it */
+function fomodPicOf(d) {
+  if (d.t === 'ml') { const L = mlGet(d.list), m = L.mods.find(x => x.id === d.ids[0]), g = mlQs(m)[d.page], ch = d.ch[g.t], op = g.opts.find(x => x[0] === (Array.isArray(ch) ? ch[0] : ch)) || g.opts[0]; return { place: 'gs', o: { q: 'balanced', trees: false, look: g.opts.indexOf(op) % 2, seed: 'ml' + m.id + g.t + op[0] }, label: `${g.t}: ${op[1]}` }; }
+  const a = ARCH[d.sel], g = a.fomod[d.page];
+  const label = g.id === 'style' ? (d.ch.style === '2d' ? 'Flat scope overlay' : 'Real lens view') : g.id === 'ed' ? (d.ch.ed === 'full' ? 'Storms and dust wall' : 'Weather and skies') : g.id === 'enc' ? (d.ch.enc === 'more' ? 'Busier roads' : 'Quiet roads') : 'Patches for mods you have';
+  return { place: g.id === 'ed' ? 'red' : 'gs', o: { q: 'balanced', trees: false, look: d.ch.ed === 'full' ? 1 : 0, seed: 'opt' + JSON.stringify(d.ch) }, label };
+}
+const fomodSvg = (p, style) => scene(p.place, { ...p.o, label: p.label }).replace('<svg ', `<svg style="${style}" `);
+function fomodBlock(g, optsHtml, pic) {
+  const kind = g.kind;
+  return `<div class="fomod"><button type="button" class="fpic" data-act="picZoom" data-arg="" data-k="fpic" aria-label="${esc(pic.label)}. Open the picture full size">${fomodSvg(pic, 'width:100%;display:block')}<span class="fcap">${esc(pic.label)}<span class="fz">${ic('ext', 14)} Full size</span></span></button><div class="fopts" role="${kind === 'one' ? 'radiogroup' : 'group'}" aria-label="${esc(g.t)}">${optsHtml}</div></div>`;
+}
+function zoomHTML() {
+  const d = U.dlg; if (!d) return ''; const p = fomodPicOf(d);
+  return `<div class="scrim zoomscrim" data-act="zoomClose" data-arg="" style="z-index:50"><button type="button" class="zoom" data-act="zoomClose" data-arg="" data-k="zoom" aria-label="${esc(p.label)}. Close the full size picture">${fomodSvg(p, 'width:100%;display:block;border-radius:12px')}<span class="fcap">${esc(p.label)}</span></button></div>`;
 }
 function instPlugins(d) {
   const a = ARCH[d.sel]; if (!a.mod) return [];
@@ -80,7 +97,7 @@ function optLabels(d) { const a = ARCH[d.sel]; if (!a.fomod) return []; return a
 /* search or go to */
 function palItems() {
   const it = [['Home', 'home', 'nav', 'home'], ['Mods', 'mods', 'nav', 'mods'], ['Load order', 'load', 'nav', 'load'], ['LOD', 'lod', 'nav', 'far'], ['System', 'versions', 'nav', 'system'], ['Doctor', 'doctor', 'nav', 'doctor'], ['Settings', 'settings', 'nav', 'settings'],
-    ['Play', 'play', 'play', ''], ['Install mod…', 'plus', 'install', ''], ['Sort the load order', 'load', 'sortGo', ''], ['Build the LOD', 'lod', 'farBuild', 'go'], ['Run a stability test', 'shield', 'stabGo', 'pal'], ['Run the benchmark', 'bolt', 'benchGo', 'pal'], ['Check for updates', 'refresh', 'checkUpdates', 'go'], ['New profile…', 'plus', 'profNew', '']];
+    ['Play', 'play', 'play', ''], ['Install mod…', 'plus', 'install', ''], ['Sort the load order', 'load', 'sortGo', ''], ['Build the LOD', 'lod', 'farBuild', 'go'], ['Run a stability test', 'shield', 'stabGo', 'pal'], ['Run the benchmark', 'bolt', 'benchGo', 'pal'], ['Check for updates', 'refresh', 'checkUpdates', 'go'], ['New profile…', 'plus', 'profNew', ''], ['Mod lists', 'mods', 'mlGoLists', ''], ['Import a Mod list…', 'plus', 'mlImport', ''], ['Export this profile as a Mod list…', 'up', 'mlExport', ''], ['Nexus key', 'key', 'nxGo', ''], ['Make a bug report…', 'archive', 'bundleOpen', '']];
   S.profiles.forEach(p => it.push([`Switch to ${p.name}`, 'user', 'profSwitch', p.id]));
   P().mods.forEach(m => it.push([CAT[m.id].name, 'mods', 'findMod', m.id]));
   const q = U.pal.q.toLowerCase();

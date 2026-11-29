@@ -85,7 +85,7 @@ function seedProfile(sd) {
   p.pics.push({ id: uid(), t: now - 1 * DAY, label: 'Latest', q: sd.q, look: 1, ex: true });
   return p;
 }
-/* versions: every change to mods, order or game settings makes one; reverting moves "current", newer ones stay */
+/* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
 const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, gfx: p.gfx, groups: p.groups });
 /* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
 function applySnap(p, sn) {
@@ -117,14 +117,14 @@ function seedVersions(p, sd) {
   const drop = { vplus: 'lrf', beaut: 'wfo', hard: 'tt' }[sd.id];
   const first = clone(full); first.mods.find(m => m.id === drop).on = false;
   const tAdd = { vplus: 6, beaut: 5, hard: 3 }[sd.id];
-  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
-  const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, summary: `${CAT[drop].name} on`, snap: full };
+  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First setup', summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
+  const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} on`, summary: `${CAT[drop].name} on`, snap: full };
   p.versions = [v1, v2]; p.cur = v2.id;
   const vAt = t => (t >= v2.t ? v2 : v1).id;
   p.bench.forEach(r => { r.vid = vAt(r.t); }); p.stab.forEach(r => { r.vid = vAt(r.t); });
   if (sd.id === 'hard') { const sg1 = sig({ ...p, ...first }, true); p.stable.push({ sig: sg1, t: now - 8 * DAY }); p.stab.unshift({ t: now - 8 * DAY, ok: true, cells: 40, crashes: 0, hitches: 3, mins: 20, ex: true, vid: v1.id }); }
 }
-function ensureVersions(p) { if (!p.versions || !p.versions.length) { const v = { id: 'v' + uid(), t: Date.now(), summary: p.mods.length ? `${plural(p.mods.length, 'mod')}` : 'Empty profile', snap: vsnap(p) }; p.versions = [v]; p.cur = v.id; } }
+function ensureVersions(p) { if (!p.versions || !p.versions.length) { const v = { id: 'v' + uid(), t: Date.now(), name: 'First setup', summary: p.mods.length ? `${plural(p.mods.length, 'mod')}` : 'Empty profile', snap: vsnap(p) }; p.versions = [v]; p.cur = v.id; } }
 function vdiff(a, b) {
   const out = [], A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m]));
   const add = b.mods.filter(m => !A.has(m.id)).length, rem = a.mods.filter(m => !B.has(m.id)).length;
@@ -140,18 +140,19 @@ function vdiff(a, b) {
   if (JSON.stringify(a.gfx) !== JSON.stringify(b.gfx)) out.push('settings changed');
   return out.slice(0, 3).join(', ');
 }
+/* a version is made only when the player saves: a change just marks the profile as changed (p.pending holds what changed) */
 function recordVersion(p) {
   ensureVersions(p);
-  const now = Date.now(), s = vsnap(p), cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1];
-  const last = p.versions[p.versions.length - 1];
-  if (cur === last && last.auto && now - last.t < 30000) { /* quick edits fold into one version */
-    const sum = vdiff(last.base, s);
-    if (!sum) { p.versions.pop(); p.cur = last.baseId; return; }
-    Object.assign(last, { snap: s, summary: sum, t: now }); return;
-  }
-  const sum = vdiff(cur.snap, s); if (!sum) return;
-  const v = { id: 'v' + uid(), t: now, summary: sum, snap: s, base: cur.snap, baseId: cur.id, auto: true };
-  p.versions.push(v); p.cur = v.id;
+  const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1];
+  p.pending = vdiff(cur.snap, vsnap(p)) || null;
+}
+const vName = v => v.name || vLabel(v.t);
+function saveVersion(p, name) { /* name null: update the current version in place */
+  ensureVersions(p);
+  const s = vsnap(p), cur = p.versions.find(v => v.id === p.cur);
+  if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
+  else { cur.snap = s; cur.t = Date.now(); cur.summary = p.pending || cur.summary; }
+  p.pending = null;
 }
 const vLabel = t => `${dayLabel(t)} ${ftime(t)}`;
 function vStatus(p, v) {
@@ -196,7 +197,7 @@ const farSig = p => (ttwActive(p) ? 'T;' : ';') + p.mods.filter(m => m.on && CAT
 const stableNow = p => !p.mods.some(m => m.on) || p.stable.some(s => s.sig === sig(p));
 const missingMasters = p => { const act = new Set(allActiveFiles(p)); const out = []; visPlugins(p).filter(x => x.on).forEach(x => pinfo(x.f).masters.forEach(m => { if (!act.has(m)) out.push([x.f, m]); })); return out; };
 const sortedPlugins = p => { const arr = p.plugins.slice(); return arr.map((x, i) => [x, i]).sort((a, b) => (pinfo(a[0].f).rank - pinfo(b[0].f).rank) || (a[1] - b[1])).map(x => x[0]); };
-const sortMoves = p => { const vis = visPlugins(p).map(x => x.f); const sorted = sortedPlugins(p).map(x => x.f).filter(f => vis.includes(f)); const moves = []; vis.forEach((f, i) => { const j = sorted.indexOf(f); if (j !== i) moves.push([f, i - j]); }); return { moves, sorted }; };
+const sortMoves = p => { const vis = visPlugins(p).map(x => x.f); let sorted = sortedPlugins(p).map(x => x.f).filter(f => vis.includes(f)); const lock = new Set(p.plugins.filter(x => x.lock).map(x => x.f)); if (lock.size) { const free = sorted.filter(f => !lock.has(f)); sorted = vis.map(f => lock.has(f) ? f : free.shift()); } const moves = []; vis.forEach((f, i) => { const j = sorted.indexOf(f); if (j !== i) moves.push([f, i - j]); }); return { moves, sorted }; };
 const outOfOrder = p => sortMoves(p).moves.length;
 function farState(p) {
   if (J['far:' + p.id]) return 'building';
