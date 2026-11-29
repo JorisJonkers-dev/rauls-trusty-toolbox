@@ -284,10 +284,10 @@ impl Ttw {
     }
 
     /// The folder the search looks in.
-    fn downloads(&self) -> PathBuf {
+    fn downloads(&self, home: Option<&Path>) -> PathBuf {
         self.downloads
             .clone()
-            .unwrap_or_else(|| PathBuf::from(default_downloads()))
+            .unwrap_or_else(|| default_downloads(home))
     }
 
     fn command(&self, job: Job) -> Option<Command> {
@@ -397,9 +397,10 @@ impl Ttw {
             return;
         }
         self.state.searching();
-        let folder = self.downloads();
+        let home = cx.shell.home.as_deref();
+        let folder = self.downloads(home);
         // Downloads first (the one the page was given), then the Desktop of the home folder.
-        let folders = self.search_folders(folder.clone());
+        let folders = self.search_folders(folder.clone(), home);
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = cx.repaint.clone();
         std::thread::spawn(move || {
@@ -414,11 +415,10 @@ impl Ttw {
 
     /// The folders a search or a watch looks in: `downloads`, the Desktop of the home folder, then the folders
     /// Settings points at, without duplicates.
-    fn search_folders(&self, downloads: PathBuf) -> Vec<PathBuf> {
+    fn search_folders(&self, downloads: PathBuf, home: Option<&Path>) -> Vec<PathBuf> {
         let mut folders = vec![downloads];
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
         if let Some(home) = home {
-            folders.push(PathBuf::from(home).join("Desktop"));
+            folders.push(home.join("Desktop"));
         }
         if let Some(sources) = self.state.sources.ready() {
             for folder in sources.search_folders() {
@@ -432,7 +432,8 @@ impl Ttw {
 
     /// Starts watching the folders the search looks in. Nothing starts until the user asked for it.
     fn start_watch(&mut self, cx: &PageCx<'_>) {
-        let folders = self.search_folders(self.downloads());
+        let home = cx.shell.home.as_deref();
+        let folders = self.search_folders(self.downloads(home), home);
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
         let (flag, repaint) = (stop.clone(), cx.repaint.clone());
@@ -808,7 +809,7 @@ impl Ttw {
                     p.parent().map(Path::to_path_buf)
                 }
             })
-            .or_else(|| (key == Key::TtwPackage).then(|| self.downloads()));
+            .or_else(|| (key == Key::TtwPackage).then(|| self.downloads(cx.shell.home.as_deref())));
         let ask = if key == Key::Fallout3 {
             Ask::folder(ROW_FALLOUT3, start)
         } else {
@@ -2245,6 +2246,41 @@ mod tests {
         assert!(h.query_by_label(FOUND).is_some(), "the found state");
         assert!(h.query_by_label_contains("TTW_7.mpi").is_some());
         let _ = std::fs::remove_dir_all(&downloads);
+    }
+
+    #[test]
+    fn find_it_for_me_looks_in_the_downloads_and_the_desktop_of_the_home_folder_of_the_window() {
+        use egui_kittest::kittest::Queryable;
+        for folder in ["Downloads", "Desktop"] {
+            let home = nvmod_testkit::TempDir::new("ttw-home");
+            let file = home.path().join(folder).join("TTW_3.4.0.mpi");
+            std::fs::create_dir_all(home.path().join(folder)).unwrap();
+            let mut body = vec![0u8; 1_000_000];
+            body[..4].copy_from_slice(b"BSA\0");
+            std::fs::write(&file, body).unwrap();
+            let mut h = harness(
+                Fixture {
+                    page: Box::new(Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))),
+                    ..fixture("fallout3-missing", State::default())
+                },
+                std::sync::Arc::new(Recording::default()),
+            );
+            h.state_mut().shell_mut().home = Some(home.path().to_path_buf());
+            h.run();
+            h.get_by_label(FIND_IT).click();
+            for _ in 0..300 {
+                h.run_steps(2);
+                if h.query_by_label(FOUND).is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(
+                h.query_by_label_contains(&file.display().to_string())
+                    .is_some(),
+                "the file in {folder} is named"
+            );
+        }
     }
 
     #[test]

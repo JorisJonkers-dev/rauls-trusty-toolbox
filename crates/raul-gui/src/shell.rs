@@ -1903,8 +1903,9 @@ pub fn copy_text(doing: &str, title: &str, detail: &str) -> String {
     )
 }
 
-/// The user's home folder, so a copy writes it as `~`; `None` when the system does not say.
-fn home() -> Option<PathBuf> {
+/// The user's home folder; `None` when the system does not say. Copied details write it as `~`, and the real window
+/// looks for downloads in it ([`crate::pages::ShellState::home`]).
+pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)

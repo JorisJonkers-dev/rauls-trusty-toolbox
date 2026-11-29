@@ -238,16 +238,10 @@ pub enum Found {
     },
 }
 
-/// Where the package is looked for when the shell does not say: the Downloads folder of the home folder.
-pub fn default_downloads() -> String {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+/// Where the package is looked for when the page was given no folder: the Downloads folder of `home`.
+pub fn default_downloads(home: Option<&Path>) -> PathBuf {
     // Without a home folder the search is relative to where the window runs, in a folder of that name.
-    home.map_or_else(
-        || PathBuf::from("Downloads"),
-        |h| PathBuf::from(h).join("Downloads"),
-    )
-    .to_string_lossy()
-    .into_owned()
+    home.map_or_else(|| PathBuf::from("Downloads"), |h| h.join("Downloads"))
 }
 
 /// The folders the package is looked in for: the Downloads folder of `home`, then its Desktop folder,
@@ -1152,6 +1146,13 @@ mod tests {
             "raul ttw --instance /i --resume"
         );
         assert_eq!(Step::ALL.map(Step::number), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn the_package_is_looked_for_in_the_downloads_folder_of_the_home_folder_given() {
+        let home = Path::new("/home/person");
+        assert_eq!(default_downloads(Some(home)), home.join("Downloads"));
+        assert_eq!(default_downloads(None), PathBuf::from("Downloads"));
     }
 
     #[test]
