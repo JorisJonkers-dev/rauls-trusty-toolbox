@@ -120,6 +120,8 @@ pub enum Task {
     OpenMod(String),
     /// Open the Test your setup tab of the Mods page and start the stability test.
     RunStabilityTest,
+    /// Open the Test your setup tab and start the benchmark.
+    RunBenchmark,
 }
 
 /// What a page knows that the shell shows outside the page: sidebar badges and the header's status pill. Each field
@@ -160,6 +162,11 @@ pub trait Page {
 
     /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
     fn state_line(&self) -> String;
+
+    /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
+    fn state_tone(&self) -> Option<crate::widgets::Tone> {
+        None
+    }
 
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
     fn attention(&self) -> Option<Attention> {

@@ -74,6 +74,8 @@ pub struct Jobs {
     nexus: Option<raul_ui_service::nexus::NexusDeps>,
     /// What runs the stability sweeps; `None` is the engine's own tool, linked into this program.
     sweep: Option<Arc<dyn raul_ui_service::stability::SweepRunner>>,
+    /// What runs the benchmark; `None` is the engine's own tool, linked into this program.
+    bench: Option<Arc<dyn raul_ui_service::benchmark::BenchRunner>>,
 }
 
 impl std::fmt::Debug for Jobs {
@@ -104,6 +106,7 @@ impl Jobs {
             hold_ttw: None,
             nexus: None,
             sweep: None,
+            bench: None,
         }
     }
 
@@ -136,6 +139,33 @@ impl Jobs {
     pub fn with_sweep(mut self, runner: Arc<dyn raul_ui_service::stability::SweepRunner>) -> Jobs {
         self.sweep = Some(runner);
         self
+    }
+
+    /// Gives the benchmark a run of its own, so a test runs it with no game.
+    #[must_use]
+    pub fn with_bench(mut self, runner: Arc<dyn raul_ui_service::benchmark::BenchRunner>) -> Jobs {
+        self.bench = Some(runner);
+        self
+    }
+
+    /// Starts the benchmark (`raul bench game` over the quick suite) as a job that runs in this process. Its result is
+    /// read with [`raul_ui_service::benchmark::parse_result`] from [`Jobs::output`]. It holds no Instance lock itself, so
+    /// it is no writing job.
+    ///
+    /// # Errors
+    /// Never in practice; the signature is the one of the other starts.
+    pub fn start_benchmark(
+        &mut self,
+        request: &raul_ui_service::benchmark::BenchmarkRequest,
+    ) -> Result<JobId, JobError> {
+        let runner = self.bench.clone().unwrap_or_else(|| {
+            Arc::new(raul_ui_service::benchmark::EngineBench::new(
+                self.context.clone(),
+                request,
+            ))
+        });
+        let job = raul_ui_service::benchmark::job(runner, raul_ui_service::benchmark::now_secs);
+        self.start_direct(Action::Scene, job, false)
     }
 
     /// Starts the stability test (`raul scene sweep` over the place lists nv-rs keeps) as a job that runs in this

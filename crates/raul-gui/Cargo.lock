@@ -4596,6 +4596,7 @@ dependencies = [
  "raul-drivers",
  "raul-modlist",
  "raul-runner",
+ "serde",
  "serde_json",
 ]
 
