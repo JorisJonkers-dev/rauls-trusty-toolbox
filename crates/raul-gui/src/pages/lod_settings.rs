@@ -2,7 +2,7 @@
 //! The LOD settings view: how distant land is built for the Instance's Profile, reached from the LOD page (own
 //! route, no sidebar entry).
 //!
-//! An amber warning sits at the top at all times. The settings that only choose what is built show at once; the
+//! An amber warning sits at the top when a setting beyond the Fine-tune cards is changed. The settings that only choose what is built show at once; the
 //! per-level terrain settings and the git folder switch sit behind an "Advanced settings" disclosure that is closed
 //! on every visit, repeats the warning, and unlocks only after a one-time "I understand" (kept in the app's own
 //! preferences, not in the LOD settings). Each field saves when it is left (UI-RULES T6) through
@@ -492,7 +492,11 @@ impl Page for LodSettings {
         {
             self.state.busy = Busy::Restoring;
         }
-        banner(ui, &t, BANNER);
+        if let Fetch::Ready(doc) = &self.state.doc
+            && needs_banner(doc)
+        {
+            banner(ui, &t, BANNER);
+        }
         if self.state.run_in_progress() {
             ui.horizontal_wrapped(|ui| {
                 super::home::icon(ui, &t, super::home::Mark::Info);
@@ -777,6 +781,19 @@ impl LodSettings {
     }
 }
 
+/// Whether the amber warning at the top applies: some setting the Fine-tune cards do not offer (the texture size
+/// and the tree density) is not at its default. At the defaults, or with only those two changed, the cards say all
+/// there is to say; the warning is repeated inside Advanced settings in any case.
+fn needs_banner(doc: &Doc) -> bool {
+    let offered = |key: &str| {
+        key == TREE_DENSITY_KEY
+            || raul_ui_model::pages::lod_quality::texture_keys()
+                .iter()
+                .any(|k| k == key)
+    };
+    doc.options.iter().any(|o| o.overridden && !offered(&o.key))
+}
+
 /// The amber warning: colour, icon and a word (UI-RULES C2, C3).
 fn banner(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     let colour = shell::severity_colour(t, Severity::Warning);
@@ -804,45 +821,63 @@ fn warning_line(ui: &mut egui::Ui, t: &Tokens, w: &Warning) {
     });
 }
 
-/// One option: its name and help, then a check box (switches save when clicked) or a text field (saves when left),
+/// One option: its name and help, then a switch (it saves when clicked) or a text field (saves when left),
 /// its default, and its mark. Returns true when it has a change to save.
 fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool) -> bool {
     let mut leave = false;
     let d = descriptor(&f.row.key);
-    let label = d.map_or(f.row.key.as_str(), |d| d.label);
+    let label = d.map_or_else(|| f.row.key.clone(), |d| d.label.to_owned());
+    let label = label.as_str();
     let help = d.map_or("", |d| d.help);
     let saving = f.save == Save::Saving;
     let editable = enabled && !busy;
     let mut label_id = None;
-    ui.horizontal_wrapped(|ui| {
-        if f.row.kind == Kind::Switch {
-            let mut on = f.draft == "true";
-            if ui
-                .add_enabled(editable, egui::Checkbox::new(&mut on, label))
-                .changed()
-            {
-                f.draft = on.to_string();
-                leave = true;
-            }
-        } else {
+    let state_mark = |ui: &mut egui::Ui, f: &Field| match &f.save {
+        Save::Saving => super::home::mark(ui, t, super::home::Mark::Info, MARK_SAVING),
+        Save::Refused(_) | Save::Failed(_) => {
+            super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
+        }
+        Save::Idle if f.row.overridden => {
+            super::home::mark(ui, t, super::home::Mark::Info, MARK_SET);
+        }
+        Save::Idle => {}
+    };
+    let help_line = |ui: &mut egui::Ui| {
+        ui.label(
+            RichText::new(help)
+                .text_style(theme::secondary_style())
+                .color(t.muted.color()),
+        );
+    };
+    if f.row.kind == Kind::Switch {
+        // An on/off row is the demo's row: the name and help at the left, the pill switch at the right.
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(label);
+                    state_mark(ui, f);
+                });
+                help_line(ui);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut on = f.draft == "true";
+                if ui
+                    .add_enabled_ui(editable, |ui| widgets::switch(ui, &mut on, label))
+                    .inner
+                    .changed()
+                {
+                    f.draft = on.to_string();
+                    leave = true;
+                }
+            });
+        });
+    } else {
+        ui.horizontal_wrapped(|ui| {
             label_id = Some(ui.label(label).id);
-        }
-        match &f.save {
-            Save::Saving => super::home::mark(ui, t, super::home::Mark::Info, MARK_SAVING),
-            Save::Refused(_) | Save::Failed(_) => {
-                super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
-            }
-            Save::Idle if f.row.overridden => {
-                super::home::mark(ui, t, super::home::Mark::Info, MARK_SET);
-            }
-            Save::Idle => {}
-        }
-    });
-    ui.label(
-        RichText::new(help)
-            .text_style(theme::secondary_style())
-            .color(t.muted.color()),
-    );
+            state_mark(ui, f);
+        });
+        help_line(ui);
+    }
     if f.row.kind != Kind::Switch {
         let hint = if f.row.kind == Kind::Scales {
             SCALES_HINT
@@ -1069,6 +1104,20 @@ mod tests {
     }
 
     #[test]
+    fn the_warning_at_the_top_shows_only_for_a_setting_the_cards_do_not_offer() {
+        assert!(!needs_banner(&doc(&[])), "the defaults need no warning");
+        assert!(
+            !needs_banner(&doc(&[
+                ("levels.4.diffuse_size", json!(512)),
+                (TREE_DENSITY_KEY, json!(0.5)),
+            ])),
+            "the texture size and the tree density are the cards' own"
+        );
+        assert!(needs_banner(&doc(&[("threads", json!(2))])));
+        assert!(needs_banner(&doc(&[("allow_in_repo", json!(true))])));
+    }
+
+    #[test]
     fn leaving_a_changed_field_saves_it_through_raul_lod_settings_set() {
         let exec = Arc::new(Recording::default());
         let fixture = fixtures()
@@ -1206,7 +1255,10 @@ mod tests {
             });
         h.run_steps(4);
         let shown = h
-            .query_all_by_label(raul_drivers::lod::settings::catalogue::SPECULAR_ALPHA)
+            .query_all_by_role_and_label(
+                egui::accesskit::Role::Switch,
+                raul_drivers::lod::settings::catalogue::SPECULAR_ALPHA,
+            )
             .count();
         assert_eq!(shown, 4, "one row for each of the four levels");
         assert_eq!(
@@ -1244,15 +1296,25 @@ mod tests {
             });
         h.run_steps(4);
         assert_eq!(
-            h.query_all_by_label(c::SKIRTS).count(),
+            h.query_all_by_role_and_label(egui::accesskit::Role::Switch, c::SKIRTS)
+                .count(),
             4,
             "one for each level"
         );
         assert_eq!(h.query_all_by_label(c::TERRAIN_DROP_UNDER_WATER).count(), 1);
         for label in [c::WATER_WALLS, c::WATER_SHARED_VERTICES, c::WATER_POLYGONS] {
-            assert_eq!(h.query_all_by_label(label).count(), 1, "{label}");
+            assert_eq!(
+                h.query_all_by_role_and_label(egui::accesskit::Role::Switch, label)
+                    .count(),
+                1,
+                "{label}"
+            );
         }
         assert_eq!(h.query_all_by_label(c::TEXTURE_SCALES).count(), 1);
-        assert_eq!(h.query_all_by_label(c::PACK).count(), 1);
+        assert_eq!(
+            h.query_all_by_role_and_label(egui::accesskit::Role::Switch, c::PACK)
+                .count(),
+            1
+        );
     }
 }
