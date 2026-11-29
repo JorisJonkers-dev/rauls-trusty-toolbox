@@ -827,7 +827,7 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
                         ui.set_width(text_width);
                         ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
                         ui.spacing_mut().interact_size.y = 0.0;
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(&shown);
                             state_mark(ui, f);
                         });
@@ -857,7 +857,7 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
             ui.scope(|ui| {
                 // The name line is as high as its text, not as a button.
                 ui.spacing_mut().interact_size.y = 0.0;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     label_id = Some(ui.label(&shown).id);
                     state_mark(ui, f);
                 });
