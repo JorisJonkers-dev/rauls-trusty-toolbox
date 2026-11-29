@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795992093248,
+  "lastUpdate": 1795993127256,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16463,6 +16463,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.535596,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eb02a3133dd1a03f969752355fa00e208e3bf453",
+          "message": "feat(demo): generated LOD row, MO2 import, planned Nexus downloads (#799)\n\nThe last four commits on feat/demo-mod-lists-and-nexus were pushed after\n#793 was squash-merged, so they never reached main. This brings them in:\n\n- Automatic Nexus downloads are marked planned (#685) on the Settings\n  Nexus section, the key prompt and the download card.\n- A generated LOD row on Mods (`raul lod mods`): current, out of date\n  and off, with Regenerate and Delete.\n- Import a Mod Organizer 2 profile from the setup's profile step\n  (`raul setup --import-mo2`): pick, progress, result and errors.\n- Rows in dialog lists grow with their text and the list scrolls, so\n  their second line is no longer cut off.",
+          "timestamp": "2026-11-29T23:56:57+01:00",
+          "tree_id": "b145cdd49f723a0896f0caef7aef310c2a01631d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/eb02a3133dd1a03f969752355fa00e208e3bf453"
+        },
+        "date": 1795993126041,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.892639,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.651463,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.697939999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.204373,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.1449419999999995,
             "unit": "ms"
           }
         ]
