@@ -148,7 +148,7 @@ fn semibold(size: f32) -> egui::FontId {
 
 /// A whole-point size as the `i8` of an [`egui::Margin`] field; every size in [`sizes`] is whole points.
 #[allow(clippy::cast_possible_truncation)]
-fn pts(points: f32) -> i8 {
+pub(crate) fn pts(points: f32) -> i8 {
     points as i8
 }
 
@@ -586,11 +586,15 @@ fn text_button(
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        semibold(text_size),
-        egui::Color32::PLACEHOLDER,
-    );
+    // The action bar's buttons are semibold; a quiet button in a row or a card reads lighter, in the regular face.
+    let font = if kind == ButtonKind::Quiet && height != sizes::ACTION_BAR_BUTTON {
+        egui::FontId::proportional(text_size)
+    } else {
+        semibold(text_size)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
     let icon_size = if height > sizes::SMALL_BUTTON_HEIGHT {
         sizes::BUTTON_ICON
     } else {

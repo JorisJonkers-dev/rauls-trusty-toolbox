@@ -78,6 +78,13 @@ fn measure(h: &Harness<'_, App>, slug: &str) -> (Vec<Block>, Option<egui::Rect>)
     for r in rects {
         let radius = r.corner_radius.nw;
         let wide = r.rect.width() >= 300.0 && r.rect.left() >= sidebar;
+        // The step bar of the flows is a card of its own (`.stp`), pinned above the step: not a block of the page.
+        let step_bar = (r.rect.height() - (layout::STEP_CIRCLE + 2.0 * layout::STEP_BAR_PADDING_Y))
+            .abs()
+            < 0.5;
+        if step_bar && r.fill == t.raise.color() && radius == layout::STEP_BAR_RADIUS {
+            continue;
+        }
         if r.fill == t.raise.color() && radius == layout::CARD_RADIUS && wide {
             blocks.push(Block {
                 rect: r.rect,

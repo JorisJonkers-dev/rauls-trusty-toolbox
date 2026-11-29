@@ -1727,7 +1727,7 @@ fn nav_entry(
 
 /// The brand mark: the demo's gear and wrench in the brand colour.
 fn brand_mark(ui: &mut egui::Ui, t: &Tokens) {
-    icons::show(ui, Icon::App, 24.0, t.brand.color());
+    icons::show(ui, Icon::App, crate::layout::LOGO_SIZE, t.brand.color());
 }
 
 /// A top-bar chip (`.tchip`): 36 high, radius 10, an icon, the `muted` label and an optional `text` value.

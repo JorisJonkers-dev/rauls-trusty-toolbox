@@ -2,13 +2,16 @@
 //! The numbered step bar of the flows (`.steps` in `docs/design/demo/index.html`): a card with one numbered circle
 //! per step, the step's name beside it and a rail joining the steps. The setup wizard and the TTW flow share it.
 
+use crate::layout;
 use crate::theme::{self, Tokens};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 
 /// Diameter of a step's circle.
-const CIRCLE: f32 = 32.0;
-/// Space between a circle and its name, and between a step and the rail beside it.
-const GAP: f32 = 8.0;
+const CIRCLE: f32 = layout::STEP_CIRCLE;
+/// Space between a circle and its name.
+const GAP: f32 = layout::STEP_GAP;
+/// Space between a step and the rail beside it.
+const RAIL_GAP: f32 = layout::STEP_RAIL_GAP;
 /// The shortest rail worth drawing; when the steps do not fit with it, only the current step shows its name.
 const MIN_RAIL: f32 = 12.0;
 
@@ -43,7 +46,7 @@ pub fn plan(names: &[f32], current: usize, available: f32) -> Plan {
             0.0
         } else {
             #[allow(clippy::cast_precision_loss)]
-            let free = (available - used) / rails as f32 - 2.0 * GAP;
+            let free = (available - used) / rails as f32 - 2.0 * RAIL_GAP;
             free.max(0.0)
         }
     };
@@ -64,7 +67,7 @@ pub fn plan(names: &[f32], current: usize, available: f32) -> Plan {
 fn check(p: &egui::Painter, centre: Pos2, colour: Color32) {
     crate::icons::paint(
         p,
-        egui::Rect::from_center_size(centre, egui::vec2(18.0, 18.0)),
+        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
         crate::icons::Icon::Check,
         colour,
     );
@@ -91,30 +94,24 @@ pub fn stepper_with_status(
     let semibold = egui::FontFamily::Name(theme::SEMIBOLD.into());
     egui::Frame::new()
         .fill(t.raise.color())
-        .corner_radius(12)
-        .inner_margin(egui::Margin::same(12))
+        .corner_radius(layout::STEP_BAR_RADIUS)
+        .inner_margin(egui::Margin::symmetric(
+            crate::widgets::pts(layout::STEP_BAR_PADDING_X),
+            crate::widgets::pts(layout::STEP_BAR_PADDING_Y),
+        ))
         .outer_margin(egui::Margin {
-            bottom: 12,
+            bottom: crate::widgets::pts(layout::STEP_BAR_GAP),
             ..egui::Margin::ZERO
         })
         .show(ui, |ui| {
             let width = ui.available_width();
             let galleys: Vec<_> = names
                 .iter()
-                .enumerate()
-                .map(|(i, n)| {
-                    let here = i == current && !all_done;
-                    let font = if here {
-                        egui::FontId::new(base, semibold.clone())
-                    } else {
-                        egui::FontId::proportional(base)
-                    };
-                    let colour = if here || i < current || all_done {
-                        t.text.color()
-                    } else {
-                        t.muted.color()
-                    };
-                    ui.painter().layout_no_wrap((*n).to_owned(), font, colour)
+                .map(|n| {
+                    // `.stp .lb b`: every name is semibold and in the text colour, the later ones too.
+                    let font = egui::FontId::new(base, semibold.clone());
+                    ui.painter()
+                        .layout_no_wrap((*n).to_owned(), font, t.text.color())
                 })
                 .collect();
             let notes: Vec<_> = status
@@ -195,14 +192,14 @@ pub fn stepper_with_status(
                     }
                 }
                 if i + 1 < names.len() {
-                    x += GAP;
+                    x += RAIL_GAP;
                     let line = egui::Rect::from_min_size(
                         egui::pos2(x, rect.center().y - 2.0),
                         egui::vec2(plan.rail, 4.0),
                     );
                     let colour = if done { t.accent } else { t.raise2 };
                     p.rect_filled(line, 2.0, colour.color());
-                    x += plan.rail + GAP;
+                    x += plan.rail + RAIL_GAP;
                 }
             }
         });
@@ -216,8 +213,8 @@ mod tests {
     fn the_rails_share_what_the_names_leave() {
         let p = plan(&[50.0, 50.0, 50.0], 0, 600.0);
         assert!(p.all_names);
-        // 3 x (32 + 8 + 50) = 270 used; 330 left over two rails, less 16 each side-gap pair.
-        assert!((p.rail - (165.0 - 16.0)).abs() < 0.01, "{p:?}");
+        // 3 x (28 + 10 + 50) = 264 used; 336 left over two rails, less 16 for each rail's two gaps.
+        assert!((p.rail - (168.0 - 16.0)).abs() < 0.01, "{p:?}");
     }
 
     #[test]

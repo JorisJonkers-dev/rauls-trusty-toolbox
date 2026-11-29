@@ -74,3 +74,28 @@ pub const ABAR_GAP: f32 = 6.0;
 pub const EMPTY_PADDING: f32 = 22.0;
 /// `.banner` icon tile (`.bi`).
 pub const TILE: f32 = 44.0;
+
+/// A wizard step's title (`.wiz h2`, the browser's `1.5em`): a multiple of the base text size.
+pub const TITLE_SCALE: f32 = 1.5;
+/// The gap above a wizard step's title (`margin:4px 0 12px`).
+pub const TITLE_MARGIN_TOP: f32 = 4.0;
+/// The gap below a wizard step's title, or below its description.
+pub const TITLE_MARGIN_BOTTOM: f32 = 12.0;
+
+/// The brand mark in the top bar (`ic('app', 22)`).
+pub const LOGO_SIZE: f32 = 22.0;
+
+/// `.stp` circle: a step's numbered disc.
+pub const STEP_CIRCLE: f32 = 28.0;
+/// `.stp .s` gap between a circle and its name.
+pub const STEP_GAP: f32 = 10.0;
+/// `.stp` gap between a step and the rail next to it.
+pub const STEP_RAIL_GAP: f32 = 8.0;
+/// `.stp` radius.
+pub const STEP_BAR_RADIUS: u8 = 16;
+/// `.stp` vertical padding (the reference pictures show the bar 52 high around the 28 circle).
+pub const STEP_BAR_PADDING_Y: f32 = 12.0;
+/// `.stp` horizontal padding.
+pub const STEP_BAR_PADDING_X: f32 = 14.0;
+/// `.stp` margin-bottom: the gap between the step bar and the step's title.
+pub const STEP_BAR_GAP: f32 = 14.0;
