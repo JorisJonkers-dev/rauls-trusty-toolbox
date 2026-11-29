@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795981839214,
+  "lastUpdate": 1795983935932,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16218,6 +16218,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.486254000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "405fc7afd6be68a59cbf6b936f367a314459aa74",
+          "message": "feat(gui): the Mods page and the install dialog follow the demo, with real values (#784)\n\n* feat(gui): draw the demo's own icons for the shell, headers and status marks\n\nThe icon set of the clickable demo is parsed from its path data and painted with\negui's painter: no icon font and no third-party asset. The sidebar, the page\nheader tile, the brand, the top-bar chips and every status mark use it. Working\nis teal with a turning arc, failure is a circled cross.\n\n* feat(gui): bring the shared kit in line with the demo\n\nSection headers sit on their card with a round fold button instead of a filled\nbar. Buttons take an icon and keep their text as the accessible label; the\naction bar uses the kit's buttons. Status in rows is an icon left of coloured\ntext. Mod rows use a tick box, groups a switch with a mixed state. The\nuntested banner has a dashed border and the flask. Play turns into Stop with\nthe minutes while the game runs, the status bar says what runs, and About is\nreached from the palette. The sidebar shows a count for LOD and Mods too.\n\n* feat(gui): tick steps with the demo's check and put the Doctor's run button in the bar's style\n\n* fix(gui): follow the running game on every page and send Stop from the page that is open\n\nPages get a per-frame background hook the shell calls for all of them. Home\nfollows the game, takes its job answers and sends the top bar's Stop there, so\nStop works from any page, is sent once and a failure shows as a toast on the\nopen page. Returning to Home keeps a followed game running, and a game that\nends elsewhere records its play session once. The load order list uses the\nkit's tick box.\n\n* test(gui): drive the game journeys, badges, tick boxes and kit controls through the real shell\n\n* fix(gui): keep the palette model's tests compiling with the About entry\n\n* test(gui): read every icon, every path command and every paint call\n\n* test(gui): press the kit's buttons and run every palette action in the real shell; keep the game display card as on main\n\n* test(gui): cover the fine-tune settings link, the doctor's cancel and the drawn icon button\n\n* test(gui): the fine-tune flow without an Instance says so before it offers Open Settings\n\n* fix(gui): a failed Stop can be pressed again, and Stop keeps to the game's own Instance\n\nAfter a Stop that failed, Home ignored every later Stop. It also looked up the\nInstance in the settings, so a Stop pressed while they were read again was\nlost, and an Instance changed during the game would have been the wrong one to\nstop and to watch. Home now remembers the Instance the game started in, sends\nStop again after a failure, and says so when it cannot. A debug line is gone.\n\n* test(gui): read what the conflicts, tree and plugin-list calls name and print\n\n* feat(gui): read a Mod's version, plugins, size and install time, and the engine's built-in extenders, from the Instance\n\n* feat(gui): list the archives with their size, install options and install state, and read an option's picture from its archive\n\n* feat(gui): the Mods page shows each Mod's version, tags and facts from the Instance, the engine's built-in extenders and a pinned TTW row, and installing is a dialog with options, review, stop and undo\n\nGroups can be dragged by their header and moved with Alt and the arrow keys, and a Mod dropped on a row takes that row's place. Settings' Show in Mods opens the TTW row.\n\n* test(gui): run the real raul on a synthetic FOMOD and a damaged archive, and read what it prints as the install dialog does\n\n* test(gui): Show in Mods and the palette open the Mods page's rows, and the install facts are read after a real install\n\n* test(gui): satisfy the lint on the registry install tests\n\n* feat(gui): groups are the separators of modlist.txt, saved, reordered and undone with the Mods page\n\nThe in-memory group store is gone. The page reads the group of each entry from mods list and runs one\nreal command for each change: separator move for a group (drag by the header, Alt+Up and Down, the\ngroup menu), reorder next to a separator for a Mod dropped on a card, separator add after the last\nseparator for a new group, and separator rename and remove with --all-profiles after a dry run that\nshows the other profiles. Every change reads the list again first and is not made on a list that\nchanged; one change runs at a time; the toast's Undo is one rollback while the change is still the\nlast. An installed Mod goes into its group in the install itself (--after). A profile with no Mods\nlists the installed Mods from mods unlisted, and adds one that has no plugin with mods adopt.\n\n* test(gui): the group commands run against the real raul, and the lint is satisfied\n\n* feat(gui): the install dialog asks every page of a FOMOD through one open session\n\nThe dialog opens the archive once on a worker thread (nvmod's Session, with every_choice, in this dialog only)\nand asks it for the page after the answers of the pages that are shown. A page the author settled with a\nrecommendation is asked, with the recommendation ticked; a group the installer settled is shown locked with its\nreason; every open group is answered, an empty list included. Back reopens the last page with its answers, and\nthe answers of a page that is no longer shown are never sent. The plan the session gives is the review and the\nanswers the install is given. Closing the dialog lets go of the session and the extracted archive. Rows of the\nMods page and the dialog's option cards keep their widget ids by key, so a block that appears above does not\nlose the keyboard focus. nvmod-rs moves to cda8e65.\n\n* docs(design): rebuild the demo with the group delete text\n\n* fix(gui): widget ids by key with Id::unique, and the lints of the FOMOD dialog and its tests\n\n* fix(gui): pictures of install options are decoded within limits, an install goes into the profile chosen with the archive, and the undo checks the whole Instance\n\nA picture is decoded with a limit on what its header claims and on memory, scaled down with its proportions to the\ncard's texture limit (2048 at most), and the pictures of a dialog share one budget; a damaged or too big picture is\nleft out and the options still work. The session, the plan, the install and its --after separator all use the\nprofile that was on screen when the archive was chosen. nvmod's rollback takes the last change of any profile, so\nthe toast's Undo now compares with the last change of the whole Instance. The answers file of a dialog has a name of\nits own.\n\n* fix(gui): the Mods page does the work of the Test tab and of its dialogs in one background step\n\n* test(gui): the install fixtures show a short list, so the page behind a dialog ends above the action bar",
+          "timestamp": "2026-11-29T21:23:51+01:00",
+          "tree_id": "b375df74e788ee7078241a463f231ed93da47a9f",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/405fc7afd6be68a59cbf6b936f367a314459aa74"
+        },
+        "date": 1795983934928,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.555717,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.0236600000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 28.126026,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.043832,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.6143160000000005,
             "unit": "ms"
           }
         ]
