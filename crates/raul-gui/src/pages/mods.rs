@@ -100,7 +100,6 @@ crate::texts!(TEXTS {
     DETAIL_INSTALLED = "Installed";
     DETAIL_OFF = "Off";
     EMPTY_TITLE = "No mods in {profile} yet";
-    EMPTY_BODY = "Install one from an archive. The engine already has the script extenders built in.";
     EMPTY_LIBRARY = "Mods an earlier profile installed are not listed here: a profile lists only the mods it was given.";
     UNDO_INSTALLED = "Undo takes back installing {name}.";
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
@@ -110,13 +109,8 @@ crate::texts!(TEXTS {
     VERSIONS_COUNTS = "{n} Mods installed, {e} on";
     VERSIONS_NONE = "No Mods are installed yet.";
     VERSIONS_NOTE = "A Mod's own version is not read from its folder, and no earlier versions of the setup are kept yet, so there is nothing to revert to here. Undo takes back the last change to the mod list.";
-    WORD_ENABLED = "Enabled";
-    WORD_DISABLED = "Disabled";
-    PRIORITY = "Priority {n} of {m}";
-    ENABLE = "Enable";
-    DISABLE = "Disable";
-    MOVE_UP = "Move up";
-    MOVE_DOWN = "Move down";
+    MOVE_UP = "Up";
+    MOVE_DOWN = "Down";
     MOVE_HOVER = "A higher place wins file conflicts with the Mods below it.";
     REMOVE = "Remove…";
     REMOVE_TITLE = "Remove this Mod?";
@@ -1826,7 +1820,6 @@ impl Mods {
         let profile = self.state.profile.clone().unwrap_or_default();
         widgets::card(ui, |ui| {
             ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).strong());
-            ui.add(egui::Label::new(RichText::new(EMPTY_BODY).color(t.muted.color())).wrap());
             if self.install.can_open()
                 && widgets::button_icon(
                     ui,
@@ -2047,7 +2040,8 @@ impl Mods {
         }
         egui::Grid::new(("mod-facts", &m.name))
             .num_columns(2)
-            .spacing([24.0, 6.0])
+            .min_col_width(DETAIL_LABEL_WIDTH)
+            .spacing([12.0, 6.0])
             .show(ui, |ui| {
                 for (label, lines) in rows {
                     ui.label(RichText::new(label).color(t.muted.color()));
@@ -2077,36 +2071,17 @@ impl Mods {
         m: &ModEntry,
     ) {
         self.facts_grid(ui, t, m);
-        ui.horizontal_wrapped(|ui| {
-            if m.enabled {
-                super::home::mark(ui, t, Mark::Ok, WORD_ENABLED);
-            } else {
-                super::home::mark(ui, t, Mark::Unset, WORD_DISABLED);
-            }
-            let priority = PRIORITY
-                .replace("{n}", &m.position.to_string())
-                .replace("{m}", &self.state.mods.len().to_string());
-            ui.label(RichText::new(priority).color(t.muted.color()));
-        });
-        ui.add_space(4.0);
         if !m.changeable() {
             return;
         }
         let busy = self.state.busy();
-        let mut next = None;
         let mut to_place = None;
         ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(!busy, |ui| {
-                let toggle = if m.enabled { DISABLE } else { ENABLE };
-                if small_button(ui, ButtonKind::Ghost, toggle).clicked() {
-                    next = Some((if m.enabled { Job::Disable } else { Job::Enable }, 0));
-                }
-            });
-            for (label, up) in [(MOVE_UP, true), (MOVE_DOWN, false)] {
+            for (label, icon, up) in [(MOVE_UP, Icon::Up, true), (MOVE_DOWN, Icon::Down, false)] {
                 let to = self.state.step(&m.name, up);
                 let r = ui
                     .add_enabled_ui(!busy && to.is_some(), |ui| {
-                        small_button(ui, ButtonKind::Ghost, label)
+                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(icon), label)
                     })
                     .inner
                     .on_hover_text(MOVE_HOVER);
@@ -2116,16 +2091,22 @@ impl Mods {
                     to_place = Some(to);
                 }
             }
+            // Remove (and Delete, for the generated LOD) sits with them, as `.btn.danger` does in the demo.
+            if m.generated.is_none() {
+                let r = ui
+                    .add_enabled_ui(!busy, |ui| remove_button(ui, t, REMOVE))
+                    .inner;
+                if r.clicked() {
+                    self.ask_remove(cx, instance, &m.name, false);
+                }
+            }
         });
-        if let Some((job, to)) = next {
-            self.change(cx, job, m.name.clone(), to);
-        }
         if let Some(to) = to_place {
             self.place_at(cx, &m.name, to);
         }
-        ui.add_space(8.0);
-        match &m.generated {
-            Some(g) => {
+        if let Some(g) = &m.generated {
+            {
+                ui.add_space(8.0);
                 if let Some(stale) = g.stale {
                     ui.horizontal_wrapped(|ui| {
                         let (tone, word) = match stale {
@@ -2174,24 +2155,60 @@ impl Mods {
                 });
                 // On its own line: a disabled button is a scope of its own, which does not wrap with the others.
                 if ui
-                    .add_enabled_ui(!busy, |ui| small_button(ui, ButtonKind::Danger, DELETE))
+                    .add_enabled_ui(!busy, |ui| remove_button(ui, t, DELETE))
                     .inner
                     .clicked()
                 {
                     self.ask_remove(cx, instance, &m.name, true);
                 }
             }
-            None => {
-                if ui
-                    .add_enabled_ui(!busy, |ui| small_button(ui, ButtonKind::Danger, REMOVE))
-                    .inner
-                    .clicked()
-                {
-                    self.ask_remove(cx, instance, &m.name, false);
-                }
-            }
         }
     }
+}
+
+/// A small button with the error colour on its label and the trash icon (`.btn.sm.danger`): a destructive choice
+/// that is not the page's primary action.
+fn remove_button(ui: &mut egui::Ui, t: &Tokens, label: &str) -> egui::Response {
+    let font = egui::FontId::new(
+        widgets::sizes::SMALL_BUTTON_TEXT,
+        egui::FontFamily::Proportional,
+    );
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, t.err.color());
+    let icon = widgets::sizes::SMALL_BUTTON_ICON;
+    let lead = icon + widgets::sizes::BUTTON_ICON_GAP;
+    let size = egui::vec2(
+        lead + galley.size().x + 2.0 * widgets::sizes::SMALL_BUTTON_PADDING_X,
+        widgets::sizes::SMALL_BUTTON_HEIGHT,
+    );
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), false, label)
+    });
+    let fill = if response.hovered() {
+        t.hover.color()
+    } else {
+        t.raise2.color()
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, rect.height() / 2.0, fill);
+    let left = rect.center().x - f32::midpoint(lead, galley.size().x);
+    icons::paint(
+        p,
+        egui::Rect::from_center_size(
+            egui::pos2(left + icon / 2.0, rect.center().y),
+            egui::vec2(icon, icon),
+        ),
+        Icon::Trash,
+        t.err.color(),
+    );
+    p.galley(
+        egui::pos2(left + lead, rect.center().y - galley.size().y / 2.0),
+        galley,
+        t.err.color(),
+    );
+    response
 }
 
 /// What the open Tale of Two Wastelands row says: what it is, its plugins, size and install day from the Instance, and
@@ -2202,7 +2219,8 @@ fn ttw_facts(ui: &mut egui::Ui, t: &Tokens, facts: Option<&ModFacts>) {
     };
     egui::Grid::new("ttw-facts")
         .num_columns(2)
-        .spacing([24.0, 6.0])
+        .min_col_width(DETAIL_LABEL_WIDTH)
+        .spacing([12.0, 6.0])
         .show(ui, |ui| {
             label(ui, DETAIL_WHAT);
             ui.label(TTW_WHAT);
@@ -2281,6 +2299,9 @@ fn mod_header(
         );
     });
 }
+
+/// `.mdet .kv` first column: the label column of an open row's facts.
+const DETAIL_LABEL_WIDTH: f32 = 110.0;
 
 /// How far, in points, the pointer moves with the button down on a group header before the group is being dragged.
 const DRAG_START: f32 = 6.0;
@@ -2600,6 +2621,21 @@ impl Page for Mods {
         {
             self.start_edit(None);
         }
+        // Undo is the leftmost button of the bar (`.abar`), while there is a change to take back.
+        if self.state.undo.is_some()
+            && widgets::bar_button(
+                ui,
+                !self.state.busy(),
+                ButtonKind::Ghost,
+                Some(Icon::Undo),
+                UNDO,
+            )
+            .on_hover_text(UNDO_HOVER)
+            .on_hover_text(undo_command(&instance).shown())
+            .clicked()
+        {
+            self.run(cx, Job::Undo);
+        }
     }
 
     #[allow(clippy::too_many_lines)] // one page: the tabs, the dialogs' answers and the list
@@ -2695,7 +2731,6 @@ impl Page for Mods {
         self.install.follow_profile(self.wanted.clone());
         self.install.ui(ui.ctx(), cx, &t, &instance, &groups);
         ui.add_space(12.0);
-        stable(ui, "mods-undo", |ui| self.undo_row(ui, cx, &t, &instance));
         if self.state.phase == Phase::Loading && self.state.mods.is_empty() {
             waiting(ui, &t, READING, &list_command(&instance));
             return;

@@ -248,3 +248,55 @@ pub fn text_lines(ui: &mut egui::Ui, t: &Tokens, lines: &[&str]) {
         }
     });
 }
+
+/// A toolbar row (`.bar`) with a search field (`.srch`) and, after it, what `filters` draws (the segmented filter):
+/// the field is [`layout::SEARCH_HEIGHT`] high, a `raise` pill padded [`layout::SEARCH_PADDING_X`], at least
+/// `min_width` wide; the parts are [`layout::BAR_GAP`] apart and [`layout::CARD_GAP`] is left below the row.
+/// Returns what `filters` returned.
+pub fn search_bar<R>(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    query: &mut String,
+    hint: &str,
+    min_width: f32,
+    filters: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let out = ui
+        .horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(layout::BAR_GAP, layout::BAR_GAP);
+            egui::Frame::new()
+                .fill(t.raise.color())
+                .corner_radius(layout::SEARCH_HEIGHT / 2.0)
+                .inner_margin(egui::Margin::symmetric(layout::SEARCH_PADDING_X as i8, 0))
+                .show(ui, |ui| {
+                    ui.set_height(layout::SEARCH_HEIGHT);
+                    ui.set_width(min_width - 2.0 * layout::SEARCH_PADDING_X);
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = layout::SEARCH_GAP;
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                        icons::paint(ui.painter(), rect, Icon::Search, t.muted.color());
+                        let width = ui.available_width();
+                        ui.add_sized(
+                            [width, 24.0],
+                            egui::TextEdit::singleline(query)
+                                .hint_text(hint)
+                                .frame(egui::Frame::NONE)
+                                .align(egui::Align2::LEFT_CENTER),
+                        );
+                    });
+                });
+            filters(ui)
+        })
+        .inner;
+    ui.add_space((layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0));
+    out
+}
+
+/// A tab strip (`.bar` with one `.segc`): the `labels` as the segmented control, with [`layout::CARD_GAP`] below it.
+/// Returns the index clicked this frame.
+pub fn tab_strip(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    let clicked = widgets::segmented(ui, labels, selected);
+    ui.add_space((layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0));
+    clicked
+}

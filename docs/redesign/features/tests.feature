@@ -97,18 +97,28 @@ Feature: Mods test tab, Versions and profiles (raul demo)
   Scenario: Revert to an older version
     Given I am on the Versions tab
     When I click "Revert…" on an older version
-    Then I see the dialog "Revert to the version from" and the text "Other versions stay in the list."
+    Then I see the dialog "Revert to" with the version's name and the text "Other versions stay in the list."
     When I press Escape
     Then no version changes
     When I click "Revert…" and then "Revert"
-    Then I see the toast "Now on the version from"
+    Then I see the toast "Now on" with the version's name
     And every version is still listed
+
+  @US-TESTS-20
+  Scenario: A version is made only when I save
+    Given I am on a profile with two versions
+    When I switch a mod off
+    Then no version is added and the bar says "Changed since" the current version's name
+    When I click "Save as new version…", type "Without flora" and press Enter
+    Then the Versions tab lists "Without flora" as Current and the bar is gone
+    When I change a game setting and click "Update Without flora"
+    Then the number of versions stays the same
 
   @US-TESTS-12
   Scenario: Revert to last stable from the banner
     Given the setup is untested and an older version passed
     When I click "Revert to last stable"
-    Then I see the dialog "Revert to the version from"
+    Then I see the dialog "Revert to" with the version's name
     When I press Escape
     Then no version changes
 

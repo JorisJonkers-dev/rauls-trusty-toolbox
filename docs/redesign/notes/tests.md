@@ -73,7 +73,7 @@ Environment of the run: 1366x768, state set by wizard-done flag, TTW installed. 
 - Row tags: "Current" (accent) on the active one; cached fps "N fps" when a benchmark exists; status "Stable" (shield), "Crashed" (err), "Not tested" (muted).
 - Row button: "Revert…" for older versions, "Use this version…" for newer ones (later than the current). Current has none.
 - Click row to expand details: Mods "N of M on · TTW", Plugins "N active", Game settings, Stability (run list or "Same setup passed before" or "No test"), Benchmark list or "No run". Aria expanded on the row.
-- Revert confirm: title "Revert to the version from <date>?" or "Go to the version from <date>?" (later); text "Mods, order and game settings become “<summary>” again. Other versions stay in the list."; buttons "Cancel" (ghost) and "Revert" / "Use this version" (button style not checked).
+- Revert confirm: title "Revert to <version name>?" or "Go to <version name>?" (later); text "Mods, order and game settings become “<summary>” again. Other versions stay in the list."; buttons "Cancel" (ghost) and "Revert" / "Use this version" (button style not checked).
 - Escape closes it: no change (verified).
 - Confirm: toast "Now on the version from <date>"; current moves; version count unchanged (verified count 2 stays 2).
 - Undo state for the profile is cleared on revert (U.undo reset).
