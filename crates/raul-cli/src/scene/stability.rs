@@ -208,7 +208,7 @@ fn place_of(names: &[String], index: usize) -> SweepWhere {
 }
 
 /// Asks the game start of this process id to end, as a signal from the terminal would.
-fn end_start(pid: u32) {
+pub(super) fn end_start(pid: u32) {
     if pid == 0 {
         return;
     }

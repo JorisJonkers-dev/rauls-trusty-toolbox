@@ -120,7 +120,7 @@ crate::texts!(TEXTS {
     STEP_PACK = "Packing the archive";
     STEP_MANIFEST = "Listing the files written";
     STAGE_OF = "step {n} of {m}";
-    ESTIMATE = "Distant land: {words}";
+    ESTIMATE = "{words}";
     ESTIMATE_HOVER = "What lodwright's plan expects for the terrain. Objects and trees add to it, and the time depends on your machine.";
     STEP_ADD_MOD = "Adding the LOD Mod";
     STEP_WORKING = "Working";
@@ -648,9 +648,42 @@ impl Lod {
                 .and_then(|p| PRESETS.iter().position(|r| r.preset == p))
                 .unwrap_or(usize::MAX);
             let enabled = chosen.is_some() && !self.state.busy() && !self.applying_now();
-            ui.add_enabled_ui(enabled, |ui| {
-                clicked = widgets::segmented(ui, &labels, at);
-            });
+            // The demo's one line: the choice, what the chosen quality costs, and Fine-tune at the right. A narrow
+            // window stacks them.
+            let estimate = self
+                .estimate
+                .as_ref()
+                .map(|e| ESTIMATE.replace("{words}", &e.words()));
+            let choose = |ui: &mut egui::Ui| {
+                ui.add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
+                    .inner
+            };
+            let tune = |ui: &mut egui::Ui, cx: &mut PageCx<'_>| {
+                if widgets::small_button(ui, ButtonKind::Ghost, FINE_TUNE).clicked() {
+                    cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
+                }
+            };
+            let cost = |ui: &mut egui::Ui| {
+                if let Some(text) = &estimate {
+                    ui.label(RichText::new(text).color(t.muted.color()))
+                        .on_hover_text(ESTIMATE_HOVER);
+                }
+            };
+            if ui.available_width() >= 640.0 {
+                ui.horizontal(|ui| {
+                    clicked = choose(ui);
+                    cost(ui);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        tune(ui, cx);
+                    });
+                });
+            } else {
+                clicked = choose(ui);
+                ui.horizontal_wrapped(|ui| {
+                    cost(ui);
+                    tune(ui, cx);
+                });
+            }
             let blurb = match chosen {
                 None => QUALITY_UNKNOWN,
                 Some(None) => QUALITY_CUSTOM,
@@ -660,12 +693,6 @@ impl Lod {
             };
             ui.add_space(6.0);
             ui.label(RichText::new(blurb).color(t.muted.color()));
-            if let Some(e) = &self.estimate {
-                ui.label(
-                    RichText::new(ESTIMATE.replace("{words}", &e.words())).color(t.muted.color()),
-                )
-                .on_hover_text(ESTIMATE_HOVER);
-            }
         });
         if let Some(i) = clicked
             && let Some(row) = PRESETS.get(i)
@@ -678,12 +705,26 @@ impl Lod {
     /// The Details section: what a run does and its blocks, folded until opened.
     fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, plan: &Plan, mod_name: Option<&str>) {
         let head = widgets::section_header(ui, SECTION_DETAILS);
+        // The demo's round chevron button: ">" while folded, "v" once open.
         let p = ui.painter();
-        let c = egui::pos2(head.rect.right() - 28.0, head.rect.center().y);
-        let d = if self.details_open { -3.0 } else { 3.0 };
+        let c = egui::pos2(head.rect.right() - 12.0 - 14.0, head.rect.center().y);
+        p.circle_filled(c, 14.0, t.raise.color());
         let stroke = egui::Stroke::new(2.0, t.muted.color());
-        p.line_segment([c + egui::vec2(-5.0, -d), c + egui::vec2(0.0, d)], stroke);
-        p.line_segment([c + egui::vec2(0.0, d), c + egui::vec2(5.0, -d)], stroke);
+        let (from, tip, to) = if self.details_open {
+            (
+                egui::vec2(-4.0, -2.0),
+                egui::vec2(0.0, 2.0),
+                egui::vec2(4.0, -2.0),
+            )
+        } else {
+            (
+                egui::vec2(-2.0, -4.0),
+                egui::vec2(2.0, 0.0),
+                egui::vec2(-2.0, 4.0),
+            )
+        };
+        p.line_segment([c + from, c + tip], stroke);
+        p.line_segment([c + tip, c + to], stroke);
         if head.clicked() {
             self.details_open = !self.details_open;
         }
@@ -1374,7 +1415,7 @@ fn outcome(status: Status, up_to_date: bool, worlds: &[&str]) -> Outcome {
                     world: (*w).to_owned(),
                     kind: "terrain_mesh".to_owned(),
                     files: 13,
-                    bytes: 40960,
+                    bytes: 1_100_000_000,
                 })
                 .collect()
         },
@@ -1467,10 +1508,17 @@ fn quality_doc(texture: u32) -> Doc {
     }
 }
 
+/// What `raul lod estimate` prints for the fixture Instance: 2.2 GB and about 15 minutes.
+fn fixture_estimate() -> Estimate {
+    parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#)
+        .expect("a synthetic estimate")
+}
+
 /// A fixture page whose Profile has LOD settings and a generated LOD Mod in the state `stale`.
 fn with_mod(state: State, texture: u32, freshness: Option<(&str, &str)>) -> Lod {
     Lod {
         settings: Some(quality_doc(texture)),
+        estimate: Some(fixture_estimate()),
         existing: Some(GeneratedRow {
             name: FIXTURE_MOD.to_owned(),
             own: true,
@@ -1560,6 +1608,7 @@ pub fn fixtures() -> Vec<Fixture> {
             let mut f = fixture("never-built", planned(&["NorthRidge"]));
             f.page = Box::new(Lod {
                 settings: Some(quality_doc(1024)),
+                estimate: Some(fixture_estimate()),
                 ..Lod::with(State {
                     instance: Some(INSTANCE.to_owned()),
                     ..planned(&["NorthRidge"])
@@ -1607,8 +1656,17 @@ pub fn fixtures() -> Vec<Fixture> {
         },
         fixture("generating", generating),
         fixture("generating-objects", objects),
-        fixture("generated", built),
-        fixture("up-to-date", current),
+        // A settled page: the settings are read, the estimate is known and the Mod is in the mod list.
+        {
+            let mut f = fixture("generated", planned(&["NorthRidge"]));
+            f.page = Box::new(with_mod(built, 512, Some(("current", "nothing changed"))));
+            f
+        },
+        {
+            let mut f = fixture("up-to-date", planned(&["NorthRidge"]));
+            f.page = Box::new(with_mod(current, 512, Some(("current", "nothing changed"))));
+            f
+        },
         fixture("error", failed),
         fixture("plan-error", plan_failed),
         fixture("long-text", long_state),
@@ -1763,10 +1821,7 @@ mod tests {
                 app
             });
         h.run_steps(3);
-        assert!(
-            h.query_by_label("Distant land: about 1.9 GB · about 15 min")
-                .is_some()
-        );
+        assert!(h.query_by_label("about 1.9 GB · about 15 min").is_some());
     }
 
     #[test]
