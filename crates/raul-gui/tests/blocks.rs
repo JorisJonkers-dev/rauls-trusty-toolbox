@@ -60,6 +60,8 @@ fn every_block_is_a_card_of_the_layout_constants_and_the_gap_to_the_next_is_the_
             "TTW may not fit.",
             |_| (),
         );
+        blocks::notice_card(ui, &t, Mark::Info, "News", "", |_| ());
+        blocks::notice_card(ui, &t, Mark::Unset, "Not set", "", |_| ());
         blocks::error_card(ui, &t, "Reading the list", "It failed", "a\nb", "raw");
         blocks::working_card(ui, &t, "Reading the Mods", Some(None));
         blocks::working_card(ui, &t, "Reading the Mods", None);
