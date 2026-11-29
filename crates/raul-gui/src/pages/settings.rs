@@ -1358,7 +1358,7 @@ pub(crate) fn without_command_hints(said: &str) -> String {
         })
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 pub fn fixtures() -> Vec<Fixture> {
     let full = Config::with(
         "/users/player/.config/raul/config.toml",

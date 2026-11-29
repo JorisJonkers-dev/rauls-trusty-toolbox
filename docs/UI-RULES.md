@@ -5,7 +5,7 @@
 > redesign wins. This file is kept for history.
 
 The rules every screen of the Toolbox GUI follows. MUST rules block a release; SHOULD rules need a written reason to
-break. Each rule names how it is checked where a test, a lint or a snapshot review can check it. The reference is
+break. Each rule names how it is checked where a test, a lint or a review can check it. The reference is
 the interactive mockup [`design/mockup.html`](design/mockup.html); the decisions behind these rules are
 [ADR-0012](adr/0012-egui-is-the-gui-toolkit.md) to [ADR-0014](adr/0014-only-own-and-open-assets-ship.md) and
 [`REORG.md`](REORG.md) sections 11 and 12.
@@ -48,13 +48,13 @@ scanline, Pip-Boy look was tried and rejected because it read like a 1990s websi
 ## 2. Page anatomy
 
 - **A1 MUST:** every page has the same header: its icon, title, a one-line state ("3 of 6 blocks out of date") and
-  the page tools on the right. At most one primary button per page. *Check: snapshot review.*
+  the page tools on the right. At most one primary button per page. *Check: review.*
 - **A2 MUST:** content is separated by hairlines and spacing on one continuous surface; only dialogs float.
 - **A3 SHOULD:** list pages have two panes, list then detail, split by a vertical hairline; below 860 px the detail
   stacks under the list.
 - **A4 MUST:** section labels are small uppercase text with the amber bracket tick.
 - **A5 MUST:** nothing scrolls sideways at 402 px; long paths truncate with an ellipsis and show in full in a
-  tooltip or the detail pane. *Check: narrow-width snapshot of every page.*
+  tooltip or the detail pane. *Check: `fits_window` draws every page at the smallest width.*
 - **A6 MUST:** the smallest supported window is 402 by 480 px (the window's minimum size); every page lays out to the
   space it has, content taller than the window scrolls inside its own area, and nothing reaches past the right edge.
   *Check: `crates/raul-gui/tests/fits_window.rs` checks every page fixture at 402 by 480 and at 1920 by 1080; a page
@@ -161,7 +161,8 @@ scanline, Pip-Boy look was tried and rejected because it read like a 1990s websi
 ## 10. Testing
 
 - **S1 MUST:** every page has fixtures for its empty, loading, partial, error, read-only, offline, long-text and
-  large-list states, rendered headless in CI (egui, no GPU) and compared with reviewed snapshots.
+  large-list states, run headless in CI (egui, no GPU). Tests check behaviour,
+  accessible names, focus and layout rules. No test compares pictures or pixels.
 - **S2 MUST:** the GUI performs nothing the CLI cannot: the command-parity registry covers every action.
 
 ## 11. Assets and the install skin

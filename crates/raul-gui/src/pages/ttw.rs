@@ -1751,7 +1751,7 @@ fn looking(name: &'static str, state: State) -> Fixture {
     }
 }
 
-/// The states the snapshot tests render.
+/// The states the tests run.
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let mut loading = State::new(Some(INSTANCE.to_owned()));
