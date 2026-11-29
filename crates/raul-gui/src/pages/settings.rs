@@ -1988,10 +1988,11 @@ mod tests {
             "a dialog that is really open still blocks a second one"
         );
         backend.release();
-        for _ in 0..40 {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        h.run_steps(4);
         assert!(
             !h.state_mut().shell_mut().picker.is_open(),
             "the answer nobody collected does not block the other pages"
@@ -2013,10 +2014,11 @@ mod tests {
             &exec,
         );
         h.get_all_by_label(BROWSE).next().unwrap().click();
-        for _ in 0..30 {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        h.run_steps(4);
         assert!(h.query_by_label_contains(NO_DIALOG).is_some());
         assert!(exec.calls.lock().unwrap().is_empty());
     }
