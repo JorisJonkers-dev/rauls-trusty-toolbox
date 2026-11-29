@@ -70,6 +70,8 @@ pub struct App {
     instance: InstanceLookup,
     /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
+    /// A fixture says the setup is untested; no page owns a record behind it, so the shell keeps it shown.
+    untested_pinned: bool,
     /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
     undone: Vec<UndoTarget>,
     store: Option<Store>,
@@ -119,6 +121,7 @@ impl App {
             smoke: None,
             instance: InstanceLookup::default(),
             profiles: default_profiles(),
+            untested_pinned: false,
             undone: Vec::new(),
             store: None,
             latest: None,
@@ -181,6 +184,19 @@ impl App {
         *slot = fixture.page;
         app.view = view;
         app.shell = fixture.shell;
+        // A fixture can name the active profile and say the setup is untested; the shell keeps both as given.
+        if !app.shell.active_profile.is_empty() {
+            let name = app.shell.active_profile.clone();
+            app.profiles = Profiles::new(
+                vec![Profile {
+                    id: name.to_lowercase(),
+                    name,
+                    copied_from: None,
+                }],
+                app.shell.active_profile.to_lowercase(),
+            );
+        }
+        app.untested_pinned = app.shell.untested == Untested::Shown;
         // The top bar shows the engine build as the design demo does, whatever a page's fixture gives.
         app.shell
             .engine_version
@@ -344,11 +360,15 @@ impl App {
             ctx.request_repaint();
         }
         self.shell.stability = self.pages.iter().find_map(|p| p.stability()).cloned();
-        self.shell.untested = if self.pages.iter().any(|p| p.untested_setup()) {
-            Untested::Shown
-        } else {
-            Untested::Hidden
-        };
+        if self.shell.untested == Untested::Dismissed {
+            self.untested_pinned = false;
+        }
+        self.shell.untested =
+            if self.untested_pinned || self.pages.iter().any(|p| p.untested_setup()) {
+                Untested::Shown
+            } else {
+                Untested::Hidden
+            };
     }
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).
@@ -1864,6 +1884,42 @@ pub fn raul_line(ui: &mut egui::Ui, t: &Tokens, line: &str) {
 mod tests {
     use super::*;
     use widgets::Tone;
+
+    #[test]
+    fn a_fixture_keeps_its_untested_setup_and_its_active_profile() {
+        let page = pages::registry()
+            .into_iter()
+            .find(|p| p.view() == View::Page(PageId::LoadOrder))
+            .unwrap();
+        let fixture = pages::Fixture {
+            name: "x",
+            page,
+            shell: ShellState {
+                untested: Untested::Shown,
+                active_profile: "Hardcore".to_owned(),
+                ..ShellState::default()
+            },
+        };
+        let mut app = App::fixture(
+            fixture,
+            Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
+        );
+        let ctx = egui::Context::default();
+        app.route_stability(&ctx);
+        assert_eq!(app.shell.untested, Untested::Shown);
+        assert_eq!(app.profiles().active().name, "Hardcore");
+        app.shell.untested = Untested::Dismissed;
+        app.route_stability(&ctx);
+        assert_eq!(app.shell.untested, Untested::Hidden);
+    }
+
+    struct NoExec;
+
+    impl raul_ui_service::Exec for NoExec {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            Err("not asked".to_owned())
+        }
+    }
 
     fn warn(count: u32) -> Attention {
         Attention {
