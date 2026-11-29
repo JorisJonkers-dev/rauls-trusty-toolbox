@@ -2926,6 +2926,14 @@ fn listed() -> State {
     s
 }
 
+/// A Profile of two Mods, short enough that the page behind a dialog ends above the action bar: the dialog holds the
+/// wheel, so what is behind it cannot be scrolled.
+fn few() -> State {
+    let mut s = State::default();
+    s.listed("Default".to_owned(), entries(&NAMES[..2]));
+    s
+}
+
 /// [`listed`] with the generated Mod marked out of date for `state` (`may` or `must`) because of `reason`.
 fn out_of_date(state: &str, reason: &str) -> State {
     let mut s = listed();
@@ -3068,13 +3076,13 @@ pub fn fixtures() -> Vec<Fixture> {
         install_model::Failure::Stopped,
     );
     vec![
-        install_fixture("install-choosing", listed(), choosing),
-        install_fixture("install-installing", listed(), installing),
-        install_fixture("install-questions", listed(), asking),
-        install_fixture("install-review", listed(), review),
-        install_fixture("install-failed", listed(), install_failed),
-        install_fixture("install-damaged", listed(), damaged),
-        install_fixture("install-stopped", listed(), stopped),
+        install_fixture("install-choosing", few(), choosing),
+        install_fixture("install-installing", few(), installing),
+        install_fixture("install-questions", few(), asking),
+        install_fixture("install-review", few(), review),
+        install_fixture("install-failed", few(), install_failed),
+        install_fixture("install-damaged", few(), damaged),
+        install_fixture("install-stopped", few(), stopped),
         Fixture {
             name: "no-instance",
             page: Box::new(Mods::with(State::default())),
