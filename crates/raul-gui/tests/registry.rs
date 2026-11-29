@@ -176,6 +176,8 @@ fn expected(command: &Command) -> i32 {
         Action::Doctor => 1,
         // The fixture's Profile has no `FalloutPrefs.ini` yet, so the change is refused.
         Action::Display if command.writes => 2,
+        // No stability test passed on the fixture, so there is no stable point to go back to: refused in plain words.
+        Action::Stable => 2,
         // No engine is installed in the fixture, so the install does not verify.
         Action::Verify => 3,
         _ => 0,
