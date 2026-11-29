@@ -166,6 +166,19 @@ impl Instance {
         display: raul_gui::theme::Display,
         picker: Picker,
     ) -> Harness<'static, App> {
+        let mut h = self.app_unsettled(jobs, state, display, picker);
+        settle(&mut h);
+        h
+    }
+
+    /// The window as it starts, before any job has ended.
+    fn app_unsettled(
+        &self,
+        jobs: Jobs,
+        state: ModsState,
+        display: raul_gui::theme::Display,
+        picker: Picker,
+    ) -> Harness<'static, App> {
         let page = Mods::with(state).looking_in(vec![self.downloads()]);
         let fixture = PageFixture {
             name: "parity",
@@ -178,14 +191,12 @@ impl Instance {
             },
         };
         let app = App::fixture(fixture, jobs);
-        let mut h = Harness::builder()
+        Harness::builder()
             .with_size([1280.0, 1000.0])
             .build_eframe(|cc| {
                 raul_gui::set_up_with(&cc.egui_ctx, display);
                 app
-            });
-        settle(&mut h);
-        h
+            })
     }
 
     fn exec(&self) -> Arc<dyn Exec + Send + Sync> {
@@ -1103,7 +1114,7 @@ fn an_archive_with_options_asks_a_page_at_a_time_shows_its_picture_and_refuses_a
     until(&mut h, "the first page", |h| {
         has(h, "Chooser · install options")
     });
-    assert!(has(&h, "Page 1 of 2 · Look"));
+    assert!(has(&h, "Page 1 · Look"));
     assert!(has(&h, "Choose one."));
     // The archive's own picture for the option shows once it is read.
     until(&mut h, "the picture", |h| {
@@ -1112,15 +1123,15 @@ fn an_archive_with_options_asks_a_page_at_a_time_shows_its_picture_and_refuses_a
     // Nothing is chosen, so Next is refused in plain words and stays on the page.
     click(&mut h, "Next");
     assert!(has(&h, "Choose at least 1 for Style."));
-    assert!(has(&h, "Page 1 of 2 · Look"));
+    assert!(has(&h, "Page 1 · Look"));
     h.get_by_role_and_label(egui::Role::RadioButton, "Plain")
         .click();
     h.run_steps(2);
     click(&mut h, "Next");
-    assert!(has(&h, "Page 2 of 2 · Extras"));
+    assert!(has(&h, "Page 2 · Extras"));
     // Back goes to the first page with the choice kept; Back again to the archives.
     click(&mut h, "Back");
-    assert!(has(&h, "Page 1 of 2 · Look"));
+    assert!(has(&h, "Page 1 · Look"));
     click(&mut h, "Next");
     h.get_by_role_and_label(egui::Role::CheckBox, "Patch")
         .click();
@@ -1563,4 +1574,592 @@ fn an_answer_that_comes_after_the_page_was_left_neither_blocks_the_dialog_nor_st
     click(&mut h, "Browse…");
     until_picker_idle(&mut h);
     assert_eq!(backend.asked.lock().unwrap().len(), 2);
+}
+
+// ---- FOMOD: every page is asked, and every answer of a page that is still shown is kept ----
+
+/// One option of a synthetic installer: its name, the flag it sets (name and value) and the file it installs.
+fn plugin(name: &str, flag: Option<(&str, &str)>, file: &str, kind: &str) -> String {
+    let flags = flag.map_or_else(String::new, |(f, v)| {
+        format!("<conditionFlags><flag name=\"{f}\">{v}</flag></conditionFlags>")
+    });
+    format!(
+        "<plugin name=\"{name}\"><description>The {name} option</description>{flags}<files><file source=\"{file}\" destination=\"{file}\"/></files><typeDescriptor><type name=\"{kind}\"/></typeDescriptor></plugin>"
+    )
+}
+
+fn group(name: &str, kind: &str, plugins: &[String]) -> String {
+    format!(
+        "<group name=\"{name}\" type=\"{kind}\"><plugins order=\"Explicit\">{}</plugins></group>",
+        plugins.concat()
+    )
+}
+
+fn step(name: &str, visible: &str, groups: &[String]) -> String {
+    format!(
+        "<installStep name=\"{name}\">{visible}<optionalFileGroups order=\"Explicit\">{}</optionalFileGroups></installStep>",
+        groups.concat()
+    )
+}
+
+/// An installer archive of `steps`, with one file of text `<name>` for every file the options install.
+fn installer(name: &str, steps: &[String], files: &[&str]) -> ZipBuilder {
+    let mut zip = ZipBuilder::new().file(
+        "fomod/ModuleConfig.xml",
+        format!(
+            "<config><moduleName>{name}</moduleName><installSteps order=\"Explicit\">{}</installSteps></config>",
+            steps.concat()
+        )
+        .as_bytes(),
+    );
+    for f in files {
+        zip = zip.file(f, f.as_bytes());
+    }
+    zip
+}
+
+/// Three pages: Branch (A or B, each sets a flag), Details (only when the branch is A) and Finish (always).
+fn chained() -> ZipBuilder {
+    installer(
+        "Chain",
+        &[
+            step(
+                "Branch",
+                "",
+                &[group(
+                    "Which",
+                    "SelectExactlyOne",
+                    &[
+                        plugin("Alpha", Some(("branch", "A")), "alpha.txt", "Optional"),
+                        plugin("Beta", Some(("branch", "B")), "beta.txt", "Optional"),
+                    ],
+                )],
+            ),
+            step(
+                "Details",
+                "<visible><flagDependency flag=\"branch\" value=\"A\"/></visible>",
+                &[group(
+                    "Detail",
+                    "SelectExactlyOne",
+                    &[
+                        plugin("Xray", None, "xray.txt", "Optional"),
+                        plugin("Yankee", None, "yankee.txt", "Optional"),
+                    ],
+                )],
+            ),
+            step(
+                "Finish",
+                "",
+                &[group(
+                    "Extras",
+                    "SelectAny",
+                    &[
+                        plugin("Papa", None, "papa.txt", "Optional"),
+                        plugin("Quebec", None, "quebec.txt", "Optional"),
+                    ],
+                )],
+            ),
+        ],
+        &[
+            "alpha.txt",
+            "beta.txt",
+            "xray.txt",
+            "yankee.txt",
+            "papa.txt",
+            "quebec.txt",
+        ],
+    )
+}
+
+fn open_archive(h: &mut Harness<'static, App>, file: &str) {
+    open_install(h);
+    until(h, "the archives", |h| has_archive(h, file));
+    click(h, file);
+    click(h, "Next");
+}
+
+fn pick(h: &mut Harness<'static, App>, role: egui::Role, option: &str) {
+    until(h, option, |h| {
+        h.query_by_role_and_label(role, option).is_some()
+    });
+    // The dialog sizes itself over a few frames: click where things are once the option stopped moving.
+    let mut at = h.get_by_role_and_label(role, option).rect();
+    for _ in 0..20 {
+        h.run_steps(3);
+        let now = h.get_by_role_and_label(role, option).rect();
+        if now == at {
+            break;
+        }
+        at = now;
+    }
+    h.get_by_role_and_label(role, option).click();
+    h.run_steps(2);
+}
+
+fn mod_files(f: &Instance, name: &str) -> Vec<String> {
+    let dir = f.path(&format!("storage/instance/mods/{name}"));
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .map(|d| {
+            d.flatten()
+                .filter(|e| e.path().is_file() && e.file_name() != "meta.ini")
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    files
+}
+
+#[test]
+fn the_answer_on_the_first_page_is_still_there_on_the_third() {
+    let f = Instance::new();
+    f.zip("Chain.zip", &chained());
+    let mut h = f.app(f.exec());
+    open_archive(&mut h, "Chain.zip");
+    pick(&mut h, egui::Role::RadioButton, "Alpha");
+    click(&mut h, "Next");
+    // Picking A shows the second page, which asks for the details.
+    pick(&mut h, egui::Role::RadioButton, "Yankee");
+    click(&mut h, "Next");
+    pick(&mut h, egui::Role::CheckBox, "Quebec");
+    click(&mut h, "Next");
+    until(&mut h, "the review", |h| has(h, "Install Chain"));
+    click(&mut h, "Install");
+    until(&mut h, "the install", |h| has(h, "Installed Chain"));
+    assert_eq!(
+        mod_files(&f, "Chain"),
+        ["alpha.txt", "quebec.txt", "yankee.txt"],
+        "the choice of every page is in the Mod"
+    );
+}
+
+/// The chained installer with the second page's condition in the nested form: `<visible><dependencies>`.
+fn chained_nested() -> ZipBuilder {
+    config_zip(&chained_config().replace(
+        "<visible><flagDependency flag=\"branch\" value=\"A\"/></visible>",
+        "<visible><dependencies operator=\"And\"><flagDependency flag=\"branch\" value=\"A\"/></dependencies></visible>",
+    ))
+}
+
+fn chained_config() -> String {
+    // Built by the same helpers as `chained`.
+    let steps = [
+        step(
+            "Branch",
+            "",
+            &[group(
+                "Which",
+                "SelectExactlyOne",
+                &[
+                    plugin("Alpha", Some(("branch", "A")), "alpha.txt", "Optional"),
+                    plugin("Beta", Some(("branch", "B")), "beta.txt", "Optional"),
+                ],
+            )],
+        ),
+        step(
+            "Details",
+            "<visible><flagDependency flag=\"branch\" value=\"A\"/></visible>",
+            &[group(
+                "Detail",
+                "SelectExactlyOne",
+                &[
+                    plugin("Xray", None, "xray.txt", "Optional"),
+                    plugin("Yankee", None, "yankee.txt", "Optional"),
+                ],
+            )],
+        ),
+        step(
+            "Finish",
+            "",
+            &[group(
+                "Extras",
+                "SelectAny",
+                &[
+                    plugin("Papa", None, "papa.txt", "Optional"),
+                    plugin("Quebec", None, "quebec.txt", "Optional"),
+                ],
+            )],
+        ),
+    ];
+    format!(
+        "<config><moduleName>Chain</moduleName><installSteps order=\"Explicit\">{}</installSteps></config>",
+        steps.concat()
+    )
+}
+
+fn config_zip(xml: &str) -> ZipBuilder {
+    let mut zip = ZipBuilder::new().file("fomod/ModuleConfig.xml", xml.as_bytes());
+    for f in [
+        "alpha.txt",
+        "beta.txt",
+        "xray.txt",
+        "yankee.txt",
+        "papa.txt",
+        "quebec.txt",
+    ] {
+        zip = zip.file(f, f.as_bytes());
+    }
+    zip
+}
+
+fn install_now(h: &mut Harness<'static, App>, name: &str) {
+    until(h, "the review", |h| has(h, &format!("Install {name}")));
+    click(h, "Install");
+    until(h, "the install", |h| has(h, &format!("Installed {name}")));
+}
+
+#[test]
+fn back_and_a_different_pick_hide_the_page_and_its_answer_is_not_sent() {
+    for zip in [chained(), chained_nested()] {
+        let f = Instance::new();
+        f.zip("Chain.zip", &zip);
+        let mut h = f.app(f.exec());
+        open_archive(&mut h, "Chain.zip");
+        pick(&mut h, egui::Role::RadioButton, "Alpha");
+        click(&mut h, "Next");
+        pick(&mut h, egui::Role::RadioButton, "Yankee");
+        click(&mut h, "Next");
+        pick(&mut h, egui::Role::CheckBox, "Quebec");
+        // Back to the second page, back to the first: the picks are ticked as they were.
+        click(&mut h, "Back");
+        until(&mut h, "page 2", |h| has(h, "Page 2 · Details"));
+        assert!(
+            h.get_by_role_and_label(egui::Role::RadioButton, "Yankee")
+                .accesskit_node()
+                .toggled()
+                == Some(egui::accesskit::Toggled::True)
+        );
+        click(&mut h, "Back");
+        until(&mut h, "page 1", |h| has(h, "Page 1 · Branch"));
+        pick(&mut h, egui::Role::RadioButton, "Beta");
+        click(&mut h, "Next");
+        // Beta hides the Details page: the next page is the last one, with Quebec ticked from before.
+        until(&mut h, "the finish page", |h| has(h, "Page 2 · Finish"));
+        assert!(
+            h.get_by_role_and_label(egui::Role::CheckBox, "Quebec")
+                .accesskit_node()
+                .toggled()
+                == Some(egui::accesskit::Toggled::True),
+            "the earlier pick of the page that came back is ticked"
+        );
+        click(&mut h, "Next");
+        install_now(&mut h, "Chain");
+        assert_eq!(
+            mod_files(&f, "Chain"),
+            ["beta.txt", "quebec.txt"],
+            "no file of the hidden page"
+        );
+    }
+}
+
+/// One page with a group of each kind the installer has.
+fn all_kinds() -> ZipBuilder {
+    installer(
+        "Kinds",
+        &[step(
+            "Everything",
+            "",
+            &[
+                group(
+                    "Core",
+                    "SelectAll",
+                    &[
+                        plugin("Base", None, "base.txt", "Required"),
+                        plugin("Glue", None, "glue.txt", "Optional"),
+                    ],
+                ),
+                group(
+                    "One",
+                    "SelectExactlyOne",
+                    &[
+                        plugin("O1", None, "o1.txt", "Optional"),
+                        plugin("O2", None, "o2.txt", "Recommended"),
+                    ],
+                ),
+                group(
+                    "Any",
+                    "SelectAny",
+                    &[
+                        plugin("A1", None, "a1.txt", "Required"),
+                        plugin("A2", None, "a2.txt", "Optional"),
+                    ],
+                ),
+            ],
+        ), step(
+            "More",
+            "",
+            &[
+                group(
+                    "Most",
+                    "SelectAtMostOne",
+                    &[
+                        plugin("M1", None, "m1.txt", "Optional"),
+                        plugin("M2", None, "m2.txt", "Optional"),
+                    ],
+                ),
+                group(
+                    "Least",
+                    "SelectAtLeastOne",
+                    &[
+                        plugin("L1", None, "l1.txt", "Optional"),
+                        plugin("L2", None, "l2.txt", "CouldBeUsable"),
+                        plugin("L3", None, "l3.txt", "NotUsable"),
+                    ],
+                ),
+            ],
+        )],
+        &[
+            "base.txt", "glue.txt", "o1.txt", "o2.txt", "m1.txt", "m2.txt", "l1.txt", "l2.txt",
+            "l3.txt", "a1.txt", "a2.txt",
+        ],
+    )
+}
+
+#[test]
+fn every_kind_of_group_is_shown_and_what_is_chosen_is_what_is_installed() {
+    let f = Instance::new();
+    f.zip("Kinds.zip", &all_kinds());
+    let mut h = f.app(f.exec());
+    open_archive(&mut h, "Kinds.zip");
+    until(&mut h, "the page", |h| has(h, "Page 1 · Everything"));
+    // The recommended option is ticked.
+    assert!(
+        h.get_by_role_and_label(egui::Role::RadioButton, "O2 (Recommended)")
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True)
+    );
+    pick(&mut h, egui::Role::RadioButton, "O1");
+    pick(&mut h, egui::Role::CheckBox, "A2");
+    assert!(
+        h.get_by_role_and_label(egui::Role::RadioButton, "O1")
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True),
+        "the pick replaced the recommended one: {:?}",
+        h.query_all(egui_kittest::kittest::by())
+            .filter(|n| n.accesskit_node().role() == egui::Role::RadioButton)
+            .map(|n| (
+                n.accesskit_node().label(),
+                n.rect(),
+                n.accesskit_node().toggled()
+            ))
+            .collect::<Vec<_>>()
+    );
+    // The option that must stay on cannot be turned off.
+    h.run_steps(4);
+    h.get_by_role_and_label(egui::Role::CheckBox, "A1 (Needed)")
+        .click();
+    h.run_steps(2);
+    assert!(
+        h.get_by_role_and_label(egui::Role::CheckBox, "A1 (Needed)")
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True),
+        "a Required option stays on"
+    );
+    click(&mut h, "Next");
+    until(&mut h, "page 2", |h| has(h, "Page 2 · More"));
+    // Nothing is chosen in the group that wants one: Next is refused in plain words.
+    click(&mut h, "Next");
+    assert!(has(&h, "Choose at least 1 for Least."));
+    pick(&mut h, egui::Role::RadioButton, "M2");
+    pick(&mut h, egui::Role::CheckBox, "L2");
+    click(&mut h, "Next");
+    install_now(&mut h, "Kinds");
+    assert_eq!(
+        mod_files(&f, "Kinds"),
+        [
+            "a1.txt", "a2.txt", "base.txt", "glue.txt", "l2.txt", "m2.txt", "o1.txt"
+        ],
+        "every group's choice is on disk; NotUsable and the unchosen are not"
+    );
+}
+
+/// The shape of a real installer: one page, one group of one choice, the recommended option and another.
+fn vanity() -> ZipBuilder {
+    installer(
+        "Vanity",
+        &[step(
+            "Game Version",
+            "",
+            &[group(
+                "Select Runtime",
+                "SelectExactlyOne",
+                &[
+                    plugin("Special Edition", None, "se.txt", "Recommended"),
+                    plugin("VR", None, "vr.txt", "Optional"),
+                ],
+            )],
+        )],
+        &["se.txt", "vr.txt"],
+    )
+}
+
+#[test]
+fn a_page_with_a_recommended_option_is_asked_and_the_other_pick_changes_the_files() {
+    let f = Instance::new();
+    f.zip("Vanity.zip", &vanity());
+    let mut h = f.app(f.exec());
+    open_archive(&mut h, "Vanity.zip");
+    until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
+    assert!(
+        h.get_by_role_and_label(egui::Role::RadioButton, "Special Edition (Recommended)")
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True),
+        "the author's choice is ticked"
+    );
+    pick(&mut h, egui::Role::RadioButton, "VR");
+    click(&mut h, "Next");
+    install_now(&mut h, "Vanity");
+    assert_eq!(mod_files(&f, "Vanity"), ["vr.txt"]);
+}
+
+/// The installer of `vanity` with a picture on each option.
+fn vanity_pictures() -> ZipBuilder {
+    let option = |name: &str, kind: &str, file: &str| {
+        plugin(name, None, file, kind).replacen(
+            "<files>",
+            &format!("<image path=\"img\\{file}.png\"/><files>"),
+            1,
+        )
+    };
+    installer(
+        "Pictured",
+        &[step(
+            "Game Version",
+            "",
+            &[group(
+                "Select Runtime",
+                "SelectExactlyOne",
+                &[
+                    option("Special Edition", "Recommended", "se.txt"),
+                    option("VR", "Optional", "vr.txt"),
+                ],
+            )],
+        )],
+        &["se.txt", "vr.txt"],
+    )
+    .file("img/se.txt.png", &png())
+    .file("img/vr.txt.png", &png())
+}
+
+#[test]
+fn the_keyboard_picks_an_option_and_its_picture_follows_the_focus() {
+    let f = Instance::new();
+    f.zip("Pictured.zip", &vanity_pictures());
+    let mut h = f.app(f.exec());
+    open_archive(&mut h, "Pictured.zip");
+    until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
+    until(&mut h, "the pictures", |h| {
+        h.query_by_label("Picture of Special Edition").is_some()
+    });
+    h.get_by_role_and_label(egui::Role::RadioButton, "VR").focus();
+    h.run_steps(3);
+    assert!(has(&h, "Picture of VR"), "the focused option's picture shows");
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    assert!(
+        h.get_by_role_and_label(egui::Role::RadioButton, "VR")
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True)
+    );
+    click(&mut h, "Next");
+    install_now(&mut h, "Pictured");
+    assert_eq!(mod_files(&f, "Pictured"), ["vr.txt"]);
+}
+
+// ---- a block that appears above a row does not lose a press, a release or the focus ----
+
+/// An exec that holds `lod mods` until it is opened, and then answers with something that is not a list: the Mods
+/// page puts a block above its rows to say so.
+struct Late {
+    open: Mutex<bool>,
+    opened: std::sync::Condvar,
+}
+
+impl Exec for Late {
+    fn run(&self, _args: &[String]) -> Result<Output, String> {
+        let guard = self.open.lock().unwrap();
+        drop(self.opened.wait_while(guard, |open| !*open).unwrap());
+        Ok(Output {
+            code: Some(0),
+            stdout: "not a list".to_owned(),
+            stderr: String::new(),
+        })
+    }
+}
+
+impl Late {
+    fn open(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+}
+
+fn with_late_block(f: &Instance) -> (Harness<'static, App>, Arc<Late>) {
+    let late = Arc::new(Late {
+        open: Mutex::new(false),
+        opened: std::sync::Condvar::new(),
+    });
+    let mut h = f.app_unsettled(
+        Jobs::new(late.clone())
+            .with_context(f.context())
+            .scripted(&["lod-mods"]),
+        ModsState::default(),
+        raul_gui::theme::Display::default(),
+        Picker::with(Arc::new(Answers::new(Reply::Unavailable))),
+    );
+    h.run_steps(6);
+    until(&mut h, "the rows", |h| has(h, "4 of 4 on"));
+    assert!(
+        h.query_all_by_label_contains("could not be told apart").next().is_none(),
+        "no block above the rows yet"
+    );
+    (h, late)
+}
+
+const BETA_BOX: &str = "Turns the Mod on or off. Beta";
+
+#[test]
+fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
+    let f = Instance::new();
+    let (mut h, late) = with_late_block(&f);
+    h.get_by_label(BETA_BOX).focus();
+    h.run_steps(2);
+    assert!(h.get_by_label(BETA_BOX).accesskit_node().is_focused());
+    let ids = |h: &Harness<'static, App>| {
+        h.query_all(egui_kittest::kittest::by())
+            .filter(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.contains("Beta"))
+            })
+            .map(|n| (n.accesskit_node().label(), n.accesskit_node().id()))
+            .collect::<Vec<_>>()
+    };
+    let before = ids(&h);
+    late.open();
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+    h.run_steps(4);
+    assert!(
+        h.query_all_by_label_contains("could not be told apart")
+            .next()
+            .is_some(),
+        "the block came"
+    );
+    assert!(
+        h.get_by_label(BETA_BOX).accesskit_node().is_focused(),
+        "the focus stayed on the box when the row moved"
+    );
+    assert_eq!(ids(&h), before, "the row and its box keep their identity");
+    h.key_press(egui::Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        f.modlist(),
+        ["+Alpha", "-Beta", "+Gamma", "+Delta"],
+        "the key still turns the box of the row that moved"
+    );
 }

@@ -23,6 +23,7 @@ pub mod download;
 pub mod dto;
 pub mod exec;
 pub mod fake;
+pub mod fomod_session;
 pub mod hold;
 pub mod images;
 pub mod inproc;

@@ -1315,13 +1315,19 @@ impl Mods {
     /// Dragging a row's grip onto another card moves the Mod into that group (F-MODS-09).
     fn list(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         if self.edit.as_ref().is_some_and(|e| e.target.is_none()) {
-            widgets::card(ui, |ui| self.name_field(ui, t));
+            stable(ui, "mods-new-group", |ui| {
+                widgets::card(ui, |ui| self.name_field(ui, t));
+            });
         }
         let sections = self.sections();
         let query = self.state.query.trim().to_lowercase();
         let extras = self.filter == GroupFilter::All;
-        let shown_builtin = extras && self.builtin_card(ui, t, &query);
-        let shown_ttw = extras && self.ttw_card(ui, cx, t, instance, &query);
+        let shown_builtin = extras
+            && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query))
+                .inner;
+        let shown_ttw = extras
+            && stable(ui, "mods-ttw", |ui| self.ttw_card(ui, cx, t, instance, &query))
+                .inner;
         if sections.is_empty() && !shown_builtin && !shown_ttw {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -1351,9 +1357,13 @@ impl Mods {
             let frame = egui::Frame::new()
                 .fill(egui::Color32::from_black_alpha(1))
                 .corner_radius(widgets::sizes::CARD_RADIUS);
-            let (_, dropped) = ui.dnd_drop_zone::<Drag, _>(frame, |ui| {
-                widgets::card(ui, |ui| self.group_card(ui, cx, t, instance, s));
-            });
+            // The card keeps its identity by the group, not by its place among the blocks above it.
+            let (_, dropped) = stable(ui, ("mods-group", &s.title), |ui| {
+                    ui.dnd_drop_zone::<Drag, _>(frame, |ui| {
+                        widgets::card(ui, |ui| self.group_card(ui, cx, t, instance, s));
+                    })
+                })
+                .inner;
             // A drop on a row has been taken by the row; a drop elsewhere on the card is this one's.
             match dropped.map(|d| (*d).clone()).or_else(|| self.landed.take()) {
                 // Dropped on the card, not on a row: the Mod goes last in the group.
@@ -1619,13 +1629,18 @@ impl Mods {
                 facts: facts.as_ref(),
                 needs: needs.as_ref(),
             };
-            let response = widgets::fold_row(
-                ui,
-                &m.name,
-                open,
-                |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
-                |ui| self.detail(ui, cx, t, instance, &m),
-            );
+            // The row keeps its identity by the Mod, so a banner or a row that appears above it between a press and
+            // a release does not lose the click, the drag or the focus.
+            let response = stable(ui, ("mods-row", &m.name), |ui| {
+                    widgets::fold_row(
+                        ui,
+                        &m.name,
+                        open,
+                        |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
+                        |ui| self.detail(ui, cx, t, instance, &m),
+                    )
+                })
+                .inner;
             if response.clicked() {
                 clicked = Some(m.name.clone());
             }
@@ -1762,14 +1777,14 @@ impl Mods {
         let profile = self.state.profile.clone().unwrap_or_default();
         let busy = self.state.busy() || !matches!(self.stage, Stage::Idle);
         let mut adopt = None;
-        ui.push_id("mods-unlisted", |ui| {
+        stable(ui, "mods-unlisted", |ui| {
             widgets::card(ui, |ui| {
                 ui.label(RichText::new(UNLISTED_TITLE.replace("{profile}", &profile)).strong());
                 ui.add(
                     egui::Label::new(RichText::new(UNLISTED_INFO).color(t.muted.color())).wrap(),
                 );
                 for m in &self.unlisted {
-                    ui.push_id(("unlisted", &m.name), |ui| {
+                    stable(ui, ("unlisted", &m.name), |ui| {
                         ui.horizontal_wrapped(|ui| {
                             let mut on = false;
                             let label = UNLISTED_ADD.replace("{name}", &m.name);
@@ -2431,6 +2446,18 @@ fn same_list(a: &[ModEntry], b: &[ModEntry]) -> bool {
     a.len() == b.len() && a.iter().map(key).eq(b.iter().map(key))
 }
 
+/// Runs `add` in a part of the window whose widgets are known by `key` (the Mod, the group, the block) and not by
+/// their place among what is drawn above them. egui numbers a widget by how many came before it, so a banner or a
+/// row that appears above would give every control below it another id between a press and its release, and the
+/// click, the drag and the keyboard focus would be lost.
+pub(super) fn stable<R>(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    ui.scope_builder(egui::UiBuilder::new().scope_id(egui::Id::new(key)), add)
+}
+
 /// The output of a command that ran and exited 0, or why there is none.
 fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
     let out = result.as_ref().map_err(Clone::clone)?;
@@ -2664,13 +2691,13 @@ impl Page for Mods {
                 .find(|e| e.id == p.id)
                 .copied()
                 .unwrap_or(LIST_FAILED);
-            error_block(ui, &t, &e, Some(&p.cause));
+            stable(ui, "mods-problem", |ui| error_block(ui, &t, &e, Some(&p.cause)));
             ui.add_space(12.0);
         }
         let groups = self.groups();
         self.install.ui(ui.ctx(), cx, &t, &instance, &groups);
         ui.add_space(12.0);
-        self.undo_row(ui, cx, &t, &instance);
+        stable(ui, "mods-undo", |ui| self.undo_row(ui, cx, &t, &instance));
         if self.state.phase == Phase::Loading && self.state.mods.is_empty() {
             waiting(ui, &t, READING, &list_command(&instance));
             return;
@@ -2679,7 +2706,7 @@ impl Page for Mods {
             self.empty(ui, cx, &t, &instance);
             return;
         }
-        self.search(ui, &t);
+        stable(ui, "mods-search", |ui| self.search(ui, &t));
         ui.add_space(12.0);
         self.list(ui, cx, &t, &instance);
         ui.add_space(8.0);
@@ -2975,7 +3002,12 @@ pub fn fixtures() -> Vec<Fixture> {
         ..choosing.clone()
     };
     let mut asking = choosing.clone();
-    asking.asking(vec![
+    asking.asking(
+        install_model::PageInfo {
+            step: "Main".to_owned(),
+            locked: Vec::new(),
+        },
+        vec![
         FomodQuestion {
             id: "Main/Look".to_owned(),
             step: "Main".to_owned(),
@@ -3009,7 +3041,9 @@ pub fn fixtures() -> Vec<Fixture> {
                 kind: None,
             }],
         },
-    ]);
+        ],
+        &std::collections::BTreeMap::new(),
+    );
     asking.choose("Main/Look", "Worn", true);
     let mut review = choosing.clone();
     review.reviewing(install_model::Plan {

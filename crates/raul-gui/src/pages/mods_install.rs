@@ -10,6 +10,7 @@ use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
+use raul_ui_service::fomod_session::{self, Answers, Ask as Question, Reply as Said, Worker};
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
@@ -20,7 +21,7 @@ use raul_ui_model::pages::mods_install::{
     ARCHIVE_EXTENSIONS, Archive, Failure, Installed, Phase, Plan, State, install_command,
 };
 use raul_ui_model::wizard::{AnswerError, FomodQuestion, GroupRule, OptionKind};
-use raul_ui_service::dto::{parse_install_report, parse_question_images, parse_questions};
+use raul_ui_service::dto::parse_install_report;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -45,7 +46,8 @@ crate::texts!(TEXTS {
     READING_ARCHIVE = "Reading {name}";
     READING_LINE = "Looking at what the archive holds. Nothing is installed yet.";
     OPTIONS_TITLE = "{name} · install options";
-    PAGE = "Page {n} of {m} · {step}";
+    PAGE = "Page {n} · {step}";
+    LOCKED = "Settled by the installer: {options}. {reason}";
     CHOOSE_ONE = "Choose one.";
     CHOOSE_ANY = "Choose any.";
     CHOOSE_AT_MOST_ONE = "Choose none or one.";
@@ -116,8 +118,6 @@ const DAMAGED_WORDS: [&str; 5] = [
 enum Step {
     /// The plan without answers.
     Plan,
-    /// The plan with the answers: what the install would add.
-    Review,
     /// The install.
     Install,
     /// Taking an install back that a stop came too late for.
@@ -153,8 +153,10 @@ pub struct Panel {
     pub state: State,
     pending: Pending<Step>,
     running: Option<JobId>,
-    /// The answers file the plan and the install read.
+    /// The answers file the install reads.
     answers: Option<PathBuf>,
+    /// The open archive the pages come from: one session for the whole dialog, dropped when it closes.
+    worker: Option<Worker>,
     /// The archives being looked up.
     scanning: Option<Receiver<Vec<Archive>>>,
     /// The pictures being read from the archive.
@@ -262,6 +264,7 @@ impl Panel {
     }
 
     fn close(&mut self) {
+        self.worker = None;
         self.state.close();
         self.scanning = None;
         self.reading_pictures = None;
@@ -273,7 +276,7 @@ impl Panel {
 
     fn run(&mut self, cx: &mut PageCx<'_>, instance: &str, step: Step) {
         let answers = match step {
-            Step::Review | Step::Install => self
+            Step::Install => self
                 .answers
                 .as_ref()
                 .and_then(|p| p.to_str().map(str::to_owned)),
@@ -287,11 +290,11 @@ impl Panel {
                 self.state.archive_path(),
                 answers.as_deref(),
                 &self.groups.install_in(self.group.as_deref()),
-                matches!(step, Step::Plan | Step::Review),
+                step == Step::Plan,
             )
         };
         match step {
-            Step::Plan | Step::Review => self.state.planning(),
+            Step::Plan => self.state.planning(),
             Step::Install => self.state.installing(),
             Step::Rollback => {}
         }
@@ -359,6 +362,7 @@ impl Panel {
         let Some(instance) = self.instance.clone() else {
             return Outcome::default();
         };
+        self.take_worker(cx, &instance);
         let mut outcome = Outcome::default();
         for (step, result) in self.pending.finished(cx.jobs) {
             self.running = None;
@@ -430,9 +434,8 @@ impl Panel {
         }
     }
 
-    /// Starts reading the pictures the options of `stdout` name from the archive.
-    fn read_pictures(&mut self, stdout: &str) {
-        let named = parse_question_images(stdout);
+    /// Starts reading the pictures the options of a page name from the archive.
+    fn read_pictures(&mut self, named: Vec<(String, String, String)>) {
         if named.is_empty() {
             return;
         }
@@ -485,14 +488,7 @@ impl Panel {
             return None;
         }
         match (step, out.code) {
-            (Step::Plan, Some(1)) => match parse_questions(&out.stdout) {
-                Some(questions) => {
-                    self.read_pictures(&out.stdout);
-                    self.state.asking(questions);
-                }
-                None => self.fail(out),
-            },
-            (Step::Plan | Step::Review, Some(0)) => match parse_install_report(&out.stdout) {
+            (Step::Plan, Some(0)) => match parse_install_report(&out.stdout) {
                 Ok(report) => {
                     let version = self.archive_version();
                     self.state.reviewing(Plan {
@@ -552,6 +548,11 @@ impl Panel {
     }
 
     fn cancel(&mut self, cx: &mut PageCx<'_>) {
+        if self.worker.take().is_some() {
+            // The session ends after the call it is in, and its files go with it.
+            self.state.failed(STOPPED_BODY.to_owned(), Failure::Stopped);
+            return;
+        }
         if let Some(id) = self.running
             && cx.jobs.cancel(id).is_ok()
         {
@@ -560,18 +561,96 @@ impl Panel {
         }
     }
 
-    /// Checks the page's choices and goes on: the next page, or the plan of the install with the answers.
-    fn next(&mut self, cx: &mut PageCx<'_>, instance: &str) {
-        match self.state.next_page() {
-            Err((group, e)) => self.state.refused = Some(refusal(&e, &group)),
-            Ok(false) => {}
-            Ok(true) => {
-                if let Err(why) = self.write_answers() {
+    /// Opens the archive on a thread of its own: the session that asks every page, and gives the plan. A plain
+    /// archive, with no install options, is planned the way it always was.
+    fn open_session(&mut self, instance: &str) {
+        self.state.planning();
+        self.started = Some(Instant::now());
+        self.failed_at = None;
+        self.worker = Some(Worker::open(
+            std::path::Path::new(instance),
+            None,
+            std::path::Path::new(self.state.archive_path()),
+        ));
+    }
+
+    /// Takes in what the session said: a page, the plan, or why it could not go on.
+    fn take_worker(&mut self, cx: &mut PageCx<'_>, instance: &str) {
+        while let Some(said) = self.worker.as_ref().and_then(Worker::poll) {
+            match said {
+                Said::Opened { fomod: true } => {
+                    if let Some(w) = &self.worker {
+                        w.ask(Question {
+                            answers: Answers::new(),
+                            previous: Answers::new(),
+                        });
+                    }
+                }
+                Said::Opened { fomod: false } => {
+                    self.worker = None;
+                    self.run(cx, instance, Step::Plan);
+                }
+                Said::Event(event) => self.take_event(&event),
+                Said::Failed(why) => {
+                    self.worker = None;
+                    let lower = why.to_lowercase();
+                    let kind = if DAMAGED_WORDS.iter().any(|w| lower.contains(w)) {
+                        Failure::Damaged
+                    } else {
+                        Failure::Other
+                    };
+                    self.state.failed(why, kind);
+                }
+            }
+        }
+        if self.worker.is_some() && self.state.phase == Phase::Planning {
+            if let Some(ctx) = &cx.repaint {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        }
+    }
+
+    /// A page to answer, or the plan to review.
+    fn take_event(&mut self, event: &nvmod_modinstall::FomodEvent) {
+        match event {
+            nvmod_modinstall::FomodEvent::Step(step) => {
+                let page = fomod_session::page_of(step);
+                self.read_pictures(page.images);
+                self.state.asking(page.info, page.questions, &page.ticked);
+            }
+            nvmod_modinstall::FomodEvent::Plan(plan) => {
+                let summary = fomod_session::plan_of(plan);
+                self.state.plan_answers = Some(summary.answers.clone());
+                if !summary.answers.is_empty()
+                    && let Err(why) = self.write_answers()
+                {
                     self.state.failed(why, Failure::Other);
                     self.failed_at = Some(FailedAt::Answers);
                     return;
                 }
-                self.run(cx, instance, Step::Review);
+                let version = self.archive_version();
+                self.state.reviewing(Plan {
+                    name: self.mod_name(),
+                    version,
+                    plugins: summary.plugins,
+                    files: summary.files,
+                });
+            }
+        }
+    }
+
+    /// Checks the page's choices and goes on: the session is asked for the page after the answers of the pages that
+    /// are shown, which is the next page or the plan.
+    fn next(&mut self) {
+        match self.state.confirm_page() {
+            Err((group, e)) => self.state.refused = Some(refusal(&e, &group)),
+            Ok(answers) => {
+                let previous = self.state.previous.clone();
+                self.state.planning();
+                self.started = Some(Instant::now());
+                if let Some(w) = &self.worker {
+                    w.ask(Question { answers, previous });
+                }
             }
         }
     }
@@ -626,7 +705,7 @@ impl Panel {
             Phase::Planning => self.busy_ui(ui, cx, t, READING_ARCHIVE, READING_LINE),
             Phase::Installing => self.busy_ui(ui, cx, t, INSTALLING, INSTALLING_LINE),
             Phase::Stopping => self.busy_ui(ui, cx, t, INSTALLING, STOPPING),
-            Phase::Asking => self.asking(ui, cx, t, instance),
+            Phase::Asking => self.asking(ui, t),
             Phase::Reviewing => self.reviewing(ui, cx, t, instance, groups),
             Phase::Failed => self.failed(ui, cx, t, instance),
         }
@@ -709,7 +788,7 @@ impl Panel {
             self.browse(cx, instance);
         }
         if go {
-            self.run(cx, instance, Step::Plan);
+            self.open_session(instance);
         }
         if close {
             self.close();
@@ -770,22 +849,31 @@ impl Panel {
         name.to_owned()
     }
 
-    fn asking(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+    fn asking(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         let name = self.mod_name();
         Self::title(ui, &OPTIONS_TITLE.replace("{name}", &name));
         let questions: Vec<FomodQuestion> =
             self.state.page_questions().into_iter().cloned().collect();
-        let total = self.state.pages().len();
-        let step = questions.first().map_or("", |q| q.step.as_str());
+        let info = self.state.page.clone().unwrap_or_default();
         Self::muted(
             ui,
             t,
             &PAGE
-                .replace("{n}", &(self.state.page + 1).to_string())
-                .replace("{m}", &total.to_string())
-                .replace("{step}", step),
+                .replace("{n}", &self.state.page_number().to_string())
+                .replace("{step}", &info.step),
         );
         ui.add_space(8.0);
+        for l in &info.locked {
+            ui.label(RichText::new(&l.group).strong());
+            Self::muted(
+                ui,
+                t,
+                &LOCKED
+                    .replace("{options}", &l.selected.join(" · "))
+                    .replace("{reason}", &l.reason),
+            );
+            ui.add_space(6.0);
+        }
         let pictures_here = questions.iter().any(|q| {
             q.options.iter().any(|o| {
                 self.pictures
@@ -824,10 +912,10 @@ impl Panel {
             back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
         });
         if next {
-            self.next(cx, instance);
+            self.next();
         }
-        if back {
-            self.state.back_page();
+        if back && self.state.back_page() {
+            self.worker = None;
         }
     }
 
@@ -860,7 +948,10 @@ impl Panel {
                 Some(OptionKind::Recommended) => label = format!("{label} ({RECOMMENDED})"),
                 _ => {}
             }
-            let r = option_card(ui, t, one, on, usable && !fixed, &label, &o.description);
+            let r = super::mods::stable(ui, ("fomod-option", &q.id, &o.name), |ui| {
+                    option_card(ui, t, one, on, usable && !fixed, &label, &o.description)
+                })
+                .inner;
             if r.hovered() || r.has_focus() {
                 touched = Some((q.id.clone(), o.name.clone()));
             }
@@ -968,21 +1059,29 @@ impl Panel {
             back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
         });
         if install {
+            // The archive is read again by the install; the session and its extracted files are let go first.
+            self.worker = None;
             self.run(cx, instance, Step::Install);
         }
         if back {
             self.state.back_from_review();
+            if self.state.phase == Phase::Choosing {
+                self.worker = None;
+            }
         }
     }
 
     /// The options chosen, as one line: the names of the options ticked, or `Defaults` when the archive asked
     /// nothing. `None` for an archive with no questions.
     fn chosen_options(&self) -> Option<String> {
-        let w = self.state.questions.as_ref()?;
-        let names: Vec<String> = w
-            .questions()
+        if self.state.done.is_empty() {
+            return None;
+        }
+        let names: Vec<String> = self
+            .state
+            .done
             .iter()
-            .flat_map(|q| self.state.chosen.get(&q.id).cloned().unwrap_or_default())
+            .flat_map(|p| p.answers.values().flatten().cloned())
             .collect();
         Some(if names.is_empty() {
             DEFAULTS.to_owned()
