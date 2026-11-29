@@ -12,7 +12,7 @@ use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
-use crate::shell;
+use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
@@ -299,6 +299,7 @@ impl Lod {
                 self.pending.add(job, id);
                 if job == Job::Generate {
                     self.generate = Some(id);
+                    cx.shell.lod_job = Some(id);
                 }
             }
             Err(e) => self.state.failed(Problem {
@@ -577,8 +578,6 @@ impl Lod {
         mod_name: Option<&str>,
         existing: Option<&GeneratedRow>,
     ) {
-        widgets::section_header(ui, SECTION_PLAN);
-        ui.add_space(6.0);
         let kinds: Vec<&str> = [
             (plan.terrain, KIND_TERRAIN),
             (plan.objects, KIND_OBJECTS),
@@ -598,6 +597,8 @@ impl Lod {
             READS_VALUE.replace("{n}", &plan.plugins.to_string())
         };
         widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_PLAN);
+            ui.add_space(6.0);
             egui::Grid::new("lod-plan")
                 .num_columns(2)
                 .spacing([18.0, 8.0])
@@ -637,11 +638,11 @@ impl Lod {
     /// The Quality card: the presets as one segmented control with what the chosen one means. Settings that stand
     /// for no preset show as Custom, with none selected.
     fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        widgets::section_header(ui, SECTION_QUALITY);
-        ui.add_space(6.0);
         let chosen = self.settings.as_ref().map(preset_of);
         let mut clicked = None;
         widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_QUALITY);
+            ui.add_space(6.0);
             let labels: Vec<String> = PRESETS.iter().map(|r| r.name.to_owned()).collect();
             let at = chosen
                 .flatten()
@@ -659,7 +660,9 @@ impl Lod {
                     .inner
             };
             let tune = |ui: &mut egui::Ui, cx: &mut PageCx<'_>| {
-                if widgets::small_button(ui, ButtonKind::Ghost, FINE_TUNE).clicked() {
+                if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Sliders), FINE_TUNE)
+                    .clicked()
+                {
                     cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
                 }
             };
@@ -704,41 +707,26 @@ impl Lod {
 
     /// The Details section: what a run does and its blocks, folded until opened.
     fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, plan: &Plan, mod_name: Option<&str>) {
-        let head = widgets::section_header(ui, SECTION_DETAILS);
-        // The demo's round chevron button: ">" while folded, "v" once open.
-        let p = ui.painter();
-        let c = egui::pos2(head.rect.right() - 12.0 - 14.0, head.rect.center().y);
-        p.circle_filled(c, 14.0, t.raise.color());
-        let stroke = egui::Stroke::new(2.0, t.muted.color());
-        let (from, tip, to) = if self.details_open {
-            (
-                egui::vec2(-4.0, -2.0),
-                egui::vec2(0.0, 2.0),
-                egui::vec2(4.0, -2.0),
-            )
-        } else {
-            (
-                egui::vec2(-2.0, -4.0),
-                egui::vec2(2.0, 0.0),
-                egui::vec2(-2.0, 4.0),
-            )
-        };
-        p.line_segment([c + from, c + tip], stroke);
-        p.line_segment([c + tip, c + to], stroke);
+        let open = self.details_open;
+        let head = widgets::card(ui, |ui| {
+            widgets::section_header_open(ui, SECTION_DETAILS, Some(open))
+        })
+        .inner;
         if head.clicked() {
             self.details_open = !self.details_open;
         }
         if self.details_open {
-            ui.add_space(6.0);
             Self::plan_section(ui, t, plan, mod_name, self.existing.as_ref());
             self.blocks(ui, t);
         }
     }
 
     fn blocks(&self, ui: &mut egui::Ui, t: &Tokens) {
-        widgets::section_header(ui, SECTION_BLOCKS);
-        ui.add_space(6.0);
-        widgets::card(ui, |ui| self.block_rows(ui, t));
+        widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_BLOCKS);
+            ui.add_space(6.0);
+            self.block_rows(ui, t);
+        });
     }
 
     fn block_rows(&self, ui: &mut egui::Ui, t: &Tokens) {
@@ -765,7 +753,7 @@ impl Lod {
                     });
                     let (m, word) = match b.status {
                         BlockStatus::NotGenerated => (Mark::Unset, STATUS_NOT_GENERATED),
-                        BlockStatus::Building => (Mark::Info, STATUS_BUILDING),
+                        BlockStatus::Building => (Mark::Working, STATUS_BUILDING),
                         BlockStatus::Built => (Mark::Ok, STATUS_BUILT),
                         BlockStatus::UpToDate => (Mark::Ok, STATUS_CURRENT),
                         BlockStatus::Failed => (Mark::Problem, STATUS_FAILED),
@@ -869,25 +857,30 @@ impl Page for Lod {
                 count: 1,
             });
         }
-        self.state
+        // The demo's LOD badge: one, in orange, while the LOD was never built or is out of date.
+        (self
+            .state
             .blocks()
             .iter()
             .any(|b| b.status == BlockStatus::Failed)
-            .then_some(Attention {
-                severity: Severity::Warning,
-                count: 1,
-            })
+            || matches!(self.far_state(), FarState::Never | FarState::Stale))
+        .then_some(Attention {
+            severity: Severity::Warning,
+            count: 1,
+        })
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
         // The layout runs right to left: the primary button comes first, Fine-tune beside it.
         match self.state.phase {
             Phase::Generating => {
-                if ui.button(STOP).on_hover_text(STOP_HOVER).clicked() {
+                if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Stop), STOP)
+                    .on_hover_text(STOP_HOVER)
+                    .clicked()
+                {
                     self.stop(cx);
                 }
             }
@@ -897,17 +890,25 @@ impl Page for Lod {
                 } else {
                     REBUILD_LOD
                 };
-                if ui
-                    .add_enabled(!self.applying_now(), shell::primary_button(&t, label))
-                    .on_hover_text(GENERATE_HOVER)
-                    .clicked()
+                if widgets::bar_button(
+                    ui,
+                    !self.applying_now(),
+                    ButtonKind::Primary,
+                    Some(Icon::Play),
+                    label,
+                )
+                .on_hover_text(GENERATE_HOVER)
+                .clicked()
                 {
                     self.ask_generate(cx, &instance);
                 }
             }
             _ => {}
         }
-        if self.state.phase != Phase::Generating && ui.button(FINE_TUNE).clicked() {
+        if self.state.phase != Phase::Generating
+            && widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Sliders), FINE_TUNE)
+                .clicked()
+        {
             cx.shell.go_to = Some(View::Flow(Flow::LodSettings));
         }
     }
@@ -942,7 +943,9 @@ impl Page for Lod {
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
-            if ui.button(OPEN_SETTINGS).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
+                .clicked()
+            {
                 cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
             return;
@@ -1066,8 +1069,8 @@ impl Lod {
         let stopping = s.phase == Phase::Stopping;
         let (mark, title) = match state {
             FarState::Never => (Mark::Warning, STATUS_NEVER),
-            FarState::Building if stopping => (Mark::Info, STATUS_STOPPING),
-            FarState::Building => (Mark::Info, STATUS_BUILDING),
+            FarState::Building if stopping => (Mark::Working, STATUS_STOPPING),
+            FarState::Building => (Mark::Working, STATUS_BUILDING),
             FarState::Done => (Mark::Ok, STATUS_CURRENT),
             FarState::Stale | FarState::MayBeStale => (Mark::Warning, STATUS_STALE),
             FarState::Unfinished => (Mark::Problem, STATUS_UNFINISHED),

@@ -53,6 +53,7 @@ pub enum Untested {
 
 /// What the shell shares with the page it draws.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ShellState {
     /// The Known stable record of the active profile as its owner holds it, for the pages that show it; `None` while no
     /// page owns one (a fixture). Read only: a pass goes to the owner through [`ShellState::stability_passes`].
@@ -68,6 +69,13 @@ pub struct ShellState {
     pub can_revert_stable: bool,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
+    /// When the game that Home started began, while it runs: the top bar turns Play into Stop with the minutes,
+    /// and the status bar says what is playing. Home sets and clears it.
+    pub playing_since: Option<std::time::Instant>,
+    /// Set by the top bar's Stop; Home asks the running game to end and clears it.
+    pub stop_requested: bool,
+    /// The LOD build that runs, so the status bar can say how far it is. The LOD page sets and clears it.
+    pub lod_job: Option<raul_ui_model::job::JobId>,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
     /// not known or not set. The shell reads it once at start and again after each `raul config set` or `unset`.
     pub instance: Option<String>,
@@ -229,6 +237,12 @@ pub trait Page {
     /// The mods the palette lists (F-OVERLAY-08); only the Mods page has any.
     fn palette_mods(&self) -> Vec<raul_ui_model::palette::ModRef> {
         Vec::new()
+    }
+
+    /// Work the page does every frame whichever page is open: following a game it started, taking the answers of
+    /// its jobs. The shell calls it for every page before it draws the current one. Nothing by default.
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        let _ = cx;
     }
 
     /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot

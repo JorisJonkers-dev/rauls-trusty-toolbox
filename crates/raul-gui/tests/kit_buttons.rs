@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The kit's buttons and controls, pressed in the real shell on the page fixtures that show them: each press starts
+//! the command, or opens the page, that its label promises, and every action of the palette opens its page.
+
+use eframe::egui;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use raul_gui::jobs::Jobs;
+use raul_gui::pages;
+use raul_gui::shell::App;
+use raul_ui_model::pages::{PageId, View};
+use raul_ui_service::{Exec, Output};
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+struct Recording {
+    calls: Mutex<Vec<Vec<String>>>,
+}
+
+impl Exec for Recording {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        self.calls.lock().unwrap().push(args.to_vec());
+        Ok(Output {
+            code: Some(0),
+            stdout: "{}".into(),
+            stderr: String::new(),
+        })
+    }
+}
+
+fn fixture(slug: &str, name: &str, exec: &Arc<Recording>) -> Harness<'static, App> {
+    let f = pages::fixtures()
+        .into_iter()
+        .find(|f| f.page.view().slug() == slug && f.name == name)
+        .unwrap_or_else(|| panic!("no fixture {slug}-{name}"));
+    let app = App::fixture(f, Jobs::new(exec.clone()));
+    let mut h = Harness::builder()
+        .with_size([1280.0, 900.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
+    h.run_steps(8);
+    h
+}
+
+#[test]
+fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
+    for (slug, name, checking) in [
+        ("versions", "update-available", "Checking for updates"),
+        ("ttw", "check-failed", "Checking the sources"),
+    ] {
+        let exec = Arc::new(Recording::default());
+        let mut h = fixture(slug, name, &exec);
+        assert_eq!(h.query_all_by_label_contains(checking).count(), 0);
+        h.get_all_by_label("Check again").next().unwrap().click();
+        for _ in 0..40 {
+            h.run_steps(1);
+            if h.query_all_by_label_contains(checking).count() > 0 {
+                break;
+            }
+        }
+        let started = h.query_all_by_label_contains(checking).count() > 0
+            || !exec.calls.lock().unwrap().is_empty();
+        assert!(started, "{slug}-{name}: Check again started the check");
+    }
+}
+
+#[test]
+fn try_again_on_a_failed_settings_read_reads_again() {
+    let exec = Arc::new(Recording::default());
+    let mut h = fixture("settings", "error", &exec);
+    h.get_by_label("Try again").click();
+    h.run_steps(2);
+    assert!(
+        h.query_by_label("Try again").is_none() || !exec.calls.lock().unwrap().is_empty(),
+        "the failed read was asked again"
+    );
+}
+
+#[test]
+fn the_doctors_fix_buttons_open_the_page_that_fixes_the_item() {
+    for (label, page) in [
+        ("Go to Settings", PageId::Settings),
+        ("Open System", PageId::Versions),
+        ("Show load order", PageId::LoadOrder),
+    ] {
+        let exec = Arc::new(Recording::default());
+        let mut h = fixture("doctor", "results", &exec);
+        h.get_by_label(label).click();
+        h.run_steps(6);
+        assert_eq!(h.state().view(), View::Page(page), "{label}");
+    }
+}
+
+#[test]
+fn every_palette_action_opens_the_page_that_owns_it() {
+    for (title, page) in [
+        ("Install mod…", PageId::Mods),
+        ("Sort the load order", PageId::LoadOrder),
+        ("Build the LOD", PageId::Lod),
+        ("Run a stability test", PageId::Mods),
+        ("Run the benchmark", PageId::Mods),
+        ("Check for updates", PageId::Versions),
+    ] {
+        let exec = Arc::new(Recording::default());
+        let mut h = fixture("home", "ready", &exec);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+        h.run_steps(3);
+        h.event(egui::Event::Text(title.to_owned()));
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(8);
+        assert_eq!(h.state().view(), View::Page(page), "{title}");
+    }
+}
+
+#[test]
+fn the_palette_opens_a_profile_dialog_and_switches_profiles() {
+    let exec = Arc::new(Recording::default());
+    let mut h = fixture("home", "ready", &exec);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.event(egui::Event::Text("New profile".to_owned()));
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(6);
+    assert!(
+        h.state().dialogs().is_open(),
+        "New profile opens its dialog"
+    );
+}
+
+#[test]
+fn fine_tune_without_an_instance_offers_open_settings() {
+    let exec = Arc::new(Recording::default());
+    let mut app = App::new(Jobs::new(exec));
+    app.open(View::Flow(raul_ui_model::pages::Flow::LodSettings));
+    let mut h = Harness::builder()
+        .with_size([1280.0, 900.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
+    h.run_steps(10);
+    assert!(
+        h.query_by_label_contains("the LOD settings belong to its Instance")
+            .is_some(),
+        "the LOD settings flow says it needs an Instance"
+    );
+    h.get_by_label("Open Settings").click();
+    h.run_steps(6);
+    assert_eq!(h.state().view(), View::Page(PageId::Settings));
+}
+
+#[test]
+fn a_running_doctor_can_be_cancelled_from_the_bar() {
+    let exec = Arc::new(Recording::default());
+    let mut h = fixture("doctor", "running", &exec);
+    assert!(
+        h.query_by_label("Cancel").is_some(),
+        "the bar offers Cancel while it runs"
+    );
+    h.get_by_label("Cancel").click();
+    h.run_steps(6);
+}

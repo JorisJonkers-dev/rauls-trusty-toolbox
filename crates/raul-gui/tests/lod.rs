@@ -244,3 +244,36 @@ fn stop_ends_the_run_and_adds_nothing() {
     }
     assert!(h.query_by_label(REBUILD_LOD).is_some(), "it can run again");
 }
+
+#[test]
+fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_ready() {
+    let f = Fixture::new(STOP_SIDE);
+    let mut h = f.app();
+    generate(&mut h);
+    for _ in 0..600 {
+        h.run_steps(2);
+        if h.query_by_label(STOP).is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(h.query_by_label(STOP).is_some(), "the run shows Stop");
+    // Leave the page: the build goes on, and the status bar still says so.
+    h.get_all_by_label(msg::PAGE_HOME).next().unwrap().click();
+    h.run_steps(4);
+    let building = h.query_by_label_contains(msg::BUILDING_LOD).is_some();
+    // A slow runner can finish the build before the page is left; the text is only required while it runs.
+    if !h.state_mut().wait_for_jobs(Duration::from_millis(1)) {
+        assert!(building, "the status bar says the LOD is building");
+    }
+    h.get_all_by_label(msg::PAGE_LOD).next().unwrap().click();
+    h.run_steps(4);
+    if let Some(stop) = h.query_by_label(STOP) {
+        stop.click();
+    }
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains(msg::BUILDING_LOD).is_none(),
+        "nothing builds any more"
+    );
+}

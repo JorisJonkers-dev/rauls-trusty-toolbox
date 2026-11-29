@@ -65,7 +65,7 @@ texts!(SHELL {
     NOT_TESTED_NOTE = "not tested";
     UPDATE_AVAILABLE = "Update available";
     NEW_PROFILE = "New profile…";
-    SEARCH = "Search";
+    SEARCH = "Search or go to…";
     SEARCH_HINT = "Ctrl K";
     PLAY = "Play";
     GROUP_PLAY = "Play";
@@ -83,6 +83,10 @@ texts!(SHELL {
     STUB_STATE = "Not built yet";
     STUB_BODY = "This page is still being built.";
     READY = "Ready.";
+    WORKING = "Working…";
+    PLAYING = "Playing";
+    BUILDING_LOD = "Building LOD";
+    STOP = "Stop";
     ABOUT = "About";
     SHORTCUTS = "Shortcuts";
     ABOUT_TITLE = "About Raul's Toolbox";

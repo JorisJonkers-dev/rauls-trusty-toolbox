@@ -1867,6 +1867,7 @@ dependencies = [
  "nvmod-stage",
  "serde",
  "serde_json",
+ "sysinfo",
 ]
 
 [[package]]

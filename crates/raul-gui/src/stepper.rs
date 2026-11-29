@@ -62,12 +62,12 @@ pub fn plan(names: &[f32], current: usize, available: f32) -> Plan {
 }
 
 fn check(p: &egui::Painter, centre: Pos2, colour: Color32) {
-    let stroke = Stroke::new(2.0, colour);
-    let a = centre + egui::vec2(-5.0, 0.5);
-    let b = centre + egui::vec2(-1.5, 4.0);
-    let c = centre + egui::vec2(5.5, -3.5);
-    p.line_segment([a, b], stroke);
-    p.line_segment([b, c], stroke);
+    crate::icons::paint(
+        p,
+        egui::Rect::from_center_size(centre, egui::vec2(18.0, 18.0)),
+        crate::icons::Icon::Check,
+        colour,
+    );
 }
 
 /// Draws the bar for the steps `names`, `current` being the one shown (0 based). With `all_done` every step is
@@ -159,7 +159,7 @@ pub fn stepper_with_status(
                     p.circle(
                         centre,
                         CIRCLE / 2.0 - 1.0,
-                        t.raise.color(),
+                        t.raise2.color(),
                         Stroke::new(2.0, t.accent.color()),
                     );
                 } else if done {

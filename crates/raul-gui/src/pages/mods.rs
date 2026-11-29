@@ -13,6 +13,7 @@ use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
+use crate::icons::Icon;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Tone, segmented, small_button, tag};
 use eframe::egui::{self, RichText};
@@ -30,7 +31,7 @@ use raul_ui_model::pages::mods::{
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
 use raul_ui_model::pages::mods_test::Tab;
 use raul_ui_model::pages::settings::Command;
-use raul_ui_model::pages::{PageId, View};
+use raul_ui_model::pages::{Attention, PageId, Severity, View};
 use raul_ui_model::wizard::{FomodOption, FomodQuestion, FomodWizard, GroupRule, OptionKind};
 use raul_ui_service::Output;
 use raul_ui_service::dto::RollbackReport;
@@ -466,7 +467,9 @@ impl Mods {
         let mut clicked = false;
         ui.horizontal_wrapped(|ui| {
             clicked = ui
-                .add_enabled_ui(can, |ui| small_button(ui, ButtonKind::Ghost, UNDO))
+                .add_enabled_ui(can, |ui| {
+                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
+                })
                 .inner
                 .on_hover_text(UNDO_HOVER)
                 .on_hover_text(undo_command(instance).shown())
@@ -761,7 +764,7 @@ impl Mods {
         s: &Section,
     ) {
         let busy = self.state.busy();
-        let head = widgets::section_header(ui, &s.title);
+        let head = widgets::section_header_open(ui, &s.title, Some(s.open));
         let rect = head.rect;
         let mut ctl = ui.new_child(
             egui::UiBuilder::new()
@@ -772,26 +775,23 @@ impl Mods {
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
         if !s.ungrouped {
-            let menu = widgets::icon_button(&mut ctl, "…").on_hover_text(GROUP_MENU);
+            let menu = widgets::icon_button_drawn(&mut ctl, Icon::More, GROUP_MENU)
+                .on_hover_text(GROUP_MENU);
             self.group_menu(cx, &menu, &s.title);
         }
         if let Some(tri) = s.toggle {
             let mut on = tri == Tri::On;
             let label = GROUP_SWITCH.replace("{name}", &s.title);
             let r = ctl
-                .add_enabled_ui(!busy, |ui| widgets::switch(ui, &mut on, &label))
+                .add_enabled_ui(!busy, |ui| {
+                    widgets::switch_mixed(ui, &mut on, tri == Tri::Mixed, &label)
+                })
                 .inner;
             if r.changed() {
                 self.toggle_group(&s.title);
             }
         }
         ctl.label(RichText::new(&s.count).color(t.muted.color()));
-        chevron(
-            ui,
-            egui::pos2(rect.right() - 28.0, rect.center().y),
-            s.open,
-            t,
-        );
         if head.clicked() && !self.filtering() {
             let _ = self.groups.set_open(&s.title, !s.open);
         }
@@ -803,10 +803,8 @@ impl Mods {
             .as_ref()
             .is_some_and(|e| e.target.as_deref() == Some(s.title.as_str()))
         {
-            ui.add_space(widgets::sizes::ROWS_GAP);
             self.name_field(ui, t);
         }
-        ui.add_space(widgets::sizes::ROWS_GAP);
         if let Some(text) = s.empty_text {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(widgets::sizes::ROW_PADDING_X);
@@ -851,7 +849,9 @@ impl Mods {
         let at = self.groups.list().iter().position(|g| g.name == group);
         let last = self.groups.list().len().saturating_sub(1);
         egui::Popup::menu(button).show(|ui| {
-            if ui.button(grouping::MENU_RENAME).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, grouping::MENU_RENAME)
+                .clicked()
+            {
                 self.start_edit(Some(group.to_owned()));
             }
             if ui
@@ -1038,7 +1038,7 @@ fn mod_header(
         let mut on = m.enabled;
         let r = ui
             .add_enabled_ui(!busy, |ui| {
-                widgets::switch(ui, &mut on, &format!("{ENABLE_HOVER} {}", m.name))
+                widgets::checkbox(ui, &mut on, &format!("{ENABLE_HOVER} {}", m.name))
             })
             .inner
             .on_hover_text(ENABLE_HOVER);
@@ -1046,7 +1046,7 @@ fn mod_header(
             *toggled = Some((m.name.clone(), on));
         }
     } else {
-        ui.add_space(widgets::sizes::SWITCH_WIDTH);
+        ui.add_space(widgets::sizes::CHECKBOX);
     }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
@@ -1164,6 +1164,15 @@ fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
 }
 
 impl Page for Mods {
+    fn attention(&self) -> Option<Attention> {
+        // The demo's Mods badge: how many Mods need attention (not installed, or a generated Mod out of date).
+        let n = Mods::attention(self).len();
+        (n > 0).then(|| Attention {
+            severity: Severity::Warning,
+            count: u32::try_from(n).unwrap_or(u32::MAX),
+        })
+    }
+
     fn palette_mods(&self) -> Vec<raul_ui_model::palette::ModRef> {
         self.state
             .mods
@@ -1255,28 +1264,31 @@ impl Page for Mods {
 
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
-    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    fn tools(&mut self, ui: &mut egui::Ui, _cx: &mut PageCx<'_>) {
         if self.test.state.tab != Tab::ModList || self.state.instance.is_none() {
             return;
         }
-        let t = *cx.tokens;
         // The layout runs right to left: the primary pill comes first.
-        if ui
-            .add_enabled(
-                self.install.can_open(),
-                crate::shell::primary_button(&t, install_panel::INSTALL),
-            )
-            .clicked()
+        if widgets::bar_button(
+            ui,
+            self.install.can_open(),
+            ButtonKind::Primary,
+            Some(Icon::Plus),
+            install_panel::INSTALL,
+        )
+        .clicked()
         {
             self.install.open();
         }
         if !self.state.mods.is_empty()
-            && ui
-                .add_enabled(
-                    self.edit.is_none(),
-                    egui::Button::new(grouping::NEW_GROUP_BUTTON),
-                )
-                .clicked()
+            && widgets::bar_button(
+                ui,
+                self.edit.is_none(),
+                ButtonKind::Ghost,
+                Some(Icon::Plus),
+                grouping::NEW_GROUP_BUTTON,
+            )
+            .clicked()
         {
             self.start_edit(None);
         }
@@ -1337,7 +1349,9 @@ impl Page for Mods {
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
-            if ui.button(OPEN_SETTINGS).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
+                .clicked()
+            {
                 cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
             return;

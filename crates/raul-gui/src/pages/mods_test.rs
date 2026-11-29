@@ -14,6 +14,7 @@
 use super::home::{BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, untested_banner};
 use super::mods::magnifier;
 use super::{PageCx, StabilityPass, Untested};
+use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone, section_header, segmented, tag};
 use eframe::egui::{self, RichText};
@@ -430,7 +431,12 @@ impl TestTab {
                 }
                 let can = idle && has_instance;
                 let button = ui.add_enabled_ui(can, |ui| {
-                    widgets::small_button(ui, ButtonKind::Primary, RUN_BENCHMARK)
+                    widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Primary,
+                        Some(Icon::Play),
+                        RUN_BENCHMARK,
+                    )
                 });
                 let clicked = button.inner.clicked();
                 button.response.on_disabled_hover_text(BENCHMARK_HOVER);
@@ -497,7 +503,6 @@ impl TestTab {
                     selected: false,
                 }
                 .show(ui, |_| {});
-                ui.add_space(widgets::sizes::ROWS_GAP);
                 if let Some(last) = &self.state.last {
                     let (title, line) = (if last.passed() { PASSED } else { CRASHED }, last.line());
                     let response = Row {
@@ -535,8 +540,9 @@ impl TestTab {
                         } else {
                             NO_INSTANCE_HOVER
                         };
-                        let button =
-                            ui.add_enabled_ui(can, |ui| widgets::button(ui, kind, RUN_STABILITY));
+                        let button = ui.add_enabled_ui(can, |ui| {
+                            widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
+                        });
                         let clicked = button.inner.clicked();
                         button.response.on_disabled_hover_text(hover);
                         if can && clicked {
@@ -562,7 +568,12 @@ impl TestTab {
                 ui.label(RichText::new(PICTURES_NOTE).color(t.muted.color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_enabled_ui(false, |ui| {
-                        widgets::button(ui, ButtonKind::Primary, TAKE_PICTURES)
+                        widgets::button_icon(
+                            ui,
+                            ButtonKind::Primary,
+                            Some(Icon::Camera),
+                            TAKE_PICTURES,
+                        )
                     })
                     .response
                     .on_disabled_hover_text(PICTURES_HOVER);

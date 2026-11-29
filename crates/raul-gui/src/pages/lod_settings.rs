@@ -13,6 +13,7 @@ use super::settings::{Pending, Visits, error_block, failure_of, settle, start, w
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
+use crate::icons::Icon;
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind};
@@ -477,7 +478,9 @@ impl Page for LodSettings {
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
-            if ui.button(OPEN_SETTINGS).clicked() {
+            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, OPEN_SETTINGS)
+                .clicked()
+            {
                 cx.shell.go_to = Some(View::Page(PageId::Settings));
             }
             return;
@@ -499,7 +502,7 @@ impl Page for LodSettings {
         }
         if self.state.run_in_progress() {
             ui.horizontal_wrapped(|ui| {
-                super::home::icon(ui, &t, super::home::Mark::Info);
+                super::home::icon(ui, &t, super::home::Mark::Working);
                 ui.label(RUN_NOTE);
             });
         }
@@ -510,7 +513,7 @@ impl Page for LodSettings {
             }
             Fetch::Failed(why) => {
                 error_block(ui, &t, &UNREADABLE, Some(&why));
-                if ui.button(RETRY).clicked() {
+                if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, RETRY).clicked() {
                     self.state.doc = Fetch::Idle;
                 }
             }
@@ -567,9 +570,9 @@ impl LodSettings {
             ),
             (SECTION_RESOURCES, &["threads", "memory_mib"]),
         ] {
-            widgets::section_header(ui, section);
-            ui.add_space(6.0);
             widgets::card(ui, |ui| {
+                widgets::section_header(ui, section);
+                ui.add_space(6.0);
                 for key in keys.iter().filter(|k| tier1(k)) {
                     if let Some(i) = self.index(key)
                         && field(ui, t, &mut self.state.fields[i], true, busy)
@@ -674,12 +677,12 @@ impl LodSettings {
         instance: &str,
         doc: &Doc,
     ) {
-        widgets::section_header(ui, SECTION_FINE_TUNE);
-        ui.add_space(6.0);
         let now = texture_size(doc);
         let busy = self.state.saving() || self.texture.is_some();
         let mut picked = None;
         widgets::card(ui, |ui| {
+            widgets::section_header(ui, SECTION_FINE_TUNE);
+            ui.add_space(6.0);
             let value = now.map_or_else(|| CUSTOM.to_owned(), size_text);
             let sub = TEXTURE_SUMMARY
                 .replace("{help}", TEXTURE_SUB.trim_end_matches('.'))
@@ -761,7 +764,9 @@ impl LodSettings {
         let idle = !self.state.saving();
         if self.state.can_undo()
             && ui
-                .add_enabled_ui(idle, |ui| widgets::button(ui, ButtonKind::Ghost, UNDO))
+                .add_enabled_ui(idle, |ui| {
+                    widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
+                })
                 .inner
                 .clicked()
             && let Some(instance) = self.state.instance.clone()
@@ -833,7 +838,7 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
     let editable = enabled && !busy;
     let mut label_id = None;
     let state_mark = |ui: &mut egui::Ui, f: &Field| match &f.save {
-        Save::Saving => super::home::mark(ui, t, super::home::Mark::Info, MARK_SAVING),
+        Save::Saving => super::home::mark(ui, t, super::home::Mark::Working, MARK_SAVING),
         Save::Refused(_) | Save::Failed(_) => {
             super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
         }
