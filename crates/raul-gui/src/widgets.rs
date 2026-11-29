@@ -81,14 +81,18 @@ pub mod sizes {
     pub const SMALL_BUTTON_ICON: f32 = 16.0;
     /// The gap between a button's icon and its label.
     pub const BUTTON_ICON_GAP: f32 = 8.0;
-    /// The share of its colour a disabled control draws at.
-    pub const DISABLED_ALPHA: f32 = 0.45;
+    /// The share of its colour a disabled control draws at: the demo's `button:disabled{opacity:.5}`.
+    pub const DISABLED_ALPHA: f32 = 0.5;
     /// A tag's height (`.tag`).
     pub const TAG_HEIGHT: f32 = 26.0;
     /// A tag's corner radius: half its height, so a tag is a pill.
     pub const TAG_RADIUS: u8 = 13;
     /// A tag's horizontal padding.
     pub const TAG_PADDING_X: f32 = 11.0;
+    /// The icon in a tag (`tag()` draws it at 14).
+    pub const TAG_ICON: f32 = 14.0;
+    /// The gap between a tag's icon and its words.
+    pub const TAG_ICON_GAP: f32 = 6.0;
     /// A tag's text size.
     pub const TAG_TEXT_SIZE: f32 = 12.8;
     /// A tag fill's alpha: its tone colour at 14 % (section 2's "tag fills are the status colour at 14 % alpha").
@@ -105,6 +109,8 @@ pub mod sizes {
     pub const BADGE_TEXT_SIZE: f32 = 12.0;
     /// A progress bar's height (`.pb`).
     pub const PROGRESS_HEIGHT: f32 = 8.0;
+    /// The least share of the track a known fill shows (the demo's `Math.max(2, ...)` percent).
+    pub const PROGRESS_MIN_SHARE: f32 = 0.02;
     /// A progress bar's corner radius.
     pub const PROGRESS_RADIUS: u8 = 4;
     /// The indeterminate bar's block width, as a share of the track (section 6's `slide`).
@@ -520,6 +526,18 @@ pub fn small_button_icon(
     )
 }
 
+/// What a disabled control's colour `c` looks like: the demo dims the whole control with `opacity: .5`, so every
+/// part, the label too, is half of itself over what is behind the control (`under`), not half of itself over the
+/// control's own fill. That keeps a disabled primary button's dark label dark against its faded fill.
+pub fn dimmed(under: Color32, c: Color32, enabled: bool) -> Color32 {
+    if enabled || c.a() == 0 {
+        return c;
+    }
+    let opaque = Color32::from_rgb(c.r(), c.g(), c.b());
+    let mixed = under.lerp_to_gamma(opaque, sizes::DISABLED_ALPHA);
+    Color32::from_rgba_unmultiplied(mixed.r(), mixed.g(), mixed.b(), c.a())
+}
+
 /// The pill behind [`button`] and [`small_button`]: the label centred in a fully rounded rect whose radius is
 /// half the height. A disabled ui draws the button at 45 % of its colours.
 fn text_button(
@@ -572,13 +590,8 @@ fn text_button(
             },
         ),
     };
-    let dim = |c: egui::Color32| {
-        if enabled {
-            c
-        } else {
-            c.gamma_multiply(sizes::DISABLED_ALPHA)
-        }
-    };
+    let under = t.raise.color();
+    let dim = |c: egui::Color32| dimmed(under, c, enabled);
     let radius = height / 2.0;
     ui.painter().rect_filled(rect, radius, dim(fill));
     if kind != ButtonKind::Quiet {
@@ -619,13 +632,8 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
         egui::Sense::click(),
     );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, icon));
-    let dim = |c: egui::Color32| {
-        if enabled {
-            c
-        } else {
-            c.gamma_multiply(sizes::DISABLED_ALPHA)
-        }
-    };
+    let under = t.raise.color();
+    let dim = |c: egui::Color32| dimmed(under, c, enabled);
     ui.painter()
         .rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(t.raise2.color()));
     hc_border(display, ui.painter(), rect, sizes::ICON_BUTTON / 2.0);
@@ -656,13 +664,8 @@ pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Res
     } else {
         t.raise2
     };
-    let dim = |c: egui::Color32| {
-        if enabled {
-            c
-        } else {
-            c.gamma_multiply(sizes::DISABLED_ALPHA)
-        }
-    };
+    let under = t.raise.color();
+    let dim = |c: egui::Color32| dimmed(under, c, enabled);
     ui.painter()
         .rect_filled(rect, sizes::ICON_BUTTON / 2.0, dim(fill.color()));
     hc_border(display, ui.painter(), rect, sizes::ICON_BUTTON / 2.0);
@@ -705,8 +708,14 @@ fn tone_colour(t: theme::Tokens, tone: Tone) -> theme::Rgb {
 }
 
 /// A status tag (`.tag`): a 26 px pill of the tone colour at 14 % alpha with the tone-coloured semibold text
-/// centred in it; `Neutral` keeps the plain `raise2` fill with `muted` text.
+/// centred in it; `Neutral` keeps the plain `bg` fill with `muted` text, as the demo's `.tag` does.
 pub fn tag(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response {
+    tag_icon(ui, tone, None, text)
+}
+
+/// A [`tag`] with the demo's icon before the words (`tag(text, kind, icon)`): 14 points, in the tag's colour, with
+/// a gap of 6.
+pub fn tag_icon(ui: &mut egui::Ui, tone: Tone, icon: Option<Icon>, text: &str) -> egui::Response {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let colour = tone_colour(t, tone);
@@ -715,9 +724,10 @@ pub fn tag(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response {
         semibold(sizes::TAG_TEXT_SIZE),
         colour.color(),
     );
+    let lead = icon.map_or(0.0, |_| sizes::TAG_ICON + sizes::TAG_ICON_GAP);
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(
-            galley.size().x + 2.0 * sizes::TAG_PADDING_X,
+            lead + galley.size().x + 2.0 * sizes::TAG_PADDING_X,
             sizes::TAG_HEIGHT,
         ),
         egui::Sense::hover(),
@@ -725,17 +735,26 @@ pub fn tag(ui: &mut egui::Ui, tone: Tone, text: &str) -> egui::Response {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     // The kit's one literal colour value (section 2: a tag fill is its status colour at 14 % alpha).
     let fill = if tone == Tone::Neutral {
-        t.raise2.color()
+        t.bg.color()
     } else {
         Color32::from_rgba_unmultiplied(colour.0, colour.1, colour.2, sizes::TAG_FILL_ALPHA)
     };
     ui.painter().rect_filled(rect, sizes::TAG_RADIUS, fill);
     hc_border(display, ui.painter(), rect, f32::from(sizes::TAG_RADIUS));
+    let left = rect.center().x - (lead + galley.size().x) / 2.0;
+    if let Some(icon) = icon {
+        icons::paint(
+            ui.painter(),
+            egui::Rect::from_center_size(
+                egui::pos2(left + sizes::TAG_ICON / 2.0, rect.center().y),
+                egui::vec2(sizes::TAG_ICON, sizes::TAG_ICON),
+            ),
+            icon,
+            colour.color(),
+        );
+    }
     ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
+        egui::pos2(left + lead, rect.center().y - galley.size().y / 2.0),
         galley,
         colour.color(),
     );
@@ -769,24 +788,53 @@ pub fn badge(ui: &mut egui::Ui, tone: Tone, count: usize) -> egui::Response {
     response
 }
 
-/// A progress bar (`.pb`): a full-width 8 px track of `sunk` with an `accent` fill rounded to the track.
+/// The one progress bar (`.pb`) every page and the wizard use: a track as wide as its container and 8 high, in
+/// `sel` with a `line` edge so it shows on a card and, in high contrast, as a light outline, and a fill of `tone`
+/// (`accent` unless it is a warning or an error) rounded to the track.
 ///
-/// `Some(fraction)` fills `fraction` of the track, clamped to 0..1. `None` is indeterminate: a 30 % block
-/// travels across the track once per slide period (section 6's `slide`), and asks for the repaints that move
-/// it; with reduced motion the block sits still, starting at its parking spot of the width.
+/// `Some(fraction)` fills `fraction` of the track, clamped to 0..1 and at least 2 % once above zero, so a started job shows
+/// (`pbar`'s `Math.max(2, ...)`). `None` is indeterminate: a 30 % block travels across the track once per slide
+/// period (section 6's `slide`), and asks for the repaints that move it; with reduced motion the block sits still,
+/// starting at its parking spot of the width. The track is drawn in both cases.
 pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
+    progress_toned(ui, fraction, Tone::Accent)
+}
+
+/// [`progress`] with a fill of another tone: the Storage step's low-space bar is a warning (`.pb.warn`).
+pub fn progress_toned(ui: &mut egui::Ui, fraction: Option<f32>, tone: Tone) -> egui::Response {
+    progress_sized(ui, ui.available_width(), fraction, tone)
+}
+
+/// [`progress_toned`] with a track `width` wide instead of the container's, for a bar in a table cell.
+pub fn progress_sized(
+    ui: &mut egui::Ui,
+    width: f32,
+    fraction: Option<f32>,
+    tone: Tone,
+) -> egui::Response {
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let motion = display.motion();
-    let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(width, sizes::PROGRESS_HEIGHT),
         egui::Sense::hover(),
     );
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::new(egui::Role::ProgressIndicator);
+        info.value = fraction.map(|f| f64::from(f.clamp(0.0, 1.0)));
+        info
+    });
     ui.painter()
-        .rect_filled(rect, sizes::PROGRESS_RADIUS, t.sunk.color());
+        .rect_filled(rect, sizes::PROGRESS_RADIUS, t.sel.color());
     let (left, filled) = if let Some(fraction) = fraction {
-        (rect.left(), rect.width() * fraction.clamp(0.0, 1.0))
+        (
+            rect.left(),
+            if fraction > 0.0 {
+                rect.width() * fraction.clamp(sizes::PROGRESS_MIN_SHARE, 1.0)
+            } else {
+                0.0
+            },
+        )
     } else {
         let block = rect.width() * sizes::PROGRESS_SLIDE_WIDTH;
         let left = if let Some(park) = motion.indeterminate_park {
@@ -802,13 +850,24 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
         };
         (left, block)
     };
+    let fill = match tone {
+        Tone::Warn => t.warn,
+        Tone::Err => t.err,
+        _ => t.accent,
+    };
     ui.painter().rect_filled(
         egui::Rect::from_min_size(
             egui::pos2(left, rect.top()),
             egui::vec2(filled, rect.height()),
         ),
         sizes::PROGRESS_RADIUS,
-        t.accent.color(),
+        fill.color(),
+    );
+    ui.painter().rect_stroke(
+        rect,
+        sizes::PROGRESS_RADIUS,
+        egui::Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
     );
     response
 }
@@ -837,13 +896,8 @@ pub fn switch_mixed(ui: &mut egui::Ui, on: &mut bool, mixed: bool, label: &str) 
     }
     let value = *on;
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, enabled, value, label));
-    let dim = |c: egui::Color32| {
-        if enabled {
-            c
-        } else {
-            c.gamma_multiply(sizes::DISABLED_ALPHA)
-        }
-    };
+    let under = t.raise.color();
+    let dim = |c: egui::Color32| dimmed(under, c, enabled);
     let radius = sizes::SWITCH_HEIGHT / 2.0;
     let track = if value { t.accent } else { t.ctl };
     if mixed && !value {
@@ -925,13 +979,8 @@ pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response
     let value = *on;
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
-    let dim = |c: egui::Color32| {
-        if enabled {
-            c
-        } else {
-            c.gamma_multiply(sizes::DISABLED_ALPHA)
-        }
-    };
+    let under = t.raise.color();
+    let dim = |c: egui::Color32| dimmed(under, c, enabled);
     if value {
         ui.painter()
             .rect_filled(rect, sizes::CHECKBOX_RADIUS, dim(t.accent.color()));
@@ -1169,81 +1218,51 @@ pub struct PageHeader<'a> {
     pub profile: Option<&'a str>,
 }
 
-/// The user glyph of the profile chip: a head over shoulders, `16` points across, centred in `rect`.
+/// The user glyph of the profile chip: the demo's `user` icon, `16` points across, centred in `rect`.
 pub(crate) fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
-    let c = rect.center();
-    let s = egui::Stroke::new(1.5, colour);
-    p.circle_stroke(c - egui::vec2(0.0, 3.0), 3.2, s);
-    let pts = vec![
-        egui::pos2(c.x - 5.5, c.y + 6.5),
-        egui::pos2(c.x - 4.5, c.y + 3.0),
-        egui::pos2(c.x + 4.5, c.y + 3.0),
-        egui::pos2(c.x + 5.5, c.y + 6.5),
-    ];
-    p.add(egui::Shape::line(pts, s));
+    icons::paint(
+        p,
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        Icon::User,
+        colour,
+    );
 }
 
-/// The glyph of a profile-menu action, `16` points across, centred in `rect`: a plus, two sheets, a pencil or a bin.
+/// The demo's icon of a profile-menu action: a plus, two sheets, a pencil, a bin, or the user of a profile.
+pub(crate) fn action_icon_of(action: &raul_ui_model::profiles::ProfileAction) -> Icon {
+    use raul_ui_model::profiles::ProfileAction as A;
+    match action {
+        A::New => Icon::Plus,
+        A::Duplicate => Icon::Dup,
+        A::Rename => Icon::Edit,
+        A::Delete => Icon::Trash,
+        A::Switch(_) => Icon::User,
+    }
+}
+
+/// The glyph of a profile-menu action, `16` points across, centred in `rect`.
 pub(crate) fn action_icon(
     p: &egui::Painter,
     rect: egui::Rect,
     action: &raul_ui_model::profiles::ProfileAction,
     colour: Color32,
 ) {
-    use raul_ui_model::profiles::ProfileAction as A;
-    let c = rect.center();
-    let s = egui::Stroke::new(1.5, colour);
-    let v = |x: f32, y: f32| c + egui::vec2(x, y);
-    match action {
-        A::New => {
-            p.line_segment([v(-5.0, 0.0), v(5.0, 0.0)], s);
-            p.line_segment([v(0.0, -5.0), v(0.0, 5.0)], s);
-        }
-        A::Duplicate => {
-            p.rect_stroke(
-                egui::Rect::from_center_size(v(1.5, 1.5), egui::vec2(8.0, 8.0)),
-                2.0,
-                s,
-                egui::StrokeKind::Middle,
-            );
-            p.add(egui::Shape::line(
-                vec![v(-3.0, 2.0), v(-3.0, -4.5), v(3.0, -4.5)],
-                s,
-            ));
-        }
-        A::Rename => {
-            p.line_segment([v(-5.0, 5.0), v(-4.0, 1.5)], s);
-            p.line_segment([v(-4.0, 1.5), v(2.5, -5.0)], s);
-            p.line_segment([v(2.5, -5.0), v(5.0, -2.5)], s);
-            p.line_segment([v(5.0, -2.5), v(-1.5, 4.0)], s);
-            p.line_segment([v(-1.5, 4.0), v(-5.0, 5.0)], s);
-        }
-        A::Delete => {
-            p.line_segment([v(-6.0, -3.5), v(6.0, -3.5)], s);
-            p.line_segment([v(-2.0, -3.5), v(-2.0, -5.5)], s);
-            p.line_segment([v(-2.0, -5.5), v(2.0, -5.5)], s);
-            p.line_segment([v(2.0, -5.5), v(2.0, -3.5)], s);
-            p.add(egui::Shape::line(
-                vec![v(-4.5, -3.5), v(-4.0, 5.5), v(4.0, 5.5), v(4.5, -3.5)],
-                s,
-            ));
-        }
-        A::Switch(_) => user_icon(p, rect, colour),
-    }
+    icons::paint(
+        p,
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        action_icon_of(action),
+        colour,
+    );
 }
 
-/// A downward chevron, `14` points across, centred in `rect`.
+/// A downward chevron: the demo's `chevd` at 14, centred in `rect`.
 fn chevron_down(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
-    let c = rect.center();
-    let s = egui::Stroke::new(1.5, colour);
-    p.add(egui::Shape::line(
-        vec![
-            egui::pos2(c.x - 4.0, c.y - 2.0),
-            egui::pos2(c.x, c.y + 2.0),
-            egui::pos2(c.x + 4.0, c.y - 2.0),
-        ],
-        s,
-    ));
+    icons::paint(
+        p,
+        egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0)),
+        Icon::Chevd,
+        colour,
+    );
 }
 
 /// The profile chip (`.tchip` in the top bar, `.ppill` in a page header): a user glyph, the muted word "Profile",
@@ -1342,7 +1361,7 @@ pub fn tone_icon(tone: Tone) -> Icon {
         Tone::Warn => Icon::Warn,
         Tone::Err => Icon::Err,
         Tone::Info => Icon::Info,
-        Tone::Accent => Icon::Run,
+        Tone::Accent => Icon::Refresh,
         Tone::Neutral => Icon::Off,
     }
 }
@@ -1429,7 +1448,13 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                     .profile
                     .map(|name| profile_chip(ui, crate::catalogue::PROFILE, name, true));
                 if let Some((tone, text)) = header.pill {
-                    tag(ui, tone, text);
+                    // The demo's stable and untested chips carry a shield and a triangle.
+                    let icon = match tone {
+                        Tone::Ok => Some(Icon::Shield),
+                        Tone::Warn => Some(Icon::Warn),
+                        _ => None,
+                    };
+                    tag_icon(ui, tone, icon, text);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(header.title).text_style(theme::title_style()));
@@ -1807,7 +1832,7 @@ mod tests {
 
     #[test]
     fn a_working_status_is_the_accent_arc_and_a_failure_a_circled_cross() {
-        assert_eq!(tone_icon(Tone::Accent), Icon::Run);
+        assert_eq!(tone_icon(Tone::Accent), Icon::Refresh);
         assert_eq!(tone_icon(Tone::Err), Icon::Err);
         assert_eq!(tone_icon(Tone::Warn), Icon::Warn);
         assert_eq!(tone_icon(Tone::Ok), Icon::Ok);

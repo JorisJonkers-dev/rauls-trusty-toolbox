@@ -774,13 +774,15 @@ impl Lod {
                             (0.0, PROGRESS_TEXT.replace("{p}", "0"))
                         }
                     };
-                    ui.add(
-                        egui::ProgressBar::new(share)
-                            .desired_width(
-                                (width * 0.3).clamp(if narrow { 64.0 } else { 120.0 }, 360.0),
-                            )
-                            .text(text),
-                    );
+                    ui.horizontal(|ui| {
+                        widgets::progress_sized(
+                            ui,
+                            (width * 0.3).clamp(if narrow { 64.0 } else { 120.0 }, 360.0),
+                            Some(share),
+                            widgets::Tone::Accent,
+                        );
+                        ui.label(RichText::new(text).color(t.muted.color()));
+                    });
                     let files = if b.files > 0 {
                         FILES_VALUE.replace("{n}", &b.files.to_string())
                     } else {
@@ -1168,16 +1170,18 @@ impl Lod {
                 .then(|| self.settings.as_ref().and_then(preset_of))
                 .flatten()
         });
-        let chips: Vec<String> = built
+        // The demo's chips: a clock before when it was built and a box before its size.
+        let chips: Vec<(Option<Icon>, String)> = built
             .into_iter()
-            .chain(size)
-            .chain(quality.map(|p| p.name().to_owned()))
+            .map(|b| (Some(Icon::Clock), b))
+            .chain(size.map(|s| (Some(Icon::Box), s)))
+            .chain(quality.map(|p| (None, p.name().to_owned())))
             .collect();
         if !chips.is_empty() {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                for c in &chips {
-                    widgets::tag(ui, Tone::Neutral, c);
+                for (icon, c) in &chips {
+                    widgets::tag_icon(ui, Tone::Neutral, *icon, c);
                 }
             });
         }

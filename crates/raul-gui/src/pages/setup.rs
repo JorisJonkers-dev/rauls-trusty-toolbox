@@ -1396,14 +1396,15 @@ impl Setup {
             let f = NEEDED_GB as f32 / g.max(1) as f32;
             f.min(1.0)
         });
-        let fill = if low { t.warn } else { t.accent }.color();
+        let tone = if low {
+            widgets::Tone::Warn
+        } else {
+            widgets::Tone::Accent
+        };
         widgets::row_frame(ui, false, |ui| {
             let needed = RichText::new(SPACE_NEEDED).color(t.muted.color());
-            let bar = |ui: &mut egui::Ui| match fraction {
-                Some(f) => setup_view::bar(ui, &t, f, fill),
-                None => {
-                    let _ = widgets::progress(ui, None);
-                }
+            let bar = |ui: &mut egui::Ui| {
+                let _ = widgets::progress_toned(ui, fraction, tone);
             };
             if ui.available_width() < 520.0 {
                 ui.vertical(|ui| {
@@ -1661,17 +1662,26 @@ impl Setup {
             ui.available_width()
         };
         let mut chosen = None;
-        let mut draw = |ui: &mut egui::Ui, (s, about, facts): &(Starting, String, String)| {
-            let card = Card {
+        let shown: Vec<Card<'_>> = cards
+            .iter()
+            .map(|(s, about, facts)| Card {
                 title: s.card(),
                 about,
                 facts,
                 // A starting profile has no stability test of its own yet; only a real test result may say so.
                 stable: false,
                 chosen: self.state.starting == *s,
-                empty: *s != Starting::Beautiful,
-            };
-            if setup_view::profile_card(ui, &t, &card, width) {
+                empty: *s == Starting::Empty,
+            })
+            .collect();
+        // Every card is as tall as the tallest, so the cards are one size whatever their words.
+        let height = shown
+            .iter()
+            .map(|c| setup_view::card_height(ui, &t, c, width))
+            .fold(0.0_f32, f32::max);
+        let mut draw = |ui: &mut egui::Ui, (s, _, _): &(Starting, String, String)| {
+            let at = cards.iter().position(|c| c.0 == *s).unwrap_or(0);
+            if setup_view::profile_card(ui, &t, &shown[at], (width, height)) {
                 chosen = Some(*s);
             }
         };
@@ -1683,12 +1693,12 @@ impl Setup {
                         draw(ui, c);
                     }
                 });
-                ui.add_space(6.0);
+                ui.add_space(10.0);
             }
         } else {
             for c in &cards {
                 draw(ui, c);
-                ui.add_space(6.0);
+                ui.add_space(10.0);
             }
         }
         if let Some(s) = chosen {

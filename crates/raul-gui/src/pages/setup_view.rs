@@ -3,6 +3,7 @@
 //! Storage step in its warning colour, a status card with a button, and the starting-profile cards.
 
 use super::home::{Mark, icon};
+use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
 use eframe::egui::{self, RichText, Stroke};
 
@@ -53,36 +54,15 @@ pub fn welcome_art(ui: &mut egui::Ui, t: &Tokens, size: f32) {
         &ridge,
         Stroke::new(2.4 * k, t.muted.color().gamma_multiply(0.6)),
     );
-    // The brand: the demo scales its 24 box by 4.4 from (46, 40).
-    let brand = Stroke::new(1.5 * 4.4 * k, t.brand.color());
-    let b = |x: f32, y: f32| at(46.0 + x * 4.4, 40.0 + y * 4.4);
-    let gear = b(10.0, 14.0);
-    p.circle_stroke(gear, 4.0 * 4.4 * k, brand);
-    p.circle_stroke(gear, 1.4 * 4.4 * k, brand);
-    for (x1, y1, x2, y2) in [
-        (10.0, 8.2, 10.0, 9.8),
-        (10.0, 18.2, 10.0, 19.8),
-        (4.2, 14.0, 5.8, 14.0),
-        (14.2, 14.0, 15.8, 14.0),
-        (5.9, 9.9, 7.0, 11.0),
-        (13.0, 17.0, 14.1, 18.1),
-        (14.1, 9.9, 13.0, 11.0),
-        (7.0, 17.0, 5.9, 18.1),
-    ] {
-        p.line_segment([b(x1, y1), b(x2, y2)], brand);
-    }
-    p.line_segment([b(12.5, 11.5), b(19.0, 5.0)], brand);
-    p.circle_stroke(b(18.6, 5.4), 2.2 * 4.4 * k, brand);
-}
-
-/// A bar of the Storage step: the track and a fill in `fill`, so the low-space bar is orange (`.pb.warn`).
-pub fn bar(ui: &mut egui::Ui, t: &Tokens, fraction: f32, fill: egui::Color32) {
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 4.0, t.sunk.color());
-    let mut done = rect;
-    done.set_width(rect.width() * fraction.clamp(0.0, 1.0));
-    ui.painter().rect_filled(done, 4.0, fill);
+    // The brand: the demo's `app` icon scaled 4.4 from (46, 40), at the stroke 1.5 its `welcomeMark` gives it.
+    icons::paint_styled(
+        &p,
+        egui::Rect::from_min_size(at(46.0, 40.0), egui::vec2(24.0 * 4.4 * k, 24.0 * 4.4 * k)),
+        Icon::App,
+        t.brand.color(),
+        0.0,
+        Some(1.5),
+    );
 }
 
 /// A status card (`.banner`) with a mark, a title, a muted line and a button at its right end. Returns whether the
@@ -132,77 +112,132 @@ pub struct Card<'a> {
     pub stable: bool,
     /// Whether it is the one chosen.
     pub chosen: bool,
-    /// The mark in front of the name.
+    /// The mark in front of the name: a plus for the empty profile, a user for the others.
     pub empty: bool,
 }
 
-/// A starting-profile card (`.pcard`): a radio button the width of its column. Returns whether it was pressed.
-pub fn profile_card(ui: &mut egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> bool {
-    let inner = egui::Margin::symmetric(16, 14);
-    let fill = if card.chosen { t.sel } else { t.raise2 };
-    let frame = egui::Frame::new()
-        .fill(fill.color())
-        .stroke(if card.chosen {
-            Stroke::new(2.0, t.accent.color())
-        } else {
-            Stroke::NONE
-        })
-        .corner_radius(16)
-        .inner_margin(inner);
-    let shown = frame.show(ui, |ui| {
-        ui.set_width(width - 32.0);
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                let c = rect.center();
-                let stroke = Stroke::new(1.6, t.text.color());
-                if card.empty {
-                    ui.painter()
-                        .line_segment([c - egui::vec2(6.0, 0.0), c + egui::vec2(6.0, 0.0)], stroke);
-                    ui.painter()
-                        .line_segment([c - egui::vec2(0.0, 6.0), c + egui::vec2(0.0, 6.0)], stroke);
-                } else {
-                    ui.painter()
-                        .circle_stroke(c - egui::vec2(0.0, 3.5), 3.5, stroke);
-                    ui.painter()
-                        .circle_stroke(c + egui::vec2(0.0, 8.0), 6.5, stroke);
-                }
-                ui.label(
-                    RichText::new(card.title)
-                        .size(theme::base(ui.ctx()) * 1.05)
-                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                );
-                if card.stable {
-                    let _ = crate::widgets::tag(ui, crate::widgets::Tone::Ok, "Tested stable");
-                }
-            });
-            ui.add(egui::Label::new(RichText::new(card.about).color(t.muted.color())).wrap());
-            ui.add_space(2.0);
-            ui.add(egui::Label::new(RichText::new(card.facts).color(t.muted.color())).wrap());
-        });
-    });
-    let response = shown.response.interact(egui::Sense::click());
+/// The card's padding (`.pcard`: `14px 16px`), the gap between its parts (`gap:6px`) and its radius.
+const CARD_PAD: egui::Vec2 = egui::vec2(16.0, 14.0);
+const CARD_GAP: f32 = 6.0;
+const CARD_RADIUS: u8 = 16;
+/// The size of the mark before the name (`ic(..., 18)`) and the gap after it.
+const CARD_ICON: f32 = 18.0;
+const CARD_ICON_GAP: f32 = 10.0;
+
+/// The laid-out text of a card at `width` outer width.
+struct CardText {
+    title: std::sync::Arc<egui::Galley>,
+    about: std::sync::Arc<egui::Galley>,
+}
+
+fn card_text(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> CardText {
+    let base = theme::base(ui.ctx());
+    let inner = width - 2.0 * CARD_PAD.x;
+    CardText {
+        title: ui.painter().layout_no_wrap(
+            card.title.to_owned(),
+            egui::FontId::new(base * 1.05, egui::FontFamily::Name(theme::SEMIBOLD.into())),
+            t.text.color(),
+        ),
+        about: ui.painter().layout(
+            card.about.to_owned(),
+            egui::FontId::proportional(base * 0.9),
+            t.muted.color(),
+            inner,
+        ),
+    }
+}
+
+/// The height one card needs at `width`: its padding, the name row, the sentence and the chip, with the gaps.
+pub fn card_height(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> f32 {
+    let text = card_text(ui, t, card, width);
+    2.0 * CARD_PAD.y
+        + text.title.size().y.max(CARD_ICON)
+        + CARD_GAP
+        + text.about.size().y
+        + CARD_GAP
+        + crate::widgets::sizes::TAG_HEIGHT
+}
+
+/// A starting-profile card (`.pcard`): a radio button exactly `width` by `height`, so every card of the page has the
+/// same size whatever its text. The chosen one has the 2 px accent outline drawn inside its edge (the demo's inset
+/// shadow), so choosing it never changes its size. Returns whether it was pressed.
+pub fn profile_card(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    card: &Card<'_>,
+    (width, height): (f32, f32),
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, true, card.chosen, card.title)
     });
+    let fill = if card.chosen {
+        t.sel
+    } else if response.hovered() {
+        t.hover
+    } else {
+        t.raise2
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, CARD_RADIUS, fill.color());
+    if card.chosen {
+        p.rect_stroke(
+            rect,
+            CARD_RADIUS,
+            Stroke::new(2.0, t.accent.color()),
+            egui::StrokeKind::Inside,
+        );
+    } else if response.has_focus() {
+        p.rect_stroke(
+            rect,
+            CARD_RADIUS,
+            Stroke::new(1.0, t.accent.color().gamma_multiply(0.75)),
+            egui::StrokeKind::Outside,
+        );
+    }
+    let text = card_text(ui, t, card, width);
+    let mut y = rect.top() + CARD_PAD.y;
+    let row = text.title.size().y.max(CARD_ICON);
+    let left = rect.left() + CARD_PAD.x;
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(left + CARD_ICON / 2.0, y + row / 2.0),
+            egui::vec2(CARD_ICON, CARD_ICON),
+        ),
+        if card.empty { Icon::Plus } else { Icon::User },
+        t.text.color(),
+    );
+    let name_x = left + CARD_ICON + CARD_ICON_GAP;
+    let name_width = text.title.size().x;
+    ui.painter().galley(
+        egui::pos2(name_x, y + (row - text.title.size().y) / 2.0),
+        text.title,
+        t.text.color(),
+    );
+    if card.stable {
+        let mut chip = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
+            egui::pos2(name_x + name_width + CARD_ICON_GAP, y),
+            egui::vec2(160.0, row),
+        )));
+        let _ = crate::widgets::tag(&mut chip, crate::widgets::Tone::Ok, "Tested stable");
+    }
+    y += row + CARD_GAP;
+    let about_height = text.about.size().y;
+    ui.painter()
+        .galley(egui::pos2(left, y), text.about, t.muted.color());
+    y += about_height + CARD_GAP;
+    let mut chip = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
+        egui::pos2(left, y),
+        egui::vec2(width - 2.0 * CARD_PAD.x, crate::widgets::sizes::TAG_HEIGHT),
+    )));
+    let _ = crate::widgets::tag(&mut chip, crate::widgets::Tone::Neutral, card.facts);
     response.clicked()
 }
 
-/// The large tick of the last step (`.okc`): a round mark in the colour of success.
+/// The large tick of the last step (`ic('ok', 56)` in `.okc`): the demo's `ok` icon in the colour of success.
 pub fn big_tick(ui: &mut egui::Ui, t: &Tokens, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-    let c = rect.center();
-    let stroke = Stroke::new(size / 18.0, t.ok.color());
-    ui.painter().circle_stroke(c, size * 0.44, stroke);
-    let k = size / 56.0;
-    ui.painter().add(egui::Shape::line(
-        vec![
-            c + egui::vec2(-12.0, 1.0) * k,
-            c + egui::vec2(-4.0, 9.0) * k,
-            c + egui::vec2(13.0, -9.0) * k,
-        ],
-        stroke,
-    ));
+    icons::paint(ui.painter(), rect, Icon::Ok, t.ok.color());
 }

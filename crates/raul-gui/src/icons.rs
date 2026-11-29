@@ -130,6 +130,10 @@ pub enum Icon {
     Code,
     /// The demo's `archive` icon.
     Archive,
+    /// The demo's `grip` icon: six dots, the handle a row is dragged by.
+    Grip,
+    /// The demo's `pad` icon.
+    Pad,
 }
 
 impl Icon {
@@ -255,6 +259,12 @@ impl Icon {
                 r#"<path d="M3 7.2c0-1 .8-1.7 1.7-1.7h4.2l2 2.2h8.4c.9 0 1.7.8 1.7 1.7v8.2c0 1-.8 1.7-1.7 1.7H4.7c-.9 0-1.7-.7-1.7-1.7z"/><path d="M12 11v5M9.5 13.5h5"/>"#
             }
             Icon::Code => r#"<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/>"#,
+            Icon::Grip => {
+                r#"<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>"#
+            }
+            Icon::Pad => {
+                r#"<path d="M7.5 7h9c2.6 0 4.5 2.8 4.5 6.6 0 3-1.2 4.4-2.6 4.4-1.2 0-2-1-3-2.4h-7.8c-1 1.4-1.8 2.4-3 2.4C3.2 18 2 16.6 2 13.6 2 9.8 4.9 7 7.5 7z"/><path d="M7 10.5v3M5.5 12h3M16 11h.01M18 13h.01"/>"#
+            }
             Icon::Archive => {
                 r#"<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v9.2c0 .8.6 1.3 1.3 1.3h11.4c.7 0 1.3-.5 1.3-1.3V9M10 13h4"/>"#
             }
@@ -266,8 +276,12 @@ impl Icon {
 const GRID: f32 = 24.0;
 /// The demo's stroke width on that grid.
 const STROKE: f32 = 1.6;
-/// The thinnest stroke drawn, in points, so a small icon stays readable.
-const MIN_STROKE: f32 = 1.25;
+/// How many straight pieces a full circle or ellipse is flattened to.
+const CIRCLE_STEPS: usize = 96;
+/// How many pieces a quarter turn of a rounded corner is flattened to.
+const CORNER_STEPS: usize = 12;
+/// How many pieces a Bezier curve is flattened to.
+const CURVE_STEPS: usize = 24;
 
 /// One drawn piece of an icon: a polyline on the grid.
 #[derive(Debug, Clone)]
@@ -310,7 +324,7 @@ fn number(element: &str, name: &str) -> f32 {
 }
 
 fn ellipse(c: Pos2, rx: f32, ry: f32) -> Vec<Pos2> {
-    const STEPS: usize = 32;
+    const STEPS: usize = CIRCLE_STEPS;
     (0..STEPS)
         .map(|i| {
             let a = std::f32::consts::TAU * i as f32 / STEPS as f32;
@@ -336,8 +350,8 @@ fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<Pos2> {
         (x + r, y + h - r, 90.0),
         (x + r, y + r, 180.0),
     ] {
-        for i in 0..=6 {
-            let a = (from + 15.0 * i as f32).to_radians();
+        for i in 0..=CORNER_STEPS {
+            let a = (from + 90.0 * i as f32 / CORNER_STEPS as f32).to_radians();
             out.push(Pos2::new(cx + r * a.cos(), cy + r * a.sin()));
         }
     }
@@ -459,8 +473,8 @@ impl Reader<'_> {
 }
 
 fn cubic(a: Pos2, b: Pos2, c: Pos2, d: Pos2, out: &mut Vec<Pos2>) {
-    for i in 1..=10 {
-        let t = i as f32 / 10.0;
+    for i in 1..=CURVE_STEPS {
+        let t = i as f32 / CURVE_STEPS as f32;
         let u = 1.0 - t;
         out.push(Pos2::new(
             u * u * u * a.x + 3.0 * u * u * t * b.x + 3.0 * u * t * t * c.x + t * t * t * d.x,
@@ -509,7 +523,7 @@ fn arc(
     } else if !sweep && delta > 0.0 {
         delta -= std::f32::consts::TAU;
     }
-    let steps = ((delta.abs() / std::f32::consts::FRAC_PI_8).ceil() as usize).max(2);
+    let steps = ((delta.abs() / (std::f32::consts::PI / 32.0)).ceil() as usize).max(2);
     for i in 1..=steps {
         let a = start + delta * i as f32 / steps as f32;
         out.push(Pos2::new(cx + rx * a.cos(), cy + ry * a.sin()));
@@ -614,6 +628,20 @@ pub fn paint(p: &egui::Painter, rect: Rect, icon: Icon, colour: Color32) {
 
 /// [`paint`], turned by `angle` radians about the rect's centre (the spinner's turn).
 pub fn paint_turned(p: &egui::Painter, rect: Rect, icon: Icon, colour: Color32, angle: f32) {
+    paint_styled(p, rect, icon, colour, angle, None);
+}
+
+/// [`paint_turned`] with a stroke of `stroke` grid units instead of the demo's 1.6 (the welcome art's gear is drawn
+/// at 1.5, as the demo's `welcomeMark` does). The stroke always scales with the icon: on a 16 point icon the demo's
+/// 1.6 units are about 1.07 points, never thicker.
+pub fn paint_styled(
+    p: &egui::Painter,
+    rect: Rect,
+    icon: Icon,
+    colour: Color32,
+    angle: f32,
+    stroke: Option<f32>,
+) {
     let scale = rect.width().min(rect.height()) / GRID;
     let origin = rect.center() - egui::vec2(GRID, GRID) * (scale / 2.0);
     let (sin, cos) = angle.sin_cos();
@@ -624,7 +652,7 @@ pub fn paint_turned(p: &egui::Painter, rect: Rect, icon: Icon, colour: Color32, 
     };
     for piece in pieces(icon).iter() {
         let colour = colour.gamma_multiply(piece.alpha);
-        let width = (piece.width * scale).max(MIN_STROKE);
+        let width = stroke_points(piece.width, scale, stroke);
         if piece.dot {
             p.circle_filled(place(piece.points[0]), width / 2.0, colour);
             continue;
@@ -642,6 +670,21 @@ pub fn paint_turned(p: &egui::Painter, rect: Rect, icon: Icon, colour: Color32, 
             Shape::line(points, stroke)
         });
     }
+}
+
+/// The width in points of a piece drawn `width` grid units thick when the grid is scaled by `scale`: the demo's
+/// `stroke-width` in a `viewBox`, so it scales with the icon. A piece that has its own width (the dots) keeps it.
+pub(crate) fn stroke_points(width: f32, scale: f32, stroke: Option<f32>) -> f32 {
+    let units = match stroke {
+        Some(s) if (width - STROKE).abs() < f32::EPSILON => s,
+        _ => width,
+    };
+    units * scale
+}
+
+/// The width in grid units of the strokes of an icon: the demo's `stroke-width`.
+pub const fn grid_stroke() -> f32 {
+    STROKE
 }
 
 /// Allocates a `size` square in `ui` and paints `icon` in it, hidden from assistive technology (the words that
@@ -714,6 +757,8 @@ mod tests {
         Icon::Folderplus,
         Icon::Code,
         Icon::Archive,
+        Icon::Grip,
+        Icon::Pad,
     ];
 
     #[test]

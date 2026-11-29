@@ -20,7 +20,7 @@ use crate::icons::{self, Icon};
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets;
-use eframe::egui::{self, RichText, Stroke};
+use eframe::egui::{self, RichText};
 use raul_core::checks::{self, CheckId, SetupState};
 use raul_core::playtime::{Playtime, duration_text, last_played_text};
 use raul_core::stability::{Banner, Setup, Stability, signature};
@@ -832,8 +832,18 @@ impl Home {
                         ui.horizontal(|ui| {
                             widgets::tag(ui, widgets::Tone::Neutral, &profile);
                             match untested {
-                                Some(true) => widgets::tag(ui, widgets::Tone::Ok, TAG_STABLE),
-                                Some(false) => widgets::tag(ui, widgets::Tone::Warn, TAG_UNTESTED),
+                                Some(true) => widgets::tag_icon(
+                                    ui,
+                                    widgets::Tone::Ok,
+                                    Some(Icon::Shield),
+                                    TAG_STABLE,
+                                ),
+                                Some(false) => widgets::tag_icon(
+                                    ui,
+                                    widgets::Tone::Warn,
+                                    Some(Icon::Warn),
+                                    TAG_UNTESTED,
+                                ),
                                 None => ui.label(""),
                             };
                         });
@@ -1307,20 +1317,10 @@ pub(super) fn untested_banner(
     action
 }
 
-/// The chevron at the right end of a row, drawn in `muted`.
+/// The chevron at the right end of a row: the demo's `chev` at 16, in `muted`.
 fn chevron(ui: &mut egui::Ui, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 16.0), egui::Sense::hover());
-    let c = rect.center();
-    let stroke = Stroke::new(1.6, t.muted.color());
-    let p = ui.painter();
-    p.line_segment(
-        [c + egui::vec2(-2.0, -4.5), c + egui::vec2(2.0, 0.0)],
-        stroke,
-    );
-    p.line_segment(
-        [c + egui::vec2(2.0, 0.0), c + egui::vec2(-2.0, 4.5)],
-        stroke,
-    );
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+    icons::paint(ui.painter(), rect, Icon::Chev, t.muted.color());
 }
 
 fn row_title(id: RowId) -> &'static str {
@@ -1406,7 +1406,7 @@ impl Mark {
 }
 
 /// A mark's icon, 16 px, drawn in its colour; hidden from screen readers since the word follows it. The shapes are
-/// the demo's: a ticked circle, a triangle, a circled cross, a circled "i", a dashed circle, and the turning arc.
+/// the demo's: a ticked circle, a triangle, a circled cross, a circled "i", a dashed circle, and the turning refresh arrows.
 pub(crate) fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
     let (shape, angle) = match m {
@@ -1414,7 +1414,7 @@ pub(crate) fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
         Mark::Warning => (Icon::Warn, 0.0),
         Mark::Problem => (Icon::Err, 0.0),
         Mark::Info => (Icon::Info, 0.0),
-        Mark::Working => (Icon::Run, widgets::spin_angle(ui)),
+        Mark::Working => (Icon::Refresh, widgets::spin_angle(ui)),
         Mark::Unset => (Icon::Off, 0.0),
     };
     icons::paint_turned(ui.painter(), rect, shape, m.colour(t), angle);
@@ -1448,7 +1448,7 @@ pub(crate) fn mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
         Mark::Warning => (Icon::Warn, 0.0),
         Mark::Problem => (Icon::Err, 0.0),
         Mark::Info => (Icon::Info, 0.0),
-        Mark::Working => (Icon::Run, widgets::spin_angle(ui)),
+        Mark::Working => (Icon::Refresh, widgets::spin_angle(ui)),
         Mark::Unset => (Icon::Off, 0.0),
     };
     icons::paint_turned(
