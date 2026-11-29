@@ -14,6 +14,8 @@ nvmod-loadorder = { workspace = true }
 nvmod-backup = { workspace = true }
 nvmod-core = { workspace = true }
 nvmod-instance = { workspace = true }
+nvmod-formats = { workspace = true }
+nvmod-journal = { workspace = true }
 raul-core = { workspace = true }
 raul-drivers = { workspace = true }
 raul-cli = { workspace = true }
