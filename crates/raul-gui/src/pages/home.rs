@@ -17,6 +17,7 @@ use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
 use crate::icons::{self, Icon};
+use crate::layout;
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -39,9 +40,33 @@ use raul_ui_service::Output;
 crate::texts!(TEXTS {
     STATE_CHECKING = "Checking";
     STATE_READY = "Ready to play";
-    STATE_ONE = "One thing to look at";
-    STATE_MANY = "{n} things to look at";
-    STATE_RUNNING = "The game is running";
+    STATE_WARNINGS = "Ready, with warnings";
+    STATE_ATTENTION = "Needs attention";
+    STATE_RUNNING = "Playing";
+    STATE_STARTING = "Starting the game";
+    STATE_STOPPED = "Play stopped";
+    STATE_STARTING_HEADER = "Starting";
+    STATE_STOPPED_HEADER = "Play stopped by a check";
+    LINE_STARTING = "Loading your mods";
+    LINE_WARNINGS = "Play shows them before it starts";
+    LINE_ATTENTION = "Play checks first and shows the fix";
+    LINE_PLAY_WARNED = "You can play, or fix these first";
+    LINE_PLAY_STOPPED = "Fix the failed check";
+    CHECK_WARNED = "Before you play: {n}";
+    CHECK_WARNED_ONE = "1 warning";
+    CHECK_WARNED_MANY = "{n} warnings";
+    CHECK_STOPPED = "Play stopped: {n}";
+    CHECK_STOPPED_ONE = "1 check failed";
+    CHECK_STOPPED_MANY = "{n} checks failed";
+    CHECK_AGAIN = "Check again";
+    PLAY_ANYWAY = "Play anyway";
+    CANCEL = "Cancel";
+    WHY_UNREADABLE = "Could not be read";
+    WHY_NOT_SET = "Not set";
+    WHY_INSTANCE = "Not set up";
+    WHY_ORDER = "Needs a look";
+    ROW_SETTINGS = "Settings";
+    ROW_MOD_SETUP = "Mod setup";
     STATE_NOT_READY = "Not ready yet";
     STATE_NEXT = "Not ready yet: {step}";
     STEP_GAME = "set the game folder";
@@ -51,9 +76,10 @@ crate::texts!(TEXTS {
     WHY_NO_SETTINGS = "the settings could not be read";
     WHY_NO_INSTANCE = "the Instance folder is not there yet";
     SECTION_SETUP = "Setup";
-    ROW_NEW_VEGAS = "Game folder";
-    ROW_STORAGE = "Storage";
-    ROW_TTW = "TTW";
+    ROW_NEW_VEGAS = "Fallout: New Vegas";
+    ROW_STORAGE = "Toolbox storage";
+    ROW_TTW = "Tale of Two Wastelands";
+    MARK_NOT_ADDED = "Not added";
     ROW_LOAD_ORDER = "Load order";
     ROW_LOD = "LOD";
     DETAIL_GAME_NOT_SET = "Not set. Point the Toolbox at your game.";
@@ -74,18 +100,11 @@ crate::texts!(TEXTS {
     MARK_NOT_CHECKED = "Not checked";
     MARK_CHECKING = "Checking";
     FIX = "Fix";
-    PLAY_BIG = "Play now";
-    STOP_GAME = "Stop the game";
     STOP_ASKED_STATUS = "Asked the game to stop";
     STOP_FAILED_TOAST = "The game could not be asked to stop. Home says why.";
     PLAYED_TOAST = "Played {time}. Added to your playtime";
-    STARTING = "Starting";
-    FACT_INSTANCE = "Instance";
-    FACT_NONE = "None yet";
     STARTED_STATUS = "The game was started.";
     RAUL_READY = "All set. Go on, the Mojave's waiting.";
-    RAUL_WARNINGS = "Ready. A thing or two could be better.";
-    RAUL_STARTED = "Game's running. I'll be here.";
     RAUL_ENDED_STOPPED = "The game was stopped as asked. Ready when you are.";
     RAUL_ENDED = "The game has ended. Ready when you are.";
     BANNER_TITLE = "This mod setup hasn't been tested yet.";
@@ -139,8 +158,8 @@ pub struct Home {
     visits: Visits,
     /// The shell's Play arrived while the reads were still on their way.
     play_waiting: bool,
-    /// What the dialog under Play offered to fix, so its Fix opens that page even when the state moved on.
-    blocked_fix: Option<View>,
+    /// What the last press on Play found: shown as a card above the status card.
+    check: Option<PlayCheck>,
     /// When the game was started from this page, while it is believed to run: Home looks at the Instance lock
     /// from then on to see when it ends.
     watching: Option<Watch>,
@@ -198,12 +217,7 @@ enum Job {
     Revert,
 }
 
-const BLOCKED_DIALOG: &str = "home-play-blocked";
 const REVERT_DIALOG: &str = "home-revert-stable";
-
-/// The room the Fix button beside a blocking problem needs, so the text next to it wraps instead of pushing the
-/// button past the right edge at the smallest window (UI-RULES A5, A6).
-const FIX_ROOM: f32 = 72.0;
 
 impl Home {
     /// Home in `state`, as a fixture shows it.
@@ -431,9 +445,6 @@ impl Home {
         if let Some(config) = self.state.config.ready() {
             share_config(cx, config);
         }
-        if !self.state.reading() {
-            cx.shell.play_blocked = self.state.block().map(block_text);
-        }
         cx.shell.can_revert_stable = self.can_revert;
     }
 
@@ -494,9 +505,10 @@ impl Home {
         self.state.config = Fetch::Idle;
     }
 
-    /// Pressing Play: start the game, or say what stands in the way and offer the page that fixes it. A press is
-    /// never a silent no-op (UI-RULES G3), and a setup that misses a step never starts a game.
-    fn play(&mut self, cx: &mut PageCx<'_>) {
+    /// Pressing Play: start the game, or show on the page what stands in the way: a failed check with its fix, or
+    /// the warnings to read before `anyway` starts it. A press is never a silent no-op (UI-RULES G3), and a setup
+    /// that misses a step never starts a game.
+    fn play(&mut self, cx: &mut PageCx<'_>, anyway: bool) {
         if matches!(self.state.launch, Launch::Starting | Launch::Started)
             || self.watching.is_some()
         {
@@ -507,16 +519,18 @@ impl Home {
             self.play_waiting = true;
             return;
         }
-        if let Some((why, fix)) = self.stop() {
-            self.blocked_fix = Some(fix);
-            let dialog = Dialog::confirm(BLOCKED_DIALOG, msg::PLAY_BLOCKED_TITLE, why, FIX)
-                .with_error(self.blocked_error());
-            cx.dialogs.open(dialog);
+        if let Some((name, why, fix)) = self.failed_check() {
+            self.check = Some(PlayCheck::Stopped { name, why, fix });
             return;
         }
         if !self.state.can_play() {
-            return; // Readiness has the last word on starting; `stop` has already explained the rest.
+            return; // Readiness has the last word on starting; `failed_check` has already explained the rest.
         }
+        if !anyway && self.warnings() > 0 {
+            self.check = Some(PlayCheck::Warned);
+            return;
+        }
+        self.check = None;
         let Some(command) = self.state.run_command() else {
             return;
         };
@@ -552,25 +566,28 @@ impl Home {
         }
     }
 
-    /// The error the blocked dialog shows and copies: the blocking problem, or the one the reads hit.
-    fn blocked_error(&self) -> ErrorText {
-        self.state
-            .block()
-            .map_or(super::settings::UNREADABLE, block_text)
-    }
-
-    /// What stands between this press and a game that starts, and the view whose control fixes it: `None` when
-    /// nothing does. A known blocking problem says more than the step does; otherwise the step is what readiness
-    /// missed, and the sentence under Play says the same thing (rule 2: named once).
-    fn stop(&self) -> Option<(String, View)> {
+    /// What stands between this press and a game that starts: the row it names, what is wrong with it and the
+    /// view whose control fixes it; `None` when nothing does.
+    fn failed_check(&self) -> Option<(&'static str, &'static str, View)> {
         if let Some(block) = self.state.block() {
-            return Some((block_text(block).detail.to_owned(), block.fix()));
+            let (name, why) = match block {
+                Block::Unreadable => (ROW_SETTINGS, WHY_UNREADABLE),
+                Block::NoGame => (ROW_NEW_VEGAS, WHY_NOT_SET),
+                Block::NoStorage => (ROW_STORAGE, WHY_NOT_SET),
+            };
+            return Some((name, why, block.fix()));
         }
         match self.state.readiness() {
             // Checking is not reached: a press during the reads waits in `play` instead.
             Readiness::Ready | Readiness::Checking => None,
             Readiness::Next(step) => {
-                Some((STATE_NEXT.replace("{step}", step_text(step)), step.fix()))
+                let (name, why) = match step {
+                    Step::Game => (ROW_NEW_VEGAS, WHY_NOT_SET),
+                    Step::Storage => (ROW_STORAGE, WHY_NOT_SET),
+                    Step::Instance => (ROW_STORAGE, WHY_INSTANCE),
+                    Step::LoadOrder => (ROW_LOAD_ORDER, WHY_ORDER),
+                };
+                Some((name, why, step.fix()))
             }
         }
     }
@@ -582,15 +599,6 @@ fn step_text(step: Step) -> &'static str {
         Step::Storage => STEP_STORAGE,
         Step::Instance => STEP_INSTANCE,
         Step::LoadOrder => STEP_LOAD_ORDER,
-    }
-}
-
-/// The error a block shows.
-pub(crate) fn block_text(block: Block) -> ErrorText {
-    match block {
-        Block::Unreadable => PLAY_UNREADABLE,
-        Block::NoGame => msg::PLAY_NO_GAME,
-        Block::NoStorage => PLAY_NO_STORAGE,
     }
 }
 
@@ -649,23 +657,7 @@ impl Page for Home {
     }
 
     fn state_line(&self) -> String {
-        if self.state.launch == Launch::Started {
-            return STATE_RUNNING.to_owned();
-        }
-        // The header counts what the rows say and leaves the step that no row marks to the line under Play, so a
-        // missing step is named once (UI-RULES G5).
-        if matches!(self.state.readiness(), Readiness::Next(_)) && self.state.attention().is_empty()
-        {
-            return STATE_NOT_READY.to_owned();
-        }
-        if self.state.reading() {
-            return STATE_CHECKING.to_owned();
-        }
-        match self.warnings() {
-            0 => STATE_READY.to_owned(),
-            1 => STATE_ONE.to_owned(),
-            n => STATE_MANY.replace("{n}", &n.to_string()),
-        }
+        self.headline_for_header().to_owned()
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -696,6 +688,7 @@ impl Page for Home {
                 self.state.launch = Launch::Idle;
             }
             self.state.config = Fetch::Idle;
+            self.check = None;
         }
         if self.state.config == Fetch::Idle {
             let first = !self.visits.loaded;
@@ -711,24 +704,6 @@ impl Page for Home {
             self.state.offered_setup = true;
             cx.shell.go_to = Some(View::Flow(raul_ui_model::pages::Flow::Setup));
         }
-        match cx.dialogs.take_answer(BLOCKED_DIALOG) {
-            // Fix opens the page the dialog named, even when the reads moved the state on since it opened.
-            // Either answer answers the press that opened the dialog: it must not reopen the dialog or start the game
-            // later, even when a read started meanwhile.
-            Some(Answer::Confirmed) => {
-                cx.shell.play_requested = false;
-                self.play_waiting = false;
-                if let Some(fix) = self.blocked_fix.take() {
-                    cx.shell.go_to = Some(fix);
-                }
-            }
-            Some(Answer::Closed) => {
-                self.blocked_fix = None;
-                cx.shell.play_requested = false;
-                self.play_waiting = false;
-            }
-            None => {}
-        }
         // Confirmed: go back to the last stable setup. Closed does nothing.
         if cx.dialogs.take_answer(REVERT_DIALOG) == Some(Answer::Confirmed) {
             self.revert(cx);
@@ -740,10 +715,11 @@ impl Page for Home {
             } else {
                 cx.shell.play_requested = false;
                 self.play_waiting = false;
-                self.play(cx);
+                self.play(cx, false);
             }
         }
         // One column (rule 18): the untested-setup banner when it applies, the status card, then the Setup card.
+        self.check_card(ui, cx);
         self.banner_card(ui, cx);
         self.status_card(ui, cx);
         self.setup_card(ui, cx);
@@ -762,61 +738,154 @@ impl Page for Home {
     }
 }
 
+/// What a press on Play found that the person should see first, shown as a card above the status card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PlayCheck {
+    /// A check failed: the game does not start. The row it names, what is wrong with it and the view that fixes it.
+    Stopped {
+        name: &'static str,
+        why: &'static str,
+        fix: View,
+    },
+    /// The game can start, but something is worth a look first.
+    Warned,
+}
+
+/// What a press on a button of the check card asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CheckAction {
+    Cancel,
+    Again,
+    Fix(View),
+    PlayAnyway,
+    RunTest,
+    Revert,
+}
+
+/// The demo's big mark of a check card (24 points), in the mark's colour.
+fn big_mark(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
+    let shape = match m {
+        Mark::Problem => Icon::Err,
+        _ => Icon::Warn,
+    };
+    icons::paint(ui.painter(), rect, shape, m.colour(t));
+}
+
 impl Home {
-    /// The tone and phrase of the status card's headline, and its mark.
-    fn headline(&self) -> (widgets::Tone, Mark, String) {
-        let phrase = self.state_line();
-        let attention = self.warnings() > 0;
-        let (tone, mark) = if self.state.launch == Launch::Started {
-            (widgets::Tone::Ok, Mark::Ok)
-        } else if self.state.block().is_some() || matches!(self.state.launch, Launch::Failed(_)) {
-            (widgets::Tone::Err, Mark::Problem)
-        } else if self.state.reading() {
-            (widgets::Tone::Accent, Mark::Working)
-        } else if attention || matches!(self.state.readiness(), Readiness::Next(_)) {
-            (widgets::Tone::Warn, Mark::Warning)
-        } else {
-            (widgets::Tone::Ok, Mark::Ok)
+    /// The tone, mark, headline and muted line of the status card.
+    fn headline(&self) -> (widgets::Tone, Mark, &'static str, Option<String>) {
+        let warned = self.warnings() > 0;
+        match (&self.check, &self.state.launch) {
+            (_, Launch::Started) => {
+                return (
+                    widgets::Tone::Ok,
+                    Mark::Ok,
+                    STATE_RUNNING,
+                    Some(self.playing_line()),
+                );
+            }
+            (_, Launch::Starting) => {
+                return (
+                    widgets::Tone::Accent,
+                    Mark::Working,
+                    STATE_STARTING,
+                    Some(LINE_STARTING.to_owned()),
+                );
+            }
+            (Some(PlayCheck::Stopped { .. }), _) => {
+                return (
+                    widgets::Tone::Err,
+                    Mark::Problem,
+                    STATE_STOPPED,
+                    Some(LINE_PLAY_STOPPED.to_owned()),
+                );
+            }
+            (Some(PlayCheck::Warned), _) => {
+                return (
+                    widgets::Tone::Warn,
+                    Mark::Warning,
+                    STATE_WARNINGS,
+                    Some(LINE_PLAY_WARNED.to_owned()),
+                );
+            }
+            _ => {}
+        }
+        let ended = match &self.state.launch {
+            Launch::Ended { stopped: true } => Some(RAUL_ENDED_STOPPED),
+            Launch::Ended { stopped: false } => Some(RAUL_ENDED),
+            _ => None,
         };
-        (tone, mark, phrase)
+        if let Some(line) = ended {
+            return (
+                widgets::Tone::Ok,
+                Mark::Ok,
+                STATE_READY,
+                Some(line.to_owned()),
+            );
+        }
+        if matches!(self.state.launch, Launch::Failed(_)) {
+            return (
+                widgets::Tone::Err,
+                Mark::Problem,
+                STATE_STOPPED,
+                Some(LINE_PLAY_STOPPED.to_owned()),
+            );
+        }
+        if self.state.block().is_some() {
+            return (
+                widgets::Tone::Err,
+                Mark::Problem,
+                STATE_ATTENTION,
+                Some(LINE_ATTENTION.to_owned()),
+            );
+        }
+        if self.state.reading() {
+            return (widgets::Tone::Accent, Mark::Working, STATE_CHECKING, None);
+        }
+        match self.state.readiness() {
+            Readiness::Next(_) => (widgets::Tone::Warn, Mark::Warning, STATE_NOT_READY, None),
+            _ if warned => (
+                widgets::Tone::Warn,
+                Mark::Warning,
+                STATE_WARNINGS,
+                Some(LINE_WARNINGS.to_owned()),
+            ),
+            _ => (
+                widgets::Tone::Ok,
+                Mark::Ok,
+                STATE_READY,
+                Some(RAUL_READY.to_owned()),
+            ),
+        }
     }
 
-    /// The status card: the headline with its muted line and the launch controls on the left, the facts on the
-    /// right (F-HOME-03).
-    #[allow(clippy::too_many_lines)]
+    /// The header's one status phrase: the card's headline, worded for the header.
+    fn headline_for_header(&self) -> &'static str {
+        match self.headline().2 {
+            STATE_STOPPED => STATE_STOPPED_HEADER,
+            STATE_STARTING => STATE_STARTING_HEADER,
+            phrase => phrase,
+        }
+    }
+
+    /// The line under "Playing": the profile and how long the game has run.
+    fn playing_line(&self) -> String {
+        let secs = self.watching.map_or(0, |w| w.started.elapsed().as_secs());
+        format!("{} · {}", self.profile_name(), duration_text(secs))
+    }
+
+    /// The status card: the headline with its muted line on the left, the facts on the right (F-HOME-03). Play and
+    /// Stop are the top bar's.
     fn status_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let block = self.state.block();
-        let checking = self.state.reading();
-        let readiness = self.state.readiness();
-        let warned = self.warnings() > 0;
-        let (tone, mark, phrase) = self.headline();
+        let (tone, mark, phrase, line) = self.headline();
         let tone_colour = match tone {
             widgets::Tone::Ok => t.ok.color(),
             widgets::Tone::Warn => t.warn.color(),
             widgets::Tone::Err => t.err.color(),
-            _ => t.muted.color(),
+            _ => t.text.color(),
         };
-        // Raul's line is the card's muted line, so it does not say twice what the error line or the step line
-        // already says (UI-RULES G5). "All set" shows only when readiness holds in full (rule 1).
-        let line = match &self.state.launch {
-            Launch::Started => Some(RAUL_STARTED),
-            Launch::Ended { stopped: true } => Some(RAUL_ENDED_STOPPED),
-            Launch::Ended { stopped: false } => Some(RAUL_ENDED),
-            Launch::Failed(_) => None,
-            _ if checking || block.is_some() => None,
-            _ if readiness == Readiness::Ready => {
-                Some(if warned { RAUL_WARNINGS } else { RAUL_READY })
-            }
-            _ => None,
-        };
-        let instance = self
-            .state
-            .config
-            .ready()
-            .and_then(|c| c.get(Key::Instance))
-            .unwrap_or(FACT_NONE)
-            .to_owned();
         let profile = self.profile_name().to_owned();
         let untested = self.stable_tag();
         let last_played = self.last_played_line(now_secs());
@@ -853,11 +922,10 @@ impl Home {
                         ui.label(RichText::new(FACT_PLAYTIME).color(t.muted.color()));
                         ui.label(&playtime);
                         ui.end_row();
-                        ui.label(RichText::new(FACT_INSTANCE).color(t.muted.color()));
-                        ui.add(egui::Label::new(RichText::new(&instance).monospace()).truncate())
-                            .on_hover_text(&instance);
-                        ui.end_row();
                     });
+            };
+            let headline = |ui: &mut egui::Ui, home: &mut Home, cx: &mut PageCx<'_>| {
+                home.headline_block(ui, cx, (mark, tone_colour, phrase), line.as_deref());
             };
             if ui.available_width() >= 640.0 {
                 let facts_width = (ui.available_width() * 0.4).clamp(200.0, 360.0);
@@ -868,7 +936,7 @@ impl Home {
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_width(left);
-                            self.launch_controls(ui, cx, (mark, tone_colour, &phrase), line);
+                            headline(ui, self, cx);
                         },
                     );
                     ui.allocate_ui_with_layout(
@@ -881,16 +949,16 @@ impl Home {
                     );
                 });
             } else {
-                self.launch_controls(ui, cx, (mark, tone_colour, &phrase), line);
+                headline(ui, self, cx);
                 ui.add_space(8.0);
                 facts(ui);
             }
         });
     }
 
-    /// The left half of the status card.
-    #[allow(clippy::too_many_lines)]
-    fn launch_controls(
+    /// The left half of the status card: the headline, its muted line, the step that no row marks and a refused
+    /// launch.
+    fn headline_block(
         &mut self,
         ui: &mut egui::Ui,
         cx: &mut PageCx<'_>,
@@ -898,10 +966,6 @@ impl Home {
         line: Option<&str>,
     ) {
         let t = *cx.tokens;
-        let block = self.state.block();
-        let checking = self.state.reading();
-        let readiness = self.state.readiness();
-        let warned = self.warnings() > 0;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             icon(ui, &t, mark);
@@ -915,67 +979,12 @@ impl Home {
         if let Some(line) = line {
             ui.label(RichText::new(line).color(t.muted.color()));
         }
-        ui.add_space(8.0);
-        let starting = self.state.launch == Launch::Starting;
-        let running = self.state.launch == Launch::Started;
-        let label = if starting { STARTING } else { PLAY_BIG };
-        ui.horizontal(|ui| {
-            let pressed = ui
-                .add_enabled_ui(!starting && !running && !checking, |ui| {
-                    widgets::button_icon(ui, widgets::ButtonKind::Primary, Some(Icon::Play), label)
-                })
-                .inner;
-            if let Some(b) = block {
-                pressed.clone().on_hover_text(block_text(b).what);
-            }
-            if pressed.clicked() {
-                self.play(cx);
-            }
-            if starting {
-                icon(ui, &t, Mark::Working);
-            }
-            if running && widgets::button(ui, widgets::ButtonKind::Ghost, STOP_GAME).clicked() {
-                self.stop_game(cx);
-            }
-        });
-        if let Some(b) = block {
-            let e = block_text(b);
-            ui.add_space(6.0);
-            let fix = ui
-                .horizontal_top(|ui| {
-                    icon(ui, &t, Mark::Problem);
-                    ui.vertical(|ui| {
-                        // The text keeps room for the Fix button beside it, so the row never reaches past the
-                        // page at the smallest window (UI-RULES A5, A6).
-                        ui.set_max_width((ui.available_width() - FIX_ROOM).max(80.0));
-                        ui.add(
-                            egui::Label::new(RichText::new(e.what).color(t.err.color()))
-                                .wrap()
-                                .selectable(true),
-                        );
-                        ui.add(
-                            egui::Label::new(RichText::new(e.detail).color(t.muted.color()))
-                                .wrap()
-                                .selectable(true),
-                        );
-                    });
-                    widgets::small_button(ui, widgets::ButtonKind::Ghost, FIX).clicked()
-                })
-                .inner;
-            if widgets::small_button(ui, widgets::ButtonKind::Ghost, msg::COPY_DETAILS).clicked() {
-                let text = shell::copy_text(e.detail, e.what, e.detail);
-                ui.ctx().copy_text(text);
-            }
-            if fix {
-                cx.shell.go_to = Some(b.fix());
-            }
-        }
         // The step that no row marks, said once with the page that sets it up (UI-RULES G2, G3). A step that is
         // known to be missing is named even while other reads run, so the header's "Not ready yet" always has its
         // reason on the page.
-        if let Readiness::Next(step) = readiness
-            && block.is_none()
-            && !warned
+        if let Readiness::Next(step) = self.state.readiness()
+            && self.state.block().is_none()
+            && self.warnings() == 0
         {
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
@@ -995,13 +1004,180 @@ impl Home {
         }
     }
 
+    /// The card Play opens when a check failed or a warning stands: its rows, then Cancel (or Check again) and the
+    /// way on, all in the card itself.
+    #[allow(clippy::too_many_lines)]
+    fn check_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let Some(check) = self.check.clone() else {
+            return;
+        };
+        let t = *cx.tokens;
+        let revert = revert_offered(self.can_revert, self.pending_revert());
+        let warned_rows: Vec<(&'static str, String)> = match &check {
+            PlayCheck::Warned => {
+                let mut rows: Vec<(&'static str, String)> = self
+                    .state
+                    .attention()
+                    .iter()
+                    .map(|r| (row_title(r.id), mark_word(r).to_owned()))
+                    .collect();
+                if self.stable_tag() == Some(false) {
+                    rows.push((ROW_MOD_SETUP, TAG_UNTESTED.to_owned()));
+                }
+                rows
+            }
+            PlayCheck::Stopped { .. } => Vec::new(),
+        };
+        let (mark, title) = match &check {
+            PlayCheck::Stopped { .. } => (
+                Mark::Problem,
+                CHECK_STOPPED.replace("{n}", CHECK_STOPPED_ONE),
+            ),
+            PlayCheck::Warned => {
+                let n = warned_rows.len();
+                let count = if n == 1 {
+                    CHECK_WARNED_ONE.to_owned()
+                } else {
+                    CHECK_WARNED_MANY.replace("{n}", &n.to_string())
+                };
+                (Mark::Warning, CHECK_WARNED.replace("{n}", &count))
+            }
+        };
+        let mut action = None;
+        widgets::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                big_mark(ui, &t, mark);
+                ui.label(
+                    RichText::new(&title)
+                        .size(18.0)
+                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                );
+            });
+            ui.add_space(layout::SECTION_HEADER_GAP);
+            match &check {
+                PlayCheck::Stopped { name, why, fix } => {
+                    widgets::Row {
+                        title: name,
+                        sub: None,
+                        selected: false,
+                    }
+                    .show(ui, |ui| {
+                        if widgets::small_button(ui, widgets::ButtonKind::Ghost, FIX).clicked() {
+                            action = Some(CheckAction::Fix(*fix));
+                        }
+                        widgets::tag_icon(ui, widgets::Tone::Err, Some(Icon::Err), why);
+                    });
+                }
+                PlayCheck::Warned => {
+                    for (name, why) in &warned_rows {
+                        widgets::Row {
+                            title: name,
+                            sub: None,
+                            selected: false,
+                        }
+                        .show(ui, |ui| {
+                            if *name == ROW_MOD_SETUP {
+                                if widgets::small_button(
+                                    ui,
+                                    widgets::ButtonKind::Ghost,
+                                    RUN_STABILITY_TEST,
+                                )
+                                .clicked()
+                                {
+                                    action = Some(CheckAction::RunTest);
+                                }
+                                if revert
+                                    && widgets::small_button_icon(
+                                        ui,
+                                        widgets::ButtonKind::Ghost,
+                                        Some(Icon::Undo),
+                                        REVERT_STABLE,
+                                    )
+                                    .clicked()
+                                {
+                                    action = Some(CheckAction::Revert);
+                                }
+                            }
+                            widgets::tag_icon(ui, widgets::Tone::Warn, Some(Icon::Warn), why);
+                        });
+                        ui.add_space(layout::ROWS_GAP);
+                    }
+                }
+            }
+            ui.add_space(layout::SECTION_HEADER_GAP);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = layout::ABAR_GAP;
+                match &check {
+                    PlayCheck::Stopped { fix, .. } => {
+                        if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked() {
+                            action = Some(CheckAction::Fix(*fix));
+                        }
+                        if widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Ghost,
+                            Some(Icon::Refresh),
+                            CHECK_AGAIN,
+                        )
+                        .clicked()
+                        {
+                            action = Some(CheckAction::Again);
+                        }
+                    }
+                    PlayCheck::Warned => {
+                        if widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Primary,
+                            Some(Icon::Play),
+                            PLAY_ANYWAY,
+                        )
+                        .clicked()
+                        {
+                            action = Some(CheckAction::PlayAnyway);
+                        }
+                        if widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL).clicked() {
+                            action = Some(CheckAction::Cancel);
+                        }
+                    }
+                }
+            });
+        });
+        match action {
+            Some(CheckAction::Cancel) => self.check = None,
+            Some(CheckAction::Again) => {
+                // Read everything again and press Play for the person once the reads are in.
+                self.check = None;
+                self.state.config = Fetch::Idle;
+                cx.shell.play_requested = true;
+            }
+            Some(CheckAction::Fix(view)) => {
+                self.check = None;
+                cx.shell.go_to = Some(view);
+            }
+            Some(CheckAction::PlayAnyway) => self.play(cx, true),
+            Some(CheckAction::RunTest) => {
+                self.check = None;
+                run_stability_test(cx);
+            }
+            Some(CheckAction::Revert) => {
+                self.ask_revert(cx);
+            }
+            None => {}
+        }
+    }
+
     /// The Setup card: one row per readiness row, each a click target for the page that owns it (rule 9).
     fn setup_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let rows = self.state.rows();
+        // The storage row shows only when it needs a look, as in the demo.
+        let rows: Vec<Row> = self
+            .state
+            .rows()
+            .into_iter()
+            .filter(|r| r.id != RowId::Storage || r.level != Level::Ok)
+            .collect();
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_SETUP);
-            ui.add_space(6.0);
             for row in &rows {
                 let m = mark_of(row.level);
                 let detail = row_detail(row);
@@ -1027,13 +1203,12 @@ impl Home {
                 if clicked {
                     cx.shell.go_to = Some(row.id.home());
                 }
-                ui.add_space(6.0);
                 if row.id == RowId::Ttw
                     && let Some((sub, m, word)) = self.mods_row()
                 {
                     let clicked = widgets::Row {
                         title: ROW_MODS,
-                        sub: Some(&sub),
+                        sub: None,
                         selected: false,
                     }
                     .show(ui, |ui| {
@@ -1050,7 +1225,6 @@ impl Home {
                     if clicked {
                         cx.shell.go_to = Some(View::Page(PageId::Mods));
                     }
-                    ui.add_space(6.0);
                 }
             }
         });
@@ -1246,8 +1420,10 @@ pub(super) fn untested_banner(
 ) -> Option<BannerAction> {
     let warn = t.warn.color();
     let mut action = None;
+    // `CARD_GAP` to the next block in all: the parent's item spacing comes on top of the margin.
+    #[allow(clippy::cast_possible_truncation)]
     let gap = egui::Margin {
-        bottom: 12,
+        bottom: (layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0) as i8,
         ..egui::Margin::ZERO
     };
     let shown = egui::Frame::new()
@@ -1365,6 +1541,7 @@ fn mark_word(row: &Row) -> &'static str {
         (Level::Ok, _) => MARK_OK,
         (Level::Warning, _) => MARK_WARNING,
         (Level::Problem, _) => MARK_PROBLEM,
+        (Level::NotSet, Why::TtwReady | Why::TtwNeedsSources) => MARK_NOT_ADDED,
         (Level::NotSet, _) => MARK_NOT_SET,
         (Level::Elsewhere, _) => MARK_NOT_CHECKED,
         (Level::Checking, _) => MARK_CHECKING,
@@ -1513,6 +1690,17 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         Fixture::new("first-run", seen(State::ready(Config::with(file, &[])))),
         Fixture::new("ready", seen(State::ready(all.clone()))),
+        Fixture {
+            name: "no-storage",
+            page: Box::new(seen(State::ready(Config::with(
+                file,
+                &[(Key::NewVegas, "/games/steamapps/common/Fallout New Vegas")],
+            )))),
+            shell: ShellState {
+                new_vegas: Some("/games/steamapps/common/Fallout New Vegas".to_owned()),
+                ..ShellState::default()
+            },
+        },
         untested_fixture(&all),
         Fixture::new(
             "no-instance",
@@ -1667,7 +1855,7 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let mut h = harness("ready", exec.clone());
         h.run();
-        h.get_by_label(PLAY_BIG).click();
+        h.get_by_label(msg::PLAY).click();
         for _ in 0..100 {
             h.run_steps(2);
             if !exec.calls.lock().unwrap().is_empty() {
@@ -1702,7 +1890,7 @@ mod tests {
         *exec.answer.lock().unwrap() = name_answer;
         let mut h = harness("started", exec.clone());
         h.run();
-        h.get_by_label(STOP_GAME).click();
+        h.state_mut().shell_mut().stop_requested = true;
         for _ in 0..100 {
             h.run_steps(2);
             if !exec.calls.lock().unwrap().is_empty() {
@@ -1760,18 +1948,17 @@ mod tests {
     }
 
     #[test]
-    fn a_blocked_play_explains_and_its_fix_opens_the_owning_page() {
+    fn a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page() {
         covers(&[ids::gui::pages::PLAY_BLOCKED]);
         let exec = Arc::new(Recording::default());
-        let mut h = harness("first-run", exec.clone());
+        let mut h = harness("no-storage", exec.clone());
         h.run();
-        h.get_by_label(PLAY_BIG).click();
+        h.get_by_label(msg::PLAY).click();
         h.run();
-        let dialog = h.state().dialogs().current().cloned().unwrap();
-        assert_eq!(dialog.error, Some(msg::PLAY_NO_GAME));
-        assert_eq!(dialog.body[0], msg::PLAY_NO_GAME.detail);
-        // The error is an error surface of its own: it can be copied from the dialog.
-        assert!(h.query_all_by_label(msg::COPY_DETAILS).next().is_some());
+        assert!(h.state().dialogs().current().is_none(), "no dialog opens");
+        assert!(h.query_by_label("Play stopped: 1 check failed").is_some());
+        assert!(h.query_by_label(CHECK_AGAIN).is_some());
+        assert!(h.query_by_label(STATE_STOPPED).is_some());
         h.get_all_by_label(FIX).last().unwrap().click();
         h.run_steps(4);
         assert_eq!(h.state().view(), View::Page(PageId::Settings));
@@ -1779,6 +1966,62 @@ mod tests {
             exec.calls.lock().unwrap().iter().all(|c| c[0] != "run"),
             "the game was not started"
         );
+    }
+
+    #[test]
+    fn check_again_clears_the_card_and_presses_play_again() {
+        let exec = Arc::new(Recording::default());
+        let mut h = harness("no-instance", exec);
+        h.run();
+        h.get_by_label(msg::PLAY).click();
+        h.run();
+        h.get_by_label(CHECK_AGAIN).click();
+        h.run_steps(6);
+        assert!(h.query_by_label(CHECK_AGAIN).is_some(), "stopped again");
+    }
+
+    #[test]
+    fn warnings_show_on_the_page_before_the_game_starts() {
+        let exec = Arc::new(Recording::default());
+        let mut h = harness("untested", exec.clone());
+        h.run();
+        assert!(h.query_all_by_label(STATE_WARNINGS).count() > 0);
+        h.get_by_label(msg::PLAY).click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Before you play: 1 warning").is_some());
+        assert!(h.query_by_label(PLAY_ANYWAY).is_some());
+        assert!(exec.calls.lock().unwrap().iter().all(|c| c[0] != "run"));
+        h.get_by_label(CANCEL).click();
+        h.run_steps(4);
+        assert!(h.query_by_label(PLAY_ANYWAY).is_none());
+        h.get_by_label(msg::PLAY).click();
+        h.run_steps(4);
+        h.get_by_label(PLAY_ANYWAY).click();
+        for _ in 0..100 {
+            h.run_steps(2);
+            if exec.calls.lock().unwrap().iter().any(|c| c[0] == "run") {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let waiting = registry::command("run").is_some_and(|c| c.awaits.is_some());
+        assert!(waiting, "Play anyway starts the game");
+    }
+
+    #[test]
+    fn a_failed_launch_never_says_ready() {
+        let exec = Arc::new(Recording::default());
+        let mut h = harness("run-failed", exec);
+        h.run();
+        assert!(h.query_all_by_label(STATE_STOPPED).count() > 0);
+        assert!(h.query_by_label(LINE_PLAY_STOPPED).is_some());
+        assert!(h.query_by_label(STATE_READY).is_none());
+        assert!(h.query_by_label(RAUL_READY).is_none());
+        let home = Home::with(State {
+            launch: Launch::Failed("no".into()),
+            ..State::default()
+        });
+        assert_eq!(home.state_line(), STATE_STOPPED_HEADER);
     }
 
     /// Home as it is a few seconds after a game was started from it in `instance`.
@@ -2130,13 +2373,16 @@ mod tests {
             let mut shell = super::super::ShellState::default();
             let mut home = playable_home(&dir);
             let tokens = crate::theme::Display::default().tokens();
-            home.play(&mut PageCx {
-                tokens: &tokens,
-                shell: &mut shell,
-                dialogs: &mut crate::dialog::Dialogs::default(),
-                jobs: &mut jobs,
-                repaint: None,
-            });
+            home.play(
+                &mut PageCx {
+                    tokens: &tokens,
+                    shell: &mut shell,
+                    dialogs: &mut crate::dialog::Dialogs::default(),
+                    jobs: &mut jobs,
+                    repaint: None,
+                },
+                false,
+            );
             background_until(&mut home, &mut shell, &mut jobs, "the game starts", |h| {
                 h.state.launch == Launch::Started
             });
@@ -2183,7 +2429,10 @@ mod tests {
         );
         assert!(h.query_by_label_contains("Stop ·").is_some());
         assert!(h.query_by_label_contains("Playing ·").is_some());
-        assert!(h.get_by_label(PLAY_BIG).accesskit_node().is_disabled());
+        assert!(
+            h.query_by_label(msg::PLAY).is_none(),
+            "Play gives way to Stop"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2305,7 +2554,7 @@ mod tests {
         h.run();
         assert!(h.query_by_label(RAUL_ENDED).is_some(), "says it ended");
         assert!(
-            h.query_by_label(STOP_GAME).is_none(),
+            h.query_by_label_contains("Stop ·").is_none(),
             "no Stop for a game that is gone"
         );
         assert!(h.query_by_label(STATE_RUNNING).is_none());
@@ -2339,7 +2588,7 @@ mod tests {
         let mut h = show(running_in(&dir, true));
         h.run();
         assert!(h.query_by_label(RAUL_ENDED_STOPPED).is_some());
-        assert!(h.query_by_label(PLAY_BIG).is_some());
+        assert!(h.query_by_label(msg::PLAY).is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2349,10 +2598,10 @@ mod tests {
         lock(&dir, std::process::id(), "run nv-rs");
         let mut h = show(running_in(&dir, false));
         h.run();
-        assert!(h.query_by_label(RAUL_STARTED).is_some());
-        assert!(h.query_by_label(STOP_GAME).is_some());
+        assert!(h.query_all_by_label(STATE_RUNNING).count() > 0);
+        assert!(h.query_by_label_contains("Stop ·").is_some());
         assert!(
-            h.get_by_label(PLAY_BIG).accesskit_node().is_disabled(),
+            h.query_by_label(msg::PLAY).is_none(),
             "Play is not offered while a game of this Instance runs"
         );
         let _ = std::fs::remove_dir_all(&dir);

@@ -21,7 +21,6 @@ use std::sync::Arc;
 /// when it is converted; do not add one.
 const NOT_CONVERTED: &[&str] = &[
     "doctor",
-    "home",
     "load-order",
     "lod",
     "lod-settings",

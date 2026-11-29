@@ -38,8 +38,6 @@ crate::texts!(TEXTS {
     RUN = "Run all checks";
     RUN_AGAIN = "Run all checks again";
     CANCEL = "Cancel";
-    INTRO_TITLE = "Check the whole setup";
-    INTRO_BODY = "The Doctor looks at the game folder, the storage, the engine, the load order, LOD and the rest of the setup, and tells you what to fix and where. It only reads: nothing changes until you press a fix.";
     NOT_CHECKED = "Not checked";
     CHECKING = "Checking";
     FOUND = "Found";
@@ -461,22 +459,6 @@ impl Page for Doctor {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         self.advance(cx);
-        if self.running.is_none() && self.done.is_none() {
-            intro(ui);
-        }
-        if let Some(run) = &self.running {
-            let total = run
-                .found
-                .as_ref()
-                .map_or(0, |f| checks::checks(&f.setup).len());
-            let fraction = if total == 0 {
-                None
-            } else {
-                #[allow(clippy::cast_precision_loss)]
-                Some(run.revealed as f32 / total as f32)
-            };
-            widgets::progress(ui, fraction);
-        }
         // What the groups show: a finished run, the run that is on its way (items past the reveal are not checked
         // yet), or, before any run, the list as it stands with nothing checked.
         let (found, revealed): (Findings, usize) = match (&self.running, &self.done) {
@@ -502,13 +484,13 @@ impl Page for Doctor {
             && self.running.is_none()
         {
             let t = *cx.tokens;
-            ui.label(egui::RichText::new(note).color(t.muted.color()));
+            crate::blocks::text_lines(ui, &t, &[note.as_str()]);
         }
         let mut index = 0;
-        for (n, (title, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
+        for (n, (_, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
             let first = index;
             index += items.len();
-            section_counted(ui, GROUP_IDS[n], title, Some(items.len()), |ui| {
+            section_counted(ui, GROUP_IDS[n], GROUP_TITLES[n], Some(items.len()), |ui| {
                 for (i, check) in items.iter().enumerate() {
                     let position = first + i;
                     let shown = if position < revealed {
@@ -550,14 +532,13 @@ enum Shown {
     Pending(bool),
 }
 
-/// The not-run explanation.
-fn intro(ui: &mut egui::Ui) {
-    widgets::card(ui, |ui| {
-        ui.label(egui::RichText::new(INTRO_TITLE).strong());
-        ui.add_space(4.0);
-        ui.label(INTRO_BODY);
-    });
-}
+/// The demo's names of the four groups, in the order of `raul_core::checks::doctor_groups`.
+const GROUP_TITLES: [&str; 4] = [
+    "Game and storage",
+    "Engine and Toolbox",
+    "Mods and plugins",
+    "This profile",
+];
 
 /// One item: its name, the tone tag and, for a result that is not fine, the fix. Returns the page the fix opens
 /// when it was pressed.
@@ -679,10 +660,11 @@ mod tests {
     }
 
     #[test]
-    fn not_run_explains_the_doctor_and_checks_nothing() {
+    fn not_run_checks_nothing_and_has_no_intro_text() {
         let mut h = harness("not-run");
         h.run_steps(3);
-        assert!(h.query_by_label(INTRO_TITLE).is_some());
+        assert!(h.query_by_label_contains("It only reads").is_none());
+        assert!(h.query_by_label("Game and storage").is_some());
         assert!(h.query_by_label(RUN).is_some());
         assert!(h.query_by_label(CANCEL).is_none());
         assert_eq!(h.query_all_by_label(NOT_CHECKED).count(), total());
@@ -696,7 +678,6 @@ mod tests {
         h.run_steps(2);
         assert!(h.query_by_label(CANCEL).is_some());
         assert!(h.query_by_label(RUN).is_none());
-        assert!(h.query_by_label(INTRO_TITLE).is_none());
         assert_eq!(h.query_all_by_label(CHECKING).count(), 1);
         assert_eq!(h.query_all_by_label(NOT_CHECKED).count(), total() - 7);
         assert!(h.query_all_by_label("Found").next().is_some());
