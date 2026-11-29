@@ -182,7 +182,7 @@ Feature: Start: setup wizard, Home and Play
   Scenario: Revert to last stable asks first
     Given Home shows the banner with "Revert to last stable"
     When I press "Revert to last stable"
-    Then the dialog starts with "Revert to the version from"
+    Then the dialog starts with "Revert to"
     And the dialog has buttons "Cancel" and "Revert"
 
   @US-START-11

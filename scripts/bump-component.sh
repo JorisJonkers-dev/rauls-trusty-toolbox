@@ -28,7 +28,9 @@ if [ "$dir" = nvmod-rs ]; then
   loot="$(sed -n '/^name = "loot-rs"/,/^\[tool\]/p; /^\[tool.source\]/,/^$/p' components/nvmod-rs/tools.lock.toml | sed -n 's/^tag = "\(v[0-9.]*\)".*/\1/p' | head -n1)"
   [ -n "$loot" ] || { echo "nvmod's tools.lock.toml has no loot-rs tag" >&2; exit 1; }
   checkout_tag loot-rs "$loot"
-  sed -i -E "s#^(loot-rs = \{ git = \"https://github.com/JorisJonkers-dev/loot-rs\", tag = \")v[0-9.]+(\" \})#\1$loot\2#" Cargo.toml
+  # Write to a temporary file: `sed -i` takes its backup suffix differently on BSD (macOS) and GNU sed.
+  sed -E "s#^(loot-rs = \{ git = \"https://github.com/JorisJonkers-dev/loot-rs\", tag = \")v[0-9.]+(\" \})#\1$loot\2#" Cargo.toml > Cargo.toml.tmp
+  mv Cargo.toml.tmp Cargo.toml
   echo "moved $component $tag, loot-rs $loot"
 else
   echo "moved $component $tag"

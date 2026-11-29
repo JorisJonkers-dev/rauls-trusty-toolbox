@@ -28,6 +28,11 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
+/// Width of the label column of the review (`dl.kv`, 150 px in the demo; Version, Plugins and Group stay on one line).
+const REVIEW_LABEL_WIDTH: f32 = 110.0;
+/// Height of the group select (`select.inp` with `height:34px`).
+const REVIEW_SELECT_HEIGHT: f32 = 34.0;
+
 crate::texts!(TEXTS {
     INSTALL = "Install mod…";
     TITLE = "Install a mod";
@@ -60,7 +65,6 @@ crate::texts!(TEXTS {
     VERSION = "Version";
     PLUGINS = "Plugins";
     FILES_ONLY = "None · files only";
-    FILES = "Files";
     OPTIONS = "Options";
     DEFAULTS = "Defaults";
     GROUP = "Group";
@@ -1035,16 +1039,18 @@ impl Panel {
             });
     }
 
+    /// `.kv` first column in the demo's dialog (`dl.kv`: 150 px, here a little less for the dialog's own padding).
     fn reviewing(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let plan = self.state.plan.clone().unwrap_or_default();
         Self::title(ui, &REVIEW_TITLE.replace("{name}", &plan.name));
         egui::Grid::new("install-review")
             .num_columns(2)
-            .spacing([24.0, 8.0])
+            .min_col_width(REVIEW_LABEL_WIDTH)
+            .spacing([12.0, 6.0])
             .show(ui, |ui| {
                 if let Some(v) = &plan.version {
                     Self::muted(ui, t, VERSION);
-                    ui.label(RichText::new(v).monospace());
+                    ui.label(v);
                     ui.end_row();
                 }
                 Self::muted(ui, t, PLUGINS);
@@ -1057,23 +1063,46 @@ impl Panel {
                     }
                 });
                 ui.end_row();
-                Self::muted(ui, t, FILES);
-                ui.label(plan.files.to_string());
-                ui.end_row();
                 if let Some(options) = self.chosen_options() {
                     Self::muted(ui, t, OPTIONS);
                     ui.add(egui::Label::new(options).wrap());
                     ui.end_row();
                 }
                 Self::muted(ui, t, GROUP);
-                let picker = egui::ComboBox::from_id_salt("install-group")
-                    .selected_text(self.group.clone().unwrap_or_else(|| UNGROUPED.to_owned()))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.group, None, UNGROUPED);
-                        for g in self.groups.list() {
-                            ui.selectable_value(&mut self.group, Some(g.name.clone()), &g.name);
+                // `select.inp`: a sunk field, 34 high, radius 12, no border.
+                let picker = ui
+                    .scope(|ui| {
+                        let v = ui.visuals_mut();
+                        let radius = egui::CornerRadius::same(widgets::sizes::ROW_RADIUS);
+                        for w in [
+                            &mut v.widgets.inactive,
+                            &mut v.widgets.hovered,
+                            &mut v.widgets.active,
+                            &mut v.widgets.open,
+                        ] {
+                            w.bg_fill = t.sunk.color();
+                            w.weak_bg_fill = t.sunk.color();
+                            w.bg_stroke = egui::Stroke::NONE;
+                            w.corner_radius = radius;
                         }
-                    });
+                        ui.spacing_mut().interact_size.y = REVIEW_SELECT_HEIGHT;
+                        egui::ComboBox::from_id_salt("install-group")
+                            .width(200.0)
+                            .selected_text(
+                                self.group.clone().unwrap_or_else(|| UNGROUPED.to_owned()),
+                            )
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.group, None, UNGROUPED);
+                                for g in self.groups.list() {
+                                    ui.selectable_value(
+                                        &mut self.group,
+                                        Some(g.name.clone()),
+                                        &g.name,
+                                    );
+                                }
+                            })
+                    })
+                    .inner;
                 picker
                     .response
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, GROUP));

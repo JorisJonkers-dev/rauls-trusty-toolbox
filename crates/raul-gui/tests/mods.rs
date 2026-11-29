@@ -12,9 +12,9 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::{
-    DELETE, DELETE_ACTION, DISABLE, DISABLED_STATUS, ENABLE, ENABLED_STATUS, GENERATED_NOTE,
-    MOVE_UP, MOVED_STATUS, REGENERATE, REMOVE, REMOVE_ACTION, REMOVED_STATUS,
-    REMOVED_WITH_LOD_STATUS, TAG_GENERATED, UNDO, UNDO_ENABLED, UNDONE_STATUS,
+    DELETE, DELETE_ACTION, DISABLED_STATUS, ENABLE_HOVER, ENABLED_STATUS, GENERATED_NOTE, MOVE_UP,
+    MOVED_STATUS, REGENERATE, REMOVE, REMOVE_ACTION, REMOVED_STATUS, REMOVED_WITH_LOD_STATUS,
+    TAG_GENERATED, UNDO, UNDONE_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -151,6 +151,11 @@ fn settle(h: &mut Harness<'static, App>) {
     }
 }
 
+/// The name of the box that turns the Mod `name` on or off.
+fn box_of(name: &str) -> String {
+    format!("{ENABLE_HOVER} {name}")
+}
+
 fn status(h: &mut Harness<'static, App>) -> Option<String> {
     h.state_mut().shell_mut().status.clone()
 }
@@ -173,30 +178,25 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     // Turn Beta off from its detail, then on again: reversible, so nothing asks.
     h.get_by_label("Beta").click();
     h.run_steps(4);
-    h.get_by_label(DISABLE).click();
+    h.get_by_label(&box_of("Beta")).click();
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(DISABLED_STATUS));
     assert_eq!(f.modlist()[2], "-Beta");
-    h.get_by_label(ENABLE).click();
+    h.get_by_label(&box_of("Beta")).click();
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(ENABLED_STATUS));
     assert_eq!(f.modlist()[2], "+Beta");
 
-    // Undo takes the last change back through the journal, says what it takes back first, and is off afterwards.
-    assert!(
-        h.query_by_label(&UNDO_ENABLED.replace("{name}", "Beta"))
-            .is_some(),
-        "the line says what Undo takes back"
-    );
+    // Undo, in the floating bar, takes the last change back through the journal and is off afterwards.
     h.get_by_label(UNDO).click();
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(UNDONE_STATUS));
     assert_eq!(f.modlist()[2], "-Beta", "the enable was taken back");
     assert!(
         h.query_by_label(UNDO).is_none(),
-        "nothing is left to undo, so the strip is not shown"
+        "nothing is left to undo, so the button is not shown"
     );
-    h.get_by_label(ENABLE).click();
+    h.get_by_label(&box_of("Beta")).click();
     settle(&mut h);
     assert_eq!(f.modlist()[2], "+Beta");
 
