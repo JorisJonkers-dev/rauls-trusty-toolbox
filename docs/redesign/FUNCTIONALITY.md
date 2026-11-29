@@ -3,7 +3,7 @@
 Source of truth: the clickable demo (`../design/demo/index.html`, built from `../design/demo/src/`). This list names every function the
 demo shows, grouped by place in the app. Each function has a stable id `F-<AREA>-NN`, the demo handlers that mock it
 (`A.<name>` are click or key handlers in `../design/demo/src/actions.js`; `IN.<name>` are input handlers), the user stories
-that describe it (`stories/`, Gherkin in `features/`) and screenshots (`../design/screenshots/` are the 89 design pictures;
+that describe it (`stories/`, Gherkin in `features/`) and screenshots (`../design/screenshots/` are the design pictures, 1 to 89 for the first demo and 90 up for the Mod lists work;
 `screens/<area>/` are the pictures taken while walking each story).
 
 Rules of this file:
@@ -17,7 +17,8 @@ Rules of this file:
 
 Areas: SHELL (window, top bar, sidebar, status line, action bar), OVERLAY (toasts, undo, dialogs, menus, palette),
 ACCESS (focus, keyboard, display options), SETUP (wizard), HOME, PLAY, MODS (list), INSTALL (install dialog), TEST
-(stability, benchmark, pictures, log), VERS (versions), PROF (profiles), LOAD, LOD, TTW, SYSTEM, DOCTOR, SETTINGS.
+(stability, benchmark, pictures, log), VERS (versions), PROF (profiles), LOAD, LOD, TTW, SYSTEM, DOCTOR, SETTINGS, LISTS (Mod lists),
+NEXUS (the Nexus key), IMPORT (import and export) and EXTRA (other things raul does; `COMMANDS.md` has every command).
 
 ## Shell: window, top bar, sidebar, status line (every page)
 
@@ -924,6 +925,295 @@ Sections fold; Game installations open by default.
 - Demo handlers: `A.secS`
 - Stories: US-PAGES-32
 - Screenshots: none
+
+
+## Mod lists
+
+Choose, plan, install and download. The design for GUI-23 (#720); the window is built to it in #690. `raul modlist` does the work today; the planned parts are marked.
+
+### F-LISTS-01 Mod lists tab
+
+Mods > `Mod lists`: `Bundled with the Toolbox` (Beautiful: name, text, `332 mods`, size, `Needs TTW`) and `My lists` (`No lists of your own yet.` while empty). Rows are whole-row targets. A banner shows a run that is going, stopped or finished. Palette: `Mod lists`, `Import a Mod list…`, `Export this profile as a Mod list…`. Planned, not in raul yet: "My lists" (a library of imported lists); `raul modlist` takes a path to a file. No issue exists for it yet.
+
+- Demo handlers: `A.tab('lists')`, `A.mlOpen`, `A.mlBack`, `mlChoose`
+- Stories: US-LISTS-01
+- Screenshots: `../design/screenshots/91-mod-lists-choose.png`, `../design/screenshots/129-mod-lists-my-lists.png`
+
+### F-LISTS-02 The plan
+
+Header card (name, text, `332 mods`, size, `Needs TTW`), four tiles (`Present`, `Ready to install`, `To download`, `Switched off`), search, filters, groups with `n of N present`, rows with number, name, where to get it, `Off` with its reason and a state. A row opens to file, size, place and note. Built: `raul modlist plan`.
+
+- Demo handlers: `mlPlan`, `mlRowHTML`, `mlDetail`, `A.mlRow`, `A.mlFold`
+- Stories: US-LISTS-02
+- Screenshots: `../design/screenshots/92-mod-list-plan.png`
+
+### F-LISTS-03 Search, filters and long lists
+
+Search by name; filters `All`, `Ready`, `To download`, `Present`, `Off` with counts; at most 40 rows per group and 120 while filtering, then `Show N more`; `Clear filters`. 332 mods stay fast.
+
+- Demo handlers: `IN.mlq`, `A.mlFilt`, `A.mlMore`, `A.mlClear`
+- Stories: US-LISTS-03
+- Screenshots: `../design/screenshots/93-mod-list-plan-to-download.png`
+
+### F-LISTS-04 Needs Tale of Two Wastelands
+
+Warning with `Add TTW…` (not added) or `Turn TTW on` (off here); `Install` is off until then.
+
+- Demo handlers: `A.ttwStart`, `A.ttwToggle`
+- Stories: US-LISTS-04
+- Screenshots: `../design/screenshots/94-mod-list-needs-ttw.png`
+
+### F-LISTS-05 Install confirmation
+
+`Install N mods into <profile>?`: what is added in list order, what is switched off, that every mod already there stays and nothing is removed, questions that wait, that plugins are sorted afterwards, how many are still to download. Built: `raul modlist install` (add, leave alone, sort).
+
+- Demo handlers: `A.mlInstall`, `mlDlg`
+- Stories: US-LISTS-05
+- Screenshots: `../design/screenshots/95-mod-list-install-confirm.png`
+
+### F-LISTS-06 Install progress
+
+Stage (`Installing mods`, `Sorting the plugins`), `n of N`, the mod now installing, `about m min left`, a bar, `Cancel` in the floating bar; the status line shows it everywhere; leaving and coming back keeps it going. Mods are added to the profile one by one; the run makes one version. Planned, not in raul yet: the run state, minutes left and Cancel (the command is safe to run again and has none of them); #690.
+
+- Demo handlers: `mlStart`, `mlStep`, `A.mlCancel`
+- Stories: US-LISTS-06
+- Screenshots: `../design/screenshots/96-mod-list-installing.png`
+
+### F-LISTS-07 Install questions
+
+A mod whose installer asks questions stays staged; `Answer…` opens the install options dialog for each in turn with `n more mods after this`; `Skip this mod` leaves it staged. Built: staged mods (`raul install --interactive` answers them); recording answers is #682.
+
+- Demo handlers: `A.mlAsk`, `A.mlAskNext`, `A.mlAskSkip`
+- Stories: US-LISTS-07
+- Screenshots: `../design/screenshots/98-mod-list-questions.png`
+
+### F-LISTS-08 Downloads by hand
+
+`Open page` or `Source link` (with the note of a by-hand mod); `Open next 10 pages`; `Waiting for the file` and `Watching your Downloads folder`; `Found the file`; a file with the right name and the wrong size or checksum is refused with its reason (`It was not used`) and `Open page again`; `Stop watching`. Built: `raul modlist fetch --open`, `raul modlist watch`.
+
+- Demo handlers: `mlWatch`, `A.mlOpenPage`, `A.mlOpenTen`, `A.mlUnwatch`
+- Stories: US-LISTS-08
+- Screenshots: `../design/screenshots/99-mod-list-waiting-for-file.png`, `../design/screenshots/100-mod-list-wrong-file.png`
+
+### F-LISTS-09 Done: what is still missing
+
+`N mods installed, M switched off as the list says`; `Still to download` (`Show`), `Waiting for your answers`, `Failed` (`Retry all`), `Plugins: Sorted`; `Done`.
+
+- Demo handlers: `mlRunCard`
+- Stories: US-LISTS-09
+- Screenshots: `../design/screenshots/97-mod-list-done.png`
+
+### F-LISTS-10 Stop and resume
+
+`Install stopped at n of N` with the reason (`You cancelled it`, `The Toolbox was closed`), `Discard`, `Resume`; mods installed so far stay; a run that was going at a restart comes back stopped. Planned, not in raul yet: the saved run state (today a new run simply skips what is in the profile); #690.
+
+- Demo handlers: `A.mlResume`, `A.mlDiscard`, `mlAfterLoad`
+- Stories: US-LISTS-10
+- Screenshots: `../design/screenshots/101-mod-list-stopped.png`
+
+### F-LISTS-11 Install errors
+
+`Not enough space to go on` (names the mod and the space it needs; `Copy details`, `Free up space…`, `Try again`); a failed mod does not stop the run (`Failed` with its reason, `Retry`, `Skip`); `The Instance is in use` while the game runs. Built: a failed mod is reported and the run goes on. Planned, not in raul yet: the named errors for a full disk and a busy Instance; #690.
+
+- Demo handlers: `A.mlRetry`, `A.mlSkip`, scenarios `mlDisk`, `mlFail`
+- Stories: US-LISTS-11
+- Screenshots: `../design/screenshots/102-mod-list-error-disk.png`, `../design/screenshots/103-mod-list-failed-mod.png`, `../design/screenshots/104-mod-list-instance-in-use.png`
+
+### F-LISTS-12 A list in setup
+
+The profile step has six cards of one size: three examples, `Empty`, `Beautiful list` (`Needs TTW`) and `Import a Mod list` (`From a file`). `Beautiful list` makes an empty profile of that name and opens its plan after setup.
+
+- Demo handlers: `A.wizProf`, `A.wizFinish`
+- Stories: US-LISTS-12
+- Screenshots: `../design/screenshots/90-wizard-6-profile-with-lists.png`
+
+## Nexus Mods key
+
+Settings > `Nexus Mods`. Built: `raul nexus key set`, `status`, `clear`. Nexus allows personal keys for personal use only; a public release needs an app registration or written permission (#692). The demo has no registration or sign-in flow and invents none.
+
+### F-NEXUS-01 Key field
+
+Section `Nexus Mods` (folded by default; its header shows `No key`, `Premium`, `Free`, `Refused`, `Not checked` or `Key saved`). `Nexus key` with a masked field, `Get your key` (external link) and `Save`; `Saving…` then `Checking…`. A saved key shows dots only and is never shown again.
+
+- Demo handlers: `nxSettings`, `A.nxSave`, `A.nxLink`
+- Stories: US-NEXUS-01
+- Screenshots: `../design/screenshots/105-nexus-no-key.png`, `../design/screenshots/106-nexus-premium.png`
+
+### F-NEXUS-02 Check result
+
+Premium (`Premium`, account name, `450 requests left this hour, 19,400 today`, `Automatic`), Free (`Free`, `By hand`), refused (`Nexus refused this key`), no connection (`Not checked: no connection`; the key is kept; `Check` again).
+
+- Demo handlers: `nxCheck`, `nxOutcome`
+- Stories: US-NEXUS-02
+- Screenshots: `../design/screenshots/106-nexus-premium.png`, `../design/screenshots/107-nexus-free.png`, `../design/screenshots/108-nexus-refused.png`, `../design/screenshots/109-nexus-offline.png`
+
+### F-NEXUS-03 Where it is kept
+
+`Kept in`: `Your system keyring`; `A private file only you can read` (`This computer has no keyring`); `The NEXUS_API_KEY setting of this computer` (`Change it where it is set`; Replace and Remove are off).
+
+- Demo handlers: `nxKept`, scenarios `nxNoRing`, `nxEnv`
+- Stories: US-NEXUS-03
+- Screenshots: `../design/screenshots/110-nexus-private-file.png`, `../design/screenshots/111-nexus-environment.png`
+
+### F-NEXUS-04 Replace and remove
+
+`Replace` shows the field and focuses it; `Remove…` asks `Remove the Nexus key?` (`Files you downloaded stay.`).
+
+- Demo handlers: `A.nxReplace`, `A.nxRemove`, `A.nxRemoveOk`
+- Stories: US-NEXUS-03
+- Screenshots: `../design/screenshots/112-nexus-remove-confirm.png`
+
+### F-NEXUS-05 Prompt on a plan
+
+A plan with Nexus mods to get and no key: `Add your Nexus key to download for you` with `Not now` and `Add key…` (a small dialog: masked field, `Saving the key`, `Checking it with Nexus`, the result).
+
+- Demo handlers: `nxPrompt`, `A.nxKeyDlg`
+- Stories: US-NEXUS-04
+- Screenshots: `../design/screenshots/113-mod-list-key-prompt.png`
+
+### F-NEXUS-06 Free accounts
+
+One clear path: `Free account: download by hand` (once), `Open page`, download, the Toolbox picks the file up. No `Download` button. The `nxm://` link path is not designed here (#686).
+
+- Demo handlers: `nxPrompt`
+- Stories: US-NEXUS-04
+- Screenshots: `../design/screenshots/107-nexus-free.png`
+
+### F-NEXUS-07 Automatic downloads (Premium)
+
+Planned, not in raul yet (#685): `Download N mods` (up to 20 at a time) starts a queue with `Downloading`, `n of N`, the mod, `MB/s`, size so far and total, `about … left`, the next three as `Queued`, `Pause`, `Resume download`, and at the end `N files downloaded and checked` with `Install…`. A run going at a restart comes back as `Download stopped at n of N` with `Resume`. Today the Nexus client can ask for a link and nothing downloads with it.
+
+- Demo handlers: `nxCard`, `nxStep`, `A.nxGoDl`, `A.nxPause`, `A.nxResume`
+- Stories: US-NEXUS-05
+- Screenshots: `../design/screenshots/114-mod-list-download-running.png`
+
+### F-NEXUS-08 Download problems
+
+Planned, not in raul yet (#685): a damaged file (`The file was damaged. Downloading it again`), the request limit (`Nexus limit reached`, `continues at 14:00, in about 38 min`, `Check again`), Premium ended or the key removed during a run (the run stops, says how many are done and that the rest is by hand, `Copy details`).
+
+- Demo handlers: scenarios `nxBad`, `nxLimit`, `nxEnd`; `A.nxRemoveOk`
+- Stories: US-NEXUS-06
+- Screenshots: `../design/screenshots/115-mod-list-download-damaged.png`, `../design/screenshots/116-mod-list-download-limit.png`, `../design/screenshots/117-mod-list-download-premium-ended.png`
+
+## Import and export
+
+`Import list…` and `Export profile…` on the Mod lists tab. Built: a list is read from a path and exported with `raul modlist export`.
+
+### F-IMPORT-01 Pick a file
+
+`Import a Mod list`: pick a file from the Downloads list, `Browse…`, or drop one; `Checking the list` while it is read. Only a small part of TOML is read, at most 2 MB and 2000 mods. Everything from the file is shown as plain text.
+
+- Demo handlers: `A.mlImport`, `tomlParse`, `mlReadFile`
+- Stories: US-IMPORT-01
+- Screenshots: `../design/screenshots/118-import-pick.png`, `../design/screenshots/127-import-html-name.png`
+
+### F-IMPORT-02 Preview
+
+Name, text, mods, groups, where they come from, what is off, how many the profile has; `Nothing has changed yet`; `Back`, `Keep in My lists`, `Install now…`. Planned, not in raul yet: keeping lists ("My lists"); no issue exists for it yet.
+
+- Demo handlers: `mlDlgImport`, `A.mlKeep`
+- Stories: US-IMPORT-01
+- Screenshots: `../design/screenshots/119-import-preview.png`
+
+### F-IMPORT-03 Errors in plain words
+
+Not TOML (with the line), another schema version, another game, an empty file, a file too big (its size, or more than 2000 mods), and broken rules: all of them listed, each with its mod. `Copy details`, `Pick another`, `Close`. The rules are those of `ModList::problems`.
+
+- Demo handlers: `mlReadList`
+- Stories: US-IMPORT-02
+- Screenshots: `../design/screenshots/121-import-error-not-toml.png`, `../design/screenshots/122-import-error-schema.png`, `../design/screenshots/123-import-error-game.png`, `../design/screenshots/124-import-error-rules.png`, `../design/screenshots/125-import-error-empty.png`, `../design/screenshots/126-import-error-big.png`
+
+### F-IMPORT-04 Same name
+
+`<name> is already in the Toolbox`: `Replace it` or `Keep both` (the new one is `<name> 2`); a bundled list can only be kept beside.
+
+- Demo handlers: `A.mlDup`, `mlSave`
+- Stories: US-IMPORT-03
+- Screenshots: `../design/screenshots/120-import-duplicate.png`
+
+### F-IMPORT-05 Needs TTW
+
+`It needs Tale of Two Wastelands`; `Install now…` is off; `Keep in My lists` works.
+
+- Demo handlers: `mlDlgImport`
+- Stories: US-IMPORT-04
+- Screenshots: `../design/screenshots/128-import-needs-ttw.png`
+
+### F-IMPORT-06 My lists
+
+Kept lists, listed after the bundled one; a list with no mods says `This list has no mods`.
+
+- Demo handlers: `mlChoose`
+- Stories: US-IMPORT-05
+- Screenshots: `../design/screenshots/129-mod-lists-my-lists.png`, `../design/screenshots/130-mod-list-empty.png`
+
+### F-IMPORT-07 Remove a list
+
+`Remove list…` asks `Remove “<name>”?`: `Mods you installed from it stay installed.`
+
+- Demo handlers: `A.mlRemove`, `A.mlRemoveOk`
+- Stories: US-IMPORT-05
+- Screenshots: `../design/screenshots/129-mod-lists-my-lists.png`
+
+### F-IMPORT-08 Export a profile
+
+What goes in (mods and order, which are on, plugin names, Nexus ids), what stays out (mod files, game files), `n mods without a Nexus id` that become `by hand`, the name, `New Vegas` or `With TTW`, where it is saved, `Writing the list`, `Saved` (`Only references are in it, never a mod file.`), `Add to My lists`. Built: `raul modlist export`.
+
+- Demo handlers: `A.mlExport`, `A.mlExpGo`, `mlFromProfile`
+- Stories: US-IMPORT-06
+- Screenshots: `../design/screenshots/131-export-form.png`, `../design/screenshots/132-export-done.png`
+
+## Other things raul does
+
+The functions of `COMMANDS.md` that the demo lacked and a player needs.
+
+### F-EXTRA-01 Add-ons made by raul
+
+Raul adds `Raul Small Lamp Glow` right above Street Lights TTW when that is installed; the row is tagged `Made by raul`; switched off it stays off; removed it is not added back. Built: `raul addons`.
+
+- Demo handlers: `addonAfter`, `CAT.rlg`
+- Stories: US-EXTRA-01
+- Screenshots: `../design/screenshots/133-addon-made-by-raul.png`
+
+### F-EXTRA-02 File conflicts
+
+A mod's details have `Conflicts`: how many files another mod also has, and which of the two wins (the later one). Built: `raul conflicts` (read only).
+
+- Demo handlers: `confRows`
+- Stories: US-EXTRA-02
+- Screenshots: `../design/screenshots/134-mod-conflicts.png`
+
+### F-EXTRA-03 Window mode
+
+Game settings: `Window mode` (`Fullscreen`, `Windowed`). Built: `raul display set --window`.
+
+- Demo handlers: `A.gfxSeg` (`win:`)
+- Stories: US-EXTRA-03
+- Screenshots: `../design/screenshots/135-settings-window-mode.png`
+
+### F-EXTRA-04 Copy details
+
+`Copy details` on the errors: the damaged archive, a failed play check, a failed update, a failed list install, a refused import, a stopped download. One fixed shape (`What`, `Error`, `Detail`, `raul`, `System`); toast `Details copied`.
+
+- Demo handlers: `A.copyDetails`
+- Stories: US-EXTRA-04
+- Screenshots: `../design/screenshots/102-mod-list-error-disk.png`
+
+### F-EXTRA-05 Bug report
+
+Settings > Advanced `Make a bug report…`: what goes in, what stays out (game files, the Nexus key), `Hide mod and plugin names`, `Saved` with `Nothing was sent.` Built: `raul support-bundle`.
+
+- Demo handlers: `A.bundleOpen`, `A.bundleGo`
+- Stories: US-EXTRA-05
+- Screenshots: `../design/screenshots/136-bug-report.png`
+
+### F-EXTRA-06 Watch Downloads for the TTW file
+
+TTW step 2, when the file is not in Downloads: `Browse…`, `Find it for me`, `Watch Downloads` (`Waiting for the file`, then `Found`); `Next` waits for it. Built in the window's TTW page.
+
+- Demo handlers: `A.ttwFind`, `A.ttwWatch`
+- Stories: US-EXTRA-06
+- Screenshots: `../design/screenshots/137-ttw-watch.png`
 
 
 ## Appendix A: findings of the three reviews that were folded in

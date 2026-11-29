@@ -103,7 +103,7 @@ function dropMod(id, gid, k) {
 }
 IN.modGroup = (v, el) => { const id = el.dataset.id, p = P(); const g = p.groups.find(x => x.id === v); change(`Moved ${modName(id)} to ${g.name}`, pp => { const l = modsInOrder(pp), m = l.find(x => x.id === id), rest = l.filter(x => x.id !== id); m.g = v; rest.push(m); pp.mods = rest; }, { event: 'Mod order changed' }); U.focus = 'mg:' + id; };
 A.modRemove = a => confirmDlg(`Remove ${esc(modName(a))} from all profiles?`, 'Mods are shared by every profile. Its plugins leave every load order. The archive stays in your downloads, and Undo brings it back.', 'Remove from all', 'doRemoveMod', a, true);
-A.doRemoveMod = a => { U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Removed ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} removed` }); delete U.open[a]; };
+A.doRemoveMod = a => { if (a === 'rlg') (S.g.addons = S.g.addons || {}).lamp = 'removed'; U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Removed ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} removed` }); delete U.open[a]; };
 A.undo = () => undo();
 A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
@@ -131,6 +131,7 @@ A.instGo = () => {
     const plugs = instPlugins(d), labels = optLabels(d);
     U.dlg = null;
     change(`Installed ${modName(a.mod)}`, p => { p.mods.push({ id: a.mod, on: true, g: d.g, at: Date.now(), opts: labels }); const tg = p.groups.find(x => x.id === d.g); if (tg) tg.open = true; plugs.forEach(f => { if (!p.plugins.some(x => x.f === f)) p.plugins.push({ f, on: true }); }); }, { event: `${modName(a.mod)} added`, toast: `Installed ${modName(a.mod)}` });
+    addonAfter(a.mod);
     U.open[a.mod] = true; U.tab = 'list'; U.q = ''; U.filt = 'all'; U.focus = 'mod:' + a.mod; nav('mods');
   }, { label: 'Installing' });
 };
@@ -254,7 +255,7 @@ function wizEnter() {
   if (w.step === 1 && !w.game && !J['find:wfnv']) A.findFolder('wfnv');
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
-  if (w.step === 6 && w.prof !== 'empty' && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
+  if (w.step === 6 && !['empty', 'mlist', 'mimport'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
 A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
@@ -406,6 +407,9 @@ A.doRevert = a => {
 };
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
 
+/* the Mod lists, the Nexus key, the import and the extras add their own handlers */
+mlHooks(A, IN); nxHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
+
 /* start */
 A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your setup is saved.', 'Quit', 'quitDo', '');
 A.quitDo = () => { U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
@@ -414,6 +418,7 @@ document.getElementById('tbi').innerHTML = ic('app', 16);
 fitWin();
 S = store.load();
 if (!S || S.v !== 1) S = fresh();
+mlAfterLoad();
 S.profiles.forEach(ensureVersions);
 if (S.wiz.done && S.g.autoCheck && U.page === 'system') autoCheck();
 if (!S.wiz.done) wizEnter();

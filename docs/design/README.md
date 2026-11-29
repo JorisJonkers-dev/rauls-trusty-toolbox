@@ -16,11 +16,12 @@ Open `demo/index.html` in a browser. It starts with the setup wizard and keeps i
 - Enter submits forms and dialogs, Escape cancels. Text fields show only the caret when focused; other controls show one subtle indicator for keyboard focus only.
 - Toasts have a fixed width with the close X on the right.
 - Check again and Update live only on the System page; elsewhere a badge on the System nav.
+- The demo shows what `raul` does, or says clearly that it is planned (`docs/redesign/COMMANDS.md`). Text that comes from a file or a field is shown as plain text, and a key is never shown again after it is saved.
 - Location pictures: filter by world (New Vegas, plus Capital Wasteland when TTW is on), one side-scrolling row with "All N" to expand, search across both worlds; wheel zooms, drag pans.
 
 ## Checking the demo
 
-`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports). They need Node and the `playwright` package.
+`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the Mod lists, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
 
 ## The flows
 
@@ -415,3 +416,211 @@ Doctor checks, settings, high contrast, command palette, shortcuts, reset to the
 **89. Far building reduced motion**
 
 ![far building reduced motion](screenshots/89-far-building-reduced-motion.png)
+
+### Mod lists
+
+Mods has a tab `Mod lists`. It shows the lists the Toolbox has and the ones you keep, and the plan of one list against your profile: what you have, what you can install from your downloads, what you still have to get and where, and what the list switches off. A list of 332 mods stays usable: groups fold, search and filters count, and long groups show 40 rows at a time. The confirmation says what changes (mods are added in list order, nothing is removed, plugins are sorted afterwards). The install shows its stage, `n of N`, the mod now installing and the minutes left, and the player can leave and come back. Mods whose installer asks questions wait, then the install options dialog asks them one after another with `n more mods after this`. Downloads by hand: `Open page`, `Waiting for the file`, `Found the file`, and a wrong file refused with its reason. A stopped run resumes; errors say what to do. The profile step of setup offers `Beautiful list` and `Import a Mod list` on cards of the same size.
+
+**90. Wizard 6 profile with lists**
+
+![wizard 6 profile with lists](screenshots/90-wizard-6-profile-with-lists.png)
+
+**91. Mod lists choose**
+
+![mod lists choose](screenshots/91-mod-lists-choose.png)
+
+**92. Mod list plan**
+
+![mod list plan](screenshots/92-mod-list-plan.png)
+
+**93. Mod list plan to download**
+
+![mod list plan to download](screenshots/93-mod-list-plan-to-download.png)
+
+**94. Mod list needs ttw**
+
+![mod list needs ttw](screenshots/94-mod-list-needs-ttw.png)
+
+**95. Mod list install confirm**
+
+![mod list install confirm](screenshots/95-mod-list-install-confirm.png)
+
+**96. Mod list installing**
+
+![mod list installing](screenshots/96-mod-list-installing.png)
+
+**97. Mod list done**
+
+![mod list done](screenshots/97-mod-list-done.png)
+
+**98. Mod list questions**
+
+![mod list questions](screenshots/98-mod-list-questions.png)
+
+**99. Mod list waiting for file**
+
+![mod list waiting for file](screenshots/99-mod-list-waiting-for-file.png)
+
+**100. Mod list wrong file**
+
+![mod list wrong file](screenshots/100-mod-list-wrong-file.png)
+
+**101. Mod list stopped**
+
+![mod list stopped](screenshots/101-mod-list-stopped.png)
+
+**102. Mod list error disk**
+
+![mod list error disk](screenshots/102-mod-list-error-disk.png)
+
+**103. Mod list failed mod**
+
+![mod list failed mod](screenshots/103-mod-list-failed-mod.png)
+
+**104. Mod list instance in use**
+
+![mod list instance in use](screenshots/104-mod-list-instance-in-use.png)
+
+### The Nexus key and automatic downloads
+
+Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows only dots and is never shown again, and the check says whether the account is Premium or Free, or that Nexus refused the key, or that there was no connection (the key is kept). It says where the key is kept: the system keyring, a private file when there is no keyring, or the `NEXUS_API_KEY` setting, which cannot be changed here. A short prompt on a plan that needs the key opens the same dialog. With Premium the Toolbox can download for you: the queue, speed, size, time left, pause, and what happens when a file is damaged, when Nexus's request limit is reached, and when Premium ends or the key is removed during a run. **Automatic downloads are planned, not in `raul` yet (#685).** A Free account has one path: open the page, download by hand, and the Toolbox picks the file up. Nexus allows personal keys for personal use; a public release needs an app registration or written permission (#692), and the demo has no registration or sign-in flow.
+
+**105. Nexus no key**
+
+![nexus no key](screenshots/105-nexus-no-key.png)
+
+**106. Nexus premium**
+
+![nexus premium](screenshots/106-nexus-premium.png)
+
+**107. Nexus free**
+
+![nexus free](screenshots/107-nexus-free.png)
+
+**108. Nexus refused**
+
+![nexus refused](screenshots/108-nexus-refused.png)
+
+**109. Nexus offline**
+
+![nexus offline](screenshots/109-nexus-offline.png)
+
+**110. Nexus private file**
+
+![nexus private file](screenshots/110-nexus-private-file.png)
+
+**111. Nexus environment**
+
+![nexus environment](screenshots/111-nexus-environment.png)
+
+**112. Nexus remove confirm**
+
+![nexus remove confirm](screenshots/112-nexus-remove-confirm.png)
+
+**113. Mod list key prompt**
+
+![mod list key prompt](screenshots/113-mod-list-key-prompt.png)
+
+**114. Mod list download running**
+
+![mod list download running](screenshots/114-mod-list-download-running.png)
+
+**115. Mod list download damaged**
+
+![mod list download damaged](screenshots/115-mod-list-download-damaged.png)
+
+**116. Mod list download limit**
+
+![mod list download limit](screenshots/116-mod-list-download-limit.png)
+
+**117. Mod list download premium ended**
+
+![mod list download premium ended](screenshots/117-mod-list-download-premium-ended.png)
+
+### Import and export of Mod lists
+
+`Import list…` takes a TOML file by picking, Browse or drop, checks it, and shows a preview before anything changes. Then `Install now…` or `Keep in My lists`. Errors are plain: not a TOML file (the line), another format, another game, an empty file, a file that is too big, and broken rules, all of them listed with their mods. A list with the same name can replace the old one or be kept beside it. Text from the file is always shown as plain text. `Export profile…` writes the profile as a Mod list: what goes in, what stays out, and the mods without a Nexus id that become `by hand`. **Keeping imported lists ("My lists") is planned, not in `raul` yet: `raul modlist` takes a path to a file.**
+
+**118. Import pick**
+
+![import pick](screenshots/118-import-pick.png)
+
+**119. Import preview**
+
+![import preview](screenshots/119-import-preview.png)
+
+**120. Import duplicate**
+
+![import duplicate](screenshots/120-import-duplicate.png)
+
+**121. Import error not toml**
+
+![import error not toml](screenshots/121-import-error-not-toml.png)
+
+**122. Import error schema**
+
+![import error schema](screenshots/122-import-error-schema.png)
+
+**123. Import error game**
+
+![import error game](screenshots/123-import-error-game.png)
+
+**124. Import error rules**
+
+![import error rules](screenshots/124-import-error-rules.png)
+
+**125. Import error empty**
+
+![import error empty](screenshots/125-import-error-empty.png)
+
+**126. Import error big**
+
+![import error big](screenshots/126-import-error-big.png)
+
+**127. Import html name**
+
+![import html name](screenshots/127-import-html-name.png)
+
+**128. Import needs ttw**
+
+![import needs ttw](screenshots/128-import-needs-ttw.png)
+
+**129. Mod lists my lists**
+
+![mod lists my lists](screenshots/129-mod-lists-my-lists.png)
+
+**130. Mod list empty**
+
+![mod list empty](screenshots/130-mod-list-empty.png)
+
+**131. Export form**
+
+![export form](screenshots/131-export-form.png)
+
+**132. Export done**
+
+![export done](screenshots/132-export-done.png)
+
+### Other things raul does
+
+`Made by raul` add-ons that stay off when switched off and are not added back when removed; the file conflicts of a mod in its details; the window mode with the other display settings; and the bug report. The TTW file can be found in, or waited for in, the Downloads folder. `docs/redesign/COMMANDS.md` lists every command and the demo screen that shows it.
+
+**133. Addon made by raul**
+
+![addon made by raul](screenshots/133-addon-made-by-raul.png)
+
+**134. Mod conflicts**
+
+![mod conflicts](screenshots/134-mod-conflicts.png)
+
+**135. Settings window mode**
+
+![settings window mode](screenshots/135-settings-window-mode.png)
+
+**136. Bug report**
+
+![bug report](screenshots/136-bug-report.png)
+
+**137. Ttw watch**
+
+![ttw watch](screenshots/137-ttw-watch.png)

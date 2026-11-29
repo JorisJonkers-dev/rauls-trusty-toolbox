@@ -324,3 +324,6 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 div.sec>.rows,div.sec>.bar,div.sec>.dropline{margin-left:0;margin-right:0}
 div.sec>.sech+.sech{margin-top:-2px}
 div.sec>.sech:last-child{margin-bottom:0}
+/* Mod lists: a long test-situations panel scrolls; a drop target lights up */
+.scen{max-height:640px;overflow:auto}
+.empty.over{border-color:var(--accent);color:var(--text)}

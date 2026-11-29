@@ -52,9 +52,9 @@ const WIZ = [
   () => {
     const W = S.wiz;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '' }));
-    const cards = [...SEED.map(sd => [sd.id, sd.name, sd.blurb, `${sd.on.length} mods on${sd.ttw ? ' · uses TTW' + (W.ttw !== 'added' ? ', add it later' : '') : ''}`, sd.stable]), ['empty', 'Empty', 'Every mod off. Build your own setup.', '0 mods on', false]];
+    const cards = [...SEED.map(sd => [sd.id, sd.name, sd.blurb, `${sd.on.length} mods on${sd.ttw ? ' · uses TTW' + (W.ttw !== 'added' ? ', add it later' : '') : ''}`, sd.stable]), ['empty', 'Empty', 'Every mod off. Build your own setup.', '0 mods on', false], ['mlist', 'Beautiful list', 'A Mod list: 332 mods, installed in order from your downloads.', 'Needs TTW', false], ['mimport', 'Import a Mod list', 'Start from a TOML file. You see it before anything changes.', 'From a file', false]];
     return `<h2 style="margin:4px 0 4px">Pick a starting profile</h2><p class="muted" style="margin:0 0 12px">A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.</p>
-      <div class="pcards" role="radiogroup" aria-label="Starting profile">${cards.map(c => `<button type="button" class="pcard" role="radio" aria-checked="${W.prof === c[0]}" data-act="wizProf" data-arg="${c[0]}" data-k="wizProf:${c[0]}"><span class="pt">${ic(c[0] === 'empty' ? 'plus' : 'user', 18)}${c[1]}${c[4] ? tag('Tested stable', 'ok', 'shield') : ''}</span><span class="pd">${c[2]}</span><span class="tag" style="align-self:flex-start">${c[3]}</span></button>`).join('')}</div>`;
+      <div class="pcards" role="radiogroup" aria-label="Starting profile">${cards.map(c => `<button type="button" class="pcard" role="radio" aria-checked="${W.prof === c[0]}" data-act="wizProf" data-arg="${c[0]}" data-k="wizProf:${c[0]}"><span class="pt">${ic(c[0] === 'empty' ? 'plus' : c[0] === 'mlist' ? 'mods' : c[0] === 'mimport' ? 'archive' : 'user', 18)}${c[1]}${c[4] ? tag('Tested stable', 'ok', 'shield') : ''}</span><span class="pd">${c[2]}</span><span class="tag" style="align-self:flex-start">${c[3]}</span></button>`).join('')}</div>`;
   },
   () => {
     const W = S.wiz, j = J.wfar;
@@ -68,7 +68,7 @@ const WIZ = [
   () => {
     const W = S.wiz;
     wbar(btn('Go to Home', { k: 'primary', act: 'wizFinish', arg: '' }));
-    const pn = W.prof === 'empty' ? 'My profile' : SEED.find(x => x.id === W.prof).name;
+    const pn = W.prof === 'empty' ? 'My profile' : W.prof === 'mlist' ? 'Beautiful list' : W.prof === 'mimport' ? 'My list' : SEED.find(x => x.id === W.prof).name;
     const rows = [['Fallout: New Vegas', stt('ok', 'Found')], ['Toolbox storage', W.store.free < 20 ? stt('warn', `${W.store.free} GB free`) : stt('ok', `${W.store.free} GB free`)], ['Engine', stt('ok', '0.24.0')], ['Tale of Two Wastelands', W.ttw === 'added' ? stt('ok', 'Added') : stt('wait', 'Not added')], ['Profile', `<span class="tag">${ic('user', 14)}${esc(pn)}</span>`], ['LOD', W.far === 'built' ? stt('ok', 'Built') : stt('wait', 'Not built')]];
     return `<div class="hero" style="margin-bottom:12px"><span class="okc">${ic('ok', 56)}</span><div><h1>You're set.</h1><p class="lead" style="margin:0">Press Play any time. Raul checks your setup first.</p></div></div><div class="rows">${rows.map(r => `<div class="r"><span class="nm">${r[0]}</span><span class="end">${r[1]}</span></div>`).join('')}</div>`;
   }

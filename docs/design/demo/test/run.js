@@ -166,6 +166,72 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // reduced motion
   await pg.emulateMedia({ reducedMotion: 'reduce' }); await click(act('farBuild', '')); await pg.waitForTimeout(800); await shot('far-building-reduced-motion');
 
+  // ---- Mod lists, the Nexus key, import and export, the extras: pictures 90 up (the pictures above keep their numbers)
+  await pg.emulateMedia({ reducedMotion: 'no-preference' });
+  const PIC = ['wizard-6-profile-with-lists', 'mod-lists-choose', 'mod-list-plan', 'mod-list-plan-to-download', 'mod-list-needs-ttw', 'mod-list-install-confirm', 'mod-list-installing', 'mod-list-done', 'mod-list-questions', 'mod-list-waiting-for-file', 'mod-list-wrong-file', 'mod-list-stopped', 'mod-list-error-disk', 'mod-list-failed-mod', 'mod-list-instance-in-use', 'nexus-no-key', 'nexus-premium', 'nexus-free', 'nexus-refused', 'nexus-offline', 'nexus-private-file', 'nexus-environment', 'nexus-remove-confirm', 'mod-list-key-prompt', 'mod-list-download-running', 'mod-list-download-damaged', 'mod-list-download-limit', 'mod-list-download-premium-ended', 'import-pick', 'import-preview', 'import-duplicate', 'import-error-not-toml', 'import-error-schema', 'import-error-game', 'import-error-rules', 'import-error-empty', 'import-error-big', 'import-html-name', 'import-needs-ttw', 'mod-lists-my-lists', 'mod-list-empty', 'export-form', 'export-done', 'addon-made-by-raul', 'mod-conflicts', 'settings-window-mode', 'bug-report', 'ttw-watch'];
+  const pic = async name => { if (!PIC.includes(name)) throw new Error('no picture ' + name); await pg.waitForTimeout(260); await pg.locator('#win').screenshot({ path: path.join(OUT, `${90 + PIC.indexOf(name)}-${name}.png`) }); };
+  const ev = (f, a) => pg.evaluate(f, a); const w = (ms = 150) => pg.waitForTimeout(ms);
+  const scen = async k => { await pg.keyboard.press('Control+Shift+D'); await w(100); await click(act('scen', k)); await pg.keyboard.press('Escape'); await w(100); };
+  const ready = async o => { await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload(); await w(200); await ev(o => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'empty', far: 'later', q: 'balanced' }; A.wizFinish(); U.toasts = []; P().name = 'Mine'; U.page = 'mods'; U.tab = 'lists'; UM.open = o.open ? 'beautiful' : null; if (!o.noTtw) P().ttwOn = true; commit(); }, o || {}); await w(250); };
+  const install = async () => { await click(act('mlInstall')); await pg.keyboard.press('Enter'); };
+  await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
+  await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'mlist')); await pic('wizard-6-profile-with-lists');
+  const cardsN = await ev(() => [...document.querySelectorAll('.pcard')].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  ok(cardsN.length === 6 && cardsN.every(c => Math.abs(c[0] - cardsN[0][0]) <= 1 && Math.abs(c[1] - cardsN[0][1]) <= 3), 'the wizard profile cards stay equal with the list cards');
+  await ready({ noTtw: true, open: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await pic('mod-list-needs-ttw');
+  await ready(); await pic('mod-lists-choose');
+  await click(act('mlOpen', 'beautiful')); await w(200); await pic('mod-list-plan');
+  await click(act('mlFilt', 'missing')); await pic('mod-list-plan-to-download'); await click(act('mlFilt', 'all'));
+  await click(act('mlInstall')); await pic('mod-list-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('mod-list-installing');
+  await waitText('mods installed', 25000); await w(300); await pic('mod-list-done');
+  await click(act('mlAsk', '')); await pic('mod-list-questions'); for (let i = 0; i < 12 && await ev(() => !!U.dlg); i++) { await pg.keyboard.press('Enter'); await w(150); } await click(act('mlDiscard'));
+  await click(act('mlFilt', 'missing'));
+  const hashed = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus').map(m => [m.id, hash(m.id) % 5]); });
+  const good = hashed.find(x => x[1] !== 0)[0], wrongId = hashed.find(x => x[1] === 0)[0];
+  await ev(() => { ['fixes', 'textures', 'light', 'world', 'people', 'guns'].forEach(g => { UM.g[g] = true; }); render(); }); await w(100);
+  const openPage = async id => { await ev(id => document.querySelector(`[data-act="mlOpenPage"][data-arg="${id}"]`).scrollIntoView({ block: 'center' }), id); await click(`[data-act="mlOpenPage"][data-arg="${id}"]`); };
+  await openPage(good); await pic('mod-list-waiting-for-file'); await waitText('Found the file', 4000); await w(2200);
+  await openPage(wrongId); await waitText('It was not used', 4000); await pic('mod-list-wrong-file');
+  await ready({ open: true }); await install(); await w(1500); await click(act('mlCancel')); await pic('mod-list-stopped');
+  await ready({ open: true }); await scen('mlDisk'); await install(); await waitText('Not enough space to go on', 8000); await pic('mod-list-error-disk');
+  await ready({ open: true }); await scen('mlFail'); await install(); await waitText('mods installed', 25000); await click(act('mlFilt', 'ready')); await pic('mod-list-failed-mod');
+  await ready({ open: true }); await ev(() => { U.run = { pid: S.active, start: Date.now() }; render(); }); await install(); await w(300); await pic('mod-list-instance-in-use'); await ev(() => { U.run = null; render(); });
+  // the Nexus key
+  await ready(); await click(act('nav', 'settings')); await click('.sech[data-arg="s_nexus"] .t'); await pic('nexus-no-key');
+  const keyText = 'dotsdotsdotsdots';
+  const saveKey = async t => { await pg.fill('[data-in="nxKey"]', keyText); await click(act('nxSave')); await waitText(t, 4000); await w(250); };
+  const removeKey = async () => { await click(act('nxRemove')); await pg.keyboard.press('Enter'); await w(150); };
+  await saveKey('Example account'); await pic('nexus-premium'); await click(act('nxRemove')); await pic('nexus-remove-confirm'); await pg.keyboard.press('Enter'); await w(150);
+  await scen('nxFree'); await saveKey('Example account'); await pic('nexus-free'); await removeKey(); await scen('nxFree');
+  await scen('nxRefuse'); await saveKey('Nexus refused this key'); await pic('nexus-refused'); await removeKey(); await scen('nxRefuse');
+  await scen('nxOffline'); await saveKey('Not checked: no connection'); await pic('nexus-offline'); await removeKey(); await scen('nxOffline');
+  await scen('nxNoRing'); await saveKey('Example account'); await pic('nexus-private-file'); await removeKey(); await scen('nxNoRing');
+  await scen('nxEnv'); await pic('nexus-environment'); await scen('nxEnv');
+  await ready({ open: true }); await pic('mod-list-key-prompt'); await click(act('nxKeyDlg')); await pg.keyboard.type(keyText); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await pg.keyboard.press('Enter'); await w(150);
+  await click(act('nxGoDl')); await w(1500); await pic('mod-list-download-running'); await click(act('nxPause')); await click(act('nxCancel'));
+  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxBad'); await click(act('nxGoDl')); await waitText('damaged', 12000); await pic('mod-list-download-damaged'); await click(act('nxPause')); await click(act('nxCancel')); await scen('nxBad');
+  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxLimit'); await click(act('nxGoDl')); await waitText('Nexus limit reached', 15000); await pic('mod-list-download-limit'); await click(act('nxCancel')); await scen('nxLimit');
+  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await click(act('nxGoDl')); await waitText('Your Premium ended', 15000); await pic('mod-list-download-premium-ended'); await click(act('nxCancel')); await scen('nxEnd');
+  // import and export
+  await ready(); await click(act('mlImport')); await pic('import-pick');
+  const tryFile = async (name, expect, shotName) => { await ev(n => { const i = ML_FILES.findIndex(f => f.name === n); U.dlg.step = 'pick'; U.dlg.sel = i; render(); }, name); await w(80); await click(act('mlCheck')); await waitText(expect, 4000); if (shotName) await pic(shotName); };
+  await tryFile('shopping.toml', 'This is not a TOML file', 'import-error-not-toml'); await tryFile('future-list.toml', 'This list uses another format', 'import-error-schema'); await tryFile('other-game.toml', 'This list is for another game', 'import-error-game');
+  await tryFile('broken-rules.toml', 'breaks', 'import-error-rules'); await tryFile('empty.toml', 'This file is empty', 'import-error-empty'); await tryFile('everything.toml', 'This file is too big', 'import-error-big');
+  await tryFile('html-name.toml', 'Nothing has changed yet', 'import-html-name'); await click(act('mlAgain')); await tryFile('example-list.toml', 'Nothing has changed yet', 'import-preview'); await click(act('mlKeep', ''));
+  await click(act('mlImport')); await tryFile('example-list.toml', 'is already in the Toolbox', 'import-duplicate'); await click(act('mlDup', 'both')); await click(act('mlKeep', ''));
+  await pic('mod-lists-my-lists'); await click(act('mlImport')); await ev(() => { S.g.ttwInstalled = false; render(); }); await tryFile('example-ttw.toml', 'It needs Tale of Two Wastelands', 'import-needs-ttw'); await click(act('mlKeep', '')); await ev(() => { S.g.ttwInstalled = true; commit(); });
+  await click(act('mlImport')); await pg.setInputFiles('#mlFile', { name: 'my-own.toml', mimeType: 'text/plain', buffer: Buffer.from('schema = "raul-modlist/1"\nid = "my-own"\nname = "My own"\ngame = "fnv"\ntarget = "vanilla"\nplugins = "loot"\n') }); await waitText('Nothing has changed yet', 3000); await click(act('mlKeep', '')); await click(act('mlOpen', 'my-own')); await pic('mod-list-empty');
+  await ready(); await ev(() => { const p = P(); p.mods.push({ id: 'war', on: true, g: 'ug', at: Date.now(), opts: [] }); p.mods.push({ id: 'tld', on: true, g: 'ug', at: Date.now(), opts: [] }); commit(); }); await w(100);
+  await click(act('mlExport')); await pg.fill('#expName', 'My share'); await pic('export-form'); await click('[data-act="mlExpGo"]'); await waitText('my-share.toml', 4000); await pic('export-done'); await pg.keyboard.press('Escape');
+  // the extras
+  await ready(); await ev(() => { U.tab = 'list'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul added its add-on', 6000); await w(300);
+  await ev(() => { U.open.rlg = true; render(); }); await pic('addon-made-by-raul'); await ev(() => { P().mods.find(m => m.id === 'nmc').on = true; P().mods.find(m => m.id === 'ojo').on = true; U.tab = 'list'; U.open = {}; U.open.nmc = true; U.q = ''; render(); }); await pic('mod-conflicts'); await ev(() => { U.open = {}; render(); });
+  await click(act('nav', 'settings')); await click('.sech[data-arg="s_prof"] .t'); await click(act('gfxSeg', 'win:Windowed')); await pic('settings-window-mode');
+  await click('.sech[data-arg="adv"] .t'); await click(act('bundleOpen')); await pic('bug-report'); await pg.keyboard.press('Escape');
+  await scen('ttwFile'); await ev(() => { U.page = 'ttw'; U.ttwFlow = { step: 1 }; render(); }); await w(150); await pic('ttw-watch');
+  await scen('ttwFile');
+  ok(PIC.length === 48, 'the pictures of the Mod lists work are numbered 90 to 137');
+
   console.log('console errors:', errors.length); errors.forEach(e => console.log('  ', e));
   console.log('failed checks:', fails.length);
   await b.close(); process.exit(errors.length || fails.length ? 1 : 0);
