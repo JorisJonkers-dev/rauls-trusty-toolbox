@@ -966,6 +966,7 @@ impl App {
                         page: icon,
                         title: page.title(),
                         sub: &shown_line,
+                        status: page.state_tone(),
                         pill: header_pill(view, &facts),
                         profile: (icon != PageId::Home).then_some(profile.as_str()),
                     },

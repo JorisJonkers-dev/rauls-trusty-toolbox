@@ -65,7 +65,7 @@ and adds TTW to the Instance as one Mod. The installer is [ttwright-rs](https://
 
 **Play** starts the game on the nv-rs engine, which is built into raul. The engine's graphics presets and its F10
 overlay are described in the [nv-rs README](https://github.com/JorisJonkers-dev/nv-rs#readme). Settings holds the game
-folders, the TTW package and raul's storage folder; About and updates checks for a new release only when you ask, and
+folders, the TTW package and raul's storage folder; System checks for a new release only when you ask, and
 an update keeps the version before it so you can go back.
 
 The same steps as commands are in [USAGE.md](USAGE.md).
