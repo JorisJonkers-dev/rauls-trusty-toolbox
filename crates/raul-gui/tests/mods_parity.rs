@@ -2154,3 +2154,72 @@ fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
         "the key still turns the box of the row that moved"
     );
 }
+
+// ---- a damaged picture, and the profile an install goes into ----
+
+#[test]
+fn a_damaged_picture_leaves_the_options_usable() {
+    let f = Instance::new();
+    f.zip(
+        "Broken.zip",
+        &vanity_pictures()
+            .file("img/se.txt.png", b"not a picture at all")
+            .file("img/vr.txt.png", &vec![0_u8; 64]),
+    );
+    let mut h = f.app(f.exec());
+    open_archive(&mut h, "Broken.zip");
+    until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
+    h.run_steps(10);
+    assert!(
+        h.query_by_label("Picture of VR").is_none(),
+        "a picture that cannot be read is not shown"
+    );
+    pick(&mut h, egui::Role::RadioButton, "VR");
+    click(&mut h, "Next");
+    install_now(&mut h, "Broken");
+    assert_eq!(mod_files(&f, "Broken"), ["vr.txt"]);
+}
+
+/// The install of `Fresh.zip` through the dialog; `before_install` runs once the review shows.
+fn install_fresh(h: &mut Harness<'static, App>, before_install: impl FnOnce(&mut Harness<'static, App>)) {
+    open_install(h);
+    until(h, "the archives", |h| has_archive(h, "Fresh.zip"));
+    click(h, "Fresh.zip");
+    click(h, "Next");
+    until(h, "the review", |h| has(h, "Install Fresh"));
+    before_install(h);
+    click(h, "Install");
+    until(h, "the toast", |h| has(h, "Installed Fresh"));
+}
+
+#[test]
+fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_open_changes_nothing() {
+    let f = Instance::new();
+    f.write_list("Hardcore", &["+Beta"]);
+    f.zip("Fresh.zip", &plain_zip());
+    let default_before = f.modlist_bytes("Default");
+    let hardcore_before = f.modlist_bytes("Hardcore");
+    let mut h = f.app(f.exec());
+    // The dialog is open on Default, the archive is chosen, and the person switches profile before pressing Install.
+    install_fresh(&mut h, |h| {
+        h.state_mut()
+            .profiles_mut()
+            .create("Hardcore", "hardcore".to_owned())
+            .unwrap();
+        h.run_steps(6);
+    });
+    settle(&mut h);
+    assert!(lines(&f.modlist_bytes("Default")).contains(&"+Fresh".to_owned()), "it went where it was chosen");
+    assert_eq!(f.modlist_bytes("Hardcore"), hardcore_before, "no other profile changed");
+    // Undo takes back that install, and the Default profile is as it was.
+    h.get_all_by_label("Undo").last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(f.modlist_bytes("Default"), default_before);
+    assert_eq!(f.modlist_bytes("Hardcore"), hardcore_before);
+    // On Hardcore now, the next install goes there and Default stays.
+    h.run_steps(10);
+    install_fresh(&mut h, |_| {});
+    settle(&mut h);
+    assert!(lines(&f.modlist_bytes("Hardcore")).contains(&"+Fresh".to_owned()));
+    assert_eq!(f.modlist_bytes("Default"), default_before);
+}

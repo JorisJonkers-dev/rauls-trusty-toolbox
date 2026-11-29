@@ -53,30 +53,30 @@ pub fn read(instance: &Path, profile: &str, names: &[String]) -> BTreeMap<String
         .collect()
 }
 
-/// Whether the last change the install journal holds for `profile` is the install of the Mod `name`: the one change
-/// Undo would take back.
-#[must_use]
-pub fn last_change_installed(instance: &Path, profile: &str, name: &str) -> bool {
-    let Ok(open) = NvmodInstance::open_read_only(instance) else {
-        return false;
-    };
-    nvmod_journal::list(&open, profile)
+/// The last complete change in the journals of every profile: the one `raul rollback` takes back, because that takes
+/// the last change of the Instance, whichever profile it was made in.
+fn last_entry(instance: &Path) -> Option<nvmod_journal::EntrySummary> {
+    let open = NvmodInstance::open_read_only(instance).ok()?;
+    open.profiles()
         .into_iter()
-        .rfind(|e| e.status == "complete")
-        .is_some_and(|e| {
-            e.kind == nvmod_journal::KIND_INSTALL && e.mod_name.eq_ignore_ascii_case(name)
-        })
+        .flat_map(|p| nvmod_journal::list(&open, &p))
+        .filter(|e| e.status == "complete")
+        .max_by(|a, b| a.id.cmp(&b.id))
 }
 
-/// The id of the last complete change in the journal of `profile`: the one change Undo would take back. A toast that
+/// Whether the last change of the Instance is the install of the Mod `name`: the one change Undo would take back.
+#[must_use]
+pub fn last_change_installed(instance: &Path, _profile: &str, name: &str) -> bool {
+    last_entry(instance).is_some_and(|e| {
+        e.kind == nvmod_journal::KIND_INSTALL && e.mod_name.eq_ignore_ascii_case(name)
+    })
+}
+
+/// The id of the last complete change of the Instance, in any profile: the one Undo would take back. A toast that
 /// offers Undo remembers it, and only takes it back while it is still the last.
 #[must_use]
-pub fn last_change_id(instance: &Path, profile: &str) -> Option<String> {
-    let open = NvmodInstance::open_read_only(instance).ok()?;
-    nvmod_journal::list(&open, profile)
-        .into_iter()
-        .rfind(|e| e.status == "complete")
-        .map(|e| e.id)
+pub fn last_change_id(instance: &Path, _profile: &str) -> Option<String> {
+    last_entry(instance).map(|e| e.id)
 }
 
 /// The version an archive's file name carries when it is named the way Nexus Mods names its files

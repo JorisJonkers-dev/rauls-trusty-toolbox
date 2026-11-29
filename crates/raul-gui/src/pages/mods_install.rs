@@ -16,6 +16,7 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
 use raul_ui_model::mod_groups::Groups;
 use raul_ui_model::pages::mods::undo_command;
+use raul_ui_model::pages::mods::in_profile;
 use raul_ui_model::pages::mods_install::{
     ARCHIVE_EXTENSIONS, Archive, Failure, Installed, Phase, Plan, State, install_command,
 };
@@ -174,8 +175,19 @@ pub struct Panel {
     folders: Option<Vec<PathBuf>>,
     /// The group the Mod goes into, by name.
     group: Option<String>,
-    /// The groups of the list the dialog was shown with: where "first in this group" is.
+    /// The groups of the list the dialog was shown with when the archive was chosen: where "first in this group" is.
     groups: Groups,
+    /// The groups of the list on screen now, which the page hands over every frame.
+    groups_now: Groups,
+    /// The profile the Mod goes into, taken when the archive was chosen and kept until the install ends, so a
+    /// switch of profile while the dialog is open cannot change where it installs.
+    profile: Option<String>,
+    /// The profile on screen now, which the page hands over every frame.
+    profile_now: Option<String>,
+    /// The longest side a picture may have: the graphics card's texture limit, and 2048 at most.
+    max_side: u32,
+    /// What the textures of the pictures of this dialog use, in bytes.
+    picture_bytes: usize,
     /// The control that opened the dialog, which gets the focus back when it closes.
     opener: Option<egui::Id>,
     refocus_frames: u8,
@@ -218,6 +230,11 @@ impl Panel {
     /// Whether the dialog is showing.
     pub fn is_open(&self) -> bool {
         self.state.phase != Phase::Closed
+    }
+
+    /// The profile on screen: where an archive chosen from now on is installed.
+    pub fn follow_profile(&mut self, profile: Option<String>) {
+        self.profile_now = profile;
     }
 
     /// Remembers the control that opens the dialog, so the focus goes back to it when the dialog closes.
@@ -285,12 +302,15 @@ impl Panel {
         let command = if step == Step::Rollback {
             undo_command(instance)
         } else {
-            install_command(
-                instance,
-                self.state.archive_path(),
-                answers.as_deref(),
-                &self.groups.install_in(self.group.as_deref()),
-                step == Step::Plan,
+            in_profile(
+                install_command(
+                    instance,
+                    self.state.archive_path(),
+                    answers.as_deref(),
+                    &self.groups.install_in(self.group.as_deref()),
+                    step == Step::Plan,
+                ),
+                self.profile.as_deref(),
             )
         };
         match step {
@@ -341,7 +361,11 @@ impl Panel {
 
     fn write_answers(&mut self) -> Result<(), String> {
         let text = self.state.answers_text().unwrap_or_default();
-        let path = std::env::temp_dir().join(format!("raul-answers-{}.json", std::process::id()));
+        // One file for each dialog: two windows of one process never share it.
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("raul-answers-{}-{n}.json", std::process::id()));
         std::fs::write(&path, text).map_err(|e| e.to_string())?;
         self.answers = Some(path);
         Ok(())
@@ -356,6 +380,9 @@ impl Panel {
     /// Takes in what the archive search, the picture reading and the jobs of the dialog finished. The page calls it
     /// every frame, whichever page is open, so an install that ends elsewhere is not lost.
     pub fn background(&mut self, cx: &mut PageCx<'_>) -> Outcome {
+        if let Some(ctx) = &cx.repaint {
+            self.max_side = ctx.input(|i| u32::try_from(i.max_texture_side).unwrap_or(2048));
+        }
         self.take_picked(cx);
         self.take_archives(cx);
         self.take_pictures(cx);
@@ -416,6 +443,7 @@ impl Panel {
                 self.reading_pictures = None;
                 if let Some(ctx) = &cx.repaint {
                     for (id, option, image) in found {
+                        self.picture_bytes += image.pixels.len() * 4;
                         let texture = ctx.load_texture(
                             format!("fomod-{id}-{option}"),
                             image,
@@ -440,6 +468,12 @@ impl Panel {
             return;
         }
         let archive = PathBuf::from(self.state.archive_path());
+        let side = if self.max_side == 0 {
+            MAX_PICTURE_SIDE
+        } else {
+            self.max_side.clamp(64, MAX_PICTURE_SIDE)
+        };
+        let mut room = PICTURE_BUDGET.saturating_sub(self.picture_bytes);
         let (send, receive) = channel();
         std::thread::spawn(move || {
             let paths: Vec<String> = named.iter().map(|(_, _, p)| p.clone()).collect();
@@ -447,7 +481,9 @@ impl Panel {
             let found: Pictures = named
                 .into_iter()
                 .filter_map(|(id, option, path)| {
-                    let image = decode(bytes.get(&path)?)?;
+                    let image = decode(bytes.get(&path)?, side)?;
+                    // A picture that would take the dialog past what its pictures may hold is not shown.
+                    room = room.checked_sub(image.pixels.len() * 4)?;
                     Some((id, option, image))
                 })
                 .collect();
@@ -564,12 +600,14 @@ impl Panel {
     /// Opens the archive on a thread of its own: the session that asks every page, and gives the plan. A plain
     /// archive, with no install options, is planned the way it always was.
     fn open_session(&mut self, instance: &str) {
+        self.profile.clone_from(&self.profile_now);
+        self.groups = self.groups_now.clone();
         self.state.planning();
         self.started = Some(Instant::now());
         self.failed_at = None;
         self.worker = Some(Worker::open(
             std::path::Path::new(instance),
-            None,
+            self.profile.as_deref(),
             std::path::Path::new(self.state.archive_path()),
         ));
     }
@@ -668,6 +706,7 @@ impl Panel {
         if self.state.phase == Phase::Closed {
             return;
         }
+        self.groups_now = groups.clone();
         let frame = egui::Frame::new()
             .fill(t.raise.color())
             .corner_radius(20)
@@ -1036,12 +1075,11 @@ impl Panel {
                     ui.end_row();
                 }
                 Self::muted(ui, t, GROUP);
-                self.groups = groups.clone();
                 let picker = egui::ComboBox::from_id_salt("install-group")
                     .selected_text(self.group.clone().unwrap_or_else(|| UNGROUPED.to_owned()))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.group, None, UNGROUPED);
-                        for g in groups.list() {
+                        for g in self.groups.list() {
                             ui.selectable_value(&mut self.group, Some(g.name.clone()), &g.name);
                         }
                     });
@@ -1390,9 +1428,34 @@ fn refusal(e: &AnswerError, group: &str) -> String {
     }
 }
 
-/// Decodes a picture of an option; `None` for a file that is not a picture this reads.
-fn decode(bytes: &[u8]) -> Option<egui::ColorImage> {
-    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+/// The longest side a picture of an option is shown with, whatever its file says.
+const MAX_PICTURE_SIDE: u32 = 2048;
+
+/// The most a file may claim, in either direction, before it is decoded at all.
+const MAX_PICTURE_CLAIM: u32 = 8192;
+
+/// The most memory the decoder may use for one picture.
+const MAX_PICTURE_ALLOC: u64 = 192 * 1024 * 1024;
+
+/// What the textures of all the pictures of the dialog may use together, in bytes.
+const PICTURE_BUDGET: usize = 128 * 1024 * 1024;
+
+/// Decodes a picture of an option within limits and fits it into `side` (and the card's texture limit) with its
+/// proportions kept; `None` for a file that is not a picture this reads, is damaged, or claims more than the limits.
+fn decode(bytes: &[u8], side: u32) -> Option<egui::ColorImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::no_limits();
+    limits.max_image_width = Some(MAX_PICTURE_CLAIM);
+    limits.max_image_height = Some(MAX_PICTURE_CLAIM);
+    limits.max_alloc = Some(MAX_PICTURE_ALLOC);
+    reader.limits(limits);
+    let mut image = reader.decode().ok()?;
+    if image.width() > side || image.height() > side {
+        image = image.resize(side, side, image::imageops::FilterType::Triangle);
+    }
+    let image = image.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     Some(egui::ColorImage::from_rgba_unmultiplied(
         size,
@@ -1405,3 +1468,72 @@ pub const PANEL_ERRORS: &[ErrorText] = ERRORS;
 
 /// The strings of the panel, for the page's catalogue.
 pub const PANEL_TEXTS: &[(&str, &str)] = TEXTS;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A valid picture of `w` x `h`, written here.
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(w, h, image::Rgba([10, 20, 30, 255]))
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    }
+
+    fn crc(data: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffff_u32;
+        for b in data {
+            crc ^= u32::from(*b);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    /// The first bytes of a PNG that claims `w` x `h`, with a header that is right and no picture behind it.
+    fn claims(w: u32, h: u32) -> Vec<u8> {
+        let mut header = b"IHDR".to_vec();
+        header.extend(w.to_be_bytes());
+        header.extend(h.to_be_bytes());
+        header.extend([8, 6, 0, 0, 0]);
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.extend(13_u32.to_be_bytes());
+        bytes.extend(&header);
+        bytes.extend(crc(&header).to_be_bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_picture_longer_than_the_limit_is_scaled_down_with_its_proportions() {
+        let image = decode(&png(5000, 10), 2048).expect("a valid picture");
+        assert_eq!(image.size[0], 2048, "no side longer than the limit");
+        assert!(image.size[1] >= 1 && image.size[1] <= 10, "{:?}", image.size);
+        let small = decode(&png(40, 30), 2048).unwrap();
+        assert_eq!(small.size, [40, 30], "a small picture is left as it is");
+        // The card's own texture limit counts when it is the smaller one.
+        let tight = decode(&png(400, 200), 100).unwrap();
+        assert_eq!(tight.size, [100, 50]);
+    }
+
+    #[test]
+    fn a_header_that_claims_a_huge_picture_is_refused_without_reading_it() {
+        assert!(decode(&claims(60_000, 60_000), 2048).is_none());
+        assert!(decode(&claims(9_000, 10), 2048).is_none(), "more than a side may claim");
+    }
+
+    #[test]
+    fn a_damaged_or_unknown_file_is_no_picture() {
+        assert!(decode(b"not a picture", 2048).is_none());
+        let mut cut = png(20, 20);
+        cut.truncate(cut.len() / 2);
+        assert!(decode(&cut, 2048).is_none());
+        assert!(decode(&[], 2048).is_none());
+    }
+}

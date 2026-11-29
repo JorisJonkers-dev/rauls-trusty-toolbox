@@ -2699,6 +2699,7 @@ impl Page for Mods {
             ui.add_space(12.0);
         }
         let groups = self.groups();
+        self.install.follow_profile(self.wanted.clone());
         self.install.ui(ui.ctx(), cx, &t, &instance, &groups);
         ui.add_space(12.0);
         stable(ui, "mods-undo", |ui| self.undo_row(ui, cx, &t, &instance));
@@ -2722,6 +2723,7 @@ impl Page for Mods {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.take_answers(cx);
         self.take_facts(cx);
+        self.install.follow_profile(self.wanted.clone());
         let done = self.install.background(cx);
         if let Some(installed) = done.installed {
             self.installed(cx, &installed);
