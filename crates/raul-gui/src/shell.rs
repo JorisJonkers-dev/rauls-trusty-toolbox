@@ -592,6 +592,7 @@ impl App {
                 order_errors: all.order_errors.or(f.order_errors),
                 update_available: all.update_available || f.update_available,
                 enabled_mods: all.enabled_mods.or(f.enabled_mods),
+                known_stable: all.known_stable.or(f.known_stable),
             })
     }
 
@@ -964,6 +965,7 @@ impl App {
                         page: icon,
                         title: page.title(),
                         sub: &shown_line,
+                        status: page.state_tone(),
                         pill: header_pill(view, &facts),
                         profile: (icon != PageId::Home).then_some(profile.as_str()),
                     },
@@ -1182,11 +1184,17 @@ pub fn nav_badge(
 }
 
 /// The status pill at the right of a page header: "Not tested yet" on the pages about the mod setup once a mod is
-/// switched on. No stability test result is recorded anywhere yet, so every setup with a mod on is untested.
+/// switched on, or "Tested stable" when the Mods page reports that this exact setup passed a stability test.
 pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'static str)> {
     let about_setup = matches!(view, View::Page(PageId::Mods | PageId::LoadOrder));
-    (about_setup && facts.enabled_mods.is_some_and(|n| n > 0))
-        .then_some((widgets::Tone::Warn, msg::NOT_TESTED_YET))
+    if !(about_setup && facts.enabled_mods.is_some_and(|n| n > 0)) {
+        return None;
+    }
+    if facts.known_stable == Some(true) {
+        Some((widgets::Tone::Ok, msg::TESTED_STABLE))
+    } else {
+        Some((widgets::Tone::Warn, msg::NOT_TESTED_YET))
+    }
 }
 
 /// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
@@ -1256,6 +1264,19 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
         p.line_segment([c + egui::vec2(-1.0, 3.5), c + egui::vec2(4.5, -3.0)], s);
     }
     let dim = if offered || item.checked { 1.0 } else { 0.6 };
+    if !item.checked {
+        widgets::action_icon(
+            p,
+            egui::Rect::from_center_size(
+                egui::pos2(rect.left() + 17.0, rect.center().y),
+                egui::vec2(16.0, 16.0),
+            ),
+            &item.action,
+            colour
+                .color()
+                .gamma_multiply(if offered { 0.85 } else { 0.6 }),
+        );
+    }
     p.galley(
         egui::pos2(rect.left() + 34.0, rect.center().y - label.size().y / 2.0),
         label,
@@ -1916,6 +1937,20 @@ mod tests {
         assert_eq!(
             header_pill(View::Page(PageId::Mods), &NavFacts::default()),
             None
+        );
+        let stable = NavFacts {
+            known_stable: Some(true),
+            ..on
+        };
+        let want = Some((Tone::Ok, msg::TESTED_STABLE));
+        assert_eq!(header_pill(View::Page(PageId::Mods), &stable), want);
+        let untested = NavFacts {
+            known_stable: Some(false),
+            ..stable
+        };
+        assert_eq!(
+            header_pill(View::Page(PageId::Mods), &untested),
+            Some((Tone::Warn, msg::NOT_TESTED_YET))
         );
     }
 

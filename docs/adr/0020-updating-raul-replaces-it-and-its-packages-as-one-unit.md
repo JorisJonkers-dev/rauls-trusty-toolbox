@@ -4,7 +4,7 @@ date: 2026-11-19
 ---
 # Updating raul replaces it and its packages as one unit, and rolls back
 
-`raul` can look for a newer release (ADR-0005) but cannot install one: the About and updates page links to the
+`raul` can look for a newer release (ADR-0005) but cannot install one: the System page links to the
 release page. This ADR decides how `raul` installs a newer release itself (#179). One `raul` version carries one set of
 Component versions (ADR-0016), so an update never moves one Component: it replaces `raul` and everything that ships
 with it, together, or it changes nothing. No download or install runs until the person asks for it.

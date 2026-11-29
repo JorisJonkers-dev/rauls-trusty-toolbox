@@ -908,12 +908,17 @@ fn day_month(secs: u64) -> String {
         MONTHS[usize::try_from(month - 1).unwrap_or(0).min(11)]
     )
 }
+/// The Instance the fixtures test.
+const FIXTURE_INSTANCE: &str = "/users/player/raul-storage/instance";
 
 /// The states the snapshot tests render (UI-RULES S1).
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<super::Fixture> {
     use raul_ui_model::pages::mods::{ModEntry, State as ModsState};
-    let mut mods = ModsState::default();
+    let mut mods = ModsState {
+        instance: Some(FIXTURE_INSTANCE.to_owned()),
+        ..ModsState::default()
+    };
     let names = ["Sample Texture Pack", "Sample Weapons", "Sample Quest"];
     mods.listed(
         "Default".to_owned(),
@@ -1015,13 +1020,19 @@ pub fn fixtures() -> Vec<super::Fixture> {
         &[68.0, 70.0, 66.0, 71.0, 74.0, 73.0],
     ));
 
+    // The Instance is the shell's too, so the page keeps it and the Run button is available, as it is for a person.
+    let with_instance = |name, page| {
+        let mut f = super::Fixture::new(name, page);
+        f.shell.instance = Some(FIXTURE_INSTANCE.to_owned());
+        f
+    };
     vec![
-        super::Fixture::new("test-benchmark", page(benchmark)),
-        super::Fixture::new("test-never-run", page(never)),
-        super::Fixture::new("test-running", page(running)),
-        super::Fixture::new("test-passed", page(passed)),
-        super::Fixture::new("test-crashed", page(crashed)),
-        super::Fixture::new("test-log", page(full_log)),
+        with_instance("test-benchmark", page(benchmark)),
+        with_instance("test-never-run", page(never)),
+        with_instance("test-running", page(running)),
+        with_instance("test-passed", page(passed)),
+        with_instance("test-crashed", page(crashed)),
+        with_instance("test-log", page(full_log)),
     ]
 }
 

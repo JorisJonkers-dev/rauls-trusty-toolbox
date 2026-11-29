@@ -524,6 +524,17 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
 /// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The folds are kept in
 /// the window and saved in the state file.
 pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    section_counted(ui, id, title, None, body);
+}
+
+/// A foldable section card that also shows how many rows it holds, left of the chevron (the demo's `sech` count).
+pub(crate) fn section_counted(
+    ui: &mut egui::Ui,
+    id: &str,
+    title: &str,
+    count: Option<usize>,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
     widgets::card(ui, |ui| {
         let header = widgets::section_header(ui, title);
@@ -533,6 +544,9 @@ pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnc
         let t = theme::display(ui.ctx()).tokens();
         let at = egui::pos2(header.rect.right() - 22.0, header.rect.center().y);
         super::mods::chevron(ui, at, open, &t);
+        if let Some(n) = count {
+            widgets::header_count(ui, &header.rect, n, &t);
+        }
         if open {
             ui.add_space(widgets::sizes::ROWS_GAP);
             body(ui);

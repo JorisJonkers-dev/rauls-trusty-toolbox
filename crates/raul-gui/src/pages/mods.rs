@@ -66,6 +66,10 @@ crate::texts!(TEXTS {
     TAG_SEPARATOR = "Separator";
     TAG_MISSING = "Folder missing";
     TAG_GAME = "Managed by the game";
+    VERSIONS_SECTION = "Versions";
+    VERSIONS_COUNTS = "{n} Mods installed, {e} on";
+    VERSIONS_NONE = "No Mods are installed yet.";
+    VERSIONS_NOTE = "A Mod's own version is not read from its folder, and no earlier versions of the setup are kept yet, so there is nothing to revert to here. Undo takes back the last change to the mod list.";
     WORD_ENABLED = "Enabled";
     WORD_DISABLED = "Disabled";
     PRIORITY = "Priority {n} of {m}";
@@ -577,6 +581,37 @@ impl Mods {
     }
 
     /// The search field, the filter with its counts (F-MODS-02), and what they hide (UI-RULES T7).
+    /// Whether the exact setup in the list passed a stability test, by the record the shell shares.
+    fn known_stable(&self) -> bool {
+        self.test
+            .stability
+            .is_known_stable(&raul_core::stability::signature(&self.setup()))
+    }
+
+    /// The Versions tab: what is real. The installed Mods and their count, and Undo; the Profile's earlier versions and
+    /// a Mod's own version are not recorded anywhere yet, and nothing is invented for them.
+    fn versions_tab(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        let Some(instance) = self.state.instance.clone() else {
+            ui.label(NO_INSTANCE);
+            return;
+        };
+        widgets::section_header(ui, VERSIONS_SECTION);
+        let line = if self.state.mods.is_empty() {
+            VERSIONS_NONE.to_owned()
+        } else {
+            VERSIONS_COUNTS
+                .replace("{n}", &self.state.mod_count().to_string())
+                .replace("{e}", &self.state.enabled_count().to_string())
+        };
+        widgets::card(ui, |ui| {
+            ui.label(line);
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(VERSIONS_NOTE).color(t.muted.color())).wrap());
+        });
+        ui.add_space(12.0);
+        self.undo_row(ui, cx, t, &instance);
+    }
+
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         ui.horizontal_wrapped(|ui| {
             egui::Frame::new()
@@ -624,9 +659,6 @@ impl Mods {
                 .unwrap_or(0);
             if let Some(i) = segmented(ui, &labels, at) {
                 self.filter = filters[i].0;
-            }
-            if small_button(ui, ButtonKind::Ghost, grouping::NEW_GROUP_BUTTON).clicked() {
-                self.start_edit(None);
             }
         });
     }
@@ -1004,13 +1036,16 @@ fn mod_header(
     if m.changeable() {
         let mut on = m.enabled;
         let r = ui
-            .add_enabled(!busy, egui::Checkbox::without_text(&mut on))
+            .add_enabled_ui(!busy, |ui| {
+                widgets::switch(ui, &mut on, &format!("{ENABLE_HOVER} {}", m.name))
+            })
+            .inner
             .on_hover_text(ENABLE_HOVER);
         if r.changed() {
             *toggled = Some((m.name.clone(), on));
         }
     } else {
-        ui.add_space(ui.spacing().icon_width);
+        ui.add_space(widgets::sizes::SWITCH_WIDTH);
     }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
@@ -1209,9 +1244,40 @@ impl Page for Mods {
     }
 
     fn nav_facts(&self) -> super::NavFacts {
+        let listed = self.state.phase == Phase::Listed;
         super::NavFacts {
-            enabled_mods: (self.state.phase == Phase::Listed).then(|| self.state.enabled_count()),
+            enabled_mods: listed.then(|| self.state.enabled_count()),
+            known_stable: listed.then(|| self.known_stable()),
             ..super::NavFacts::default()
+        }
+    }
+
+    /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
+    /// tab has them, and only once the Instance is known.
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        if self.test.state.tab != Tab::ModList || self.state.instance.is_none() {
+            return;
+        }
+        let t = *cx.tokens;
+        // The layout runs right to left: the primary pill comes first.
+        if ui
+            .add_enabled(
+                self.install.can_open(),
+                crate::shell::primary_button(&t, install_panel::INSTALL),
+            )
+            .clicked()
+        {
+            self.install.open();
+        }
+        if !self.state.mods.is_empty()
+            && ui
+                .add_enabled(
+                    self.edit.is_none(),
+                    egui::Button::new(grouping::NEW_GROUP_BUTTON),
+                )
+                .clicked()
+        {
+            self.start_edit(None);
         }
     }
 
@@ -1223,6 +1289,9 @@ impl Page for Mods {
             self.read(cx);
         }
         self.take_answers(cx);
+        if let Some(known) = &cx.shell.stability {
+            self.test.stability.clone_from(known);
+        }
         // The answer counts only for the Mod the dialog named (the generated LOD Mod too: its Delete asks here), and only
         // while nothing runs.
         if let Some(answer) = cx.dialogs.take_answer(REMOVE_DIALOG) {
@@ -1258,6 +1327,10 @@ impl Page for Mods {
                 self.state.instance.clone().as_deref(),
                 profile.as_deref(),
             );
+            return;
+        }
+        if self.test.state.tab == Tab::Versions {
+            self.versions_tab(ui, cx, &t);
             return;
         }
         let Some(instance) = self.state.instance.clone() else {
@@ -1579,6 +1652,27 @@ pub fn fixtures() -> Vec<Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_header_pill_fact_follows_the_stability_record_of_this_exact_setup() {
+        let mut page = grouped();
+        assert_eq!(page.nav_facts().known_stable, Some(false));
+        let sig = raul_core::stability::signature(&page.setup());
+        page.test.stability.record_pass(sig, "ok".into(), 1);
+        assert_eq!(page.nav_facts().known_stable, Some(true));
+        // Another switch makes it another setup: it is untested again.
+        let name = page.state.mods[0].name.clone();
+        page.state.mods[0].enabled = !page.state.mods[0].enabled;
+        assert_eq!(page.nav_facts().known_stable, Some(false), "{name}");
+    }
+
+    #[test]
+    fn the_install_pill_opens_the_panel_once() {
+        let mut page = grouped();
+        assert!(page.install.can_open());
+        page.install.open();
+        assert!(!page.install.can_open());
+    }
 
     #[test]
     fn the_header_counts_the_mods_and_the_enabled_ones() {

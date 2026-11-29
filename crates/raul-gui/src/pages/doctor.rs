@@ -10,7 +10,7 @@
 //! as Not checked, Checking and a result, with Cancel) and results (the groups, each item with a tone tag and the
 //! way to fix it: its page, as the check names it).
 
-use super::settings::{Pending, failure_of, section, start};
+use super::settings::{Pending, failure_of, section_counted, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::widgets::{self, ButtonKind, Row, Tone};
@@ -92,6 +92,16 @@ pub struct Findings {
     pub setup: SetupState,
     /// Why the load order could not be read, when it could not.
     pub note: Option<String>,
+}
+
+impl Findings {
+    #[cfg(test)]
+    fn default_setup() -> Findings {
+        Findings {
+            setup: SetupState::default(),
+            note: None,
+        }
+    }
 }
 
 /// A run that is on its way.
@@ -342,6 +352,17 @@ fn ago(since: Duration) -> String {
     }
 }
 
+/// The tone of the header's status icon: problems are red, warnings orange, all good green.
+fn tone_of(fails: usize, warns: usize) -> widgets::Tone {
+    if fails > 0 {
+        widgets::Tone::Err
+    } else if warns > 0 {
+        widgets::Tone::Warn
+    } else {
+        widgets::Tone::Ok
+    }
+}
+
 /// How many problems and warnings `checks` hold.
 fn counts(list: &[Check]) -> (usize, usize) {
     let of = |level| list.iter().filter(|c| c.level == level).count();
@@ -396,6 +417,15 @@ impl Page for Doctor {
             &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
         );
         format!("{} · {ran} · {}", parts.join(", "), self.profile_name())
+    }
+
+    fn state_tone(&self) -> Option<widgets::Tone> {
+        if self.running.is_some() {
+            return None;
+        }
+        let done = self.done.as_ref()?;
+        let (fails, warns) = counts(&checks::checks(&done.found.setup));
+        Some(tone_of(fails, warns))
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -477,7 +507,7 @@ impl Page for Doctor {
         for (n, (title, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
             let first = index;
             index += items.len();
-            section(ui, GROUP_IDS[n], title, |ui| {
+            section_counted(ui, GROUP_IDS[n], title, Some(items.len()), |ui| {
                 for (i, check) in items.iter().enumerate() {
                     let position = first + i;
                     let shown = if position < revealed {
@@ -606,6 +636,13 @@ pub fn fixtures() -> Vec<Fixture> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_header_icon_is_red_for_problems_orange_for_warnings_and_green_when_all_good() {
+        assert_eq!(tone_of(1, 5), widgets::Tone::Err);
+        assert_eq!(tone_of(0, 2), widgets::Tone::Warn);
+        assert_eq!(tone_of(0, 0), widgets::Tone::Ok);
+    }
+
     use super::*;
     use crate::jobs::Jobs;
     use crate::shell::App;
@@ -694,6 +731,22 @@ mod tests {
         h.get_by_label(FIX_SHOW_LOAD_ORDER).click();
         h.run_steps(3);
         assert_eq!(h.state().view(), View::Page(PageId::LoadOrder));
+    }
+
+    #[test]
+    fn each_group_header_shows_how_many_items_it_holds() {
+        let mut h = harness("results");
+        h.run_steps(2);
+        let list = checks::checks(&Findings::default_setup().setup);
+        for (_, items) in checks::doctor_groups(&list) {
+            assert!(
+                h.query_all_by_label(&items.len().to_string())
+                    .next()
+                    .is_some(),
+                "{}",
+                items.len()
+            );
+        }
     }
 
     #[test]

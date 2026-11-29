@@ -134,6 +134,8 @@ pub struct NavFacts {
     pub update_available: bool,
     /// How many mods are switched on; `None` until the mod list was read.
     pub enabled_mods: Option<usize>,
+    /// Whether the setup now in the Profile passed a stability test; `None` until the mod list was read.
+    pub known_stable: Option<bool>,
 }
 
 /// What a page gets while it draws.
@@ -160,6 +162,11 @@ pub trait Page {
 
     /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
     fn state_line(&self) -> String;
+
+    /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
+    fn state_tone(&self) -> Option<crate::widgets::Tone> {
+        None
+    }
 
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
     fn attention(&self) -> Option<Attention> {

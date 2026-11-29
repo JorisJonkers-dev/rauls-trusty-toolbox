@@ -212,6 +212,47 @@ pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
     response
 }
 
+/// The count at the right end of a section header, left of the chevron the caller draws (the demo's `sech` count).
+pub fn header_count(ui: &mut egui::Ui, header: &egui::Rect, count: usize, t: &theme::Tokens) {
+    let area = egui::Rect::from_center_size(
+        egui::pos2(header.right() - 44.0 - 10.0, header.center().y),
+        egui::vec2(20.0, 24.0),
+    );
+    ui.put(
+        area,
+        egui::Label::new(egui::RichText::new(count.to_string()).color(t.muted.color())),
+    );
+}
+
+/// A small info icon at the right end of a section header, with `hover` as its hover text (the demo's `sech` hint).
+pub fn header_hint(ui: &mut egui::Ui, header: &egui::Rect, hover: &str) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let area = egui::Rect::from_center_size(
+        egui::pos2(header.right() - 22.0, header.center().y),
+        egui::vec2(24.0, 24.0),
+    );
+    let response = ui.interact(
+        area,
+        ui.scope_id().with("header-hint"),
+        egui::Sense::hover(),
+    );
+    let colour = if response.hovered() {
+        t.text.color()
+    } else {
+        t.muted.color()
+    };
+    let stroke = egui::Stroke::new(1.4, colour);
+    let c = area.center();
+    let p = ui.painter();
+    p.circle_stroke(c, 7.5, stroke);
+    p.line_segment(
+        [c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 3.5)],
+        stroke,
+    );
+    p.circle_filled(c + egui::vec2(0.0, -3.2), 0.9, colour);
+    response.on_hover_text(hover)
+}
+
 /// A row of a card: a title, an optional muted sub line under it, and trailing content at the right end, over
 /// a `raise2` fill (`.r`).
 ///
@@ -850,6 +891,8 @@ pub struct PageHeader<'a> {
     pub title: &'a str,
     /// The muted sub line after the title.
     pub sub: &'a str,
+    /// The tone of the status icon drawn before the sub line, when the page has a state worth a mark.
+    pub status: Option<Tone>,
     /// A status pill at the right, such as "Not tested yet".
     pub pill: Option<(Tone, &'a str)>,
     /// The active profile's name, when the header carries the profile chip.
@@ -857,7 +900,7 @@ pub struct PageHeader<'a> {
 }
 
 /// The user glyph of the profile chip: a head over shoulders, `16` points across, centred in `rect`.
-fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
+pub(crate) fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
     let c = rect.center();
     let s = egui::Stroke::new(1.5, colour);
     p.circle_stroke(c - egui::vec2(0.0, 3.0), 3.2, s);
@@ -868,6 +911,55 @@ fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
         egui::pos2(c.x + 5.5, c.y + 6.5),
     ];
     p.add(egui::Shape::line(pts, s));
+}
+
+/// The glyph of a profile-menu action, `16` points across, centred in `rect`: a plus, two sheets, a pencil or a bin.
+pub(crate) fn action_icon(
+    p: &egui::Painter,
+    rect: egui::Rect,
+    action: &raul_ui_model::profiles::ProfileAction,
+    colour: Color32,
+) {
+    use raul_ui_model::profiles::ProfileAction as A;
+    let c = rect.center();
+    let s = egui::Stroke::new(1.5, colour);
+    let v = |x: f32, y: f32| c + egui::vec2(x, y);
+    match action {
+        A::New => {
+            p.line_segment([v(-5.0, 0.0), v(5.0, 0.0)], s);
+            p.line_segment([v(0.0, -5.0), v(0.0, 5.0)], s);
+        }
+        A::Duplicate => {
+            p.rect_stroke(
+                egui::Rect::from_center_size(v(1.5, 1.5), egui::vec2(8.0, 8.0)),
+                2.0,
+                s,
+                egui::StrokeKind::Middle,
+            );
+            p.add(egui::Shape::line(
+                vec![v(-3.0, 2.0), v(-3.0, -4.5), v(3.0, -4.5)],
+                s,
+            ));
+        }
+        A::Rename => {
+            p.line_segment([v(-5.0, 5.0), v(-4.0, 1.5)], s);
+            p.line_segment([v(-4.0, 1.5), v(2.5, -5.0)], s);
+            p.line_segment([v(2.5, -5.0), v(5.0, -2.5)], s);
+            p.line_segment([v(5.0, -2.5), v(-1.5, 4.0)], s);
+            p.line_segment([v(-1.5, 4.0), v(-5.0, 5.0)], s);
+        }
+        A::Delete => {
+            p.line_segment([v(-6.0, -3.5), v(6.0, -3.5)], s);
+            p.line_segment([v(-2.0, -3.5), v(-2.0, -5.5)], s);
+            p.line_segment([v(-2.0, -5.5), v(2.0, -5.5)], s);
+            p.line_segment([v(2.0, -5.5), v(2.0, -3.5)], s);
+            p.add(egui::Shape::line(
+                vec![v(-4.5, -3.5), v(-4.0, 5.5), v(4.0, 5.5), v(4.5, -3.5)],
+                s,
+            ));
+        }
+        A::Switch(_) => user_icon(p, rect, colour),
+    }
 }
 
 /// A downward chevron, `14` points across, centred in `rect`.
@@ -945,6 +1037,61 @@ pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) ->
     response
 }
 
+/// The small info mark after a title (the demo's `info` glyph, 16 points): a ringed "i" in the muted colour whose
+/// hover text says what the title means.
+fn info_mark(ui: &mut egui::Ui, hint: &str) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, hint));
+    let p = ui.painter();
+    let c = rect.center();
+    let colour = t.muted.color();
+    let stroke = egui::Stroke::new(1.4, colour);
+    p.circle_stroke(c, 7.0, stroke);
+    p.line_segment(
+        [c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 3.0)],
+        stroke,
+    );
+    p.circle_filled(c + egui::vec2(0.0, -3.0), 0.9, colour);
+    response.on_hover_text(hint)
+}
+
+/// The status icon before a header's state line: a 18 point disc in the tone with a glyph, a tick for good, an
+/// exclamation mark for a warning or problem, and an arrow for news.
+pub fn status_icon(ui: &mut egui::Ui, tone: Tone) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    p.circle_filled(c, 9.0, tone_colour(t, tone).color());
+    let s = egui::Stroke::new(1.6, t.bg.color());
+    let pts = |v: &[(f32, f32)]| {
+        v.iter()
+            .map(|(x, y)| c + egui::vec2(*x, *y))
+            .collect::<Vec<_>>()
+    };
+    match tone {
+        Tone::Ok => {
+            p.add(egui::Shape::line(
+                pts(&[(-3.5, 0.5), (-1.0, 3.0), (3.5, -2.5)]),
+                s,
+            ));
+        }
+        Tone::Warn | Tone::Err => {
+            p.line_segment([c + egui::vec2(0.0, -4.0), c + egui::vec2(0.0, 1.0)], s);
+            p.circle_filled(c + egui::vec2(0.0, 4.0), 1.0, t.bg.color());
+        }
+        Tone::Info | Tone::Accent | Tone::Neutral => {
+            p.line_segment([c + egui::vec2(0.0, 4.0), c + egui::vec2(0.0, -4.0)], s);
+            p.add(egui::Shape::line(
+                pts(&[(-3.5, -0.5), (0.0, -4.0), (3.5, -0.5)]),
+                s,
+            ));
+        }
+    }
+    response
+}
+
 /// A page's header (`.phdr`): the icon tile, the title, the muted sub line, and at the right the status pill and the
 /// profile chip. Returns the chip's response when the header carries one, so the caller can open the profile menu.
 pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::Response> {
@@ -972,6 +1119,12 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(header.title).text_style(theme::title_style()));
+                    if header.page == PageId::Lod && header.title == crate::catalogue::PAGE_LOD {
+                        info_mark(ui, crate::catalogue::LOD_HINT);
+                    }
+                    if let Some(tone) = header.status {
+                        status_icon(ui, tone);
+                    }
                     ui.add(
                         egui::Label::new(egui::RichText::new(header.sub).color(t.muted.color()))
                             .truncate(),
