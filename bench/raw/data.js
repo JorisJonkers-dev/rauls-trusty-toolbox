@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795959046686,
+  "lastUpdate": 1795960010111,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15826,6 +15826,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.269251,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a2b1164403720a7fe1f3fe502ac22be942e9256c",
+          "message": "feat(gui): first-run setup matches the demo and runs the real steps (#781)\n\n* feat(gui): draw the demo's own icons for the shell, headers and status marks\n\nThe icon set of the clickable demo is parsed from its path data and painted with\negui's painter: no icon font and no third-party asset. The sidebar, the page\nheader tile, the brand, the top-bar chips and every status mark use it. Working\nis teal with a turning arc, failure is a circled cross.\n\n* feat(gui): bring the shared kit in line with the demo\n\nSection headers sit on their card with a round fold button instead of a filled\nbar. Buttons take an icon and keep their text as the accessible label; the\naction bar uses the kit's buttons. Status in rows is an icon left of coloured\ntext. Mod rows use a tick box, groups a switch with a mixed state. The\nuntested banner has a dashed border and the flask. Play turns into Stop with\nthe minutes while the game runs, the status bar says what runs, and About is\nreached from the palette. The sidebar shows a count for LOD and Mods too.\n\n* feat(gui): tick steps with the demo's check and put the Doctor's run button in the bar's style\n\n* feat(gui): Browse opens the system folder and file dialog\n\nBrowse buttons used to put the cursor in a typed-path field. They now open the native dialog (rfd, MIT, through the\nXDG desktop portal on Linux so there is no GTK to build) on a thread of its own, behind a small Picker the shell holds,\nso a test hands the page a backend that answers at once and never opens a window. Cancel changes nothing, and a\nmachine with no dialog keeps the typed path. Settings and the TTW page use it for the game folders, the storage\nfolder and the installer file.\n\n* feat(gui): the wizard reads the game version and the Mod list a starting profile would put in\n\nraul modlist install joins the GUI registry as a read-only preview (--dry-run) and as the install that puts in the\nMods whose archive is in the downloads folder. The setup model gains the starting profiles (the bundled Beautiful list\nand Empty), what the list comes to in an Instance (ready, to download, held), the TTW install state, and the game's\nversion and missing DLC from raul detect --folder.\n\n* feat(gui): first-run setup matches the demo and does the real work in each step\n\nTop and status bar show the logo and step, and Setup or Working, with no page header, About or Shortcuts. Game, Storage\nand Fallout 3 are one row each with status, Browse and Find; the game row says the version and DLC read from the game.\nAdd TTW saves the Fallout 3 folder and the installer file, runs the real raul ttw install with progress and Cancel,\nand ends in TTW added; Skip for now still works. The profile step offers the Beautiful list and Empty, says how many\nMods are ready or still to download from Nexus, and puts in what is in the downloads folder. The LOD step shows the\nnear and far picture with the real estimate and a Performance, Balanced or High choice that writes the texture-size\nsettings the build reads. The demo has no Skip setup button, so it is gone; the number keys and the palette still\nleave setup. Tests that skipped it now press the first page's number key.\n\n* fix(gui): follow the running game on every page and send Stop from the page that is open\n\nPages get a per-frame background hook the shell calls for all of them. Home\nfollows the game, takes its job answers and sends the top bar's Stop there, so\nStop works from any page, is sent once and a failure shows as a toast on the\nopen page. Returning to Home keeps a followed game running, and a game that\nends elsewhere records its play session once. The load order list uses the\nkit's tick box.\n\n* test(gui): drive the game journeys, badges, tick boxes and kit controls through the real shell\n\n* fix(gui): a dialog answered elsewhere never blocks Browse, setup keeps a profile that has Mods, and the logo leaves setup\n\nThe picker drops an answer nobody took in the frame after it came, so a dialog answered after its page was left no\nlonger blocks the other Browse buttons or applies later; one that is really open still blocks a second. The TTW page\nand Settings say so when a dialog cannot open. The Profile step reads the Instance's profile first: with Mods it keeps\nthem and its name unless a card is pressed, and the preview and the install both name that profile with --profile.\nThe logo in the top bar is a focusable Leave setup button, and Home does not offer setup again after it. The Done step\nhas the demo's card and level rows. New journey tests walk all eight steps through the real shell.\n\n* fix(gui): keep the palette model's tests compiling with the About entry\n\n* test(gui): the picker's dialog is built and its platform check run in tests; only the two calls that show a window are not\n\n* test(gui): read every icon, every path command and every paint call\n\n* test(gui): press the kit's buttons and run every palette action in the real shell; keep the game display card as on main\n\n* feat(gui): setup that was started and not finished or left opens again at its saved step\n\nThe wizard's saved progress now says whether it was started and whether the player left it on purpose (the logo, a\nnumber key or the palette). On the next start Home hands the run back to setup when it was started and neither\nfinished nor left; finished and left setups stay closed, and a state file from before this change has neither field,\nso it never pulls a working setup back in. What a job cut off by the restart had started is not saved, so the resumed\nstep shows only what is on disk. Tests restart the real shell from the saved file at each of steps 3 to 8.\n\n* test(gui): cover the fine-tune settings link, the doctor's cancel and the drawn icon button\n\n* test(gui): drop the test tied to demo pictures; keep the high-contrast and larger-text check of the wizard, and test the label of the Mod list action\n\n* test(gui): the journey tests escape paths in JSON and wait for a held job to show, so they pass on Windows and under load\n\n* test(gui): the fine-tune flow without an Instance says so before it offers Open Settings\n\n* test(gui): the journey tests wait for each step to show before the next click\n\n* fix(gui): a failed Stop can be pressed again, and Stop keeps to the game's own Instance\n\nAfter a Stop that failed, Home ignored every later Stop. It also looked up the\nInstance in the settings, so a Stop pressed while they were read again was\nlost, and an Instance changed during the game would have been the wrong one to\nstop and to watch. Home now remembers the Instance the game started in, sends\nStop again after a failure, and says so when it cannot. A debug line is gone.\n\n* fix(gui): keep a sidebar click and the focus when a badge appears\n\nA sidebar item's automatic id counts what is drawn before it, so a badge that\nappeared on Home gave every item below it a new id. A click lost its target\nwhen that happened between press and release, and the keyboard focus was lost\ntoo. Each item now has an id of its own. Two tests that failed before the fix\nhold Home's answer back until the button is down or the item has the focus.\n\n* fix(deps): bump nvmod to tell on Windows when a game has ended\n\nnvmod-rs#306 looks for the game in the Windows process list. Without it the\napp would keep showing Stop, and hold Play back, after the game closed there.\nThe lock files only gain its sysinfo dependency, which they already held.\n\n* fix(gui): draw the untested banner's dashed border over its card\n\nThe border was painted before the card, which covered most of it, and it went\naround the card and the gap below it. It is now painted after the card and\nalong its edges. A test that failed before the fix checks the order of the\nshapes and the four edges.\n\n* test(gui): accept the reviewed pictures of the new kit\n\n* test(gui): open About from the palette for its picture\n\nThe status bar has no About button any more, so the test of the shell's\ndialogs stopped before it made a picture. It now opens About from the palette\nand checks that each dialog is open first.\n\n* test(gui): accept the pictures of the untested banner's border\n\n* test(gui): accept the pictures of the About and Play dialogs\n\n* test(gui): accept the reviewed pictures of the setup wizard\n\nEight are new states. The picture of the old state in which TTW was only\nwanted is gone, because no page shows it any more.",
+          "timestamp": "2026-11-29T14:44:29+01:00",
+          "tree_id": "99273609e0dbe33c23fc9006bec118e9f136581c",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a2b1164403720a7fe1f3fe502ac22be942e9256c"
+        },
+        "date": 1795960009222,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2827580000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.63926,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 47.149965,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.257513,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.216566,
             "unit": "ms"
           }
         ]
