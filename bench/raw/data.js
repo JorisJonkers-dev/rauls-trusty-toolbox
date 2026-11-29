@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795920550426,
+  "lastUpdate": 1795921327829,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -15483,6 +15483,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.22276,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1449b21ef6931f3b9d7d694c7b5b34fb1785ef77",
+          "message": "feat(ui): Revert to last stable on the untested-setup banner (#776)\n\n* feat(ui): Revert to last stable on the untested-setup banner\n\nA passed stability test records the change journal position of the setup per profile\n(.raul/stable-points.json). raul stable record|show|revert undoes the changes since, newest\nfirst, with the journal's own undo, and refuses in plain words when there is no stable point,\nthe journal cannot reach it, or another profile changed since. The banner offers the button\nonly when a point can be reached, behind a confirm dialog and a toast.\n\n* test(ui): the registry fixture refuses a revert without a stable point",
+          "timestamp": "2026-11-29T03:00:09Z",
+          "tree_id": "4eb39a1f3c39ab00acd3cfb2488ac21c1c98bf67",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1449b21ef6931f3b9d7d694c7b5b34fb1785ef77"
+        },
+        "date": 1795921326975,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.875299,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.560309,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.956057,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.946301999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.966506,
             "unit": "ms"
           }
         ]
