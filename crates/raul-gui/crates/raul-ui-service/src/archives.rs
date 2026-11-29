@@ -8,14 +8,11 @@ use raul_ui_model::pages::mods_install::{Archive, is_archive};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The folders archives are looked for in: the player's Downloads folder, then the Instance's `downloads` folder.
+/// The folders archives are looked for in: the Downloads folder of `home` (the window's home folder; none when it was
+/// given none, as in a test, so no one's own files are searched), then the Instance's `downloads` folder.
 #[must_use]
-pub fn folders(instance: &Path) -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    let mut folders: Vec<PathBuf> = home
-        .map(|h| PathBuf::from(h).join("Downloads"))
-        .into_iter()
-        .collect();
+pub fn folders(instance: &Path, home: Option<&Path>) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = home.map(|h| h.join("Downloads")).into_iter().collect();
     folders.push(instance.join("downloads"));
     folders
 }
@@ -218,7 +215,11 @@ mod tests {
     fn a_missing_folder_has_no_archives_and_the_folders_name_the_instance_downloads() {
         let dir = scratch("none");
         assert!(scan(&dir, &[dir.join("absent")], 8).is_empty());
-        assert!(folders(&dir).contains(&dir.join("downloads")));
+        assert_eq!(folders(&dir, None), [dir.join("downloads")]);
+        assert_eq!(
+            folders(&dir, Some(&dir)),
+            [dir.join("Downloads"), dir.join("downloads")]
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

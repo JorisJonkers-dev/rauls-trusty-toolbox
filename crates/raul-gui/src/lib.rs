@@ -95,6 +95,7 @@ pub fn open() -> ExitCode {
         Box::new(move |cc| {
             let mut app = shell::App::new(jobs::Jobs::real());
             app.shell_mut().picker = picker::Picker::native();
+            app.shell_mut().home = shell::home();
             let app = if let Some(store) = store::Store::standard() {
                 app.with_store(store, &cc.egui_ctx)
             } else {

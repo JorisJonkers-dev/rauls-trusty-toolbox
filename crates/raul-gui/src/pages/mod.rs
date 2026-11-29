@@ -124,6 +124,9 @@ pub struct ShellState {
     pub restart_setup: bool,
     /// The native folder and file dialogs behind the Browse buttons; a shell that is not the real window has none.
     pub picker: crate::picker::Picker,
+    /// The player's home folder, where Downloads and Desktop are searched. Only the real window has one, so a test
+    /// never reads the files of the person who runs it; a test that needs a home folder gives one of its own.
+    pub home: Option<std::path::PathBuf>,
     /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
     pub setup: SetupOffer,
 }

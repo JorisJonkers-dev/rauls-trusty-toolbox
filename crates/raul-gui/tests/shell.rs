@@ -770,3 +770,34 @@ fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_n
         );
     }
 }
+
+#[test]
+fn both_install_buttons_offer_the_archives_of_the_home_folder_of_the_window() {
+    use egui_kittest::kittest::NodeT;
+    let home = nvmod_testkit::TempDir::new("install-buttons-home");
+    let downloads = home.path().join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    std::fs::write(downloads.join("Only here.zip"), b"x").unwrap();
+    // The floating bar's button opens the dialog; with no Mods, the button of the empty list opens it too.
+    for fixture in ["listed", "empty"] {
+        let mut h = fixture_app("mods", fixture);
+        h.state_mut().shell_mut().home = Some(home.path().to_path_buf());
+        assert!(h.query_by_label_contains("Only here.zip").is_none());
+        h.get_all_by_label(raul_gui::pages::mods_install::INSTALL)
+            .find(|n| !n.accesskit_node().is_disabled())
+            .expect("an Install button that can be pressed")
+            .click();
+        // The archives are looked for on a thread of their own: wait for what it found.
+        for _ in 0..200 {
+            h.run_steps(2);
+            if h.query_by_label_contains("Only here.zip").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            h.query_by_label_contains("Only here.zip").is_some(),
+            "{fixture}"
+        );
+    }
+}

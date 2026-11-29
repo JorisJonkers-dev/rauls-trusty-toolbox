@@ -15,8 +15,8 @@ use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
 use raul_ui_model::mod_groups::Groups;
-use raul_ui_model::pages::mods::undo_command;
 use raul_ui_model::pages::mods::in_profile;
+use raul_ui_model::pages::mods::undo_command;
 use raul_ui_model::pages::mods_install::{
     ARCHIVE_EXTENSIONS, Archive, Failure, Installed, Phase, Plan, State, install_command,
 };
@@ -24,7 +24,7 @@ use raul_ui_model::wizard::{AnswerError, FomodQuestion, GroupRule, OptionKind};
 use raul_ui_service::dto::parse_install_report;
 use raul_ui_service::fomod_session::{self, Answers, Ask as Question, Reply as Said, Worker};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
@@ -105,6 +105,9 @@ crate::errors!(ERRORS {
 /// What the archive reader says when it cannot open a file as an archive.
 /// The picker tag of the Browse… button of the install dialog.
 const PICK_TAG: &str = "mods.install.archive";
+
+/// How many answers files this process has made: each dialog's has a name of its own.
+static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 const DAMAGED_WORDS: [&str; 5] = [
     "not a readable",
@@ -253,21 +256,21 @@ impl Panel {
     }
 
     /// Opens the dialog at the archive choice and starts looking for archives.
-    pub fn open(&mut self, instance: &str) {
+    pub fn open(&mut self, instance: &str, home: Option<&Path>) {
         self.state.open(Vec::new());
         self.instance = Some(instance.to_owned());
         self.typing = false;
         self.group = None;
         self.failed_at = None;
-        self.look_for_archives(instance);
+        self.look_for_archives(instance, home);
     }
 
-    fn look_for_archives(&mut self, instance: &str) {
+    fn look_for_archives(&mut self, instance: &str, home: Option<&Path>) {
         let instance = PathBuf::from(instance);
         let folders = self
             .folders
             .clone()
-            .unwrap_or_else(|| raul_ui_service::archives::folders(&instance));
+            .unwrap_or_else(|| raul_ui_service::archives::folders(&instance, home));
         let (send, receive) = channel();
         std::thread::spawn(move || {
             let _ = send.send(raul_ui_service::archives::scan(&instance, &folders, 12));
@@ -336,9 +339,12 @@ impl Panel {
             self.typing = true;
             return;
         }
-        let start = raul_ui_service::archives::folders(std::path::Path::new(instance))
-            .into_iter()
-            .next();
+        let start = raul_ui_service::archives::folders(
+            std::path::Path::new(instance),
+            cx.shell.home.as_deref(),
+        )
+        .into_iter()
+        .next();
         cx.shell.picker.ask(
             PICK_TAG,
             Ask::file(PICK_TITLE, &ARCHIVE_EXTENSIONS, start),
@@ -362,7 +368,6 @@ impl Panel {
     fn write_answers(&mut self) -> Result<(), String> {
         let text = self.state.answers_text().unwrap_or_default();
         // One file for each dialog: two windows of one process never share it.
-        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path =
             std::env::temp_dir().join(format!("raul-answers-{}-{n}.json", std::process::id()));
@@ -723,7 +728,7 @@ impl Panel {
             .backdrop_color(egui::Color32::from_black_alpha(140))
             .show(ctx, |ui| {
                 ui.set_width(width);
-                self.content(ui, cx, t, instance, groups);
+                self.content(ui, cx, t, instance);
             });
         // Escape and a click outside close it, as Cancel does, except while a job runs: Cancel stops that.
         if response.should_close() && !self.state.busy() && self.state.phase != Phase::Closed {
@@ -731,14 +736,7 @@ impl Panel {
         }
     }
 
-    fn content(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        instance: &str,
-        groups: &Groups,
-    ) {
+    fn content(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         match self.state.phase {
             Phase::Closed => {}
             Phase::Choosing => self.choosing(ui, cx, t, instance),
@@ -746,7 +744,7 @@ impl Panel {
             Phase::Installing => self.busy_ui(ui, cx, t, INSTALLING, INSTALLING_LINE),
             Phase::Stopping => self.busy_ui(ui, cx, t, INSTALLING, STOPPING),
             Phase::Asking => self.asking(ui, t),
-            Phase::Reviewing => self.reviewing(ui, cx, t, instance, groups),
+            Phase::Reviewing => self.reviewing(ui, cx, t, instance),
             Phase::Failed => self.failed(ui, cx, t, instance),
         }
     }
@@ -1037,14 +1035,7 @@ impl Panel {
             });
     }
 
-    fn reviewing(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        instance: &str,
-        groups: &Groups,
-    ) {
+    fn reviewing(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let plan = self.state.plan.clone().unwrap_or_default();
         Self::title(ui, &REVIEW_TITLE.replace("{name}", &plan.name));
         egui::Grid::new("install-review")
@@ -1130,7 +1121,7 @@ impl Panel {
     }
 
     fn failed(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        let _ = (cx, instance);
+        let _ = instance;
         let file = std::path::Path::new(self.state.archive_path())
             .file_name()
             .and_then(|n| n.to_str())
@@ -1167,7 +1158,7 @@ impl Panel {
         });
         if again {
             let instance = self.instance.clone().unwrap_or_default();
-            self.open(&instance);
+            self.open(&instance, cx.shell.home.as_deref());
         }
         if close {
             self.close();
@@ -1456,9 +1447,9 @@ fn decode(bytes: &[u8], side: u32) -> Option<egui::ColorImage> {
         image = image.resize(side, side, image::imageops::FilterType::Triangle);
     }
     let image = image.to_rgba8();
-    let size = [image.width() as usize, image.height() as usize];
+    let sides = [image.width() as usize, image.height() as usize];
     Some(egui::ColorImage::from_rgba_unmultiplied(
-        size,
+        sides,
         image.as_flat_samples().as_slice(),
     ))
 }
@@ -1514,7 +1505,11 @@ mod tests {
     fn a_picture_longer_than_the_limit_is_scaled_down_with_its_proportions() {
         let image = decode(&png(5000, 10), 2048).expect("a valid picture");
         assert_eq!(image.size[0], 2048, "no side longer than the limit");
-        assert!(image.size[1] >= 1 && image.size[1] <= 10, "{:?}", image.size);
+        assert!(
+            image.size[1] >= 1 && image.size[1] <= 10,
+            "{:?}",
+            image.size
+        );
         let small = decode(&png(40, 30), 2048).unwrap();
         assert_eq!(small.size, [40, 30], "a small picture is left as it is");
         // The card's own texture limit counts when it is the smaller one.
@@ -1525,7 +1520,10 @@ mod tests {
     #[test]
     fn a_header_that_claims_a_huge_picture_is_refused_without_reading_it() {
         assert!(decode(&claims(60_000, 60_000), 2048).is_none());
-        assert!(decode(&claims(9_000, 10), 2048).is_none(), "more than a side may claim");
+        assert!(
+            decode(&claims(9_000, 10), 2048).is_none(),
+            "more than a side may claim"
+        );
     }
 
     #[test]

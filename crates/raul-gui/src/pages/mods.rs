@@ -1836,7 +1836,7 @@ impl Mods {
                 )
                 .clicked()
             {
-                self.install.open(instance);
+                self.install.open(instance, cx.shell.home.as_deref());
             }
         });
         ui.add_space(8.0);
@@ -2496,14 +2496,14 @@ impl Page for Mods {
             .collect()
     }
 
-    fn palette_task(&mut self, task: &Task, _cx: &mut PageCx<'_>) -> bool {
+    fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
         match task {
             Task::InstallMod => {
                 self.test.state.tab = Tab::ModList;
                 if self.install.state.phase == InstallPhase::Closed
                     && let Some(instance) = self.state.instance.clone()
                 {
-                    self.install.open(&instance);
+                    self.install.open(&instance, cx.shell.home.as_deref());
                 }
                 true
             }
@@ -2573,7 +2573,7 @@ impl Page for Mods {
 
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
-    fn tools(&mut self, ui: &mut egui::Ui, _cx: &mut PageCx<'_>) {
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
@@ -2593,7 +2593,7 @@ impl Page for Mods {
             install.request_focus();
         }
         if install.clicked() {
-            self.install.open(&instance);
+            self.install.open(&instance, cx.shell.home.as_deref());
         }
         if !self.state.mods.is_empty()
             && widgets::bar_button(
@@ -3141,8 +3141,23 @@ mod tests {
     fn the_install_pill_opens_the_panel_once() {
         let mut page = grouped();
         assert!(page.install.can_open());
-        page.install.open(INSTANCE);
+        page.install.open(INSTANCE, None);
         assert!(!page.install.can_open());
+    }
+
+    #[test]
+    fn the_archives_are_looked_for_in_the_home_folder_given_and_in_none_without_one() {
+        let home = nvmod_testkit::TempDir::new("install-home");
+        let instance = std::path::Path::new("/i");
+        assert_eq!(
+            raul_ui_service::archives::folders(instance, Some(home.path())),
+            [home.path().join("Downloads"), instance.join("downloads")]
+        );
+        assert_eq!(
+            raul_ui_service::archives::folders(instance, None),
+            [instance.join("downloads")],
+            "a window with no home folder searches no one's files"
+        );
     }
 
     #[test]

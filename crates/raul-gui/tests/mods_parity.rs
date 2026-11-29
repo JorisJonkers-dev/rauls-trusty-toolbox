@@ -2164,7 +2164,7 @@ fn a_damaged_picture_leaves_the_options_usable() {
         "Broken.zip",
         &vanity_pictures()
             .file("img/se.txt.png", b"not a picture at all")
-            .file("img/vr.txt.png", &vec![0_u8; 64]),
+            .file("img/vr.txt.png", &[0_u8; 64]),
     );
     let mut h = f.app(f.exec());
     open_archive(&mut h, "Broken.zip");
@@ -2181,7 +2181,10 @@ fn a_damaged_picture_leaves_the_options_usable() {
 }
 
 /// The install of `Fresh.zip` through the dialog; `before_install` runs once the review shows.
-fn install_fresh(h: &mut Harness<'static, App>, before_install: impl FnOnce(&mut Harness<'static, App>)) {
+fn install_fresh(
+    h: &mut Harness<'static, App>,
+    before_install: impl FnOnce(&mut Harness<'static, App>),
+) {
     open_install(h);
     until(h, "the archives", |h| has_archive(h, "Fresh.zip"));
     click(h, "Fresh.zip");
@@ -2193,7 +2196,8 @@ fn install_fresh(h: &mut Harness<'static, App>, before_install: impl FnOnce(&mut
 }
 
 #[test]
-fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_open_changes_nothing() {
+fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_open_changes_nothing()
+ {
     let f = Instance::new();
     f.write_list("Hardcore", &["+Beta"]);
     f.zip("Fresh.zip", &plain_zip());
@@ -2209,8 +2213,15 @@ fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_o
         h.run_steps(6);
     });
     settle(&mut h);
-    assert!(lines(&f.modlist_bytes("Default")).contains(&"+Fresh".to_owned()), "it went where it was chosen");
-    assert_eq!(f.modlist_bytes("Hardcore"), hardcore_before, "no other profile changed");
+    assert!(
+        lines(&f.modlist_bytes("Default")).contains(&"+Fresh".to_owned()),
+        "it went where it was chosen"
+    );
+    assert_eq!(
+        f.modlist_bytes("Hardcore"),
+        hardcore_before,
+        "no other profile changed"
+    );
     // Undo takes back that install, and the Default profile is as it was.
     h.get_all_by_label("Undo").last().unwrap().click();
     settle(&mut h);
