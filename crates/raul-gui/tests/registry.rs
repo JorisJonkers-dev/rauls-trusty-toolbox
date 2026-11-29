@@ -80,6 +80,20 @@ impl Fixture {
             (Action::Mods, ["enable" | "disable" | "remove"]) => {
                 vec!["Alpha", "--instance", &instance]
             }
+            // The group commands in the registry's order: a group is made, renamed and removed in every profile; a
+            // move of a group that is not there and the adoption of a Mod that is not there are refused, which the
+            // command understood.
+            (Action::Mods, ["separator", "add"]) => vec!["Grp", "--top", "--instance", &instance],
+            (Action::Mods, ["separator", "rename"]) => {
+                vec!["Grp", "Renamed", "--all-profiles", "--instance", &instance]
+            }
+            (Action::Mods, ["separator", "remove"]) => {
+                vec!["Renamed", "--all-profiles", "--instance", &instance]
+            }
+            (Action::Mods, ["separator", "move"]) => {
+                vec!["Nope", "--before", "Other", "--instance", &instance]
+            }
+            (Action::Mods, ["adopt"]) => vec!["Missing", "--enabled", "--instance", &instance],
             (Action::Mods, ["reorder"]) => {
                 vec!["Alpha", "--position", "1", "--instance", &instance]
             }
@@ -198,6 +212,7 @@ fn expected(command: &Command) -> i32 {
         {
             2
         }
+        Action::Mods if matches!(command.words, ["separator", "move"] | ["adopt"]) => 2,
         Action::Doctor => 1,
         // The fixture's Profile has no `FalloutPrefs.ini` yet, so the change is refused.
         Action::Display if command.writes => 2,
@@ -462,4 +477,106 @@ fn the_wizards_commands_are_read_correctly_from_the_real_raul() {
     })
     .unwrap();
     assert_eq!(report.status, raul_ui_model::events::Status::Refused);
+}
+
+/// What the Mods page reads of the group commands, from the real `raul`: the group of each entry, the report of a
+/// move and of a dry run over every profile, and the installed Mods a profile lacks.
+#[test]
+fn the_group_commands_are_read_correctly_from_the_real_raul() {
+    use raul_ui_model::mod_groups::Groups;
+    use raul_ui_model::pages::mods::{parse_list, parse_report, parse_unlisted};
+    let f = Fixture::new();
+    let instance = f.path("instance");
+    for name in ["Beta", "Gamma"] {
+        assert_eq!(
+            f.raul(&["mods", "create", name, "--instance", &instance]).0,
+            0
+        );
+    }
+    // Alpha is the fixture's; Beta and Gamma went to the top. Two groups, the second after the first.
+    let (code, _, err) = f.raul(&[
+        "mods",
+        "separator",
+        "add",
+        "Fixes",
+        "--after",
+        "Beta",
+        "--instance",
+        &instance,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _, err) = f.raul(&[
+        "mods",
+        "separator",
+        "add",
+        "Looks",
+        "--after",
+        "Fixes_separator",
+        "--instance",
+        &instance,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let list = |f: &Fixture| {
+        let (code, out, err) = f.raul(&["mods", "list", "--instance", &instance, "--json"]);
+        assert_eq!(code, 0, "{err}");
+        parse_list(&out).unwrap().1
+    };
+    let before = list(&f);
+    let groups = Groups::from_entries(&before);
+    let names: Vec<&str> = groups.list().iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["Fixes", "Looks"]);
+    assert_eq!(groups.group_of("Beta"), Some("Fixes"));
+    assert_eq!(
+        groups.loose(),
+        ["Alpha"],
+        "the Mod below the last separator belongs to none"
+    );
+    // The move's report names the entries that moved and the ones they passed; the file is written.
+    let (code, out, err) = f.raul(&[
+        "mods",
+        "separator",
+        "move",
+        "Fixes",
+        "--after",
+        "Looks",
+        "--instance",
+        &instance,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let report = parse_report(&out).unwrap();
+    assert_eq!(report.status, "changed");
+    assert!(report.journal.is_some());
+    assert_eq!(
+        Groups::from_entries(&list(&f)).list()[0].name,
+        "Looks",
+        "the order was saved"
+    );
+    // A dry run over every profile writes nothing and says which other profiles change.
+    let (code, out, err) = f.raul(&[
+        "mods",
+        "separator",
+        "rename",
+        "Looks",
+        "Views",
+        "--all-profiles",
+        "--dry-run",
+        "--instance",
+        &instance,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let dry = parse_report(&out).unwrap();
+    assert_eq!(dry.status, "dry-run");
+    assert!(dry.other_profiles.is_empty(), "the fixture has one profile");
+    assert_eq!(Groups::from_entries(&list(&f)).list()[0].name, "Looks");
+    // A Mod in the folder that the list does not have.
+    std::fs::create_dir_all(Path::new(&instance).join("mods/Spare")).unwrap();
+    std::fs::write(Path::new(&instance).join("mods/Spare/spare.esp"), b"x").unwrap();
+    let (code, out, err) = f.raul(&["mods", "unlisted", "--instance", &instance, "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let (_, unlisted) = parse_unlisted(&out).unwrap();
+    assert_eq!(unlisted.len(), 1);
+    assert_eq!(unlisted[0].name, "Spare");
+    assert_eq!(unlisted[0].plugins, ["spare.esp"]);
 }

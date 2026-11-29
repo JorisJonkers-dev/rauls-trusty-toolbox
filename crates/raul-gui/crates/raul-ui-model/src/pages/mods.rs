@@ -1073,7 +1073,10 @@ mod tests {
         let mut game = ModEntry::named("Game_separator", 1);
         game.separator = true;
         game.foreign = true;
-        assert!(!game.boundary(), "a separator the game manages closes no group");
+        assert!(
+            !game.boundary(),
+            "a separator the game manages closes no group"
+        );
         assert_eq!(ModEntry::named("Plain", 1).label(), "Plain");
     }
 

@@ -26,11 +26,11 @@ use raul_ui_model::mods::ModRow;
 use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::load_order::list_command as plugins_command;
 use raul_ui_model::pages::mods::{
-    Anchor, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp, StaleRow, Staleness,
-    State, Unlisted, addons_command, adopt_command, disable_command, dry_run, enable_command,
-    generated_command, in_profile, list_command, move_command, parse_addons, parse_generated,
-    parse_list, parse_report, parse_unlisted, remove_command, reorder_command, separator_command,
-    undo_command, unlisted_command,
+    Anchor, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp, StaleRow,
+    Staleness, State, Unlisted, addons_command, adopt_command, disable_command, dry_run,
+    enable_command, generated_command, in_profile, list_command, move_command, parse_addons,
+    parse_generated, parse_list, parse_report, parse_unlisted, remove_command, reorder_command,
+    separator_command, undo_command, unlisted_command,
 };
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
 use raul_ui_model::pages::mods_test::Tab;
@@ -466,11 +466,7 @@ impl Mods {
         };
         match job {
             Job::List => self.state.loading(),
-            Job::Generated
-            | Job::Addons
-            | Job::Plugins
-            | Job::Refresh
-            | Job::Unlisted => {}
+            Job::Generated | Job::Addons | Job::Plugins | Job::Refresh | Job::Unlisted => {}
             _ => self.state.changing(),
         }
         match start(cx, &command) {
@@ -534,7 +530,12 @@ impl Mods {
             return;
         };
         let command = in_profile(move_command(&i, name, to), self.wanted.as_deref());
-        let mut planned = Self::planned(command, MOVED_STATUS, &UNDO_MOVED.replace("{name}", name), "");
+        let mut planned = Self::planned(
+            command,
+            MOVED_STATUS,
+            &UNDO_MOVED.replace("{name}", name),
+            "",
+        );
         planned.focus = Some(name.to_owned());
         self.begin(cx, planned);
     }
@@ -545,7 +546,12 @@ impl Mods {
             return;
         };
         let command = in_profile(reorder_command(&i, name, to), self.wanted.as_deref());
-        let mut planned = Self::planned(command, MOVED_STATUS, &UNDO_MOVED.replace("{name}", name), "");
+        let mut planned = Self::planned(
+            command,
+            MOVED_STATUS,
+            &UNDO_MOVED.replace("{name}", name),
+            "",
+        );
         planned.focus = Some(name.to_owned());
         self.begin(cx, planned);
     }
@@ -587,7 +593,8 @@ impl Mods {
                 p.dry = Some(dry_run(command));
                 p.focus = Some(to.clone());
                 p.renamed = Some((from.clone(), to.clone()));
-                p.others = format!("{{profile}}: the line {from}_separator becomes {to}_separator.");
+                p.others =
+                    format!("{{profile}}: the line {from}_separator becomes {to}_separator.");
                 p
             }
             SeparatorOp::Remove { label } => {
@@ -623,11 +630,11 @@ impl Mods {
     }
 
     /// A change failed: the page says why and reads the Instance again, so it shows what the Instance has.
-    fn failed_change(&mut self, cx: &mut PageCx<'_>, cause: String, command: Option<String>) {
+    fn failed_change(&mut self, cx: &mut PageCx<'_>, cause: &str, command: Option<String>) {
         self.stage = Stage::Idle;
         self.state.failed(Problem {
             id: GROUP_FAILED.id,
-            cause: plain_refusal(&cause),
+            cause: plain_refusal(cause),
             command,
         });
         self.run(cx, Job::Refresh);
@@ -773,15 +780,17 @@ impl Mods {
                     }
                     Err(why) => self.state.failed(problem(&UNDO_FAILED, why)),
                 },
-                Job::Unlisted => match answer(&result).and_then(|out| parse_unlisted(&out.stdout)) {
-                    Ok((_, rows)) => self.unlisted = rows,
-                    Err(why) => {
-                        self.unlisted.clear();
-                        if self.state.problem.is_none() {
-                            self.state.problem = Some(problem(&UNLISTED_FAILED, why));
+                Job::Unlisted => {
+                    match answer(&result).and_then(|out| parse_unlisted(&out.stdout)) {
+                        Ok((_, rows)) => self.unlisted = rows,
+                        Err(why) => {
+                            self.unlisted.clear();
+                            if self.state.problem.is_none() {
+                                self.state.problem = Some(problem(&UNLISTED_FAILED, why));
+                            }
                         }
                     }
-                },
+                }
                 Job::Refresh => {
                     if let Ok((profile, mods)) =
                         answer(&result).and_then(|out| parse_list(&out.stdout))
@@ -790,8 +799,8 @@ impl Mods {
                         self.state.listed(profile, mods);
                     }
                 }
-                Job::Recheck => self.rechecked(cx, &result, &command),
-                Job::Plan => self.planned_answer(cx, &result, &command),
+                Job::Recheck => self.rechecked(cx, &result, command.as_deref()),
+                Job::Plan => self.planned_answer(cx, &result, command.as_deref()),
                 Job::Apply => self.applied(cx, &result, command.clone()),
                 Job::Enable | Job::Disable | Job::Remove => {
                     let failed = if job == Job::Remove {
@@ -861,14 +870,22 @@ impl Mods {
 
     /// The list read before a change: it goes on when it is the list the page shows, and otherwise the page shows the
     /// new list and the change is not made.
-    fn rechecked(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>, command: &Option<String>) {
+    fn rechecked(
+        &mut self,
+        cx: &mut PageCx<'_>,
+        result: &Result<Output, String>,
+        command: Option<&str>,
+    ) {
         let stage = std::mem::take(&mut self.stage);
         let Stage::Checking(planned) = stage else {
             self.stage = stage;
             return;
         };
         match answer(result).and_then(|out| parse_list(&out.stdout)) {
-            Ok((profile, fresh)) if same_list(&self.state.mods, &fresh) && self.state.profile.as_deref() == Some(profile.as_str()) => {
+            Ok((profile, fresh))
+                if same_list(&self.state.mods, &fresh)
+                    && self.state.profile.as_deref() == Some(profile.as_str()) =>
+            {
                 if planned.dry.is_some() {
                     self.stage = Stage::Planning(planned);
                     self.run(cx, Job::Plan);
@@ -886,14 +903,19 @@ impl Mods {
                 self.state.failed(Problem {
                     id: GROUP_FAILED.id,
                     cause: why,
-                    command: command.clone(),
+                    command: command.map(str::to_owned),
                 });
             }
         }
     }
 
     /// The dry run of a rename or a delete: other profiles that change are shown before anything is written.
-    fn planned_answer(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>, command: &Option<String>) {
+    fn planned_answer(
+        &mut self,
+        cx: &mut PageCx<'_>,
+        result: &Result<Output, String>,
+        command: Option<&str>,
+    ) {
         let stage = std::mem::take(&mut self.stage);
         let Stage::Planning(planned) = stage else {
             self.stage = stage;
@@ -925,20 +947,25 @@ impl Mods {
             }
             Err(why) => {
                 self.stage = Stage::Planning(planned);
-                self.failed_change(cx, why, command.clone());
+                self.failed_change(cx, &why, command.map(str::to_owned));
             }
         }
     }
 
     /// The change ran: what it says and how it is undone, or why it did not happen.
-    fn applied(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>, command: Option<String>) {
+    fn applied(
+        &mut self,
+        cx: &mut PageCx<'_>,
+        result: &Result<Output, String>,
+        command: Option<String>,
+    ) {
         let stage = std::mem::take(&mut self.stage);
         let Stage::Running(planned) = stage else {
             self.stage = stage;
             return;
         };
         if let Err(why) = answer(result) {
-            self.failed_change(cx, why, command);
+            self.failed_change(cx, &why, command);
             return;
         }
         cx.shell.status = Some(planned.status.to_owned());
@@ -1344,7 +1371,13 @@ impl Mods {
     /// on itself, or on the bucket of Mods without a group (which is always last), changes nothing there.
     fn drop_group(&mut self, cx: &mut PageCx<'_>, name: &str, onto: &str) {
         if let Some(to) = self.groups().spot_onto(name, onto) {
-            self.group_op(cx, &SeparatorOp::Move { label: name.to_owned(), to });
+            self.group_op(
+                cx,
+                &SeparatorOp::Move {
+                    label: name.to_owned(),
+                    to,
+                },
+            );
         }
     }
 
@@ -1731,9 +1764,7 @@ impl Mods {
         let mut adopt = None;
         ui.push_id("mods-unlisted", |ui| {
             widgets::card(ui, |ui| {
-                ui.label(
-                    RichText::new(UNLISTED_TITLE.replace("{profile}", &profile)).strong(),
-                );
+                ui.label(RichText::new(UNLISTED_TITLE.replace("{profile}", &profile)).strong());
                 ui.add(
                     egui::Label::new(RichText::new(UNLISTED_INFO).color(t.muted.color())).wrap(),
                 );
@@ -1758,7 +1789,8 @@ impl Mods {
                             if !m.listed_in.is_empty() {
                                 ui.label(
                                     RichText::new(
-                                        UNLISTED_ELSEWHERE.replace("{profiles}", &m.listed_in.join(", ")),
+                                        UNLISTED_ELSEWHERE
+                                            .replace("{profiles}", &m.listed_in.join(", ")),
                                     )
                                     .color(t.muted.color()),
                                 );
@@ -1895,7 +1927,13 @@ impl Mods {
             if (up || down)
                 && let Some(to) = self.groups().spot_step(name, if up { -1 } else { 1 })
             {
-                self.group_op(cx, &SeparatorOp::Move { label: name.to_owned(), to });
+                self.group_op(
+                    cx,
+                    &SeparatorOp::Move {
+                        label: name.to_owned(),
+                        to,
+                    },
+                );
             }
         }
     }
@@ -1920,7 +1958,13 @@ impl Mods {
                 .clicked()
                 && let Some(to) = groups.spot_step(group, -1)
             {
-                self.group_op(cx, &SeparatorOp::Move { label: group.to_owned(), to });
+                self.group_op(
+                    cx,
+                    &SeparatorOp::Move {
+                        label: group.to_owned(),
+                        to,
+                    },
+                );
             }
             if ui
                 .add_enabled(
@@ -1930,7 +1974,13 @@ impl Mods {
                 .clicked()
                 && let Some(to) = groups.spot_step(group, 1)
             {
-                self.group_op(cx, &SeparatorOp::Move { label: group.to_owned(), to });
+                self.group_op(
+                    cx,
+                    &SeparatorOp::Move {
+                        label: group.to_owned(),
+                        to,
+                    },
+                );
             }
             let note = groups.delete_note(group).unwrap_or_default();
             if ui
@@ -3070,10 +3120,7 @@ mod tests {
         page.state.listed(
             "Default".to_owned(),
             grouped_entries(
-                &[(
-                    "Textures",
-                    &["Sample Texture Pack", "Sample Weapons"][..],
-                )],
+                &[("Textures", &["Sample Texture Pack", "Sample Weapons"][..])],
                 &["Sample Radio", "Sample Lighting"],
             ),
         );
@@ -3108,6 +3155,24 @@ mod tests {
         let rows: Vec<String> = page.model_rows(false).into_iter().map(|r| r.name).collect();
         assert!(!rows.iter().any(|n| n.ends_with("_separator")), "{rows:?}");
         assert!(page.is_open("Textures"), "a group is unfolded until folded");
+    }
+
+    #[test]
+    fn a_group_that_moves_makes_the_setup_untested_and_moving_it_back_makes_it_tested_again() {
+        let mut page = grouped();
+        let sig = raul_core::stability::signature(&page.setup());
+        page.test.stability.record_pass(sig, "ok".into(), 1);
+        assert_eq!(page.nav_facts().known_stable, Some(true));
+        // The group Textures and its Mods go below the Mods that belong to none: the order of the Mods changes.
+        let before = page.state.mods.clone();
+        page.state.mods.rotate_left(3);
+        assert_eq!(page.nav_facts().known_stable, Some(false));
+        page.state.mods = before;
+        assert_eq!(
+            page.nav_facts().known_stable,
+            Some(true),
+            "undone: the tested setup again"
+        );
     }
 
     #[test]

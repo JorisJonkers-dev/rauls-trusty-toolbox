@@ -10,11 +10,11 @@ use super::settings::{Pending, error_block, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
-use raul_ui_model::mod_groups::Groups;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
+use raul_ui_model::mod_groups::Groups;
 use raul_ui_model::pages::mods::undo_command;
 use raul_ui_model::pages::mods_install::{
     ARCHIVE_EXTENSIONS, Archive, Failure, Installed, Phase, Plan, State, install_command,
@@ -702,8 +702,8 @@ impl Panel {
                 .inner
                 .clicked();
             close = widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked();
-            browse = widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
-                .clicked();
+            browse =
+                widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE).clicked();
         });
         if browse {
             self.browse(cx, instance);

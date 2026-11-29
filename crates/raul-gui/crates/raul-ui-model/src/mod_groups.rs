@@ -369,7 +369,10 @@ impl Groups {
     pub fn install_in(&self, group: Option<&str>) -> Install {
         let above = match group {
             None => self.list.last(),
-            Some(name) => self.index(name).and_then(|i| i.checked_sub(1)).and_then(|i| self.list.get(i)),
+            Some(name) => self
+                .index(name)
+                .and_then(|i| i.checked_sub(1))
+                .and_then(|i| self.list.get(i)),
         };
         above.map_or(Install::Top, |g| Install::After(g.separator.clone()))
     }
@@ -486,7 +489,10 @@ mod tests {
         assert_eq!(names, ["Fixes", "Textures", "Spare"]);
         assert_eq!(g.list()[0].members, ["YUP", "NVAC", "WRP"]);
         assert_eq!(g.list()[0].separator, "Fixes_separator");
-        assert!(g.list()[2].members.is_empty(), "a separator right after another");
+        assert!(
+            g.list()[2].members.is_empty(),
+            "a separator right after another"
+        );
         assert_eq!(g.loose(), ["FCO"]);
         assert_eq!(g.group_of("Ojo Bueno"), Some("Textures"));
         assert_eq!(g.group_of("FCO"), None);
@@ -539,7 +545,13 @@ mod tests {
         let off = g.sections(&rows(), Filter::Off, "", none, unfolded);
         assert_eq!(names(&off[0]), ["NVAC"]);
         assert_eq!(names(&off[1]), ["FCO"]);
-        let att = g.sections(&rows(), Filter::Attention, "", |r| r.name == "WRP", unfolded);
+        let att = g.sections(
+            &rows(),
+            Filter::Attention,
+            "",
+            |r| r.name == "WRP",
+            unfolded,
+        );
         assert_eq!(att.len(), 1);
         assert_eq!(names(&att[0]), ["WRP"]);
     }
@@ -606,8 +618,14 @@ mod tests {
     #[test]
     fn a_group_takes_the_place_of_the_group_it_is_dropped_on_and_the_ones_between_shift() {
         let g = groups();
-        assert_eq!(g.spot_onto("Fixes", "Spare"), Some(Spot::After("Spare".to_owned())));
-        assert_eq!(g.spot_onto("Spare", "Fixes"), Some(Spot::Before("Fixes".to_owned())));
+        assert_eq!(
+            g.spot_onto("Fixes", "Spare"),
+            Some(Spot::After("Spare".to_owned()))
+        );
+        assert_eq!(
+            g.spot_onto("Spare", "Fixes"),
+            Some(Spot::Before("Fixes".to_owned()))
+        );
         assert_eq!(
             g.spot_onto("Fixes", UNGROUPED),
             Some(Spot::After("Spare".to_owned())),
@@ -617,8 +635,14 @@ mod tests {
         assert_eq!(g.spot_onto("Fixes", "Fixes"), None, "on itself");
         assert_eq!(g.spot_onto("Nope", "Fixes"), None);
         assert_eq!(g.spot_onto("Fixes", "Nope"), None);
-        assert_eq!(g.spot_step("Textures", -1), Some(Spot::Before("Fixes".to_owned())));
-        assert_eq!(g.spot_step("Textures", 1), Some(Spot::After("Spare".to_owned())));
+        assert_eq!(
+            g.spot_step("Textures", -1),
+            Some(Spot::Before("Fixes".to_owned()))
+        );
+        assert_eq!(
+            g.spot_step("Textures", 1),
+            Some(Spot::After("Spare".to_owned()))
+        );
         assert_eq!(g.spot_step("Fixes", -1), None, "the first cannot go up");
         assert_eq!(g.spot_step("Spare", 1), None, "the last cannot go down");
         assert_eq!(g.spot_step("Nope", 1), None);
@@ -651,7 +675,10 @@ mod tests {
     #[test]
     fn deleting_a_group_says_where_its_mods_go() {
         let g = groups();
-        assert!(g.delete_note("Fixes").is_some_and(|t| t.contains("join Textures")));
+        assert!(
+            g.delete_note("Fixes")
+                .is_some_and(|t| t.contains("join Textures"))
+        );
         assert_eq!(g.delete_note("Spare").as_deref(), Some(DELETE_BODY));
         assert_eq!(g.delete_note("Nope"), None);
     }
