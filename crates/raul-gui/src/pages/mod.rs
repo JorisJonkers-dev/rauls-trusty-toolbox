@@ -39,12 +39,27 @@ pub struct StabilityPass {
     pub at_secs: u64,
 }
 
+/// The state of the untested-setup banner, see [`ShellState::untested`].
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Untested {
+    /// The setup is tested, empty or its banner was hidden.
+    #[default]
+    Hidden,
+    /// The banner shows.
+    Shown,
+    /// The person pressed "Not now"; the owner of the record hides the banner.
+    Dismissed,
+}
+
 /// What the shell shares with the page it draws.
 #[derive(Debug, Default)]
 pub struct ShellState {
     /// The Known stable record of the active profile as its owner holds it, for the pages that show it; `None` while no
     /// page owns one (a fixture). Read only: a pass goes to the owner through [`ShellState::stability_passes`].
     pub stability: Option<raul_core::stability::Stability>,
+    /// The untested-setup banner: the shell sets `Shown` while the mod setup has no stability test and the person has not
+    /// hidden the banner for it, so any page can show it; a page sets `Dismissed` on "Not now" for the shell to pass on.
+    pub untested: Untested,
     /// Passed stability tests the shell has not handed to the owner of the record yet.
     pub stability_passes: Vec<StabilityPass>,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
@@ -117,6 +132,8 @@ pub struct NavFacts {
     pub update_available: bool,
     /// How many mods are switched on; `None` until the mod list was read.
     pub enabled_mods: Option<usize>,
+    /// Whether the setup now in the Profile passed a stability test; `None` until the mod list was read.
+    pub known_stable: Option<bool>,
 }
 
 /// What a page gets while it draws.
@@ -143,6 +160,11 @@ pub trait Page {
 
     /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
     fn state_line(&self) -> String;
+
+    /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
+    fn state_tone(&self) -> Option<crate::widgets::Tone> {
+        None
+    }
 
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
     fn attention(&self) -> Option<Attention> {
@@ -181,6 +203,14 @@ pub trait Page {
     fn stability(&self) -> Option<&raul_core::stability::Stability> {
         None
     }
+
+    /// Whether the mod setup is untested and its banner not hidden, if this page owns the Known stable record.
+    fn untested_setup(&self) -> bool {
+        false
+    }
+
+    /// Hides the untested-setup banner until the setup changes, if this page owns the Known stable record.
+    fn dismiss_untested(&mut self) {}
 
     /// Takes the stability tests that passed, if this page owns the Known stable record; the shell offers them to every
     /// page and the owner records them.
