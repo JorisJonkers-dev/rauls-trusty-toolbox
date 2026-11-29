@@ -1260,3 +1260,258 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     assert!(h.query_by_label("No pictures yet.").is_some());
     assert!(!is_disabled(&h, "Take pictures"), "it can be tried again");
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The log at size, what is saved, and how the tab reads in each display setting.
+
+/// A state file whose profile has `lines` log lines (every tenth a warning, every hundredth an error) and these
+/// Appearance switches.
+fn state_with_log(f: &Fixture, lines: usize, appearance: &str) {
+    let log: Vec<serde_json::Value> = (0..lines)
+        .map(|i| {
+            let level = if i % 100 == 0 {
+                "Error"
+            } else if i % 10 == 0 {
+                "Warning"
+            } else {
+                "Info"
+            };
+            serde_json::json!({
+                "level": level, "time": raul_ui_model::pages::mods_test::clock(i as u64),
+                "text": format!("line {i}"), "detail": format!("detail of line {i}"),
+            })
+        })
+        .collect();
+    let state = serde_json::json!({
+        "version": 1,
+        "shared": { "appearance": serde_json::from_str::<serde_json::Value>(appearance).unwrap() },
+        "per_profile": { "default": { "test_log": log } },
+    });
+    std::fs::write(f.path("state.json"), state.to_string()).unwrap();
+}
+
+#[test]
+fn a_log_of_five_thousand_lines_draws_only_the_lines_in_view_and_stays_fast() {
+    let f = Fixture::new();
+    state_with_log(&f, 5000, "{}");
+    let mut h = f.window(Script::Pass, fps(&[]), "state.json");
+    h.get_by_label_contains("Full log · 5000 lines").click();
+    let started = std::time::Instant::now();
+    h.run_steps(10);
+    let drawn = h
+        .query_all_by_label_contains("line ")
+        .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+        .count();
+    assert!(drawn > 0 && drawn < 40, "{drawn} lines drawn of 5000");
+    // Filtering and searching a log this size answer at once.
+    h.get_by_label("Errors").click();
+    h.run_steps(4);
+    let errors = h
+        .query_all_by_label_contains("Error ")
+        .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+        .count();
+    assert!(errors > 0, "the error lines show under the Errors filter");
+    h.get_by_label("All").click();
+    h.run_steps(3);
+    h.get_by_label(SEARCH_LOG).focus();
+    h.run_steps(2);
+    h.get_by_label(SEARCH_LOG).type_text("line 4999");
+    h.run_steps(4);
+    assert_eq!(
+        h.query_all_by_label_contains("line 4999")
+            .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .count(),
+        1
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "{:?} for a log of 5000 lines",
+        started.elapsed()
+    );
+    // The line opens: it says it is open, and a second press closes it.
+    let line = |h: &Harness<'static, App>| {
+        h.query_all_by_label_contains("line 4999")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .map(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    };
+    assert_eq!(line(&h), Some(false));
+    h.get_all_by_label_contains("line 4999")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(4);
+    assert_eq!(line(&h), Some(true));
+    h.get_all_by_label_contains("line 4999")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(4);
+    assert_eq!(line(&h), Some(false));
+}
+
+#[test]
+fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
+    let f = Fixture::new();
+    let lines = vec![EngineLine {
+        at_secs: 75,
+        error: false,
+        text: "Missing texture in Sample Pack".to_owned(),
+    }];
+    {
+        let mut h = f.app(Script::PassWith(lines), fps(&[]));
+        press_last(&mut h, RUN_STABILITY);
+        settle(&mut h);
+        h.run_steps(4);
+    }
+    let h = f.window(Script::Pass, fps(&[]), "state.json");
+    assert!(h.query_by_label("1 warning").is_some());
+    assert!(
+        h.query_by_label("Warning 01:15 Missing texture in Sample Pack")
+            .is_some()
+    );
+    assert!(h.query_by_label(LOG_NONE).is_none());
+}
+
+#[test]
+fn the_tab_works_in_high_contrast_with_reduced_motion_and_larger_text() {
+    for appearance in [
+        r#"{"high_contrast":true}"#,
+        r#"{"reduce_motion":true}"#,
+        r#"{"larger_text":true}"#,
+        r#"{"high_contrast":true,"reduce_motion":true,"larger_text":true}"#,
+    ] {
+        let f = Fixture::new();
+        state_with_log(&f, 12, appearance);
+        let mut h = f.window(Script::Pass, fps(&[50.0, 55.0]), "state.json");
+        run_benchmark(&mut h);
+        run_benchmark(&mut h);
+        // Every control keeps its name, and the points of the chart can still be read.
+        for label in [RUN_BENCHMARK, RUN_STABILITY, "Take pictures", "Log"] {
+            assert!(
+                h.query_all_by_label(label).count() >= 1,
+                "{label} in {appearance}"
+            );
+        }
+        assert_eq!(
+            named(&h, egui::accesskit::Role::Button, "fps average, ").len(),
+            2,
+            "{appearance}"
+        );
+        assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+    }
+}
+
+#[test]
+fn the_tab_fits_the_smallest_window_and_every_control_can_still_be_reached() {
+    let f = Fixture::new();
+    f.set(SET_A, "profile", &["goodsprings"]);
+    f.set(SET_B, "profile", &["goodsprings"]);
+    let jobs = Jobs::in_context(f.context())
+        .with_sweep(Arc::new(Sweep {
+            script: Script::Pass,
+        }))
+        .with_bench(Arc::new(fps(&[50.0, 55.0])))
+        .with_data_folder(f.path("data"));
+    let mut h = Harness::builder()
+        .with_size([402.0, 480.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            App::new(jobs)
+        });
+    settle(&mut h);
+    for _ in 0..10 {
+        if h.query_by_label(TAB).is_some() {
+            break;
+        }
+        if let Some(mods) = h.get_all_by_label(msg::PAGE_MODS).next() {
+            mods.click();
+        }
+        settle(&mut h);
+    }
+    h.get_by_label(TAB).click();
+    h.run_steps(6);
+    // Everything is on the page, in a column, and scrolls: a control that is off screen is scrolled to and used.
+    let run = h.get_by_label(RUN_BENCHMARK);
+    run.scroll_to_me();
+    run.click();
+    settle(&mut h);
+    assert!(h.query_by_label("Average: 50 fps").is_some());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The real `raul`, with synthetic data.
+
+fn raul_out(f: &Fixture, args: &[&str]) -> raul_ui_service::Output {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    InProcessExec::with_context(f.context()).run(&args).unwrap()
+}
+
+#[test]
+fn the_real_raul_reads_a_synthetic_bench_summary_and_refuses_a_broken_or_missing_one() {
+    let f = Fixture::new();
+    let good = f.path("summary.json");
+    std::fs::write(
+        &good,
+        r#"{"schema_version":1,"name":"quick-1","metrics":{"frame_time_play":{"fps":74.0,"avg_ms":13.5,"p99_ms":23.0,"low1_fps":47.0},
+        "phases":[{"name":"a.measured","fps":68.0},{"name":"b.measured","fps":71.5}]}}"#,
+    )
+    .unwrap();
+    let out = raul_out(&f, &["bench", "game", "summary", &f.s("summary.json")]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    let doc: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap();
+    assert_eq!(doc["avg_fps"], 74.0);
+    assert_eq!(doc["low1_fps"], 47.0);
+    assert_eq!(doc["p99_ms"], 23.0);
+    assert_eq!(doc["places"].as_array().unwrap().len(), 2);
+    std::fs::write(f.path("broken.json"), "{ not json").unwrap();
+    let broken = raul_out(&f, &["bench", "game", "summary", &f.s("broken.json")]);
+    assert_ne!(broken.code, Some(0));
+    assert!(
+        broken.stderr.contains("not a bench summary"),
+        "{}",
+        broken.stderr
+    );
+    let missing = raul_out(&f, &["bench", "game", "summary", &f.s("none.json")]);
+    assert_ne!(missing.code, Some(0));
+    assert!(missing.stderr.contains("none.json"), "{}", missing.stderr);
+}
+
+#[test]
+fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
+    let f = Fixture::new();
+    // No scripted runner: the engine's own tool, which cannot start a game in this test.
+    let jobs = Jobs::in_context(f.context()).with_data_folder(f.path("data"));
+    let mut h = Harness::builder()
+        .with_size([1280.0, 2400.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            App::new(jobs)
+        });
+    settle(&mut h);
+    for _ in 0..10 {
+        if h.query_by_label(TAB).is_some() {
+            break;
+        }
+        if let Some(mods) = h.get_all_by_label(msg::PAGE_MODS).next() {
+            mods.click();
+        }
+        settle(&mut h);
+    }
+    h.get_by_label(TAB).click();
+    h.run_steps(4);
+    run_benchmark(&mut h);
+    press_last(&mut h, RUN_STABILITY);
+    settle(&mut h);
+    h.get_by_label("Take pictures").click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains(COULD_NOT_BENCH).is_some());
+    assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
+    assert!(
+        h.query_by_label_contains("The pictures could not be taken")
+            .is_some()
+    );
+    assert!(h.query_by_label(NO_BENCHMARK).is_some());
+    assert!(!is_disabled(&h, RUN_BENCHMARK) && !is_disabled(&h, RUN_STABILITY));
+    assert!(!is_disabled(&h, "Take pictures"));
+    assert!(h.query_by_label("No pictures yet.").is_some());
+}
