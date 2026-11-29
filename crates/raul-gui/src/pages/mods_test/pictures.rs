@@ -648,7 +648,25 @@ impl PicturesTab {
         } else {
             format!("Picture {which}")
         };
-        let label = format!("{name}, {}, {}", place_name(place), set_name(set));
+        // What the picture is, for assistive technology: where it is from, how it is zoomed, and what is wrong with it.
+        let mut label = format!("{name}, {}, {}", place_name(place), set_name(set));
+        if self.state.view.zoom > 1.0 {
+            label.push_str(&format!(", zoom {:.0}x", self.state.view.zoom));
+        }
+        if self.state.view.pan != (0.0, 0.0) {
+            label.push_str(", moved");
+        }
+        if !has {
+            label.push_str(", no picture of this place in this set");
+        } else {
+            match self.loader.get(&file) {
+                Slot::Loading => label.push_str(", loading"),
+                Slot::Broken(why) => {
+                    label.push_str(&format!(", cannot be shown: {}", short_why(why)))
+                }
+                Slot::Ready(..) => {}
+            }
+        }
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
         ui.painter()
@@ -704,7 +722,16 @@ impl PicturesTab {
         }
         let mut moved = (0.0, 0.0);
         if response.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            // One turn of the wheel is one step: the raw delta, not the smoothed one that spreads it over frames.
+            let scroll: f32 = ui.input(|i| {
+                i.events
+                    .iter()
+                    .map(|e| match e {
+                        egui::Event::MouseWheel { delta, .. } => delta.y,
+                        _ => 0.0,
+                    })
+                    .sum()
+            });
             if scroll != 0.0 {
                 self.state.view.wheel(scroll);
                 ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);

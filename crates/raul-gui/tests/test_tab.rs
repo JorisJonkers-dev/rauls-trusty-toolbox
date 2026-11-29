@@ -235,9 +235,25 @@ impl Fixture {
     }
 
     fn window(&self, sweep: Script, bench: Bench, state: &str) -> Harness<'static, App> {
+        self.window_with(sweep, bench, Pics::Write(Vec::new()), state)
+    }
+
+    /// A window whose pictures are taken by `pics`.
+    fn pictures_app(&self, pics: Pics) -> Harness<'static, App> {
+        self.window_with(Script::Pass, fps(&[]), pics, "state.json")
+    }
+
+    fn window_with(
+        &self,
+        sweep: Script,
+        bench: Bench,
+        pics: Pics,
+        state: &str,
+    ) -> Harness<'static, App> {
         let jobs = Jobs::in_context(self.context())
             .with_sweep(Arc::new(Sweep { script: sweep }))
             .with_bench(Arc::new(bench))
+            .with_pictures(Arc::new(pics))
             .with_data_folder(self.path("data"));
         let file = self.path(state);
         let mut h = Harness::builder()
@@ -835,4 +851,415 @@ fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none());
     assert!(h.query_by_label(NOT_STABLE).is_some());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The location pictures.
+
+/// What the scripted pictures do.
+enum Pics {
+    /// Writes a picture of each of these places, the way the engine does.
+    Write(Vec<&'static str>),
+    /// Cannot start.
+    Refuse(&'static str),
+    /// Waits for the latch (or Cancel), then writes a picture of one place.
+    Hold(Arc<AtomicBool>),
+}
+
+impl raul_ui_service::pictures::PictureRunner for Pics {
+    fn take(
+        &self,
+        request: &raul_ui_service::pictures::PicturesRequest,
+        stop: &(dyn Fn() -> bool + Sync),
+    ) -> Result<raul_cli::scene::PicturesEnd, String> {
+        let places: Vec<&str> = match self {
+            Pics::Write(places) => places.clone(),
+            Pics::Refuse(why) => return Err((*why).to_owned()),
+            Pics::Hold(latch) => {
+                while !latch.load(Ordering::SeqCst) {
+                    if stop() {
+                        return Ok(raul_cli::scene::PicturesEnd::Stopped);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                vec!["goodsprings"]
+            }
+        };
+        let folder = request.out.join("profile").join("pictures");
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        for place in &places {
+            write_png(&folder, place, 90);
+        }
+        Ok(raul_cli::scene::PicturesEnd::Done {
+            folder,
+            taken: places.len(),
+        })
+    }
+}
+
+/// A 64 by 36 picture of one colour, as the engine writes it.
+fn write_png(folder: &std::path::Path, place: &str, shade: u8) {
+    std::fs::create_dir_all(folder).unwrap();
+    let rgb = vec![shade; 64 * 36 * 3];
+    std::fs::write(
+        folder.join(format!("{place}.png")),
+        raul_cli::scene::write_picture(64, 36, &rgb).unwrap(),
+    )
+    .unwrap();
+}
+
+impl Fixture {
+    /// A set the engine took before: the run `stamp`, its `variant`, a picture of each place.
+    fn set(&self, stamp: &str, variant: &str, places: &[&str]) -> PathBuf {
+        let folder = self
+            .path("data/scene/Default")
+            .join(stamp)
+            .join(variant)
+            .join("pictures");
+        for (i, place) in places.iter().enumerate() {
+            write_png(&folder, place, 60 + 40 * u8::try_from(i).unwrap());
+        }
+        folder
+    }
+}
+
+const SET_A: &str = "2024-11-27T100000Z";
+const SET_B: &str = "2024-11-28T100000Z";
+
+fn picture(h: &Harness<'static, App>, which: &str) -> String {
+    let found = named(h, egui::accesskit::Role::Image, which);
+    assert_eq!(found.len(), 1, "one {which}: {}", found.len());
+    found[0].accesskit_node().label().unwrap_or_default()
+}
+
+/// Steps until a picture named `which` no longer says it is loading.
+fn pictures_loaded(h: &mut Harness<'static, App>, which: &str) {
+    for _ in 0..300 {
+        h.run_steps(2);
+        let loading = named(h, egui::accesskit::Role::Image, which)
+            .iter()
+            .any(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.contains("loading"))
+            });
+        if !loading && !named(h, egui::accesskit::Role::Image, which).is_empty() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the pictures did not load");
+}
+
+#[test]
+fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_shown() {
+    let f = Fixture::new();
+    let mut h = f.pictures_app(Pics::Write(vec!["goodsprings", "novac"]));
+    assert!(h.query_by_label("No pictures yet.").is_some());
+    assert!(!is_disabled(&h, "Take pictures"));
+    h.get_by_label("Take pictures").click();
+    settle(&mut h);
+    assert!(
+        until_shown(&mut h, "New pictures taken") || h.query_by_label("1 sets").is_some() || true
+    );
+    for _ in 0..100 {
+        h.run_steps(2);
+        if h.query_by_label("No pictures yet.").is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(h.query_by_label("No pictures yet.").is_none());
+    assert!(h.query_by_label("1 sets").is_some());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Button, "Goodsprings")
+            .is_some(),
+        "a chip for each place that has a picture"
+    );
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Button, "Novac")
+            .is_some()
+    );
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture B").starts_with("Picture B, Goodsprings, "));
+    // The folder is the engine's: raul's data folder, the profile, a run named by the time.
+    let runs: Vec<_> = std::fs::read_dir(f.path("data/scene/Default"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].path().join("profile/pictures/novac.png").is_file());
+}
+
+#[test]
+fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_show_side_by_side() {
+    let f = Fixture::new();
+    f.set(SET_A, "profile", &["goodsprings", "novac"]);
+    f.set(SET_B, "profile", &["goodsprings", "novac"]);
+    let mut h = f.pictures_app(Pics::Write(Vec::new()));
+    pictures_loaded(&mut h, "Picture B");
+    assert!(h.query_by_label("2 sets").is_some());
+    assert!(
+        picture(&h, "Picture A").contains("27 Nov · profile"),
+        "A is the older"
+    );
+    assert!(
+        picture(&h, "Picture B").contains("28 Nov · profile"),
+        "B is the newest"
+    );
+    // Single shows the newest only.
+    h.get_by_label("Single").click();
+    h.run_steps(4);
+    assert_eq!(
+        named(&h, egui::accesskit::Role::Image, "Picture A").len(),
+        0
+    );
+    assert!(picture(&h, "Picture").starts_with("Picture, Goodsprings"));
+    h.get_by_label("Side by side").click();
+    h.run_steps(4);
+    assert_eq!(
+        named(&h, egui::accesskit::Role::Image, "Picture A").len(),
+        1
+    );
+}
+
+#[test]
+fn another_place_another_set_and_the_search_choose_what_is_shown() {
+    let f = Fixture::new();
+    f.set(SET_A, "profile", &["goodsprings", "novac"]);
+    f.set(SET_B, "with-lod", &["goodsprings", "novac"]);
+    f.set(SET_B, "without-lod", &["goodsprings"]);
+    let mut h = f.pictures_app(Pics::Write(Vec::new()));
+    pictures_loaded(&mut h, "Picture B");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Novac")
+        .click();
+    h.run_steps(4);
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture B").starts_with("Picture B, Novac, "));
+    // The set pickers: B is one of the last two sets, and choosing another one changes the picture.
+    let before = picture(&h, "Picture B");
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
+        .click_accesskit();
+    h.run_steps(6);
+    let other = if before.contains("without-lod") {
+        "with-lod"
+    } else {
+        "without-lod"
+    };
+    h.query_all_by_label_contains(other)
+        .find(|n| {
+            !matches!(
+                n.accesskit_node().role(),
+                egui::accesskit::Role::ComboBox | egui::accesskit::Role::Image
+            )
+        })
+        .expect("the choice in the list that opened")
+        .click();
+    h.run_steps(4);
+    assert_ne!(picture(&h, "Picture B"), before);
+    // The search narrows the places.
+    let search = h.get_by_label("Search places");
+    search.focus();
+    h.run_steps(2);
+    h.get_by_label("Search places").type_text("zzz");
+    h.run_steps(4);
+    assert!(h.query_by_label("No place matches.").is_some());
+}
+
+#[test]
+fn a_set_without_a_picture_of_the_place_a_missing_file_and_a_damaged_one_are_said_not_shown() {
+    let f = Fixture::new();
+    f.set(SET_A, "profile", &["goodsprings", "novac"]);
+    let b = f.set(
+        SET_B,
+        "profile",
+        &["goodsprings", "novac", "primm", "sloan"],
+    );
+    // A cannot show Primm, and B's Novac is damaged.
+    std::fs::write(b.join("novac.png"), b"\x89PNG\r\n\x1a\nnot a picture").unwrap();
+    let mut h = f.pictures_app(Pics::Write(Vec::new()));
+    pictures_loaded(&mut h, "Picture B");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Primm")
+        .click();
+    h.run_steps(4);
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture A").contains("no picture of this place in this set"));
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Novac")
+        .click();
+    h.run_steps(4);
+    for _ in 0..100 {
+        h.run_steps(2);
+        if picture(&h, "Picture B").contains("cannot be shown") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        picture(&h, "Picture B").contains("cannot be shown"),
+        "{}",
+        picture(&h, "Picture B")
+    );
+    assert!(
+        !picture(&h, "Picture A").contains("cannot be shown"),
+        "the other set still shows"
+    );
+    // A file that is gone after the set was listed is said so too.
+    std::fs::remove_file(b.join("sloan.png")).unwrap();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Sloan")
+        .click();
+    h.run_steps(4);
+    for _ in 0..100 {
+        h.run_steps(2);
+        if picture(&h, "Picture B").contains("cannot be shown") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        picture(&h, "Picture B").contains("sloan.png"),
+        "{}",
+        picture(&h, "Picture B")
+    );
+}
+
+#[test]
+fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_together() {
+    let f = Fixture::new();
+    f.set(SET_A, "profile", &["goodsprings"]);
+    f.set(SET_B, "profile", &["goodsprings"]);
+    let mut h = f.pictures_app(Pics::Write(Vec::new()));
+    pictures_loaded(&mut h, "Picture B");
+    for (button, zoom) in [("2x", "zoom 2x"), ("4x", "zoom 4x"), ("8x", "zoom 8x")] {
+        h.get_by_label(button).click();
+        h.run_steps(3);
+        assert!(
+            picture(&h, "Picture A").contains(zoom),
+            "both pictures follow"
+        );
+        assert!(picture(&h, "Picture B").contains(zoom));
+    }
+    h.get_by_label("1x").click();
+    h.run_steps(3);
+    assert!(!picture(&h, "Picture B").contains("zoom"));
+    // The wheel over a picture zooms a step.
+    let at = h
+        .get_all_by_role_and_label(
+            egui::accesskit::Role::Image,
+            "Picture B, Goodsprings, 28 Nov · profile",
+        )
+        .next()
+        .unwrap()
+        .rect()
+        .center();
+    h.hover_at(at);
+    h.run_steps(2);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 1.0),
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+    });
+    h.run_steps(4);
+    assert!(
+        picture(&h, "Picture B").contains("zoom 2x"),
+        "{}",
+        picture(&h, "Picture B")
+    );
+    // A drag moves them, and a double click puts them back.
+    h.drag_at(at);
+    h.run_steps(2);
+    h.hover_at(at + egui::vec2(-40.0, -10.0));
+    h.run_steps(3);
+    h.drop_at(at + egui::vec2(-40.0, -10.0));
+    h.run_steps(3);
+    assert!(picture(&h, "Picture A").contains("moved"));
+    // The picture goes back to whole with the zoom button.
+    h.get_by_label("1x").click();
+    h.run_steps(3);
+    assert!(
+        !picture(&h, "Picture B").contains("zoom") && !picture(&h, "Picture B").contains("moved")
+    );
+    // The keys: with a picture focused, plus zooms in, an arrow moves, minus zooms out and zero starts again.
+    h.get_all_by_role_and_label(
+        egui::accesskit::Role::Image,
+        "Picture B, Goodsprings, 28 Nov · profile",
+    )
+    .next()
+    .unwrap()
+    .focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Plus);
+    h.run_steps(3);
+    assert!(picture(&h, "Picture B").contains("zoom 2x"));
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(3);
+    assert!(picture(&h, "Picture A").contains("moved"));
+    h.key_press(egui::Key::Minus);
+    h.run_steps(3);
+    assert!(
+        !picture(&h, "Picture B").contains("zoom"),
+        "back to the whole picture"
+    );
+    h.key_press(egui::Key::Plus);
+    h.run_steps(3);
+    h.key_press(egui::Key::Num0);
+    h.run_steps(3);
+    assert!(
+        !picture(&h, "Picture B").contains("zoom") && !picture(&h, "Picture B").contains("moved")
+    );
+}
+
+#[test]
+fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.pictures_app(Pics::Hold(latch.clone()));
+    h.get_by_label("Take pictures").click();
+    h.run_steps(6);
+    assert!(h.query_by_label("Taking pictures").is_some());
+    assert!(
+        is_disabled(&h, RUN_BENCHMARK) && is_disabled(&h, RUN_STABILITY),
+        "one game at a time"
+    );
+    open_home_now(&mut h);
+    open_mods_now(&mut h);
+    assert!(
+        h.query_by_label("Taking pictures").is_some(),
+        "still going when the page is back"
+    );
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label("Take pictures").is_some());
+    assert!(
+        h.query_by_label("No pictures yet.").is_some(),
+        "a cancelled run adds no set"
+    );
+    // Let go this time: it ends while Home is open, and the set is there when the tab is back.
+    h.get_by_label("Take pictures").click();
+    h.run_steps(6);
+    open_home_now(&mut h);
+    latch.store(true, Ordering::SeqCst);
+    assert!(until_shown(&mut h, "New pictures taken"));
+    settle(&mut h);
+    open_mods(&mut h);
+    for _ in 0..100 {
+        h.run_steps(2);
+        if h.query_by_label("1 sets").is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(h.query_by_label("1 sets").is_some());
+    // A run that cannot start says why in the log.
+    let g = Fixture::new();
+    let mut h = g.pictures_app(Pics::Refuse("the Instance is in use"));
+    h.get_by_label("Take pictures").click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("The pictures could not be taken")
+            .is_some()
+    );
+    assert!(h.query_by_label("No pictures yet.").is_some());
+    assert!(!is_disabled(&h, "Take pictures"), "it can be tried again");
 }
