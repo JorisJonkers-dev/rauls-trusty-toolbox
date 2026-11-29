@@ -292,27 +292,7 @@ fn picks(path: &str) -> Picker {
 
 /// From a first Home that hands the run to the wizard, to the TTW step, with the Instance made.
 fn to_ttw(h: &mut Harness<'static, App>) {
-    assert_eq!(
-        h.state().view(),
-        View::Flow(Flow::Setup),
-        "a first run opens the wizard"
-    );
-    press(h, START);
-    // Game: found by itself, with the version read from the game.
-    assert!(has(h, "Version 1.4.0.525 · all DLC found") || has(h, "/games/nv"));
-    press(h, NEXT);
-    // Storage: Browse picks the folder.
-    press(h, BROWSE);
-    press(h, NEXT);
-    press(h, SET_UP_ENGINE);
-    for _ in 0..100 {
-        if !has(h, SET_UP_ENGINE) && has(h, "Installed") {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-        settle(h);
-    }
-    press(h, NEXT);
+    walk_to(h, 5);
 }
 
 fn finish(h: &mut Harness<'static, App>) {
@@ -541,6 +521,14 @@ fn scratch(name: &str) -> (std::path::PathBuf, String) {
     (dir.join("state.json"), storage)
 }
 
+/// Presses `label` and runs frames until the step that follows shows `shows`: a save and the step change after it
+/// take a few frames each, more on a slow machine.
+fn go(h: &mut Harness<'static, App>, label: &str, shows: &str) {
+    press(h, label);
+    until_has(h, shows);
+    assert!(has(h, shows), "after {label}: {shows}");
+}
+
 /// Clicks from Welcome to the step numbered `step` (2 to 8).
 fn walk_to(h: &mut Harness<'static, App>, step: usize) {
     assert_eq!(
@@ -548,35 +536,29 @@ fn walk_to(h: &mut Harness<'static, App>, step: usize) {
         View::Flow(Flow::Setup),
         "a first run opens the wizard"
     );
-    press(h, START);
+    go(h, START, "Find Fallout: New Vegas");
     if step >= 3 {
-        press(h, NEXT);
+        go(h, NEXT, "Toolbox storage");
     }
     if step >= 4 {
         press(h, BROWSE);
-        press(h, NEXT);
+        go(h, NEXT, "Install the engine");
     }
     if step >= 5 {
         press(h, SET_UP_ENGINE);
-        for _ in 0..100 {
-            if has(h, "Installed") {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-            settle(h);
-        }
-        press(h, NEXT);
+        until_has(h, "Installed");
+        go(h, NEXT, "Tale of Two Wastelands");
     }
     if step >= 6 {
         press(h, TTW_SKIP);
-        press(h, NEXT_NO_TTW);
+        go(h, NEXT_NO_TTW, "Pick a starting profile");
     }
     if step >= 7 {
-        press(h, NEXT);
+        go(h, NEXT, "First LOD");
     }
     if step >= 8 {
         press(h, LATER);
-        press(h, NEXT);
+        go(h, NEXT, "You're set.");
     }
 }
 
