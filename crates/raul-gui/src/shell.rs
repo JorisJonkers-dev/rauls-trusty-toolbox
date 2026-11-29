@@ -1491,18 +1491,20 @@ fn nav_entry(
     let galley = ui
         .painter()
         .layout_no_wrap(title.to_owned(), font, colour.color());
-    let (rect, response) = if full_width {
-        ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), NAV_HEIGHT),
-            egui::Sense::click(),
-        )
+    let size = if full_width {
+        egui::vec2(ui.available_width(), NAV_HEIGHT)
     } else {
         let badge = if badge.is_some() { 34.0 } else { 0.0 };
-        ui.allocate_exact_size(
-            egui::vec2(galley.size().x + 24.0 + badge, 34.0),
-            egui::Sense::click(),
-        )
+        egui::vec2(galley.size().x + 24.0 + badge, 34.0)
     };
+    // An id of its own: the automatic one counts what is drawn before it, so a badge that appears above would change
+    // it and lose a click between press and release, and the keyboard focus.
+    let (_, rect) = ui.allocate_space(size);
+    let response = ui.interact(
+        rect,
+        egui::Id::unique(("nav-entry", page)),
+        egui::Sense::click(),
+    );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, title));
     let p = ui.painter();
     if current {
