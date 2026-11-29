@@ -483,6 +483,28 @@ fn two_bench_summaries_are_compared_and_a_missing_one_is_said() {
 }
 
 #[test]
+fn a_bench_summary_is_printed_as_one_json_document_and_a_bad_one_is_refused() {
+    let f = Fixture::new("scene-bench-summary", false);
+    let file = f.path("summary.json");
+    std::fs::write(
+        &file,
+        r#"{"name":"quick-1","metrics":{"frame_time_play":{"fps":74.0,"avg_ms":13.5,"p99_ms":23.0,"low1_fps":47.0},"phases":[{"name":"a.measured","fps":68.0}]}}"#,
+    )
+    .unwrap();
+    let ok = f.scene(&["bench", "game", "summary", s(&file)], &[]);
+    assert_eq!(ok.status.code(), Some(0), "{}", text(&ok));
+    let doc: serde_json::Value = serde_json::from_slice(&ok.stdout).unwrap();
+    assert_eq!(
+        (doc["avg_fps"].as_f64(), doc["low1_fps"].as_f64()),
+        (Some(74.0), Some(47.0))
+    );
+    let bad = f.scene(&["bench", "game", "summary", s(&f.path("none.json"))], &[]);
+    assert_ne!(bad.status.code(), Some(0));
+    let usage = f.scene(&["bench", "game", "summary"], &[]);
+    assert_ne!(usage.status.code(), Some(0));
+}
+
+#[test]
 fn the_place_files_raul_carries_are_written_and_never_overwritten() {
     covers(&[ids::play::scene::PLACE_FILES]);
     let f = Fixture::new("scene-places", false);
