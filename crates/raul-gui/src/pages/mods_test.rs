@@ -11,7 +11,7 @@
 //! so their button is disabled and nothing is faked there. A run that is handed to the state (a fixture) shows as it
 //! will.
 
-use super::home::{BANNER_HIDDEN_TOAST, BannerAction, untested_banner};
+use super::home::{BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, untested_banner};
 use super::mods::magnifier;
 use super::{PageCx, StabilityPass, Untested};
 use crate::theme::Tokens;
@@ -196,8 +196,9 @@ impl TestTab {
         if cx.shell.untested != Untested::Shown {
             return;
         }
-        match untested_banner(ui, cx.tokens) {
+        match untested_banner(ui, cx.tokens, cx.shell.can_revert_stable) {
             Some(BannerAction::Run) => self.autostart = true,
+            Some(BannerAction::Revert) => revert_to_stable(cx),
             Some(BannerAction::NotNow) => {
                 cx.shell.untested = Untested::Dismissed;
                 cx.shell.toast(BANNER_HIDDEN_TOAST);
@@ -393,6 +394,12 @@ impl TestTab {
             label,
             at_secs: at,
         });
+        // The journal position of this setup is what "Revert to last stable" goes back to.
+        if let Some(instance) = &cx.shell.instance
+            && raul_core::stable_point::record_default(std::path::Path::new(instance), at).is_ok()
+        {
+            cx.shell.can_revert_stable = true;
+        }
     }
 
     /// The game stopped in a place: the card says where, the log has what the engine said.

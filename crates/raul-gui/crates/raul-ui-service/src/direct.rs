@@ -312,6 +312,7 @@ pub fn for_command_in(
         "lod-settings-show" | "lod-settings-set" | "lod-settings-unset" | "lod-settings-reset"
         | "lod-settings-undo" => Some(lod_settings(id, rest, ctx)),
         "display-show" | "display-set" => Some(display(id, rest, ctx)),
+        "stable-revert" => Some(stable(id, rest, ctx)),
         "update-check" | "update-status" | "update-download" | "update-install"
         | "update-rollback" => Some(update(id, rest)),
         "lod-plan" => Some(lod_read(rest, ctx, raul_cli::lod_plan_document)),
@@ -439,6 +440,31 @@ pub fn display(id: &str, rest: &[String], ctx: &raul_core::context::Context) -> 
     DirectJob::reading_as(
         move |_, _| -> Result<Outcome<Option<(serde_json::Value, u8)>>, JobError> {
             Ok(Outcome::Done(raul_cli::display_answer(&ctx, &verb, &rest)))
+        },
+        |answer: &Option<(serde_json::Value, u8)>| {
+            Ok(answer.as_ref().map_or(
+                Reply {
+                    json: serde_json::Value::Null,
+                    exit: raul_cli::USAGE,
+                },
+                |(json, exit)| Reply {
+                    json: json.clone(),
+                    exit: *exit,
+                },
+            ))
+        },
+    )
+}
+
+/// `raul stable revert`: takes a profile back to its last stable setup, in process. The answer is the document the
+/// command prints; a refusal is that document too, with the command's exit code.
+pub fn stable(id: &str, rest: &[String], ctx: &raul_core::context::Context) -> DirectJob {
+    let verb = id.strip_prefix("stable-").unwrap_or(id).to_owned();
+    let rest: Vec<String> = rest.iter().filter(|w| *w != "--json").cloned().collect();
+    let ctx = ctx.clone();
+    DirectJob::reading_as(
+        move |_, _| -> Result<Outcome<Option<(serde_json::Value, u8)>>, JobError> {
+            Ok(Outcome::Done(raul_cli::stable_answer(&ctx, &verb, &rest)))
         },
         |answer: &Option<(serde_json::Value, u8)>| {
             Ok(answer.as_ref().map_or(
