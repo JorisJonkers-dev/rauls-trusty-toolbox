@@ -12,7 +12,7 @@ use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
 use crate::pages::{self, NavFacts, Page, PageCx, SetupOffer, ShellState, Task, Untested};
-use crate::store::{AppState, Store};
+use crate::store::{AppState, DEFAULT_PROFILE, ProfileData, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
@@ -27,7 +27,7 @@ use raul_ui_model::profiles::{
     DUPLICATE_PROFILE_BODY, MenuItem, NEW_PROFILE_BODY, Profile, ProfileAction, Profiles,
 };
 use raul_ui_model::toast::UndoTarget;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 /// Below this width the sidebar wraps into a bar under the top bar (UI-RULES P1).
@@ -71,6 +71,12 @@ pub struct App {
     instance: InstanceLookup,
     /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
+    /// The data of every profile. The entry of `page_profile` is what the pages held when it was last taken from them.
+    per_profile: BTreeMap<String, ProfileData>,
+    /// The id of the profile whose data the pages hold (see [`App::follow_profile`]).
+    page_profile: String,
+    /// The profile just made as a copy and the one it was made from, until the pages move to it.
+    copied: Option<(String, String)>,
     /// A fixture says the setup is untested; no page owns a record behind it, so the shell keeps it shown.
     untested_pinned: bool,
     /// Toasts whose Undo was pressed; the page that made the change reads them with [`App::take_undone`].
@@ -126,6 +132,9 @@ impl App {
             smoke: None,
             instance: InstanceLookup::default(),
             profiles: default_profiles(),
+            per_profile: BTreeMap::new(),
+            page_profile: DEFAULT_PROFILE.to_owned(),
+            copied: None,
             untested_pinned: false,
             undone: Vec::new(),
             store: None,
@@ -146,7 +155,9 @@ impl App {
         for page in &mut self.pages {
             page.restore(&state);
         }
-        if let Some(profiles) = state.shared.profiles.clone() {
+        state.active_profile().clone_into(&mut self.page_profile);
+        self.per_profile = state.per_profile;
+        if let Some(profiles) = state.shared.profiles {
             self.profiles = profiles;
         }
         // Setup that was started and neither finished nor left on purpose opens again, where it stopped.
@@ -159,7 +170,11 @@ impl App {
 
     /// The state the window keeps between runs, as it is now.
     fn state(&self, ctx: &egui::Context) -> AppState {
-        let mut state = AppState::default();
+        let mut state = AppState {
+            per_profile: self.per_profile.clone(),
+            page_profile: Some(self.page_profile.clone()),
+            ..AppState::default()
+        };
         state.shared.appearance = theme::display(ctx);
         state.shared.folds = pages::settings::folds(ctx);
         for page in &self.pages {
@@ -167,7 +182,39 @@ impl App {
         }
         state.shared.setup.left |= self.setup_left;
         state.shared.profiles = Some(self.profiles.clone());
+        state.page_profile = None;
+        // A deleted profile takes its data along, so a later profile with its id starts empty.
         state
+            .per_profile
+            .retain(|id, _| self.profiles.get(id).is_some());
+        state
+    }
+
+    /// Moves the pages to the data of the active profile when that changed: takes the data of the one they hold, then
+    /// gives them the data of the new one. A copy starts with the known stable setups of the profile it was made from.
+    /// While a run goes on, the pages keep the profile it started in, so its result is saved there.
+    fn follow_profile(&mut self, ctx: &egui::Context) {
+        if self.profiles.active().id == self.page_profile
+            || !self.shell.stability_passes.is_empty()
+            || self.pages.iter().any(|p| p.holds_profile())
+        {
+            return;
+        }
+        let mut state = self.state(ctx);
+        let active = self.profiles.active().clone();
+        if let Some((id, from)) = self.copied.take()
+            && id == active.id
+            && let Some(source) = state.per_profile.get(&from)
+        {
+            let stability = source.stability.clone();
+            state.per_profile.entry(id).or_default().stability = stability;
+        }
+        for page in &mut self.pages {
+            page.restore(&state);
+        }
+        self.per_profile = state.per_profile;
+        self.page_profile = active.id;
+        ctx.request_repaint();
     }
 
     /// Saves the state when it changed since it was read or last saved.
@@ -208,6 +255,8 @@ impl App {
                 app.shell.active_profile.to_lowercase(),
             );
         }
+        // The fixture's page already shows the data of its profile.
+        app.profiles.active().id.clone_into(&mut app.page_profile);
         app.untested_pinned = app.shell.untested == Untested::Shown;
         // The top bar shows the engine build as the design demo does, whatever a page's fixture gives.
         app.shell
@@ -342,6 +391,7 @@ impl App {
         self.route_stability(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
+        self.follow_profile(&ctx);
         self.persist(&ctx);
         self.shell.picker.end_frame();
         self.track_setup();
@@ -859,7 +909,9 @@ impl App {
         }
         if let Some(name) = self.dialogs.take_name(PROFILE_DUPLICATE) {
             let id = fresh_profile_id(&self.profiles);
-            if self.profiles.duplicate(&name, id).is_ok() {
+            let from = self.profiles.active().id.clone();
+            if self.profiles.duplicate(&name, id.clone()).is_ok() {
+                self.copied = Some((id, from));
                 self.shell.toast(format!("Duplicated as {name}"));
             }
         }

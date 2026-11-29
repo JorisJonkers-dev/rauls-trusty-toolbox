@@ -1234,6 +1234,10 @@ impl Page for Mods {
         self.test.background(cx);
     }
 
+    fn holds_profile(&self) -> bool {
+        self.test.running()
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Mods)
     }
