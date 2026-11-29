@@ -14,6 +14,8 @@
 # selects by what it changes:
 #   - a file inside a crate selects that crate and, through `cargo metadata`, every workspace member that depends on
 #     it (dev-dependencies included), in either workspace;
+#   - a Rust file of any crate, the GUI's too, also selects the crate whose tests scan every crate's sources ($GUARD):
+#     it depends on none of them, so the crate graph alone would never run it;
 #   - a Component moving (the submodule pointer or components/<name>.version) selects the members that depend on a
 #     crate of that Component;
 #   - a file every crate can read (manifests, lock files, toolchain, contracts/, lists/, catalogue/, CI scripts and
@@ -37,6 +39,9 @@ IGNORED='^(docs/|site/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|re
 GUI_ONLY='^crates/raul-gui/(Cargo\.(toml|lock)|deny\.toml|\.config/)'
 # Platform-specific changes: these run Windows and macOS on a pull request.
 PLATFORM='^(packaging/|rust-toolchain\.toml$|Cargo\.lock$|crates/raul-gui/Cargo\.lock$|scripts/(check-deb-install|check-release-assets|installed-files|release-contents)|\.github/(actions/|workflows/(ci|gui|release|installer-smoke)\.yml))'
+# The umbrella crate whose tests read the sources of every crate (crates/raul-runner/tests/no_command_elsewhere.rs).
+GUARD=raul-runner
+GUARD_INPUT='^crates/.*\.rs$'
 PLATFORM_CFG='cfg(_attr)?!?\(.*(windows|unix|macos|target_os|target_family)'
 
 # select_members <metadata.json> <paths-file>: ids of the packages a change reaches, through reverse dependencies.
@@ -80,6 +85,16 @@ args_for() {
   if [ "$n" -eq 0 ]; then echo "false "; return; fi
   if [ "$n" -ge "$total" ]; then echo "true --workspace"; return; fi
   echo "true $(printf '%s\n' "$names" | sed 's/^/-p /' | paste -sd' ' -)"
+}
+
+# with_guard <paths-file> <run> <args>: the umbrella selection of args_for, plus $GUARD when a changed file is one that
+# its tests scan. Prints "<run> <args>" like args_for.
+with_guard() {
+  if [ "$3" = --workspace ] || ! grep -qE "$GUARD_INPUT" "$1"; then echo "$2 $3"; return; fi
+  case " $3 " in
+    *" -p $GUARD "*) echo "$2 $3" ;;
+    *) echo "true ${3:+$3 }-p $GUARD" ;;
+  esac
 }
 
 if [ "${1:-}" = --self-test ]; then
@@ -129,6 +144,19 @@ JSON
   check "true --workspace" crates/core/src/lib.rs
   check "true --workspace" components/c-rs
   check "false " crates/unknown/readme.txt
+  guard() { # guard <want> <run> <args> <paths...>
+    local want="$1" run="$2" args="$3" got; shift 3
+    printf '%s\n' "$@" >"$tmp/g"
+    got="$(with_guard "$tmp/g" "$run" "$args")"
+    [ "$got" = "$want" ] || { echo "FAIL guard: want '$want' got '$got' for: $*"; fail=1; }
+  }
+  guard "true -p raul-cli -p raul-runner" true "-p raul-cli" crates/raul-cli/tests/stable.rs
+  guard "true -p raul-runner" false "" crates/raul-gui/src/shell.rs
+  guard "true -p raul-cli -p raul-runner" true "-p raul-cli -p raul-runner" crates/raul-runner/src/lib.rs
+  guard "true -p raul-runner-x -p raul-runner" true "-p raul-runner-x" crates/raul-runner-x/src/lib.rs
+  guard "true --workspace" true --workspace crates/raul-core/src/lib.rs
+  guard "false " false "" docs/PLAN.md crates/raul-gui/tests/snapshots/home/home-ready.png
+  guard "true -p raul-cli" true "-p raul-cli" components/nvmod-rs
   [ "$(args_for "$tmp/meta.json" "$tmp/p" true)" = "true --workspace" ] || { echo "FAIL force"; fail=1; }
   [ "$fail" = 0 ] && echo "changes.sh self-test passed"
   exit "$fail"
@@ -200,6 +228,7 @@ pick() { # pick <manifest> <force> <extra cargo flags>
   args_for "$tmp/meta.json" "$tmp/paths" "$2"
 }
 read -r u ua < <(pick Cargo.toml "$global" "")
+read -r u ua < <(with_guard "$tmp/paths" "$u" "$ua")
 read -r g ga < <(pick crates/raul-gui/Cargo.toml "$([ "$global" = true ] || [ "$gui_global" = true ] && echo true || echo false)" --all-features)
 
 # Platform-specific?
