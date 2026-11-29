@@ -1668,8 +1668,6 @@ impl Setup {
                 title: s.card(),
                 about,
                 facts,
-                // A starting profile has no stability test of its own yet; only a real test result may say so.
-                stable: false,
                 chosen: self.state.starting == *s,
                 empty: *s == Starting::Empty,
             })

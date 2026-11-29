@@ -238,4 +238,38 @@ mod tests {
         assert!(svg.contains(icons::markup_of(Icon::App)));
         assert!(svg.contains("stroke-width=\"1.6\""));
     }
+
+    #[test]
+    fn an_ico_lists_each_image_with_its_size_and_place_and_an_icns_names_its_types() {
+        let ico = ico(&[(16, vec![1, 2, 3]), (256, vec![4, 5])]);
+        assert_eq!(&ico[..6], &[0, 0, 1, 0, 2, 0]);
+        // The first entry: width and height 16, 3 bytes at offset 6 + 32.
+        assert_eq!(&ico[6..8], &[16, 16]);
+        assert_eq!(u32::from_le_bytes(ico[14..18].try_into().unwrap()), 3);
+        assert_eq!(u32::from_le_bytes(ico[18..22].try_into().unwrap()), 38);
+        // 256 is written as 0.
+        assert_eq!(&ico[22..24], &[0, 0]);
+        assert_eq!(&ico[38..], &[1, 2, 3, 4, 5]);
+
+        let icns = icns(&[(16, vec![9; 4]), (24, vec![1]), (512, vec![7; 2])]);
+        assert_eq!(&icns[..4], b"icns");
+        assert_eq!(
+            u32::from_be_bytes(icns[4..8].try_into().unwrap()) as usize,
+            icns.len()
+        );
+        assert_eq!(&icns[8..12], b"icp4");
+        assert_eq!(u32::from_be_bytes(icns[12..16].try_into().unwrap()), 12);
+        // 24 pixels has no type and is left out; 512 follows.
+        assert_eq!(&icns[20..24], b"ic09");
+        assert_eq!(icns_type(24), None);
+        assert_eq!(icns_type(64), Some(*b"icp6"));
+    }
+
+    #[test]
+    fn the_window_icon_is_the_launcher_icon_at_its_size() {
+        let icon = window_icon();
+        assert_eq!((icon.width, icon.height), (WINDOW_SIZE, WINDOW_SIZE));
+        assert_eq!(icon.rgba.len(), (WINDOW_SIZE * WINDOW_SIZE * 4) as usize);
+        assert!(svg().starts_with("<svg"));
+    }
 }

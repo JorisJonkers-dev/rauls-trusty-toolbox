@@ -68,7 +68,7 @@ fn every_block_is_a_card_of_the_layout_constants_and_the_gap_to_the_next_is_the_
         blocks::empty_state(ui, &t, "Nothing here yet");
     });
     let cards = rects(&h, layout::CARD_RADIUS);
-    assert_eq!(cards.len(), 6, "six cards: {cards:?}");
+    assert_eq!(cards.len(), 8, "eight cards: {cards:?}");
     for pair in cards.windows(2) {
         let gap = pair[1].top() - pair[0].bottom();
         assert!(

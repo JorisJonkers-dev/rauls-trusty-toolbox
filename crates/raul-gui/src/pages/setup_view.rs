@@ -88,8 +88,6 @@ pub struct Card<'a> {
     pub about: &'a str,
     /// The line of truth under it: what is in and what is still to download.
     pub facts: &'a str,
-    /// Whether a real test result says it is stable.
-    pub stable: bool,
     /// Whether it is the one chosen.
     pub chosen: bool,
     /// The mark in front of the name: a plus for the empty profile, a user for the others.
@@ -202,19 +200,11 @@ pub fn profile_card(
         t.text.color(),
     );
     let name_x = left + CARD_ICON + CARD_ICON_GAP;
-    let name_width = text.title.size().x;
     ui.painter().galley(
         egui::pos2(name_x, y + (row - text.title.size().y) / 2.0),
         text.title,
         t.text.color(),
     );
-    if card.stable {
-        let mut chip = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
-            egui::pos2(name_x + name_width + CARD_ICON_GAP, y),
-            egui::vec2(160.0, row),
-        )));
-        let _ = crate::widgets::tag(&mut chip, crate::widgets::Tone::Ok, "Tested stable");
-    }
     y += row + CARD_GAP;
     let about_height = text.about.size().y;
     ui.painter()

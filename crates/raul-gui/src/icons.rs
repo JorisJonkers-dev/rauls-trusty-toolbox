@@ -924,4 +924,22 @@ mod tests {
         let dim = parse(r#"<circle cx="5" cy="5" r="4" opacity=".25"/>"#);
         assert!((dim[0].alpha - 0.25).abs() < f32::EPSILON);
     }
+
+    #[test]
+    fn strokes_close_shapes_keep_dots_single_and_report_the_grids_width() {
+        let wheel = strokes(Icon::Ok);
+        let circle = &wheel[0];
+        assert_eq!(
+            circle.0.first(),
+            circle.0.last(),
+            "a closed shape ends where it began"
+        );
+        assert!((circle.1 - grid_stroke()).abs() < f32::EPSILON);
+        let dots = strokes(Icon::Grip);
+        assert!(
+            dots.iter()
+                .all(|(points, width)| points.len() == 1 && (*width - 3.0).abs() < 0.01)
+        );
+        assert_eq!(markup_of(Icon::Plus), r#"<path d="M12 5v14M5 12h14"/>"#);
+    }
 }
