@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
+//! Which picture shows which state of the design demo (docs/design/screenshots), for the pictures of Settings, System,
+//! LOD and Load order:
+//!
+//! * 31 far details: `lod/lod-far-details`
+//! * 75 system update failed: `versions/versions-update-failed`
+//! * 83 settings storage and profile: `settings/settings-full`
+//! * 84 settings high contrast: `settings/settings-high-contrast`
+//! * 89 far building, reduced motion: `lod/lod-generating-reduced-motion`
+//! * 105 to 112 the Nexus key: `settings/settings-nexus-unchecked`, `-premium`, `-free`, `-refused`, `-environment`
+//!   and `-no-keyring`, `-checking`, `-unreadable`
+//!
 //! Draws every page fixture, and the overlays of the shell, as PNG files in a folder, for a person to look at:
 //! `cargo run --example pictures -- <folder>`. Nothing compares them and CI does not run this; what the pages do is
 //! tested by the tests.
@@ -41,8 +52,13 @@ fn jobs() -> Jobs {
 }
 
 fn harness(app: App) -> Harness<'static, App> {
+    harness_tall(app, 800.0)
+}
+
+/// The window is 1280 wide; Settings is drawn taller so its sections below the fold show too.
+fn harness_tall(app: App, height: f32) -> Harness<'static, App> {
     Harness::builder()
-        .with_size([1280.0, 800.0])
+        .with_size([1280.0, height])
         .build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);
             app
@@ -64,10 +80,30 @@ fn main() -> Result<(), String> {
     for fixture in pages::fixtures() {
         let slug = fixture.page.view().slug();
         let name = format!("{slug}-{}", fixture.name);
-        let mut h = harness(App::fixture(fixture, jobs()));
+        let height = if slug == "settings" { 1700.0 } else { 800.0 };
+        let mut h = harness_tall(App::fixture(fixture, jobs()), height);
         // A page with a moving progress bar never settles; take the frame after the allowed steps.
         let _ = h.try_run();
         save(&mut h, &out.join(slug), &name)?;
+    }
+    // Pictures of a page in a display setting: the fixture drawn with high contrast, and with reduced motion.
+    for (slug, fixture_name, name, height, display) in [
+        ("settings", "full", "settings-high-contrast", 1700.0, "high-contrast"),
+        ("lod", "generating", "lod-generating-reduced-motion", 800.0, "reduce-motion"),
+    ] {
+        let fixture = pages::fixtures()
+            .into_iter()
+            .find(|f| f.page.view().slug() == slug && f.name == fixture_name)
+            .ok_or(format!("no fixture {slug}/{fixture_name}"))?;
+        let mut h = harness_tall(App::fixture(fixture, jobs()), height);
+        let mut shown = raul_gui::theme::display(&h.ctx);
+        match display {
+            "high-contrast" => shown.high_contrast = true,
+            _ => shown.reduce_motion = true,
+        }
+        raul_gui::theme::apply(&h.ctx, shown);
+        let _ = h.try_run();
+        save(&mut h, &out.join(slug), name)?;
     }
     for name in [
         "about",

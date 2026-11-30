@@ -1516,10 +1516,22 @@ pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Comm
 /// An error where it occurred (UI-RULES W3, G4): what went wrong, the plain detail, and what the command said.
 /// The shared error widget draws it, so its text is selectable and it has a "Copy details" button.
 pub(crate) fn error_block(ui: &mut egui::Ui, t: &Tokens, e: &ErrorText, said: Option<&str>) {
-    // `e.detail` is drawn once, above the headline; the lines below it are only what the command said, without the
-    // hints it gives for a command line.
+    // The demo's error notice: what went wrong, one muted line of why (what the command said, without the hints it
+    // gives for a command line; the error's own detail when it said nothing) and Copy details at the end.
     let said = without_command_hints(said.unwrap_or_default());
-    shell::error_widget(ui, t, e.detail, e.what, &said);
+    let line = if said.trim().is_empty() {
+        e.detail.to_owned()
+    } else {
+        said.clone()
+    };
+    let copied = shell::copy_text(e.detail, e.what, &said);
+    let copy = crate::blocks::notice_card(ui, t, Mark::Problem, e.what, &line, |ui| {
+        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Copy), msg::COPY_DETAILS)
+            .clicked()
+    });
+    if copy {
+        ui.ctx().copy_text(copied);
+    }
 }
 
 /// The hints that end a refusal for the command line, and what a person does in the window instead.
