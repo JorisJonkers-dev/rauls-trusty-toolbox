@@ -40,7 +40,9 @@ impl Fetcher for CurlFetcher {
     fn fetch(&self, url: &str, into: &Path) -> Result<(), TransportError> {
         let out = into.to_string_lossy();
         if url.chars().any(char::is_control) || out.chars().any(char::is_control) {
-            return Err(TransportError("a download value holds a control character".into()));
+            return Err(TransportError(
+                "a download value holds a control character".into(),
+            ));
         }
         let config = format!(
             "url = \"{}\"\noutput = \"{}\"\n",
@@ -48,7 +50,7 @@ impl Fetcher for CurlFetcher {
             out.replace('\\', "\\\\").replace('"', "\\\"")
         );
         let runner = Runner {
-            timeout: Duration::from_secs(60 * 60),
+            timeout: Duration::from_hours(1),
             max_output: 64 * 1024,
             ..Runner::default()
         }
@@ -169,7 +171,11 @@ pub fn run(
         stopped: None,
     };
     if let Err(e) = std::fs::create_dir_all(dest) {
-        summary.failed.push((0, format!("the download folder: {e}")));
+        let why = format!("the download folder: {e}");
+        for index in 0..wanted.len() {
+            on(Event::Failed(index, why.clone()));
+            summary.failed.push((index, why.clone()));
+        }
         return summary;
     }
     for (index, file) in wanted.iter().enumerate() {
@@ -277,6 +283,7 @@ mod tests {
         DownloadUri, FileEntry, Md5Match, ModInfo, NxmGrant, RateLimit, Validated,
     };
     use std::cell::RefCell;
+    use std::fmt::Write as _;
 
     /// `abc` as bytes: size 3, md5 900150983cd24fb0d6963f7d28e17f72 (the published md5 of "abc").
     const GOOD: &str = "abc";
@@ -332,7 +339,9 @@ mod tests {
                     uri: format!("https://cdn.example/{file_id}.7z?expires=1"),
                 }])),
                 Answer::ByHand => Ok(DownloadLink::NeedsPremiumOrManual {
-                    page: format!("https://www.nexusmods.com/newvegas/mods/42?tab=files&file_id={file_id}"),
+                    page: format!(
+                        "https://www.nexusmods.com/newvegas/mods/42?tab=files&file_id={file_id}"
+                    ),
                 }),
                 Answer::Limit => Err(NexusError::RateLimited(RateLimit {
                     hourly_remaining: Some(0),
@@ -386,9 +395,14 @@ mod tests {
         };
         let stop = AtomicBool::new(false);
         let mut events = Vec::new();
-        let first = run(&api(vec![Answer::Link, Answer::Link]), &cdn, &wanted, &d, &stop, |e| {
-            events.push(e)
-        });
+        let first = run(
+            &api(vec![Answer::Link, Answer::Link]),
+            &cdn,
+            &wanted,
+            &d,
+            &stop,
+            |e| events.push(e),
+        );
         assert_eq!(first.done, vec![0, 1]);
         assert_eq!(first.stopped, None);
         assert_eq!(cdn.fetched.borrow().len(), 2);
@@ -437,7 +451,9 @@ mod tests {
         };
         let stop = AtomicBool::new(false);
         let mut events = Vec::new();
-        let s = run(&api(vec![Answer::ByHand]), &cdn, &wanted, &d, &stop, |e| events.push(e));
+        let s = run(&api(vec![Answer::ByHand]), &cdn, &wanted, &d, &stop, |e| {
+            events.push(e);
+        });
         assert!(cdn.fetched.borrow().is_empty());
         assert_eq!(s.by_hand.len(), 1);
         assert!(matches!(events[1], Event::ByHand(0, _)));
@@ -494,7 +510,14 @@ mod tests {
         };
         let stop = AtomicBool::new(false);
         let s = run(
-            &api(vec![Answer::Link, Answer::Link, Answer::Link, Answer::Link, Answer::Link, Answer::Link]),
+            &api(vec![
+                Answer::Link,
+                Answer::Link,
+                Answer::Link,
+                Answer::Link,
+                Answer::Link,
+                Answer::Link,
+            ]),
             &cdn,
             &wanted,
             &d,
@@ -527,9 +550,187 @@ mod tests {
             &wanted,
             &d,
             &stop,
-            |e| seen.push_str(&format!("{e:?}")),
+            |e| {
+                let _ = write!(seen, "{e:?}");
+            },
         );
         assert!(!format!("{s:?}{seen}").contains("cdn.example"));
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// Answers with a link that names no address, or with a transport failure.
+    struct Odd(RefCell<usize>);
+
+    impl NexusApi for Odd {
+        fn validate(&self) -> Result<Validated, NexusError> {
+            unreachable!()
+        }
+        fn mod_info(&self, _: &str, _: u64) -> Result<ModInfo, NexusError> {
+            unreachable!()
+        }
+        fn file_list(&self, _: &str, _: u64) -> Result<Vec<FileEntry>, NexusError> {
+            unreachable!()
+        }
+        fn md5_lookup(&self, _: &str, _: &str) -> Result<Vec<Md5Match>, NexusError> {
+            unreachable!()
+        }
+        fn download_link(
+            &self,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: Option<&NxmGrant>,
+        ) -> Result<DownloadLink, NexusError> {
+            let mut n = self.0.borrow_mut();
+            *n += 1;
+            if *n == 1 {
+                Ok(DownloadLink::Links(Vec::new()))
+            } else {
+                Err(NexusError::Transport("connection reset".into()))
+            }
+        }
+        fn rate_limit(&self) -> Option<RateLimit> {
+            None
+        }
+    }
+
+    /// Writes nothing, so the file cannot be checked afterwards.
+    struct Silent;
+
+    impl Fetcher for Silent {
+        fn fetch(&self, _: &str, _: &Path) -> Result<(), TransportError> {
+            Ok(())
+        }
+    }
+
+    /// Stops the run from inside a fetch, then fails it.
+    struct StopHere<'a>(&'a AtomicBool);
+
+    impl Fetcher for StopHere<'_> {
+        fn fetch(&self, _: &str, _: &Path) -> Result<(), TransportError> {
+            self.0.store(true, Ordering::SeqCst);
+            Err(TransportError("interrupted".into()))
+        }
+    }
+
+    #[test]
+    fn a_link_without_an_address_and_a_transport_failure_are_retried_then_reported() {
+        let d = dir("odd");
+        let wanted = vec![file("odd.7z", 9)];
+        let stop = AtomicBool::new(false);
+        let s = run(&Odd(RefCell::new(0)), &Silent, &wanted, &d, &stop, |_| {});
+        assert_eq!(s.failed.len(), 1);
+        assert!(s.failed[0].1.contains("connection reset"), "{:?}", s.failed);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_checked_after_its_fetch_is_reported_as_such() {
+        let d = dir("unchecked");
+        let wanted = vec![file("gone.7z", 8)];
+        let stop = AtomicBool::new(false);
+        let answers = api(vec![Answer::Link, Answer::Link, Answer::Link]);
+        let s = run(&answers, &Silent, &wanted, &d, &stop, |_| {});
+        assert!(
+            s.failed[0].1.contains("could not be checked"),
+            "{:?}",
+            s.failed
+        );
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_stop_during_a_fetch_ends_the_run_before_the_next_attempt() {
+        let d = dir("stop-inside");
+        let wanted = vec![file("one.7z", 1), file("two.7z", 2)];
+        let stop = AtomicBool::new(false);
+        let s = run(
+            &api(vec![Answer::Link]),
+            &StopHere(&stop),
+            &wanted,
+            &d,
+            &stop,
+            |_| {},
+        );
+        assert_eq!(s.stopped, Some(Stop::Cancelled));
+        assert_eq!(s.done, Vec::<usize>::new());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_download_folder_that_cannot_be_made_fails_every_file() {
+        let d = dir("blocked");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("blocker"), "x").unwrap();
+        let wanted = vec![file("one.7z", 1), file("two.7z", 2)];
+        let stop = AtomicBool::new(false);
+        let mut events = Vec::new();
+        let s = run(
+            &api(vec![]),
+            &Silent,
+            &wanted,
+            &d.join("blocker").join("sub"),
+            &stop,
+            |e| events.push(e),
+        );
+        assert_eq!(s.failed.len(), 2);
+        assert!(
+            s.failed[1].1.contains("the download folder"),
+            "{:?}",
+            s.failed
+        );
+        assert!(matches!(events[0], Event::Failed(0, _)));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_value_with_a_control_character_is_refused_before_curl_runs() {
+        let fetcher = CurlFetcher {
+            curl: PathBuf::from("/nonexistent/raul-curl"),
+        };
+        let err = fetcher
+            .fetch(
+                "https://cdn.example/a\n.7z",
+                &std::env::temp_dir().join("x"),
+            )
+            .unwrap_err();
+        assert!(err.0.contains("control character"), "{}", err.0);
+    }
+
+    #[test]
+    fn a_curl_program_that_is_missing_is_a_transport_failure() {
+        let fetcher = CurlFetcher {
+            curl: PathBuf::from("/nonexistent/raul-curl"),
+        };
+        assert!(
+            fetcher
+                .fetch("https://cdn.example/a.7z", &std::env::temp_dir().join("x"))
+                .is_err()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_curl_that_exits_with_an_error_is_reported_with_its_code() {
+        let fetcher = CurlFetcher {
+            curl: PathBuf::from("/usr/bin/false"),
+        };
+        let err = fetcher
+            .fetch("https://cdn.example/a.7z", &std::env::temp_dir().join("x"))
+            .unwrap_err();
+        assert!(err.0.starts_with("curl exited with 1"), "{}", err.0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_curl_that_exits_cleanly_is_a_fetch() {
+        let fetcher = CurlFetcher {
+            curl: PathBuf::from("/usr/bin/true"),
+        };
+        assert!(
+            fetcher
+                .fetch("https://cdn.example/a.7z", &std::env::temp_dir().join("x"))
+                .is_ok()
+        );
     }
 }

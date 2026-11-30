@@ -9,15 +9,16 @@
 //! are left alone.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use nvmod_api::downloads::downloads_dir;
 use raul_core::context::Context;
-use raul_core::nexus::curl::CurlTransport;
-use raul_core::nexus::download::{self, CurlFetcher, Event, Stop, Wanted};
-use raul_core::nexus::key::{self, FileStore, KeyringStore};
 use raul_core::nexus::NexusClient;
+use raul_core::nexus::client::NexusApi;
+use raul_core::nexus::curl::CurlTransport;
+use raul_core::nexus::download::{self, CurlFetcher, Event, Fetcher, Stop, Summary, Wanted};
+use raul_core::nexus::key::{self, FileStore, KeyringStore};
 use raul_modlist::plan::{self, Acquire, NoResolver};
 use raul_modlist::{ModList, Source};
 
@@ -79,6 +80,58 @@ fn wanted_of(list: &ModList, id: &str) -> Option<Wanted> {
     }
 }
 
+/// One report line for a queue event.
+fn event_line(event: &Event, files: &[Wanted]) -> String {
+    match event {
+        Event::Started(i) => format!("  fetching {}", files[*i].name),
+        Event::Done(i) => format!("  in place: {}", files[*i].name),
+        Event::ByHand(i, _) => format!("  by hand: {}", files[*i].name),
+        Event::Failed(i, why) => format!("  failed: {}: {why}", files[*i].name),
+    }
+}
+
+/// Fetches `files` into `dir` through `api` and `fetcher`, one report line per event.
+fn fetch_all(
+    api: &dyn NexusApi,
+    fetcher: &dyn Fetcher,
+    files: &[Wanted],
+    dir: &Path,
+    out: &mut dyn Write,
+) -> Summary {
+    let stop = AtomicBool::new(false);
+    download::run(api, fetcher, files, dir, &stop, |event| {
+        let _ = writeln!(out, "{}", event_line(&event, files));
+    })
+}
+
+/// The lines after a fetch that stopped early.
+fn report_stop(out: &mut dyn Write, summary: &Summary) {
+    if let Some(stop) = &summary.stopped {
+        let _ = writeln!(out, "stopped: {stop}");
+        if *stop == Stop::PremiumEnded {
+            let _ = writeln!(
+                out,
+                "the Nexus key no longer gets downloads; the rest is by hand"
+            );
+        }
+    }
+}
+
+/// The Nexus key: the environment variable when it is set, else the keyring, else the key file.
+fn stored_key(ctx: &Context) -> Option<key::Secret> {
+    ctx.config_folder()
+        .and_then(|folder| {
+            key::resolve(
+                std::env::var(key::ENV_VAR).ok().as_deref(),
+                &KeyringStore,
+                &FileStore::in_folder(&folder),
+            )
+            .ok()
+            .flatten()
+        })
+        .map(|(secret, _)| secret)
+}
+
 /// Runs `raul modlist fill`.
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let flags = match parse(args) {
@@ -114,71 +167,52 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let plan = plan::plan(&list, &present, &NoResolver);
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
 
-    let mut wanted = Vec::new();
-    let mut pages = Vec::new();
+    // Pages are the files a person downloads by hand; wanted files are the ones Nexus can give.
+    let mut pages: Vec<(String, String)> = Vec::new();
+    let mut wanted: Vec<(String, Wanted)> = Vec::new();
     for item in plan.missing() {
         match (wanted_of(&list, &item.id), &item.acquire) {
             (Some(w), _) => wanted.push((item.name.clone(), w)),
-            (None, Some(Acquire::Nexus { page, .. })) => pages.push((item.name.clone(), page.clone())),
+            (None, Some(Acquire::Nexus { page, .. })) => {
+                pages.push((item.name.clone(), page.clone()));
+            }
             _ => pages.push((item.name.clone(), "no Nexus file is named for it".into())),
         }
     }
+    let secret = stored_key(ctx);
+    let files: Vec<Wanted> = wanted.iter().map(|(_, w)| w.clone()).collect();
+    let fetching = secret.is_some() && !files.is_empty();
+    let (to_fetch, by_hand) = if fetching {
+        (files.len(), pages.len())
+    } else {
+        (0, pages.len() + files.len())
+    };
     let _ = writeln!(
         out,
-        "{}: {} to fetch, {} to fill by hand, into {profile}",
+        "{}: {to_fetch} to fetch, {by_hand} to fill by hand, into {profile}",
         plan.name,
-        wanted.len(),
-        pages.len()
     );
 
-    let secret = ctx
-        .config_folder()
-        .and_then(|folder| {
-            key::resolve(
-                std::env::var(key::ENV_VAR).ok().as_deref(),
-                &KeyringStore,
-                &FileStore::in_folder(&folder),
-            )
-            .ok()
-            .flatten()
-        })
-        .map(|(secret, _)| secret);
     match secret {
-        Some(secret) if !wanted.is_empty() => {
-            let client = NexusClient::new(CurlTransport::default(), secret, env!("CARGO_PKG_VERSION"));
-            let files: Vec<Wanted> = wanted.iter().map(|(_, w)| w.clone()).collect();
-            let stop = AtomicBool::new(false);
-            let summary = download::run(&client, &CurlFetcher { curl: PathBuf::from("curl") }, &files, &dir, &stop, |e| {
-                let line = match e {
-                    Event::Started(i) => format!("  fetching {}", files[i].name),
-                    Event::Done(i) => format!("  in place: {}", files[i].name),
-                    Event::ByHand(i, page) => {
-                        pages.push((files[i].name.clone(), page));
-                        format!("  by hand: {}", files[i].name)
-                    }
-                    Event::Failed(i, why) => format!("  failed: {}: {why}", files[i].name),
-                };
-                let _ = writeln!(out, "{line}");
-            });
-            if let Some(stop) = &summary.stopped {
-                let _ = writeln!(out, "stopped: {stop}");
-                if *stop == Stop::PremiumEnded {
-                    let _ = writeln!(out, "the Nexus key no longer gets downloads; the rest is by hand");
-                }
-            }
-            for (i, why) in summary.failed {
-                let _ = writeln!(out, "failed: {}: {why}", files[i].name);
+        Some(secret) if fetching => {
+            let client =
+                NexusClient::new(CurlTransport::default(), secret, env!("CARGO_PKG_VERSION"));
+            let fetcher = CurlFetcher {
+                curl: PathBuf::from("curl"),
+            };
+            let summary = fetch_all(&client, &fetcher, &files, &dir, out);
+            report_stop(out, &summary);
+            for (i, page) in summary.by_hand {
+                pages.push((wanted[i].0.clone(), page));
             }
         }
         _ => {
-            if !wanted.is_empty() {
+            if !files.is_empty() {
                 let _ = writeln!(out, "no Nexus key: the files are downloaded by hand");
-                pages.extend(wanted.iter().map(|(n, w)| {
-                    (
-                        n.clone(),
-                        raul_modlist::plan::nexus_page(&w.game, w.mod_id, Some(w.file_id)),
-                    )
-                }));
+                for (name, file) in &wanted {
+                    let page = plan::nexus_page(&file.game, file.mod_id, Some(file.file_id));
+                    pages.push((name.clone(), page));
+                }
             }
         }
     }
@@ -198,4 +232,326 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         dir.display().to_string(),
     ];
     crate::modlist_install::run(ctx, &install, out, err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use raul_core::nexus::client::{
+        DownloadLink, DownloadUri, FileEntry, Md5Match, ModInfo, NexusError, NxmGrant, RateLimit,
+        TransportError, Validated,
+    };
+    use std::cell::RefCell;
+
+    /// `abc`: size 3, md5 900150983cd24fb0d6963f7d28e17f72.
+    const GOOD_MD5: &str = "900150983cd24fb0d6963f7d28e17f72";
+
+    fn file(name: &str, id: u64) -> Wanted {
+        Wanted {
+            game: "newvegas".into(),
+            mod_id: 42,
+            file_id: id,
+            name: name.into(),
+            size: 3,
+            md5: GOOD_MD5.into(),
+        }
+    }
+
+    /// A Nexus API that answers each download request with the next scripted answer.
+    struct Api {
+        answers: RefCell<Vec<Result<DownloadLink, NexusError>>>,
+    }
+
+    impl Api {
+        fn new(answers: Vec<Result<DownloadLink, NexusError>>) -> Api {
+            Api {
+                answers: RefCell::new(answers),
+            }
+        }
+    }
+
+    fn link() -> DownloadLink {
+        DownloadLink::Links(vec![DownloadUri {
+            name: "cdn".into(),
+            short_name: "cdn".into(),
+            uri: "https://cdn.example/file.7z".into(),
+        }])
+    }
+
+    impl NexusApi for Api {
+        fn validate(&self) -> Result<Validated, NexusError> {
+            unreachable!()
+        }
+        fn mod_info(&self, _: &str, _: u64) -> Result<ModInfo, NexusError> {
+            unreachable!()
+        }
+        fn file_list(&self, _: &str, _: u64) -> Result<Vec<FileEntry>, NexusError> {
+            unreachable!()
+        }
+        fn md5_lookup(&self, _: &str, _: &str) -> Result<Vec<Md5Match>, NexusError> {
+            unreachable!()
+        }
+        fn download_link(
+            &self,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: Option<&NxmGrant>,
+        ) -> Result<DownloadLink, NexusError> {
+            self.answers.borrow_mut().remove(0)
+        }
+        fn rate_limit(&self) -> Option<RateLimit> {
+            None
+        }
+    }
+
+    /// Writes `abc` for every fetch, or nothing when `silent`, or fails when `fail` is set.
+    struct Cdn {
+        silent: bool,
+        fail: bool,
+    }
+
+    impl Fetcher for Cdn {
+        fn fetch(&self, _: &str, into: &Path) -> Result<(), TransportError> {
+            if self.fail {
+                return Err(TransportError("connection reset".into()));
+            }
+            if self.silent {
+                return Ok(());
+            }
+            std::fs::write(into, "abc").map_err(|e| TransportError(e.to_string()))
+        }
+    }
+
+    fn fill_dir(label: &str) -> nvmod_testkit::TempDir {
+        nvmod_testkit::TempDir::new(label)
+    }
+
+    fn nexus_entry(id: &str, md5: Option<&str>) -> String {
+        let md5 = md5.map_or_else(String::new, |m| format!(", md5 = \"{m}\""));
+        format!(
+            "[[mods]]\nid = \"{id}\"\nname = \"{id}\"\nsource = {{ type = \"nexus\", game = \"newvegas\", mod = 42, \
+             file = 7, file_name = \"{id}.7z\", size = 3{md5} }}\n"
+        )
+    }
+
+    fn list_of(mods: &str) -> ModList {
+        let text = format!(
+            "schema = \"raul-modlist/1\"\nid = \"t\"\nname = \"T\"\ngame = \"fnv\"\ntarget = \"vanilla\"\nplugins = \"loot\"\n{mods}"
+        );
+        toml::from_str(&text).expect("the synthetic list parses")
+    }
+
+    #[test]
+    fn flags_take_a_list_and_their_values() {
+        let args: Vec<String> = [
+            "tiny",
+            "--instance",
+            "/i",
+            "--profile",
+            "P",
+            "--downloads",
+            "/d",
+            "--no-install",
+        ]
+        .map(String::from)
+        .to_vec();
+        let f = parse(&args).expect("the flags parse");
+        assert_eq!(f.list.as_deref(), Some("tiny"));
+        assert_eq!(f.instance, Some(PathBuf::from("/i")));
+        assert_eq!(f.profile.as_deref(), Some("P"));
+        assert_eq!(f.downloads, Some(PathBuf::from("/d")));
+        assert!(f.no_install);
+    }
+
+    #[test]
+    fn a_flag_without_its_value_is_refused_by_name() {
+        let args = vec!["tiny".to_owned(), "--profile".to_owned()];
+        let Err(why) = parse(&args) else {
+            panic!("refused")
+        };
+        assert_eq!(why, "--profile needs a value");
+    }
+
+    #[test]
+    fn an_unknown_option_and_a_second_list_are_refused() {
+        let unknown = vec!["tiny".to_owned(), "--fast".to_owned()];
+        assert_eq!(
+            parse(&unknown).err().as_deref(),
+            Some("unknown option --fast")
+        );
+        let second = vec!["a".to_owned(), "b".to_owned()];
+        assert_eq!(parse(&second).err().as_deref(), Some("unexpected b"));
+    }
+
+    #[test]
+    fn a_nexus_entry_with_its_size_and_md5_is_wanted() {
+        let list = list_of(&nexus_entry("alpha", Some(GOOD_MD5)));
+        let w = wanted_of(&list, "alpha").expect("wanted");
+        assert_eq!((w.file_id, w.size, w.name.as_str()), (7, 3, "alpha.7z"));
+    }
+
+    #[test]
+    fn an_entry_without_its_md5_is_not_wanted_and_a_missing_id_is_not_either() {
+        let list = list_of(&nexus_entry("alpha", None));
+        assert!(wanted_of(&list, "alpha").is_none());
+        assert!(wanted_of(&list, "nope").is_none());
+    }
+
+    #[test]
+    fn a_manual_entry_is_not_wanted() {
+        let list = list_of(
+            "[[mods]]\nid = \"gamma\"\nname = \"G\"\nsource = { type = \"manual\", note = \"ask\" }\n",
+        );
+        assert!(wanted_of(&list, "gamma").is_none());
+    }
+
+    #[test]
+    fn a_premium_queue_reports_each_file_in_place() {
+        let dir = fill_dir("fill-premium");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let summary = fetch_all(
+            &Api::new(vec![Ok(link())]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut out,
+        );
+        assert_eq!(summary.done, vec![0]);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "  fetching one.7z\n  in place: one.7z\n"
+        );
+    }
+
+    #[test]
+    fn a_free_account_queue_reports_the_page_by_hand() {
+        let dir = fill_dir("fill-free");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let page = DownloadLink::NeedsPremiumOrManual {
+            page: "https://www.nexusmods.com/newvegas/mods/42".into(),
+        };
+        let summary = fetch_all(
+            &Api::new(vec![Ok(page)]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut out,
+        );
+        assert_eq!(summary.by_hand.len(), 1);
+        assert!(
+            String::from_utf8(out)
+                .unwrap()
+                .contains("  by hand: one.7z")
+        );
+    }
+
+    #[test]
+    fn a_failed_file_is_reported_with_its_reason() {
+        let dir = fill_dir("fill-failed");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let summary = fetch_all(
+            &Api::new(vec![Ok(link()), Ok(link()), Ok(link())]),
+            &Cdn {
+                silent: true,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut out,
+        );
+        assert_eq!(summary.failed.len(), 1);
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.contains("  failed: one.7z: the file could not be checked"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_stop_is_reported_with_its_reason() {
+        let dir = fill_dir("fill-stop");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let summary = fetch_all(
+            &Api::new(vec![Err(NexusError::Unauthorized)]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut out,
+        );
+        report_stop(&mut out, &summary);
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.contains("stopped: Nexus no longer gives downloads to this account"),
+            "{text}"
+        );
+        assert!(
+            text.contains("the Nexus key no longer gets downloads; the rest is by hand"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_rate_limit_stop_is_reported_without_the_by_hand_note() {
+        let summary = Summary {
+            done: Vec::new(),
+            by_hand: Vec::new(),
+            failed: Vec::new(),
+            stopped: Some(Stop::RateLimited("0 this hour".into())),
+        };
+        let mut out = Vec::new();
+        report_stop(&mut out, &summary);
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text, "stopped: Nexus asked to slow down (0 this hour)\n");
+    }
+
+    #[test]
+    fn an_event_names_its_file_in_every_state() {
+        let files = vec![file("one.7z", 1)];
+        assert_eq!(event_line(&Event::Started(0), &files), "  fetching one.7z");
+        assert_eq!(event_line(&Event::Done(0), &files), "  in place: one.7z");
+        assert_eq!(
+            event_line(&Event::ByHand(0, "page".into()), &files),
+            "  by hand: one.7z"
+        );
+        assert_eq!(
+            event_line(&Event::Failed(0, "why".into()), &files),
+            "  failed: one.7z: why"
+        );
+    }
+
+    #[test]
+    fn a_rate_limited_answer_is_reported_as_a_stop() {
+        let dir = fill_dir("fill-limit");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let limit = NexusError::RateLimited(RateLimit {
+            hourly_remaining: Some(0),
+            daily_remaining: Some(5),
+        });
+        let summary = fetch_all(
+            &Api::new(vec![Err(limit)]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut out,
+        );
+        assert!(matches!(summary.stopped, Some(Stop::RateLimited(_))));
+    }
 }
