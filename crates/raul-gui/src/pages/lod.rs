@@ -717,19 +717,15 @@ impl Page for Lod {
     }
 
     fn attention(&self) -> Option<Attention> {
-        if matches!(self.state.phase, Phase::Generating | Phase::Stopping) {
-            return Some(Attention {
-                severity: Severity::Info,
-                count: 1,
-            });
-        }
-        // The demo's LOD badge: one, in orange, while the LOD was never built or is out of date.
-        (self
-            .state
-            .blocks()
-            .iter()
-            .any(|b| b.status == BlockStatus::Failed)
-            || matches!(self.far_state(), FarState::Never | FarState::Stale))
+        // The demo's LOD badge: one, in orange, while the LOD was never built or is out of date. A build in progress
+        // shows none.
+        (!matches!(self.state.phase, Phase::Generating | Phase::Stopping)
+            && (self
+                .state
+                .blocks()
+                .iter()
+                .any(|b| b.status == BlockStatus::Failed)
+                || matches!(self.far_state(), FarState::Never | FarState::Stale)))
         .then_some(Attention {
             severity: Severity::Warning,
             count: 1,
@@ -1705,7 +1701,7 @@ mod tests {
         let page = Lod::with(s.clone());
         assert_eq!(page.state_line(), STATUS_BUILDING);
         assert_eq!(page.state_tone(), Some(Tone::Accent));
-        assert_eq!(page.attention().map(|a| a.severity), Some(Severity::Info));
+        assert!(page.attention().is_none());
         s.generated(outcome(Status::Success, false, &["A", "B"]));
         let page = Lod::with(s.clone());
         assert_eq!(page.state_line(), STATUS_CURRENT);
