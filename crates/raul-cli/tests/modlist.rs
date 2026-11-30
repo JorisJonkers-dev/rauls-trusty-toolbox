@@ -415,7 +415,12 @@ fn watch_json_names_the_mod_and_the_reason_of_a_refused_file() {
     let doc: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
     assert_eq!(doc["refused"][0]["id"], "beta");
     assert_eq!(doc["refused"][0]["file"], "Beta.7z");
-    assert!(doc["refused"][0]["why"].as_str().unwrap().contains("999999"));
+    assert!(
+        doc["refused"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("999999")
+    );
     assert_eq!(doc["found"].as_array().unwrap().len(), 0);
 }
 

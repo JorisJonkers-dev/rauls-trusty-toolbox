@@ -20,10 +20,10 @@ use nvmod_api::{CancelToken, NoProgress, Outcome};
 use raul_core::context::Context;
 use raul_modlist::ModList;
 use raul_modlist::plan::{self, Acquire, NoResolver};
-use serde_json::json;
 use raul_modlist::watch::{
     Candidate, Entry, NoLookup, Poller, Verdict, Wanted, classify, download_dirs, md5_file,
 };
+use serde_json::json;
 
 use crate::modlist::{Flags, instance_root, present_in_instance};
 
@@ -163,7 +163,7 @@ pub(crate) fn watch(
 ) -> Result<u8, String> {
     // With --json the lines are not printed: one document says the same at the end.
     let mut quiet = std::io::sink();
-    let mut said: &mut dyn Write = if flags.json { &mut quiet } else { &mut *out };
+    let said: &mut dyn Write = if flags.json { &mut quiet } else { &mut *out };
     let mut report = Report::default();
     let root = instance_root(ctx, flags)?;
     let plan = plan::plan(list, &present_in_instance(ctx, flags)?, &NoResolver);
@@ -189,7 +189,11 @@ pub(crate) fn watch(
         );
         if flags.json {
             let doc = json!({ "found": [], "refused": [], "imported": 0, "wanted": 0 });
-            let _ = writeln!(out, "{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::to_string_pretty(&doc).unwrap_or_default()
+            );
         }
         return Ok(crate::OK);
     }
@@ -224,7 +228,15 @@ pub(crate) fn watch(
                     // Our own staging folder: a file there is already imported.
                     continue;
                 }
-                match handle(&entry, &mut wanted, &root, &staging, flags, &mut *said, &mut report) {
+                match handle(
+                    &entry,
+                    &mut wanted,
+                    &root,
+                    &staging,
+                    flags,
+                    &mut *said,
+                    &mut report,
+                ) {
                     Handled::Imported => imported += 1,
                     Handled::Problem => problems += 1,
                     Handled::Ignored => {}
@@ -240,7 +252,11 @@ pub(crate) fn watch(
     if flags.json {
         let doc = json!({ "found": report.found, "refused": report.refused, "imported": imported,
             "wanted": wanted.len() });
-        let _ = writeln!(out, "{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        );
     }
     Ok(if problems == 0 {
         crate::OK
