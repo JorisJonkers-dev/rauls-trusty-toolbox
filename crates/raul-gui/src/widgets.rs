@@ -1570,6 +1570,151 @@ fn sub_parts(ui: &mut egui::Ui, t: theme::Tokens, parts: &[SubPart<'_>]) {
     }
 }
 
+/// The height of a text field (`.inp`: `height: 40px`).
+pub const FIELD_HEIGHT: f32 = 40.0;
+/// The corner radius of a text field (`.inp`: `border-radius: 12px`).
+pub const FIELD_RADIUS: u8 = 12;
+/// The horizontal padding of a text field's text (`.inp`: `padding: 0 12px`).
+pub const FIELD_PADDING_X: f32 = 12.0;
+
+/// Where a [`TextField`] was drawn last frame, in screen points: the box and the laid-out text (hint or value). Kept in
+/// the context under the field's id, so a test can check that the text sits centred in its box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldGeometry {
+    /// The box the field fills.
+    pub field: egui::Rect,
+    /// The text, or the hint when the field is empty.
+    pub text: egui::Rect,
+}
+
+/// The one single-line text field of the app, drawn as the demo's `.inp`: a [`FIELD_HEIGHT`] box on the `sunk` fill,
+/// [`FIELD_RADIUS`] corners, [`FIELD_PADDING_X`] of padding, and no border or focus ring (the caret is the only focus
+/// sign). The text and the hint are centred vertically in the box, so every field in the app sits the same way.
+pub struct TextField<'a> {
+    text: &'a mut String,
+    hint: &'a str,
+    width: Option<f32>,
+    monospace: bool,
+    password: bool,
+    char_limit: usize,
+    enabled: bool,
+    id: Option<egui::Id>,
+}
+
+impl<'a> TextField<'a> {
+    /// A field editing `text`, showing `hint` while it is empty. It fills the available width unless [`Self::width`]
+    /// says otherwise.
+    pub fn new(text: &'a mut String, hint: &'a str) -> Self {
+        Self {
+            text,
+            hint,
+            width: None,
+            monospace: false,
+            password: false,
+            char_limit: usize::MAX,
+            enabled: true,
+            id: None,
+        }
+    }
+
+    /// A fixed width in points, instead of the available width.
+    #[must_use]
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// The text in the monospace font (paths, keys).
+    #[must_use]
+    pub fn monospace(mut self) -> Self {
+        self.monospace = true;
+        self
+    }
+
+    /// A masked field: the text is typed but never drawn back.
+    #[must_use]
+    pub fn password(mut self) -> Self {
+        self.password = true;
+        self
+    }
+
+    /// The most characters the field takes.
+    #[must_use]
+    pub fn char_limit(mut self, limit: usize) -> Self {
+        self.char_limit = limit;
+        self
+    }
+
+    /// Off when `on` is false: the text is shown but cannot be edited.
+    #[must_use]
+    pub fn enabled(mut self, on: bool) -> Self {
+        self.enabled = on;
+        self
+    }
+
+    /// A fixed id for the field, so a test can find its [`FieldGeometry`]. Without one the id comes from the layout.
+    #[must_use]
+    pub fn id(mut self, id: egui::Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    /// Draws the field and returns its response, which carries focus, changes and Enter like any `TextEdit`.
+    pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
+        let fill = theme::display(ui.ctx()).tokens().sunk.color();
+        let width = self.width.unwrap_or_else(|| ui.available_width());
+        let mut edit = egui::TextEdit::singleline(self.text)
+            .hint_text(self.hint)
+            .char_limit(self.char_limit)
+            .password(self.password);
+        if let Some(id) = self.id {
+            edit = edit.id(id);
+        }
+        if self.monospace {
+            edit = edit.font(egui::TextStyle::Monospace);
+        }
+        let edit = centred_edit(edit, FIELD_HEIGHT)
+            .margin(egui::Margin::symmetric(FIELD_PADDING_X as i8, 0))
+            .desired_width(width);
+        let mut edit = Some(edit);
+        let mut out = None;
+        egui::Frame::new()
+            .fill(fill)
+            .corner_radius(FIELD_RADIUS)
+            .show(ui, |ui| {
+                ui.add_enabled_ui(self.enabled, |ui| {
+                    let shown = edit.take().expect("the field is drawn once").show(ui);
+                    out = Some(shown);
+                });
+            });
+        let shown = out.expect("the field is drawn once");
+        let text = shown
+            .galley
+            .rect
+            .translate(shown.galley_pos.to_vec2());
+        let response = shown.response.response;
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(
+                response.id,
+                FieldGeometry {
+                    field: response.rect,
+                    text,
+                },
+            );
+        });
+        response
+    }
+}
+
+/// Lays a single-line `edit` out the way the field and the search bars need it: no frame of its own, its text
+/// centred vertically in a `height` tall box, and the box as tall as `height`. The caller paints whatever frame the
+/// box sits in.
+pub fn centred_edit(edit: egui::TextEdit<'_>, height: f32) -> egui::TextEdit<'_> {
+    edit.frame(egui::Frame::NONE)
+        .align(egui::Align2::LEFT_CENTER)
+        .min_size(egui::vec2(0.0, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

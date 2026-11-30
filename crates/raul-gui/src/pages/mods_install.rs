@@ -840,12 +840,8 @@ impl Panel {
         if self.typing {
             ui.add_space(8.0);
             let caption = ui.label(RichText::new(HINT).color(t.muted.color()));
-            let field = ui
-                .add(
-                    egui::TextEdit::singleline(&mut self.state.archive)
-                        .hint_text(HINT)
-                        .desired_width(f32::INFINITY),
-                )
+            let field = crate::widgets::TextField::new(&mut self.state.archive, HINT)
+                .show(ui)
                 .labelled_by(caption.id);
             if self.state.archive.is_empty() && !field.has_focus() {
                 field.request_focus();

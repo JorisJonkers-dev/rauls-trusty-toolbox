@@ -1274,12 +1274,10 @@ impl Mods {
         let renaming = edit.target.is_some();
         let (mut confirm, mut cancel) = (false, false);
         ui.horizontal_wrapped(|ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut edit.text)
-                    .hint_text(GROUP_NAME_HINT)
-                    .char_limit(NAME_MAX)
-                    .desired_width(220.0),
-            );
+            let field = crate::widgets::TextField::new(&mut edit.text, GROUP_NAME_HINT)
+                .char_limit(NAME_MAX)
+                .width(220.0)
+                .show(ui);
             if edit.fresh {
                 field.request_focus();
                 edit.fresh = false;
