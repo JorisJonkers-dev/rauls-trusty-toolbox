@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796030911171,
+  "lastUpdate": 1796031470830,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17198,6 +17198,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.223555,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "86bfd927d30df567b07eb3814118d14d37a38cfe",
+          "message": "feat(gui): Mods generated LOD card, big install pictures, delete profiles, shared toolbar (#810)\n\n* feat(gui): Mods generated LOD card, big install pictures, delete profiles and the shared toolbar\n\n* test(gui): the layout measure counts open rows and leaves out dialogs and what is below the window\n\n* fix(gui): the full size picture opens the default picture, the install options fit the smallest window, the header leaves out the generated LOD card\n\n* test(gui): doctor and mods leave NOT_CONVERTED\n\n* test(gui): the layout measure leaves out dialogs and what an open row holds; the picture click is repeated until it opens\n\n* test(gui): the install picture tests accept the picture the pointer rests on\n\n* fix(gui): the Mods tab strip keeps wrapping under 560 points and uses the shared tab strip above",
+          "timestamp": "2026-11-30T10:35:57+01:00",
+          "tree_id": "ce4861c00c48f24b03a2c22bf8804752edfc6ade",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/86bfd927d30df567b07eb3814118d14d37a38cfe"
+        },
+        "date": 1796031469300,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.952044,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.952845,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.77015,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.124267,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.641661,
             "unit": "ms"
           }
         ]
