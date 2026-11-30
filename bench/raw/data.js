@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796028833339,
+  "lastUpdate": 1796030911171,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17149,6 +17149,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.705858,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com",
+            "name": "jorisjonkers-dev-agents[bot]",
+            "username": "jorisjonkers-dev-agents[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23b6a57ca09ee765d37b32726967bbed0c67b8aa",
+          "message": "chore(deps): bump nvmod to 0.22.0 (#818)\n\nCo-authored-by: jorisjonkers-dev-agents[bot] <290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com>",
+          "timestamp": "2026-11-30T09:26:48Z",
+          "tree_id": "d55ae75e7253ba4c44ed5cbf07c2af3d5e7ab0d6",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/23b6a57ca09ee765d37b32726967bbed0c67b8aa"
+        },
+        "date": 1796030910068,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.836984,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.706148,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 33.999268,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 3.971682,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.223555,
             "unit": "ms"
           }
         ]
