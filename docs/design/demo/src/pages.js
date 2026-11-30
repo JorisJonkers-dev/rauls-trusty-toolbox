@@ -5,7 +5,7 @@ const abar = h => { ABAR = h; };
 const NAV = [['PLAY', [['home', 'Home', 'home'], ['bench', 'Benchmarks', 'bolt'], ['stab', 'Stability tests', 'shield'], ['game', 'Game settings', 'sliders']]], ['MODS', [['mods', 'Installed', 'mods'], ['colls', 'Collections', 'box'], ['vers', 'Versions', 'clock'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod'], ['pics', 'Side by side', 'camera']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
 const PAGES = {};
 const stableChip = p => !p.mods.some(m => m.on) ? '' : stableNow(p) ? tag('Tested stable', 'ok', 'shield') : tag('Not tested yet', 'warn', 'warn');
-const hdr = (icon, title, status = '', right = '') => `<div class="phdr"><span class="ico">${ic(icon, 26)}</span><h1>${title}</h1>${status ? `<span class="st">${status}</span>` : ''}<div class="rgt">${right}</div></div>`;
+const hdr = (icon, title, status = '', right = '') => `<div class="phdr"><span class="ico">${ic(icon, 26)}</span><h1>${title}</h1>${status ? `<span class="st">${status}</span>` : ''}${right}</div>`;
 const gx = x => { const w = winBox(); return (x - w.left) / w.s; }, gy = y => { const w = winBox(); return (y - w.top) / w.s; };
 const swRow = ctl => { const m = /^<button type="button" class="sw" role="switch" [^>]*data-act="([^"]+)" data-arg="([^"]*)"/.exec(ctl); return m ? ` click" data-act="${m[1]}" data-arg="${m[2]}` : ''; };
 const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>`;
