@@ -4,7 +4,7 @@
 "use strict";
 (function () {
   const TOUR_KEY = "rauls-toolbox-tour-1";
-  const DEMO_KEY = "rauls-toolbox-state-1";
+  const DEMO_KEY = "rauls-toolbox-state-2";
   const frame = document.getElementById("demo");
   const ring = document.getElementById("ring");
 
@@ -13,94 +13,253 @@
     if (typeof S === "undefined" || !S || typeof U === "undefined") return null;
     const p = P();
     const sum = f => S.profiles.reduce((n, x) => n + f(x), 0);
+    const gs = S.g.gs || null, gsDefault = { res: "1920 × 1080", cap: "60", up: "Off", look: "Original", vsync: true };
+    const share = (() => { const v = U.vexp && p.versions.find(x => x.id === U.vexp); return !!v && vShare(p, v).startsWith("Shared"); })();
+    const mine = (S.g.ml && S.g.ml.mine) || [];
     return {
-      wiz: !!S.wiz.done, page: U.page, tab: U.tab, active: S.active, pid: p.id, menu: !!U.menu, dlg: U.dlg ? U.dlg.t : null,
-      groups: p.groups.map(g => g.id), on: p.mods.filter(m => m.on).map(m => m.id).join(","),
+      wiz: !!S.wiz.done, wizTtw: S.wiz.ttw || null, wizMods: !!S.wiz.mlPid,
+      page: U.page, active: S.active, pid: p.id, menu: !!U.menu, menuId: U.menu ? U.menu.id : null,
+      dlg: U.dlg ? U.dlg.t : null, dlgK: U.dlg ? (U.dlg.k || null) : null, dlgStep: U.dlg ? (U.dlg.step || null) : null,
+      groups: p.groups.map(g => g.id), on: p.mods.filter(m => m.on).map(m => m.id).join(","), pending: !!p.pending,
       sorted: sum(x => x.events.filter(e => e.label === "Load order sorted").length),
       builtAt: Math.max(0, ...S.profiles.map(x => (x.far.built && x.far.built.t) || 0)),
-      stab: sum(x => x.stab.length), zoom: U.zoom || 1, preview: !!U.sortPrev,
-      lastCheck: S.g.lastCheck || 0, docRun: S.g.docRun || 0
+      stab: sum(x => x.stab.length), bench: sum(x => x.bench.length), zoom: U.zoom || 1, preview: !!U.sortPrev,
+      builtin: !!U.secs.builtin, genOpen: !!U.open.gen, ttwp: S.profiles.map(x => JSON.stringify(x.ttwParts || {})).join("|"),
+      vexp: !!U.vexp, vshare: share, vers: sum(x => x.versions.length),
+      mine: mine.filter(l => !l.nexus).length, nxc: mine.filter(l => l.nexus).length,
+      picAB: JSON.stringify([U.picA, U.picB]),
+      gsChanged: !!gs && JSON.stringify(gs) !== JSON.stringify(gsDefault), gsWin: gs ? gs.win || null : null,
+      gsCapCustom: !!gs && gs.cap !== undefined && !["60", "90", "120", "144", "Off"].includes(String(gs.cap)),
+      gsIni: gs && gs.ini ? Object.keys(gs.ini).length : 0,
+      lastCheck: S.g.lastCheck || 0, docRun: S.g.docRun || 0, tbVer: S.g.tbVer, engine: S.g.engine
     };
   })()`;
 
   /* Steps. done(s, b, m): s is the snapshot now, b the one taken when setup was finished, m scratch memory for steps
-     that need a sequence. target(s): selectors to try in the demo, first visible one wins, with a label. */
+     that need a sequence. target(s): the selector to highlight in the demo (the first visible match wins), with a label. */
   const nav = (page, label) => ({ sel: `.side [data-act="nav"][data-arg="${page}"]`, label });
   const onPage = (s, page, label) => (s.page === page ? null : nav(page, label || "Open this page"));
-  const modsTab = (s, tab) => onPage(s, "mods", "Open Mods") || (s.tab === tab ? null : { sel: `[data-act="tab"][data-arg="${tab}"]`, label: "Switch to this view" });
+  const cnt = (x) => (x ? x.split(",").length : 0);
+  /* a step for something that is only on screen for a moment: remember that it was seen after setup */
+  const seen = (test) => ({ track: (s, b, m) => { if (s.wiz && test(s, b)) m.d = true; }, done: (s, b, m) => m.d === true });
+
+  /* a count that rose since the last look (deleting a version removes its results, so a fixed starting count would not do) */
+  const grew = (key) => ({ track: (s, b, m) => { if (s.wiz && m.last !== undefined && s[key] > m.last) m.d = true; m.last = s[key]; }, done: (s, b, m) => m.d === true });
 
   const STEPS = [
     {
-      id: "setup", title: "Finish setup",
-      text: "The demo starts with the setup wizard. Go through its eight steps with the main button at the bottom right. Each step takes a few seconds. You can skip Tale of Two Wastelands.",
+      group: "Set up", id: "setup", title: "Finish setup",
+      text: "The demo starts with the setup wizard. Go through its steps with the main button at the bottom right. Each step takes a few seconds. You can skip Tale of Two Wastelands.",
       done: (s) => s.wiz,
       target: (s) => (s.wiz ? null : { sel: ".abar .btn.primary:not(:disabled), .abar .btn:not(:disabled):not([data-act='wizBack'])", label: "" }),
     },
     {
-      id: "profile", title: "Switch profile",
-      text: "A profile is a whole setup: mods, load order, settings and LOD. Open the profile menu at the top and pick another one.",
+      group: "Set up", id: "setup-ttw", title: "Add Tale of Two Wastelands in setup",
+      text: "On the Tale of Two Wastelands step Raul finds the installer file in your Downloads folder by itself. Press Add TTW and wait a few seconds.",
+      done: (s) => s.wizTtw === "added",
+      target: (s) => (s.wiz ? null : { sel: '[data-act="wizTtw"][data-arg="add"]:not(:disabled)', label: "Add TTW" }),
+    },
+    {
+      group: "Set up", id: "setup-mods", title: "Start from a collection in setup",
+      text: "On the profile step pick Beautiful list. Setup gets a Mods step: it takes your Nexus key (Premium downloads for you) and installs the collection's mods in order. Go on to the Mods step, then go back if you like.",
+      done: (s) => s.wizMods,
+      target: (s) => (s.wiz ? null : { sel: '[data-act="wizProf"][data-arg="mlist"]', label: "Beautiful list" }),
+    },
+    {
+      group: "Find your way", id: "sidebar", title: "Walk the sidebar",
+      text: "The sidebar has three groups: Play, Mods and System. Open a page from each group.",
+      track: (s, b, m) => { if (!s.wiz) return; const g = { home: "play", bench: "play", stab: "play", game: "play", system: "sys", doctor: "sys", settings: "sys" }[s.page] || "mods"; m[g] = true; },
+      done: (s, b, m) => m.play === true && m.mods === true && m.sys === true,
+      target: (s, b, m) => (!m.play ? nav("stab", "Stability tests") : !m.mods ? nav("mods", "Installed") : nav("system", "System")),
+    },
+    {
+      group: "Find your way", id: "profile", title: "Switch profile",
+      text: "A profile is a whole setup: mods, load order and LOD. Open the profile menu at the top and pick another one.",
       done: (s, b) => s.wiz && s.active !== b.active,
       target: (s) => (s.menu ? { sel: `.menu [data-act="profSwitch"]:not([data-arg="${s.active}"])`, label: "Pick one" } : { sel: '[data-k="profMenu:top"]', label: "Profiles" }),
     },
     {
-      id: "group", title: "Add a mod group",
-      text: "Groups keep a long mod list tidy. On Mods, press New group, type a name and press Create group.",
+      group: "Installed", id: "group", title: "Add a mod group",
+      text: "Groups keep a long list of mods tidy. On Installed, press New group, type a name and press Create group.",
       done: (s, b) => s.wiz && s.groups.some((g) => !b.groups.includes(g)),
       target: (s) => {
         if (s.dlg === "name") return { sel: '[data-act="nameOk"]', label: "Create group" };
-        return modsTab(s, "list") || { sel: '[data-act="newGroup"]', label: "New group" };
+        return onPage(s, "mods", "Open Installed") || { sel: '[data-act="newGroup"]', label: "New group" };
       },
     },
     {
-      id: "undo", title: "Turn a mod off, then undo",
-      text: "On Mods, switch a mod off with its tick box. Then press Undo (bottom right) to bring it back.",
+      group: "Installed", id: "undo", title: "Disable a mod, then undo",
+      text: "On Installed, disable a mod with its tick box. Then press Undo (above the list) to enable it again.",
       done: (s, b, m) => m.undoDone === true,
       track: (s, b, m) => {
         if (!s.wiz) return;
         if (m.pid !== s.pid) { m.pid = s.pid; m.phase = 0; m.last = s.on; return; }
-        const count = (x) => (x ? x.split(",").length : 0);
-        if (m.phase !== 1 && s.on !== m.last && count(s.on) < count(m.last)) { m.phase = 1; m.orig = m.last; }
+        if (m.phase !== 1 && s.on !== m.last && cnt(s.on) < cnt(m.last) && s.page === "mods") { m.phase = 1; m.orig = m.last; }
         else if (m.phase === 1 && s.on === m.orig) m.undoDone = true;
         m.last = s.on;
       },
       target: (s, b, m) => {
         if (m.phase === 1) return { sel: '[data-act="undo"]', label: "Undo" };
-        return modsTab(s, "list") || { sel: 'button.cb[data-act="modToggle"][aria-checked="true"], [data-act="grpFold"]', label: "Turn off" };
+        return onPage(s, "mods", "Open Installed") || { sel: 'button.cb[data-act="modToggle"][aria-checked="true"], [data-act="grpFold"]', label: "Disable" };
       },
     },
     {
-      id: "sort", title: "Sort the load order",
+      group: "Installed", id: "builtin", title: "See what is built into the engine",
+      text: "On Installed, open the group Built into the engine. Script extenders and fixes are always enabled there; you have nothing to install.",
+      ...seen((s) => s.builtin && s.page === "mods"),
+      target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="sec"][data-arg="builtin"]', label: "Built into the engine" },
+    },
+    {
+      group: "Installed", id: "ttwdlc", title: "Disable one Tale of Two Wastelands DLC",
+      text: "The Tale of Two Wastelands group lists its Fallout 3 DLC. Disable one, for example The Pitt; its plugins go with it. This needs TTW to be added.",
+      done: (s, b) => s.wiz && s.ttwp !== b.ttwp,
+      target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="ttwPart"]', label: "A DLC" },
+    },
+    {
+      group: "Installed", id: "genlod", title: "Open the generated LOD",
+      text: "Once LOD is built, Installed shows it as a mod called Generated LOD. Open its row to see when it was made and whether it is up to date.",
+      ...seen((s) => s.genOpen && s.page === "mods"),
+      target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="rowOpen"][data-arg="gen"]', label: "Generated LOD" },
+    },
+    {
+      group: "Changes and versions", id: "changes", title: "Review your changes",
+      text: "Any change shows a bar: You have unsaved changes. Make a change (disable a mod or a DLC) and press View changes to see before and after.",
+      ...seen((s) => s.dlg === "changes"),
+      target: (s) => (s.pending ? { sel: '[data-act="vChanges"]', label: "View changes" } : onPage(s, "mods", "Open Installed") || { sel: 'button.cb[data-act="modToggle"]', label: "Disable" }),
+    },
+    {
+      group: "Changes and versions", id: "saveversion", title: "Save a version",
+      text: "A version is made only when you save. In View changes press Create new version…, name it and save.",
+      track: (s, b, m) => { if (m.last !== undefined && s.vers > m.last && s.wiz) m.d = true; m.last = s.vers; },
+      done: (s, b, m) => m.d === true,
+      target: (s) => (s.dlg === "changes" ? { sel: '[data-act="vCreateStart"]', label: "Create new version…" } : { sel: '[data-act="vChanges"]', label: "View changes" }),
+    },
+    {
+      group: "Changes and versions", id: "vsizes", title: "See what a version takes on disk",
+      text: "Open Versions and open a version. It shows its size, and the saved test and benchmark results of that version.",
+      ...seen((s) => s.vexp && s.page === "vers"),
+      target: (s) => onPage(s, "vers", "Open Versions") || { sel: '[data-act="vexp"]', label: "A version" },
+    },
+    {
+      group: "Changes and versions", id: "vshare", title: "See a version that shares its LOD",
+      text: "Versions with the same mods and settings reuse one LOD build. Switch to Hardcore and open its first version: it says its LOD is shared with another version, and it is counted once.",
+      ...seen((s) => s.vshare && s.page === "vers"),
+      target: (s) => onPage(s, "vers", "Open Versions") || { sel: '[data-act="vexp"]', label: "A version" },
+    },
+    {
+      group: "Changes and versions", id: "vdel", title: "Delete an old version",
+      text: "Open an older version and press Delete version…. The dialog says what it frees and what stays because another version uses it.",
+      track: (s, b, m) => { if (m.last !== undefined && s.vers < m.last && s.wiz) m.d = true; m.last = s.vers; },
+      done: (s, b, m) => m.d === true,
+      target: (s) => (s.dlg === "confirm" ? { sel: '[data-k="dlgok"]', label: "Delete" } : onPage(s, "vers", "Open Versions") || { sel: '[data-act="vDelete"], [data-act="vexp"]', label: "A version" }),
+    },
+    {
+      group: "Collections", id: "collimp", title: "Import a collection from a file",
+      text: "On Collections press Import collection…, pick a file and look at the preview. Nothing changes until you keep it.",
+      done: (s, b) => s.wiz && s.mine > b.mine,
+      target: (s) => onPage(s, "colls", "Open Collections") || { sel: '[data-act="mlImport"]', label: "Import collection…" },
+    },
+    {
+      group: "Collections", id: "collnx", title: "Add a collection from Nexus",
+      text: "Press Add from Nexus…, paste a collection link (there is a sample) and check it. Raul shows what it found and offers to add it as a new profile.",
+      ...seen((s, b) => (s.dlgK === "nxc" && s.dlgStep === "preview") || s.nxc > b.nxc),
+      target: (s) => onPage(s, "colls", "Open Collections") || (s.dlgK === "nxc" ? { sel: '[data-act="nxcCheck"]', label: "Check" } : { sel: '[data-act="nxcOpen"]', label: "Add from Nexus…" }),
+    },
+    {
+      group: "Collections", id: "collone", title: "Enable one collection mod for this profile",
+      text: "Open the Beautiful collection. A mod you already have shows a tick box: tick it to enable that mod in the current profile.",
+      track: (s, b, m) => { if (m.pid !== s.pid) { m.pid = s.pid; m.last = cnt(s.on); return; } const n = cnt(s.on); if (s.wiz && s.page === "colls" && n === m.last + 1) m.d = true; m.last = n; },
+      done: (s, b, m) => m.d === true,
+      target: (s) => onPage(s, "colls", "Open Collections") || { sel: ['[data-act="mlModToggle"]', '[data-act="mlFold"]', '[data-act="mlOpen"][data-arg="beautiful"]'], label: "Enable" },
+    },
+    {
+      group: "Collections", id: "collall", title: "Enable all of a collection for this profile",
+      text: "In the open collection press Enable all for <profile>. Every mod of the collection you have is enabled at once.",
+      track: (s, b, m) => { if (m.pid !== s.pid) { m.pid = s.pid; m.last = cnt(s.on); return; } const n = cnt(s.on); if (s.wiz && s.page === "colls" && n > m.last + 1) m.d = true; m.last = n; },
+      done: (s, b, m) => m.d === true,
+      target: (s) => onPage(s, "colls", "Open Collections") || { sel: '[data-act="mlAllOn"], [data-act="mlOpen"][data-arg="beautiful"]', label: "Enable all" },
+    },
+    {
+      group: "Load order and LOD", id: "sort", title: "Sort the load order",
       text: "On Load order, press Sort… to see every move first, then Apply. The Hardcore profile starts out of order; the others may already be sorted.",
       done: (s, b) => s.wiz && s.sorted > b.sorted,
       target: (s) => onPage(s, "load", "Open Load order") || (s.preview ? { sel: '[data-act="sortApply"]:not(:disabled)', label: "Apply" } : { sel: '[data-act="sortGo"]', label: "Sort…" }),
     },
     {
-      id: "lod", title: "Build LOD",
-      text: "LOD is the far view. Open the LOD page and press Build LOD (or Rebuild). The demo takes about nine seconds.",
+      group: "Load order and LOD", id: "lod", title: "Build LOD",
+      text: "LOD is what you see in the distance. Open the LOD page and press Build LOD (or Rebuild). The demo takes about nine seconds.",
       done: (s, b) => s.wiz && s.builtAt > b.builtAt,
       target: (s) => onPage(s, "far", "Open LOD") || { sel: '[data-act="farBuild"]', label: "Build LOD" },
     },
     {
-      id: "stability", title: "Run a stability test",
-      text: "On Mods, open Test your setup and press Run stability test. It loads 40 places in the real app; the demo fakes it in nine seconds.",
-      done: (s, b) => s.wiz && s.stab > b.stab,
-      target: (s) => modsTab(s, "test") || { sel: '[data-act="stabGo"]', label: "Run stability test" },
+      group: "Test your setup", id: "stability", title: "Run a stability test",
+      text: "Open Stability tests and press Run stability test. It loads 40 places in the real app; the demo fakes it in nine seconds.",
+      ...grew("stab"),
+      target: (s) => onPage(s, "stab", "Open Stability tests") || { sel: '[data-act="stabGo"]', label: "Run stability test" },
     },
     {
-      id: "pictures", title: "Compare location pictures, with zoom",
-      text: "On Test your setup, scroll to the location pictures. They show the same spot before and after a change. Press a zoom button, or scroll the wheel over a picture.",
+      group: "Test your setup", id: "bench", title: "Run a benchmark",
+      text: "Open Benchmarks and press Run benchmark. It measures how smooth the game runs with this version of your setup.",
+      ...grew("bench"),
+      target: (s) => onPage(s, "bench", "Open Benchmarks") || { sel: '[data-act="benchGo"]', label: "Run benchmark" },
+    },
+    {
+      group: "Test your setup", id: "benchpoint", title: "See which profile a result belongs to",
+      text: "On the Benchmarks chart, hover or click a point. It names the profile and the version, and you can inspect that version or go back to it.",
+      ...seen((s) => s.menuId === "pt" && s.page === "bench"),
+      target: (s) => onPage(s, "bench", "Open Benchmarks") || { sel: '.chart [data-act="ptMenu"]', label: "A result" },
+    },
+    {
+      group: "Test your setup", id: "pictures", title: "Compare location pictures, with zoom",
+      text: "Open Side by side. The location pictures show the same spot in two versions. Press a zoom button, or scroll the wheel over a picture.",
       done: (s, b, m) => m.zoomed === true,
-      track: (s, b, m) => { if (s.wiz && s.page === "mods" && s.tab === "test" && s.zoom > 1) m.zoomed = true; },
-      target: (s) => modsTab(s, "test") || { sel: '[data-act="zoom"][data-arg="4"]', label: "Zoom" },
+      track: (s, b, m) => { if (s.wiz && s.page === "pics" && s.zoom > 1) m.zoomed = true; },
+      target: (s) => onPage(s, "pics", "Open Side by side") || { sel: '[data-act="zoom"][data-arg="4"]', label: "Zoom" },
     },
     {
-      id: "updates", title: "Check for updates",
+      group: "Test your setup", id: "picsides", title: "Compare two profiles or versions",
+      text: "Each side of Side by side picks its own profile and version. Open the menu of the right side and pick another profile.",
+      done: (s, b) => s.wiz && s.picAB !== b.picAB,
+      target: (s) => onPage(s, "pics", "Open Side by side") || (s.menuId === "pic" ? { sel: '.menu [data-act="picSet"]:not([aria-checked="true"])', label: "Pick one" } : { sel: '[data-act="picMenu"][data-arg="B:p"]', label: "Profile" }),
+    },
+    {
+      group: "Game settings", id: "gamesave", title: "Change a game setting and save it",
+      text: "Open Game settings, change an option (for example V-sync) and press Save changes. Game settings are the same for every profile and are not part of a version.",
+      done: (s) => s.wiz && s.gsChanged,
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxVsync"]', label: "Game settings" },
+    },
+    {
+      group: "Game settings", id: "borderless", title: "Play borderless in a window",
+      text: "In the Display card set Window mode to Borderless. The game then uses your display's resolution. Press Save changes.",
+      done: (s) => s.wiz && s.gsWin === "Borderless",
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxSeg"][data-arg="win:Borderless"]', label: "Borderless" },
+    },
+    {
+      group: "Game settings", id: "cap", title: "Set your own frame rate limit",
+      text: "Open Frame rate limit, choose Custom… and type a number from 20 to 500. Press Save changes.",
+      done: (s) => s.wiz && s.gsCapCustom,
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-k="gfx:cap"], [data-act="gsOpen"][data-arg="cap"]', label: "Frame rate limit" },
+    },
+    {
+      group: "Game settings", id: "ini", title: "Edit an option in the INI file instead",
+      text: "Open an option, for example Shadow distance, and switch on Edit in the INI file instead. Its control becomes text and the INI files tab edits the line. An option is edited one way only. Press Save changes.",
+      done: (s) => s.wiz && s.gsIni > 0,
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gsHand"], [data-act="gsOpen"][data-arg="shadow"]', label: "Edit in INI" },
+    },
+    {
+      group: "Updates and health", id: "updates", title: "Check for updates",
       text: "Open System. It checks for updates by itself; you can also press Check again.",
       done: (s, b) => s.wiz && s.lastCheck > b.lastCheck,
       target: (s) => onPage(s, "system", "Open System") || { sel: '[data-act="checkUpdates"]', label: "Check again" },
     },
     {
-      id: "doctor", title: "Open Doctor",
+      group: "Updates and health", id: "updateall", title: "Update everything at once",
+      text: "System lists the Toolbox and the engine with what each updates to. Update all runs both updates together.",
+      done: (s, b) => s.wiz && s.tbVer !== b.tbVer && s.engine !== b.engine,
+      target: (s) => onPage(s, "system", "Open System") || { sel: '[data-act="updateAll"]:not(:disabled)', label: "Update all" },
+    },
+    {
+      group: "Updates and health", id: "doctor", title: "Open Doctor",
       text: "Doctor runs every check on your setup in one go. Open it and press Run all checks.",
       done: (s, b) => s.wiz && s.docRun > b.docRun,
       target: (s) => onPage(s, "doctor", "Open Doctor") || { sel: '[data-act="docRun"]', label: "Run all checks" },
@@ -116,7 +275,9 @@
   /* ---- panel ---- */
   const list = document.getElementById("steps");
   let open = null, shown = null, resetTimer = 0, reloading = false;
+  let lastGroup = null;
   const items = STEPS.map((st, i) => {
+    if (st.group !== lastGroup) { lastGroup = st.group; const h = document.createElement("li"); h.className = "grp"; h.textContent = st.group; list.appendChild(h); }
     const li = document.createElement("li");
     li.className = "step"; li.dataset.step = st.id; li.dataset.done = "false";
     li.innerHTML = `<button type="button" class="head" aria-expanded="false"><span class="tick" aria-hidden="true"></span><span class="t"></span></button>
@@ -166,8 +327,8 @@
     if (!r || !r.snap) return;
     const s = r.snap;
     if (!s.wiz) saved.base = null; /* counters start from the end of setup, so the wizard's own work does not count */
-    else if (!saved.base) { saved.base = { active: s.active, groups: s.groups, sorted: s.sorted, builtAt: s.builtAt, stab: s.stab, lastCheck: s.lastCheck, docRun: s.docRun }; save(); }
-    const b = saved.base || { active: s.active, groups: s.groups, sorted: s.sorted, builtAt: s.builtAt, stab: s.stab, lastCheck: s.lastCheck, docRun: s.docRun };
+    else if (!saved.base) { saved.base = s; save(); }
+    const b = saved.base || s;
     let changed = false;
     STEPS.forEach((st) => {
       if (st.track) st.track(s, b, memory[st.id]);
@@ -187,9 +348,9 @@
     const t = st && st.target(s, b, memory[st.id]);
     const doc = r.w.document;
     let el = null;
-    if (t) for (const e of doc.querySelectorAll(t.sel)) { const bb = e.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) { el = e; break; } }
+    if (t) for (const q of [].concat(t.sel)) { for (const e of doc.querySelectorAll(q)) { const bb = e.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) { el = e; break; } } if (el) break; }
     if (!el) { ring.style.display = "none"; return; }
-    if (t.sel !== lastSel) { lastSel = t.sel; try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) { /* ignore */ } }
+    if (String(t.sel) !== lastSel) { lastSel = String(t.sel); try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) { /* ignore */ } }
     const bb = el.getBoundingClientRect(), fb = frame.getBoundingClientRect(), sb = frame.parentElement.getBoundingClientRect();
     const x = fb.left - sb.left + bb.left - 4, y = fb.top - sb.top + bb.top - 4;
     ring.style.display = "block"; ring.style.left = `${x}px`; ring.style.top = `${y}px`; ring.style.width = `${bb.width + 8}px`; ring.style.height = `${bb.height + 8}px`;
