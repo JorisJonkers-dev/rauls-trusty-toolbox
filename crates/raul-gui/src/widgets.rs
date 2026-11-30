@@ -1135,8 +1135,9 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
     // A narrow window squeezes the padding (down to MIN_PADDING_X) before the pill leaves the window.
     let text: f32 = galleys.iter().map(|g| g.size().x).sum();
     let room = ui.available_width() - 2.0 * INSET - text;
-    let padding_x = (room / (2.0 * galleys.len().max(1) as f32)).clamp(MIN_PADDING_X, PADDING_X);
-    let total: f32 = text + 2.0 * padding_x * galleys.len() as f32 + 2.0 * INSET;
+    let count = f32::from(u16::try_from(galleys.len().max(1)).unwrap_or(u16::MAX));
+    let padding_x = (room / (2.0 * count)).clamp(MIN_PADDING_X, PADDING_X);
+    let total: f32 = text + 2.0 * padding_x * count + 2.0 * INSET;
     let (rect, whole) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::hover());
     ui.painter()
         .rect_filled(rect, height / 2.0, t.raise2.color());
