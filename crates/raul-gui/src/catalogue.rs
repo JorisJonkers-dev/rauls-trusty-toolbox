@@ -85,7 +85,7 @@ texts!(SHELL {
     FLOW_TTW = "Tale of Two Wastelands";
     STUB_STATE = "Not built yet";
     STUB_BODY = "This page is still being built.";
-    READY = "Ready.";
+    READY = "Ready";
     PLAYING = "Playing";
     BUILDING_LOD = "Building LOD";
     STOP = "Stop";

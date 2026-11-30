@@ -2,9 +2,10 @@
 //! The command palette (F-OVERLAY-08) and the Shortcuts overlay, drawn after the dialog layer as the demo's `.pal`
 //! and the shortcuts dialog. They only draw and read keys; what a picked row does is the shell's.
 
+use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, RichText, Stroke};
-use raul_ui_model::palette::{Do, NOTHING_FOUND, Palette};
+use raul_ui_model::palette::{Action, Do, NOTHING_FOUND, Page, Palette};
 
 /// The palette's search field hint.
 const PLACEHOLDER: &str = "Pages, actions, profiles, mods";
@@ -88,13 +89,14 @@ impl Overlays {
             egui::vec2(0.0, (screen.height() * 0.12).max(16.0)),
         );
         let selected = palette.selected().cloned();
-        let rows: Vec<(String, &'static str, bool)> = palette
+        let rows: Vec<(String, &'static str, Icon, bool)> = palette
             .results()
             .iter()
             .map(|e| {
                 (
                     e.title.clone(),
                     e.kind.label(),
+                    entry_icon(&e.action),
                     selected.as_ref() == Some(*e),
                 )
             })
@@ -115,8 +117,8 @@ impl Overlays {
                     ui.label(RichText::new(NOTHING_FOUND).color(t.muted.color()));
                     ui.add_space(10.0);
                 }
-                for (i, (title, kind, on)) in rows.iter().enumerate() {
-                    if row(ui, t, title, kind, *on).clicked() {
+                for (i, (title, kind, icon, on)) in rows.iter().enumerate() {
+                    if row(ui, t, title, kind, *icon, *on).clicked() {
                         clicked = Some(i);
                     }
                 }
@@ -225,8 +227,36 @@ fn search_field(ui: &mut egui::Ui, t: &Tokens, query: &mut String) {
     });
 }
 
+/// The demo's icon of a palette row: the page's own, the action's, a user for a profile, the box for a mod.
+fn entry_icon(action: &Do) -> Icon {
+    match action {
+        Do::Page(Page::Home) => Icon::Home,
+        Do::Page(Page::Mods) | Do::OpenMod(_) => Icon::Mods,
+        Do::Page(Page::LoadOrder) | Do::Action(Action::SortLoadOrder) => Icon::Load,
+        Do::Page(Page::Lod) | Do::Action(Action::BuildLod) => Icon::Lod,
+        Do::Page(Page::System) => Icon::Versions,
+        Do::Page(Page::Doctor) => Icon::Doctor,
+        Do::Page(Page::Settings) => Icon::Settings,
+        Do::Page(Page::RealData) => Icon::Eye,
+        Do::Action(Action::Play) => Icon::Play,
+        Do::Action(Action::InstallMod | Action::NewProfile) => Icon::Plus,
+        Do::Action(Action::RunStabilityTest) => Icon::Shield,
+        Do::Action(Action::RunBenchmark) => Icon::Bolt,
+        Do::Action(Action::CheckForUpdates) => Icon::Refresh,
+        Do::Profile(_) => Icon::User,
+        Do::About => Icon::Info,
+    }
+}
+
 /// One result row (`.pi`): 42 high, the title and at the right the kind, filled `sel` when highlighted.
-fn row(ui: &mut egui::Ui, t: &Tokens, title: &str, kind: &str, on: bool) -> egui::Response {
+fn row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    title: &str,
+    kind: &str,
+    icon: Icon,
+    on: bool,
+) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
@@ -234,8 +264,17 @@ fn row(ui: &mut egui::Ui, t: &Tokens, title: &str, kind: &str, on: bool) -> egui
         ui.painter().rect_filled(rect, 10.0, t.sel.color());
     }
     let base = theme::base(ui.ctx());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 12.0 + 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        icon,
+        t.text.color(),
+    );
     ui.painter().text(
-        egui::pos2(rect.left() + 12.0, rect.center().y),
+        egui::pos2(rect.left() + 12.0 + 16.0 + 10.0, rect.center().y),
         Align2::LEFT_CENTER,
         title,
         egui::FontId::proportional(base),

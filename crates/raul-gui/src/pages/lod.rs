@@ -103,9 +103,9 @@ crate::texts!(TEXTS {
     DETAIL_MODS_ONE = "1 plugin";
     DETAIL_NONE = "–";
     DETAIL_NEVER = "Never";
-    QUALITY_PERFORMANCE = "Smaller textures, nearer distance, sparse trees.";
-    QUALITY_BALANCED = "Matches the game’s own LOD.";
-    QUALITY_HIGH = "Sharper textures, farther, denser trees.";
+    QUALITY_PERFORMANCE = "Textures of 256 pixels: the smallest and quickest.";
+    QUALITY_BALANCED = "Textures of 512 pixels: sharper, still moderate.";
+    QUALITY_HIGH = "Textures of 1024 pixels: the sharpest.";
     QUALITY_CUSTOM = "Your own values from Fine-tune.";
     QUALITY_UNKNOWN = "Reading the quality settings.";
     SUB_STALE_QUALITY = "Quality changed since the last build.";
@@ -193,6 +193,22 @@ enum Job {
 }
 
 impl Lod {
+    /// The words of the header's state.
+    fn state_word(&self) -> &'static str {
+        match self.state.phase {
+            Phase::NoInstance => STATE_NO_INSTANCE,
+            Phase::Planning => STATE_PLANNING,
+            Phase::Stopping => STATE_STOPPING,
+            Phase::Generating | Phase::Planned => match self.far_state() {
+                FarState::Never => STATUS_NEVER,
+                FarState::Building => STATUS_BUILDING,
+                FarState::Done => STATUS_CURRENT,
+                FarState::Stale | FarState::MayBeStale => STATUS_STALE,
+                FarState::Unfinished => STATUS_UNFINISHED,
+            },
+        }
+    }
+
     /// The page in `state`, as a fixture shows it; it reads nothing by itself until its Instance changes.
     pub fn with(state: State) -> Lod {
         Lod {
@@ -633,10 +649,10 @@ impl Lod {
             (DETAIL_MODS, mods),
         ];
         ui.horizontal(|ui| {
-            ui.add_space(DETAILS_INSET);
+            ui.add_space(crate::layout::DETAILS_INSET);
             egui::Grid::new("lod-details")
                 .num_columns(2)
-                .min_col_width(DETAILS_LABEL_WIDTH)
+                .min_col_width(crate::layout::DETAILS_LABEL_WIDTH)
                 .spacing([0.0, widgets::sizes::ROWS_GAP])
                 .show(ui, |ui| {
                     for (label, value) in rows {
@@ -672,19 +688,7 @@ impl Page for Lod {
     }
 
     fn state_line(&self) -> String {
-        match self.state.phase {
-            Phase::NoInstance => STATE_NO_INSTANCE.to_owned(),
-            Phase::Planning => STATE_PLANNING.to_owned(),
-            Phase::Stopping => STATE_STOPPING.to_owned(),
-            Phase::Generating | Phase::Planned => match self.far_state() {
-                FarState::Never => STATUS_NEVER,
-                FarState::Building => STATUS_BUILDING,
-                FarState::Done => STATUS_CURRENT,
-                FarState::Stale | FarState::MayBeStale => STATUS_STALE,
-                FarState::Unfinished => STATUS_UNFINISHED,
-            }
-            .to_owned(),
-        }
+        self.state_word().to_owned()
     }
 
     /// The colour of the mark before the status: orange until it is built, teal while it builds, green when it is
@@ -698,6 +702,17 @@ impl Page for Lod {
                 FarState::Done => Tone::Ok,
                 FarState::Unfinished => Tone::Err,
             }),
+        }
+    }
+
+    fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
+        // The state in the colour of its mark, as the demo's header: the words are the state, nothing else.
+        match self.state_tone() {
+            Some(tone) => vec![widgets::SubPart {
+                text: self.state_word(),
+                tone: Some(tone),
+            }],
+            None => Vec::new(),
         }
     }
 
@@ -1042,11 +1057,6 @@ struct Facts {
     size: Option<String>,
     quality: Option<&'static str>,
 }
-
-/// The inset of the Details rows from the card's section inset, and the width of their labels (`dl.kv`). Named here
-/// until the shared layout has them.
-const DETAILS_INSET: f32 = 8.0;
-const DETAILS_LABEL_WIDTH: f32 = 162.0;
 
 /// A size in plain words: `2.2 GB`, `640 MB`.
 #[allow(clippy::cast_precision_loss)] // a figure for people, rounded to a tenth
@@ -1539,7 +1549,18 @@ pub fn fixtures() -> Vec<Fixture> {
             f.page = Box::new(page);
             f
         },
-        fixture("generating", generating),
+        {
+            let mut f = fixture("generating", planned(WORLDS));
+            f.page = Box::new(Lod {
+                settings: Some(quality_doc(512)),
+                estimate: Some(fixture_estimate()),
+                ..Lod::with(State {
+                    instance: Some(INSTANCE.to_owned()),
+                    ..generating
+                })
+            });
+            f
+        },
         fixture("generating-objects", objects),
         // A settled page: the settings are read, the estimate is known and the Mod is in the mod list.
         {
