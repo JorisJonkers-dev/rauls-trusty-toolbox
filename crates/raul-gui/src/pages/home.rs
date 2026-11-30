@@ -1962,6 +1962,8 @@ mod tests {
                     "--stop",
                     "--instance",
                     "/users/player/raul-storage/instance",
+                    "--profile",
+                    "Default",
                     "--json"
                 ]
             );
@@ -2881,7 +2883,15 @@ mod tests {
         let calls = exec.calls.lock().unwrap().clone();
         assert_eq!(
             calls[0],
-            ["stable", "revert", "--instance", "/s/instance", "--json"]
+            [
+                "stable",
+                "revert",
+                "--instance",
+                "/s/instance",
+                "--profile",
+                "Default",
+                "--json"
+            ]
         );
         assert!(h.query_by_label(REVERT_DONE_TOAST).is_some());
     }

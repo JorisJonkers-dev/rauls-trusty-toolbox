@@ -75,7 +75,7 @@ fn window(file: &Path, root: &Path) -> Harness<'static, App> {
 fn the_default_profile_of_a_window_is_made_in_an_instance_without_one() {
     let dir = TempDir::new("profile-instance-default");
     let root = instance_without_profiles(&dir);
-    assert!(profiles_of(&root).is_empty());
+    assert_eq!(profiles_of(&root), Vec::<String>::new());
     let file = dir.path().join("state.json");
     let _h = window(&file, &root);
     assert_eq!(profiles_of(&root), ["Default"]);
@@ -104,7 +104,7 @@ fn a_profile_made_from_the_menu_is_made_in_the_instance() {
     let made = h.state().profiles().active().name.clone();
     drop(h);
     assert!(
-        profiles_of(&root).iter().any(|p| *p == made),
+        profiles_of(&root).contains(&made),
         "{made}: {:?}",
         profiles_of(&root)
     );

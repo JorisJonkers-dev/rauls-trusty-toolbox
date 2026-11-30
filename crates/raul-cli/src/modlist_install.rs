@@ -224,7 +224,7 @@ fn target_profile(
     let wanted = named.unwrap_or(new_name).to_owned();
     if !dry_run {
         NvmodInstance::open(root)
-            .and_then(|mut writable| writable.create_profile(&wanted).map(|()| writable))
+            .and_then(|writable| writable.create_profile(&wanted).map(|()| writable))
             .map_err(|e| format!("could not make the profile `{wanted}`: {e}"))?;
     }
     Ok((wanted, !dry_run))
@@ -263,7 +263,8 @@ fn present_mods(
     dry_run: bool,
 ) -> Result<(String, Vec<String>), String> {
     let needs = needs_ttw(list);
-    if needs && find_ci(&root.join("mods"), raul_drivers::ttw::MOD_NAME).is_none() {
+    // A dry run previews the collection, TTW or not; only an install needs TTW in the Instance.
+    if needs && !dry_run && find_ci(&root.join("mods"), raul_drivers::ttw::MOD_NAME).is_none() {
         return Err(NEEDS_TTW.to_owned());
     }
     let (profile, exists) = target_profile(root, named, &list.name, dry_run)?;

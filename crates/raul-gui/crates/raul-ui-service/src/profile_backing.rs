@@ -131,10 +131,10 @@ pub fn rename(root: &Path, from: &str, to: &str) -> Result<(), String> {
 /// The reason the Instance refused the delete.
 pub fn delete(root: &Path, name: &str, next: Option<&str>) -> Result<(), String> {
     if missing(root, &[name.to_owned()]).is_empty() {
-        if selected(root).as_deref() == Some(name) {
-            if let Some(next) = next.filter(|n| !n.eq_ignore_ascii_case(name)) {
-                select(root, next)?;
-            }
+        if selected(root).as_deref() == Some(name)
+            && let Some(next) = next.filter(|n| !n.eq_ignore_ascii_case(name))
+        {
+            select(root, next)?;
         }
         return change(root, name, Change::Delete);
     }
@@ -209,12 +209,17 @@ mod tests {
         std::fs::write(root.join("profiles/Old/modlist.txt"), "+A\n").unwrap();
         rename(&root, "Old", "New").unwrap();
         let have = instance_profiles(&root).unwrap();
-        assert!(have.iter().any(|p| p == "New") && !have.iter().any(|p| p == "Old"), "{have:?}");
+        assert!(
+            have.iter().any(|p| p == "New") && !have.iter().any(|p| p == "Old"),
+            "{have:?}"
+        );
         assert_eq!(
             std::fs::read_to_string(root.join("profiles/New/modlist.txt")).unwrap(),
             "+A\n"
         );
-        let selected = NvmodInstance::open_read_only(&root).unwrap().active_profile();
+        let selected = NvmodInstance::open_read_only(&root)
+            .unwrap()
+            .active_profile();
         assert_eq!(selected.as_deref(), Some("New"));
     }
 

@@ -433,8 +433,14 @@ fn the_wizards_commands_are_read_correctly_from_the_real_raul() {
         "--dry-run",
         "--json",
     ]);
-    assert_eq!(code, 2);
-    assert!(parse_list_plan(&out).is_err());
+    // A dry run onto a profile that would be made is a preview: the install makes it, and the dry run writes nothing.
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        !std::path::Path::new(&instance)
+            .join("profiles/Nowhere")
+            .exists()
+    );
+    assert_eq!(parse_list_plan(&out).unwrap().installable, 0);
     // An actual install of one synthetic archive the list names: it goes in, and the next preview counts it present.
     let archive = "ROOGNVSE-77415-3-3-3b-1736213734.7z";
     let downloads = f.root.path().join("instance/downloads");
@@ -442,6 +448,12 @@ fn the_wizards_commands_are_read_correctly_from_the_real_raul() {
     nvmod_testkit::ZipBuilder::new()
         .file("Data/Synthetic.esp", b"TES4")
         .write(&downloads.join(archive));
+    // The list is built from Tale of Two Wastelands: its install is refused without that Mod, so the fixture has it.
+    nvmod_testkit::write_file(
+        std::path::Path::new(&instance),
+        "mods/Tale of Two Wastelands/TTW.esm",
+        &nvmod_testkit::PluginBuilder::master().build(),
+    );
     let (code, out, err) = f.raul(&[
         "modlist",
         "install",

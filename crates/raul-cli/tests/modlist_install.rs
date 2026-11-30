@@ -204,9 +204,21 @@ fn bare(label: &str) -> Fixture {
         root: TempDir::new(label),
     };
     let base = f.path("FalloutNV");
-    BaseBuilder::steam().exe_version([1, 4, 0, 525]).write(&base);
-    write_file(&base, "Data/FalloutNV.esm", &PluginBuilder::master().build());
-    f.ok(&["init", "--base", s(&base), "--instance", s(&f.path("instance"))]);
+    BaseBuilder::steam()
+        .exe_version([1, 4, 0, 525])
+        .write(&base);
+    write_file(
+        &base,
+        "Data/FalloutNV.esm",
+        &PluginBuilder::master().build(),
+    );
+    f.ok(&[
+        "init",
+        "--base",
+        s(&base),
+        "--instance",
+        s(&f.path("instance")),
+    ]);
     std::fs::write(f.path("tiny.toml"), LIST).unwrap();
     f
 }
@@ -233,14 +245,21 @@ fn a_collection_that_needs_ttw_is_refused_plainly_when_the_instance_lacks_ttw() 
         "--instance",
         s(&f.path("instance")),
     ]);
-    assert_eq!(out.status.code(), Some(i32::from(raul_cli::REFUSED)), "{out:?}");
+    assert_eq!(
+        out.status.code(),
+        Some(i32::from(raul_cli::REFUSED)),
+        "{out:?}"
+    );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
         err.contains("This collection requires Tale of Two Wastelands. Add TTW first."),
         "{err}"
     );
     assert!(!err.contains("profile yet"), "{err}");
-    assert!(!f.path("instance/profiles/Wasteland").exists(), "nothing is made");
+    assert!(
+        !f.path("instance/profiles/Wasteland").exists(),
+        "nothing is made"
+    );
 }
 
 #[test]

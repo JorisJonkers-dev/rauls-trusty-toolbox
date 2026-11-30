@@ -1113,7 +1113,9 @@ mod no_profile_tests {
     fn a_named_profile_that_the_instance_lacks_is_still_refused() {
         let (_dir, _instance, req) = request(&[], Some("Nope"));
         let mut profile = String::new();
-        let (code, why) = prepare(&req, &mut profile).err().expect("refused");
+        let Err((code, why)) = prepare(&req, &mut profile) else {
+            panic!("a named profile that is missing is refused");
+        };
         assert_eq!(code, TtwErrorCode::ProfileMissing);
         assert!(why.contains("Nope"), "{why}");
     }
@@ -1157,13 +1159,16 @@ mod no_profile_tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_built_folder_with_a_link_is_refused_and_leaves_nothing_behind() {
         let (dir, instance, _req) = request(&[], None);
         let built = dir.path().join("built");
         write_file(&built, "Data/a.esp", b"x");
         std::os::unix::fs::symlink(built.join("Data/a.esp"), built.join("Data/link")).unwrap();
-        let why = place_unlisted(&instance, &built).err().expect("refused");
+        let Err(why) = place_unlisted(&instance, &built) else {
+            panic!("a link is refused");
+        };
         assert!(why.contains("link"), "{why}");
         assert!(!instance.root.join("mods").join(MOD_NAME).exists());
         assert!(
