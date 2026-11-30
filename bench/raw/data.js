@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796078650524,
+  "lastUpdate": 1796081520935,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18570,6 +18570,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.980032,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e9027538be09a54a1c965b3161a415212330ee2a",
+          "message": "feat(gui): the Doctor follows the demo (#858)\n\n* feat(gui): the Doctor follows the demo: its four groups, the Game files and Script extenders checks, the demo's words and fixes\n\nThe Doctor lists the checks of raul_core::checks in the demo's groups. Game files and Script extenders are new checks\nwith their own facts, the Engine and Toolbox show their versions, and the sidebar badge counts only what the Doctor\nlists. The pictures example draws at 1280 by 720, the size of the demo's pictures.\n\n* test(gui): the Doctor's storage fix is named Free up space, as the demo names it",
+          "timestamp": "2026-12-01T00:30:19+01:00",
+          "tree_id": "fc0a99383373cd7777cb438b533b9a7fe570a876",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e9027538be09a54a1c965b3161a415212330ee2a"
+        },
+        "date": 1796081519625,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.824523,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.606262,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 34.073485,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.022882999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.2450969999999995,
             "unit": "ms"
           }
         ]
