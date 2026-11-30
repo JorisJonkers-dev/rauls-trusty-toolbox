@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795999017019,
+  "lastUpdate": 1795999131484,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16757,6 +16757,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.387767,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e525628a49bcec5177f3fccf7bb51f4eb1fe962f",
+          "message": "feat(gui): Load order header parts and search bar, TTW failed step (#805)\n\n* feat(gui): Load order header parts and search bar, TTW failed step\n\n* test(gui): the Load order header counts are separate parts",
+          "timestamp": "2026-11-30T01:37:06+01:00",
+          "tree_id": "87c8a12d7255c2fb94c336f5ffb7413d3efd55f3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e525628a49bcec5177f3fccf7bb51f4eb1fe962f"
+        },
+        "date": 1795999130468,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.614508,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.419023999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 29.796984,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.307501,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.6546829999999995,
             "unit": "ms"
           }
         ]
