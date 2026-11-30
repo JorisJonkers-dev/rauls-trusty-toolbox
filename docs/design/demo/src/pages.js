@@ -15,11 +15,41 @@ function appHTML() {
   const page = (PAGES[U.page] || PAGES.home)();
   return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
+/* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */
+function lcsMoves(o, n) { /* items that moved: [id, places up (+) or down (-)] */
+  const c = o.filter(x => n.includes(x)), d = n.filter(x => o.includes(x)), L = c.map(() => d.map(() => 0));
+  for (let i = c.length - 1; i >= 0; i--) for (let j = d.length - 1; j >= 0; j--) L[i][j] = c[i] === d[j] ? 1 + ((L[i + 1] || [])[j + 1] || 0) : Math.max((L[i + 1] || [])[j] || 0, L[i][j + 1] || 0);
+  const keep = new Set(); let i = 0, j = 0; while (i < c.length && j < d.length) { if (c[i] === d[j]) { keep.add(c[i]); i++; j++; } else if (((L[i + 1] || [])[j] || 0) >= (L[i][j + 1] || 0)) i++; else j++; }
+  return c.filter(x => !keep.has(x)).map(x => [x, c.indexOf(x) - d.indexOf(x)]);
+}
+function vchanges(p) {
+  const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], a = cur.snap, b = vsnap(p), G = [], nm = id => (CAT[id] ? CAT[id].name : id);
+  const add = (kind, text, undo) => { let g = G.find(x => x.kind === kind); if (!g) G.push(g = { kind, lines: [] }); g.lines.push({ text, undo }); };
+  const A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m])), mv = d => `moved ${d > 0 ? 'up' : 'down'} ${Math.abs(d)}`;
+  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Installed and removed', `${nm(m.id)} · installed`); else { if (o.on !== m.on) add('Switched on or off', `${nm(m.id)} · ${m.on ? 'on' : 'off'}`, `mod:${m.id}`); if (o.g !== m.g) add('Groups', `${nm(m.id)} · moved to ${(b.groups.find(g => g.id === m.g) || {}).name}`); } });
+  a.mods.forEach(m => { if (!B.has(m.id)) add('Installed and removed', `${nm(m.id)} · removed`); });
+  lcsMoves(modsInOrder(a).map(m => m.id), modsInOrder(b).map(m => m.id)).forEach(([id, d]) => add('Order', `${nm(id)} · ${mv(d)}`));
+  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} · new group`); else if (o.name !== g.name) add('Groups', `${o.name} · renamed to ${g.name}`); });
+  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} · deleted`); });
+  lcsMoves(a.groups.map(g => g.id), b.groups.map(g => g.id)).forEach(([id, d]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} · ${mv(d)}`));
+  const PA = new Map(a.plugins.map(x => [x.f, x]));
+  b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', `${x.f} · ${x.on ? 'on' : 'off'}`, `plug:${x.f}`); });
+  lcsMoves(a.plugins.map(x => x.f), b.plugins.map(x => x.f)).forEach(([f, d]) => add('Plugins', `${f} · ${mv(d)}`));
+  if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', `Tale of Two Wastelands · ${b.ttwOn ? 'on' : 'off'}`, 'ttw:');
+  [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', `${n} · ${w ? 'on' : 'off'}`, `ttwp:${id}`); });
+  return { cur, groups: G };
+}
+function changesDlg(d, wrap) {
+  const p = P(), { cur, groups } = vchanges(p), n = esc(vName(cur));
+  if (d.step === 'name') return wrap('Create new version', `<p>The current mods, order and game settings are kept under this name. ${n} stays as it was.</p><div class="field"><label for="vcIn">Name</label><input id="vcIn" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="vcName" data-k="vcIn" maxlength="40" autocomplete="off">${d.err ? `<div class="hint err">${esc(d.err)}</div>` : ''}</div>`, btn('Back', { k: 'ghost', act: 'vCreateBack', arg: '' }) + btn('Create', { k: 'primary', act: 'vCreateOk', arg: '', dis: !d.name.trim(), key: 'dlgok' }));
+  const body = groups.length ? `<div style="max-height:330px;overflow:auto;margin:0 -4px;padding:0 4px">${groups.map(g => `<div class="muted" style="font-size:.74rem;letter-spacing:.08em;font-weight:700;text-transform:uppercase;padding:10px 4px 6px">${g.kind}</div><div class="rows">${g.lines.map(l => `<div class="r" style="min-height:42px"><span class="nm">${esc(l.text)}</span><span class="end">${l.undo ? btn('', { k: 'ghost', cls: 'icon', icon: 'undo', act: 'vlineUndo', arg: l.undo, title: 'Undo this change' }) : ''}</span></div>`).join('')}</div>`).join('')}</div>` : '<p>No changes left.</p>';
+  return wrap(`Changes to ${esc(p.name)}`, body, groups.length ? btn('Discard all', { k: 'ghost', act: 'vDiscard', arg: '' }) + btn('Create new version…', { k: 'sec', act: 'vCreateStart', arg: '' }) + btn(`Save to ${n}`, { k: 'primary', icon: 'check', act: 'vSaveCur', arg: '', key: 'dlgok' }) : btn('Close', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), 'wide');
+}
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
   if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Discard', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Save changes', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
-  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
+  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('View changes', { k: 'primary', act: 'vChanges', arg: '' })}</div>`;
 }
 const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', game: 'Game settings', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 
