@@ -201,7 +201,8 @@ fn number_keys_open_the_pages_in_order() {
             4 => egui::Key::Num4,
             5 => egui::Key::Num5,
             6 => egui::Key::Num6,
-            _ => egui::Key::Num7,
+            7 => egui::Key::Num7,
+            _ => egui::Key::Num8,
         };
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is

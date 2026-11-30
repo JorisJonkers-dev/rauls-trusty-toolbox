@@ -17,6 +17,7 @@
 
 pub mod archives;
 pub mod benchmark;
+pub mod collection_install;
 pub mod conflicts;
 pub mod direct;
 pub mod download;

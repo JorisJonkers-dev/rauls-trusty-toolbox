@@ -193,6 +193,7 @@ impl App {
     fn follow_profile(&mut self, ctx: &egui::Context) {
         if self.profiles.active().id == self.page_profile
             || !self.shell.stability_passes.is_empty()
+            || !self.shell.stability_forgets.is_empty()
             || self.pages.iter().any(|p| p.holds_profile())
         {
             return;
@@ -416,6 +417,13 @@ impl App {
             }
             ctx.request_repaint();
         }
+        let forgets = std::mem::take(&mut self.shell.stability_forgets);
+        if !forgets.is_empty() {
+            for page in &mut self.pages {
+                page.forget_passes(&forgets);
+            }
+            ctx.request_repaint();
+        }
         if self.shell.untested == Untested::Dismissed {
             for page in &mut self.pages {
                 page.dismiss_untested();
@@ -595,7 +603,7 @@ impl App {
                 }
                 PaletteAction::NewProfile => self.open_new_profile(),
                 PaletteAction::RunStabilityTest => {
-                    open(self, PageId::Mods, Some(Task::RunStabilityTest));
+                    open(self, PageId::Stability, Some(Task::RunStabilityTest));
                 }
                 PaletteAction::RunBenchmark => {
                     open(self, PageId::Mods, Some(Task::RunBenchmark));
@@ -629,6 +637,7 @@ impl App {
             egui::Key::Num5,
             egui::Key::Num6,
             egui::Key::Num7,
+            egui::Key::Num8,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -1450,7 +1459,10 @@ pub fn nav_badge(
 /// The status pill at the right of a page header: "Not tested yet" on the pages about the mod setup once a mod is
 /// switched on, or "Tested stable" when the Mods page reports that this exact setup passed a stability test.
 pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'static str)> {
-    let about_setup = matches!(view, View::Page(PageId::Mods | PageId::LoadOrder));
+    let about_setup = matches!(
+        view,
+        View::Page(PageId::Mods | PageId::LoadOrder | PageId::Stability)
+    );
     if !(about_setup && facts.enabled_mods.is_some_and(|n| n > 0)) {
         return None;
     }
@@ -1555,6 +1567,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
 pub fn page_title(page: PageId) -> &'static str {
     match page {
         PageId::Home => msg::PAGE_HOME,
+        PageId::Stability => msg::PAGE_STABILITY,
         PageId::Mods => msg::PAGE_MODS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
@@ -1644,6 +1657,7 @@ fn severity_tone(s: Severity) -> widgets::Tone {
 pub(crate) fn page_icon(page: PageId) -> Icon {
     match page {
         PageId::Home => Icon::Home,
+        PageId::Stability => Icon::Shield,
         PageId::Mods => Icon::Mods,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
@@ -2163,6 +2177,7 @@ mod tests {
         let want = Some((Tone::Warn, msg::NOT_TESTED_YET));
         assert_eq!(header_pill(View::Page(PageId::Mods), &on), want);
         assert_eq!(header_pill(View::Page(PageId::LoadOrder), &on), want);
+        assert_eq!(header_pill(View::Page(PageId::Stability), &on), want);
         assert_eq!(header_pill(View::Page(PageId::Lod), &on), None);
         assert_eq!(header_pill(View::Page(PageId::Mods), &off), None);
         assert_eq!(
