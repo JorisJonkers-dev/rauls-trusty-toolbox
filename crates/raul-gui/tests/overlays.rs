@@ -6,6 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
+use raul_gui::widgets::{FIELD_HEIGHT, FieldGeometry};
 use raul_ui_model::toast::UndoTarget;
 use raul_ui_service::{Exec, Output};
 use std::sync::Arc;
@@ -125,6 +126,30 @@ fn toasts_wait_while_a_dialog_is_open() {
     assert!(
         h.query_by_label("Waiting").is_some(),
         "back, with its time kept"
+    );
+}
+
+#[test]
+fn the_new_profile_name_sits_centred_in_a_field_of_the_demo_height() {
+    let mut h = harness(two_profiles());
+    h.run_steps(4);
+    open_profile_menu(&mut h);
+    h.get_by_label("New profile\u{2026}").click();
+    h.run_steps(3);
+    let geometry = h
+        .ctx
+        .data(|d| d.get_temp::<FieldGeometry>(raul_gui::dialog::name_field_id()))
+        .expect("the name field is drawn");
+    assert!(
+        (geometry.field.height() - FIELD_HEIGHT).abs() < 0.5,
+        "the field is {FIELD_HEIGHT} points tall like the demo's input, found {}",
+        geometry.field.height()
+    );
+    assert!(
+        (geometry.text.center().y - geometry.field.center().y).abs() <= 0.5,
+        "the hint sits on the field's middle line: text {:?}, field {:?}",
+        geometry.text,
+        geometry.field
     );
 }
 

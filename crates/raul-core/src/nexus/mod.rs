@@ -13,6 +13,7 @@
 
 pub mod client;
 pub mod curl;
+pub mod download;
 pub mod identity;
 pub mod key;
 pub mod redact;

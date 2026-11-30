@@ -2228,6 +2228,7 @@ dependencies = [
  "nvmod-stage",
  "nvmod-testkit",
  "raul-drivers",
+ "raul-modlist",
  "raul-runner",
  "raul-testkit",
  "schemars",
