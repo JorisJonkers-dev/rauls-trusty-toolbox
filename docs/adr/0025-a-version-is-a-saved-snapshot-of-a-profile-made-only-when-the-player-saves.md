@@ -29,14 +29,15 @@ matches no version and is tied to none.
 
 **Where it lives.** In the Instance, so a copied Instance carries its versions and the `nvmod` command line can read
 them. Snapshots are `nvmod-backup` snapshots under `.nvmod/backups/<profile>/<id>/`. A second file,
-`.nvmod/versions/<profile>.json` (schema 1, written with `write_atomic`), lists the versions
+`.raul/versions/<profile>.json` (schema 1, written through a temporary file and a rename), lists the versions
 (`id`, `name`, `snapshot`, `saved_at_ms`, `signature`) and says which one is `current`. A snapshot is immutable;
 a version points at one. Nothing about versions goes in the Toolbox's `state.json` (per machine, lost when the Instance
 moves).
 
 **Pruning.** `nvmod-backup` prunes to the newest 10 and one per day. A snapshot that a version or a known-stable record
 points at must survive that. This needs a small change in `nvmod-rs`: `prune` skips the ids listed in
-`.nvmod/backups/pinned.json`, and `list` shows them with source `version`. This is a Component change first, then a
+`.nvmod/backups/<profile>/pinned.json` (one file per profile, so it moves with the profile's backup folder), and `list`
+marks them `pinned`. This is a Component change first, then a
 pointer bump here (workspace rule), before any Toolbox code.
 
 **Changes since the version (the bar).** The profile is *changed* when the SHA-256 of any tracked file differs from the

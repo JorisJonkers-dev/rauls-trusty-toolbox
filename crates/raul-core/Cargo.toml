@@ -23,7 +23,9 @@ toml = { workspace = true }
 serde_json = { workspace = true }
 sysinfo = { version = "=0.40.4", default-features = false, features = ["disk"] }
 nvmod-api = { workspace = true }
+nvmod-backup = { workspace = true }
 nvmod-core = { workspace = true }
+nvmod-formats = { workspace = true }
 nvmod-instance = { workspace = true }
 nvmod-journal = { workspace = true }
 nvmod-pe = { workspace = true }
