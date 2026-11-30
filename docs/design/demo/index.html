@@ -600,7 +600,7 @@ function seedProfile(sd) {
   return p;
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
-const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, gfx: p.gfx, groups: p.groups });
+const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, gfx: p.gfx, groups: p.groups });
 /* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
 function applySnap(p, sn) {
   const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
@@ -608,7 +608,7 @@ function applySnap(p, sn) {
   p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
   p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
   p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
-  p.ttwOn = sn.ttwOn; p.gfx = clone(sn.gfx);
+  p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {}); p.gfx = clone(sn.gfx);
 }
 /* shared library: installed mods, group names, membership and group order follow the profile that changed them */
 function syncShared(src) {
@@ -651,6 +651,7 @@ function vdiff(a, b) {
   if (common(ord(a)).join() !== common(ord(b)).join() || pl(a).filter(f => pb.has(f)).join() !== pl(b).filter(f => pa.has(f)).join()) out.push('order changed');
   const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} switched`);
   if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'on' : 'off'}`);
+  else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts switched');
   if (JSON.stringify(a.gfx) !== JSON.stringify(b.gfx)) out.push('settings changed');
   return out.slice(0, 3).join(', ');
 }
@@ -693,7 +694,7 @@ function fresh() {
 let S = null;
 
 /* transient UI state */
-const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];
@@ -750,7 +751,7 @@ function checks(p = P()) {
 }
 
 /* ===== undo, events ===== */
-const snap = p => clone({ groups: p.groups, mods: p.mods, plugins: p.plugins, ttwOn: p.ttwOn });
+const snap = p => clone({ groups: p.groups, mods: p.mods, plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {} });
 function change(label, fn, o = {}) {
   const p = P(); const s = snap(p);
   fn(p);
@@ -1082,15 +1083,28 @@ function modList(p) {
   const att = mods.filter(m => modAttention(m, p)).length;
   const cnt = { all: p.mods.length, on: p.mods.filter(m => m.on).length, off: p.mods.filter(m => !m.on).length, att };
   const bar = `<div class="bar"><label class="srch">${ic('search', 16)}<span class="sr-only">Search mods</span><input type="search" placeholder="Search mods" value="${esc(q)}" data-val="${esc(q)}" data-in="q" data-k="in:q"></label>${seg([['all', `All ${cnt.all}`], ['on', `On ${cnt.on}`], ['off', `Off ${cnt.off}`], ['att', `Attention ${cnt.att}`]], filt, 'filt', 'Filter mods')}</div>`;
+  /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
+  const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end">${o.end || ''}${o.ver ? `<span class="ver">${o.ver}</span>` : ''}${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : ''}</span></div>${o.open ? o.det : ''}</div>`;
+  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
+  const lockCtl = `<span class="muted" title="Always on" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
   const bo = U.secs.builtin;
-  const builtin = `<div class="sec">${sech('Built into the engine', `${BUILTIN.length} <span title="These ship inside the engine. Nothing to install.">${ic('info', 15)}</span>`, { fold: bo, click: ['sec', 'builtin'], plain: 'Built into the engine' })}${bo ? `<div class="rows">${BUILTIN.filter(b => !q || b[0].toLowerCase().includes(q.toLowerCase())).map(b => `<div class="r">${ic('lock', 16, 'muted')}<span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div>`).join('')}</div>` : ''}</div>`;
+  const bRows = BUILTIN.filter(b => !q || b[0].toLowerCase().includes(q.toLowerCase()));
+  const builtin = sysGroup('Built into the engine', 'builtin', bo, BUILTIN.length, tag('Always on', 'ok', 'lock'), bRows.map((b, i) => `<div class="mrow"><div class="r"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${i + 1}</span><span class="hit">${lockCtl}</span><span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div></div>`).join(''));
   /* TTW */
-  const tOpen = U.open.ttw;
+  const tOpen = U.open.ttw, tg = U.secs.ttwgrp;
+  const TTWD = [['anchorage', 'Operation Anchorage', 'Anchorage.esm'], ['pitt', 'The Pitt', 'ThePitt.esm'], ['steel', 'Broken Steel', 'BrokenSteel.esm'], ['lookout', 'Point Lookout', 'PointLookout.esm'], ['zeta', 'Mothership Zeta', 'Zeta.esm']];
+  const tparts = p.ttwParts || {}, tpOn = id => p.ttwOn && tparts[id] !== false;
   let ttw;
-  if (!S.g.ttwInstalled) ttw = `<div class="sec"><div class="rows"><div class="r">${ic('pin', 16, 'muted')}${ic('ttw', 20)}<span class="nm">Tale of Two Wastelands</span><span class="sub">Fallout 3 inside New Vegas</span><span class="end">${tag('Not added')}${btn('Add…', { k: 'primary', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}</span></div></div></div>`;
-  else ttw = `<div class="sec"><div class="rows"><div class="mrow ${tOpen ? 'open' : ''}"><div class="r click" data-act="rowOpen" data-arg="ttw">${ic('pin', 16, 'muted')}<span class="hit" data-act="ttwToggle" data-arg="">${sw(p.ttwOn, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands on. Off: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands off')}</span>${ic('ttw', 20)}<button type="button" class="nm" style="text-align:left" data-act="rowOpen" data-arg="ttw" data-k="rowOpen:ttw" aria-expanded="${!!tOpen}">Tale of Two Wastelands</button><span class="end">${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}<span class="ver">${S.g.ttwVer}</span><button type="button" class="chev ${tOpen ? 'on' : ''}" data-act="rowOpen" data-arg="ttw" aria-label="Details">${ic('chev', 16)}</button></span></div>
-    ${tOpen ? `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${TTWP.length} · always load first</dd><dt>Off</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>` : ''}</div></div></div>`;
+  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, 1, '', sysRow({ n: 1, ctl: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not added')}${btn('Add…', { k: 'primary', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
+  else {
+    const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${TTWP.length} · always load first</dd><dt>Off</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
+    const lockRow = (n, name, file) => sysRow({ n, ctl: lockCtl, name, dim: !p.ttwOn, end: `${tag('Always on with TTW', '', 'lock')}`, ver: file });
+    const trows = sysRow({ n: 1, ctl: cbx(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'on' : 'off'}`), hit: 'data-act="ttwToggle" data-arg=""', name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
+      + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, ctl: cbx(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'on' : 'off'}`), hit: `data-act="ttwPart" data-arg="${id}"`, name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
+      + lockRow(TTWD.length + 2, 'Fallout 3', 'Fallout3.esm') + lockRow(TTWD.length + 3, 'TTW core files', 'TaleOfTwoWastelands.esm');
+    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, TTWD.length + 3, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands on. Off: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands off'), trows);
+  }
   /* groups */
   let n = 0; const filtered = !!q || filt !== 'all';
   const D = U.drag;
@@ -1237,14 +1251,14 @@ PAGES.far = () => {
   const sx = STX[st];
   const stages = ['Reading your mods', 'Terrain', 'Objects', 'Trees', 'Packing'];
   const right = j ? `<div style="font-size:1.25rem;font-weight:700;margin-bottom:6px">${stt('run', `Building · ${Math.round(j.p * 100)} %`)}</div><div class="muted" style="margin-bottom:8px">${stages[Math.min(4, Math.floor(j.p * 5))]} · step ${Math.min(5, Math.floor(j.p * 5) + 1)} of 5 · about ${Math.max(1, Math.round((1 - j.p) * QUAL[p.far.q][2]))} min left</div>${pbar(j.p)}`
-    : `<div style="font-size:1.25rem;font-weight:700;margin-bottom:4px">${stt(sx[0], sx[1])}</div><div class="muted" style="margin-bottom:10px">${sx[2]}</div><div class="bar" style="margin:0">${b ? tag(`Built ${ago(b.t)}`, '', 'clock') + tag(`${b.size} GB`, '', 'box') + tag(QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : ''}</div>`;
+    : `<div style="font-size:1.25rem;font-weight:700;margin-bottom:4px">${stt(sx[0], sx[1])}</div><div class="muted" style="margin-bottom:10px">${sx[2]}</div><div class="bar" style="margin:0">${b ? tag(`Built ${ago(b.t)}`, '', 'clock') + tag(`${b.size} GB`, '', 'box') + tag(QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : ''}</div>${b ? `<div style="margin-top:10px">${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}</div>` : ''}`;
   const q = p.far.q;
   const det = U.secs.details;
   abar(btn('Fine-tune', { k: 'ghost', icon: 'sliders', act: 'nav', arg: 'farset' }) + (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild LOD', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' })));
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1]), pillP()) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${right}</div></div>
     <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
-    <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Quality</dt><dd>${b ? (QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : '–'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? plural(b.n, 'mod') : '–'}</dd></dl>` : ''}</div>`);
+    <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Quality</dt><dd>${b ? (QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : '–'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd></dl>` : ''}</div>`);
 };
 PAGES.farset = () => {
   const p = P(), f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
@@ -2362,9 +2376,11 @@ function genRow(p, q, filt) {
   const st = genState(p); if (!st || q || filt !== 'all') return '';
   const b = p.far.built, off = !!p.far.genOff, o = U.open.gen, name = `Generated LOD (${esc(p.name)})`;
   const det = `<div class="mdet"><dl class="kv"><dt>What it is</dt><dd>Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its place and whether it is on.</dd><dt>Made</dt><dd>${fdate(b.t)} ${ftime(b.t)} · ${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'}</dd>${st !== 'ok' ? `<dt>Status</dt><dd>${st === 'must' ? 'LOD out of date' : 'LOD may be out of date'}. Regenerate it to bring it up to date.</dd>` : ''}${off ? '<dt>Off</dt><dd>It is off. A new run keeps it off.</dd>' : ''}</dl><div class="acts">${btn('Delete…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'genDelete', arg: '' })}${btn('Regenerate…', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nav', arg: 'far', title: 'Opens the LOD page, where a new run replaces this Mod.' })}</div></div>`;
-  return `<div class="sec"><div class="rows"><div class="mrow ${o ? 'open' : ''}" data-genmod="1"><div class="r click" data-act="rowOpen" data-arg="gen"><span class="num">${ic('lod', 16, 'muted')}</span><span class="hit" data-act="genToggle" data-arg="">${cbx(!off, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'off' : 'on'}`)}</span>
+  const gOpen = U.secs.gengrp, ttl = 'Generated LOD';
+  return `<div class="sec grp"><div class="sech click" data-act="sec" data-arg="gengrp"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="gengrp" data-k="grp:gengrp" aria-expanded="${gOpen}">${ttl}</button><span class="r8">1${sw(off ? false : true, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'off' : 'on'}`)}</span>${fold(gOpen, 'sec', 'gengrp', (gOpen ? 'Fold ' : 'Unfold ') + ttl)}</div>
+    ${gOpen ? `<div class="rows"><div class="mrow ${o ? 'open' : ''}" data-genmod="1"><div class="r click" data-act="rowOpen" data-arg="gen"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${ic('lod', 16, 'muted')}</span><span class="hit" data-act="genToggle" data-arg="">${cbx(!off, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'off' : 'on'}`)}</span>
     <button type="button" class="nm" style="text-align:left;${off ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="gen" data-k="mod:gen" aria-expanded="${!!o}">${name}</button>
-    <span class="end">${tag('Generated', 'acc')}${st === 'must' ? tag('LOD out of date', 'warn', 'warn') : st === 'may' ? tag('LOD may be out of date', 'warn', 'warn') : ''}${off ? tag('Off') : ''}<span class="ver">${ftime(b.t)}</span><button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="gen" aria-label="Details for the generated LOD" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div></div></div>`;
+    <span class="end">${tag('Generated', 'acc')}${st === 'must' ? tag('LOD out of date', 'warn', 'warn') : st === 'may' ? tag('LOD may be out of date', 'warn', 'warn') : ''}${off ? tag('Off') : ''}<span class="ver">${ftime(b.t)}</span><button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="gen" aria-label="Details for the generated LOD" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div></div>` : ''}</div>`;
 }
 function lodRowHooks() {
   return {
@@ -2631,6 +2647,8 @@ A.modRemove = a => {
 };
 A.doRemoveMod = a => { if (a === 'rlg') (S.g.addons = S.g.addons || {}).lamp = 'removed'; U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Deleted ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} deleted` }); delete U.open[a]; };
 A.undo = () => undo();
+A.lodManage = () => { const p = P(), b = p.far.built, ids = s => new Set(s.slice(2).split(',').filter(Boolean)), was = b ? ids(b.sig) : new Set(), now = ids(farSig(p)); const m = [...new Set([...now].filter(x => !was.has(x)).concat([...was].filter(x => !now.has(x))))].map(id => p.mods.find(x => x.id === id)).find(Boolean); if (m) { const g = p.groups.find(x => x.id === m.g); if (g) g.open = true; return A.findMod(m.id); } U.q = ''; U.filt = 'all'; U.secs.gengrp = true; U.open.gen = true; U.focus = 'mod:gen'; nav('mods'); };
+A.ttwPart = a => { const p = P(), on = (p.ttwParts || {})[a] === false, nm = { anchorage: 'Operation Anchorage', pitt: 'The Pitt', steel: 'Broken Steel', lookout: 'Point Lookout', zeta: 'Mothership Zeta' }[a]; if (!p.ttwOn) return toast('Switch TTW on first'); change(`${nm} ${on ? 'on' : 'off'}`, pp => { pp.ttwParts = { ...(pp.ttwParts || {}), [a]: on }; }, { event: `${nm} turned ${on ? 'on' : 'off'}` }); };
 A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
 A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); toast('Hidden until the mod setup changes'); commit(); };
