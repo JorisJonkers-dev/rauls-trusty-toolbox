@@ -865,6 +865,13 @@ pub fn progress_sized(
     });
     ui.painter()
         .rect_filled(rect, sizes::PROGRESS_RADIUS, t.sel.color());
+    // `.pb`: an inset 1 px line around the track.
+    ui.painter().rect_stroke(
+        rect,
+        sizes::PROGRESS_RADIUS,
+        egui::Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
+    );
     let (left, filled) = if let Some(fraction) = fraction {
         (
             rect.left(),
@@ -1512,7 +1519,15 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                     tag_icon(ui, tone, icon, text);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.label(egui::RichText::new(header.title).text_style(theme::title_style()));
+                    ui.label(
+                        egui::RichText::new(header.title)
+                            .text_style(theme::title_style())
+                            .size(
+                                theme::base(ui.ctx())
+                                    * crate::layout::REM
+                                    * crate::layout::PAGE_TITLE_REM,
+                            ),
+                    );
                     if header.page == PageId::Lod && header.title == crate::catalogue::PAGE_LOD {
                         info_mark(ui, crate::catalogue::LOD_HINT);
                     }

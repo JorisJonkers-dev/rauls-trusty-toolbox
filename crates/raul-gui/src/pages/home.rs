@@ -1434,7 +1434,11 @@ pub(crate) fn mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
     // `horizontal` follows a right-to-left parent).
     let galley = ui.painter().layout_no_wrap(
         word.to_owned(),
-        egui::FontId::proportional(theme::base(ui.ctx())),
+        // `.stt`: semibold.
+        egui::FontId::new(
+            theme::base(ui.ctx()),
+            egui::FontFamily::Name(theme::SEMIBOLD.into()),
+        ),
         m.colour(t),
     );
     let (rect, response) = ui.allocate_exact_size(

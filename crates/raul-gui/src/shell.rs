@@ -1192,7 +1192,11 @@ impl App {
                         },
                     );
                 }
-                ui.add_space(crate::layout::HEADER_GAP);
+                ui.add_space(if view == View::Flow(Flow::Setup) {
+                    crate::layout::WIZARD_MARGIN_TOP - CONTENT_TOP
+                } else {
+                    crate::layout::HEADER_GAP
+                });
                 page.pinned(ui, &mut cx);
             })
             .response

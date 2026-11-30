@@ -80,7 +80,11 @@ pub const TITLE_SCALE: f32 = 1.5;
 /// The gap above a wizard step's title (`margin:4px 0 12px`).
 pub const TITLE_MARGIN_TOP: f32 = 4.0;
 /// The gap below a wizard step's title, or below its description.
-pub const TITLE_MARGIN_BOTTOM: f32 = 12.0;
+pub const TITLE_MARGIN_BOTTOM: f32 = 8.0;
+/// The extra gap between a wizard step's title and its description (the reference pictures).
+pub const TITLE_DESC_GAP: f32 = 1.0;
+/// The gap below a step's description.
+pub const DESC_MARGIN_BOTTOM: f32 = 10.0;
 
 /// The brand mark in the top bar (`ic('app', 22)`).
 pub const LOGO_SIZE: f32 = 22.0;
@@ -93,12 +97,12 @@ pub const STEP_GAP: f32 = 10.0;
 pub const STEP_RAIL_GAP: f32 = 8.0;
 /// `.stp` radius.
 pub const STEP_BAR_RADIUS: u8 = 16;
-/// `.stp` vertical padding (the reference pictures show the bar 52 high around the 28 circle).
-pub const STEP_BAR_PADDING_Y: f32 = 12.0;
+/// `.stp` vertical padding (the reference pictures show the bar 50 high around the 28 circle).
+pub const STEP_BAR_PADDING_Y: f32 = 11.0;
 /// `.stp` horizontal padding.
 pub const STEP_BAR_PADDING_X: f32 = 14.0;
 /// `.stp` margin-bottom: the gap between the step bar and the step's title.
-pub const STEP_BAR_GAP: f32 = 14.0;
+pub const STEP_BAR_GAP: f32 = 12.0;
 
 /// `.bar` gap between the parts of a toolbar row (the search field and its filters).
 pub const BAR_GAP: f32 = 10.0;
@@ -118,3 +122,14 @@ pub const REM: f32 = 16.0 / 14.0;
 pub const HERO_TITLE_REM: f32 = 1.9;
 /// The welcome lead (`.wiz .lead`, `1.05rem`).
 pub const HERO_LEAD_REM: f32 = 1.05;
+
+/// The gap between the top bar and the wizard's step bar (`.wiz` padding, as the reference pictures show it).
+pub const WIZARD_MARGIN_TOP: f32 = 24.0;
+/// A wizard row (`wrow`): min-height 64.
+pub const WIZARD_ROW_HEIGHT: f32 = 64.0;
+/// A wizard note under the rows: its indent.
+pub const NOTE_INDENT: f32 = 4.0;
+/// `.farhero` gap between the picture and the words.
+pub const HERO_GAP: f32 = 16.0;
+/// The page title (`.phdr h1`, `1.55rem`; the demo's weight 750 is the semibold face here, the nearest bundled).
+pub const PAGE_TITLE_REM: f32 = 1.55;
