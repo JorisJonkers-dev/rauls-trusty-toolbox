@@ -1101,7 +1101,7 @@ impl App {
         let t = self.tokens;
         let facts = self.facts();
         let draw = |ui: &mut egui::Ui, app: &mut App| {
-            for group in [Group::Play, Group::System] {
+            for group in [Group::Play, Group::Mods, Group::System] {
                 if !narrow {
                     nav_group_label(ui, &t, group_title(group));
                 }
@@ -1568,6 +1568,7 @@ pub fn page_title(page: PageId) -> &'static str {
 fn group_title(group: Group) -> &'static str {
     match group {
         Group::Play => msg::GROUP_PLAY,
+        Group::Mods => msg::GROUP_MODS,
         Group::System => msg::GROUP_SYSTEM,
     }
 }

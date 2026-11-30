@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has two groups: **Play** (Home, Stability tests, Mods, Load order, LOD) and **System** (Versions, Doctor,
-//! Settings). Keys 1 to 8 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Load order, LOD) and **System** (Versions,
+//! Doctor, Settings). Keys 1 to 8 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -27,9 +27,11 @@ pub mod versions;
 /// A sidebar group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
-    /// Home, Mods, Load order and LOD.
+    /// Home.
     Play,
-    /// Versions, Doctor and Settings.
+    /// Installed, Load order and LOD.
+    Mods,
+    /// System, Doctor and Settings.
     System,
 }
 
@@ -70,7 +72,8 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Stability | PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Play,
+            PageId::Home | PageId::Stability => Group::Play,
+            PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
@@ -188,16 +191,16 @@ mod tests {
     }
 
     #[test]
-    fn play_comes_before_system() {
+    fn the_groups_come_in_the_demo_order() {
         let groups: Vec<Group> = PageId::ALL.into_iter().map(PageId::group).collect();
         assert_eq!(
             groups,
             [
                 Group::Play,
                 Group::Play,
-                Group::Play,
-                Group::Play,
-                Group::Play,
+                Group::Mods,
+                Group::Mods,
+                Group::Mods,
                 Group::System,
                 Group::System,
                 Group::System
