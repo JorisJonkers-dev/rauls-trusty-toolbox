@@ -1221,6 +1221,7 @@ fn fixture_status() -> KeyStatus {
         user_name: None,
         is_premium: None,
         checked_at: None,
+        check: None,
     }
 }
 
