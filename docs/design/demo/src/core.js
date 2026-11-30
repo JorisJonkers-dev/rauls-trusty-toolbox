@@ -384,7 +384,7 @@ function placeBars() {
   if (!v) return;
   const vw = v.offsetWidth, aw = a ? a.offsetWidth : 0;
   v.style.right = ''; v.style.left = ''; v.style.transform = '';
-  if (!a) { v.style.bottom = bottom + 'px'; if (on) v.style.right = right + 'px'; else { v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; } }
+  if (!a) { v.style.bottom = bottom + 'px'; if (on || v.classList.contains('gbar')) v.style.right = right + 'px'; else { v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; } }
   else if (base - right - aw - 10 - vw >= minLeft) { v.style.bottom = bottom + 'px'; v.style.right = (right + aw + 10) + 'px'; }
   else { v.style.bottom = (bottom + 52) + 'px'; v.style.right = right + 'px'; }
   if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '96px'; }
