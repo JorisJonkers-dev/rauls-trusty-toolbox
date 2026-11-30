@@ -1523,7 +1523,7 @@ function menuHTML() {
 function dlgHTML() {
   const d = U.dlg;
   const wrap = (title, body, acts, wide) => `<div class="dlg ${wide === 'xl' ? 'wide xl' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><h2 id="dlgT">${title}</h2>${body}<div class="cca">${acts}</div></div>`;
-  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
+  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
   if (d.t === 'name') return wrap(d.title, `<div class="field"><label for="nameIn">${d.label || 'Name'}</label><input id="nameIn" class="inp" value="${esc(d.v)}" data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" autocomplete="off" maxlength="40">${d.err ? `<span class="err-text" role="alert">${d.err}</span>` : ''}</div>${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
     const list = FOLDERS[d.kind.replace(/^w/, '')];
@@ -2565,7 +2565,7 @@ const GS_FIELDS = [
   { id: 'invy', card: 'Controls', label: 'Invert mouse Y', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bInvertYValues']], ini: v => [v ? '1' : '0'] }
 ];
 const GS_CARDS = ['Display', 'Graphics', 'Gameplay', 'Audio', 'Controls'];
-/* keys the Toolbox does not map yet: they live in the INI view only */
+/* lines with no option: they live in the INI files only */
 const GS_UNKNOWN = [
   ['Fallout.ini', 'General', 'uGridsToLoad', '5'], ['Fallout.ini', 'General', 'bPreemptivelyUnloadCells', '0'], ['Fallout.ini', 'Archive', 'bInvalidateOlderFiles', '1'],
   ['FalloutPrefs.ini', 'General', 'bShowQuestMarkers', '1'], ['FalloutPrefs.ini', 'General', 'iDifficulty', '2'],
@@ -2579,7 +2579,7 @@ const GS_MODINIS = [
 ];
 const gsVal = (p, f) => p.gfx[f.id] === undefined ? f.def : (f.type === 'range' ? +p.gfx[f.id] : p.gfx[f.id]);
 const gsRaw = (p, f) => (p.gfx.ini || {})[f.id];
-const gsFile = (p, file) => { /* the lines of one file: managed, edited in the INI, or not mapped */
+const gsFile = (p, file) => { /* the lines of one file: set by Raul, set by hand, or with no option */
   const L = [];
   GS_FIELDS.forEach(f => f.keys.forEach((k, i) => { if (k[0] === file) L.push({ sec: k[1], key: k[2], f, val: gsRaw(p, f) ? gsRaw(p, f)[i] : f.ini(gsVal(p, f))[i], own: gsRaw(p, f) ? 'ini' : 'ui' }); }));
   GS_UNKNOWN.forEach(u => { if (u[0] === file) L.push({ sec: u[1], key: u[2], val: (p.gfx.raw || {})[file + '|' + u[1] + '|' + u[2]] ?? u[3], own: 'raw', id: file + '|' + u[1] + '|' + u[2] }); });
@@ -2595,16 +2595,19 @@ const gsCtl = (p, f, off) => {
 };
 PAGES.game = () => {
   const p = P(), tab = U.gtab || 'ui', own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
-  const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
+  const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} set by hand` : ''}`);
   const tabs = `<div class="bar" role="tablist" aria-label="Game settings views"><div class="segc">${[['ui', 'Options'], ['ini', 'INI files']].map(([v, t]) => `<button type="button" role="tab" aria-selected="${tab === v}" data-act="gsTab" data-arg="${v}" data-k="gstab:${v}">${t}</button>`).join('')}</div></div>`;
   return pageWrap('game-' + tab, head + tabs + (tab === 'ui' ? gsUi(p) : gsIni(p)));
 };
+const gsRawText = (f, raw) => f.id === 'res' ? raw.join(' × ') : raw.join(' / ');
+const gsShow = (f, v) => f.type === 'sw' ? (v ? 'on' : 'off') : String(v);
 function gsUi(p) {
   const O = U.gopen || (U.gopen = {});
   const rowOf = f => {
     const raw = gsRaw(p, f), o = !!O[f.id];
-    const det = `<div class="mdet"><p class="muted" style="margin:0">${raw ? 'You edit this option as text in the INI files.' : 'You can edit this option as text instead.'}</p><div class="acts">${raw ? btn('Set in Options again…', { k: 'sec', cls: 'sm', act: 'gsManage', arg: f.id }) : btn('Edit in INI…', { k: 'sec', cls: 'sm', act: 'gsEdit', arg: f.id })}</div></div>`;
-    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="gsOpen" data-arg="${f.id}"><button type="button" class="nm" style="text-align:left" data-act="gsOpen" data-arg="${f.id}" data-k="gsrow:${f.id}" aria-expanded="${o}">${f.label}</button>${f.help ? `<span class="sub">${f.help}</span>` : ''}<span class="end"><span data-act="noop" data-arg="" style="display:flex;gap:10px;align-items:center">${gsCtl(p, f, !!raw)}</span>${raw ? tag('Edited in INI', 'info', 'lock') : ''}<button type="button" class="chev ${o ? 'on' : ''}" data-act="gsOpen" data-arg="${f.id}" aria-label="Details for ${esc(f.label)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div>`;
+    const det = `<div class="mdet"><div><div class="nm">Set by hand in the INI</div><div class="sub">${raw ? 'Raul leaves this to you. Change it in the INI files.' : 'Raul sets this and the control works.'}</div></div><div class="acts">${sw(!!raw, 'gsHand', f.id, `${f.label} set by hand in the INI`)}</div></div>`;
+    const ctl = raw ? `<span class="mono muted">${esc(gsRawText(f, raw))}</span>${btn('Change in INI files', { k: 'ghost', cls: 'sm', act: 'gsLine', arg: f.id })}` : gsCtl(p, f, false);
+    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="gsOpen" data-arg="${f.id}"><button type="button" class="nm" style="text-align:left" data-act="gsOpen" data-arg="${f.id}" data-k="gsrow:${f.id}" aria-expanded="${o}">${f.label}</button>${f.help ? `<span class="sub">${f.help}</span>` : ''}<span class="end"><span data-act="noop" data-arg="" style="display:flex;gap:10px;align-items:center">${ctl}</span>${raw ? tag('Set by hand', 'warn') : ''}<button type="button" class="chev ${o ? 'on' : ''}" data-act="gsOpen" data-arg="${f.id}" aria-label="Details for ${esc(f.label)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div>`;
   };
   return GS_CARDS.map(c => `<div class="sec">${sech(c)}<div class="rows">${GS_FIELDS.filter(f => f.card === c).map(rowOf).join('')}</div></div>`).join('');
 }
@@ -2612,30 +2615,32 @@ function gsIni(p) {
   const mods = gsModFiles(p), modNames = mods.map(m => m[1]), files = [...GS_FILES, ...modNames], file = files.includes(U.iniFile) ? U.iniFile : files[0], mod = GS_MODINIS.find(m => m[1] === file);
   const bar = `<div class="bar"><span class="muted" style="min-width:84px">Game files</span>${seg(GS_FILES.map(f => [f, f]), file, 'iniFile', 'Game files')}</div><div class="bar"><span class="muted" style="min-width:84px">Mod files</span>${mods.length ? seg(modNames.map(f => [f, f]), file, 'iniFile', 'Mod files') : '<span class="muted">No enabled mod ships an INI.</span>'}</div>`;
   const fixed = 'min-height:48px;flex-wrap:nowrap';
-  let body;
   if (mod) {
-    body = mod[2].map(([s, k, v]) => { const f = GS_FIELDS.find(x => x.keys.some(y => y[1] === s && y[2] === k)); return `<div class="r" style="${fixed}"><span class="mono nm">${k}=${v}</span><span class="sub mono">[${s}]</span><span class="end">${f ? `${tag(`Overridden by ${f.label}`, 'warn')}${btn('Show', { k: 'ghost', cls: 'sm', act: 'gsGo', arg: f.id })}` : ''}</span></div>`; }).join('');
+    const body = mod[2].map(([s, k, v]) => { const f = GS_FIELDS.find(x => x.keys.some(y => y[1] === s && y[2] === k)); return `<div class="r" style="${fixed}"><span class="mono nm">${k}=${v}</span><span class="sub mono">[${s}]</span><span class="end">${f ? `${tag(`Overridden by ${f.label}`, 'warn')}${btn('Show', { k: 'ghost', cls: 'sm', act: 'gsGo', arg: f.id })}` : ''}</span></div>`; }).join('');
     return bar + `<div class="sec">${sech(file, 'Read only')}<div class="rows">${body}</div></div>`;
   }
   const lines = gsFile(p, file), group = (title, note, ls, html) => ls.length ? `<div class="sec">${sech(title, note)}<div class="rows">${ls.map(html).join('')}</div></div>` : '';
-  const edit = l => { const id = l.own === 'ini' ? l.f.id + '|' + l.key : l.id; return `<div class="r" style="${fixed}"><span class="mono muted" style="min-width:76px">[${l.sec}]</span><span class="mono nm" style="min-width:150px">${l.key}=</span><input class="inp mono" style="width:240px;flex:none" value="${esc(l.val)}" data-val="${esc(l.val)}" data-in="gsRaw" data-id="${esc(id)}" data-k="gsraw:${esc(id)}" aria-label="${esc(l.key)}" autocomplete="off" spellcheck="false"><span class="end">${l.own === 'ini' ? tag('Edited in INI', 'info') : ''}</span></div>`; };
-  const locked = l => `<div class="r" style="${fixed};opacity:.7"><span class="mono muted" style="min-width:76px">[${l.sec}]</span><span class="mono nm" style="min-width:150px">${l.key}=${esc(l.val)}</span><span class="end"><span class="mono muted">${esc(l.f.label)}</span>${btn('Show', { k: 'ghost', cls: 'sm', act: 'gsGo', arg: l.f.id })}</span></div>`;
-  return bar + `<p class="muted" style="margin:0 6px 10px">Locked lines are set in Options.</p>`
-    + group('Edited in INI', '', lines.filter(l => l.own === 'ini'), edit)
-    + group('Set in Options', '', lines.filter(l => l.own === 'ui'), locked)
-    + group('Other lines', 'They have no option', lines.filter(l => l.own === 'raw'), edit);
+  const edit = l => { const id = l.own === 'ini' ? l.f.id + '|' + l.key : l.id, hl = l.own === 'ini' && U.hl === l.f.id; return `<div class="r" style="${fixed}${hl ? ';background:var(--sel)' : ''}"><span class="mono muted" style="min-width:76px">[${l.sec}]</span><span class="mono nm" style="min-width:150px">${l.key}=</span><input class="inp mono" style="width:240px;flex:none" value="${esc(l.val)}" data-val="${esc(l.val)}" data-in="gsRaw" data-id="${esc(id)}" data-k="gsraw:${esc(id)}" aria-label="${esc(l.key)}" autocomplete="off" spellcheck="false"><span class="end">${l.own === 'ini' ? tag('Set by hand', 'warn') : ''}</span></div>`; };
+  const locked = l => `<div class="r" style="${fixed};opacity:.7"><span class="mono muted" style="min-width:76px">[${l.sec}]</span><span class="mono nm" style="min-width:150px">${l.key}=${esc(l.val)}</span><span class="end"><span class="muted" style="display:inline-flex;gap:6px;align-items:center">${ic('lock', 14)}Raul sets this</span>${btn('Change in Options', { k: 'ghost', cls: 'sm', act: 'gsGo', arg: l.f.id })}</span></div>`;
+  return bar + `<p class="muted" style="margin:0 6px 10px">Raul sets the locked lines. Change them in Options, or set an option by hand.</p>`
+    + group('Set by hand', '', lines.filter(l => l.own === 'ini'), edit)
+    + group('Raul sets these', '', lines.filter(l => l.own === 'ui'), locked)
+    + group('Not in Options', '', lines.filter(l => l.own === 'raw'), edit);
 }
 function gameHooks(A, IN) {
 Object.assign(A, {
-  gsTab: a => { U.gtab = a; U.scrollTop = true; render(); },
+  gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
   gfxTog: a => { P().gfx[a] = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); recordVersion(P()); commit(); },
-  gsGo: a => { U.gtab = 'ui'; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
-  gsEdit: a => { const f = GS_FIELDS.find(x => x.id === a); confirmDlg(`Edit ${f.label.toLowerCase()} in the INI?`, 'The option locks. You edit it as text until you hand it back.', 'Edit in INI', 'gsEditOk', a); },
-  gsEditOk: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; p.gfx.ini = { ...(p.gfx.ini || {}), [a]: f.ini(gsVal(p, f)) }; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} now edited in INI`); commit(); },
-  gsManage: a => { const f = GS_FIELDS.find(x => x.id === a); confirmDlg(`Set ${f.label.toLowerCase()} in Options again?`, `Your INI value is replaced by ${esc(String(gsVal(P(), f)))}.`, 'Set in Options', 'gsManageOk', a); },
-  gsManageOk: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const ini = { ...(p.gfx.ini || {}) }; delete ini[a]; p.gfx.ini = ini; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} set in Options again`); commit(); },
-  iniFile: a => { U.iniFile = a; render(); }
+  gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
+  gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
+  gsHand: a => {
+    const p = P(), f = GS_FIELDS.find(x => x.id === a);
+    if (!gsRaw(p, f)) { p.gfx.ini = { ...(p.gfx.ini || {}), [a]: f.ini(gsVal(p, f)) }; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} set by hand`); return commit(); }
+    openDlg({ t: 'confirm', title: `Use Raul’s value (${esc(gsShow(f, gsVal(p, f)))}) instead of yours (${esc(gsRawText(f, gsRaw(p, f)))})?`, text: 'Raul’s value is the one in the option’s control.', ok: 'Use Raul’s', cancel: 'Keep mine', act: 'gsHandOff', arg: a });
+  },
+  gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const ini = { ...(p.gfx.ini || {}) }; delete ini[a]; p.gfx.ini = ini; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} set by Raul again`); commit(); },
+  iniFile: a => { U.iniFile = a; U.hl = null; render(); }
 });
 IN.gsRaw = (v, el) => {
   const p = P(), id = el.dataset.id;
