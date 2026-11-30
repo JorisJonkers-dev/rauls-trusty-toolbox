@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796035760277,
+  "lastUpdate": 1796036053799,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17541,6 +17541,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.41315,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fb51238c31688a3f8998755975cdfa2da92c5e5a",
+          "message": "feat(demo): System shows every part's version and how it updates; the engine updates on its own (#823)\n\n* feat(demo): System shows every part's version and how it updates, and the engine updates on its own\n\nEach part says Updates with the Toolbox or Updates on its own. The Engine has its own Update and Go back,\nand Settings has the engine channel (Stable: engines the Toolbox tested, Rolling: the newest, dev builds\nincluded). Planned, ADR-0026.\n\n* docs(design): list the System and engine channel screenshots\n\n* docs(design): the System and engine screenshots are 160 to 164\n\nThe LOD settings pictures of the catch-up pull request keep 155 to 159.",
+          "timestamp": "2026-11-30T11:51:52+01:00",
+          "tree_id": "ded989d95f7d64681185ce8e42667eeddcca1ff2",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fb51238c31688a3f8998755975cdfa2da92c5e5a"
+        },
+        "date": 1796036052599,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.220053,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.440895,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 25.242596,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.542903,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.8276650000000005,
             "unit": "ms"
           }
         ]
