@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796066702824,
+  "lastUpdate": 1796067362143,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18080,6 +18080,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.914992,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d503b9005b99077972fb7285448d7a01af96849",
+          "message": "feat(nexus): the key check says checked, refused or offline (#833)\n\n* feat(nexus): the key check says checked, refused or offline\n\nA refused key forgets the remembered account and keeps the key to replace;\nan unreachable Nexus keeps both. The status document carries the result.\n\n* fix(nexus): fixture status sets the new check field and rustfmt layout",
+          "timestamp": "2026-11-30T19:34:02Z",
+          "tree_id": "ebd619a427ac41021687c3acfe117c0421197d38",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0d503b9005b99077972fb7285448d7a01af96849"
+        },
+        "date": 1796067360736,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.012027,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.525449,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.230589,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.30598,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.742007,
             "unit": "ms"
           }
         ]
