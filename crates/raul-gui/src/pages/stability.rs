@@ -11,9 +11,9 @@
 //! elsewhere is recorded then.
 
 use super::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED,
-    KNOWN_STABLE, MATCHES_NOW, NOT_STABLE, NO_INSTANCE_HOVER, PASSED, RUN_STABILITY, SHOW_IN_LOG,
-    STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN,
+    CANCEL_RUN, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED, FORGET, KNOWN_NONE,
+    KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW, NO_INSTANCE_HOVER, NOT_STABLE, PASSED, RUN_STABILITY,
+    SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN,
     STOPPING_TEST, TEXTS, card_header, fold_title, now_secs, run_panel,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
@@ -429,12 +429,7 @@ impl Page for StabilityPage {
     }
 
     fn state_line(&self) -> String {
-        let runs = self
-            .state
-            .log
-            .iter()
-            .filter(|l| l.text == FINISHED)
-            .count();
+        let runs = self.state.log.iter().filter(|l| l.text == FINISHED).count();
         format!("{runs} runs")
     }
 

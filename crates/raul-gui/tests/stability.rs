@@ -186,7 +186,10 @@ impl Fixture {
                 app
             });
         settle(&mut h);
-        h.get_all_by_label(msg::PAGE_STABILITY).next().unwrap().click();
+        h.get_all_by_label(msg::PAGE_STABILITY)
+            .next()
+            .unwrap()
+            .click();
         settle(&mut h);
         (h, sweep)
     }

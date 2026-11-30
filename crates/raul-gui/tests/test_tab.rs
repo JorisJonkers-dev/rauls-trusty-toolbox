@@ -316,13 +316,19 @@ fn open_bench(h: &mut Harness<'static, App>) {
 
 /// Opens the Stability tests page from the sidebar.
 fn open_stability(h: &mut Harness<'static, App>) {
-    h.get_all_by_label(msg::PAGE_STABILITY).next().unwrap().click();
+    h.get_all_by_label(msg::PAGE_STABILITY)
+        .next()
+        .unwrap()
+        .click();
     settle(h);
 }
 
 /// Opens the Stability tests page without waiting for the jobs that are held on purpose.
 fn open_stability_now(h: &mut Harness<'static, App>) {
-    h.get_all_by_label(msg::PAGE_STABILITY).next().unwrap().click();
+    h.get_all_by_label(msg::PAGE_STABILITY)
+        .next()
+        .unwrap()
+        .click();
     h.run_steps(8);
 }
 

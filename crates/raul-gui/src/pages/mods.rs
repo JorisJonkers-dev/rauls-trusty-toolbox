@@ -2654,7 +2654,6 @@ impl Page for Mods {
                 }
                 true
             }
-            Task::RunStabilityTest => false,
             Task::RunBenchmark => {
                 self.test.state.tab = Tab::TestSetup;
                 self.test.autostart_bench = true;

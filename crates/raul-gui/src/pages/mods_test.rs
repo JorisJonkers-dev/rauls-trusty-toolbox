@@ -339,7 +339,13 @@ impl TestTab {
     }
 
     /// The benchmark card: Run (or Cancel), the progress while it runs, and the last result with its history.
-    fn benchmark(&mut self, ui: &mut egui::Ui, t: &Tokens, has_instance: bool, free: bool) -> Click {
+    fn benchmark(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        has_instance: bool,
+        free: bool,
+    ) -> Click {
         let mut click = Click::None;
         let running = self.bench_job.is_some();
         let idle = free && !self.game_busy();
@@ -391,7 +397,6 @@ impl TestTab {
         });
         click
     }
-
 }
 
 /// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
