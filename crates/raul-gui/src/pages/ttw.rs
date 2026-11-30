@@ -919,7 +919,7 @@ impl Ttw {
         match self.state.found.clone() {
             Found::Idle => {}
             Found::Searching => {
-                crate::blocks::working_card(ui, t, FINDING, None);
+                crate::blocks::notice_card(ui, t, Mark::Working, FINDING, "", |_| ());
             }
             Found::Found { file, size, .. } => {
                 let detail = if size > 0 {
@@ -981,7 +981,7 @@ impl Ttw {
             return;
         }
         if self.state.wizard.flow.step() == FlowStep::Planning {
-            crate::blocks::working_card(ui, t, CHECKING, None);
+            crate::blocks::notice_card(ui, t, Mark::Working, CHECKING, "", |_| ());
             return;
         }
         ui.spacing_mut().item_spacing.y = crate::layout::ROWS_GAP;
