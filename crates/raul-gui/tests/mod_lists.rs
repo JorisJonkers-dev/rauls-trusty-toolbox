@@ -60,7 +60,7 @@ impl Fixture {
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
     }
 
-    /// The app on the Mod lists tab of the Mods page.
+    /// The app on the Mod lists tab of the Installed page.
     fn app(&self) -> Harness<'static, App> {
         let app = App::new(Jobs::in_context(self.context()));
         let mut h = Harness::builder()
@@ -69,8 +69,16 @@ impl Fixture {
                 raul_gui::set_up(&cc.egui_ctx);
                 app
             });
+        // The window reads its configuration first; under load the sidebar can come a few frames late.
+        for _ in 0..200 {
+            if h.query_all_by_label("Installed").next().is_some() {
+                break;
+            }
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         settle(&mut h);
-        h.get_all_by_label("Mods").next().unwrap().click();
+        h.get_all_by_label("Installed").next().unwrap().click();
         settle(&mut h);
         h.get_by_label("Mod lists").click();
         settle(&mut h);

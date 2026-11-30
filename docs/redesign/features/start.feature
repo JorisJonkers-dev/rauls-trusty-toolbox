@@ -87,15 +87,15 @@ Feature: Start: setup wizard, Home and Play
     Then the Engine row reads "Installed"
 
   @US-START-05
-  Scenario: Add Tale of Two Wastelands during setup
+  Scenario: Install Tale of Two Wastelands during setup
     Given I am on the TTW step with Fallout 3 found and the TTW installer file found
     Then the heading reads "Tale of Two Wastelands" with the tag "Optional"
-    And the text reads "Plays Fallout 3 inside New Vegas. You can add it later from Installed."
+    And the text reads "Plays Fallout 3 inside New Vegas. You can install it later from Installed."
     And "Next" is disabled
-    When I press "Add TTW"
+    When I press "Install TTW"
     Then the progress card shows "Checking the Fallout 3 files"
     When the install finishes
-    Then the banner reads "TTW 3.4 added"
+    Then the banner reads "TTW 3.4 installed"
     And the banner text reads "It shows in Installed, pinned at the top."
     And the "Next" button is enabled
 
@@ -104,16 +104,16 @@ Feature: Start: setup wizard, Home and Play
     Given I am on the TTW step with Fallout 3 found
     When I press "Skip for now"
     Then the banner reads "Skipped"
-    And the banner text reads "Installed shows TTW as Not added, with an Add button."
-    When I press "Add TTW instead"
+    And the banner text reads "Installed shows TTW as Not installed, with an Add button."
+    When I press "Install TTW instead"
     Then the "Skip for now" button is shown again
 
   @US-START-05
-  Scenario: Add TTW is disabled until Fallout 3 is found
+  Scenario: Install TTW is disabled until Fallout 3 is found
     Given the test situation "Fallout 3 not found" is on
     And I am on the TTW step
     Then the Fallout 3 row reads "Not found"
-    And the "Add TTW" button is disabled
+    And the "Install TTW" button is disabled
 
   @US-START-05
   Scenario: The TTW installer file is found in Downloads or watched for
@@ -122,11 +122,11 @@ Feature: Start: setup wizard, Home and Play
     Given the test situation "TTW file not in Downloads" is on
     And I am on the TTW step
     Then the "TTW installer file" row reads "Not found" with the buttons "Browse…" and "Find"
-    And "Add TTW" is disabled
+    And "Install TTW" is disabled
     When I press "Find"
     Then the row reads "Watching Downloads" and "Waiting for the file"
     And when the file arrives the toast reads "TTW_3.4.0.mpi arrived in your Downloads"
-    And the row reads "Found" and "Add TTW" is enabled
+    And the row reads "Found" and "Install TTW" is enabled
 
   @US-START-05
   Scenario: Low storage keeps TTW out of setup
@@ -134,17 +134,17 @@ Feature: Start: setup wizard, Home and Play
     And I am on the TTW step with Fallout 3 found
     Then the banner reads "Not enough space for TTW"
     And the banner text says it "requires 25 GB" and names the free space
-    And "Add TTW" is disabled
+    And "Install TTW" is disabled
     And "Skip for now" is shown
 
   @US-START-06
   Scenario: Starting profile cards with Beautiful selected by default
     Given I am on the Profile step
-    Then the profile cards are "Vanilla+", "Beautiful", "Hardcore", "Empty", "Beautiful list" and "Import a collection"
+    Then the profile cards are "Vanilla+", "Beautiful", "Hardcore", "Empty" and "Import a collection"
     And the text reads "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar."
     And "Beautiful" has aria-checked "true"
     And "Hardcore" shows "uses TTW"
-    And "Beautiful list" shows "Requires TTW"
+    And "Beautiful" shows "requires TTW"
     And "Import a collection" shows "From a file"
 
   @US-START-06
@@ -242,7 +242,7 @@ Feature: Start: setup wizard, Home and Play
     Given I skipped TTW, chose profile "Empty" and left LOD for later
     When I press "Go to Home"
     Then the status reads "Ready, with warnings"
-    And the Checks row "Tale of Two Wastelands" reads "Not added"
+    And the Checks row "Tale of Two Wastelands" reads "Not installed"
     And the Checks row "LOD" reads "Not built"
     And Last played reads "Not yet"
 
@@ -332,17 +332,17 @@ Feature: Start: setup wizard, Home and Play
 
   @US-START-18
   Scenario: Finish setup with the collection's mods still to install
-    Given I chose the profile "Beautiful list" and skipped TTW
-    When I go to the Mods step and press "Finish later"
+    Given I chose the profile "Beautiful" and skipped TTW
+    When I go to the Mods step and press "Skip for now"
     And I go to the LOD step
     Then the banner reads "Later: finish the mods first"
     And the banner text reads "LOD is built from your mods. N mods still to install. You can build it from the LOD page."
     And "Next" is enabled
     When I press "Next" and "Go to Home"
     Then the status reads "Ready, with warnings"
-    And the Checks row "Mods not complete" reads "N mods to go"
+    And the Checks row "Mods not complete" reads "N mods missing"
     When I press the row "Mods not complete"
-    Then the Collections page is shown with the profile "Beautiful list"
+    Then the Collections page is shown with the profile "Beautiful"
 
   @US-START-19
   Scenario: The Beautiful profile holds the whole collection after a default setup

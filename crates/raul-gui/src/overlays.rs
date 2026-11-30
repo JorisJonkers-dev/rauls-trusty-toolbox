@@ -215,13 +215,14 @@ fn search_field(ui: &mut egui::Ui, t: &Tokens, query: &mut String) {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
         crate::pages::mods::magnifier(ui, rect.center(), t);
         let width = ui.available_width();
-        let edit = ui.add_sized(
-            [width, 28.0],
-            egui::TextEdit::singleline(query)
-                .hint_text(PLACEHOLDER)
-                .frame(egui::Frame::NONE)
-                .margin(egui::Margin::symmetric(4, 0))
-                .align(Align2::LEFT_CENTER),
+        let edit = ui.add(
+            crate::widgets::centred_edit(
+                egui::TextEdit::singleline(query)
+                    .hint_text(PLACEHOLDER)
+                    .margin(egui::Margin::symmetric(4, 0)),
+                28.0,
+            )
+            .desired_width(width),
         );
         edit.request_focus();
     });

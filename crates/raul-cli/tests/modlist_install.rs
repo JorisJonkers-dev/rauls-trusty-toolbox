@@ -178,3 +178,109 @@ fn without_an_instance_the_install_is_refused() {
     let out = f.raul(&["modlist", "install", s(&list)]);
     assert_eq!(out.status.code(), Some(i32::from(raul_cli::REFUSED)));
 }
+
+/// A collection that builds Tale of Two Wastelands from the person's own files, on the TTW target.
+const TTW_LIST: &str = r#"
+schema = "raul-modlist/1"
+id = "wasteland"
+name = "Wasteland"
+game = "fnv"
+target = "ttw"
+plugins = "loot"
+
+[[mods]]
+id = "ttw"
+name = "Tale of Two Wastelands"
+source = { type = "tool", tool = "ttwright" }
+[[mods]]
+id = "gamma"
+name = "Gamma"
+source = { type = "manual", note = "ask the author" }
+"#;
+
+/// The Instance of `Fixture::new` with no Profile at all: a fresh Instance before its first profile.
+fn bare(label: &str) -> Fixture {
+    let f = Fixture {
+        root: TempDir::new(label),
+    };
+    let base = f.path("FalloutNV");
+    BaseBuilder::steam()
+        .exe_version([1, 4, 0, 525])
+        .write(&base);
+    write_file(
+        &base,
+        "Data/FalloutNV.esm",
+        &PluginBuilder::master().build(),
+    );
+    f.ok(&[
+        "init",
+        "--base",
+        s(&base),
+        "--instance",
+        s(&f.path("instance")),
+    ]);
+    std::fs::write(f.path("tiny.toml"), LIST).unwrap();
+    f
+}
+
+#[test]
+fn a_collection_goes_onto_a_new_profile_named_after_it_when_the_instance_has_none() {
+    let f = bare("modlist-install-new-profile");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    let out = install(&f, &[]);
+    assert!(out.status.success(), "{out:?}");
+    let list = std::fs::read_to_string(f.path("instance/profiles/Tiny/modlist.txt"))
+        .expect("the profile is made, named after the collection");
+    assert!(list.contains("Beta"), "{list}");
+}
+
+#[test]
+fn a_collection_that_needs_ttw_is_refused_plainly_when_the_instance_lacks_ttw() {
+    let f = bare("modlist-install-needs-ttw");
+    std::fs::write(f.path("ttw.toml"), TTW_LIST).unwrap();
+    let out = f.raul(&[
+        "modlist",
+        "install",
+        s(&f.path("ttw.toml")),
+        "--instance",
+        s(&f.path("instance")),
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(i32::from(raul_cli::REFUSED)),
+        "{out:?}"
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("This collection requires Tale of Two Wastelands. Install TTW first."),
+        "{err}"
+    );
+    assert!(!err.contains("profile yet"), "{err}");
+    assert!(
+        !f.path("instance/profiles/Wasteland").exists(),
+        "nothing is made"
+    );
+}
+
+#[test]
+fn ttw_installed_in_the_instance_is_enabled_in_the_profile_the_collection_goes_onto() {
+    let f = bare("modlist-install-ttw-enable");
+    f.ok(&["profile", "create", "--instance", s(&f.path("instance"))]);
+    write_file(
+        &f.path("instance/mods/Tale of Two Wastelands"),
+        "TTW.esm",
+        &PluginBuilder::master().build(),
+    );
+    std::fs::write(f.path("ttw.toml"), TTW_LIST).unwrap();
+    let out = f.raul(&[
+        "modlist",
+        "install",
+        s(&f.path("ttw.toml")),
+        "--instance",
+        s(&f.path("instance")),
+        "--no-sort",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    let list = std::fs::read_to_string(f.path("instance/profiles/Default/modlist.txt")).unwrap();
+    assert!(list.contains("Tale of Two Wastelands"), "{list}");
+}

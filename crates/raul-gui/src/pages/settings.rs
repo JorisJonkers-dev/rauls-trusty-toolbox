@@ -847,11 +847,12 @@ fn path_row(
         browse = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE).clicked();
         quiet_edit(ui);
         let saving = f.save == Save::Saving;
-        let edit = egui::TextEdit::singleline(&mut f.draft)
-            .font(egui::TextStyle::Monospace)
-            .hint_text(MARK_NOT_SET)
-            .desired_width((ui.available_width() - 200.0).clamp(80.0, 340.0));
-        let response = ui.add_enabled(!saving, edit).accessible_name(label);
+        let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
+            .path()
+            .width((ui.available_width() - 200.0).clamp(80.0, 340.0))
+            .enabled(!saving)
+            .show(ui)
+            .accessible_name(label);
         act.browse = browse && dialog && !saving;
         if browse && !dialog && !saving {
             // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor in the
@@ -993,11 +994,12 @@ impl Settings {
                     // The key is typed into a masked field and never drawn back: what is stored is not read into
                     // the window.
                     quiet_edit(ui);
-                    let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                        .password(true)
-                        .hint_text(hint)
-                        .desired_width((ui.available_width() - 200.0).clamp(80.0, 250.0));
-                    let response = ui.add_enabled(!busy, edit).accessible_name(LABEL_NEXUS_KEY);
+                    let response = crate::widgets::TextField::new(&mut self.nexus.draft.0, hint)
+                        .password()
+                        .width((ui.available_width() - 200.0).clamp(80.0, 250.0))
+                        .enabled(!busy)
+                        .show(ui)
+                        .accessible_name(LABEL_NEXUS_KEY);
                     enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 }
                 (_, false) => {
@@ -1219,6 +1221,7 @@ fn fixture_status() -> KeyStatus {
         user_name: None,
         is_premium: None,
         checked_at: None,
+        check: None,
     }
 }
 
@@ -1299,11 +1302,12 @@ pub(crate) fn path_field(
             })
             .inner;
         let saving = f.save == Save::Saving;
-        let edit = egui::TextEdit::singleline(&mut f.draft)
-            .font(egui::TextStyle::Monospace)
-            .hint_text(MARK_NOT_SET)
-            .desired_width((ui.available_width() - 130.0).max(80.0));
-        let response = ui.add_enabled(!saving, edit).labelled_by(label_id);
+        let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
+            .path()
+            .width((ui.available_width() - 130.0).max(80.0))
+            .enabled(!saving)
+            .show(ui)
+            .labelled_by(label_id);
         if !f.draft.is_empty() {
             response.clone().on_hover_text(f.draft.clone());
         }
@@ -1378,6 +1382,7 @@ pub(crate) fn start_then(
     let Some(entry) = registry::command(command.id).filter(|c| c.awaits.is_none()) else {
         return Err(WAITING);
     };
+    let rest = registry::with_active_profile(entry, command.rest(), &cx.shell.active_profile);
     let then = then.map(|c| {
         registry::command(c.id).map_or_else(Vec::new, |e| {
             let mut args = vec![e.action.command().to_owned()];
@@ -1390,11 +1395,11 @@ pub(crate) fn start_then(
     });
     // An action that is converted runs as a typed job in process (`raul_ui_service::direct`); the page reads its
     // answer the same way, so nothing above this call knows the difference.
-    let started = match cx.jobs.direct_job(command.id, &command.rest()) {
+    let started = match cx.jobs.direct_job(command.id, &rest) {
         Some(job) if then.is_none() => cx.jobs.start_direct(entry.action, job, entry.writes),
         _ => cx
             .jobs
-            .start_then(entry.action, entry.args(command.rest()), then, entry.writes),
+            .start_then(entry.action, entry.args(rest), then, entry.writes),
     };
     started.map_err(|e| match e {
         JobError::Busy(_) => msg::JOB_BUSY,

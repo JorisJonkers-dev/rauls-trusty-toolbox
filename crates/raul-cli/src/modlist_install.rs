@@ -15,14 +15,14 @@ use std::path::{Path, PathBuf};
 use nvmod_api::downloads::{InstallRequest, downloads_dir};
 use nvmod_api::install::{InstallOutput, LimitOverrides, Placement};
 use nvmod_api::loadorder::{SortMode, SortRequest};
-use nvmod_api::mods::{Change, ChangeRequest};
+use nvmod_api::mods::{AdoptRequest, Change, ChangeRequest};
 use nvmod_api::{CancelToken, NoProgress, Outcome};
-use nvmod_instance::NvmodInstance;
+use nvmod_instance::{NvmodInstance, find_ci};
 use nvmod_modinstall::mods;
 use raul_core::context::Context;
 use raul_core::pinned::{MasterlistPin, masterlist};
 use raul_modlist::install::{InstallPlan, Place, Step, plan_install};
-use raul_modlist::{ModList, PluginOrder};
+use raul_modlist::{ModList, PluginOrder, Source};
 use serde_json::{Value, json};
 
 const USAGE_LINE: &str = "modlist install takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
@@ -124,10 +124,11 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             "no Instance: pass --instance <dir> or run `raul config set storage.root <dir>`".into(),
         );
     };
-    let (profile, present) = match present_mods(&root, flags.profile.as_deref()) {
-        Ok(x) => x,
-        Err(why) => return refuse(err, why),
-    };
+    let (profile, present) =
+        match present_mods(&root, flags.profile.as_deref(), &list, flags.dry_run) {
+            Ok(x) => x,
+            Err(why) => return refuse(err, why),
+        };
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
     let plan = plan_install(&list, &present, &archives_in(&dir));
 
@@ -192,13 +193,89 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     }
 }
 
-/// The Profile and the names of the Mods it lists whose folders exist.
-fn present_mods(root: &Path, profile: Option<&str>) -> Result<(String, Vec<String>), String> {
+/// The refusal of a collection that needs Tale of Two Wastelands when the Instance does not have it.
+const NEEDS_TTW: &str = "This collection requires Tale of Two Wastelands. Install TTW first.";
+
+/// Whether the collection has a Mod that is built from the person's own files, which only Tale of Two Wastelands is.
+fn needs_ttw(list: &ModList) -> bool {
+    list.mods
+        .iter()
+        .any(|m| m.enabled && matches!(m.source, Source::Tool { .. }))
+}
+
+/// The Profile the collection goes onto, and whether it exists. A named Profile is used, and made when it is new.
+/// Without a name, the Profile the Instance resolves is used; when the Instance has no Profile yet, a new one named
+/// `new_name` is made. Several Profiles and none named is still a refusal. A dry run makes nothing.
+fn target_profile(
+    root: &Path,
+    named: Option<&str>,
+    new_name: &str,
+    dry_run: bool,
+) -> Result<(String, bool), String> {
     let instance =
         NvmodInstance::open_read_only(root).map_err(|e| format!("{}: {e}", root.display()))?;
-    let profile = instance
-        .resolve_profile(profile)
-        .map_err(|e| e.to_string())?;
+    match instance.resolve_profile(named) {
+        Ok(profile) => return Ok((profile, true)),
+        Err(why) if named.is_none() && !instance.profiles().is_empty() => {
+            return Err(why.to_string());
+        }
+        Err(_) => {}
+    }
+    let wanted = named.unwrap_or(new_name).to_owned();
+    if !dry_run {
+        NvmodInstance::open(root)
+            .and_then(|writable| writable.create_profile(&wanted).map(|()| writable))
+            .map_err(|e| format!("could not make the profile `{wanted}`: {e}"))?;
+    }
+    Ok((wanted, !dry_run))
+}
+
+/// Enables Tale of Two Wastelands in `profile` when the Instance has it but the profile does not list it.
+fn enable_ttw(root: &Path, profile: &str) -> Result<(), String> {
+    let instance =
+        NvmodInstance::open_read_only(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let listed = mods::list(&instance, profile)
+        .iter()
+        .any(|row| row.kind == "mod" && row.name.eq_ignore_ascii_case(raul_drivers::ttw::MOD_NAME));
+    if listed {
+        return Ok(());
+    }
+    let request = AdoptRequest {
+        instance: root.to_path_buf(),
+        profile: Some(profile.to_owned()),
+        name: raul_drivers::ttw::MOD_NAME.to_owned(),
+        enabled: true,
+        to: None,
+        dry_run: false,
+    };
+    nvmod_api::mods::adopt(&request, &mut NoProgress, &CancelToken::new())
+        .map(|_| ())
+        .map_err(|e| e.summary)
+}
+
+/// The Profile the collection installs into and the names of the Mods it lists whose folders exist. The Profile is
+/// made when the collection needs it and the Instance has none (named after the collection, or the one given). A
+/// collection that needs Tale of Two Wastelands is refused, before anything is made, when the Instance lacks it.
+pub(crate) fn present_mods(
+    root: &Path,
+    named: Option<&str>,
+    list: &ModList,
+    dry_run: bool,
+) -> Result<(String, Vec<String>), String> {
+    let needs = needs_ttw(list);
+    // A dry run previews the collection, TTW or not; only an install needs TTW in the Instance.
+    if needs && !dry_run && find_ci(&root.join("mods"), raul_drivers::ttw::MOD_NAME).is_none() {
+        return Err(NEEDS_TTW.to_owned());
+    }
+    let (profile, exists) = target_profile(root, named, &list.name, dry_run)?;
+    if !exists {
+        return Ok((profile, Vec::new()));
+    }
+    if needs && !dry_run {
+        enable_ttw(root, &profile)?;
+    }
+    let instance =
+        NvmodInstance::open_read_only(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let present = mods::list(&instance, &profile)
         .into_iter()
         .filter(|row| row.kind == "mod" && row.installed)

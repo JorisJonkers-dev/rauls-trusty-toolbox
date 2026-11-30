@@ -233,6 +233,10 @@ fn report(out: &mut dyn Write, err: &mut dyn Write, outcome: &ttw::Outcome) {
         return;
     }
     let text = match &r.mod_name {
+        Some(name) if r.profile.is_empty() => format!(
+            "raul ttw: added `{name}` to the Instance ({} files); it is not in a profile yet, so it is off until one enables it (`raul mods adopt`)\n",
+            r.files.unwrap_or(0),
+        ),
         Some(name) => format!(
             "raul ttw: added `{name}` to profile `{}` ({} files); enabled {}\n",
             r.profile,

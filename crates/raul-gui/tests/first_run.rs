@@ -14,7 +14,7 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::load_order::SORT;
-use raul_gui::pages::setup::{FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, TTW_SKIP};
+use raul_gui::pages::setup::{FINISH, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, TTW_SKIP};
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_service::{Exec, InProcessExec};
@@ -288,14 +288,42 @@ fn the_wizard_walks_to_home_on_the_real_raul_and_reads_what_it_prints() {
         h.query_by_label_contains("to download").is_some(),
         "the Beautiful card says what is still to download"
     );
+    // The bundled list is built from Tale of Two Wastelands, and an install of it is refused without that Mod in the
+    // Instance. The synthetic machine has it (a TTW build added earlier, as the owner would have), so the install runs.
+    nvmod_testkit::write_file(
+        &f.instance(),
+        "mods/Tale of Two Wastelands/TTW.esm",
+        &nvmod_testkit::PluginBuilder::master().build(),
+    );
     h.get_by_label(NEXT).click();
     settle(&mut h);
+    // The setup made one profile, named for its card once the install ran, and the Instance has it under that name.
+    let made: Vec<String> = std::fs::read_dir(f.instance().join("profiles"))
+        .expect("the profiles folder")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(made.len(), 1, "one profile, the setup's: {made:?}");
     assert!(
-        f.instance().join("profiles/Default").is_dir(),
-        "the real install ran on the default profile"
+        f.instance()
+            .join("profiles")
+            .join(&made[0])
+            .join("modlist.txt")
+            .is_file(),
+        "the install wrote that profile's list"
     );
-    h.get_by_label(LATER).click();
+    // The Mods step: none of the archives is here, so the Mods wait; Skip for now leaves them for the Mods page.
+    assert!(
+        h.query_by_label_contains("Raul gets the mods of").is_some(),
+        "the Beautiful card goes on to its Mods step"
+    );
+    h.get_by_label("Skip for now").click();
     settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Later: finish the mods first")
+            .is_some(),
+        "LOD waits for the skipped Mods"
+    );
     h.get_by_label(NEXT).click();
     settle(&mut h);
     h.get_by_label(FINISH).click();

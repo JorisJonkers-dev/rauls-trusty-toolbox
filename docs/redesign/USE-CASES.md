@@ -6,7 +6,7 @@ Function ids (F-...) for each story are in `FUNCTIONALITY.md`.
 | Use case | Stories |
 |---|---|
 | UC-1 First start to first play | 20 |
-| UC-2 Add and organise mods | 20 |
+| UC-2 Install and organise mods | 20 |
 | UC-3 Organise with groups | 7 |
 | UC-4 Change the load order | 9 |
 | UC-5 Keep a stable setup | 14 |
@@ -47,7 +47,7 @@ Feature files: `features/lists.feature`, `features/start.feature`
 - US-LISTS-13: Mods step of a collection profile in setup
 - US-EXTRA-09: Import a Mod Organizer 2 profile in setup
 
-## UC-2 Add and organise mods
+## UC-2 Install and organise mods
 
 Install an archive with options, find it, enable or disable it, move it, delete it.
 
@@ -192,7 +192,7 @@ Feature files: `features/lists.feature`, `features/mods.feature`, `features/page
 - US-PAGES-19: Install is blocked on low disk space
 - US-PAGES-20: Install TTW with progress, cancel and finish
 - US-MODS-05: Turn Tale of Two Wastelands off and check for an update
-- US-MODS-06: Add Tale of Two Wastelands when it is not added yet
+- US-MODS-06: Install Tale of Two Wastelands when it is not installed yet
 - US-MODS-33: The Tale of Two Wastelands group lists its DLC switches
 - US-EXTRA-06: Find the TTW file in Downloads
 

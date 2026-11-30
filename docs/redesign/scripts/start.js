@@ -79,7 +79,7 @@ async function wizardGameAndStorage(r, storeIdx) {
     await r.click(act('wizTtw', 'add'));
     await pg.waitForTimeout(2000);
     await r.shot('ttw-installing');
-    await r.wait('added');
+    await r.wait('installed');
     await r.shot('ttw-added');
     await r.click(act('wizNext'));
     await r.shot('profile-cards');
@@ -177,7 +177,7 @@ async function wizardGameAndStorage(r, storeIdx) {
     await r.wait('Found', 8000);
     await r.click(act('wizTtw', 'skip'));
     await r.shot('ttw-skipped');
-    ok((await r.text()).includes('Installed shows TTW as Not added, with an Add button.'), 'B: skipped TTW banner text');
+    ok((await r.text()).includes('Installed shows TTW as Not installed, with an Install button.'), 'B: skipped TTW banner text');
     await r.click(act('wizTtw', 'undo'));
     await r.click(act('wizTtw', 'skip'));
     await r.click(act('wizNext'));

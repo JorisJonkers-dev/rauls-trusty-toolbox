@@ -238,9 +238,18 @@ impl Fixture {
         self.window_with(sweep, bench, Pics::Write(Vec::new()), state)
     }
 
+    /// A window on the Stability tests page, which the stability tests are about.
+    fn stability(&self, sweep: Script, bench: Bench) -> Harness<'static, App> {
+        let mut h = self.app(sweep, bench);
+        open_stability(&mut h);
+        h
+    }
+
     /// A window whose pictures are taken by `pics`.
     fn pictures_app(&self, pics: Pics) -> Harness<'static, App> {
-        self.window_with(Script::Pass, fps(&[]), pics, "state.json")
+        let mut h = self.window_with(Script::Pass, fps(&[]), pics, "state.json");
+        open_bench(&mut h);
+        h
     }
 
     fn window_with(
@@ -264,9 +273,7 @@ impl Fixture {
             });
         settle(&mut h);
         leave_setup(&mut h);
-        open_mods(&mut h);
-        h.get_by_label(TAB).click();
-        h.run_steps(4);
+        open_stability(&mut h);
         h
     }
 }
@@ -298,6 +305,31 @@ fn settle(h: &mut Harness<'static, App>) {
 fn open_mods(h: &mut Harness<'static, App>) {
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
     settle(h);
+}
+
+/// Opens the Test tab of the Mods page, where the benchmark card is.
+fn open_bench(h: &mut Harness<'static, App>) {
+    open_mods(h);
+    h.get_by_label(TAB).click();
+    h.run_steps(4);
+}
+
+/// Opens the Stability tests page from the sidebar.
+fn open_stability(h: &mut Harness<'static, App>) {
+    h.get_all_by_label(msg::PAGE_STABILITY)
+        .next()
+        .unwrap()
+        .click();
+    settle(h);
+}
+
+/// Opens the Stability tests page without waiting for the jobs that are held on purpose.
+fn open_stability_now(h: &mut Harness<'static, App>) {
+    h.get_all_by_label(msg::PAGE_STABILITY)
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(8);
 }
 
 fn open_home(h: &mut Harness<'static, App>) {
@@ -350,17 +382,19 @@ fn is_disabled(h: &Harness<'static, App>, label: &str) -> bool {
 
 /// Turns `Alpha` off from the Mod list tab and comes back to the Test tab.
 fn switch_alpha_off(h: &mut Harness<'static, App>) {
+    h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    settle(h);
     h.get_by_label(MOD_LIST).click();
     h.run_steps(4);
     h.get_by_label("Alpha").click();
     h.run_steps(4);
     h.get_by_label(&format!("{ENABLE_HOVER} Alpha")).click();
     settle(h);
-    h.get_by_label(TAB).click();
-    h.run_steps(4);
+    open_stability(h);
 }
 
 fn run_benchmark(h: &mut Harness<'static, App>) {
+    open_bench(h);
     h.get_by_label(RUN_BENCHMARK).click();
     settle(h);
 }
@@ -400,6 +434,7 @@ fn until_shown(h: &mut Harness<'static, App>, label: &str) -> bool {
 fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 55.0, 60.0]));
+    open_bench(&mut h);
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
     assert!(h.query_by_label(CHART_EMPTY).is_none());
     run_benchmark(&mut h);
@@ -508,7 +543,8 @@ fn the_history_is_saved_and_a_restart_shows_it_again_with_its_setup_changes() {
         run_benchmark(&mut h);
         h.run_steps(4);
     }
-    let h = f.window(Script::Pass, fps(&[]), "state.json");
+    let mut h = f.window(Script::Pass, fps(&[]), "state.json");
+    open_bench(&mut h);
     assert!(
         h.query_by_label(NO_BENCHMARK).is_none(),
         "the runs came back"
@@ -526,10 +562,10 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
     let mut h = f.app(Script::Pass, Bench::Hold(latch.clone(), 58.0));
+    open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
     assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
-    assert!(is_disabled(&h, RUN_STABILITY), "one game at a time");
     open_home_now(&mut h);
     latch.store(true, Ordering::SeqCst);
     let toast = BENCH_DONE.replace("{fps}", "58");
@@ -538,7 +574,7 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
         "the result is taken in on Home, not when the tab is next opened"
     );
     settle(&mut h);
-    open_mods(&mut h);
+    open_bench(&mut h);
     assert!(h.query_by_label(BENCHMARK_RUNNING).is_none());
     assert!(h.query_by_label_contains("1 % low: 35 fps").is_some());
     assert!(
@@ -552,6 +588,7 @@ fn cancelling_the_benchmark_keeps_the_last_result_and_adds_no_run() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
     let mut h = f.app(Script::Pass, Bench::Hold(latch, 58.0));
+    open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
     h.get_by_label(CANCEL_RUN).click();
@@ -591,7 +628,7 @@ fn a_benchmark_that_cannot_run_says_why_in_the_log() {
 #[test]
 fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     assert!(h.query_by_label(&format!("{KNOWN_STABLE} · 0")).is_some());
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -605,7 +642,7 @@ fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches(
         "it is the setup now"
     );
     assert!(
-        h.query_all_by_label_contains("80 places").count() >= 2,
+        h.query_all_by_label_contains("80 cells").count() >= 2,
         "the card's last result and the list's row"
     );
     assert!(h.query_by_label(KNOWN_NONE).is_none());
@@ -624,7 +661,7 @@ fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches(
 #[test]
 fn an_empty_list_of_known_stable_setups_says_so_when_it_is_opened() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     h.get_by_label(&format!("{KNOWN_STABLE} · 0")).click();
     h.run_steps(4);
     assert!(h.query_by_label(KNOWN_NONE).is_some());
@@ -633,7 +670,7 @@ fn an_empty_list_of_known_stable_setups_says_so_when_it_is_opened() {
 #[test]
 fn a_crash_shows_where_and_show_in_log_opens_the_errors_with_what_the_engine_said() {
     let f = Fixture::new();
-    let mut h = f.app(Script::StopAt(3), fps(&[]));
+    let mut h = f.stability(Script::StopAt(3), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label(CRASHED).is_some());
@@ -673,7 +710,7 @@ fn the_engines_warnings_reach_the_log_with_their_times_and_the_filter_and_search
             text: "Script error in Quest".to_owned(),
         },
     ];
-    let mut h = f.app(Script::PassWith(lines), fps(&[]));
+    let mut h = f.stability(Script::PassWith(lines), fps(&[]));
     assert!(h.query_by_label(LOG_NONE).is_some());
     assert!(h.query_by_label(LOG_CLEAN).is_some());
     press_last(&mut h, RUN_STABILITY);
@@ -739,18 +776,17 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
  {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
-    let mut h = f.app(Script::Hold(latch.clone()), fps(&[]));
+    let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     assert!(
-        h.query_by_label_contains("Loading places · 1 of 80")
+        h.query_by_label_contains("Loading cells · 1 of 80")
             .is_some()
     );
-    assert!(is_disabled(&h, RUN_BENCHMARK), "one game at a time");
     open_home_now(&mut h);
-    open_mods_now(&mut h);
+    open_stability_now(&mut h);
     assert!(
-        h.query_by_label_contains("Loading places · ").is_some(),
+        h.query_by_label_contains("Loading cells · ").is_some(),
         "the run is still going when the page is back"
     );
     open_home_now(&mut h);
@@ -761,10 +797,10 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
         record.is_known_stable(&signature(&setup(true))),
         "the pass was recorded while Home was open"
     );
-    open_mods(&mut h);
+    open_stability(&mut h);
     assert!(h.query_by_label(PASSED).is_some());
     assert!(h.query_by_label(STABLE_NOW).is_some());
-    assert!(!is_disabled(&h, RUN_BENCHMARK), "the game is free again");
+    assert!(!is_disabled(&h, RUN_STABILITY), "the game is free again");
 }
 
 #[test]
@@ -772,7 +808,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
 {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
-    let mut h = f.app(Script::HoldThenCrash(latch.clone()), fps(&[]));
+    let mut h = f.stability(Script::HoldThenCrash(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     open_home_now(&mut h);
@@ -780,7 +816,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
     settle(&mut h);
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup(true))));
-    open_mods(&mut h);
+    open_stability(&mut h);
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
@@ -793,7 +829,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
 fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
-    let mut h = f.app(Script::Hold(latch.clone()), fps(&[]));
+    let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     h.get_by_label(CANCEL_RUN).click();
@@ -809,7 +845,7 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
 #[test]
 fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Refuse("the Instance is in use"), fps(&[]));
+    let mut h = f.stability(Script::Refuse("the Instance is in use"), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
@@ -820,7 +856,7 @@ fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
 #[test]
 fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to_the_stable_one() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     // The banner on this tab starts the run; the button of the same name on the card is the second.
     h.get_all_by_label(RUN_STABILITY).next().unwrap().click();
     settle(&mut h);
@@ -830,7 +866,7 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
     assert_eq!(f.modlist(), ["-Alpha", "+Beta"]);
     // The setup is untested again: Home sees it, and the banner here offers to go back.
     open_home(&mut h);
-    open_mods(&mut h);
+    open_stability(&mut h);
     h.get_by_label("Revert to last stable").click();
     settle(&mut h);
     h.get_by_label("Go back").click();
@@ -845,7 +881,7 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
 #[test]
 fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     assert!(h.query_by_label("Not now").is_some());
     h.get_by_label("Not now").click();
     settle(&mut h);
@@ -1212,13 +1248,11 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
     let mut h = f.pictures_app(Pics::Hold(latch.clone()));
+    open_bench(&mut h);
     h.get_by_label("Take pictures").click();
     h.run_steps(6);
     assert!(h.query_by_label("Taking pictures").is_some());
-    assert!(
-        is_disabled(&h, RUN_BENCHMARK) && is_disabled(&h, RUN_STABILITY),
-        "one game at a time"
-    );
+    assert!(is_disabled(&h, RUN_BENCHMARK), "one game at a time");
     open_home_now(&mut h);
     open_mods_now(&mut h);
     assert!(
@@ -1358,7 +1392,7 @@ fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
         text: "Missing texture in Sample Pack".to_owned(),
     }];
     {
-        let mut h = f.app(Script::PassWith(lines), fps(&[]));
+        let mut h = f.stability(Script::PassWith(lines), fps(&[]));
         press_last(&mut h, RUN_STABILITY);
         settle(&mut h);
         h.run_steps(4);
@@ -1386,12 +1420,20 @@ fn the_tab_works_in_high_contrast_with_reduced_motion_and_larger_text() {
         run_benchmark(&mut h);
         run_benchmark(&mut h);
         // Every control keeps its name, and the points of the chart can still be read.
-        for label in [RUN_BENCHMARK, RUN_STABILITY, "Take pictures", "Log"] {
+        for label in [RUN_BENCHMARK, "Take pictures"] {
             assert!(
                 h.query_all_by_label(label).count() >= 1,
                 "{label} in {appearance}"
             );
         }
+        open_stability(&mut h);
+        for label in [RUN_STABILITY, "Log"] {
+            assert!(
+                h.query_all_by_label(label).count() >= 1,
+                "{label} in {appearance}"
+            );
+        }
+        open_bench(&mut h);
         assert_eq!(
             named(&h, egui::accesskit::Role::Button, "fps average, ").len(),
             2,
@@ -1420,8 +1462,7 @@ fn the_tab_fits_the_smallest_window_and_every_control_can_still_be_reached() {
         });
     settle(&mut h);
     leave_setup(&mut h);
-    open_mods(&mut h);
-    h.get_by_label(TAB).click();
+    open_bench(&mut h);
     h.run_steps(6);
     // Everything is on the page, in a column, and scrolls: a control that is off screen is scrolled to and used.
     h.get_by_label(RUN_BENCHMARK).scroll_to_me();
@@ -1483,22 +1524,23 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
         });
     settle(&mut h);
     leave_setup(&mut h);
-    open_mods(&mut h);
-    h.get_by_label(TAB).click();
-    h.run_steps(4);
     run_benchmark(&mut h);
+    assert!(h.query_by_label_contains(COULD_NOT_BENCH).is_some());
+    open_stability(&mut h);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
+    assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
+    open_bench(&mut h);
     h.get_by_label("Take pictures").click();
     settle(&mut h);
-    assert!(h.query_by_label_contains(COULD_NOT_BENCH).is_some());
-    assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
     assert!(
         h.query_by_label_contains("The pictures could not be taken")
             .is_some()
     );
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
-    assert!(!is_disabled(&h, RUN_BENCHMARK) && !is_disabled(&h, RUN_STABILITY));
+    assert!(!is_disabled(&h, RUN_BENCHMARK));
     assert!(!is_disabled(&h, "Take pictures"));
     assert!(h.query_by_label("No pictures yet.").is_some());
+    open_stability(&mut h);
+    assert!(!is_disabled(&h, RUN_STABILITY));
 }

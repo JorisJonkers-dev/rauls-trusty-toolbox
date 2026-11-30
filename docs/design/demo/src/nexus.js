@@ -158,7 +158,7 @@ function nxcStop() { delete J.nxc; if (NXCT) { clearInterval(NXCT); NXCT = null;
 const nxcHere = L => { const need = L.mods.filter(m => m.on && (m.src === 'nexus' || m.src === 'url')); return [need.filter(m => MLS().dl[L.id + ':' + m.id] === 'ready').length, need.length]; };
 function nxcKick() {
   const a = MLS().add; if (!a || (a.state !== 'running' && a.state !== 'hand')) return;
-  if (!J.nxc) job('nxc', 1e9, null, { label: `Adding ${mlGet(a.list).name}` });
+  if (!J.nxc) job('nxc', 1e9, null, { label: `Installing ${mlGet(a.list).name}` });
   if (!NXCT) NXCT = setInterval(nxcStep, 380);
 }
 function nxcStep() {
@@ -190,7 +190,7 @@ function nxcCard() {
   const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Download by hand' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
   const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', `${nxcHere(L)[0]} of ${nxcHere(L)[1]} here`) : stt('warn', 'Paused')}</span></div>`).join('');
   const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
-  return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Adding ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
+  return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }
 function nxcDlg(d, wrap) {
   const p = P();
@@ -199,7 +199,7 @@ function nxcDlg(d, wrap) {
   if (d.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
   const L = d.L, need = mlNeedsTtw(L, p);
   return wrap(esc(L.name), `<dl class="kv" style="margin-bottom:12px"><dt>Curator</dt><dd>${esc(L.nexus.curator)}</dd><dt>Revision</dt><dd>${L.nexus.rev}</dd><dt>Mods</dt><dd>${L.mods.length} in ${plural(L.groups.length, 'group')}</dd><dt>Size</dt><dd>${mlSz(mlTotal(L))}</dd><dt>Downloads</dt><dd>${nxPremium() ? 'Automatic with your Premium account' : 'By hand. The Toolbox picks the files up.'}</dd></dl>
-    ${need ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">It requires Tale of Two Wastelands</div><div class="bs">${S.g.ttwInstalled ? 'It is enabled for the new profile.' : 'Add TTW first to install it.'}</div></div></div>` : ''}
+    ${need ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">It requires Tale of Two Wastelands</div><div class="bs">${S.g.ttwInstalled ? 'It is enabled for the new profile.' : 'Install TTW first.'}</div></div></div>` : ''}
     <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Add it as</span>${seg([['new', 'New profile with everything enabled'], ['here', `Add to ${esc(p.name)}`]], d.mode, 'nxcMode', 'Where it goes')}</div>
     ${d.mode === 'new' ? `<div class="field" style="margin-top:12px"><label for="nxcNm">Name of the profile</label><input id="nxcNm" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="nxcNm" data-k="nxcnm" maxlength="60" autocomplete="off">${d.nerr ? `<div class="hint err">${esc(d.nerr)}</div>` : ''}</div>` : ''}
     <p>It downloads, installs, sorts the load order and builds the LOD with the default settings.</p>`,

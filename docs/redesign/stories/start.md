@@ -45,16 +45,16 @@ Screens: screenshots/09-wizard-4-engine.png, screenshots/10-wizard-4-engine-inst
 Demo handlers: A.wizEngine, scen "dl"
 
 ### US-START-05 Tale of Two Wastelands: now, later, or skip
-As a player, I want to add TTW now, or skip it and add it later from Installed, so that setup does not force an optional add-on.
+As a player, I want to install TTW now, or skip it and install it later from Installed, so that setup does not force an optional add-on.
 Acceptance:
-- Heading "Tale of Two Wastelands" with tag "Optional"; "Plays Fallout 3 inside New Vegas. You can add it later from Installed."
+- Heading "Tale of Two Wastelands" with tag "Optional"; "Plays Fallout 3 inside New Vegas. You can install it later from Installed."
 - Rows "Fallout 3" (found from the library, or "Not found" with Browse… and Find) and "TTW installer file" with the path of the file (for example "C:\Users\Player\Downloads\TTW_3.4.0.mpi", status "Found").
-- Undecided buttons: "Skip for now" (ghost) and "Add TTW" (secondary, disabled until Fallout 3 is found, the installer file is found and there is room). Next disabled until decided.
-- "Add TTW" runs about 6 s with progress labels "Checking the Fallout 3 files", "Converting sound", "Building archives", "Patching plugins"; banner "TTW 3.4 added" / "It shows in Installed, pinned at the top."
-- "Skip for now" gives banner "Skipped" / "Installed shows TTW as Not added, with an Add button." and "Add TTW instead" (ghost) to undo. Next enabled.
-- Fallout 3 missing: status "Not found", Add TTW disabled; Browse… then picking "Steam library" makes it "Found". The picker is titled "Pick the Fallout 3 folder".
-- The TTW installer file: the row shows the path and "Found" when the file is in Downloads; Browse… opens "Pick the TTW installer file"; Find looks in Downloads. When it is not there the status reads "Not found", Browse… and Find are shown and "Add TTW" stays disabled. Find shows "Looking…", then "Watching Downloads" with the sub line "Waiting for the file" for about 6 s; when the file arrives the row says "Found" and the toast reads "TTW_3.4.0.mpi arrived in your Downloads".
-- Less than 25 GB free: the banner "Not enough space for TTW" says TTW requires 25 GB and gives the free space of the storage folder, with "Add TTW" disabled and "Skip for now" still there.
+- Undecided buttons: "Skip for now" (ghost) and "Install TTW" (secondary, disabled until Fallout 3 is found, the installer file is found and there is room). Next disabled until decided.
+- "Install TTW" runs about 6 s with progress labels "Checking the Fallout 3 files", "Converting sound", "Building archives", "Patching plugins"; banner "TTW 3.4 installed" / "It shows in Installed, pinned at the top."
+- "Skip for now" gives banner "Skipped" / "Installed shows TTW as Not installed, with an Install button." and "Install TTW instead" (ghost) to undo. Next enabled.
+- Fallout 3 missing: status "Not found", Install TTW disabled; Browse… then picking "Steam library" makes it "Found". The picker is titled "Pick the Fallout 3 folder".
+- The TTW installer file: the row shows the path and "Found" when the file is in Downloads; Browse… opens "Pick the TTW installer file"; Find looks in Downloads. When it is not there the status reads "Not found", Browse… and Find are shown and "Install TTW" stays disabled. Find shows "Looking…", then "Watching Downloads" with the sub line "Waiting for the file" for about 6 s; when the file arrives the row says "Found" and the toast reads "TTW_3.4.0.mpi arrived in your Downloads".
+- Less than 25 GB free: the banner "Not enough space for TTW" says TTW requires 25 GB and gives the free space of the storage folder, with "Install TTW" disabled and "Skip for now" still there.
 Screens: screenshots/11-wizard-5-ttw.png, screenshots/12-wizard-5-ttw-installing.png, screenshots/13-wizard-5-ttw-added.png
 Demo handlers: A.wizTtw (add, skip, undo), A.findFolder (wfo3), A.pickFolder (wfo3), A.ttwFind, scen "fo3", scen "ttwFile", ttwRoom (TTW_GB 25)
 
@@ -64,9 +64,9 @@ Acceptance:
 - Cards (radio group) with the note "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.":
   - Vanilla+ "Tested stable", "The base game with fixes and a few light touches.", "6 mods enabled".
   - Beautiful "Tested stable", "Textures, light and weather turned up.", "10 mods enabled" (default).
-  - Hardcore "Both wastelands, tougher rules, fewer caps.", "7 mods enabled · uses TTW" (plus ", add it later" when TTW is not added), not tested.
+  - Hardcore "Both wastelands, tougher rules, fewer caps.", "7 mods enabled · uses TTW" (plus ", install it later" when TTW is not installed), not tested.
   - Empty "Every mod disabled. Build your own setup.", "0 mods enabled".
-  - Beautiful list "A collection: 332 mods, installed in order from your downloads.", "Requires TTW". Choosing it adds the Mods step (US-LISTS-13).
+  - Beautiful is the Beautiful collection ("332 mods enabled · requires TTW"): the Mods step installs it (US-LISTS-13). Vanilla+ and Hardcore get the same Mods step with their own mods.
   - Import a collection "Start from a TOML file. You see it before anything changes.", "From a file". Choosing it opens the import after setup (US-IMPORT-01).
 - Choosing a card sets aria-checked on it. Next is always enabled.
 - Below the cards, banner "Coming from Mod Organizer 2?" with "Import a profile…" (MO2 import: US-EXTRA-09). After an MO2 import the banner reads "<profile>, from Mod Organizer 2" with "Change".
@@ -89,7 +89,7 @@ Demo handlers: A.wizQ, A.wizFar (build, later, undo)
 As a player, I want a summary and one button into Home, so that I can start playing.
 Acceptance:
 - Heading "You're set." with "Press Play any time. Raul checks your setup first."
-- Summary rows: Fallout: New Vegas (Found), Toolbox storage (free GB, warn if under 20), Engine (0.24.0), Tale of Two Wastelands (Added / Not added), Profile (chip), LOD (Built / Not built).
+- Summary rows: Fallout: New Vegas (Found), Toolbox storage (free GB, warn if under 20), Engine (0.24.0), Tale of Two Wastelands (Installed / Not installed), Profile (chip), LOD (Built / Not built).
 - Buttons "Back" and "Go to Home" (primary).
 - Finish lands on Home. No toast is shown. An empty profile is saved as "My profile".
 Screens: screenshots/17-wizard-8-done.png, screenshots/18-home-after-setup.png, screenshots/88-home-skipped-ttw-later-far.png
@@ -129,7 +129,7 @@ Demo handlers: A.nav, ROWNAV map
 ### US-START-12 Home after skipping optional steps
 As a player who skipped TTW and LOD, I want Home to show what is still open, so that I know what to do later.
 Acceptance:
-- Empty profile, TTW skipped, LOD later: status "Ready, with warnings"; Checks rows "Tale of Two Wastelands" "Not added" and "LOD" "Not built"; Playtime "0 h", Last played "Not yet".
+- Empty profile, TTW skipped, LOD later: status "Ready, with warnings"; Checks rows "Tale of Two Wastelands" "Not installed" and "LOD" "Not built"; Playtime "0 h", Last played "Not yet".
 - No whole-setup skip exists: the wizard covers the window until "Go to Home".
 Screens: screenshots/88-home-skipped-ttw-later-far.png
 Demo handlers: A.wizFinish
@@ -139,7 +139,7 @@ As a player, I want Play to check my setup first and warn me, so that I do not s
 Acceptance:
 - Play runs 8 checks in order (game, storage, engine, TTW, mods, load order, LOD, version), about 380 ms each; 9 when a collection's mods are still to install (US-START-18). Top button "Checking n/8" (disabled); status "Checking before play"; big line "Checking this profile" with "Check n of 8"; progress bar; Cancel.
 - Cancel stops the checks and returns to the normal Home.
-- With warnings: status "Ready, with warnings", the card "Before you play: N warnings" with rows, each with its tag and a fix button (for example "Add TTW…", "Sort…", "Build LOD", "Run stability test", "Revert to last stable version"); the card has the button "Cancel" only. The top bar shows "Play anyway" (primary) and starts the game.
+- With warnings: status "Ready, with warnings", the card "Before you play: N warnings" with rows, each with its tag and a fix button (for example "Install TTW…", "Sort…", "Build LOD", "Run stability test", "Revert to last stable version"); the card has the button "Cancel" only. The top bar shows "Play anyway" (primary) and starts the game.
 - No warnings: goes straight to "Starting…" (top button), then "Starting the game" / "Loading your mods" for 1.5 s, then Playing.
 Screens: screenshots/21-play-checking.png, screenshots/22-play-result-beautiful.png
 Demo handlers: A.play, A.playCancel, A.playAnyway, startGame, checks()
@@ -183,9 +183,9 @@ Demo handlers: A.resetAll, A.doReset, A.secS (adv)
 ### US-START-18 Finish setup with the collection's mods still to install
 As a player who chose a collection profile, I want to finish setup before its mods are in, so that I can get them later from Collections.
 Acceptance:
-- On the Mods step, "Finish later" (ghost) moves on to LOD while the header keeps counting the Mods step. The LOD step says "Later: finish the mods first" with "LOD is built from your mods. N mods still to install. You can build it from the LOD page." and "Next" is enabled; no build decision is asked.
-- The Done summary shows Profile "Beautiful list" and LOD "Not built".
-- Home is "Ready, with warnings"; the Checks row "Mods not complete" reads "N mods to go" and opens Collections with the profile's plan (US-LISTS-02). Play checks it as one more item.
+- On the Mods step, "Skip for now" (ghost) moves on to LOD while the header keeps counting the Mods step. The LOD step says "Later: finish the mods first" with "LOD is built from your mods. N mods still to install. You can build it from the LOD page." and "Next" is enabled; no build decision is asked.
+- The Done summary shows Profile "Beautiful" and LOD "Not built".
+- Home is "Ready, with warnings"; the Checks row "Mods not complete" reads "N mods missing" and opens Collections with the profile's plan (US-LISTS-02). Play checks it as one more item.
 Screens: screenshots/NN-wizard-7-lod.png, screenshots/62-home-missing-master.png
 Demo handlers: A.wizModsLater, wizModsLeft, modslater check
 

@@ -21,7 +21,7 @@ against `SHA256SUMS` as described in [Getting started](getting-started.md). Sign
 
 ## Is Tale of Two Wastelands required?
 
-No. It is optional, and you can add it later.
+No. It is optional, and you can install it later.
 
 ## What is LOD?
 

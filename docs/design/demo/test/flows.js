@@ -45,11 +45,11 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
 
   // ---------- the changes bar and the View changes dialog
   await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(400);
-  await click(act('modToggle', 'wfo'));
+  const mid = await ev(() => P().mods.find(m => m.on).id); await click(act('modToggle', mid));
   ok(await until(() => document.querySelector('.abar') && document.querySelector('.abar').innerText.includes('You have unsaved changes')), 'a change shows the changes bar');
   ok(!(await ev(() => !!document.querySelector('.toast'))) , 'a visible change makes no toast');
   await click(act('vChanges')); ok(await until(() => !!document.querySelector('.dlg')), 'View changes opens'); const d = await pg.locator('.dlg').innerText();
-  ok(/Discard all/.test(d) && /Create new version…/.test(d) && /Save to /.test(d) && d.includes('disabled → enabled'), 'the dialog has sections with before → after and Discard all, Create new version…, Save to');
+  ok(/Discard all/.test(d) && /Create new version…/.test(d) && /Save to /.test(d) && /disabled|enabled/.test(d) && d.includes(' → '), 'the dialog has sections with before → after and Discard all, Create new version…, Save to');
   await pg.keyboard.press('Escape'); await until(() => !document.querySelector('.dlg'));
 
   // ---------- Game settings: global, Save changes, INI files
@@ -66,14 +66,14 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   await click(act('gsTab', 'ui')); await click(act('gsOpen', 'shadow')); await click(act('gsHand', 'shadow')); await w(200); ok((await text()).includes('Open in INI'), 'Edit in the INI file instead gives Open in INI');
   await click(act('gsLine', 'shadow')); await w(250); ok(await ev(() => U.gtab === 'ini'), 'Open in INI jumps to the line'); await click(act('gsDiscard'));
 
-  // ---------- the setup Mods step and Finish later
+  // ---------- the setup Mods step and Skip for now
   await fresh();
   const next = async () => { await click(act('wizNext')); };
   await next(); await until(() => document.querySelector('#app').innerText.includes('Found')); await next(); await next(); await click(act('wizEngine')); await until(() => document.querySelector('#app').innerText.includes('Installed'), null, 10000); await next(); await click(act('wizTtw', 'skip')); await next();
-  ok(await ev(() => document.querySelectorAll('.pcard').length === 6), 'the profile step has six cards (three examples, Empty, a collection, an import)');
-  await click(act('wizProf', 'mlist')); await next(); await w(300);
-  t = await text(); ok(t.includes('step 7 of 9') && /Mods/.test(t) && t.includes('requires Tale of Two Wastelands'), 'a collection profile adds a Mods step (step 7 of 9)');
-  await click(act('wizModsLater')); await w(300); ok((await text()).includes('LOD'), 'Finish later skips the install and goes on to LOD');
+  ok(await ev(() => document.querySelectorAll('.pcard').length === 5), 'the profile step has five cards (three examples, Empty, an import)');
+  await click(act('wizProf', 'beaut')); await next(); await w(300);
+  t = await text(); ok(t.includes('step 6 of 8') && /Mods/.test(t) && t.includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step (step 6 of 8)');
+  await click(act('wizModsLater')); await w(300); ok((await text()).includes('LOD'), 'Skip for now skips the install and goes on to LOD');
   await next(); await click(act('wizFinish')); await w(500);
   ok(await ev(() => !!S.g.modsLater), 'finishing with the mods left marks the setup as still to finish'); ok((await text()).includes('Mods'), 'Home lists the Mods check');
 

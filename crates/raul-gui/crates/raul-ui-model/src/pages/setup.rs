@@ -32,6 +32,8 @@ pub enum Step {
     Ttw,
     /// The name of the first profile.
     Profile,
+    /// The Mods of a collection profile: installed now, or left for later. Only there when the profile is a list.
+    Mods,
     /// The first far-view (LOD) build, or later.
     Lod,
     /// What was set up.
@@ -40,13 +42,14 @@ pub enum Step {
 
 impl Step {
     /// Every step, in order.
-    pub const ALL: [Step; 8] = [
+    pub const ALL: [Step; 9] = [
         Step::Welcome,
         Step::Game,
         Step::Storage,
         Step::Engine,
         Step::Ttw,
         Step::Profile,
+        Step::Mods,
         Step::Lod,
         Step::Done,
     ];
@@ -80,6 +83,7 @@ pub enum Choice {
 /// What the wizard remembers between runs, in the state file, so it resumes where it was left (CORE-06).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Progress {
     /// The step it was left on.
     pub step: Step,
@@ -98,6 +102,9 @@ pub struct Progress {
     pub left: bool,
     /// The wizard reached its end; opening it again starts over.
     pub finished: bool,
+    /// The Mods step was skipped with Skip for now; the Mods wait for the Mods page.
+    #[serde(default)]
+    pub mods_later: bool,
 }
 
 impl Progress {
@@ -380,8 +387,10 @@ pub enum Missing {
     Building,
     /// TTW is being installed.
     TtwInstalling,
-    /// The Mod list is being put into the Instance.
-    ProfileInstalling,
+    /// The Mods of the list are being put in.
+    ModsInstalling,
+    /// The Mods of the list are neither installed nor skipped.
+    ModsLeft,
 }
 
 #[derive(Deserialize)]
@@ -491,6 +500,7 @@ pub const FIRST_PROFILE: &str = "My profile";
 
 /// The state of the wizard.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct State {
     /// The step shown.
     pub step: Step,
@@ -540,6 +550,8 @@ pub struct State {
     pub profile: String,
     /// The names of the other profiles, which the first one may not take.
     pub other_profiles: Vec<String>,
+    /// The Mods step was skipped with Skip for now: the list's Mods are left for the Mods page.
+    pub mods_later: bool,
     /// The far view.
     pub far: Far,
     /// The far-view build's share done, 0 to 100, once known.
@@ -581,6 +593,7 @@ impl Default for State {
             far_percent: None,
             far_phase: String::new(),
             finished: false,
+            mods_later: false,
         }
     }
 }
@@ -622,6 +635,7 @@ impl State {
             started: self.step > Step::Welcome || self.finished,
             left: false,
             finished: self.finished,
+            mods_later: self.mods_later,
         }
     }
 
@@ -645,6 +659,7 @@ impl State {
             self.starting = starting;
             self.pick = Pick::Clicked;
         }
+        self.mods_later = progress.mods_later;
         self.clamp();
     }
 
@@ -758,10 +773,12 @@ impl State {
                 Some(Missing::TtwInstalling)
             }
             Step::Ttw if self.ttw == Choice::Undecided => Some(Missing::Ttw),
-            Step::Profile if self.list_install == Fetch::Loading => {
-                Some(Missing::ProfileInstalling)
-            }
             Step::Profile if self.profile_name().is_err() => Some(Missing::ProfileName),
+            Step::Mods if self.list_install == Fetch::Loading => Some(Missing::ModsInstalling),
+            Step::Mods if !self.mods_later && self.mods_left() != Some(0) => {
+                Some(Missing::ModsLeft)
+            }
+            Step::Lod if self.mods_waiting() => None,
             Step::Lod if self.far == Far::Building => Some(Missing::Building),
             Step::Lod if !matches!(self.far, Far::Built | Far::Later) => Some(Missing::Far),
             _ => None,
@@ -783,7 +800,7 @@ impl State {
             return false;
         }
         self.advancing = false;
-        match self.step.next() {
+        match self.next_step() {
             Some(next) => {
                 self.step = next;
                 self.found = None;
@@ -796,13 +813,62 @@ impl State {
 
     /// Goes back a step; the Engine and LOD steps keep what they did.
     pub fn back(&mut self) {
-        if let Some(previous) = self.step.previous() {
+        if let Some(previous) = self.previous_step() {
             self.step = previous;
             self.advancing = false;
             self.adding = false;
             self.found = None;
             self.find_failed = None;
         }
+    }
+
+    /// Whether the Mods step is there: the profile is a Mod list.
+    pub fn has_mods_step(&self) -> bool {
+        self.starting.list().is_some()
+    }
+
+    /// The step after this one, skipping Mods when the profile has none.
+    fn next_step(&self) -> Option<Step> {
+        let mut next = self.step.next();
+        while let Some(step) = next {
+            if step != Step::Mods || self.has_mods_step() {
+                break;
+            }
+            next = step.next();
+        }
+        next
+    }
+
+    /// The step before this one, skipping Mods when the profile has none.
+    fn previous_step(&self) -> Option<Step> {
+        let mut previous = self.step.previous();
+        while let Some(step) = previous {
+            if step != Step::Mods || self.has_mods_step() {
+                break;
+            }
+            previous = step.previous();
+        }
+        previous
+    }
+
+    /// The Mods the list still has to put in: the ones to download and the ones held, once it was installed; the
+    /// ones ready as well, before. `None` until the list was read.
+    pub fn mods_left(&self) -> Option<usize> {
+        match (&self.list_install, &self.list_plan) {
+            (Fetch::Ready(p), _) => Some(p.to_download + p.held),
+            (_, Fetch::Ready(p)) => Some(p.installable + p.to_download + p.held),
+            _ => None,
+        }
+    }
+
+    /// Whether the far view waits for Mods the player skipped: the LOD step says so and builds nothing.
+    pub fn mods_waiting(&self) -> bool {
+        self.mods_later && self.has_mods_step() && self.mods_left() != Some(0)
+    }
+
+    /// Skip for now on the Mods step: the Mods stay for the Mods page and setup goes on to LOD.
+    pub fn skip_mods(&mut self) {
+        self.mods_later = true;
     }
 
     /// Skipping TTW is undone: the choice is open again.
@@ -887,16 +953,86 @@ mod tests {
     }
 
     #[test]
-    fn there_are_eight_steps_in_the_demos_order() {
+    fn the_mods_step_is_only_there_for_a_mod_list() {
+        let mut s = at(Step::Profile);
+        s.starting = Starting::Empty;
+        assert_eq!(s.next_step(), Some(Step::Lod));
+        s.starting = Starting::Beautiful;
+        assert_eq!(s.next_step(), Some(Step::Mods));
+        s.step = Step::Mods;
+        assert_eq!(s.next_step(), Some(Step::Lod));
+        assert_eq!(s.previous_step(), Some(Step::Profile));
+        s.starting = Starting::Empty;
+        s.step = Step::Lod;
+        assert_eq!(
+            s.previous_step(),
+            Some(Step::Profile),
+            "Back skips a Mods step there is none of"
+        );
+    }
+
+    #[test]
+    fn next_on_the_mods_step_waits_until_the_list_is_read_and_in_or_skipped() {
+        let mut s = at(Step::Mods);
+        s.starting = Starting::Beautiful;
+        assert_eq!(
+            s.missing(),
+            Some(Missing::ModsLeft),
+            "unread counts as left"
+        );
+        s.list_plan = Fetch::Ready(ListPlan {
+            installable: 2,
+            to_download: 3,
+            present: 1,
+            elsewhere: 0,
+            held: 0,
+        });
+        assert_eq!(s.missing(), Some(Missing::ModsLeft));
+        s.skip_mods();
+        assert_eq!(s.missing(), None, "Skip for now leaves the Mods for later");
+        s.list_plan = Fetch::Idle;
+        s.mods_later = false;
+        s.list_install = Fetch::Ready(ListPlan {
+            installable: 0,
+            to_download: 0,
+            present: 6,
+            elsewhere: 0,
+            held: 0,
+        });
+        assert_eq!(s.missing(), None, "nothing left once every Mod is in");
+    }
+
+    #[test]
+    fn lod_says_it_waits_for_the_skipped_mods() {
+        let mut s = at(Step::Lod);
+        s.starting = Starting::Beautiful;
+        s.mods_later = true;
+        s.list_plan = Fetch::Ready(ListPlan {
+            installable: 0,
+            to_download: 317,
+            present: 0,
+            elsewhere: 0,
+            held: 0,
+        });
+        assert!(s.mods_waiting());
+        assert_eq!(
+            s.missing(),
+            None,
+            "LOD needs no decision while the Mods wait"
+        );
+    }
+
+    #[test]
+    fn there_are_nine_steps_in_the_demos_order() {
         let names: Vec<_> = Step::ALL.iter().map(|s| format!("{s:?}")).collect();
         assert_eq!(
             names,
             [
-                "Welcome", "Game", "Storage", "Engine", "Ttw", "Profile", "Lod", "Done"
+                "Welcome", "Game", "Storage", "Engine", "Ttw", "Profile", "Mods", "Lod", "Done"
             ]
         );
         assert_eq!(Step::Welcome.number(), 1);
-        assert_eq!(Step::Done.number(), 8);
+        assert_eq!(Step::Done.number(), 9);
         assert_eq!(Step::Done.next(), None);
         assert_eq!(Step::Welcome.previous(), None);
         assert_eq!(Step::Storage.previous(), Some(Step::Game));
@@ -1013,6 +1149,13 @@ mod tests {
         s.profile = " Beautiful ".into();
         assert_eq!(s.profile_name().as_deref(), Ok("Beautiful"));
         assert!(s.advance());
+        assert_eq!(
+            s.step,
+            Step::Mods,
+            "the Beautiful card goes on to its Mods step"
+        );
+        s.skip_mods();
+        assert!(s.advance());
         assert_eq!(s.step, Step::Lod);
     }
 
@@ -1061,6 +1204,7 @@ mod tests {
                 started: true,
                 left: false,
                 finished: false,
+                mods_later: false,
             }
         );
         let json = serde_json::to_string(&p).unwrap();
@@ -1259,9 +1403,9 @@ mod tests {
         assert_eq!(s.missing(), Some(Missing::TtwInstalling));
         s.ttw_run = TtwRun::Failed("no".into());
         assert_eq!(s.missing(), Some(Missing::Ttw));
-        let mut p = at(Step::Profile);
+        let mut p = at(Step::Mods);
         p.list_install = Fetch::Loading;
-        assert_eq!(p.missing(), Some(Missing::ProfileInstalling));
+        assert_eq!(p.missing(), Some(Missing::ModsInstalling));
         assert_eq!(
             at(Step::Ttw).step_fields(),
             Vec::<Key>::new(),

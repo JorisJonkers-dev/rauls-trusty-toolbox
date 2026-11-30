@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has two groups: **Play** (Home, Mods, Load order, LOD) and **System** (Versions, Doctor, Settings). Keys 1
-//! to 7 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Load order, LOD) and **System** (Versions,
+//! Doctor, Settings). Keys 1 to 8 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -27,9 +27,11 @@ pub mod versions;
 /// A sidebar group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
-    /// Home, Mods, Load order and LOD.
+    /// Home.
     Play,
-    /// Versions, Doctor and Settings.
+    /// Installed, Load order and LOD.
+    Mods,
+    /// System, Doctor and Settings.
     System,
 }
 
@@ -38,6 +40,8 @@ pub enum Group {
 pub enum PageId {
     /// The start page: the launch panel and what needs attention.
     Home,
+    /// The stability test of the setup now in the Profile, its log and the setups known stable.
+    Stability,
     /// The Mods of the Profile: enable, order and remove them; generated LOD has its own treatment.
     Mods,
     /// The plugin order: sort with a preview, apply and undo.
@@ -54,8 +58,9 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 7] = [
+    pub const ALL: [PageId; 8] = [
         PageId::Home,
+        PageId::Stability,
         PageId::Mods,
         PageId::LoadOrder,
         PageId::Lod,
@@ -67,21 +72,23 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Play,
+            PageId::Home | PageId::Stability => Group::Play,
+            PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
 
-    /// The number key that opens it, 1 to 7.
+    /// The number key that opens it, 1 to 8.
     pub fn key(self) -> u8 {
         match self {
             PageId::Home => 1,
-            PageId::Mods => 2,
-            PageId::LoadOrder => 3,
-            PageId::Lod => 4,
-            PageId::Versions => 5,
-            PageId::Doctor => 6,
-            PageId::Settings => 7,
+            PageId::Stability => 2,
+            PageId::Mods => 3,
+            PageId::LoadOrder => 4,
+            PageId::Lod => 5,
+            PageId::Versions => 6,
+            PageId::Doctor => 7,
+            PageId::Settings => 8,
         }
     }
 
@@ -94,6 +101,7 @@ impl PageId {
     pub fn slug(self) -> &'static str {
         match self {
             PageId::Home => "home",
+            PageId::Stability => "stability",
             PageId::Mods => "mods",
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
@@ -179,19 +187,20 @@ mod tests {
             assert_eq!(PageId::from_key(page.key()), Some(page));
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(8), None);
+        assert_eq!(PageId::from_key(9), None);
     }
 
     #[test]
-    fn play_comes_before_system() {
+    fn the_groups_come_in_the_demo_order() {
         let groups: Vec<Group> = PageId::ALL.into_iter().map(PageId::group).collect();
         assert_eq!(
             groups,
             [
                 Group::Play,
                 Group::Play,
-                Group::Play,
-                Group::Play,
+                Group::Mods,
+                Group::Mods,
+                Group::Mods,
                 Group::System,
                 Group::System,
                 Group::System
