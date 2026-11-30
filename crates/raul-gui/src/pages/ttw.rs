@@ -888,7 +888,7 @@ impl Ttw {
                 };
                 let width = (ui.available_width() - 160.0).max(120.0);
                 let edit = crate::widgets::TextField::new(draft, PATH_HINT)
-                    .monospace()
+                    .path()
                     .width(width)
                     .show(ui);
                 let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));

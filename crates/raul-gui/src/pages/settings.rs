@@ -848,7 +848,7 @@ fn path_row(
         quiet_edit(ui);
         let saving = f.save == Save::Saving;
         let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
-            .monospace()
+            .path()
             .width((ui.available_width() - 200.0).clamp(80.0, 340.0))
             .enabled(!saving)
             .show(ui)
@@ -1302,7 +1302,7 @@ pub(crate) fn path_field(
             .inner;
         let saving = f.save == Save::Saving;
         let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
-            .monospace()
+            .path()
             .width((ui.available_width() - 130.0).max(80.0))
             .enabled(!saving)
             .show(ui)

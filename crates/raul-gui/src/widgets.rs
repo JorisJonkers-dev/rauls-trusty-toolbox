@@ -1595,6 +1595,7 @@ pub struct TextField<'a> {
     hint: &'a str,
     width: Option<f32>,
     monospace: bool,
+    end_aligned: bool,
     password: bool,
     char_limit: usize,
     enabled: bool,
@@ -1610,6 +1611,7 @@ impl<'a> TextField<'a> {
             hint,
             width: None,
             monospace: false,
+            end_aligned: false,
             password: false,
             char_limit: usize::MAX,
             enabled: true,
@@ -1628,6 +1630,14 @@ impl<'a> TextField<'a> {
     #[must_use]
     pub fn monospace(mut self) -> Self {
         self.monospace = true;
+        self
+    }
+
+    /// A path: monospace, and aligned to its end, so the end of a long path stays visible (the demo's path fields).
+    #[must_use]
+    pub fn path(mut self) -> Self {
+        self.monospace = true;
+        self.end_aligned = true;
         self
     }
 
@@ -1673,7 +1683,13 @@ impl<'a> TextField<'a> {
         if self.monospace {
             edit = edit.font(egui::TextStyle::Monospace);
         }
+        let align = if self.end_aligned {
+            egui::Align2::RIGHT_CENTER
+        } else {
+            egui::Align2::LEFT_CENTER
+        };
         let edit = centred_edit(edit, FIELD_HEIGHT)
+            .align(align)
             .margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .desired_width(width);
         let shown = egui::Frame::new()
