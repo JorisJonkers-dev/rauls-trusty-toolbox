@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796031851248,
+  "lastUpdate": 1796034222349,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17296,6 +17296,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.098791,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d11d0eedbc76bbf2b5a53c8c08bd8126c6593605",
+          "message": "docs(adr): 0026 the engine updates on its own and works with any launcher (#820)\n\n* docs(adr): 0026 the engine updates on its own and works with any launcher (proposed)\n\nDecides an engine program with a contract that only grows, an engine update independent\nof the launcher with the built-in engine as fallback, and one way to show every part's version.\nNotes on ADR-0005, 0011, 0016, 0017, 0018 and 0020 say which parts it replaces.\n\n* docs(adr): 0026 accepted, the owner's decisions made\n\nStatus accepted on 2026-11-30. Stable offers only engines the Toolbox tested (engines.toml), Rolling the\nnewest, dev and preview builds Rolling only. The channel is a setting.",
+          "timestamp": "2026-11-30T11:21:55+01:00",
+          "tree_id": "bd4765a5dec971be84521bc0ba0c5287772735f4",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d11d0eedbc76bbf2b5a53c8c08bd8126c6593605"
+        },
+        "date": 1796034221070,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.9248189999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.890211,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.340035,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.195602,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.753973,
             "unit": "ms"
           }
         ]
