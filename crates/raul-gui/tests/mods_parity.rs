@@ -437,12 +437,12 @@ fn the_ttw_row_is_pinned_with_its_real_state_and_its_switch_changes_the_mod_list
     // The switch turns it off in the real list, and on again.
     h.get_by_role_and_label(
         egui::Role::Switch,
-        "Tale of Two Wastelands is on. Off: plain New Vegas, and TTW stays installed.",
+        "Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.",
     )
     .click();
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "-Tale of Two Wastelands"]);
-    h.get_by_role_and_label(egui::Role::Switch, "Tale of Two Wastelands is off")
+    h.get_by_role_and_label(egui::Role::Switch, "Tale of Two Wastelands disabled")
         .click();
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "+Tale of Two Wastelands"]);

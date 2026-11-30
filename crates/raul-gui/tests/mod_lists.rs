@@ -60,7 +60,7 @@ impl Fixture {
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
     }
 
-    /// The app on the Mod lists tab of the Mods page.
+    /// The app on the Mod lists tab of the Installed page.
     fn app(&self) -> Harness<'static, App> {
         let app = App::new(Jobs::in_context(self.context()));
         let mut h = Harness::builder()
@@ -70,7 +70,7 @@ impl Fixture {
                 app
             });
         settle(&mut h);
-        h.get_all_by_label("Mods").next().unwrap().click();
+        h.get_all_by_label("Installed").next().unwrap().click();
         settle(&mut h);
         h.get_by_label("Mod lists").click();
         settle(&mut h);
