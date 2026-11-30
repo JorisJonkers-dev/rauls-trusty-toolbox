@@ -730,7 +730,15 @@ const outOfOrder = p => sortMoves(p).moves.length;
 /* a built LOD is kept with what it was built from; a version with the same inputs reuses it */
 const LOD_GEN = () => PARTS.find(c => c.id === 'lodwright').cur;
 const lodKey = p => [allActiveFiles(p).join(','), p.far.q, JSON.stringify(p.far.fine), LOD_GEN()].join('|');
-const lodPool = () => S.g.lods || (S.g.lods = []);
+/* the example profiles start with built LODs: Beautiful and Hardcore, and an older Hardcore version that shares Beautiful's */
+const lodPool = () => {
+  if (S.g.lods) return S.g.lods;
+  S.g.lods = [];
+  const bu = prof('beaut'), ha = prof('hard');
+  [[bu, 1.8], [ha, 1.1]].forEach(([p, size]) => { if (!p || p.far.built) return; ensureVersions(p); p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now() - 2 * DAY, size, n: p.mods.filter(m => m.on).length }; lodRecord(p, p.far.built); });
+  if (bu && ha && bu.far.built && bu.far.built.eid && ha.versions.length > 1) { const e = S.g.lods.find(x => x.id === bu.far.built.eid), old = ha.versions.slice().sort((a, b) => a.t - b.t)[0]; if (e && old.id !== ha.cur && !e.users.some(u => u.pid === ha.id && u.vid === old.id)) e.users.push({ pid: ha.id, vid: old.id }); }
+  return S.g.lods;
+};
 const lodUsers = (pid, vid) => lodPool().filter(e => e.users.some(u => u.pid === pid && u.vid === vid));
 function lodRecord(p, b) {
   lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === p.cur)); }); S.g.lods = lodPool().filter(e => e.users.length);
@@ -758,6 +766,7 @@ function delInfo(p, vids) {
   return { vs, rows, pics, ben, stab, frees };
 }
 function farState(p) {
+  lodPool();
   if (J['far:' + p.id]) return 'building';
   const b = p.far.built; if (!b) return 'never';
   if (b.sig !== farSig(p) || (b.key && b.key !== lodKey(p))) return 'stale-mods';
