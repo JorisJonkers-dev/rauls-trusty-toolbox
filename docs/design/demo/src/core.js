@@ -320,10 +320,21 @@ function draw() {
   document.documentElement.dataset.motion = S.g.motion ? '1' : '0';
   document.documentElement.dataset.fs = S.g.big ? 'l' : 'm';
   document.querySelectorAll('[data-val]').forEach(el => { if (el !== document.activeElement && el.value !== el.dataset.val) el.value = el.dataset.val; });
-  placeMenu();
+  placeMenu(); placeBars();
   if (typeof afterDraw === 'function') afterDraw();
   if (U.focus) { const el = document.querySelector(`[data-k="${CSS.escape(U.focus)}"]`); U.focus = null; if (el) el.focus(); }
   if (U.scrollTop) { const m = document.querySelector('.mscroll,.wiz'); if (m) m.scrollTop = 0; U.scrollTop = false; }
+}
+/* the changes bar: alone it is centred in the content; with the action bar it sits to its left on the same line, or above it when there is no room; toasts move up if it would cover them */
+function placeBars() {
+  const v = document.querySelector('.vbar'), t = document.querySelector('.toasts'); if (t) t.style.bottom = '';
+  if (!v) return;
+  const m = document.querySelector('.main'), a = document.querySelector('.abar:not(.vbar)'), vw = v.offsetWidth;
+  v.style.right = ''; v.style.left = ''; v.style.transform = '';
+  if (!a) { v.style.bottom = '14px'; v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; }
+  else if (m.clientWidth - 20 - a.offsetWidth - 10 - vw >= 20) { v.style.bottom = '14px'; v.style.right = (20 + a.offsetWidth + 10) + 'px'; }
+  else { v.style.bottom = '68px'; v.style.right = '20px'; }
+  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '110px'; }
 }
 function placeMenu() {
   const m = document.querySelector('.menu'); if (!m || !U.menu) return;
