@@ -63,7 +63,7 @@ svg.i{flex:none;display:inline-block;vertical-align:-3px}
 .bdg{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;font-size:.75rem;font-weight:700;padding:0 6px;color:#101215;background:var(--info)}
 .bdg.warn{background:var(--warn)}.bdg.err{background:var(--err)}
 .main{display:flex;flex-direction:column;overflow:hidden;min-width:0;position:relative}
-.mscroll{flex:1 1 auto;min-height:0;overflow:auto;padding:18px 24px 84px}
+.mscroll{flex:1 1 auto;min-height:0;overflow:auto;padding:18px 24px 76px}
 .pg{animation:pgin .22s ease-out}
 @keyframes pgin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .foot{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--muted);font-size:.86rem}
@@ -157,7 +157,7 @@ select.inp{padding-right:8px}
 @keyframes slide{from{left:-30%}to{left:100%}}
 
 /* action bar */
-.abar{position:absolute;right:20px;bottom:14px;z-index:20;display:flex;align-items:center;gap:6px;height:48px;padding:6px;margin:0;background:var(--raise2);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.05);max-width:calc(100% - 40px)}
+.abar{position:absolute;right:20px;bottom:7px;z-index:20;display:flex;align-items:center;gap:6px;height:48px;padding:6px;margin:0;background:var(--raise2);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.05);max-width:calc(100% - 40px)}
 .abar .btn{height:36px;padding:0 16px;margin:0;border-radius:999px;align-self:center;transform:none;box-shadow:none;line-height:1}
 .abar .btn:not(.primary){background:transparent}.abar .btn:not(.primary):hover:not(:disabled){background:var(--hover)}
 .abar .btn.sec{background:var(--sel)}
@@ -848,10 +848,10 @@ function placeBars() {
   if (!v) return;
   const m = document.querySelector('.main'), a = document.querySelector('.abar:not(.vbar)'), vw = v.offsetWidth;
   v.style.right = ''; v.style.left = ''; v.style.transform = '';
-  if (!a) { v.style.bottom = '14px'; v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; }
-  else if (m.clientWidth - 20 - a.offsetWidth - 10 - vw >= 20) { v.style.bottom = '14px'; v.style.right = (20 + a.offsetWidth + 10) + 'px'; }
-  else { v.style.bottom = '68px'; v.style.right = '20px'; }
-  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '110px'; }
+  if (!a) { v.style.bottom = '7px'; v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; }
+  else if (m.clientWidth - 20 - a.offsetWidth - 10 - vw >= 20) { v.style.bottom = '7px'; v.style.right = (20 + a.offsetWidth + 10) + 'px'; }
+  else { v.style.bottom = '61px'; v.style.right = '20px'; }
+  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '100px'; }
 }
 function placeMenu() {
   const m = document.querySelector('.menu'); if (!m || !U.menu) return;
@@ -998,7 +998,7 @@ function appHTML() {
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
-  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 68 : 14}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
+  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 61 : 7}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
 }
 const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', game: 'Game settings', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 

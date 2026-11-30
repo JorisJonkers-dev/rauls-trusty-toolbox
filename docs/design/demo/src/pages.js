@@ -18,7 +18,7 @@ function appHTML() {
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
-  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 68 : 14}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
+  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 61 : 7}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
 }
 const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', game: 'Game settings', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 

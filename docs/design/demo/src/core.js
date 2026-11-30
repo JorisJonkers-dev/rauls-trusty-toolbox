@@ -331,10 +331,10 @@ function placeBars() {
   if (!v) return;
   const m = document.querySelector('.main'), a = document.querySelector('.abar:not(.vbar)'), vw = v.offsetWidth;
   v.style.right = ''; v.style.left = ''; v.style.transform = '';
-  if (!a) { v.style.bottom = '14px'; v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; }
-  else if (m.clientWidth - 20 - a.offsetWidth - 10 - vw >= 20) { v.style.bottom = '14px'; v.style.right = (20 + a.offsetWidth + 10) + 'px'; }
-  else { v.style.bottom = '68px'; v.style.right = '20px'; }
-  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '110px'; }
+  if (!a) { v.style.bottom = '7px'; v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; }
+  else if (m.clientWidth - 20 - a.offsetWidth - 10 - vw >= 20) { v.style.bottom = '7px'; v.style.right = (20 + a.offsetWidth + 10) + 'px'; }
+  else { v.style.bottom = '61px'; v.style.right = '20px'; }
+  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '100px'; }
 }
 function placeMenu() {
   const m = document.querySelector('.menu'); if (!m || !U.menu) return;
