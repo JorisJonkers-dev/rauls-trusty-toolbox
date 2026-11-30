@@ -38,7 +38,7 @@ function copyDetails(a) {
 }
 const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
 
-const UT = { found: false, path: '' };
+const UT = { found: false, path: '', watch: false, t: 0 };
 
 /* the bug report (support bundle): what goes in, what stays out, where it is saved; nothing is sent */
 function extraRows() {
@@ -63,10 +63,10 @@ function extraHooks(A, IN) {
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
-    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) { toast('No TTW installer in Downloads, on the Desktop or in your game libraries. Try Browse'); } else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); }
+    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) { UT.watch = true; clearTimeout(UT.t); UT.t = setTimeout(() => { if (!UT.watch) return; UT.watch = false; UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; toast(`${S.g.ttwFile} arrived in your Downloads`); commit(); }, 6000); } else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); }
   });
   const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
-  const rs = A.doReset; A.doReset = () => { Object.assign(UT, { found: false, path: '' }); rs(); };
+  const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { found: false, path: '', watch: false }); rs(); };
 }
 
 
