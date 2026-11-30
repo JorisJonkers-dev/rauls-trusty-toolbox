@@ -408,12 +408,12 @@ const I = {
 const BASE = ['FalloutNV.esm', 'DeadMoney.esm', 'HonestHearts.esm', 'OldWorldBlues.esm', 'LonesomeRoad.esm', 'GunRunnersArsenal.esm', 'ClassicPack.esm', 'MercenaryPack.esm', 'TribalPack.esm', 'CaravanPack.esm'];
 const TTWP = ['Fallout3.esm', 'Anchorage.esm', 'ThePitt.esm', 'BrokenSteel.esm', 'PointLookout.esm', 'Zeta.esm', 'TaleOfTwoWastelands.esm'];
 
-/* kind: plugin | dll | assets. Plugins: [file, rank (masterlist position), masters, masterlist note] */
+/* kind: plugin | dll | assets. Plugins: [file, rank (LOOT rules position), masters, LOOT rules note] */
 const CAT = {
   yup: { name: 'YUP - Base Game and All DLC', ver: '16.0', kind: 'plugin', size: 38, plugins: [['YUP - Base Game + All DLC.esm', 10, [], '']], what: 'Fixes thousands of bugs in the base game and DLC.' },
   nvac: { name: 'NVAC - New Vegas Anti Crash', ver: '7.5.1', kind: 'dll', size: 1, plugins: [], what: 'Catches many crashes before they end the game.' },
   nvtf: { name: 'NVTF - New Vegas Tick Fix', ver: '6.4', kind: 'dll', size: 1, plugins: [], what: 'Smooths frame pacing and fixes timing bugs at high frame rates.' },
-  lrf: { name: 'Lonesome Road Fixes', ver: '2.1', kind: 'plugin', size: 2, plugins: [['LonesomeRoadFixes.esp', 40, ['LonesomeRoad.esm'], 'Loads after LonesomeRoad.esm, as the masterlist asks.']], what: 'Quest and level fixes for Lonesome Road.' },
+  lrf: { name: 'Lonesome Road Fixes', ver: '2.1', kind: 'plugin', size: 2, plugins: [['LonesomeRoadFixes.esp', 40, ['LonesomeRoad.esm'], 'Loads after LonesomeRoad.esm, as LOOT’s sorting rules ask.']], what: 'Quest and level fixes for Lonesome Road.' },
   fco: { name: 'Fallout Character Overhaul', ver: '3.0.5', kind: 'plugin', size: 412, plugins: [['Fallout Character Overhaul.esp', 70, [], '']], what: 'New faces, hair and eyes for every character.' },
   nsk: { name: 'Nevada Skies', ver: '2.6', kind: 'plugin', size: 96, plugins: [['Nevada Skies - Basic Edition.esp', 60, [], 'Load near the end: weather records win last.']], what: 'Weather, clouds, night skies and storms.' },
   nmc: { name: "NMC's Texture Pack", ver: '1.0', kind: 'assets', size: 2860, plugins: [], what: 'Sharper landscape and architecture textures.' },
@@ -499,7 +499,7 @@ const PARTS = [
     ['0.18.0', '24 Nov', [['feat', 'Stage a profile into another folder']]],
     ['0.17.1', '24 Nov', [['fix', 'A generated LOD wins over every other mod’s files']]]] },
   { id: 'loot', n: 'loot-rs', role: 'Sorts the load order', icon: 'load', cur: '0.9.0', nw: '0.10.0', v: [
-    ['0.10.0', '25 Nov', [['feat', 'Reads masterlist messages for more plugins'], ['fix', 'Faster sort for big load orders']]],
+    ['0.10.0', '25 Nov', [['feat', 'Reads LOOT sorting rules for more plugins'], ['fix', 'Faster sort for big load orders']]],
     ['0.9.0', '21 Nov', [['feat', 'Shows why a plugin moved']]]] },
   { id: 'ttwright', n: 'ttwright', role: 'Builds Tale of Two Wastelands', icon: 'ttw', cur: '0.5.0', nw: '0.6.0', v: [
     ['0.6.0', '25 Nov', [['feat', 'Pick where the Fallout 3 files come from'], ['fix', 'Checks free space before it starts']]],
@@ -1241,7 +1241,7 @@ PAGES.load = () => {
   const ust = U.undo[p.id] || [];
   abar(prev ? btn('Cancel', { k: 'ghost', act: 'sortCancel', arg: '' }) + btn(prev.moves.length ? `Apply ${plural(prev.moves.length, 'move')}` : 'Nothing to move', { k: 'primary', icon: 'check', act: 'sortApply', arg: '', dis: !prev.moves.length })
     : (ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Sort…', { k: ooo ? 'primary' : 'sec', icon: 'load', act: 'sortGo', arg: '' }));
-  const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where the masterlist wants it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
+  const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where LOOT’s sorting rules want it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
   return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
     `<div class="bar">${srch('Search plugins', 'Search plugins', q, 'lq', 'in:lq')}${seg(prev ? [['all', `All ${order.length}`], ['moved', `Moved ${prev.moves.length}`]] : [['all', `All ${vis.length}`], ['ooo', `Out of order ${ooo}`]], filt, 'lfilt', 'Filter plugins')}</div>` +
     lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '') +
@@ -1332,7 +1332,7 @@ PAGES.system = () => {
   }).join('');
   const eo = U.secs.engines;
   const eng = `<div class="sec">${sech('Engine builds', `${S.g.builds.length}`, { fold: eo, click: ['sec', 'engines'], plain: 'Engine builds' })}${eo ? `<div class="rows">${S.g.builds.map(v => `<div class="r">${ic('bolt', 18)}<span class="nm">Engine <span class="mono">${v}</span></span><span class="end">${v === S.g.engine ? tag('In use', 'ok') : btn('Use this build…', { k: 'sec', cls: 'sm', act: 'useBuild', arg: v }) + btn('Remove…', { k: 'ghost', cls: 'sm', act: 'removeBuild', arg: v })}</span></div>`).join('')}</div><p class="muted" style="margin:8px 6px 2px">Older builds stay so you can go back if a new one misbehaves.</p>` : ''}</div>`;
-  const mlH = `<div class="sec">${sech('Masterlist', `<span class="muted">${ml ? 'Updating…' : `Updated ${ago(S.g.mlAt)}`}</span>`)}<div class="rows"><div class="r"><span class="nm">Load order rules and plugin messages</span><span class="sub">${S.g.mlNew ? plural(S.g.mlNew, 'new message') : 'Used by Sort on Load order'}</span><span class="end">${ml ? `<div style="width:140px">${pbar(ml.p)}</div>` : btn('Update masterlist', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'mlUpdate', arg: '' })}</span></div></div></div>`;
+  const mlH = `<div class="sec">${sech('LOOT sorting rules', `<span class="muted">${ml ? 'Updating…' : `Updated ${ago(S.g.mlAt)}`}</span>`)}<div class="rows"><div class="r"><span class="nm">LOOT’s community rules for sorting plugins</span><span class="sub">${S.g.mlNew ? plural(S.g.mlNew, 'new message') : 'Used by Sort on Load order'}</span><span class="end">${ml ? `<div style="width:140px">${pbar(ml.p)}</div>` : btn('Update LOOT rules', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'mlUpdate', arg: '' })}</span></div></div></div>`;
   return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and engine')}<div class="rows">${rowsH}</div></div>` + eng + mlH);
 };
 
@@ -2906,7 +2906,7 @@ A.useBuild = a => confirmDlg(`Use engine ${a}?`, `The game runs on ${a} from the
 A.doUseBuild = a => { U.dlg = null; S.g.engine = a; toast(`Engine ${a} in use`); commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
 A.doRemoveBuild = a => { U.dlg = null; S.g.builds = S.g.builds.filter(b => b !== a); toast(`Engine ${a} removed`); commit(); };
-A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML_NEW; toast(`Masterlist updated: ${plural(ML_NEW, 'new message')}`); commit(); }, { label: 'Updating the masterlist' });
+A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML_NEW; toast(`LOOT rules updated: ${plural(ML_NEW, 'new message')}`); commit(); }, { label: 'Updating the LOOT rules' });
 A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { commit(); }, { label: 'Doctor' }); };
 
 /* settings */

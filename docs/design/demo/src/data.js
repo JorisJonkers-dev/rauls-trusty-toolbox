@@ -3,12 +3,12 @@
 const BASE = ['FalloutNV.esm', 'DeadMoney.esm', 'HonestHearts.esm', 'OldWorldBlues.esm', 'LonesomeRoad.esm', 'GunRunnersArsenal.esm', 'ClassicPack.esm', 'MercenaryPack.esm', 'TribalPack.esm', 'CaravanPack.esm'];
 const TTWP = ['Fallout3.esm', 'Anchorage.esm', 'ThePitt.esm', 'BrokenSteel.esm', 'PointLookout.esm', 'Zeta.esm', 'TaleOfTwoWastelands.esm'];
 
-/* kind: plugin | dll | assets. Plugins: [file, rank (masterlist position), masters, masterlist note] */
+/* kind: plugin | dll | assets. Plugins: [file, rank (LOOT rules position), masters, LOOT rules note] */
 const CAT = {
   yup: { name: 'YUP - Base Game and All DLC', ver: '16.0', kind: 'plugin', size: 38, plugins: [['YUP - Base Game + All DLC.esm', 10, [], '']], what: 'Fixes thousands of bugs in the base game and DLC.' },
   nvac: { name: 'NVAC - New Vegas Anti Crash', ver: '7.5.1', kind: 'dll', size: 1, plugins: [], what: 'Catches many crashes before they end the game.' },
   nvtf: { name: 'NVTF - New Vegas Tick Fix', ver: '6.4', kind: 'dll', size: 1, plugins: [], what: 'Smooths frame pacing and fixes timing bugs at high frame rates.' },
-  lrf: { name: 'Lonesome Road Fixes', ver: '2.1', kind: 'plugin', size: 2, plugins: [['LonesomeRoadFixes.esp', 40, ['LonesomeRoad.esm'], 'Loads after LonesomeRoad.esm, as the masterlist asks.']], what: 'Quest and level fixes for Lonesome Road.' },
+  lrf: { name: 'Lonesome Road Fixes', ver: '2.1', kind: 'plugin', size: 2, plugins: [['LonesomeRoadFixes.esp', 40, ['LonesomeRoad.esm'], 'Loads after LonesomeRoad.esm, as LOOT’s sorting rules ask.']], what: 'Quest and level fixes for Lonesome Road.' },
   fco: { name: 'Fallout Character Overhaul', ver: '3.0.5', kind: 'plugin', size: 412, plugins: [['Fallout Character Overhaul.esp', 70, [], '']], what: 'New faces, hair and eyes for every character.' },
   nsk: { name: 'Nevada Skies', ver: '2.6', kind: 'plugin', size: 96, plugins: [['Nevada Skies - Basic Edition.esp', 60, [], 'Load near the end: weather records win last.']], what: 'Weather, clouds, night skies and storms.' },
   nmc: { name: "NMC's Texture Pack", ver: '1.0', kind: 'assets', size: 2860, plugins: [], what: 'Sharper landscape and architecture textures.' },
@@ -94,7 +94,7 @@ const PARTS = [
     ['0.18.0', '24 Nov', [['feat', 'Stage a profile into another folder']]],
     ['0.17.1', '24 Nov', [['fix', 'A generated LOD wins over every other mod’s files']]]] },
   { id: 'loot', n: 'loot-rs', role: 'Sorts the load order', icon: 'load', cur: '0.9.0', nw: '0.10.0', v: [
-    ['0.10.0', '25 Nov', [['feat', 'Reads masterlist messages for more plugins'], ['fix', 'Faster sort for big load orders']]],
+    ['0.10.0', '25 Nov', [['feat', 'Reads LOOT sorting rules for more plugins'], ['fix', 'Faster sort for big load orders']]],
     ['0.9.0', '21 Nov', [['feat', 'Shows why a plugin moved']]]] },
   { id: 'ttwright', n: 'ttwright', role: 'Builds Tale of Two Wastelands', icon: 'ttw', cur: '0.5.0', nw: '0.6.0', v: [
     ['0.6.0', '25 Nov', [['feat', 'Pick where the Fallout 3 files come from'], ['fix', 'Checks free space before it starts']]],
