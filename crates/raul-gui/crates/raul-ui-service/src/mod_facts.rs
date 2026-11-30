@@ -53,6 +53,25 @@ pub fn read(instance: &Path, profile: &str, names: &[String]) -> BTreeMap<String
         .collect()
 }
 
+/// The profiles of the Instance whose `modlist.txt` lists the Mod `name`, in the Instance's own order: where a delete
+/// of the Mod takes it out of. An Instance that cannot be opened gives none.
+#[must_use]
+pub fn profiles_listing(instance: &Path, name: &str) -> Vec<String> {
+    let Ok(open) = NvmodInstance::open_read_only(instance) else {
+        return Vec::new();
+    };
+    open.profiles()
+        .into_iter()
+        .filter(|p| {
+            let bytes = std::fs::read(open.profile_dir(p).join("modlist.txt")).unwrap_or_default();
+            nvmod_formats::Modlist::parse(&nvmod_formats::text::decode(&bytes))
+                .entries
+                .iter()
+                .any(|e| e.name.eq_ignore_ascii_case(name))
+        })
+        .collect()
+}
+
 /// The last complete change in the journals of every profile: the one `raul rollback` takes back, because that takes
 /// the last change of the Instance, whichever profile it was made in.
 fn last_entry(instance: &Path) -> Option<nvmod_journal::EntrySummary> {

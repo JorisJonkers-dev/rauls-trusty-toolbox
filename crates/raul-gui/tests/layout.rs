@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// The pages (slugs of their fixtures) whose layout does not follow the constants yet. Remove a page from this list
 /// when it is converted; do not add one.
-const NOT_CONVERTED: &[&str] = &["mods"];
+const NOT_CONVERTED: &[&str] = &[];
 
 const WINDOW: [f32; 2] = [1280.0, 800.0];
 /// The height the measurement draws a page in: tall enough for the longest page, so every block is drawn. A card
@@ -72,6 +72,25 @@ fn measure(
     for clipped in &h.output().shapes {
         flatten(&clipped.shape, &mut rects);
     }
+    // A dialog (radius 20, a `raise` panel taller than a pill) is not the page: what it holds is left out.
+    let dialogs: Vec<egui::Rect> = rects
+        .iter()
+        .filter(|r| {
+            r.fill == t.raise.color()
+                && r.corner_radius.nw == 20
+                && r.rect.height() > 2.0 * layout::SEARCH_HEIGHT
+                && r.rect.width() >= 300.0
+        })
+        .map(|r| r.rect)
+        .collect();
+    let rects: Vec<_> = rects
+        .into_iter()
+        .filter(|r| {
+            !dialogs
+                .iter()
+                .any(|d| d.contains_rect(r.rect) && *d != r.rect)
+        })
+        .collect();
     let mut blocks = Vec::new();
     let mut tile = None;
     let mut steps = None;
@@ -147,6 +166,9 @@ fn measure(
         card: true,
         bar: true,
     }));
+    // What an open row holds (the opened line of a log, say) is part of that row, not a row of the card.
+    let rows: Vec<egui::Rect> = blocks.iter().filter(|b| !b.card).map(|b| b.rect).collect();
+    blocks.retain(|b| b.card || !rows.iter().any(|r| r.contains_rect(b.rect) && *r != b.rect));
     blocks.sort_by(|a, b| a.rect.top().total_cmp(&b.rect.top()));
     (blocks, tile, steps)
 }

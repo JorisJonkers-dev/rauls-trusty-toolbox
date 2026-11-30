@@ -312,6 +312,8 @@ pub struct Generated {
     pub stale: Option<Staleness>,
     /// What changed, in a line, when `stale` is set.
     pub stale_reason: Option<String>,
+    /// When it was generated, in seconds since 1970 UTC, when the marker file says.
+    pub generated_at: Option<u64>,
 }
 
 /// One entry of the Profile's mod list.
@@ -512,6 +514,7 @@ impl State {
                         .as_ref()
                         .filter(|s| matches!(s.state.as_str(), "may" | "must"))
                         .map(|s| s.reason.clone()),
+                    generated_at: g.generated_at,
                 });
         }
     }
@@ -554,16 +557,19 @@ impl State {
         matches!(self.phase, Phase::Loading | Phase::Changing)
     }
 
-    /// How many Mods (not separators) the Profile lists.
+    /// How many Mods (not separators, not the generated LOD, which has its own card) the Profile lists.
     pub fn mod_count(&self) -> usize {
-        self.mods.iter().filter(|m| !m.separator).count()
+        self.mods
+            .iter()
+            .filter(|m| !m.separator && m.generated.is_none())
+            .count()
     }
 
     /// How many of them are enabled.
     pub fn enabled_count(&self) -> usize {
         self.mods
             .iter()
-            .filter(|m| !m.separator && m.enabled)
+            .filter(|m| !m.separator && m.enabled && m.generated.is_none())
             .count()
     }
 
@@ -927,6 +933,7 @@ mod tests {
                 version: Some("0.3.0".into()),
                 stale: None,
                 stale_reason: None,
+                generated_at: None,
             })
         );
         assert!(s.mods[0].generated.is_none());

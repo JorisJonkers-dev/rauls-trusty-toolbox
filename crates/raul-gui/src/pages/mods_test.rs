@@ -20,7 +20,7 @@ use super::home::{BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, untested_
 use super::{PageCx, StabilityPass, Untested};
 use crate::icons::Icon;
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Row, Tone, section_header_icon, segmented, tag};
+use crate::widgets::{self, ButtonKind, Row, Tone, section_header_icon, tag};
 use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
 use raul_ui_model::job::JobId;
@@ -214,7 +214,7 @@ impl TestTab {
             .unwrap_or(0);
         // The four tabs as one control need about 560 points; a narrower window wraps them as buttons.
         if ui.available_width() >= Self::NARROW_STRIP {
-            return segmented(ui, &labels, at).map(|i| Tab::ALL[i]);
+            return crate::blocks::tab_strip(ui, &labels, at).map(|i| Tab::ALL[i]);
         }
         let mut picked = None;
         ui.horizontal_wrapped(|ui| {
@@ -229,6 +229,7 @@ impl TestTab {
                 }
             }
         });
+        ui.add_space((crate::layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0));
         picked
     }
 
