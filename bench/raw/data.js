@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796014579486,
+  "lastUpdate": 1796027199552,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16953,6 +16953,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.066259,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "39ce44b8cfc8574e7e2badf6274c2a89b25a8e35",
+          "message": "feat(gui): Load order and TTW leave NOT_CONVERTED (#809)\n\n* feat(gui): Load order header parts and search bar, TTW failed step\n\n* test(gui): the Load order header counts are separate parts\n\n* feat(gui): Load order and TTW pass the layout measure and leave the list",
+          "timestamp": "2026-11-30T09:24:03+01:00",
+          "tree_id": "538a3fb255ef2ff88965f8fdf3a3b85fb7cdaced",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/39ce44b8cfc8574e7e2badf6274c2a89b25a8e35"
+        },
+        "date": 1796027198322,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.337167,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.666373,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 46.790771,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.11627,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 11.722816,
             "unit": "ms"
           }
         ]
