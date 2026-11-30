@@ -280,12 +280,12 @@ async function main() {
 
   /* 7 stability test */
   await showMe("stability");
-  await click(act("nav", "mods")); await click(act("tab", "test")); await click(act("stabGo", "tab"));
+  await click(act("nav", "stab")); await click(act("stabGo", "tab"));
   await expectTick("stability");
 
   /* 8 pictures with zoom */
   await showMe("pictures");
-  await click(act("zoom", "4"));
+  await click(act("nav", "pics")); await click(act("zoom", "4"));
   await expectTick("pictures");
 
   /* 9 updates */
@@ -309,10 +309,10 @@ async function main() {
   await page.locator("#reset").click(); await page.locator("#reset").click();
   /* wait on the condition itself: the demo reloads, and the count must settle at 0 and stay there */
   await page.waitForFunction((n) => document.getElementById("count").textContent === `0 of ${n}`, ids.length);
-  await dwin().then((f) => f.waitForFunction(() => S && !S.wiz.done));
+  await dwin().then((f) => f.waitForFunction(() => typeof S !== "undefined" && S && !S.wiz.done));
   await page.waitForTimeout(500);
   ok((await page.locator("#count").innerText()) === `0 of ${ids.length}`, "reset clears progress");
-  await dwin().then((f) => f.waitForFunction(() => S && !S.wiz.done));
+  await dwin().then((f) => f.waitForFunction(() => typeof S !== "undefined" && S && !S.wiz.done));
   ok(true, "reset restarts the demo setup");
   if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, "tour-reset.png") }); }
 
