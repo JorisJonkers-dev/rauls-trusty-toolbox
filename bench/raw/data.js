@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796027199552,
+  "lastUpdate": 1796028143171,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17002,6 +17002,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 11.722816,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8006efcdf47f89775cb5b351e227471ef417aca",
+          "message": "docs(adr): 0025 saved versions of a profile (#812)\n\n* docs(adr): 0025 a version is a saved snapshot of a profile, made only when the player saves\n\n* docs(adr): 0025 accepted, with the owner's five choices",
+          "timestamp": "2026-11-30T09:39:55+01:00",
+          "tree_id": "e45ec7aee45e002e907939d3fa47342c96777b71",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c8006efcdf47f89775cb5b351e227471ef417aca"
+        },
+        "date": 1796028141423,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.419059,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.24751,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 28.771083,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.105905,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.60973,
             "unit": "ms"
           }
         ]
