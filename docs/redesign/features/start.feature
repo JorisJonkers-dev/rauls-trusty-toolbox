@@ -340,7 +340,7 @@ Feature: Start: setup wizard, Home and Play
     And "Next" is enabled
     When I press "Next" and "Go to Home"
     Then the status reads "Ready, with warnings"
-    And the Checks row "Mods not complete" reads "N mods to go"
+    And the Checks row "Mods not complete" reads "N mods missing"
     When I press the row "Mods not complete"
     Then the Collections page is shown with the profile "Beautiful"
 
