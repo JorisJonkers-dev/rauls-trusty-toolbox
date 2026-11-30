@@ -29,6 +29,7 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::pages::nexus::{self, KeyStatus, Source};
 use raul_ui_model::pages::lod::{
     Estimate, Progress as LodProgress, estimate_command, generate_command, parse_estimate,
     read_result, size_words,
@@ -50,13 +51,14 @@ use raul_ui_model::pages::ttw::{
 };
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
+use raul_ui_service::collection_install::install_missing;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
 crate::texts!(TEXTS {
-    STATE_STEP = "step {n} of 8";
+    STATE_STEP = "step {n} of {total}";
     BACK = "Back";
     NEXT = "Next";
     START = "Start";
@@ -68,6 +70,7 @@ crate::texts!(TEXTS {
     RAIL_ENGINE = "Engine";
     RAIL_TTW = "TTW";
     RAIL_PROFILE = "Profile";
+    RAIL_MODS = "Mods";
     RAIL_LOD = "LOD";
     RAIL_DONE = "Done";
     WELCOME_TITLE = "Let's get New Vegas ready.";
@@ -77,6 +80,27 @@ crate::texts!(TEXTS {
     TITLE_STORAGE = "Toolbox storage";
     TITLE_ENGINE = "Install the engine";
     TITLE_TTW = "Tale of Two Wastelands";
+    TITLE_MODS = "Mods";
+    MODS_ABOUT = "Raul gets the mods of {list} and installs them in order. With a Premium Nexus key it downloads for you.";
+    MODS_READING = "Reading the list…";
+    MODS_INSTALLING = "The Mods are being put in.";
+    MODS_TILE_PRESENT = "Present";
+    MODS_TILE_READY = "Ready to install";
+    MODS_TILE_DOWNLOAD = "To download";
+    MODS_TILE_HELD = "Needs a choice";
+    MODS_INSTALL = "Install {n} mods…";
+    MODS_INSTALL_NONE = "Install";
+    MODS_SKIP = "Skip for now";
+    MODS_WAIT = "Next waits until the Mods are in, or Skip for now.";
+    NEXT_TO_GO = "Next: {n} to go";
+    LOD_WAITS_TITLE = "Later: finish the mods first";
+    LOD_WAITS_BODY = "LOD is built from your mods. {n} mods still to install. You can build it from the LOD page.";
+    NEXUS_LABEL = "Nexus key";
+    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically.";
+    NEXUS_HINT_SAVED = "A key is saved. It is never shown.";
+    NEXUS_PASTE = "Paste your key";
+    NEXUS_SAVE = "Save";
+    NEXUS_GET = "Get your key";
     SUB_TTW = "Plays Fallout 3 inside New Vegas. You can add it later from Mods.";
     TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
@@ -253,6 +277,9 @@ struct Extras {
     ttw_resume: bool,
 }
 
+/// Where the Nexus key is made.
+const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api";
+
 /// The setup wizard.
 #[derive(Debug, Default)]
 pub struct Setup {
@@ -265,6 +292,9 @@ pub struct Setup {
     generate: Option<JobId>,
     ttw_job: Option<JobId>,
     extras: Extras,
+    /// The Nexus key section of the Mods step: the status read and the typed key.
+    nexus: nexus::State,
+    nexus_pending: Pending<nexus::Op>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -729,7 +759,7 @@ impl Setup {
         let profile = self.state.target_profile().map(str::to_owned);
         match start(
             cx,
-            &list_install_command(list, &instance, profile.as_deref()),
+            &install_missing(list, &instance, profile.as_deref()),
         ) {
             Ok(id) => {
                 self.pending.add(Job::ListInstall, id);
@@ -974,21 +1004,6 @@ impl Setup {
             }
             return;
         }
-        // The Mods of the chosen list go in before the step is left.
-        if self.state.step == Step::Profile && self.state.starting.list().is_some() {
-            match &self.state.list_install {
-                Fetch::Idle => {
-                    self.install_list(cx);
-                    return;
-                }
-                Fetch::Loading => return,
-                Fetch::Failed(_) => {
-                    self.state.advancing = false;
-                    return;
-                }
-                Fetch::Ready(_) => {}
-            }
-        }
         let from = self.state.step;
         if self.state.advance() {
             if from == Step::Profile && self.state.renames_profile() {
@@ -1052,6 +1067,12 @@ impl Setup {
             {
                 self.read_list_plan(cx);
             }
+            Step::Mods
+                if self.state.list_plan == Fetch::Idle
+                    && matches!(self.state.existing, Fetch::Ready(_) | Fetch::Failed(_)) =>
+            {
+                self.read_list_plan(cx);
+            }
             Step::Lod if !self.extras.quality_asked => self.read_quality(cx),
             _ => {}
         }
@@ -1083,7 +1104,11 @@ impl Page for Setup {
     }
 
     fn state_line(&self) -> String {
-        STATE_STEP.replace("{n}", &self.state.step.number().to_string())
+        let steps = self.rail_steps();
+        let n = steps.iter().position(|s| *s == self.state.step).unwrap_or(0) + 1;
+        STATE_STEP
+            .replace("{n}", &n.to_string())
+            .replace("{total}", &steps.len().to_string())
     }
 
     fn restore(&mut self, state: &crate::store::AppState) {
@@ -1101,9 +1126,19 @@ impl Page for Setup {
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // The step bar stays under the top bar while the step scrolls.
         if self.state.config.ready().is_some() {
-            let names = Step::ALL.map(rail_name);
-            stepper::stepper(ui, cx.tokens, &names, self.state.step.number() - 1, false);
+            let steps = self.rail_steps();
+            let names: Vec<&str> = steps.iter().map(|s| rail_name(*s)).collect();
+            let at = steps.iter().position(|s| *s == self.state.step).unwrap_or(0);
+            stepper::stepper(ui, cx.tokens, &names, at, false);
         }
+    }
+
+    /// The steps the step bar shows: Mods only when the profile is a Mod list.
+    fn rail_steps(&self) -> Vec<Step> {
+        Step::ALL
+            .into_iter()
+            .filter(|s| *s != Step::Mods || self.state.has_mods_step())
+            .collect()
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1212,6 +1247,7 @@ impl Setup {
             Step::Engine => self.engine(ui, cx),
             Step::Ttw => self.ttw(ui, cx),
             Step::Profile => self.profile(ui, cx),
+            Step::Mods => self.mods(ui, cx),
             Step::Lod => self.lod(ui, cx),
             Step::Done => self.done(ui, cx),
         }
@@ -1743,9 +1779,183 @@ impl Setup {
         line
     }
 
+    /// What the list comes to in this Instance: the read of the install once it ran, else the dry run.
+    fn mods_plan(&self) -> Option<&ListPlan> {
+        match (&self.state.list_install, &self.state.list_plan) {
+            (Fetch::Ready(p), _) | (_, Fetch::Ready(p)) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The Mods of a Mod list: the Nexus key, what the list comes to, and the install. Skip for now leaves them to the
+    /// Mods page; LOD waits for them.
+    fn mods(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        self.take_nexus_answers(cx);
+        if self.nexus.status == Fetch::Idle {
+            self.start_nexus(cx, nexus::Op::Idle);
+        }
+        let about = MODS_ABOUT.replace("{list}", self.state.starting.card());
+        heading(ui, &t, TITLE_MODS, Some(&about));
+        self.nexus_row(ui, cx);
+        ui.add_space(10.0);
+        if let Fetch::Failed(why) = &self.state.list_plan {
+            error_block(ui, &t, &LIST_FAILED, Some(why));
+        }
+        if let Fetch::Failed(why) = &self.state.list_install {
+            error_block(ui, &t, &LIST_FAILED, Some(why));
+        }
+        if self.state.list_install == Fetch::Loading {
+            ui.label(RichText::new(MODS_INSTALLING).color(t.muted.color()));
+        }
+        let Some(p) = self.mods_plan().cloned() else {
+            if self.state.list_plan == Fetch::Loading || self.state.list_plan == Fetch::Idle {
+                ui.label(RichText::new(MODS_READING).color(t.muted.color()));
+            }
+            return;
+        };
+        let tiles = [
+            (MODS_TILE_PRESENT, p.present, Some(t.ok)),
+            (MODS_TILE_READY, p.installable, None),
+            (MODS_TILE_DOWNLOAD, p.to_download, Some(t.warn)),
+            (MODS_TILE_HELD, p.held, None),
+        ];
+        ui.columns(4, |cols| {
+            for (col, (label, n, tone)) in cols.iter_mut().zip(tiles) {
+                widgets::card(col, |ui| {
+                    ui.label(RichText::new(label).color(t.muted.color()));
+                    ui.label(
+                        RichText::new(n.to_string())
+                            .size(22.0)
+                            .strong()
+                            .color(tone.unwrap_or(t.text).color()),
+                    );
+                });
+            }
+        });
+    }
+
+    /// The Nexus key row of the Mods step. The key is typed into a masked field and never drawn back.
+    fn nexus_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let t = *cx.tokens;
+        let busy = self.nexus.busy();
+        let saved = self.nexus.status.ready().is_some_and(KeyStatus::key_set);
+        let hint = if saved {
+            NEXUS_HINT_SAVED
+        } else {
+            NEXUS_HINT_NEW
+        };
+        let mut save = false;
+        widgets::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(NEXUS_LABEL).strong());
+                    ui.label(RichText::new(hint).color(t.muted.color()));
+                });
+                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
+                    .password(true)
+                    .hint_text(NEXUS_PASTE)
+                    .desired_width(200.0);
+                let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
+                save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let typed = !self.nexus.draft.is_empty();
+                if widgets::bar_button(ui, !busy && typed, ButtonKind::Primary, None, NEXUS_SAVE)
+                    .clicked()
+                {
+                    save = true;
+                }
+                if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET)
+                    .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(NEXUS_KEY_PAGE));
+                }
+            });
+            if let Some(why) = &self.nexus.failed {
+                ui.label(RichText::new(why).color(t.err.color()));
+            }
+        });
+        if save && !self.nexus.draft.is_empty() && !busy {
+            self.start_nexus(cx, nexus::Op::Saving);
+        }
+    }
+
+    /// Starts `op` on the Nexus key: a read, a save or a check (docs/adr/0024). The same jobs the Settings page runs.
+    fn start_nexus(&mut self, cx: &mut PageCx<'_>, op: nexus::Op) {
+        use raul_ui_service::nexus::NexusOp;
+        let job = match op {
+            nexus::Op::Idle => NexusOp::Status,
+            nexus::Op::Clearing => NexusOp::Clear,
+            nexus::Op::Checking => NexusOp::Check,
+            nexus::Op::Saving => {
+                let to_file = self.nexus.status.ready().is_some_and(KeyStatus::saves_to_file);
+                match raul_core::nexus::Secret::new(&self.nexus.draft.0) {
+                    Ok(secret) => {
+                        self.nexus.draft.take();
+                        NexusOp::Save { secret, to_file }
+                    }
+                    Err(why) => {
+                        self.nexus.failed = Some(why.to_string());
+                        return;
+                    }
+                }
+            }
+        };
+        if let Ok(id) = cx.jobs.start_nexus(job) {
+            self.nexus_pending.add(op, id);
+            self.nexus.failed = None;
+            if op == nexus::Op::Idle {
+                self.nexus.status = Fetch::Loading;
+            } else {
+                self.nexus.op = op;
+            }
+        } else {
+            let why = msg::JOB_NOT_STARTED.what.to_owned();
+            if op == nexus::Op::Idle {
+                self.nexus.status = Fetch::Failed(why);
+            } else {
+                self.nexus.failed = Some(why);
+            }
+        }
+    }
+
+    fn take_nexus_answers(&mut self, cx: &mut PageCx<'_>) {
+        for (op, result) in self.nexus_pending.finished(cx.jobs) {
+            let answer = result.and_then(|out| {
+                if out.code == Some(0) {
+                    nexus::parse(&out.stdout)
+                } else {
+                    Err(failure_of(&out))
+                }
+            });
+            match answer {
+                Ok(status) => {
+                    self.nexus.failed = None;
+                    self.nexus.status = Fetch::Ready(status);
+                }
+                Err(why) if op == nexus::Op::Idle => self.nexus.status = Fetch::Failed(why),
+                Err(why) => self.nexus.failed = Some(why),
+            }
+            if op != nexus::Op::Idle {
+                self.nexus.op = nexus::Op::Idle;
+            }
+        }
+    }
+
     fn lod(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         heading(ui, &t, TITLE_LOD, Some(SUB_LOD));
+        if self.state.mods_waiting() {
+            // LOD is built from the Mods: nothing is built, and the choice waits with them.
+            let left = self.state.mods_left().unwrap_or(0).to_string();
+            banner(
+                ui,
+                &t,
+                Mark::Info,
+                LOD_WAITS_TITLE,
+                &LOD_WAITS_BODY.replace("{n}", &left),
+            );
+            return;
+        }
         let far = self.state.far.clone();
         let picture = match far {
             Far::Building => FarState::Building,
@@ -1941,7 +2151,8 @@ impl Setup {
             Some(Missing::Far) => Some("Build the far view now, or choose Later."),
             Some(Missing::Building) => Some("The far view is being built."),
             Some(Missing::TtwInstalling) => Some("TTW is being added."),
-            Some(Missing::ProfileInstalling) => Some("The Mod list is being put in."),
+            Some(Missing::ModsInstalling) => Some(MODS_INSTALLING),
+            Some(Missing::ModsLeft) => Some(MODS_WAIT),
             None => None,
         }
     }
@@ -1951,10 +2162,13 @@ impl Setup {
     fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let step = self.state.step;
         let why = self.waits();
+        let left = self.state.mods_left().unwrap_or(0);
+        let next_to_go = NEXT_TO_GO.replace("{n}", &left.to_string());
         let label = match step {
             Step::Welcome => START,
             Step::Done => FINISH,
             Step::Ttw if self.state.ttw == Choice::Skipped => NEXT_NO_TTW,
+            Step::Mods if left > 0 && !self.state.mods_later => next_to_go.as_str(),
             _ => NEXT,
         };
         let mut go = widgets::bar_button(
@@ -2043,6 +2257,32 @@ impl Setup {
                 }
                 (Choice::Chosen, _) => {}
             },
+            Step::Mods => {
+                // Install is added first, so it sits left of Next, and Skip for now left of it, as in the demo.
+                let busy = self.state.list_install == Fetch::Loading;
+                let ready = self.mods_plan().map_or(0, |p| p.installable);
+                let install = if ready > 0 {
+                    MODS_INSTALL.replace("{n}", &ready.to_string())
+                } else {
+                    MODS_INSTALL_NONE.to_owned()
+                };
+                if widgets::bar_button(
+                    ui,
+                    ready > 0 && !busy,
+                    ButtonKind::Ghost,
+                    Some(Icon::Dl),
+                    &install,
+                )
+                .clicked()
+                {
+                    self.install_list(cx);
+                }
+                if widgets::bar_button(ui, !busy, ButtonKind::Ghost, None, MODS_SKIP).clicked() {
+                    self.state.skip_mods();
+                    self.state.advancing = true;
+                }
+            }
+            Step::Lod if self.state.mods_waiting() => {}
             Step::Lod => match self.state.far {
                 Far::Undecided | Far::Failed(_) => {
                     let can = available(&generate_command(
@@ -2120,6 +2360,7 @@ fn rail_name(step: Step) -> &'static str {
         Step::Engine => RAIL_ENGINE,
         Step::Ttw => RAIL_TTW,
         Step::Profile => RAIL_PROFILE,
+        Step::Mods => RAIL_MODS,
         Step::Lod => RAIL_LOD,
         Step::Done => RAIL_DONE,
     }
