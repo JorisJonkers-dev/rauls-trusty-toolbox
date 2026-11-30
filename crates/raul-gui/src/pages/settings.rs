@@ -79,8 +79,8 @@ crate::texts!(TEXTS {
     OPEN_ABOUT = "About and notices";
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
-    LABEL_NEXUS_KEY = "API key";
-    HINT_NEXUS_KEY = "Never shown after you save it";
+    LABEL_NEXUS_KEY = "Nexus key";
+    HINT_NEXUS_KEY = "Checks your account. Automatic downloads with Premium are planned.";
     NEXUS_KEY_HINT_TEXT = "Paste your key";
     NEXUS_GET_KEY = "Get your key";
     NEXUS_REPLACE = "Replace";
@@ -118,12 +118,12 @@ crate::texts!(TEXTS {
     NEXUS_CLEARING = "Removing the key";
     NEXUS_CHECKING = "Asking Nexus Mods";
     NEXUS_NO_KEY = "No key saved";
-    NEXUS_IN_KEYRING = "Saved in the system keyring";
-    NEXUS_IN_FILE = "Saved in a key file only you can read";
-    NEXUS_FROM_ENV = "Taken from the NEXUS_API_KEY environment variable";
+    NEXUS_IN_KEYRING = "Your system keyring";
+    NEXUS_IN_FILE = "A private file only you can read";
+    NEXUS_FROM_ENV = "The NEXUS_API_KEY setting of this computer";
     NEXUS_ENV_FIRST = "NEXUS_API_KEY is set, and it is used instead of a saved key. Unset it where you set it to use the saved key.";
     NEXUS_NO_KEYRING = "No system keyring is available here, so Save keeps the key in a file in the settings folder that only you can read. You can also set the NEXUS_API_KEY environment variable before you start the Toolbox.";
-    LABEL_NEXUS_KEPT = "Key";
+    LABEL_NEXUS_KEPT = "Kept in";
     LABEL_NEXUS_USER = "Account";
     LABEL_NEXUS_PREMIUM = "Premium";
     LABEL_NEXUS_CHECKED = "Last checked";
@@ -1081,14 +1081,14 @@ impl Settings {
                 }
             });
             if checking {
-                super::home::mark_truncated(
+                super::home::mark(
                     ui,
                     t,
                     super::home::Mark::Working,
                     NEXUS_CHECKING_SHORT,
                 );
             } else if failed.is_some() {
-                super::home::mark_truncated(
+                super::home::mark(
                     ui,
                     t,
                     super::home::Mark::Warning,
@@ -1104,7 +1104,7 @@ impl Settings {
                     widgets::tag(ui, Tone::Info, NEXUS_FREE);
                 }
             } else {
-                super::home::mark_truncated(ui, t, super::home::Mark::Unset, NEXUS_NOT_CHECKED);
+                super::home::mark(ui, t, super::home::Mark::Unset, NEXUS_NOT_CHECKED);
             }
         });
         let (kept, kept_icon, hint) = match status.source {
@@ -1162,8 +1162,7 @@ fn nexus_mask(ui: &mut egui::Ui, t: &Tokens, text: &str) {
         egui::FontId::monospace(theme::base(ui.ctx())),
         t.text.color(),
     );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NEXUS_MASK_NAME));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NEXUS_MASK_NAME));
 }
 
 /// The tag at the right end of the Nexus section's header: where the key stands.
