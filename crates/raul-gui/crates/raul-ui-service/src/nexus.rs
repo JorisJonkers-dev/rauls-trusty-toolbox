@@ -373,7 +373,10 @@ mod tests {
             &good,
         )
         .unwrap();
-        assert_eq!(run(&NexusOp::Check, &ctx, &good).unwrap()["check"], "checked");
+        assert_eq!(
+            run(&NexusOp::Check, &ctx, &good).unwrap()["check"],
+            "checked"
+        );
 
         let offline = NexusDeps {
             transport: Arc::new(Down),
