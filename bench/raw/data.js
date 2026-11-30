@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796057566253,
+  "lastUpdate": 1796058184073,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17737,6 +17737,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.052043,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ee1d340201508d1c20b2a703d3fd2a79dcf6dd5",
+          "message": "design(demo): the Mods step's skip reads Skip for now, and each wizard step opens at the top (#836)\n\nThe button that leaves the Mods step is Skip for now, the same ghost button as the TTW step, instead of Finish later.\nMoving between wizard steps scrolls to the top, so the step heading, the Nexus key row and the counts show first.\nThe stepper's spacing keeps Done inside its pill.\nPictures 01-17, 95, 160-162, 178 and 179 are refreshed; the specs and wiki use the new label.",
+          "timestamp": "2026-11-30T18:00:43+01:00",
+          "tree_id": "6c93ccd610c31ef5142d7a256fcb76291ce79df0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/2ee1d340201508d1c20b2a703d3fd2a79dcf6dd5"
+        },
+        "date": 1796058182833,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.891628,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.791474,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 56.146324,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.548977,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.429653,
             "unit": "ms"
           }
         ]
