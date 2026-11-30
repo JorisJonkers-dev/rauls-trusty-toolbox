@@ -123,7 +123,7 @@ function seedVersions(p, sd) {
   const drop = { vplus: 'lrf', beaut: 'wfo', hard: 'tt' }[sd.id];
   const first = clone(full); first.mods.find(m => m.id === drop).on = false;
   const tAdd = { vplus: 6, beaut: 5, hard: 3 }[sd.id];
-  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First version', summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
+  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First version', summary: `Started with ${first.mods.filter(m => m.on).length} mods enabled`, snap: first };
   const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} enabled`, summary: `${CAT[drop].name} enabled`, snap: full };
   p.versions = [v1, v2]; p.cur = v2.id;
   const vAt = t => (t >= v2.t ? v2 : v1).id;
