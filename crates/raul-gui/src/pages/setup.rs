@@ -763,8 +763,13 @@ impl Setup {
         else {
             return;
         };
-        let profile = self.state.target_profile().map(str::to_owned);
-        match start(cx, &install_missing(list, &instance, profile.as_deref())) {
+        // The install always names its profile: without one there is nothing to install into.
+        let Some(profile) = self.state.target_profile().map(str::to_owned) else {
+            self.state.list_install = Fetch::Failed("Choose a profile first.".to_owned());
+            self.state.advancing = false;
+            return;
+        };
+        match start(cx, &install_missing(list, &instance, &profile)) {
             Ok(id) => {
                 self.pending.add(Job::ListInstall, id);
                 self.state.list_install = Fetch::Loading;
@@ -3303,8 +3308,8 @@ mod tests {
         assert!(
             calls
                 .iter()
-                .any(|c| starts(c, &["modlist", "install", "beautiful"])
-                    && c.contains(&"--no-sort".to_owned())
+                .any(|c| starts(c, &["modlist", "fill", "beautiful"])
+                    && c.contains(&"--profile".to_owned())
                     && !c.contains(&"--dry-run".to_owned())),
             "the Mod list was put in: {calls:?}"
         );
