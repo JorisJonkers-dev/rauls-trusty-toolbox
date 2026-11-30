@@ -117,7 +117,7 @@ Acceptance:
 - A Mods step appears after the profile step (the header counts 9 steps). Heading `Mods`; text `Raul gets the mods of <collection> and installs them in order. With a Premium Nexus key it downloads for you.`
 - The Nexus Mods section is open with the key field; the key prompt is not shown on this step.
 - The plan of the collection follows (tiles, search, filters, groups, rows) and the same install dialog (US-LISTS-05) applies.
-- The next button reads `Next: N to go` while mods are still to install and is disabled; `Skip for now` (ghost) moves on to LOD with the rest left for later (US-START-18).
+- The next button reads `Next: N mods missing` while mods are still to install and is disabled; `Skip for now` (ghost) moves on to LOD with the rest left for later (US-START-18).
 - While `Beautiful` needs TTW, the warning `Beautiful requires Tale of Two Wastelands` with `Install TTW…` shows on this step.
 - The Done summary does not list the Mods step.
 Screens: screenshots/90-wizard-6-profile-with-lists.png (the step itself has no picture yet)
