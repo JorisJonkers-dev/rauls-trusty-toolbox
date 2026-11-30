@@ -4,7 +4,6 @@ let ABAR = '';
 const abar = h => { ABAR = h; };
 const NAV = [['PLAY', [['home', 'Home', 'home'], ['bench', 'Benchmarks', 'bolt'], ['stab', 'Stability tests', 'shield'], ['game', 'Game settings', 'sliders']]], ['MODS', [['mods', 'Installed', 'mods'], ['colls', 'Collections', 'box'], ['vers', 'Versions', 'clock'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod'], ['pics', 'Side by side', 'camera']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
 const PAGES = {};
-const pillP = () => { const p = P(); return `<button type="button" class="ppill" data-act="profMenu" data-arg="pill" data-k="profMenu:pill" aria-haspopup="menu" aria-expanded="${U.menu && U.menu.id === 'prof' && U.menu.anchor === 'profMenu:pill'}">${ic('user', 16)}<span class="lb">Profile</span>${esc(p.name)}${ic('chevd', 14)}</button>`; };
 const stableChip = p => !p.mods.some(m => m.on) ? '' : stableNow(p) ? tag('Tested stable', 'ok', 'shield') : tag('Not tested yet', 'warn', 'warn');
 const hdr = (icon, title, status = '', right = '') => `<div class="phdr"><span class="ico">${ic(icon, 26)}</span><h1>${title}</h1>${status ? `<span class="st">${status}</span>` : ''}<div class="rgt">${right}</div></div>`;
 const gx = x => { const w = winBox(); return (x - w.left) / w.s; }, gy = y => { const w = winBox(); return (y - w.top) / w.s; };
@@ -30,6 +29,7 @@ function topHTML() {
   if (run) play = `<button type="button" class="btn sec" data-act="stopGame" data-k="stopGame:">${ic('stop', 16)}<span>Stop · ${hm(Math.floor((Date.now() - run.start) / 1000))}</span></button>`;
   else if (U.play && U.play.state === 'starting') play = btn('Starting…', { k: 'primary', icon: 'play', busy: true, dis: true });
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
+  else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
   else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks your setup, then starts the game' });
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div>
   <button type="button" class="tchip" data-act="nav" data-arg="settings" data-k="top:game" title="Game folder">${ic('folder', 16)}New Vegas${S.g.scen.game || !S.g.gameOk ? ' ' + tag('Not found', 'err') : ''}</button>
@@ -77,12 +77,12 @@ PAGES.home = () => {
   } else if (pl && pl.state === 'failed') {
     const bad = pl.list.filter(c => c.st === 'fail');
     status = 'Play stopped by a check'; rows = pl.list.map((c, i) => i <= pl.stopAt ? shortRow(c, p) : { ...c, st: 'wait', t: 'Not checked' });
-    card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('err', 24, 'errc')}<h2 style="margin:0;font-size:1.15rem">Play stopped: ${plural(bad.length, 'check')} failed</h2></div><div class="rows">${bad.map(c => `<div class="r"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'err', 'err')}</span></div>`).join('')}</div><div class="cca">${cdBtn('play')}${btn('Check again', { k: 'ghost', icon: 'refresh', act: 'play', arg: '' })}${btn(bad[0].fix[0], { k: 'primary', act: bad[0].fix[1], arg: bad[0].fix[2] })}</div></div>`;
+    card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('err', 24, 'errc')}<h2 style="margin:0;font-size:1.15rem">Play stopped: ${plural(bad.length, 'check')} failed</h2></div><div class="rows">${bad.map(c => `<div class="r"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'err', 'err')}</span></div>`).join('')}</div><div class="cca">${cdBtn('play')}${btn(bad[0].fix[0], { k: 'primary', act: bad[0].fix[1], arg: bad[0].fix[2] })}</div></div>`;
     big = [stt('fail', 'Play stopped'), 'Fix the failed check'];
   } else if (pl && pl.state === 'warned') {
     const w = pl.list.filter(c => c.st === 'warn');
     status = 'Ready, with warnings'; rows = pl.list.map(c => shortRow(c, p));
-    card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('warn', 24, 'warnc')}<h2 style="margin:0;font-size:1.15rem">Before you play: ${plural(w.length, 'warning')}</h2></div><div class="rows">${w.map(c => `<div class="r"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'warn', 'warn')}${c.id === 'stab' && lastStable(p) ? btn('Revert to last stable', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : ''}${btn(c.fix[0], { k: 'sec', cls: 'sm', act: c.fix[1], arg: c.fix[2] })}</span></div>`).join('')}</div><div class="cca">${btn('Cancel', { k: 'ghost', act: 'playCancel', arg: '' })}${btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '' })}</div></div>`;
+    card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('warn', 24, 'warnc')}<h2 style="margin:0;font-size:1.15rem">Before you play: ${plural(w.length, 'warning')}</h2></div><div class="rows">${w.map(c => `<div class="r"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'warn', 'warn')}${c.id === 'stab' && lastStable(p) ? btn('Revert to last stable', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : ''}${btn(c.fix[0], { k: 'sec', cls: 'sm', act: c.fix[1], arg: c.fix[2] })}</span></div>`).join('')}</div><div class="cca">${btn('Cancel', { k: 'ghost', act: 'playCancel', arg: '' })}</div></div>`;
     big = [stt('warn', 'Ready, with warnings'), 'You can play, or fix these first'];
   } else if (U.run) { status = 'Playing'; big = [stt('ok', 'Playing'), `${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`]; }
   else if (pl && pl.state === 'starting') { status = 'Starting'; big = [stt('run', 'Starting the game'), 'Loading your mods']; }
@@ -105,13 +105,13 @@ PAGES.colls = () => listsTab(P());
 /* ---------- Installed ---------- */
 PAGES.mods = () => {
   const p = P(), on = p.mods.filter(m => m.on).length;
-  const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} on`, stableChip(p) + pillP());
+  const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} on`, stableChip(p));
   return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
-PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', 'Versions', plural(p.versions.length, 'version'), stableChip(p) + pillP()) + recCard(p, 'mods') + versionsTab(p)); };
-PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), pillP()) + testParts(p).bench); };
-PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p) + pillP()) + recCard(p, 'mods') + t.stab + t.log); };
-PAGES.pics = () => { const p = P(); return pageWrap('pics', hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`, pillP()) + testParts(p).pics); };
+PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', 'Versions', plural(p.versions.length, 'version'), stableChip(p)) + recCard(p, 'mods') + versionsTab(p)); };
+PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
+PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
+PAGES.pics = () => { const p = P(); return pageWrap('pics', hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`) + testParts(p).pics); };
 function modMatches(m, q, filt, p) {
   const c = CAT[m.id];
   if (q && !(c.name.toLowerCase().includes(q.toLowerCase()) || c.plugins.some(x => x[0].toLowerCase().includes(q.toLowerCase())))) return false;
@@ -285,7 +285,7 @@ PAGES.load = () => {
   abar(prev ? btn('Cancel', { k: 'ghost', act: 'sortCancel', arg: '' }) + btn(prev.moves.length ? `Apply ${plural(prev.moves.length, 'move')}` : 'Nothing to move', { k: 'primary', icon: 'check', act: 'sortApply', arg: '', dis: !prev.moves.length })
     : (ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Sort…', { k: ooo ? 'primary' : 'sec', icon: 'load', act: 'sortGo', arg: '' }));
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where the masterlist wants it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
-  return pageWrap('load', hdr('load', 'Load order', status, stableChip(p) + pillP()) + movesCard + recCard(p, 'load') +
+  return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
     `<div class="bar">${srch('Search plugins', 'Search plugins', q, 'lq', 'in:lq')}${seg(prev ? [['all', `All ${order.length}`], ['moved', `Moved ${prev.moves.length}`]] : [['all', `All ${vis.length}`], ['ooo', `Out of order ${ooo}`]], filt, 'lfilt', 'Filter plugins')}</div>` +
     lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '') +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
@@ -303,7 +303,7 @@ PAGES.far = () => {
   const q = p.far.q;
   const det = U.secs.details;
   abar(btn('Fine-tune', { k: 'ghost', icon: 'sliders', act: 'nav', arg: 'farset' }) + (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild LOD', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' })));
-  return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1]), pillP()) +
+  return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${right}</div></div>
     <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
     <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Quality</dt><dd>${b ? (QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : '–'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd></dl>` : ''}</div>`);
@@ -312,7 +312,7 @@ PAGES.farset = () => {
   const p = P(), f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
   abar(btn('Undo restore', { k: 'ghost', icon: 'undo', act: 'fineUndo', arg: '', dis: !p.far.rp, title: 'Puts the settings back that the last Restore defaults changed.' }) + btn('Restore defaults', { k: 'ghost', icon: 'undo', act: 'fineReset', arg: '', dis: !lodRestorable(p).length }) + btn('Done', { k: 'primary', act: 'nav', arg: 'far' }));
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:64px"><div style="flex:1"><div class="nm">${label}</div><div class="sub">${help}</div></div><span class="end">${ctl}</span></div>`;
-  return pageWrap('farset', hdr('sliders', 'LOD settings', `${qLabel(p)} · used by the next build`, pillP()) +
+  return pageWrap('farset', hdr('sliders', 'LOD settings', `${qLabel(p)} · used by the next build`) +
     `<div class="sec">${sech('Fine-tune')}<div class="rows">
     ${row('Texture size', 'Bigger looks sharper and uses more video memory.', seg([['256', '256'], ['512', '512'], ['1024', '1024']], String(f.tex), 'fine', 'Texture size').replace(/data-arg="(\d+)"/g, 'data-arg="tex:$1"'))}
     ${row('Distance', `How far LOD reaches · ${['', 'Near', 'Short', 'Normal', 'Far', 'Very far'][f.dist]}`, `<input type="range" class="rng" min="1" max="5" step="1" value="${f.dist}" data-val="${f.dist}" data-in="fineDist" data-k="fineDist" aria-label="Distance">`)}

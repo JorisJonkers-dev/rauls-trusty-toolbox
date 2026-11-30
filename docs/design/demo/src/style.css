@@ -68,9 +68,6 @@ svg.i{flex:none;display:inline-block;vertical-align:-3px}
 .phdr h1{font-size:1.55rem;margin:0;font-weight:750;letter-spacing:-.01em}
 .phdr .st{color:var(--muted)}
 .phdr .rgt{margin-left:auto;display:flex;gap:8px;align-items:center}
-.ppill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border-radius:999px;background:var(--raise2);font-weight:600}
-.ppill:hover{background:var(--hover)}
-.ppill .lb{color:var(--muted);font-weight:500}
 
 /* blocks */
 .card{background:var(--raise);border-radius:16px;padding:14px 16px;margin-bottom:12px}

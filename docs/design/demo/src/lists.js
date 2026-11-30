@@ -120,7 +120,7 @@ function mlAfterLoad() {
 }
 
 /* ---- the Collections page ---- */
-const collHead = () => hdr('box', 'Collections', plural(mlAll().length, 'collection'), pillP());
+const collHead = () => hdr('box', 'Collections', plural(mlAll().length, 'collection'));
 function listsTab(p) {
   UM.row = UM.row || {};
   return UM.open && mlGet(UM.open) ? mlPlan(p, mlGet(UM.open)) : mlChoose(p);

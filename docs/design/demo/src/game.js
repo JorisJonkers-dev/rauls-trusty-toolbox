@@ -51,7 +51,7 @@ const gsCtl = (p, f, off) => {
 const gsSource = f => `<div class="sub mono">${f.keys.map(k => `${k[0]} › [${k[1]}] ${k[2]}`).join(' · ')}</div>`;
 PAGES.game = () => {
   const p = P(), tab = U.gtab || 'ui', own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
-  const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length - own} in the Toolbox${own ? ` · ${own} in the INI files` : ''}`, pillP());
+  const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length - own} in the Toolbox${own ? ` · ${own} in the INI files` : ''}`);
   const tabs = `<div class="bar" role="tablist" aria-label="Game settings views"><div class="segc">${[['ui', 'Settings'], ['ini', 'INI files']].map(([v, t]) => `<button type="button" role="tab" aria-selected="${tab === v}" data-act="gsTab" data-arg="${v}" data-k="gstab:${v}">${t}</button>`).join('')}</div></div>`;
   return pageWrap('game-' + tab, head + tabs + (tab === 'ui' ? gsUi(p) : gsIni(p)));
 };
