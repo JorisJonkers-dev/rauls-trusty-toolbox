@@ -69,6 +69,14 @@ impl Fixture {
                 raul_gui::set_up(&cc.egui_ctx);
                 app
             });
+        // The window reads its configuration first; under load the sidebar can come a few frames late.
+        for _ in 0..200 {
+            if h.query_all_by_label("Mods").next().is_some() {
+                break;
+            }
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         settle(&mut h);
         h.get_all_by_label("Mods").next().unwrap().click();
         settle(&mut h);
