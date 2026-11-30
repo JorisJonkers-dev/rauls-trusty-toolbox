@@ -115,7 +115,7 @@ function palItems() {
 }
 function palHTML() {
   const items = palItems(); U.pal.i = Math.min(U.pal.i, Math.max(0, items.length - 1));
-  return `<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Search or go to" data-act="noop" data-arg="">${srch('Search', 'Pages, actions, profiles, mods', U.pal.q, 'palQ', 'palIn', 'id="palIn" role="combobox" aria-expanded="true" aria-controls="palList" autocomplete="off"')}<div id="palList" role="listbox">${items.map((x, i) => `<button type="button" role="option" aria-selected="${i === U.pal.i}" class="pi ${i === U.pal.i ? 'on' : ''}" data-act="palGo" data-arg="${i}">${ic(x[1], 16)}<span>${esc(x[0])}</span><span class="k">${x[2] === 'nav' ? 'Page' : x[2] === 'findMod' ? 'Mod' : x[2] === 'profSwitch' ? 'Profile' : 'Action'}</span></button>`).join('') || '<div class="muted" style="padding:10px 12px">Nothing found.</div>'}</div></div>`;
+  return `<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Search or go to…" data-act="noop" data-arg="">${srch('Search or go to…', 'Pages, actions, profiles, mods', U.pal.q, 'palQ', 'palIn', 'id="palIn" role="combobox" aria-expanded="true" aria-controls="palList" autocomplete="off"')}<div id="palList" role="listbox">${items.map((x, i) => `<button type="button" role="option" aria-selected="${i === U.pal.i}" class="pi ${i === U.pal.i ? 'on' : ''}" data-act="palGo" data-arg="${i}">${ic(x[1], 16)}<span>${esc(x[0])}</span><span class="k">${x[2] === 'nav' ? 'Page' : x[2] === 'findMod' ? 'Mod' : x[2] === 'profSwitch' ? 'Profile' : 'Action'}</span></button>`).join('') || '<div class="muted" style="padding:10px 12px">Nothing found.</div>'}</div></div>`;
 }
 
 /* hidden panel (Ctrl+Shift+D) that sets up failure and warning situations for testing */

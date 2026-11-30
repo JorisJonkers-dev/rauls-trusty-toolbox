@@ -82,22 +82,28 @@ function mlKick() {
   if (!MLT) MLT = setInterval(mlStep, 380);
 }
 function mlStop() { delete J.mlrun; if (MLT) { clearInterval(MLT); MLT = null; } }
+/* the collection's mods that bring a plugin, and where LOOT's rules put it */
+const ML_RANK = { fixes: 30, guns: 55, world: 56, light: 60, interiors: 64, people: 66 };
+const mlCat = (id, [name, ver, size, ln, pf, rk]) => { CAT[id] = { name, ver, kind: pf ? 'plugin' : 'assets', size, plugins: pf ? [[pf, rk, [], '']] : [], what: `From the collection “${esc(ln)}”.` }; };
 function mlAdd(L, m, pid, noSync) {
   const p = prof(pid) || P(), M = MLS(), id = `ml-${L.id}-${m.id}`;
   if (p.mods.some(x => x.id === id)) return;
   const ver = /^[\w.\- ]{1,16}$/.test(m.ver || '') ? m.ver : '1.0';
-  CAT[id] = { name: plain(m.name), ver, kind: 'assets', size: m.size || 1, plugins: [], what: `From the collection “${esc(plain(L.name))}”.` };
-  M.cat[id] = [plain(m.name), ver, m.size || 1, plain(L.name)];
+  const rk = ML_RANK[m.g], pf = rk && hash(m.name) % 3 ? `${plain(m.name)}.esp` : '';
+  M.cat[id] = [plain(m.name), ver, m.size || 1, plain(L.name), pf, rk || 0];
+  mlCat(id, M.cat[id]);
   const gt = plain((L.groups.find(g => g.id === m.g) || {}).title || 'Ungrouped');
   let g = p.groups.find(x => x.name === gt); if (!g) { g = { id: uid(), name: gt, open: false }; const ui = p.groups.findIndex(x => x.id === 'ug'); p.groups.splice(ui < 0 ? p.groups.length : ui, 0, g); }
   p.mods.push({ id, on: !!m.on, g: g.id, at: Date.now(), opts: [] });
+  if (pf) { const at = p.plugins.reduce((a, x, i) => (pinfo(x.f).rank <= rk ? i + 1 : a), 0); p.plugins.splice(at, 0, { f: pf, on: true }); }
   if (!noSync) syncShared(p);
 }
 /* the example profile Beautiful holds the whole Beautiful collection: every mod on, grouped like the collection, folded except the first group */
+const ML_ADDED = ['nexus', 'url', 'manual'];
 function seedBeautiful() {
   const p = prof('beaut'), L = mlBeautiful(); if (!p || S.g.bseed) return; S.g.bseed = 1;
   p.mods.forEach(m => { if (!m.id.startsWith('ml-beautiful-')) m.on = false; });
-  L.mods.filter(m => ['nexus', 'url', 'manual'].includes(m.src)).forEach(m => mlAdd(L, { ...m, on: true }, 'beaut', true));
+  L.mods.filter(m => ML_ADDED.includes(m.src)).forEach(m => mlAdd(L, { ...m, on: true }, 'beaut', true));
   p.mods.forEach(m => { if (m.id.startsWith('ml-beautiful-')) m.on = true; });
   const first = p.groups.find(g => p.mods.some(m => m.g === g.id && m.id.startsWith('ml-beautiful-')));
   p.groups.forEach(g => { g.open = g === first; });
@@ -125,7 +131,7 @@ function mlStep() {
 }
 function mlAfterLoad() {
   const M = S.g.ml; if (!M) return;
-  Object.entries(M.cat || {}).forEach(([id, [name, ver, size, ln]]) => { CAT[id] = { name, ver, kind: 'assets', size, plugins: [], what: `From the collection “${esc(ln)}”.` }; });
+  Object.entries(M.cat || {}).forEach(([id, c]) => mlCat(id, c));
   if (M.run && M.run.state === 'running') { M.run.state = 'stopped'; M.run.reason = 'The Toolbox was closed'; }
   if (M.add && M.add.state === 'running') M.add.state = 'paused';
   if (M.add && M.add.state === 'hand') setTimeout(nxcKick, 0);
@@ -271,7 +277,7 @@ function mlHooks(A, IN) {
   });
   IN.mlq = v => { UM.q = v; R(); };
   /* wrappers: wizard, reset, install hook */
-  const wf = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof, pid = S.wiz.mlPid; S.g.modsLater = m === 'mlist' && wizModsLeft() > 0; if (m === 'mlist' && pid) S.wiz.prof = pid; else if (m === 'mlist' || m === 'mimport') S.wiz.prof = 'empty'; wf(); if (m === 'mlist' && pid) { P().name = 'Beautiful list'; commit(); return; } if (m === 'mlist' || m === 'mimport') { const p = P(); p.name = m === 'mlist' ? 'Beautiful list' : 'My list'; commit(); U.page = 'colls'; UM.open = m === 'mlist' ? 'beautiful' : null; U.scrollTop = true; if (m === 'mimport') setTimeout(() => A.mlImport(), 50); commit(); } };
+  const wf = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof, pid = S.wiz.mlPid; S.g.modsLater = m === 'mlist' && wizModsLeft() > 0; if (m === 'mlist' && pid) S.wiz.prof = pid; else if (m === 'mlist' || m === 'mimport') S.wiz.prof = 'empty'; wf(); if (m === 'mlist' || m === 'mimport') { const p = P(); p.name = m === 'mlist' ? 'Beautiful list' : 'My list'; if (m === 'mimport') { U.page = 'colls'; UM.open = null; U.scrollTop = true; setTimeout(() => A.mlImport(), 50); } commit(); } };
   const rs = A.doReset; A.doReset = () => { mlStop(); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
 }
 function mlAnswered(d, L, m, ok) {

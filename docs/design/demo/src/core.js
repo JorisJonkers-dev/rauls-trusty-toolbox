@@ -113,6 +113,7 @@ function syncShared(src) {
     q.mods = q.mods.filter(m => lib.has(m.id));
     q.mods.forEach(m => { const l = lib.get(m.id); m.g = l.g; m.opts = clone(l.opts); m.at = l.at; });
     src.mods.forEach(l => { if (!q.mods.some(m => m.id === l.id)) { q.mods.push({ id: l.id, on: false, g: l.g, at: l.at, opts: clone(l.opts) }); src.plugins.filter(x => pinfo(x.f).mod === l.id).forEach(x => { if (!q.plugins.some(y => y.f === x.f)) q.plugins.push({ f: x.f, on: true }); }); } });
+    (q.versions || []).forEach(v => { const have = new Set(v.snap.mods.map(m => m.id)); const add = src.mods.filter(l => !have.has(l.id)); if (add.length) { add.forEach(l => v.snap.mods.push({ id: l.id, on: false, g: l.g })); v.snap.groups = clone(q.groups); } });
     const keep = new Set(src.plugins.map(x => x.f));
     q.plugins = q.plugins.filter(x => keep.has(x.f) || !gone.includes(pinfo(x.f).mod));
   });

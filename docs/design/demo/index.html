@@ -630,6 +630,7 @@ function syncShared(src) {
     q.mods = q.mods.filter(m => lib.has(m.id));
     q.mods.forEach(m => { const l = lib.get(m.id); m.g = l.g; m.opts = clone(l.opts); m.at = l.at; });
     src.mods.forEach(l => { if (!q.mods.some(m => m.id === l.id)) { q.mods.push({ id: l.id, on: false, g: l.g, at: l.at, opts: clone(l.opts) }); src.plugins.filter(x => pinfo(x.f).mod === l.id).forEach(x => { if (!q.plugins.some(y => y.f === x.f)) q.plugins.push({ f: x.f, on: true }); }); } });
+    (q.versions || []).forEach(v => { const have = new Set(v.snap.mods.map(m => m.id)); const add = src.mods.filter(l => !have.has(l.id)); if (add.length) { add.forEach(l => v.snap.mods.push({ id: l.id, on: false, g: l.g })); v.snap.groups = clone(q.groups); } });
     const keep = new Set(src.plugins.map(x => x.f));
     q.plugins = q.plugins.filter(x => keep.has(x.f) || !gone.includes(pinfo(x.f).mod));
   });
@@ -1088,7 +1089,7 @@ function vchanges(p) {
 }
 function changesDlg(d, wrap) {
   const p = P(), { cur, groups } = vchanges(p), n = esc(vName(cur));
-  if (d.step === 'name') return wrap('Create new version', `<p>The current mods, order and game settings are kept under this name. ${n} stays as it was.</p><div class="field"><label for="vcIn">Name</label><input id="vcIn" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="vcName" data-k="vcIn" maxlength="40" autocomplete="off">${d.err ? `<div class="hint err">${esc(d.err)}</div>` : ''}</div>`, btn('Back', { k: 'ghost', act: 'vCreateBack', arg: '' }) + btn('Create', { k: 'primary', act: 'vCreateOk', arg: '', dis: !d.name.trim(), key: 'dlgok' }));
+  if (d.step === 'name') return wrap('Create new version', `<p>The current mods and order are kept under this name. ${n} stays as it was.</p><div class="field"><label for="vcIn">Name</label><input id="vcIn" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="vcName" data-k="vcIn" maxlength="40" autocomplete="off">${d.err ? `<div class="hint err">${esc(d.err)}</div>` : ''}</div>`, btn('Back', { k: 'ghost', act: 'vCreateBack', arg: '' }) + btn('Create', { k: 'primary', act: 'vCreateOk', arg: '', dis: !d.name.trim(), key: 'dlgok' }));
   if (!d.open) { const est = groups.reduce((a, g) => a + 54 + 48 * g.lines.length, 0); d.open = {}; groups.forEach((g, i) => { d.open[g.kind] = est <= 340 || i < 2; }); }
   const line = l => `<div class="r" style="min-height:42px"><span class="nm">${esc(l.name)}</span><span class="end"><span class="muted" style="text-align:right">${l.from ? `${esc(l.from)} <span style="opacity:.7">→</span> <b style="color:var(--text);font-weight:600">${esc(l.to)}</b>` : `<b style="color:var(--text);font-weight:600">${esc(l.to)}</b>`}</span><span style="display:inline-flex;width:32px;justify-content:center">${l.undo ? btn('', { k: 'ghost', cls: 'icon', icon: 'undo', act: 'vlineUndo', arg: l.undo, title: 'Undo this change' }) : ''}</span></span></div>`;
   const body = groups.length ? `<div style="max-height:340px;overflow:auto;margin:0 -4px;padding:0 4px">${groups.map(g => { const o = d.open[g.kind] !== false; return `<div class="sec" style="margin:0 0 6px">${sech(`${g.kind} (${g.lines.length})`, '', { fold: o, click: ['vcFold', g.kind], plain: g.kind })}${o ? `<div class="rows">${g.lines.map(line).join('')}</div>` : ''}</div>`; }).join('')}</div>` : '<p>No changes left.</p>';
@@ -1347,7 +1348,7 @@ PAGES.load = () => {
     const mv = prev && prev.moves.find(m => m[0] === x.f);
     const drop = D && D.moved && D.kind === 'plugin' && D.id !== x.f && D.to === order.filter(y => y.f !== D.id).indexOf(x) ? '<div class="dropline"></div>' : '';
     return `${drop}<div class="mrow ${mv ? 'moved' : ''} ${D && D.id === x.f ? 'dragsrc' : ''}" data-plugin="${esc(x.f)}" data-idx="${i}"><div class="r click" data-act="plugToggle" data-arg="${esc(x.f)}" style="align-items:flex-start;padding-top:10px;padding-bottom:10px">
-      ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>${cbx(x.on, 'plugToggle', x.f, `${x.f} ${x.on ? 'active' : 'inactive'}`)}
+      ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>${cbx(x.on, 'plugToggle', x.f, `${x.f} ${x.on ? 'enabled' : 'disabled'}`)}
       <div style="min-width:0;flex:1"><button type="button" class="mono" style="text-align:left;${x.on ? '' : 'color:var(--muted)'}" data-act="plugToggle" data-arg="${esc(x.f)}" aria-pressed="${x.on}" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</button><div class="sub">${esc(modName)}</div>
       ${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('err', 14)} Requires ${esc(m[1])}, which is disabled or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}</div>
       <span class="end">${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
@@ -1434,7 +1435,7 @@ PAGES.system = () => {
   if (J.engup) top += `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating the engine to ${engNw()} · ${Math.round(J.engup.p * 100)} %</div><div class="bs">${['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][Math.min(3, Math.floor(J.engup.p * 4))]}. The game keeps running on ${S.g.engine} until the next start.</div><div style="margin-top:8px">${pbar(J.engup.p)}</div></div></div>`;
   else if (U.engErr) top += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The engine update stopped</div><div class="bs">${S.g.engine} is still in use and untouched.</div></div><div class="ba">${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}</div></div>`;
   if (!top && (avail || engUpd())) top = `<div class="banner info"><span class="bi">${ic('dl', 22)}</span><div><div class="bt">Update available</div><div class="bs">${updLine()}</div></div></div>`;
-  else if (!top && U.justUpdated) top = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Updated to ${TB().nw}</div><div class="bs">The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.</div></div></div>`;
+  if (U.justUpdated && !chk && !up && !U.updErr) top += `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Updated to ${TB().nw}</div><div class="bs">The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.</div></div></div>`;
   abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + (avail || engUpd() ? btn(U.updErr || U.engErr ? 'Try again' : 'Update all', { k: 'primary', icon: 'dl', act: 'updateAll', arg: '', dis: !!J.engup, title: updLine() }) : ''));
   const vlist = c => c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag(c.id === 'engine' ? 'In the engine update' : 'With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('');
   const rowsH = parts().filter(c => c.id === 'toolbox' || c.id === 'engine').map(c => {
@@ -1574,7 +1575,7 @@ const WIZ = [
   () => {
     const W = S.wiz;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '' }));
-    const cards = [...SEED.map(sd => [sd.id, sd.name, sd.blurb, `${sd.on.length} mods enabled${sd.ttw ? ' · uses TTW' + (W.ttw !== 'added' ? ', add it later' : '') : ''}`, sd.stable]), ['empty', 'Empty', 'Every mod disabled. Build your own setup.', '0 mods enabled', false], ['mlist', 'Beautiful list', 'A collection: 332 mods, installed in order from your downloads.', 'Requires TTW', false], ['mimport', 'Import a collection', 'Start from a TOML file. You see it before anything changes.', 'From a file', false]];
+    const cards = [...SEED.map(sd => [sd.id, sd.name, sd.blurb, `${sd.id === 'beaut' ? mlBeautiful().mods.filter(m => ML_ADDED.includes(m.src)).length : sd.on.length} mods enabled${sd.ttw ? ' · uses TTW' + (W.ttw !== 'added' ? ', add it later' : '') : ''}`, sd.stable && sd.id !== 'beaut']), ['empty', 'Empty', 'Every mod disabled. Build your own setup.', '0 mods enabled', false], ['mlist', 'Beautiful list', 'A collection: 332 mods, installed in order from your downloads.', 'Requires TTW', false], ['mimport', 'Import a collection', 'Start from a TOML file. You see it before anything changes.', 'From a file', false]];
     return `<h2 style="margin:4px 0 4px">Pick a starting profile</h2><p class="muted" style="margin:0 0 12px">A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.</p>
       <div class="pcards" role="radiogroup" aria-label="Starting profile">${cards.map(c => `<button type="button" class="pcard" role="radio" aria-checked="${W.prof === c[0]}" data-act="wizProf" data-arg="${c[0]}" data-k="wizProf:${c[0]}"><span class="pt">${ic(c[0] === 'empty' ? 'plus' : c[0] === 'mlist' ? 'mods' : c[0] === 'mimport' ? 'archive' : 'user', 18)}${c[1]}${c[4] ? `<span style="margin-left:auto">${tag('Tested stable', 'ok', 'shield')}</span>` : ''}</span><span class="pd">${c[2]}</span><span class="tag" style="align-self:flex-start">${c[3]}</span></button>`).join('')}</div>
       ${W.prof === 'mo2' && W.mo2 ? `<div class="banner ok" role="status" style="margin-top:12px"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(W.mo2.profile)}, from Mod Organizer 2</div><div class="bs">${plural(W.mo2.mods, 'mod folder')}, ${W.mo2.enabled} enabled. Setup starts with this profile.</div></div><div class="ba">${btn('Change', { k: 'ghost', act: 'mo2Open', arg: '', key: 'wizMo2' })}</div></div>` : `<div class="banner info" style="margin-top:12px"><span class="bi">${ic('archive', 22)}</span><div><div class="bt">Coming from Mod Organizer 2?</div><div class="bs">Import one of its profiles. MO2 is only read.</div></div><div class="ba">${btn('Import a profile…', { k: 'sec', icon: 'archive', act: 'mo2Open', arg: '', key: 'wizMo2' })}</div></div>`}`;
@@ -1720,7 +1721,7 @@ function palItems() {
 }
 function palHTML() {
   const items = palItems(); U.pal.i = Math.min(U.pal.i, Math.max(0, items.length - 1));
-  return `<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Search or go to" data-act="noop" data-arg="">${srch('Search', 'Pages, actions, profiles, mods', U.pal.q, 'palQ', 'palIn', 'id="palIn" role="combobox" aria-expanded="true" aria-controls="palList" autocomplete="off"')}<div id="palList" role="listbox">${items.map((x, i) => `<button type="button" role="option" aria-selected="${i === U.pal.i}" class="pi ${i === U.pal.i ? 'on' : ''}" data-act="palGo" data-arg="${i}">${ic(x[1], 16)}<span>${esc(x[0])}</span><span class="k">${x[2] === 'nav' ? 'Page' : x[2] === 'findMod' ? 'Mod' : x[2] === 'profSwitch' ? 'Profile' : 'Action'}</span></button>`).join('') || '<div class="muted" style="padding:10px 12px">Nothing found.</div>'}</div></div>`;
+  return `<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Search or go to…" data-act="noop" data-arg="">${srch('Search or go to…', 'Pages, actions, profiles, mods', U.pal.q, 'palQ', 'palIn', 'id="palIn" role="combobox" aria-expanded="true" aria-controls="palList" autocomplete="off"')}<div id="palList" role="listbox">${items.map((x, i) => `<button type="button" role="option" aria-selected="${i === U.pal.i}" class="pi ${i === U.pal.i ? 'on' : ''}" data-act="palGo" data-arg="${i}">${ic(x[1], 16)}<span>${esc(x[0])}</span><span class="k">${x[2] === 'nav' ? 'Page' : x[2] === 'findMod' ? 'Mod' : x[2] === 'profSwitch' ? 'Profile' : 'Action'}</span></button>`).join('') || '<div class="muted" style="padding:10px 12px">Nothing found.</div>'}</div></div>`;
 }
 
 /* hidden panel (Ctrl+Shift+D) that sets up failure and warning situations for testing */
@@ -1814,22 +1815,28 @@ function mlKick() {
   if (!MLT) MLT = setInterval(mlStep, 380);
 }
 function mlStop() { delete J.mlrun; if (MLT) { clearInterval(MLT); MLT = null; } }
+/* the collection's mods that bring a plugin, and where LOOT's rules put it */
+const ML_RANK = { fixes: 30, guns: 55, world: 56, light: 60, interiors: 64, people: 66 };
+const mlCat = (id, [name, ver, size, ln, pf, rk]) => { CAT[id] = { name, ver, kind: pf ? 'plugin' : 'assets', size, plugins: pf ? [[pf, rk, [], '']] : [], what: `From the collection “${esc(ln)}”.` }; };
 function mlAdd(L, m, pid, noSync) {
   const p = prof(pid) || P(), M = MLS(), id = `ml-${L.id}-${m.id}`;
   if (p.mods.some(x => x.id === id)) return;
   const ver = /^[\w.\- ]{1,16}$/.test(m.ver || '') ? m.ver : '1.0';
-  CAT[id] = { name: plain(m.name), ver, kind: 'assets', size: m.size || 1, plugins: [], what: `From the collection “${esc(plain(L.name))}”.` };
-  M.cat[id] = [plain(m.name), ver, m.size || 1, plain(L.name)];
+  const rk = ML_RANK[m.g], pf = rk && hash(m.name) % 3 ? `${plain(m.name)}.esp` : '';
+  M.cat[id] = [plain(m.name), ver, m.size || 1, plain(L.name), pf, rk || 0];
+  mlCat(id, M.cat[id]);
   const gt = plain((L.groups.find(g => g.id === m.g) || {}).title || 'Ungrouped');
   let g = p.groups.find(x => x.name === gt); if (!g) { g = { id: uid(), name: gt, open: false }; const ui = p.groups.findIndex(x => x.id === 'ug'); p.groups.splice(ui < 0 ? p.groups.length : ui, 0, g); }
   p.mods.push({ id, on: !!m.on, g: g.id, at: Date.now(), opts: [] });
+  if (pf) { const at = p.plugins.reduce((a, x, i) => (pinfo(x.f).rank <= rk ? i + 1 : a), 0); p.plugins.splice(at, 0, { f: pf, on: true }); }
   if (!noSync) syncShared(p);
 }
 /* the example profile Beautiful holds the whole Beautiful collection: every mod on, grouped like the collection, folded except the first group */
+const ML_ADDED = ['nexus', 'url', 'manual'];
 function seedBeautiful() {
   const p = prof('beaut'), L = mlBeautiful(); if (!p || S.g.bseed) return; S.g.bseed = 1;
   p.mods.forEach(m => { if (!m.id.startsWith('ml-beautiful-')) m.on = false; });
-  L.mods.filter(m => ['nexus', 'url', 'manual'].includes(m.src)).forEach(m => mlAdd(L, { ...m, on: true }, 'beaut', true));
+  L.mods.filter(m => ML_ADDED.includes(m.src)).forEach(m => mlAdd(L, { ...m, on: true }, 'beaut', true));
   p.mods.forEach(m => { if (m.id.startsWith('ml-beautiful-')) m.on = true; });
   const first = p.groups.find(g => p.mods.some(m => m.g === g.id && m.id.startsWith('ml-beautiful-')));
   p.groups.forEach(g => { g.open = g === first; });
@@ -1857,7 +1864,7 @@ function mlStep() {
 }
 function mlAfterLoad() {
   const M = S.g.ml; if (!M) return;
-  Object.entries(M.cat || {}).forEach(([id, [name, ver, size, ln]]) => { CAT[id] = { name, ver, kind: 'assets', size, plugins: [], what: `From the collection “${esc(ln)}”.` }; });
+  Object.entries(M.cat || {}).forEach(([id, c]) => mlCat(id, c));
   if (M.run && M.run.state === 'running') { M.run.state = 'stopped'; M.run.reason = 'The Toolbox was closed'; }
   if (M.add && M.add.state === 'running') M.add.state = 'paused';
   if (M.add && M.add.state === 'hand') setTimeout(nxcKick, 0);
@@ -2003,7 +2010,7 @@ function mlHooks(A, IN) {
   });
   IN.mlq = v => { UM.q = v; R(); };
   /* wrappers: wizard, reset, install hook */
-  const wf = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof, pid = S.wiz.mlPid; S.g.modsLater = m === 'mlist' && wizModsLeft() > 0; if (m === 'mlist' && pid) S.wiz.prof = pid; else if (m === 'mlist' || m === 'mimport') S.wiz.prof = 'empty'; wf(); if (m === 'mlist' && pid) { P().name = 'Beautiful list'; commit(); return; } if (m === 'mlist' || m === 'mimport') { const p = P(); p.name = m === 'mlist' ? 'Beautiful list' : 'My list'; commit(); U.page = 'colls'; UM.open = m === 'mlist' ? 'beautiful' : null; U.scrollTop = true; if (m === 'mimport') setTimeout(() => A.mlImport(), 50); commit(); } };
+  const wf = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof, pid = S.wiz.mlPid; S.g.modsLater = m === 'mlist' && wizModsLeft() > 0; if (m === 'mlist' && pid) S.wiz.prof = pid; else if (m === 'mlist' || m === 'mimport') S.wiz.prof = 'empty'; wf(); if (m === 'mlist' || m === 'mimport') { const p = P(); p.name = m === 'mlist' ? 'Beautiful list' : 'My list'; if (m === 'mimport') { U.page = 'colls'; UM.open = null; U.scrollTop = true; setTimeout(() => A.mlImport(), 50); } commit(); } };
   const rs = A.doReset; A.doReset = () => { mlStop(); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
 }
 function mlAnswered(d, L, m, ok) {
@@ -2551,7 +2558,7 @@ const MO2_DIRS = [
   { id: 'noprof', name: 'MO2 Empty', path: 'D:\\Modding\\MO2 Empty', profiles: [], err: 'The MO2 instance has no profile.' },
   { id: 'disagree', name: 'MO2 Mixed up', path: 'D:\\Modding\\MO2 Mixed up', profiles: ['Default'], sel: 'Default', dis: [
     ['Error', 'example-plugin.esp', 'plugins.txt activates this plugin, but loadorder.txt does not list it', 'import.plugin-not-in-loadorder'],
-    ['Error', 'example-patch.esp', 'plugins.txt and loadorder.txt order the active plugins differently here', 'import.order-differs'],
+    ['Error', 'example-patch.esp', 'plugins.txt and loadorder.txt order the enabled plugins differently here', 'import.order-differs'],
     ['Error', 'example-other.esp', 'plugins.txt activates this plugin, but only a disabled Mod provides it', 'import.plugin-in-disabled-mod']] },
   { id: 'nolist', name: 'MO2 No plugin list', path: 'D:\\Modding\\MO2 No plugin list', profiles: ['Default'], sel: 'Default', dis: [['Error', 'loadorder.txt', 'the MO2 profile has no loadorder.txt, so the plugin lists cannot be checked against each other', 'import.list-missing']] },
   { id: 'inside', name: 'MO2 inside', path: 'D:\\Modding\\MO2 Inside', profiles: ['Default'], sel: 'Default', err: 'The new Instance would lie inside the MO2 instance. The Toolbox chooses another folder: try again.' },
@@ -2670,7 +2677,7 @@ function lodWarn(p, s) {
 }
 function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;
-  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
+  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
 }
 function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; commit(); }
 function lodAdvHooks() {
@@ -2797,7 +2804,7 @@ Object.assign(A, {
   gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
   gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
-  gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; toast('Game settings saved'); commit(); },
+  gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; commit(); },
   gsDiscard: () => { U.gsDraft = null; U.capEdit = false; U.capErr = ''; render(); },
   gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
   gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
@@ -2876,7 +2883,7 @@ A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.an
 A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod disabled. Your installed mods are shared.</p>');
-A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
+A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, LOD and known stable versions. Test history starts fresh.</p>');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
 const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
 A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, true) + '<p class="muted" style="margin:0">Installed mods stay. Other profiles can use them.</p>', ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
@@ -3103,7 +3110,7 @@ function wizEnter() {
   if (w.step === 7 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
-A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
+A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; S.g.ttwInstalled = true; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
 A.wizProf = a => { W().prof = a; W().qSet = false; U.focus = 'wizProf:' + a; commit(); };
 A.wizQ = a => { W().q = a; W().qSet = true; commit(); };
 A.wizFar = a => { const w = W(); if (a === 'later') w.far = 'later'; if (a === 'undo') w.far = null; if (a === 'build') { job('wfar', 6000, () => { W().far = 'built'; commit(); }, { label: 'Building LOD' }); return; } commit(); };
@@ -3111,10 +3118,10 @@ A.wizFinish = () => {
   const w = W(), g = S.g;
   g.gamePath = w.game.path; g.gameOk = true; g.storePath = w.store.path; g.storeFree = w.store.free; g.ttwInstalled = w.ttw === 'added'; g.fo3Path = w.fo3 && w.fo3.ok ? w.fo3.path : null;
   if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.prof;
-  const p = P(); p.far.q = w.q;
+  if (!g.modsLater && w.prof === 'beaut') seedBeautiful(); /* before the first LOD is recorded, so it matches the mods */
+  const p = P(); p.far.q = w.q; const cv = p.versions.find(v => v.id === p.cur); if (cv) cv.snap.far.q = w.q; /* the quality picked in setup is part of the first version */
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
   w.done = true; U.page = 'home'; U.scrollTop = true; UM.open = null; NX.hide = false;
-  if (!g.modsLater) seedBeautiful();
   commit();
 };
 
@@ -3243,7 +3250,7 @@ A.vexp = a => { U.vexp = U.vexp === a ? null : a; render(); };
 A.vRevert = a => {
   U.menu = null; const p = P(), v = p.versions.find(x => x.id === a), cur = p.versions.find(x => x.id === p.cur);
   const later = cur && v.t > cur.t;
-  confirmDlg(later ? `Go to ${esc(vName(v))}?` : `Revert to ${esc(vName(v))}?`, `Mods, order and game settings become “${esc(v.summary)}” again. Other versions stay in the list.${p.pending ? ' Changes you have not saved are dropped.' : ''}`, later ? 'Use this version' : 'Revert', 'doRevert', a);
+  confirmDlg(later ? `Go to ${esc(vName(v))}?` : `Revert to ${esc(vName(v))}?`, `Mods and order become “${esc(v.summary)}” again. Other versions stay in the list.${p.pending ? ' Changes you have not saved are dropped.' : ''}`, later ? 'Use this version' : 'Revert', 'doRevert', a);
 };
 A.vRevertStable = () => { const v = lastStable(P()); if (v) A.vRevert(v.id); };
 A.doRevert = a => {

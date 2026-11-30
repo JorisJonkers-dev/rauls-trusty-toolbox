@@ -56,7 +56,7 @@ A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.an
 A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod disabled. Your installed mods are shared.</p>');
-A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
+A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, LOD and known stable versions. Test history starts fresh.</p>');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
 const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
 A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, true) + '<p class="muted" style="margin:0">Installed mods stay. Other profiles can use them.</p>', ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
@@ -283,7 +283,7 @@ function wizEnter() {
   if (w.step === 7 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
-A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
+A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; S.g.ttwInstalled = true; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
 A.wizProf = a => { W().prof = a; W().qSet = false; U.focus = 'wizProf:' + a; commit(); };
 A.wizQ = a => { W().q = a; W().qSet = true; commit(); };
 A.wizFar = a => { const w = W(); if (a === 'later') w.far = 'later'; if (a === 'undo') w.far = null; if (a === 'build') { job('wfar', 6000, () => { W().far = 'built'; commit(); }, { label: 'Building LOD' }); return; } commit(); };
@@ -291,10 +291,10 @@ A.wizFinish = () => {
   const w = W(), g = S.g;
   g.gamePath = w.game.path; g.gameOk = true; g.storePath = w.store.path; g.storeFree = w.store.free; g.ttwInstalled = w.ttw === 'added'; g.fo3Path = w.fo3 && w.fo3.ok ? w.fo3.path : null;
   if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.prof;
-  const p = P(); p.far.q = w.q;
+  if (!g.modsLater && w.prof === 'beaut') seedBeautiful(); /* before the first LOD is recorded, so it matches the mods */
+  const p = P(); p.far.q = w.q; const cv = p.versions.find(v => v.id === p.cur); if (cv) cv.snap.far.q = w.q; /* the quality picked in setup is part of the first version */
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
   w.done = true; U.page = 'home'; U.scrollTop = true; UM.open = null; NX.hide = false;
-  if (!g.modsLater) seedBeautiful();
   commit();
 };
 
@@ -423,7 +423,7 @@ A.vexp = a => { U.vexp = U.vexp === a ? null : a; render(); };
 A.vRevert = a => {
   U.menu = null; const p = P(), v = p.versions.find(x => x.id === a), cur = p.versions.find(x => x.id === p.cur);
   const later = cur && v.t > cur.t;
-  confirmDlg(later ? `Go to ${esc(vName(v))}?` : `Revert to ${esc(vName(v))}?`, `Mods, order and game settings become “${esc(v.summary)}” again. Other versions stay in the list.${p.pending ? ' Changes you have not saved are dropped.' : ''}`, later ? 'Use this version' : 'Revert', 'doRevert', a);
+  confirmDlg(later ? `Go to ${esc(vName(v))}?` : `Revert to ${esc(vName(v))}?`, `Mods and order become “${esc(v.summary)}” again. Other versions stay in the list.${p.pending ? ' Changes you have not saved are dropped.' : ''}`, later ? 'Use this version' : 'Revert', 'doRevert', a);
 };
 A.vRevertStable = () => { const v = lastStable(P()); if (v) A.vRevert(v.id); };
 A.doRevert = a => {

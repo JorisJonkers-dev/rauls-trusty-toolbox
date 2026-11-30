@@ -100,7 +100,7 @@ const MO2_DIRS = [
   { id: 'noprof', name: 'MO2 Empty', path: 'D:\\Modding\\MO2 Empty', profiles: [], err: 'The MO2 instance has no profile.' },
   { id: 'disagree', name: 'MO2 Mixed up', path: 'D:\\Modding\\MO2 Mixed up', profiles: ['Default'], sel: 'Default', dis: [
     ['Error', 'example-plugin.esp', 'plugins.txt activates this plugin, but loadorder.txt does not list it', 'import.plugin-not-in-loadorder'],
-    ['Error', 'example-patch.esp', 'plugins.txt and loadorder.txt order the active plugins differently here', 'import.order-differs'],
+    ['Error', 'example-patch.esp', 'plugins.txt and loadorder.txt order the enabled plugins differently here', 'import.order-differs'],
     ['Error', 'example-other.esp', 'plugins.txt activates this plugin, but only a disabled Mod provides it', 'import.plugin-in-disabled-mod']] },
   { id: 'nolist', name: 'MO2 No plugin list', path: 'D:\\Modding\\MO2 No plugin list', profiles: ['Default'], sel: 'Default', dis: [['Error', 'loadorder.txt', 'the MO2 profile has no loadorder.txt, so the plugin lists cannot be checked against each other', 'import.list-missing']] },
   { id: 'inside', name: 'MO2 inside', path: 'D:\\Modding\\MO2 Inside', profiles: ['Default'], sel: 'Default', err: 'The new Instance would lie inside the MO2 instance. The Toolbox chooses another folder: try again.' },
@@ -219,7 +219,7 @@ function lodWarn(p, s) {
 }
 function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;
-  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
+  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
 }
 function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; commit(); }
 function lodAdvHooks() {

@@ -111,7 +111,7 @@ Object.assign(A, {
   gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
   gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
-  gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; toast('Game settings saved'); commit(); },
+  gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; commit(); },
   gsDiscard: () => { U.gsDraft = null; U.capEdit = false; U.capErr = ''; render(); },
   gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
   gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
