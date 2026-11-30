@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796070090599,
+  "lastUpdate": 1796071280184,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18276,6 +18276,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.116646,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3fc5831d98fbf161be73970be8cdae3c015fe19c",
+          "message": "feat(gui): the Mod list install fetches what the profile lacks (#846)\n\n* docs(adr): 0027 Nexus collections are imported by link and planned like mod lists (proposed)\n\n* feat(nexus): the key check says checked, refused or offline\n\nA refused key forgets the remembered account and keeps the key to replace;\nan unreachable Nexus keeps both. The status document carries the result.\n\n* Revert \"feat(nexus): the key check says checked, refused or offline\"\n\nThis reverts commit 58e8e28917192db155c5de3b67e5aff449f71622.\n\n* feat(nexus): download queue with md5 and size checks, and modlist fill\n\n* feat(setup): the Mods step for a Mod list, with the Nexus key, Install and Skip for now\n\nSetup has a Mods step between Profile and LOD when the profile is a Mod list. It reads what the list comes to,\nholds Next until the Mods are in or skipped, and lets the player set the Nexus key there (docs/adr/0024).\nSkip for now leaves the Mods for the Mods page; the LOD step then says LOD waits until they are in.\nThe install goes through raul_ui_service::collection_install::install_missing, a stub over the dry-run-backed\nmodlist install until the download-aware install lands.\n\nNot yet compiled or journey-tested: the journey test still expects the install on the Profile step.\n\n* fix(setup): the Mods step's journey and counts follow the fake install\n\nThe journey test passes through the Mods page of a Mod list and installs its two mods there. The fake modlist reports\nthe list ready to install on the dry run and installed after the install run, and the Install count reads zero once\nthe install ran. The step count of the default Beautiful card is out of nine.\n\n* design(demo): the Mods step's skip reads Skip for now, and each wizard step opens at the top\n\nThe button that leaves the Mods step is Skip for now, the same ghost button as the TTW step, instead of Finish later.\nMoving between wizard steps scrolls to the top, so the step heading, the Nexus key row and the counts show first.\nThe stepper's spacing keeps Done inside its pill.\nPictures 01-17, 95, 160-162, 178 and 179 are refreshed; the specs and wiki use the new label.\n\n* style(setup): rustfmt the Mods step and allow the excessive-bools lint on the wizard state\n\nThe Mods step adds a flag to the wizard's state and its saved progress; both are plain flags, so the lint is allowed\nthere rather than split.\n\n* test(setup): the Mods step is in the wizard's flow\n\nA Mod list's profile goes on to its Mods step. The unit tests install the list there, the real-raul walk skips the\nmods and checks that LOD waits for them, and the step count reads nine for the Beautiful card. The stepper's colour\ntest uses a window wide enough for nine names; the bar shows only the current name when they do not fit.\n\n* test(setup): the walk installs the Mod list on its Mods step; the stepper test uses the eight-step wizard\n\nThe walk-through test installs the Beautiful list on the Mods step. The game-found fixture starts from the Empty card,\nwhich the demo's default wizard also shows: eight steps, all names fitting the bar at 1280 wide. The stepper test is\nback at 1280.\n\n* test(setup): the Mods page's failed, reading and installing states and Back past a Mods step\n\nThe changed-line coverage gate counted the Mods page's error and wait messages and the Back path past a step that is not\nthere as unrun. Each gets a test that shows it.\n\n* feat(nexus): download queue with md5 and size checks, and modlist fill\n\nThe Nexus download queue fetches a Mod list's files for a Premium account, checks each\nfile's size and md5 against what Nexus gives, retries a damaged file with a fresh link\n(three attempts), and stops with a plain reason when Premium has ended or Nexus asks to\nslow down. Files already in place and intact are not fetched again, so a stopped run\nresumes by running again. A free account gets the page of each file for a hand download.\n\nraul modlist fill <list> plans what the Profile lacks, fetches it through the queue (or\nnames each page without a key), then installs the list in order with modlist install.\n\n* feat(modlist): modlist fill --json prints one document\n\nThe fill's text lines are not written with --json. One document is printed at the end: what is in place, what a person\nfetches by hand with each page, what failed, why a run stopped, and the install's own document. This is the form\nthe GUI reads for its Mod list step, as modlist install --json already is.\n\n* chore: remove a coverage profile written into the crate folder\n\n* feat(gui): the Mod list install fetches what the profile lacks\n\ninstall_missing runs raul modlist fill for the named profile: the files the list wants and the profile lacks are fetched\nfirst (a Premium key downloads them, a Free account is given each page), then the list is installed in order. The\nprofile is always passed, so a run never lands in whichever profile the instance holds. The registry gets the\nmodlist-fill command, and the raul help names it.\n\n* feat(modlist): modlist fill --dry-run plans without fetching\n\nWith --dry-run nothing is fetched, and the install runs as modlist install --dry-run. The plan says what a person\nfetches by hand, the same as a run without a key.\n\n* feat(gui): the Mod list install names its profile and plans with a dry run\n\nThe install step needs a profile: without one the step says to choose one. The dry run of the Mod list step is\nmodlist fill --dry-run, so the registry names the flag, and the raul help lists it. The wizard tests expect the\ninstall to run as modlist fill for the profile.\n\n* test(gui): the fixture's fill of Beautiful is refused without TTW\n\nBeautiful needs Tale of Two Wastelands. The Instance of the registry fixture does not have it, so a fill is refused before\nanything is made, the same as the install. The refusal now says Install TTW first, as the owner's wording has it.",
+          "timestamp": "2026-11-30T21:39:21+01:00",
+          "tree_id": "8804eaa7afe7bcf9512f154eba88c4407fdf9693",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3fc5831d98fbf161be73970be8cdae3c015fe19c"
+        },
+        "date": 1796071279115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.919654,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.149602,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.449125,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.264006,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.76482,
             "unit": "ms"
           }
         ]
