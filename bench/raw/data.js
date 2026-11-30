@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796078304440,
+  "lastUpdate": 1796078650524,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18521,6 +18521,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.8256939999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "239d961e8107b8c97e683ca79a0e21a4b7e58b26",
+          "message": "fix(gui): the shell follows the demo's badges and toasts, and the pictures show the Nexus card (#856)\n\n- The LOD sidebar badge shows only when the LOD was never built or is out of date. A build in progress\n  shows none, as in the demo.\n- Switching, creating, duplicating and renaming a profile show no toast; the demo shows one only for a\n  removal, a failure or a finished job.\n- The pictures example scrolls Settings to the Nexus Mods section for the Nexus states, so they show the\n  key card instead of only the top of the page.\n\nChecked with fmt, clippy with -D warnings, and the shell, LOD, overlay and picture tests.",
+          "timestamp": "2026-11-30T23:42:15+01:00",
+          "tree_id": "b8f5b15c7b7fd6cc5a905fd8c8f90b68c41aa762",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/239d961e8107b8c97e683ca79a0e21a4b7e58b26"
+        },
+        "date": 1796078649743,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.184888,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.375712,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.711704,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5132489999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.980032,
             "unit": "ms"
           }
         ]
