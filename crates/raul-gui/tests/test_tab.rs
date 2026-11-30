@@ -238,6 +238,13 @@ impl Fixture {
         self.window_with(sweep, bench, Pics::Write(Vec::new()), state)
     }
 
+    /// A window on the Stability tests page, which the stability tests are about.
+    fn stability(&self, sweep: Script, bench: Bench) -> Harness<'static, App> {
+        let mut h = self.app(sweep, bench);
+        open_stability(&mut h);
+        h
+    }
+
     /// A window whose pictures are taken by `pics`.
     fn pictures_app(&self, pics: Pics) -> Harness<'static, App> {
         self.window_with(Script::Pass, fps(&[]), pics, "state.json")
@@ -297,6 +304,12 @@ fn settle(h: &mut Harness<'static, App>) {
 /// Opens the Mods page from the sidebar, on whichever tab it was left.
 fn open_mods(h: &mut Harness<'static, App>) {
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    settle(h);
+}
+
+/// Opens the Stability tests page from the sidebar.
+fn open_stability(h: &mut Harness<'static, App>) {
+    h.get_all_by_label(msg::PAGE_STABILITY).next().unwrap().click();
     settle(h);
 }
 
@@ -591,7 +604,7 @@ fn a_benchmark_that_cannot_run_says_why_in_the_log() {
 #[test]
 fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     assert!(h.query_by_label(&format!("{KNOWN_STABLE} · 0")).is_some());
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -624,7 +637,7 @@ fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches(
 #[test]
 fn an_empty_list_of_known_stable_setups_says_so_when_it_is_opened() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     h.get_by_label(&format!("{KNOWN_STABLE} · 0")).click();
     h.run_steps(4);
     assert!(h.query_by_label(KNOWN_NONE).is_some());
@@ -633,7 +646,7 @@ fn an_empty_list_of_known_stable_setups_says_so_when_it_is_opened() {
 #[test]
 fn a_crash_shows_where_and_show_in_log_opens_the_errors_with_what_the_engine_said() {
     let f = Fixture::new();
-    let mut h = f.app(Script::StopAt(3), fps(&[]));
+    let mut h = f.stability(Script::StopAt(3), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label(CRASHED).is_some());
@@ -673,7 +686,7 @@ fn the_engines_warnings_reach_the_log_with_their_times_and_the_filter_and_search
             text: "Script error in Quest".to_owned(),
         },
     ];
-    let mut h = f.app(Script::PassWith(lines), fps(&[]));
+    let mut h = f.stability(Script::PassWith(lines), fps(&[]));
     assert!(h.query_by_label(LOG_NONE).is_some());
     assert!(h.query_by_label(LOG_CLEAN).is_some());
     press_last(&mut h, RUN_STABILITY);
@@ -739,7 +752,7 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
  {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
-    let mut h = f.app(Script::Hold(latch.clone()), fps(&[]));
+    let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     assert!(
@@ -772,7 +785,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
 {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
-    let mut h = f.app(Script::HoldThenCrash(latch.clone()), fps(&[]));
+    let mut h = f.stability(Script::HoldThenCrash(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     open_home_now(&mut h);
@@ -793,7 +806,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
 fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
-    let mut h = f.app(Script::Hold(latch.clone()), fps(&[]));
+    let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     h.get_by_label(CANCEL_RUN).click();
@@ -809,7 +822,7 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
 #[test]
 fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Refuse("the Instance is in use"), fps(&[]));
+    let mut h = f.stability(Script::Refuse("the Instance is in use"), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
@@ -820,7 +833,7 @@ fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
 #[test]
 fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to_the_stable_one() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     // The banner on this tab starts the run; the button of the same name on the card is the second.
     h.get_all_by_label(RUN_STABILITY).next().unwrap().click();
     settle(&mut h);
@@ -845,7 +858,7 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
 #[test]
 fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     let f = Fixture::new();
-    let mut h = f.app(Script::Pass, fps(&[]));
+    let mut h = f.stability(Script::Pass, fps(&[]));
     assert!(h.query_by_label("Not now").is_some());
     h.get_by_label("Not now").click();
     settle(&mut h);
@@ -1358,7 +1371,7 @@ fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
         text: "Missing texture in Sample Pack".to_owned(),
     }];
     {
-        let mut h = f.app(Script::PassWith(lines), fps(&[]));
+        let mut h = f.stability(Script::PassWith(lines), fps(&[]));
         press_last(&mut h, RUN_STABILITY);
         settle(&mut h);
         h.run_steps(4);

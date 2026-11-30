@@ -909,7 +909,7 @@ impl Page for LoadOrder {
         if cx.shell.untested == Untested::Shown {
             // The banner brings its own gap below it.
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-            let answer = untested_banner(ui, &t, cx.shell.can_revert_stable);
+            let answer = untested_banner(ui, &t, cx.shell.can_revert_stable, None);
             ui.spacing_mut().item_spacing.y = gap;
             match answer {
                 Some(BannerAction::Run) => run_stability_test(cx),
@@ -918,7 +918,7 @@ impl Page for LoadOrder {
                     cx.shell.untested = Untested::Dismissed;
                     cx.shell.toast(BANNER_HIDDEN_TOAST);
                 }
-                None => {}
+                Some(BannerAction::Show) | None => {}
             }
         }
         if self.state.current.is_empty() && self.state.proposed.is_empty() {

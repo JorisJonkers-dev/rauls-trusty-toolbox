@@ -595,7 +595,7 @@ impl App {
                 }
                 PaletteAction::NewProfile => self.open_new_profile(),
                 PaletteAction::RunStabilityTest => {
-                    open(self, PageId::Mods, Some(Task::RunStabilityTest));
+                    open(self, PageId::Stability, Some(Task::RunStabilityTest));
                 }
                 PaletteAction::RunBenchmark => {
                     open(self, PageId::Mods, Some(Task::RunBenchmark));
@@ -1555,6 +1555,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
 pub fn page_title(page: PageId) -> &'static str {
     match page {
         PageId::Home => msg::PAGE_HOME,
+        PageId::Stability => msg::PAGE_STABILITY,
         PageId::Mods => msg::PAGE_MODS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
@@ -1643,6 +1644,7 @@ fn severity_tone(s: Severity) -> widgets::Tone {
 pub(crate) fn page_icon(page: PageId) -> Icon {
     match page {
         PageId::Home => Icon::Home,
+        PageId::Stability => Icon::Shield,
         PageId::Mods => Icon::Mods,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
