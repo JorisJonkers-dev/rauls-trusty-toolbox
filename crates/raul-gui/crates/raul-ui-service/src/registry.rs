@@ -304,6 +304,19 @@ impl Command {
     }
 }
 
+/// The words of a job of `entry` with `--profile <active>` added when the command takes a profile and the words name
+/// none. A page works on the profile the window shows (its profile menu), so the command names it: it never falls
+/// back to the profile the Instance picks, which may be another one or none.
+#[must_use]
+pub fn with_active_profile(entry: &Command, mut rest: Vec<String>, active: &str) -> Vec<String> {
+    let named = rest.iter().any(|w| w == "--profile");
+    if !active.is_empty() && entry.flags.contains(&"--profile") && !named {
+        rest.push("--profile".to_owned());
+        rest.push(active.to_owned());
+    }
+    rest
+}
+
 /// Every command the pages of the minimum viable Toolbox start (#117).
 pub const COMMANDS: &[Command] = &[
     Command {
@@ -375,7 +388,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-preview",
         action: Action::Modlist,
         words: &["install"],
-        flags: &["--instance", "--dry-run", "--json"],
+        flags: &["--instance", "--profile", "--dry-run", "--json"],
         writes: false,
         awaits: None,
     },
@@ -420,7 +433,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-install",
         action: Action::Modlist,
         words: &["install"],
-        flags: &["--instance", "--no-sort", "--json"],
+        flags: &["--instance", "--profile", "--no-sort", "--json"],
         writes: true,
         awaits: None,
     },
@@ -940,4 +953,68 @@ fn alternatives_match(usage: &str, command: &str) -> bool {
 /// The command `id` names in [`COMMANDS`].
 pub fn command(id: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.id == id)
+}
+
+#[cfg(test)]
+mod active_profile_tests {
+    use super::*;
+
+    fn entry(id: &str) -> &'static Command {
+        command(id).expect("a registry command")
+    }
+
+    #[test]
+    fn a_profile_scoped_job_names_the_profile_the_window_shows() {
+        let words = with_active_profile(
+            entry("ttw"),
+            vec!["--instance".into(), "/i".into()],
+            "My profile",
+        );
+        assert_eq!(words, ["--instance", "/i", "--profile", "My profile"]);
+    }
+
+    #[test]
+    fn a_page_that_names_its_profile_keeps_it() {
+        let rest = vec!["--profile".into(), "Other".into()];
+        assert_eq!(
+            with_active_profile(entry("mods-list"), rest.clone(), "My profile"),
+            rest
+        );
+    }
+
+    #[test]
+    fn every_profile_page_job_names_the_active_profile() {
+        // The Installed, Load order, LOD, Home checks, TTW and Sort pages (their commands are the registry's).
+        for id in [
+            "mods-list",
+            "plugins-list",
+            "lod-plan",
+            "lod-mods",
+            "display-show",
+            "doctor",
+            "ttw",
+            "sort-preview",
+        ] {
+            let words = with_active_profile(entry(id), Vec::new(), "My profile");
+            assert!(
+                words
+                    .windows(2)
+                    .any(|w| w[0] == "--profile" && w[1] == "My profile"),
+                "{id}: {words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_command_without_a_profile_flag_gets_none_and_no_profile_is_no_change() {
+        let rest = vec!["--instance".into(), "/i".into()];
+        assert_eq!(
+            with_active_profile(entry("config-get"), rest.clone(), "My profile"),
+            rest
+        );
+        assert_eq!(
+            with_active_profile(entry("mods-list"), rest.clone(), ""),
+            rest
+        );
+    }
 }

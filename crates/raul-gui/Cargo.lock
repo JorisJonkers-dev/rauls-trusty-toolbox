@@ -4620,6 +4620,7 @@ dependencies = [
  "image",
  "lodwright-testkit",
  "nvmod-api",
+ "nvmod-instance",
  "nvmod-modinstall",
  "nvmod-run",
  "nvmod-testkit",

@@ -182,7 +182,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         );
     };
     let (profile, present) =
-        match crate::modlist_install::present_mods(&root, flags.profile.as_deref()) {
+        match crate::modlist_install::present_mods(&root, flags.profile.as_deref(), &list, false) {
             Ok(x) => x,
             Err(why) => return refuse(err, why),
         };

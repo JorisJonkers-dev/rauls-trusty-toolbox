@@ -28,7 +28,7 @@ use raul_ui_model::profiles::{
 };
 use raul_ui_model::toast::UndoTarget;
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Below this width the sidebar wraps into a bar under the top bar (UI-RULES P1).
 pub const NARROW: f32 = 860.0;
@@ -77,6 +77,8 @@ pub struct App {
     page_profile: String,
     /// The profile just made as a copy and the one it was made from, until the pages move to it.
     copied: Option<(String, String)>,
+    /// The Instance and the profile names the Instance was last checked against (see [`App::back_profiles`]).
+    backed: Option<(String, Vec<String>)>,
     /// A fixture says the setup is untested; no page owns a record behind it, so the shell keeps it shown.
     untested_pinned: bool,
     store: Option<Store>,
@@ -133,6 +135,7 @@ impl App {
             per_profile: BTreeMap::new(),
             page_profile: DEFAULT_PROFILE.to_owned(),
             copied: None,
+            backed: None,
             untested_pinned: false,
             store: None,
             latest: None,
@@ -390,6 +393,7 @@ impl App {
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
         self.follow_profile(&ctx);
+        self.back_profiles();
         self.persist(&ctx);
         self.shell.picker.end_frame();
         self.track_setup();
@@ -930,31 +934,80 @@ impl App {
         )
     }
 
-    /// Acts on the answers of the profile dialogs, each with its toast.
+    /// Makes every profile of the window a profile of the Instance, when the Instance is there and the window's
+    /// profiles or the Instance changed since the last check (the start-up included). A profile the Instance lacks
+    /// is made; one that cannot be made is a toast, and the check is not repeated until the list changes.
+    fn back_profiles(&mut self) {
+        let Some(root) = self.shell.instance.clone() else {
+            return;
+        };
+        let names: Vec<String> = self
+            .profiles
+            .list()
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        if self
+            .backed
+            .as_ref()
+            .is_some_and(|(r, n)| *r == root && *n == names)
+        {
+            return;
+        }
+        for (name, why) in raul_ui_service::profile_backing::ensure_all(Path::new(&root), &names) {
+            self.shell.toast(format!("{name} could not be made: {why}"));
+        }
+        self.backed = Some((root, names));
+    }
+
+    /// Runs `change` against the Instance the window shows, with a toast for its refusal. Nothing when no Instance
+    /// is shown: the profile is then made when one is.
+    fn in_instance(&mut self, change: impl FnOnce(&Path) -> Result<(), String>) {
+        let Some(root) = self.shell.instance.clone() else {
+            return;
+        };
+        if let Err(why) = change(Path::new(&root)) {
+            self.shell.toast(why);
+        }
+    }
+
+    /// Acts on the answers of the profile dialogs, each with its toast. Each change is made in the Instance too.
     fn profile_answers(&mut self) {
+        use raul_ui_service::profile_backing as backing;
         if let Some(name) = self.dialogs.take_name(PROFILE_NEW) {
             let id = fresh_profile_id(&self.profiles);
             if self.profiles.create(&name, id).is_ok() {
                 self.shell.toast(format!("Created {name}"));
+                let made = name.clone();
+                self.in_instance(|root| backing::ensure(root, &made));
             }
         }
         if let Some(name) = self.dialogs.take_name(PROFILE_DUPLICATE) {
             let id = fresh_profile_id(&self.profiles);
             let from = self.profiles.active().id.clone();
+            let from_name = self.profiles.active().name.clone();
             if self.profiles.duplicate(&name, id.clone()).is_ok() {
                 self.copied = Some((id, from));
                 self.shell.toast(format!("Duplicated as {name}"));
+                let made = name.clone();
+                self.in_instance(|root| backing::copy(root, &from_name, &made));
             }
         }
-        if let Some(name) = self.dialogs.take_name(PROFILE_RENAME)
-            && self.profiles.rename(&name).is_ok()
-        {
-            self.shell.toast("Renamed");
+        if let Some(name) = self.dialogs.take_name(PROFILE_RENAME) {
+            let old = self.profiles.active().name.clone();
+            if self.profiles.rename(&name).is_ok() {
+                self.shell.toast("Renamed");
+                let new = name.clone();
+                self.in_instance(|root| backing::rename(root, &old, &new));
+            }
         }
-        if self.dialogs.take_answer(PROFILE_DELETE) == Some(Answer::Confirmed)
-            && let Some(toast) = self.profiles.delete_active()
-        {
-            self.shell.toast(toast);
+        if self.dialogs.take_answer(PROFILE_DELETE) == Some(Answer::Confirmed) {
+            let gone = self.profiles.active().name.clone();
+            if let Some(toast) = self.profiles.delete_active() {
+                self.shell.toast(toast);
+                let next = self.profiles.active().name.clone();
+                self.in_instance(|root| backing::delete(root, &gone, Some(&next)));
+            }
         }
         for id in [PROFILE_NEW, PROFILE_DUPLICATE, PROFILE_RENAME] {
             let _ = self.dialogs.take_answer(id);
@@ -1154,7 +1207,11 @@ impl App {
         if let Some(name) = self.shell.rename_profile.take()
             && name != profile
         {
-            let _ = self.profiles.rename(&name);
+            let old = profile.clone();
+            if self.profiles.rename(&name).is_ok() {
+                let new = name.clone();
+                self.in_instance(|root| raul_ui_service::profile_backing::rename(root, &old, &new));
+            }
         }
         let Some(page) = self.pages.iter_mut().find(|p| p.view() == view) else {
             return;
