@@ -83,14 +83,14 @@ const note = m => obs.push('    ' + m);
   // ---- side by side (location pictures)
   await go('pics'); await click(act('picsGo')); await pg.waitForTimeout(800); await shot('pics-running');
   ok(await has('Taking pictures'), 'pictures running text');
-  await waitText('New pictures taken', 12000).catch(() => {}); await shot('pics-side-by-side');
+  await pg.waitForFunction(() => { const p = S.profiles.find(x => x.id === S.active); return !J['pics:' + p.id] && p.pics.length > 2; }, null, { timeout: 15000 }).catch(() => {}); await shot('pics-side-by-side');
   note('pic count after take: ' + (await P()).pics + ' ; mode ' + (await pg.evaluate(() => U.picMode)));
   await click(act('picMode', 'one')); await shot('pics-single');
   await click(act('picMode', 'two'));
-  await click(act('picAll')); await shot('pics-all'); note('all button label: ' + ((await text()).match(/(All \d+|Fewer)/) || ['?'])[0]);
-  await click(act('picAll')); await click(act('picPlace', await pg.evaluate(() => PLACES[1][0])));
+  await click(act('picMenu', 'pl')); await shot('pics-place-menu'); note('places in the menu: ' + await pg.locator('.menu [data-act="picPlace"]').count());
+  await click('.menu [data-act="picPlace"][data-arg="' + (await pg.evaluate(() => PLACES[1][0])) + '"]');
   await pg.locator('[data-in="picQ"]').fill('freeside'); await pg.waitForTimeout(300); await shot('pics-search');
-  note('search: q=' + (await pg.evaluate(() => U.picQ)) + ' ; places shown: ' + (await pg.locator('.places button').allInnerTexts()).join(', ') + ' ; ' + ((await text()).match(/(\d+ matches?|No place matches\.)/) || ['no count text'])[0]);
+  note('search: q=' + (await pg.evaluate(() => U.picQ)));
   await pg.locator('[data-in="picQ"]').fill(''); await pg.waitForTimeout(200);
   await pg.evaluate(() => { U.picQ = ''; render(); });
   const vp = pg.locator('.pic .vp').first(); const box = await vp.boundingBox();

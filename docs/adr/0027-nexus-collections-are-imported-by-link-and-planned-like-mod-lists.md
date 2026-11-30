@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
 ---
 # Nexus collections are imported by link and planned like mod lists
