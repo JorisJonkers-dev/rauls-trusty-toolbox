@@ -642,6 +642,7 @@ impl App {
             egui::Key::Num6,
             egui::Key::Num7,
             egui::Key::Num8,
+            egui::Key::Num9,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -1626,6 +1627,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::Home => msg::PAGE_HOME,
         PageId::Stability => msg::PAGE_STABILITY,
         PageId::Mods => msg::PAGE_MODS,
+        PageId::Collections => msg::PAGE_COLLECTIONS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
@@ -1716,6 +1718,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::Home => Icon::Home,
         PageId::Stability => Icon::Shield,
         PageId::Mods => Icon::Mods,
+        PageId::Collections => Icon::Archive,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,

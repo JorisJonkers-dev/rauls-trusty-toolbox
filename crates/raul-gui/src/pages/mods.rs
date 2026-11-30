@@ -6,7 +6,6 @@
 //! Regenerate (on the LOD page) instead of Remove and Update, it is never checked for updates and its file conflicts
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
-use super::mod_lists::ModLists;
 use super::mods_install::{self as install_panel, Panel};
 use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
@@ -316,8 +315,6 @@ pub struct Mods {
     queue: VecDeque<(String, bool)>,
     /// The Test your setup tab and the tab strip's choice.
     pub(super) test: TestTab,
-    /// The Mod lists tab.
-    pub(super) lists: ModLists,
 }
 
 /// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
@@ -2718,10 +2715,6 @@ impl Page for Mods {
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if self.test.state.tab == Tab::ModLists {
-            self.lists.tools(ui, cx);
-            return;
-        }
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
@@ -2837,10 +2830,6 @@ impl Page for Mods {
             self.versions_tab(ui, cx, &t);
             return;
         }
-        if self.test.state.tab == Tab::ModLists {
-            self.lists.ui(ui, cx);
-            return;
-        }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
@@ -2907,7 +2896,6 @@ impl Page for Mods {
                 .iter()
                 .chain(install_panel::PANEL_TEXTS)
                 .chain(super::mods_test::TEXTS)
-                .chain(super::mod_lists::TEXTS)
                 .copied()
                 .collect()
         })
@@ -2919,7 +2907,6 @@ impl Page for Mods {
             ERRORS
                 .iter()
                 .chain(install_panel::PANEL_ERRORS)
-                .chain(super::mod_lists::ERRORS)
                 .copied()
                 .collect()
         })

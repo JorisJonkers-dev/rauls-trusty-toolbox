@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The Mod lists tab of the Mods page (ADR-0023, #690): choose a list, see what the Profile has and lacks of it, search
+//! The Collections page (ADR-0023, #690; demo: "Collections"): choose a list, see what the Profile has and lacks of it, search
 //! and filter a long list, install what is downloaded, and let the Toolbox pick up what a person downloads by hand.
 //!
 //! Every action is a `raul modlist` command (ADR-0003): `list`, `show`, `plan` and `install --dry-run` read; `install`
@@ -9,7 +9,7 @@
 
 use super::home::{Mark, icon};
 use super::settings::{Pending, error_block, failure_of, start, waiting};
-use super::{PageCx, Task};
+use super::{Page, PageCx, Task};
 use crate::blocks;
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
@@ -26,6 +26,11 @@ use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
 
 crate::texts!(TEXTS {
+    ML_IMPORT = "Import collection…";
+    ML_ADD_NEXUS = "Add from Nexus…";
+    ML_EXPORT = "Export profile…";
+    ML_COUNT_ONE = "1 collection";
+    ML_COUNT = "{n} collections";
     ML_BUNDLED = "Bundled with the Toolbox";
     ML_MINE = "My collections";
     ML_NONE_OF_YOUR_OWN = "No collections of your own yet.";
@@ -228,7 +233,7 @@ pub struct State {
     pub nexus_dismissed: bool,
 }
 
-/// The tab.
+/// The Collections page.
 #[derive(Debug, Default)]
 pub struct ModLists {
     state: State,
@@ -255,7 +260,7 @@ pub struct ModLists {
 }
 
 impl ModLists {
-    /// The tab in `state`, as a fixture shows it; it reads nothing by itself.
+    /// The page in `state`, as a fixture shows it; it reads nothing by itself.
     pub fn with(state: State) -> ModLists {
         let mut tab = ModLists {
             state,
@@ -600,8 +605,8 @@ impl ModLists {
 
     // ---- drawing ----
 
-    /// The tab's content.
-    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    /// The page's content.
+    fn content(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         self.follow(cx);
         self.take_answers(cx);
@@ -631,9 +636,16 @@ impl ModLists {
         }
     }
 
-    /// The buttons of the floating bar, right to left.
-    pub fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    /// The buttons of the floating bar, right to left: the collection's own when one is open, else the page's.
+    fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if self.open_doc().is_none() {
+            // The page's own bar, right to left: Import collection…, Add from Nexus…, Export profile….
+            let _ =
+                widgets::bar_button(ui, false, ButtonKind::Primary, Some(Icon::Plus), ML_IMPORT);
+            let _ =
+                widgets::bar_button(ui, false, ButtonKind::Ghost, Some(Icon::Link), ML_ADD_NEXUS);
+            let _ = widgets::bar_button(ui, false, ButtonKind::Quiet, Some(Icon::Up), ML_EXPORT);
+            let _ = cx;
             return;
         }
         let counts = Counts::of(&self.rows);
@@ -1719,6 +1731,50 @@ fn fact_lines(row: &PlanRow, view: &RowView) -> Vec<(String, String)> {
 
 // ---- fixtures ----
 
+impl Page for ModLists {
+    fn view(&self) -> View {
+        View::Page(PageId::Collections)
+    }
+
+    fn title(&self) -> &'static str {
+        crate::catalogue::PAGE_COLLECTIONS
+    }
+
+    fn state_line(&self) -> String {
+        match self.state.lists.len() {
+            1 => ML_COUNT_ONE.to_owned(),
+            n => ML_COUNT.replace("{n}", &n.to_string()),
+        }
+    }
+
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        self.bar(ui, cx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        self.content(ui, cx);
+    }
+
+    fn holds_profile(&self) -> bool {
+        // An install belongs to the profile it started in until it ends.
+        matches!(self.state.run, Run::Running { .. }) || self.pending.has(Job::Install)
+    }
+
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        // An install that ends while another page shows is taken in here, so its result is not lost.
+        self.follow(cx);
+        self.take_answers(cx);
+    }
+
+    fn texts(&self) -> &'static [(&'static str, &'static str)] {
+        TEXTS
+    }
+
+    fn errors(&self) -> &'static [ErrorText] {
+        ERRORS
+    }
+}
+
 const INSTANCE: &str = "/users/player/raul-storage/instance";
 
 #[allow(clippy::too_many_lines)] // one made-up list, mod by mod
@@ -1921,10 +1977,7 @@ fn fixture_state(present: &[&str], ready: &[&str]) -> State {
 }
 
 fn page(name: &'static str, state: State) -> super::Fixture {
-    let mut mods = super::mods::Mods::with(raul_ui_model::pages::mods::State::default());
-    mods.test.state.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
-    mods.lists = ModLists::with(state);
-    let mut f = super::Fixture::new(name, mods);
+    let mut f = super::Fixture::new(name, ModLists::with(state));
     f.shell.instance = Some(INSTANCE.to_owned());
     "Default".clone_into(&mut f.shell.active_profile);
     f
@@ -1982,14 +2035,14 @@ pub fn fixtures() -> Vec<super::Fixture> {
         asking: 1,
     };
     vec![
-        page("mod-lists-choose", choose),
-        page("mod-list-plan", to_download),
-        page("mod-list-needs-ttw", needs_ttw),
-        page("mod-list-waiting-for-file", waiting),
-        page("mod-list-installing", installing),
-        page("mod-list-done", done),
-        page("mod-list-stopped", stopped),
-        page("mod-list-questions", asking),
+        page("choose", choose),
+        page("plan", to_download),
+        page("needs-ttw", needs_ttw),
+        page("waiting-for-file", waiting),
+        page("installing", installing),
+        page("done", done),
+        page("stopped", stopped),
+        page("questions", asking),
     ]
 }
 
@@ -2078,9 +2131,7 @@ mod tests {
     }
 
     fn harness(exec: &Arc<Canned>) -> Harness<'static, App> {
-        let mut mods = super::super::mods::Mods::with(raul_ui_model::pages::mods::State::default());
-        mods.test.state.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
-        let mut fixture = super::super::Fixture::new("mod-lists", mods);
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
         fixture.shell.instance = Some(INSTANCE.to_owned());
         "Default".clone_into(&mut fixture.shell.active_profile);
         let app = App::fixture(fixture, Jobs::new(exec.clone()));

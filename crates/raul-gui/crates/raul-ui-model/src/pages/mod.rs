@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Load order, LOD) and **System** (Versions,
-//! Doctor, Settings). Keys 1 to 8 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Collections, Load order, LOD) and
+//! **System** (Versions, Doctor, Settings). Keys 1 to 9 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -44,6 +44,9 @@ pub enum PageId {
     Stability,
     /// The Mods of the Profile: enable, order and remove them; generated LOD has its own treatment.
     Mods,
+    /// The collections (mod lists) the Toolbox carries, and the ones made or imported: choose one, see what the Profile
+    /// has of it and install what is missing.
+    Collections,
     /// The plugin order: sort with a preview, apply and undo.
     LoadOrder,
     /// Distant land: generate it and see which blocks are up to date.
@@ -58,10 +61,11 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 8] = [
+    pub const ALL: [PageId; 9] = [
         PageId::Home,
         PageId::Stability,
         PageId::Mods,
+        PageId::Collections,
         PageId::LoadOrder,
         PageId::Lod,
         PageId::Versions,
@@ -73,22 +77,23 @@ impl PageId {
     pub fn group(self) -> Group {
         match self {
             PageId::Home | PageId::Stability => Group::Play,
-            PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Mods,
+            PageId::Mods | PageId::Collections | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
 
-    /// The number key that opens it, 1 to 8.
+    /// The number key that opens it, 1 to 9.
     pub fn key(self) -> u8 {
         match self {
             PageId::Home => 1,
             PageId::Stability => 2,
             PageId::Mods => 3,
-            PageId::LoadOrder => 4,
-            PageId::Lod => 5,
-            PageId::Versions => 6,
-            PageId::Doctor => 7,
-            PageId::Settings => 8,
+            PageId::Collections => 4,
+            PageId::LoadOrder => 5,
+            PageId::Lod => 6,
+            PageId::Versions => 7,
+            PageId::Doctor => 8,
+            PageId::Settings => 9,
         }
     }
 
@@ -103,6 +108,7 @@ impl PageId {
             PageId::Home => "home",
             PageId::Stability => "stability",
             PageId::Mods => "mods",
+            PageId::Collections => "collections",
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
             PageId::Versions => "versions",
@@ -187,7 +193,7 @@ mod tests {
             assert_eq!(PageId::from_key(page.key()), Some(page));
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(9), None);
+        assert_eq!(PageId::from_key(10), None);
     }
 
     #[test]
@@ -198,6 +204,7 @@ mod tests {
             [
                 Group::Play,
                 Group::Play,
+                Group::Mods,
                 Group::Mods,
                 Group::Mods,
                 Group::Mods,
