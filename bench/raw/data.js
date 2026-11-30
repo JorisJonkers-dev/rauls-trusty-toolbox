@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796071280184,
+  "lastUpdate": 1796071883380,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18325,6 +18325,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.76482,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bde5019b1a5d69e261202fb104cb15de8a94cd4",
+          "message": "feat(demo): Mods step for every starting profile, one Beautiful card, Discard all restores the profile (#847)\n\n* demo: the Mods step for every starting profile, one Beautiful card, Discard all restores the whole profile\n\n- Vanilla+, Beautiful, Hardcore and an imported collection get the Mods step after Profile and before LOD. Vanilla+ and Hardcore install their own mods; Beautiful installs the Beautiful collection. Their mods are taken out while setup runs and come back if another start is picked. Empty and MO2 imports skip the step.\n- The Beautiful profile card and the Beautiful list card are one card: the Beautiful collection.\n- The setup stepper has no Welcome node. Each step has its name under its node; the numbers and \"step N of M\" count the visible steps only, and M changes with the Mods step.\n- Discard all in View changes puts the whole profile back to the version: groups (names, order, deleted groups), group membership, mods added or removed since the version, enabled state, plugins, TTW and LOD. A removed mod comes back from its kept archive. Each line's undo button restores that line only. A line that cannot be restored says so in the dialog.\n- Tests: new test/discard.js makes one change of every kind, undoes one line, then Discard all, and asserts no changes and no bar. Other suites updated for the new step and card. Pictures regenerated from one run.\n\nChecked by running every demo test file on the built index.html, and by looking at each setup step at 1024 and 1280 wide.\n\n* docs(wiki): cite the renumbered demo pictures\n\n* demo, site and specs: installed, not added, for mods and TTW\n\nMods and TTW are installed, not added. The demo's buttons, banners, row tags, change lines and toasts say Install TTW, TTW installed, Not installed, Mods installed and install it later; collections are still imported, and 'Add from Nexus' stays. The guided tour's setup steps follow the new flow: one Beautiful card, and the Mods step for every profile with mods (Vanilla+, Beautiful, Hardcore, an imported collection). The site checks drive Hardcore's mods through the Mods step and disable a collection mod before its enable steps. Specs, stories, the wiki and the redesign scripts use the same words.\n\nChecked with every demo test file on the built index.html and the site check (only the three live download checks depend on release data).",
+          "timestamp": "2026-11-30T21:48:30+01:00",
+          "tree_id": "da374492fc9b7fefae9557a20cf4b2b7a0c2e0fb",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5bde5019b1a5d69e261202fb104cb15de8a94cd4"
+        },
+        "date": 1796071881885,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.792427,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.318906,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 56.430987,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.560782000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 10.483829,
             "unit": "ms"
           }
         ]
