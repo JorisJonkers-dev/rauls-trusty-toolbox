@@ -272,7 +272,7 @@ Feature: The extras
   Scenario: Lock a plugin, undo a LOD setting, go back a Toolbox version
     When I click the lock button on a plugin in Load order
     Then the plugin shows "Locked" and Sort leaves it where it is
-    When I change a LOD setting and click "Undo last change"
+    When I change a LOD setting, click "Restore defaults" and confirm, then click "Undo restore"
     Then the setting is back
     Given the Toolbox was just updated
     When I click "Go back to" the earlier version on System and confirm

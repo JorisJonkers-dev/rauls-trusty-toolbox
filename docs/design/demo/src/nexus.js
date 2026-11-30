@@ -36,7 +36,7 @@ function nxSettings() {
   const o = U.secs; if (o.s_nexus === undefined) o.s_nexus = false;
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end">${ctl}</span></div>`;
-  const field = `<input type="password" class="inp" style="width:250px" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn('Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
+  const field = `<input type="password" class="inp" style="width:250px" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn(S.g.scen.nxNoRing ? 'Save in a file' : 'Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
   let keyCtl;
   if (ph === 'saving') keyCtl = stt('run', 'Saving…');
   else if (!has || NX.replacing) keyCtl = field;
@@ -44,12 +44,12 @@ function nxSettings() {
   let acct = '';
   if (has && !NX.replacing && ph !== 'saving') {
     const left = n.left ? `${n.left.h} requests left this hour, ${n.left.d.toLocaleString('en')} today` : '';
-    const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' ? stt('fail', 'Nexus refused this key') : ck === 'offline' ? stt('warn', 'Not checked: no connection') : stt('wait', 'Not checked yet');
-    acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Replace the key, or remove it.' : ck === 'offline' ? 'The key is kept. Check again when you are online.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
+    const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' || ck === 'offline' ? stt('warn', 'Not checked') : stt('wait', 'Not checked yet');
+    acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Nexus refused this key. Replace it, or remove it.' : ck === 'offline' ? 'No connection to Nexus. The key is kept.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
       + row('Kept in', nxKept()[1], tag(nxKept()[0], '', env ? 'lock' : 'key'))
       + row('Downloads', ck === 'premium' ? 'Planned: the Toolbox will download the files of a collection for you. Until then you download by hand.' : ck === 'free' ? 'Free accounts download by hand. The Toolbox picks the file up.' : '', ck === 'premium' ? tag('Planned', 'info', 'clock') : ck === 'free' ? tag('By hand', 'info') : tag('Not known yet'));
   }
-  const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' ? tag('Refused', 'err') : ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
+  const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
   const open = o.s_nexus !== false;
   return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Automatic downloads with Premium are planned.', keyCtl)}${acct}</div>` : ''}</div>`;
 }

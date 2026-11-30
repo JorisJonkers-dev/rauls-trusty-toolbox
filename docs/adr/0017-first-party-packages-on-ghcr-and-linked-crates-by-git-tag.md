@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-17
 ---
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): `raul` reads the engine package.
+
 # First-party packages are published on ghcr.io; linked crates stay git tag dependencies
 
 Amended by [ADR-0018](0018-the-submodule-pins-are-the-set.md): the "Yank" rule below names a `known-good.toml` `withdrawn` entry; that file is removed, so a withdrawal can no longer be an entry there. How a withdrawal is recorded is not decided by this note.

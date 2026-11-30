@@ -52,11 +52,12 @@ function mlStat(L, m, have) {
   const r = MLS().run; if (r && r.list === L.id && r.done[m.id] === 'failed') return 'failed';
   if (r && r.list === L.id && r.done[m.id] === 'asks') return 'asks';
   if (UM.wait[L.id + ':' + m.id] === 'found') return 'missing'; /* the row says Found for a moment */
-  return MLS().dl[L.id + ':' + m.id] === 'ready' ? 'ready' : 'missing';
+  if (MLS().dl[L.id + ':' + m.id] === 'ready') return 'ready';
+  return m.on ? 'missing' : 'off'; /* the list switches it off and the archive is not here: nothing is needed */
 }
 function mlCounts(L, p) {
   const have = mlHave(p), c = { present: 0, ready: 0, missing: 0, built: 0, off: 0, failed: 0, asks: 0, all: L.mods.length, st: new Map() };
-  L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
+  L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else if (s !== 'off') c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
   return c;
 }
 const mlNeedsTtw = (L, p) => L.ttw && !ttwActive(p);
@@ -136,7 +137,7 @@ function mlChoose(p) {
 }
 function mlRowHTML(L, m, st, p) {
   const q = UM.q, k = L.id + ':' + m.id, w = UM.wait[k], o = UM.row[k], r = mlRun(), W = mlWhere(m);
-  const stat = st === 'present' ? stt('ok', r && r.list === L.id && r.done[m.id] === 'ok' ? 'Installed' : 'Present') : st === 'ready' ? tag('In downloads', 'acc', 'archive') : st === 'failed' ? stt('fail', 'Failed') : st === 'asks' ? tag('Asks questions', 'info', 'info') : st === 'built' ? (m.src === 'tool' ? tag('Needs TTW', 'warn', 'ttw') : '') : '';
+  const stat = st === 'present' ? stt('ok', r && r.list === L.id && r.done[m.id] === 'ok' ? 'Installed' : 'Present') : st === 'ready' ? tag('In downloads', 'acc', 'archive') : st === 'failed' ? stt('fail', 'Failed') : st === 'asks' ? tag('Asks questions', 'info', 'info') : st === 'built' ? (m.src === 'tool' ? tag('Needs TTW', 'warn', 'ttw') : '') : st === 'off' ? tag('Off') : '';
   let act = '', sub = '';
   if (st === 'failed') { act = btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: m.id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mlSkip', arg: m.id }); sub = esc(r.fail && r.fail[m.id] || 'The archive is damaged: it ends too early.'); }
   else if (st === 'asks') act = btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: m.id });

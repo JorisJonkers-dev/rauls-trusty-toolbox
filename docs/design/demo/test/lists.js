@@ -58,7 +58,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   // ---------- plan ----------
   await openBeautiful();
   const tiles = await ev(() => [...document.querySelectorAll('.stile .sv')].map(e => e.textContent));
-  ok(tiles[0] === '11' && tiles[1] === '28' && tiles[2] === '291', `plan tiles: present 11, ready 28, to download 291 (${tiles})`);
+  ok(tiles[0] === '11' && tiles[1] === '28' && tiles[2] === '289' && tiles[3] === '2', `plan tiles: present 11, ready 28, to download 289, switched off 2 (${tiles})`);
   await crop('plan-top');
   const t0 = Date.now(); await pg.fill('[data-in="mlq"]', 'a'); await w(60); const ms = Date.now() - t0;
   const rowsN = await ev(() => document.querySelectorAll('.mrow').length);
@@ -161,7 +161,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('nxReplace', 'yes')); ok(await ev(() => document.activeElement.dataset.k === 'nxkey'), 'Replace shows the field and focuses it'); await click(act('nxReplace', 'no'));
   await click(act('nxRemove')); ok(await has('Remove the Nexus key?') && await has('Files you downloaded stay'), 'remove asks first'); await crop('nexus-remove-confirm');
   await pg.keyboard.press('Enter'); await w(150); ok(await has('No key') && !(await has('••••')), 'removing forgets the key');
-  for (const [k, t, shot] of [['nxFree', 'Free', 'nexus-free'], ['nxRefuse', 'Nexus refused this key', 'nexus-refused'], ['nxOffline', 'Not checked: no connection', 'nexus-offline']]) {
+  for (const [k, t, shot] of [['nxFree', 'Free', 'nexus-free'], ['nxRefuse', 'Nexus refused this key', 'nexus-refused'], ['nxOffline', 'No connection to Nexus', 'nexus-offline']]) {
     await scen(k); await pg.fill('[data-in="nxKey"]', KEY_TEXT); await click(act('nxSave')); await waitText(t, 4000); await w(250); ok(true, `check result: ${t}`);
     ok(await ev(() => S.g.ml.nx.key === true), 'the key is kept whatever the check says'); await crop(shot); await click(act('nxRemove')); await pg.keyboard.press('Enter'); await w(150); await scen(k);
   }
@@ -280,7 +280,18 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   const first = await ev(() => visPlugins(P())[0].f); await ev(f => A.plugLock(f), first); await w(100);
   ok(await ev(f => sortMoves(P()).sorted[0] === f, first) && await has('Locked'), 'a locked plugin stays where it is for Sort and shows a Locked tag');
   await click(act('nav', 'farset')).catch(() => {}); await ev(() => { U.page = 'farset'; render(); }); await w(100);
-  await ev(() => A.fine('dist:5')); ok(await ev(() => !!P().far.fine), 'a LOD setting can be changed'); await ev(() => A.fineUndo()); ok(await ev(() => !P().far.fine), 'Undo last change puts the LOD setting back');
+  await ev(() => A.fine('dist:5')); ok(await ev(() => !!P().far.fine), 'a LOD setting can be changed');
+  ok(await ev(() => document.querySelector('[data-act="fineUndo"]').disabled), 'Undo restore is off before any restore');
+  await ev(() => A.fineReset()); await w(100); ok(await has('These change:') && await has('Allow output in a git folder stays as it is'), 'Restore defaults asks once and lists what changes'); await pg.keyboard.press('Enter'); await w(150);
+  ok(await ev(() => !P().far.fine && !!P().far.rp), 'Restore defaults restores and keeps a restore point'); await ev(() => A.fineUndo()); ok(await ev(() => !!P().far.fine && !P().far.rp), 'Undo restore puts the settings back');
+  await ev(() => { A.fineReset(); }); await w(150); await pg.keyboard.press('Enter'); await w(150); await ev(() => A.fine('tex:1024')); ok(await ev(() => !P().far.rp), 'a change after a restore ends the restore point');
+  // the Advanced settings card: closed on every visit, locked until "I understand"
+  ok(!(await has('Terrain level 4')), 'the Advanced settings card is closed on a visit');
+  await click(act('sec', 'lodAdv')); ok(await has('Terrain level 32 (Skirts)') === false && await has('Terrain level 32 (Close the gaps between blocks)') && await has('Allow output in a git folder'), 'open: per-level terrain settings and the git folder switch');
+  ok(await has('Tick the box above to change these settings.') && await ev(() => document.querySelector('[data-in="advIn"][aria-label="Terrain level 4 (Quality)"]').disabled), 'the risky settings are locked');
+  ok(await ev(() => !document.querySelector('[data-in="advIn"][aria-label="Worlds"]').disabled), 'the settings that only choose what is built are not locked');
+  await click(act('advUnderstand')); ok(await ev(() => !document.querySelector('[data-in="advIn"][aria-label="Terrain level 4 (Quality)"]').disabled), 'I understand unlocks them');
+  await ev(() => A.nav('far')); await ev(() => A.nav('farset')); await w(100); ok(!(await has('Terrain level 4')), 'the card is closed again on the next visit');
   await ev(() => { S.g.tbPrev = '0.5.0'; S.g.tbVer = '0.6.0'; commit(); }); await click(act('nav', 'system')); await waitText('Checked', 5000).catch(() => {});
   ok(await has('Go back to 0.5.0'), 'System offers to go back to the previous Toolbox version'); await ev(() => A.tbBack()); await w(100); await pg.keyboard.press('Enter'); await w(150);
   ok(await ev(() => S.g.tbVer === '0.5.0' && !S.g.tbPrev), 'going back puts the earlier version back');
