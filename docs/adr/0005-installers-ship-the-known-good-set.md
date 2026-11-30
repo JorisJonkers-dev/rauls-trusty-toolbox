@@ -2,6 +2,8 @@
 status: superseded by ADR-0018
 date: 2026-11-16
 ---
+Amended (proposed) by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the installer carries the built-in engine only, as the fallback; a newer engine is fetched by the engine update.
+
 Superseded by [ADR-0018](0018-the-submodule-pins-are-the-set.md).
 
 # Installers ship the Known-good set; later updates are opt-in
