@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796000018103,
+  "lastUpdate": 1796014381740,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16855,6 +16855,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.0974580000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c20b9a18f2a2ba923a129f7b4b0e8457590acccd",
+          "message": "fix(deps): pin dependencies (#816)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-11-30T04:50:53Z",
+          "tree_id": "b308a349a1ef1c391b8bd1d5a7c3dddcec443086",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c20b9a18f2a2ba923a129f7b4b0e8457590acccd"
+        },
+        "date": 1796014380491,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.7965389999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.373441,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 34.125725,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.43072,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.027666,
             "unit": "ms"
           }
         ]
