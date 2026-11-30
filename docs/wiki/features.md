@@ -31,7 +31,7 @@ What raul does, in one list. Items marked *demo only* are in the [demo](https://
 ## Tale of Two Wastelands
 
 - Builds TTW from your own game copies and the installer file. Both games stay untouched.
-- Adds TTW as one mod you can enable and disable.
+- Installs TTW as one mod you can enable and disable.
 
 ## Playing
 

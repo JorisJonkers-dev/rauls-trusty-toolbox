@@ -22,7 +22,7 @@ Demo handlers: A.modToggle, A.vChanges, A.vCreateStart, A.vCreateOk
 ### US-VERS-02 View changes lists what changed in sections
 As a modder, I want to see exactly what changed before I save it.
 Acceptance:
-- The dialog "Changes to <profile>" has one section per kind of change, each with its count: "Mods added", "Mods removed", "Enabled or disabled", "Load order", "Groups", "Plugins", "LOD settings", "Tale of Two Wastelands" (only those that changed).
+- The dialog "Changes to <profile>" has one section per kind of change, each with its count: "Mods installed", "Mods removed", "Enabled or disabled", "Load order", "Groups", "Plugins", "LOD settings", "Tale of Two Wastelands" (only those that changed).
 - A line shows the name and the old value "→" the new value (for example "NMC's Texture Pack" with "disabled → enabled").
 - A section header folds its lines.
 - The buttons are "Discard all", "Create new version…" and "Save to <current version name>".

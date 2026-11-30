@@ -142,7 +142,7 @@ A.instGo = () => {
   job('install', 2600, () => {
     const plugs = instPlugins(d), labels = optLabels(d);
     U.dlg = null;
-    change(`Installed ${modName(a.mod)}`, p => { p.mods.push({ id: a.mod, on: true, g: d.g, at: Date.now(), opts: labels }); const tg = p.groups.find(x => x.id === d.g); if (tg) tg.open = true; plugs.forEach(f => { if (!p.plugins.some(x => x.f === f)) p.plugins.push({ f, on: true }); }); }, { event: `${modName(a.mod)} added`, toast: `Installed ${modName(a.mod)}` });
+    change(`Installed ${modName(a.mod)}`, p => { p.mods.push({ id: a.mod, on: true, g: d.g, at: Date.now(), opts: labels }); const tg = p.groups.find(x => x.id === d.g); if (tg) tg.open = true; plugs.forEach(f => { if (!p.plugins.some(x => x.f === f)) p.plugins.push({ f, on: true }); }); }, { event: `${modName(a.mod)} installed`, toast: `Installed ${modName(a.mod)}` });
     addonAfter(a.mod);
     U.open[a.mod] = true; U.q = ''; U.filt = 'all'; U.focus = 'mod:' + a.mod; nav('mods');
   }, { label: 'Installing' });
@@ -213,7 +213,7 @@ A.ttwStart = a => { U.dlg = null; U.ttwFlow = { step: a === 'update' ? 2 : 0 }; 
 A.ttwNext = () => { U.ttwFlow.step++; render(); };
 A.ttwBack = () => { U.ttwFlow.step = Math.max(0, U.ttwFlow.step - 1); render(); };
 A.ttwClose = () => { U.ttwFlow = null; nav('mods'); };
-A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands added'); commit(); }, { label: 'Installing TTW' }); };
+A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands installed'); commit(); }, { label: 'Installing TTW' }); };
 
 /* folders, storage */
 A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
@@ -271,26 +271,31 @@ const W = () => S.wiz;
 A.wizNext = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.min(v.length - 1, v.indexOf(w.step) + 1)]; wizEnter(); U.focus = null; U.scrollTop = true; commit(); };
 A.wizBack = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.max(0, v.indexOf(w.step) - 1)]; wizEnter(); U.scrollTop = true; commit(); };
 A.wizModsLater = () => { W().modsLater = true; A.wizNext(); };
+A.wizImport = () => openDlg({ t: 'ml', k: 'import', step: 'pick', sel: null });
 function wizEnter() {
   const w = W();
   if (w.step === 1 && !w.game && !J['find:wfnv']) A.findFolder('wfnv');
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
-  if (w.step === 6) { /* Mods: the collection's profile is made now, so the mods can go into it */
-    if (!w.mlPid) { const np = emptyProfile('Beautiful list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
-    S.active = w.mlPid; UM.open = 'beautiful'; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true; NX.hide = true;
+  if (w.step === 6 && wizHasMods(w)) { /* Mods: an imported collection's profile is made now, so its mods can go into it */
+    if (w.prof === 'mimport' && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
+    wizSetupEnter(w); const p = wizTargetOf(w), L = wizListOf(w); if (p) S.active = p.id;
+    UM.open = L ? L.id : null; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true; NX.hide = true;
   }
-  if (w.step === 7 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
+  if (w.step === 7 && SEED.some(x => x.id === w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
 A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; S.g.ttwInstalled = true; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
-A.wizProf = a => { W().prof = a; W().qSet = false; U.focus = 'wizProf:' + a; commit(); };
+A.wizProf = a => { const w = W(); if (a !== w.prof) wizSetupRestore(w, w.prof); w.prof = a; w.qSet = false; U.focus = 'wizProf:' + a; commit(); };
 A.wizQ = a => { W().q = a; W().qSet = true; commit(); };
 A.wizFar = a => { const w = W(); if (a === 'later') w.far = 'later'; if (a === 'undo') w.far = null; if (a === 'build') { job('wfar', 6000, () => { W().far = 'built'; commit(); }, { label: 'Building LOD' }); return; } commit(); };
 A.wizFinish = () => {
   const w = W(), g = S.g;
   g.gamePath = w.game.path; g.gameOk = true; g.storePath = w.store.path; g.storeFree = w.store.free; g.ttwInstalled = w.ttw === 'added'; g.fo3Path = w.fo3 && w.fo3.ok ? w.fo3.path : null;
-  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.prof;
+  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.mlPid && w.prof === 'mimport' ? w.mlPid : w.prof;
+  /* the mods left for later are what the LOD step said were still to install; a start that was left for another one gets its own mods back */
+  g.modsLater = wizHasMods(w) && wizModsOpen(w);
+  Object.keys(w.snap || {}).forEach(id => { if (id !== S.active) wizSetupRestore(w, id); }); w.snap = {};
   if (!g.modsLater && w.prof === 'beaut') seedBeautiful(); /* before the first LOD is recorded, so it matches the mods */
   const p = P(); p.far.q = w.q; const cv = p.versions.find(v => v.id === p.cur); if (cv) cv.snap.far.q = w.q; /* the quality picked in setup is part of the first version */
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
@@ -436,6 +441,13 @@ A.vChanges = () => openDlg({ t: 'changes', step: 'list', name: '', err: '' });
 A.vlineUndo = a => {
   const p = P(), { cur } = vchanges(p), sn = cur.snap, [k, id] = [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)];
   if (k === 'mod') p.mods.find(m => m.id === id).on = sn.mods.find(m => m.id === id).on;
+  else if (k === 'add') takeOutMod(p, id);
+  else if (k === 'rem') restoreMod(p, sn, id);
+  else if (k === 'mem') restoreMembers(p, sn, id);
+  else if (k === 'grp') restoreGroup(p, sn, id);
+  else if (k === 'grpord') restoreGroupOrder(p, sn);
+  else if (k === 'ord') restoreModOrder(p, sn);
+  else if (k === 'pord') restorePluginOrder(p, sn);
   else if (k === 'plug') p.plugins.find(x => x.f === id).on = sn.plugins.find(x => x.f === id).on;
   else if (k === 'ttw') p.ttwOn = sn.ttwOn;
   else if (k === 'farq') { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
@@ -444,7 +456,8 @@ A.vlineUndo = a => {
   syncShared(p); recordVersion(p); U.dlgFresh = false; commit();
 };
 A.vcFold = a => { const d = U.dlg; d.open[a] = !(d.open[a] !== false); render(); };
-A.vDiscard = () => { const p = P(), v = vchanges(p).cur; applySnap(p, v.snap); p.pending = null; U.undo[p.id] = []; U.sortPrev = null; U.dlg = null; commit(); };
+/* Discard all puts the whole profile back to the version. What the library no longer has stays listed, and the dialog says why. */
+A.vDiscard = () => { const p = P(), v = vchanges(p).cur; applySnap(p, v.snap); syncShared(p); recordVersion(p); U.undo[p.id] = []; U.sortPrev = null; if (vchanges(p).groups.length) U.dlgFresh = true; else U.dlg = null; commit(); };
 A.vSaveCur = () => { U.dlg = null; saveVersion(P(), null); commit(); };
 A.vCreateStart = () => { U.dlg.step = 'name'; U.dlgFresh = true; render(); };
 A.vCreateBack = () => { U.dlg.step = 'list'; U.dlgFresh = true; render(); };

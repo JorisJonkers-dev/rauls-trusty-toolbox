@@ -11,7 +11,7 @@ You need your own copy of Fallout: New Vegas. raul ships no game files.
 ## What it does for you
 
 1. Finds your game.
-2. Adds Tale of Two Wastelands, if you want it. This is optional.
+2. Installs Tale of Two Wastelands, if you want it. This is optional.
 3. Installs your mods and keeps a list of which are on.
 4. Sorts the load order, so mods that need each other load in the right order.
 5. Builds the distant view, so far-away land matches your mods.
@@ -36,6 +36,6 @@ The first releases are out for Linux, Windows and macOS. They are early versions
 test on real computers, and your computer may warn that the download comes from an unknown maker, because it is not
 signed yet.
 
-![The Home page of the demo](../design/screenshots/18-home-after-setup.png)
+![The Home page of the demo](../design/screenshots/19-home-after-setup.png)
 
 *The Home page as designed in the demo. The current release has a Home page too, with a similar check list.*

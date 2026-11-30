@@ -24,7 +24,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await shot('wizard-1-welcome');
   await click(act('wizNext')); await shot('wizard-2-game-finding'); await waitText('Found'); await shot('wizard-2-game-found');
   // reload resumes on the same step
-  await pg.reload(); await pg.waitForTimeout(300); ok((await text()).includes('step 2 of 8'), 'wizard resumes after reload');
+  await pg.reload(); await pg.waitForTimeout(300); ok((await text()).includes('step 1 of 8'), 'wizard resumes after reload');
   // fail path: scenario game missing then browse fixes
   await pg.keyboard.press('Control+Shift+D'); await shot('scenario-panel'); await click(act('scen', 'game')); await pg.keyboard.press('Escape');
   await click(act('findFolder', 'wfnv')); await waitText('was not found'); await shot('wizard-2-game-notfound');
@@ -37,8 +37,11 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('wizNext')); await shot('wizard-4-engine');
   await click(act('wizEngine')); await pg.waitForTimeout(1500); await shot('wizard-4-engine-installing'); await waitText('Installed'); await click(act('wizNext'));
   await waitText('Found', 5000); await shot('wizard-5-ttw');
-  await click(act('wizTtw', 'add')); await pg.waitForTimeout(2000); await shot('wizard-5-ttw-installing'); await waitText('added', 10000); await shot('wizard-5-ttw-added');
+  await click(act('wizTtw', 'add')); await pg.waitForTimeout(2000); await shot('wizard-5-ttw-installing'); await waitText('installed', 10000); await shot('wizard-5-ttw-added');
   await click(act('wizNext')); await shot('wizard-6-profile'); await click(act('wizProf', 'hard')); await click(act('wizNext'));
+  /* Hardcore's mods are installed in the Mods step before LOD */
+  await shot('wizard-7-mods-hardcore'); await ev(() => { wizListOf(S.wiz).mods.forEach(m => { MLS().dl['hard:' + m.id] = 'ready'; }); render(); });
+  await w(300); await click(act('mlInstall')); await click(act('mlGo')); await waitText('mods installed', 10000); await click(act('wizNext'));
   await shot('wizard-7-lod'); await click(act('wizFar', 'build')); await pg.waitForTimeout(2500); await shot('wizard-7-lod-building'); await waitText('Built', 10000);
   await click(act('wizNext')); await shot('wizard-8-done');
   await click(act('wizFinish')); await shot('home-after-setup');
@@ -70,27 +73,27 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
 
   // ---- Installed (no tabs): the library, groups, drag, install, remove
   const openGroupOf = async id => { await ev(id => { const p = P(), m = p.mods.find(x => x.id === id), g = p.groups.find(x => x.id === m.g); g.open = true; render(); }, id); await w(150); };
-  await click(act('nav', 'mods')); await openGroupOf('wfo'); await shot('installed-list');
+  await click(act('nav', 'mods')); await openGroupOf('tt'); await shot('installed-list');
   ok(!(await ev(() => !!document.querySelector('[data-act="tab"]'))), 'Installed has no tabs');
   await click(act('sec', 'builtin')); await shot('installed-builtin'); await click(act('sec', 'builtin'));
-  await click('[data-act="rowOpen"][data-arg="wfo"]'); await shot('installed-row-open');
-  await click(act('modToggle', 'wfo')); await shot('installed-changes-bar');
+  await click('[data-act="rowOpen"][data-arg="tt"]'); await shot('installed-row-open');
+  await click(act('modToggle', 'tt')); await shot('installed-changes-bar');
   ok((await text()).includes('You have unsaved changes') && (await text()).includes('View changes'), 'a change shows the changes bar');
-  await click(act('undo')); ok(await ev(() => !P().mods.find(m => m.id === 'wfo').on), 'undo puts the mod back');
+  await click(act('undo')); ok(await ev(() => P().mods.find(m => m.id === 'tt').on), 'undo puts the mod back');
   await pg.fill('[data-in="q"]', 'tex'); await shot('installed-search'); await pg.fill('[data-in="q"]', '');
   await click(act('filt', 'off')); await shot('installed-disabled-filter'); await click(act('filt', 'all'));
   // group menu, rename, new group, drag
   const gid = await pg.locator('[data-act="grpMenu"]').first().getAttribute('data-arg');
   await click(`[data-act="grpMenu"][data-arg="${gid}"]`); await shot('installed-group-menu'); await click('.menu [data-act="grpRename"]'); await pg.fill('#nameIn', 'Bug fixes'); await click(act('nameOk'));
   await click(act('newGroup')); await pg.fill('#nameIn', 'Characters 2'); await shot('installed-new-group'); await click(act('nameOk'));
-  const src = pg.locator('[data-grip="mod"][data-id="fco"]'); const dst = pg.locator('[data-groupcard]').filter({ has: pg.locator('button.t', { hasText: /^Characters 2$/ }) });
+  const src = pg.locator('[data-grip="mod"][data-id="jsue"]'); const dst = pg.locator('[data-groupcard]').filter({ has: pg.locator('button.t', { hasText: /^Characters 2$/ }) });
   await dst.evaluate(e => e.scrollIntoView({ block: 'center' })); await src.evaluate(e => e.scrollIntoView({ block: 'nearest' })); await pg.waitForTimeout(100);
   const sb = await src.boundingBox(); const db = await dst.boundingBox();
   await pg.mouse.move(sb.x + 5, sb.y + 5); await pg.mouse.down(); await pg.mouse.move(sb.x + 5, sb.y + 40, { steps: 4 }); await pg.mouse.move(db.x + 300, db.y + db.height / 2 + 10, { steps: 8 }); await shot('installed-drag'); await pg.mouse.up(); await pg.waitForTimeout(200);
-  ok((await dst.innerText()).includes('Fallout Character Overhaul'), 'drag moves mod into group');
+  ok((await dst.innerText()).includes('JSawyer Ultimate Edition'), 'drag moves mod into group');
   await shot('installed-after-drag');
   // keyboard move
-  await openGroupOf('nmc'); await pg.locator('[data-k="mod:nmc"]').focus(); await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
+  await openGroupOf('wmx'); await pg.locator('[data-k="mod:wmx"]').focus(); await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
   // install with options
   await click(act('install')); await shot('install-pick'); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await shot('install-options-1');
   await click(act('instNext')); await shot('install-options-2'); await click(act('instNext')); await shot('install-review'); await click(act('instGo')); await pg.waitForTimeout(900); await shot('install-busy');
@@ -118,6 +121,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok(lib[0] === true, 'profiles share groups and library'); ok(lib[2] === true, 'new group shared');
   await click(act('nav', 'mods')); await shot('installed-hardcore-shared-library');
   await click(act('nav', 'load')); await shot('load-hardcore');
+  await ev(() => { P().plugins.reverse(); render(); }); await w(150); /* Hardcore's plugins come out of order, so there is something to sort */
   await click(act('sortGo')); await shot('load-sort-preview'); await click(act('sortApply')); await shot('load-sorted');
   await click(act('nav', 'mods')); await openGroupOf('wmx'); await click(act('modToggle', 'wmx')); await click(act('nav', 'load')); await shot('load-missing-master');
   await click(act('nav', 'home')); await shot('home-missing-master');
@@ -130,7 +134,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('profMenu', 'top')); await click('.menu [data-act="profDelete"]'); await shot('profile-delete-confirm'); await click('[data-k="dlgok"]');
   await click(act('profMenu', 'top')); await click('.menu [data-act="profNew"]'); await pg.fill('#nameIn', 'Fresh start'); await click(act('nameOk')); await click(act('nav', 'mods')); await shot('installed-empty-profile');
 
-  // ---- TTW flow from Not added: reset TTW
+  // ---- TTW flow from Not installed: reset TTW
   await pg.evaluate(() => { S.g.ttwInstalled = false; S.g.scen.fo3 = true; commit(); });
   await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
   await click(act('nav', 'mods')); await shot('installed-ttw-not-added');
@@ -169,8 +173,8 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok((await text()).includes("Let's get New Vegas ready"), 'reset runs setup again');
   // skip TTW + later LOD path
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext'));
-  await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'vplus')); await click(act('wizNext')); await click(act('wizFar', 'later')); await click(act('wizNext')); await click(act('wizFinish'));
-  await shot('home-skipped-ttw-later-lod'); await click(act('nav', 'mods')); ok((await text()).includes('Not added'), 'TTW not added after skip');
+  await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'vplus')); await click(act('wizNext')); await click(act('wizModsLater')); await click(act('wizNext')); await click(act('wizFinish'));
+  await shot('home-skipped-ttw-later-lod'); await click(act('nav', 'mods')); ok((await text()).includes('Not installed'), 'TTW not installed after skip');
   await click(act('nav', 'far')); ok((await text()).includes('Not built'), 'LOD not built after later');
   // reduced motion
   await pg.emulateMedia({ reducedMotion: 'reduce' }); await click(act('farBuild', '')); await pg.waitForTimeout(800); await shot('lod-building-reduced-motion');
@@ -182,9 +186,9 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   const ready = async o => { await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload(); await w(200); await ev(o => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'empty', far: 'later', q: 'balanced' }; S.g.bseed = 1; A.wizFinish(); U.toasts = []; P().name = 'Mine'; U.page = 'colls'; UM.open = o.open ? 'beautiful' : null; if (!o.noTtw) P().ttwOn = true; commit(); }, o || {}); await w(250); };
   const install = async () => { await click(act('mlInstall')); await pg.keyboard.press('Enter'); };
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
-  await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'mlist')); await pic('wizard-6-profile-with-lists');
+  await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'beaut')); await pic('wizard-6-profile-with-lists');
   const cardsN = await ev(() => [...document.querySelectorAll('.pcard')].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-  ok(cardsN.length === 6 && cardsN.every(c => Math.abs(c[0] - cardsN[0][0]) <= 1 && Math.abs(c[1] - cardsN[0][1]) <= 3), 'the wizard profile cards stay equal with the list cards');
+  ok(cardsN.length === 5 && cardsN.every(c => Math.abs(c[0] - cardsN[0][0]) <= 1 && Math.abs(c[1] - cardsN[0][1]) <= 3), 'the wizard profile cards stay equal with the list cards');
   await ready({ noTtw: true, open: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await pic('collection-needs-ttw');
   await ready(); await pic('collections-choose');
   await click(act('mlOpen', 'beautiful')); await w(200); await pic('collection-plan');
@@ -231,7 +235,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ready(); await ev(() => { const p = P(); p.mods.push({ id: 'war', on: true, g: 'ug', at: Date.now(), opts: [] }); p.mods.push({ id: 'tld', on: true, g: 'ug', at: Date.now(), opts: [] }); commit(); }); await w(100);
   await click(act('mlExport')); await pg.fill('#expName', 'My share'); await pic('export-form'); await click('[data-act="mlExpGo"]'); await waitText('my-share.toml', 4000); await pic('export-done'); await pg.keyboard.press('Escape');
   // the extras
-  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul added its add-on', 6000); await w(300);
+  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul installed its add-on', 6000); await w(300);
   await ev(() => { U.open.rlg = true; render(); }); await pic('installed-addon-made-by-raul'); await ev(() => { P().mods.find(m => m.id === 'nmc').on = true; P().mods.find(m => m.id === 'ojo').on = true; U.open = {}; U.open.nmc = true; U.q = ''; render(); }); await pic('installed-mod-conflicts'); await ev(() => { U.open = {}; render(); });
   await click(act('nav', 'game')); await pic('game-settings-options'); ok((await text()).includes('Options') && (await text()).includes('INI files'), 'Game settings has Options and INI files');
   await click(act('gsOpen', 'win')); await pic('game-settings-option-open'); await click(act('gfxSeg', 'win:Borderless')); await w(200); await pic('game-settings-unsaved-bar');
@@ -285,11 +289,16 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('engChan', 'rolling')); await w(150); ok((await text()).includes('dev and preview builds included'), 'Rolling says what it offers');
   await click(act('nav', 'system')); await waitText('Checked', 6000); await w(200); ok((await text()).includes('0.26.0-dev') && (await text()).includes('Dev build'), 'Rolling offers the newest engine, marked as a dev build'); await pic('system-engine-rolling');
 
-  // setup Mods step for a collection profile, Skip for now
+  // setup Mods step for a Beautiful profile, Skip for now
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
-  await click(act('wizProf', 'mlist')); await click(act('wizNext')); await w(300); await pic('wizard-7-mods-step');
-  ok((await text()).includes('step 7 of 9') && (await text()).includes('requires Tale of Two Wastelands'), 'a collection profile adds a Mods step that says it requires TTW');
+  await click(act('wizProf', 'beaut')); await click(act('wizNext')); await w(300); await pic('wizard-7-mods-step');
+  ok((await text()).includes('step 6 of 8') && (await text()).includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step that says it requires TTW');
+  // Vanilla+ gets the same step, with its own mods and the Nexus key row
+  await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
+  await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
+  await click(act('wizProf', 'vplus')); await click(act('wizNext')); await w(300); await pic('wizard-7-mods-vanilla-plus');
+  ok((await text()).includes('step 6 of 8') && (await text()).includes('Nexus key') && (await text()).includes('Ready to install') && !(await text()).includes('requires Tale of Two Wastelands'), 'Vanilla+ adds a Mods step with the Nexus key, its counts, and no TTW need');
   await click(act('wizModsLater')); await w(300); ok((await text()).includes('First LOD') || (await text()).includes('LOD'), 'Skip for now moves on to LOD'); await pic('wizard-8-lod-after-mods-later');
   // enable the mods of a collection for the current profile
   await ready(); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(300); await pic('collection-enable-from-list');

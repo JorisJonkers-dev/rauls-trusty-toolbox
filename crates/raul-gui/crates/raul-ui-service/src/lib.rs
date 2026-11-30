@@ -33,6 +33,7 @@ pub mod lifecycle;
 pub mod mod_facts;
 pub mod nexus;
 pub mod pictures;
+pub mod profile_backing;
 pub mod registry;
 pub mod service;
 pub mod stability;

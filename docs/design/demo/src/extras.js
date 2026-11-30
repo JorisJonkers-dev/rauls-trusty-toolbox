@@ -13,12 +13,12 @@ function addonAfter(modId) {
   const A_ = S.g.addons || (S.g.addons = {});
   if (A_.lamp) return;
   A_.lamp = 'added';
-  change('Added Raul Small Lamp Glow', p => {
+  change('Installed Raul Small Lamp Glow', p => {
     const i = p.mods.findIndex(m => m.id === 'slt'); if (i < 0 || p.mods.some(m => m.id === 'rlg')) return;
     p.mods.splice(i, 0, { id: 'rlg', on: true, g: p.mods[i].g, at: Date.now(), opts: [] });
     const j = p.plugins.findIndex(x => x.f === 'Street Lights TTW.esp'); p.plugins.splice(j < 0 ? p.plugins.length : j + 1, 0, { f: 'Raul Small Lamp Glow.esp', on: true });
   }, { toast: false });
-  toast('Raul added its add-on Raul Small Lamp Glow');
+  toast('Raul installed its add-on Raul Small Lamp Glow');
 }
 /* file conflicts: the later mod wins; shown in a mod's details (a read-only view) */
 const CONFLICTS = [['nmc', 'ojo', 214], ['wrp', 'war', 18], ['ilo', 'nsk', 6]];

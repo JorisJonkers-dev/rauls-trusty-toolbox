@@ -13,7 +13,7 @@ Try the demo yourself in the [guided tour](https://jorisjonkers-dev.github.io/ra
 
 | Page | Current release | Demo |
 | --- | --- | --- |
-| Setup | Five steps | Eight steps, nine when a collection adds a Mods step |
+| Setup | Seven steps | Eight steps when the profile has mods (Vanilla+, Beautiful, Hardcore or an imported collection) |
 | Home | Yes | Yes |
 | Installed | Yes | Yes, with groups and no tabs |
 | Load order | Yes | Yes, with missing master warnings |
@@ -39,8 +39,8 @@ The profile switcher and the Play button are in the top bar.
 **Current release.** Five steps: find New Vegas, choose whether you want Tale of Two Wastelands, make the folder for
 your mods, run a quick check, done.
 
-**Demo.** Eight steps: Welcome, Game, Storage, Engine, TTW, Profile, LOD and Done. Choosing the Beautiful collection as
-the profile adds a Mods step, which installs the collection in order; Skip for now leaves the rest for its page. Each step shows what was
+**Demo.** Welcome, then Game, Storage, Engine, TTW, Profile, Mods, LOD and Done. Vanilla+, Beautiful, Hardcore and an imported
+collection each get the Mods step, which installs their mods in order; Empty skips it. Skip for now leaves the rest for its page. Each step shows what was
 found, what went wrong (game not found, wrong folder, low space) and a busy state. If you close the window, setup
 carries on where it stopped.
 
@@ -64,7 +64,7 @@ and disable mods, move them up and down, remove them, and undo the last change.
 reminds you when this exact setup has not been tested. Installed has no tabs: collections are on Collections, versions
 on Versions, and the tests are pages of their own (see below).
 
-![The Installed page in the demo](../design/screenshots/32-installed-list.png)
+![The Installed page in the demo](../design/screenshots/33-installed-list.png)
 
 ### Collections
 
@@ -117,9 +117,9 @@ from the profile menu in the top bar.
 ## Tale of Two Wastelands
 
 **Current release.** TTW is built from your own Fallout 3 and New Vegas copies and the installer file from the TTW site.
-raul checks the sources, shows where the output goes and how much space it needs, installs, and adds TTW as one mod.
+raul checks the sources, shows where the output goes and how much space it needs, installs, and installs TTW as one mod.
 
-**Demo.** The same four steps, started from Installed (the TTW group, or "Add TTW…" when it is not added), from Home,
+**Demo.** The same four steps, started from Installed (the TTW group, or "Install TTW…" when it is not installed), from Home,
 or from Settings. Step 2 is a TTW installer file row with Browse and Find.
 
 ## System

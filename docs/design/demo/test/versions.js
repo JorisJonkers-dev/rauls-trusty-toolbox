@@ -30,14 +30,14 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await shot('changes-bar');
   // the View changes dialog
   await click(act('vChanges')); ok(await until(() => !!document.querySelector('.dlg')), 'View changes opens a dialog'); await shot('changes-dialog');
-  t = await pg.locator('.dlg').innerText(); ok(t.includes('Changes to Beautiful') && /enabled or disabled/i.test(t) && t.includes('disabled → enabled'), 'the dialog shows before and after, in sections');
+  t = await pg.locator('.dlg').innerText(); ok(t.includes('Changes to Beautiful') && /enabled or disabled/i.test(t) && t.includes('enabled → disabled'), 'the dialog shows before and after, in sections');
   ok(/Discard all/.test(t) && /Create new version/.test(t) && /Save to /.test(t), 'the dialog offers Discard all, Create new version and Save to the current version');
-  await click(act('vcFold', 'Enabled or disabled')); ok(!(await pg.locator('.dlg').innerText()).includes('disabled → enabled'), 'a section folds'); await click(act('vcFold', 'Enabled or disabled'));
+  await click(act('vcFold', 'Enabled or disabled')); ok(!(await pg.locator('.dlg').innerText()).includes('enabled → disabled'), 'a section folds'); await click(act('vcFold', 'Enabled or disabled'));
   await pg.keyboard.press('Escape'); ok(await until(() => !document.querySelector('.dlg')), 'Escape closes the dialog and keeps the changes'); ok(await ev(() => !!P().pending), 'the changes are still there after Escape');
   await click(act('vChanges')); await click(act('vlineUndo', 'mod:wfo')); ok(await until(() => !P().pending), 'undoing the only line of the dialog clears the changes');
   if (await ev(() => !!U.dlg)) await pg.keyboard.press('Escape');
   // Discard all
-  await click(act('modToggle', 'wfo')); await click(act('vChanges')); await click(act('vDiscard')); ok(await until(() => !U.dlg && !P().pending && !P().mods.find(m => m.id === 'wfo').on), 'Discard all puts the mods back');
+  await click(act('modToggle', 'wfo')); await click(act('vChanges')); await click(act('vDiscard')); ok(await until(() => !U.dlg && !P().pending && P().mods.find(m => m.id === 'wfo').on), 'Discard all puts the mods back');
   // Create new version
   await click(act('modToggle', 'wfo')); await age(); await click(act('vChanges')); await click(act('vCreateStart'));
   ok(await until(() => document.activeElement && document.activeElement.id === 'vcIn'), 'the name field has the focus'); await pg.keyboard.type('Flora on'); await shot('version-save-dialog'); await pg.keyboard.press('Enter');
@@ -63,7 +63,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'bench')); await pg.locator('.chart [data-act="ptMenu"]').nth(1).click(); await click('.menu [data-act="vRevert"]'); await shot('revert-confirm'); await click('[data-k="dlgok"]');
   ok(await until(() => !U.dlg && P().cur === P().versions.slice().sort((a, c) => a.t - c.t)[0].id), 'Revert makes the earlier version current');
   await click(act('nav', 'vers')); await shot('versions-after-revert'); ok((await text()).includes('Use this version'), 'later versions are offered');
-  await click(act('nav', 'far')); await shot('lod-after-revert'); ok((await text()).includes('Up to date'), 'LOD still matches after a revert: the saved versions of Beautiful hold the same mods');
+  await click(act('nav', 'far')); await shot('lod-after-revert'); ok((await text()).includes('Out of date') && (await text()).includes('Mods changed since the last build'), 'after a revert to the first version the LOD is out of date: its mods changed since the last build');
   await click(act('nav', 'vers'));
   await click('[data-act="vRevert"]'); await shot('pick-later-confirm'); await click('[data-k="dlgok"]'); await until(() => !U.dlg); await shot('versions-picked-later');
   // delete a version

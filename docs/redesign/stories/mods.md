@@ -4,7 +4,7 @@ Source: the clickable demo (index.html built from src/). Exact texts and rules a
 Gherkin is in `redesign/features/mods.feature`. The Installed page has no tabs: Collections, Versions, Stability tests,
 Benchmarks and Side by side are pages of their own (versions, tests and lists areas).
 
-Profile used: Hardcore (7 of 344 enabled, TTW added). Where a story needs a mod that is off or on, it says so.
+Profile used: Hardcore (7 of 344 enabled, TTW installed). Where a story needs a mod that is off or on, it says so.
 Screens marked (new) are not captured yet; `scripts/mods.js` still walks the old tabs and must be rewritten.
 
 ### US-MODS-01 Search the installed mods
@@ -55,12 +55,12 @@ Acceptance:
 Screens: 08-ttw-off, 09-ttw-checked, 10-ttw-update-available
 Demo handlers: A.ttwToggle, A.ttwCheck, scenario panel (TTW update)
 
-### US-MODS-06 Add Tale of Two Wastelands when it is not added yet
+### US-MODS-06 Install Tale of Two Wastelands when it is not installed yet
 As a player who skipped TTW in setup, I want to add it from the Installed page, so that I can use it later.
 Acceptance:
-- The TTW group shows one row: the name "Tale of Two Wastelands", subtitle "Fallout 3 inside New Vegas", tag "Not added", and "Add…" (primary). The group count is 1.
-- There is no switch while TTW is not added.
-- "Add…" opens the Add Tale of Two Wastelands flow (US-PAGES-16).
+- The TTW group shows one row: the name "Tale of Two Wastelands", subtitle "Fallout 3 inside New Vegas", tag "Not installed", and "Install…" (primary). The group count is 1.
+- There is no switch while TTW is not installed.
+- "Install…" opens the Install Tale of Two Wastelands flow (US-PAGES-16).
 Screens: 47-ttw-not-added
 Demo handlers: A.ttwStart
 

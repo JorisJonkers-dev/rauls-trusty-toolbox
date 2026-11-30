@@ -23,7 +23,7 @@ use raul_modlist::plan::{self, Acquire, NoResolver};
 use raul_modlist::{ModList, Source};
 
 const USAGE_LINE: &str = "modlist fill takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--no-install] [--json]`";
+     [--no-install] [--json] [--dry-run]`";
 
 #[derive(Default)]
 struct Flags {
@@ -33,6 +33,7 @@ struct Flags {
     downloads: Option<PathBuf>,
     no_install: bool,
     json: bool,
+    dry_run: bool,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -50,6 +51,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--downloads" => f.downloads = Some(PathBuf::from(value()?)),
             "--no-install" => f.no_install = true,
             "--json" => f.json = true,
+            "--dry-run" => f.dry_run = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other if f.list.is_none() => f.list = Some(other.to_owned()),
             other => return Err(format!("unexpected {other}")),
@@ -154,6 +156,23 @@ fn split_missing(list: &ModList, plan: &plan::Plan) -> (Named<Wanted>, Named<Str
     (wanted, pages)
 }
 
+/// The words `modlist install` runs with for the install at the end of a fill.
+fn install_words(list: &str, root: &Path, profile: &str, dir: &Path, dry_run: bool) -> Vec<String> {
+    let mut words = vec![
+        list.to_owned(),
+        "--instance".into(),
+        root.display().to_string(),
+        "--profile".into(),
+        profile.to_owned(),
+        "--downloads".into(),
+        dir.display().to_string(),
+    ];
+    if dry_run {
+        words.push("--dry-run".into());
+    }
+    words
+}
+
 /// Runs `raul modlist fill`.
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let flags = match parse(args) {
@@ -182,7 +201,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         );
     };
     let (profile, present) =
-        match crate::modlist_install::present_mods(&root, flags.profile.as_deref()) {
+        match crate::modlist_install::present_mods(&root, flags.profile.as_deref(), &list, false) {
             Ok(x) => x,
             Err(why) => return refuse(err, why),
         };
@@ -192,7 +211,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let (wanted, mut pages) = split_missing(&list, &plan);
     let secret = stored_key(ctx);
     let files: Vec<Wanted> = wanted.iter().map(|(_, w)| w.clone()).collect();
-    let fetching = secret.is_some() && !files.is_empty();
+    let fetching = !flags.dry_run && secret.is_some() && !files.is_empty();
     let (to_fetch, by_hand) = if fetching {
         (files.len(), pages.len())
     } else {
@@ -224,7 +243,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         }
         _ => {
             if !files.is_empty() {
-                let _ = writeln!(text, "no Nexus key: the files are downloaded by hand");
+                let why = if flags.dry_run {
+                    "dry run: nothing is fetched"
+                } else {
+                    "no Nexus key: the files are downloaded by hand"
+                };
+                let _ = writeln!(text, "{why}");
                 for (name, file) in &wanted {
                     let page = plan::nexus_page(&file.game, file.mod_id, Some(file.file_id));
                     pages.push((name.clone(), page));
@@ -235,15 +259,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     for (name, page) in &pages {
         let _ = writeln!(text, "  {name}: {page}");
     }
-    let mut install_args = vec![
-        name.clone(),
-        "--instance".into(),
-        root.display().to_string(),
-        "--profile".into(),
-        profile.clone(),
-        "--downloads".into(),
-        dir.display().to_string(),
-    ];
+    let mut install_args = install_words(&name, &root, &profile, &dir, flags.dry_run);
     if flags.json {
         let doc = fill_document(&name, &profile, &files, outcome.as_ref(), &pages);
         return finish_json(ctx, doc, &mut install_args, flags.no_install, out, err);

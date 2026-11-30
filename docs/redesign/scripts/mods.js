@@ -45,7 +45,7 @@ async function buildSetup(profile, ttwMode = 'add') {
   await click(act('wizNext'));
   await click(act('wizEngine')); await waitText('Installed', 15000); await click(act('wizNext'));
   await waitText('Found', 5000);
-  await click(act('wizTtw', ttwMode)); if (ttwMode === 'add') await waitText('added', 15000); await click(act('wizNext'));
+  await click(act('wizTtw', ttwMode)); if (ttwMode === 'add') await waitText('installed', 15000); await click(act('wizNext'));
   await click(act('wizProf', profile)); await click(act('wizNext'));
   await click(act('wizFar', 'build')); await waitText('Built', 15000); await click(act('wizNext'));
   await click(act('wizFinish')); await pg.waitForTimeout(250);
@@ -522,15 +522,15 @@ story('28', async () => { // sidebar badge: appears with a missing master, clear
   await shot('46-badge-cleared');
 });
 
-story('29', async () => { // TTW row when Tale of Two Wastelands was never added
+story('29', async () => { // TTW row when Tale of Two Wastelands was never installed
   await ctx.close();
   const noTtw = await buildSetup('hard', 'skip');
   await start(noTtw);
   await goMods();
-  check(await has('Not added'), 'TTW row shows the tag "Not added"');
+  check(await has('Not installed'), 'TTW row shows the tag "Not installed"');
   check(await has('Fallout 3 inside New Vegas'), 'TTW row subtitle "Fallout 3 inside New Vegas"');
   check(await pg.locator('.r button', { hasText: 'Add…' }).count() === 1, 'TTW row offers an "Add…" button');
-  check(await pg.locator('button[data-act="ttwToggle"]').count() === 0, 'no TTW switch while TTW is not added');
+  check(await pg.locator('button[data-act="ttwToggle"]').count() === 0, 'no TTW switch while TTW is not installed');
   await shot('47-ttw-not-added');
   await click('.r button:has-text("Add…")');
   await pg.waitForTimeout(300);

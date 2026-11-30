@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Area: lists (Collections, the Nexus key, import and export, the extras)
 # Source stories: redesign/stories/lists.md. Exact UI text in quotes.
-# Background is the demo state after setup: TTW added, a profile "Mine" with its mods off.
+# Background is the demo state after setup: TTW installed, a profile "Mine" with its mods off.
 # The Nexus check says "Premium" unless a test situation (Ctrl+Shift+D) says otherwise.
 
 Feature: Collections
   Background:
-    Given Raul's Toolbox is set up with the profile "Mine" and TTW added and on
+    Given Raul's Toolbox is set up with the profile "Mine" and TTW installed and on
     And I am on the Collections page
 
   @US-LISTS-01
@@ -37,9 +37,9 @@ Feature: Collections
 
   @US-LISTS-04
   Scenario: A collection that needs Tale of Two Wastelands
-    Given TTW is not added
+    Given TTW is not installed
     When I open "Beautiful"
-    Then "Beautiful requires Tale of Two Wastelands" offers "Add TTW…" and "Install" is off
+    Then "Beautiful requires Tale of Two Wastelands" offers "Install TTW…" and "Install" is off
 
   @US-LISTS-05
   Scenario: Know what an install changes
@@ -103,18 +103,18 @@ Feature: Collections
   @US-LISTS-12
   Scenario: Start from a collection in setup
     Given I am on step 6 of setup
-    Then there are 6 profile cards of the same size
-    When I choose "Beautiful list" and finish setup
-    Then the profile "Beautiful list" is active and the Home page is shown
+    Then there are 5 profile cards of the same size
+    When I choose "Beautiful" and finish setup
+    Then the profile "Beautiful" is active and the Home page is shown
 
   @US-LISTS-13
   Scenario: Install a collection's mods on the Mods step of setup
-    Given I chose "Beautiful list" and I am on the Mods step of setup
-    Then the header shows "Setup · step 7 of 9"
+    Given I chose "Beautiful" and I am on the Mods step of setup
+    Then the header shows "Setup · step 6 of 8"
     And the page reads "Raul gets the mods of Beautiful and installs them in order."
     And the Nexus Mods section is open and no key prompt is shown
     And the tiles read "Ready to install" 28 and "To download" 289
-    And "Next: 317 to go" is disabled
+    And "Next: 317 mods missing" is disabled
     When I press "Skip for now"
     Then the LOD step is shown with "Later: finish the mods first"
 
@@ -278,7 +278,7 @@ Feature: Import and export
 
   @US-IMPORT-04
   Scenario: A collection that needs TTW
-    Given TTW is not added
+    Given TTW is not installed
     When I check "example-ttw.toml"
     Then "It requires Tale of Two Wastelands" is shown and "Install now…" is off but "Keep in My collections" works
 
@@ -303,7 +303,7 @@ Feature: The extras
   @US-EXTRA-01
   Scenario: Add-ons made by raul
     When I install "Street Lights TTW"
-    Then a toast says "Raul added its add-on Raul Small Lamp Glow" and its row says "Made by raul"
+    Then a toast says "Raul installed its add-on Raul Small Lamp Glow" and its row says "Made by raul"
     When I switch it off and install again
     Then it stays off
     When I remove it
@@ -339,7 +339,7 @@ Feature: The extras
   Scenario: Find the TTW file in Downloads
     Given the test situation "TTW file not in Downloads"
     When I am on step 2 of the TTW page
-    Then I see "Not found" with "Browse…" and "Find" and "Add TTW" is off
+    Then I see "Not found" with "Browse…" and "Find" and "Install TTW" is off
     When I click "Find"
     Then I see "Watching Downloads" and "Waiting for the file"
     And then the toast reads "arrived in your Downloads" and the row reads "Found"
