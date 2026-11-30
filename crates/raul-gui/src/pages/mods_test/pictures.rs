@@ -404,7 +404,7 @@ impl PicturesTab {
                     ui.label(RichText::new(count).color(t.muted.color()));
                 }
             });
-            ui.add_space(8.0);
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
             if self.job.is_some() {
                 let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
                 run_panel(
@@ -414,10 +414,10 @@ impl PicturesTab {
                     &PICS_RUNNING_NOTE.replace("{s}", &secs.to_string()),
                     None,
                 );
-                ui.add_space(8.0);
+                ui.add_space(crate::layout::SECTION_HEADER_GAP);
             } else if self.sets.is_empty() {
                 ui.label(RichText::new(NO_PICTURES).color(t.muted.color()));
-                ui.add_space(8.0);
+                ui.add_space(crate::layout::SECTION_HEADER_GAP);
             } else {
                 self.browser(ui, t, &places);
             }
@@ -464,31 +464,7 @@ impl PicturesTab {
     /// The places, the controls and the pictures.
     #[allow(clippy::too_many_lines)]
     fn browser(&mut self, ui: &mut egui::Ui, t: &Tokens, places: &[String]) {
-        ui.horizontal(|ui| {
-            egui::Frame::new()
-                .fill(t.raise2.color())
-                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
-                .inner_margin(egui::Margin::symmetric(16, 0))
-                .show(ui, |ui| {
-                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
-                    ui.set_width(220.0);
-                    ui.horizontal_centered(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        crate::icons::paint(ui.painter(), rect, Icon::Search, t.muted.color());
-                        let width = ui.available_width();
-                        ui.add_sized(
-                            [width, 24.0],
-                            egui::TextEdit::singleline(&mut self.state.query)
-                                .hint_text(SEARCH_PLACES)
-                                .frame(egui::Frame::NONE)
-                                .align(egui::Align2::LEFT_CENTER),
-                        )
-                        .accessible_name(SEARCH_PLACES);
-                    });
-                });
-        });
-        ui.add_space(8.0);
+        super::search::bar(ui, t, &mut self.state.query, SEARCH_PLACES, 200.0, |_| {});
         let shown: Vec<String> = self
             .state
             .places_shown(places)
@@ -547,7 +523,7 @@ impl PicturesTab {
         if let Some(place) = chosen {
             self.state.choose_place(&place);
         }
-        ui.add_space(8.0);
+        ui.add_space(crate::layout::SECTION_HEADER_GAP);
         let Some(place) = self.state.place.clone() else {
             return;
         };
@@ -567,14 +543,14 @@ impl PicturesTab {
                 self.state.view.set_button(i);
             }
         });
-        ui.add_space(8.0);
+        ui.add_space(crate::layout::SECTION_HEADER_GAP);
         self.pictures(ui, t, &place);
     }
 
     /// The picture of the place from set A and from set B (or from B alone).
     fn pictures(&mut self, ui: &mut egui::Ui, t: &Tokens, place: &str) {
         let both = self.state.compare == Compare::SideBySide && self.state.a.is_some();
-        let gap = 12.0;
+        let gap = crate::layout::CARD_GAP;
         let width = if both {
             (ui.available_width() - gap) / 2.0
         } else {
