@@ -63,7 +63,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'bench')); await pg.locator('.chart [data-act="ptMenu"]').nth(1).click(); await click('.menu [data-act="vRevert"]'); await shot('revert-confirm'); await click('[data-k="dlgok"]');
   ok(await until(() => !U.dlg && P().cur === P().versions.slice().sort((a, c) => a.t - c.t)[0].id), 'Revert makes the earlier version current');
   await click(act('nav', 'vers')); await shot('versions-after-revert'); ok((await text()).includes('Use this version'), 'later versions are offered');
-  await click(act('nav', 'far')); await shot('lod-after-revert'); ok((await text()).includes('Out of date'), 'LOD out of date after revert');
+  await click(act('nav', 'far')); await shot('lod-after-revert'); ok((await text()).includes('Up to date'), 'LOD still matches after a revert: the saved versions of Beautiful hold the same mods');
   await click(act('nav', 'vers'));
   await click('[data-act="vRevert"]'); await shot('pick-later-confirm'); await click('[data-k="dlgok"]'); await until(() => !U.dlg); await shot('versions-picked-later');
   // delete a version

@@ -17,7 +17,7 @@ Linux, Windows and macOS. Windows and macOS still need a full test on real compu
 ## My computer warns me about the download.
 
 The packages are not signed yet, so Windows SmartScreen and macOS may warn about an unknown maker. Check the download
-against `SHA256SUMS` as described in [Getting started](getting-started.md). Signing is planned.
+against `SHA256SUMS` as described in [Getting started](getting-started.md). Signing is not done yet.
 
 ## Is Tale of Two Wastelands required?
 

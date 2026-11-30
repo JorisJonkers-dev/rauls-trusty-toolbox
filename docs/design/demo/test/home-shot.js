@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// usage: node test/home-shot.js <out.png> — Home in a ready state (setup done, Beautiful, far view built, some play history)
+// usage: node test/home-shot.js <out.png> — Home in a ready state (setup done, Beautiful, LOD built, some play history)
 const { chromium } = require('playwright');
 const path = require('path');
 (async () => {

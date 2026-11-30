@@ -83,7 +83,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   t = await pg.locator('.dlg').innerText(); ok(t.includes('New profile') && /Add to /.test(t), 'a collection can go into a new profile or the current one');
   await click(act('nxcGo')); ok(await until(() => S.profiles.some(p => p.name === 'Wasteland reborn'), null, 60000), 'the collection becomes a new profile, downloaded, installed, sorted, with LOD');
   await started('empty'); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(300);
-  const id = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.find(m => c.st.get(m.id) === 'present').id; });
+  const id = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.find(m => c.st.get(m.id) === 'present' && mlProfMod(P(), m)).id; });
   await click(act('mlModToggle', id)); await w(200); ok(await ev(() => P().mods.some(m => m.on)), 'a present mod of a collection is enabled for this profile from its list');
   await click(act('mlAllOn')); await w(400); ok(await ev(() => P().mods.filter(m => m.on).length > 5), 'Enable all enables every present mod');
 

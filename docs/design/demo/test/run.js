@@ -47,10 +47,11 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // ---- home + play paths
   await click(act('profMenu', 'top')); await shot('profile-menu'); await click('.menu [data-act="profSwitch"][data-arg="beaut"]');
   await shot('home-beautiful');
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
   await click(act('play')); await pg.waitForTimeout(900); await shot('play-checking');
-  await waitText('Before you play', 6000).catch(() => {}); await shot('play-result-beautiful');
-  // beautiful far view was never built -> warn
-  ok((await text()).includes('Before you play'), 'play warns when far view not built');
+  await waitText('Before you play', 6000).catch(() => {}); await shot('play-result-hardcore');
+  // Hardcore has no stability test yet -> warn
+  ok((await text()).includes('Before you play'), 'play warns when the setup is not tested');
   await click(act('playAnyway')); await waitText('Stop', 4000); await pg.waitForTimeout(2200); await shot('play-running');
   await click(act('stopGame')); await shot('home-after-play');
   ok((await text()).includes('Last played'), 'playtime recorded');
@@ -166,7 +167,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // ---- reset to setup
   await click(act('nav', 'settings')); await click(act('resetAll')); await click('[data-k="dlgok"]'); await shot('reset-to-wizard');
   ok((await text()).includes("Let's get New Vegas ready"), 'reset runs setup again');
-  // skip TTW + later far view path
+  // skip TTW + later LOD path
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext'));
   await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'vplus')); await click(act('wizNext')); await click(act('wizFar', 'later')); await click(act('wizNext')); await click(act('wizFinish'));
   await shot('home-skipped-ttw-later-lod'); await click(act('nav', 'mods')); ok((await text()).includes('Not added'), 'TTW not added after skip');
@@ -174,7 +175,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // reduced motion
   await pg.emulateMedia({ reducedMotion: 'reduce' }); await click(act('farBuild', '')); await pg.waitForTimeout(800); await shot('lod-building-reduced-motion');
 
-  // ---- Mod lists, the Nexus key, import and export, the extras: pictures 90 up (the pictures above keep their numbers)
+  // ---- Collections, the Nexus key, import and export, the extras: pictures 90 up (the pictures above keep their numbers)
   await pg.emulateMedia({ reducedMotion: 'no-preference' });
   const pic = name => shot(name);
   const scen = async k => { await pg.keyboard.press('Control+Shift+D'); await w(100); await click(act('scen', k)); await pg.keyboard.press('Escape'); await w(100); };
@@ -230,7 +231,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ready(); await ev(() => { const p = P(); p.mods.push({ id: 'war', on: true, g: 'ug', at: Date.now(), opts: [] }); p.mods.push({ id: 'tld', on: true, g: 'ug', at: Date.now(), opts: [] }); commit(); }); await w(100);
   await click(act('mlExport')); await pg.fill('#expName', 'My share'); await pic('export-form'); await click('[data-act="mlExpGo"]'); await waitText('my-share.toml', 4000); await pic('export-done'); await pg.keyboard.press('Escape');
   // the extras
-  await ready(); await ev(() => { render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul added its add-on', 6000); await w(300);
+  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul added its add-on', 6000); await w(300);
   await ev(() => { U.open.rlg = true; render(); }); await pic('installed-addon-made-by-raul'); await ev(() => { P().mods.find(m => m.id === 'nmc').on = true; P().mods.find(m => m.id === 'ojo').on = true; U.open = {}; U.open.nmc = true; U.q = ''; render(); }); await pic('installed-mod-conflicts'); await ev(() => { U.open = {}; render(); });
   await click(act('nav', 'game')); await pic('game-settings-options'); ok((await text()).includes('Options') && (await text()).includes('INI files'), 'Game settings has Options and INI files');
   await click(act('gsOpen', 'win')); await pic('game-settings-option-open'); await click(act('gfxSeg', 'win:Borderless')); await w(200); await pic('game-settings-unsaved-bar');
@@ -241,11 +242,11 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('gsTab', 'ini')); await pic('game-settings-ini-files'); ok((await text()).includes('Set in Options'), 'the INI files show which lines Options set');
   await click(act('gsTab', 'ui')); await click(act('gsOpen', 'shadow')); await click(act('gsHand', 'shadow')); await w(200); await pic('game-settings-edit-in-ini'); ok((await text()).includes('Open in INI'), 'Edit in the INI file instead gives Open in INI');
   await click(act('gsLine', 'shadow')); await w(250); await pic('game-settings-ini-line'); await click(act('gsDiscard'));
-  await click('.sech[data-arg="adv"] .t'); await click(act('bundleOpen')); await pic('bug-report'); await pg.keyboard.press('Escape');
+  await click(act('nav', 'settings')); await click('.sech[data-arg="adv"] .t'); await click(act('bundleOpen')); await pic('bug-report'); await pg.keyboard.press('Escape');
   await scen('ttwFile'); await ev(() => { U.page = 'ttw'; U.ttwFlow = { step: 1 }; render(); }); await w(150); await pic('ttw-watch');
   await scen('ttwFile');
   // the pictures in the install options, saving a version, deleting a mod, locking a plugin
-  await ready(); await ev(() => { render(); }); await click(act('install')); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await pic('install-options-picture');
+  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await pic('install-options-picture');
   const big = await ev(() => document.querySelector('.fpic svg').getBoundingClientRect().width); ok(big > 600, 'the install options picture is the main part of the dialog (' + big + ' px wide)');
   await click('[data-act="picZoom"]'); await pic('install-options-picture-full'); ok(await ev(() => !!document.querySelector('.zoom')), 'a click opens the picture full size'); await pg.keyboard.press('Escape'); await w(150); ok(await ev(() => !document.querySelector('.zoom') && !!U.dlg), 'Escape closes only the full size picture'); await pg.keyboard.press('Escape');
   await ready(); await click(act('nav', 'mods')); await click(act('modToggle', 'wfo')); await w(200); await pic('changes-bar'); await click(act('vChanges')); await pic('changes-dialog'); await pg.keyboard.press('Escape'); await w(150);
@@ -276,8 +277,8 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   const cn = await ev(() => { const c = window.__c; return c.present + c.ready + c.missing + c.off <= c.all + c.off; }); ok(cn, 'the four counts do not count a switched-off mod twice as to download');
   // System: every part shows its version and how it updates; the engine updates on its own
   await ready(); await click(act('nav', 'system')); await waitText('Checked', 6000); await w(200);
-  const sysT = await text(); ok(sysT.includes('Updates with the Toolbox') && sysT.includes('Updates on its own'), 'each part says how it updates');
-  ok(await ev(() => !!document.querySelector('[data-act="engUpdate"]')) && sysT.includes('will be updated with the Toolbox'), 'the engine has its own update, the linked parts wait for the Toolbox'); await pic('system-parts-versions');
+  const sysT = await text(); ok(sysT.includes('Update to 0.6.0') && sysT.includes('Update to 0.25.0'), 'the Toolbox and the engine each say what they update to');
+  ok(await ev(() => !!document.querySelector('[data-act="engUpdate"]')), 'the engine has its own update'); await pic('system-parts-versions');
   await click(act('engUpdate')); await w(1800); await pic('system-engine-updating'); await waitText('will run the game from the next start', 9000); await w(300); await ev(() => { U.toasts = []; render(); }); await w(200); await pic('system-engine-updated');
   ok(await ev(() => S.g.engine === '0.25.0' && S.g.engPrev === '0.24.0' && !!document.querySelector('[data-act="engBack"]')), 'the engine is updated alone and the previous one is kept'); ok(await ev(() => S.g.tbVer === '0.5.0'), 'the Toolbox did not move with it');
   await ready(); await click(act('nav', 'settings')); await click('.sech[data-arg="s_upd"] .t'); await w(150); ok((await text()).includes('Stable: only engines this Toolbox has tested.'), 'Settings has the engine channel, Stable by default'); await pic('settings-engine-channel');
@@ -292,7 +293,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('wizModsLater')); await w(300); ok((await text()).includes('First LOD') || (await text()).includes('LOD'), 'Finish later moves on to LOD'); await pic('wizard-8-lod-after-mods-later');
   // enable the mods of a collection for the current profile
   await ready(); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(300); await pic('collection-enable-from-list');
-  const mid = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.find(m => c.st.get(m.id) === 'present').id; });
+  const mid = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.find(m => c.st.get(m.id) === 'present' && mlProfMod(P(), m)).id; });
   await click(act('mlModToggle', mid)); await w(200); ok(await ev(() => P().mods.some(m => m.on)), 'a present mod of the collection can be enabled for this profile from its list');
   await click(act('mlAllOn')); await w(300); await pic('collection-enable-all'); ok(await ev(() => P().mods.filter(m => m.on).length > 5), 'Enable all enables every present mod');
   // Add from Nexus
@@ -300,7 +301,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok((await text()).includes('Add it as') && (await text()).includes('New profile'), 'Add from Nexus offers a new profile');
   await click(act('nxcGo')); await w(1800); await pic('add-from-nexus-running'); await pg.waitForFunction(() => S.profiles.some(p => p.name === 'Wasteland reborn'), null, { timeout: 60000 }); ok(true, 'the collection is added as a new profile'); await w(300); await pic('add-from-nexus-done');
   // delete a version names what goes and what stays
-  await ready(); await click(act('nav', 'vers')); const vid2 = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('vexp', vid2)); await click(act('vDelete', vid2)); await pic('version-delete-confirm'); ok((await text()).includes('Frees'), 'deleting a version says what it frees'); await pg.keyboard.press('Escape');
+  await ready(); await ev(() => { A.modToggle('nmc'); saveVersion(P(), 'With NMC'); commit(); }); await click(act('nav', 'vers')); const vid2 = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('vexp', vid2)); await click(act('vDelete', vid2)); await pic('version-delete-confirm'); ok((await text()).includes('Frees'), 'deleting a version says what it frees'); await pg.keyboard.press('Escape');
   // System: Update all
   await ready(); await click(act('nav', 'system')); await waitText('Checked', 6000); await click(act('updateAll')); await w(1500); await pic('system-update-all');
 
