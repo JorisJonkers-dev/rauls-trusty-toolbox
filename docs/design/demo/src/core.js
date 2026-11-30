@@ -327,14 +327,27 @@ function draw() {
 }
 /* the changes bar: alone it is centred in the content; with the action bar it sits to its left on the same line, or above it when there is no room; toasts move up if it would cover them */
 function placeBars() {
-  const v = document.querySelector('.vbar'), t = document.querySelector('.toasts'); if (t) t.style.bottom = '';
+  document.querySelectorAll('#win > .abar').forEach(e => e.remove());
+  const v = document.querySelector('.vbar'), a = document.querySelector('.abar:not(.vbar)'), t = document.querySelector('.toasts'), m = document.querySelector('.main');
+  if (t) t.style.bottom = '';
+  /* demo flag U.barsOnStatus: the bars sit on the status bar line, left of Shortcuts; default: 2px above it */
+  const on = !!U.barsOnStatus, w = winBox(), s = w.s, f = document.querySelector('.foot'), sb = f && f.querySelector('.btn'), bar = v || a;
+  if (!bar) return;
+  let bottom = 2, right = 20, base = m.clientWidth, minLeft = 20;
+  if (on && f && sb) {
+    const win = document.getElementById('win'); [a, v].forEach(e => e && win.appendChild(e));
+    const fr = f.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    bottom = Math.round(720 - ((fr.top - w.top) / s + fr.height / s / 2 + bar.offsetHeight / 2)); right = Math.round(1280 - (sb.getBoundingClientRect().left - w.left) / s + 10);
+    base = 1280 - (mr.left - w.left) / s; minLeft = 20;
+  }
+  if (a) { a.style.bottom = on ? bottom + 'px' : ''; a.style.right = on ? right + 'px' : ''; }
   if (!v) return;
-  const m = document.querySelector('.main'), a = document.querySelector('.abar:not(.vbar)'), vw = v.offsetWidth;
+  const vw = v.offsetWidth, aw = a ? a.offsetWidth : 0;
   v.style.right = ''; v.style.left = ''; v.style.transform = '';
-  if (!a) { v.style.bottom = '7px'; v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; }
-  else if (m.clientWidth - 20 - a.offsetWidth - 10 - vw >= 20) { v.style.bottom = '7px'; v.style.right = (20 + a.offsetWidth + 10) + 'px'; }
-  else { v.style.bottom = '61px'; v.style.right = '20px'; }
-  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '100px'; }
+  if (!a) { v.style.bottom = bottom + 'px'; if (on) v.style.right = right + 'px'; else { v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; } }
+  else if (base - right - aw - 10 - vw >= minLeft) { v.style.bottom = bottom + 'px'; v.style.right = (right + aw + 10) + 'px'; }
+  else { v.style.bottom = (bottom + 52) + 'px'; v.style.right = right + 'px'; }
+  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '96px'; }
 }
 function placeMenu() {
   const m = document.querySelector('.menu'); if (!m || !U.menu) return;
