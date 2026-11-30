@@ -41,7 +41,9 @@ raul at a list file of your own.
   `<Instance>/downloads` (your download stays where it is). `--install` also installs it into the Profile with the
   existing nvmod install, under the list's name and placed last (list order comes with the installer for whole lists);
   a Mod whose installer asks questions stays staged. `--once` scans once and stops, `--scan-existing` also takes
-  archives that were already there. It stops when everything it waits for is in, or on Ctrl+C.
+  archives that were already there. It stops when everything it waits for is in, or on Ctrl+C. With `--json` it
+  prints one document at the end: the files taken in (`found`: file and Mod), the files refused (`refused`: Mod id, file and
+  why) and how many Mods are still `wanted`.
 - `raul modlist install beautiful --instance <dir>` installs every Mod of the list whose archive is in the Instance's
   `downloads` folder (or the one `--downloads <dir>` names), in the list's order, under the list's names and in the place
   the list gives each one; a Mod the list switches off is installed and switched off. A Mod with no archive is listed and

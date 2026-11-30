@@ -1424,9 +1424,10 @@ fn the_tab_fits_the_smallest_window_and_every_control_can_still_be_reached() {
     h.get_by_label(TAB).click();
     h.run_steps(6);
     // Everything is on the page, in a column, and scrolls: a control that is off screen is scrolled to and used.
-    let run = h.get_by_label(RUN_BENCHMARK);
-    run.scroll_to_me();
-    run.click();
+    h.get_by_label(RUN_BENCHMARK).scroll_to_me();
+    // The page has moved: the button is found again where it is now.
+    h.run_steps(4);
+    h.get_by_label(RUN_BENCHMARK).click();
     settle(&mut h);
     assert!(h.query_by_label("Average: 50 fps").is_some());
 }

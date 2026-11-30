@@ -73,6 +73,8 @@ impl Fixture {
     /// The values and flags a page would pass for `command`, on this fixture.
     fn rest(&self, command: &Command) -> Vec<String> {
         let instance = self.path("instance");
+        // `modlist list` takes nothing but `--json`, as the commands of the last arm do.
+        #[allow(clippy::match_same_arms)]
         let words: Vec<&str> = match (command.action, command.words) {
             (Action::Config, ["get" | "unset"]) => vec!["game.newvegas"],
             (Action::Config, ["set"]) => vec!["game.newvegas", "BASE"],
@@ -140,6 +142,13 @@ impl Fixture {
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
             (Action::Detect | Action::Space, _) => vec!["--folder", "BASE"],
             // A dry run of the bundled list: the fixture has no archive for any Mod, so nothing is written.
+            (Action::Modlist, ["list"]) => vec![],
+            (Action::Modlist, ["show"]) => vec!["beautiful"],
+            // The plan and the watch read the fixture's Profile; the watch scans once and stops.
+            (Action::Modlist, ["plan"]) => vec!["beautiful", "--instance", &instance],
+            (Action::Modlist, ["watch"]) => {
+                vec!["beautiful", "--instance", &instance, "--once"]
+            }
             (Action::Modlist, _) => vec!["beautiful", "--instance", &instance, "--dry-run"],
             // The default profile of an Instance that already has one: nothing changes.
             (Action::Profile, _) => vec!["--name", "Default", "--instance", &instance],

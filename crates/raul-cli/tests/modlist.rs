@@ -386,6 +386,45 @@ fn watch_stages_the_archive_it_recognises_and_leaves_everything_else() {
 }
 
 #[test]
+fn watch_json_says_what_was_taken_in_and_what_is_still_wanted() {
+    let f = Fixture::new("modlist-watch-json");
+    make_7z(&f.path("Downloads/beta.7z"), &[("Beta.esp", b"x")]);
+    let out = watch_once(&f, &["--json"]);
+    assert!(out.status.success(), "{out:?}");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
+    assert_eq!(doc["found"][0]["file"], "beta.7z");
+    assert_eq!(doc["found"][0]["name"], "Beta");
+    assert_eq!(doc["refused"].as_array().unwrap().len(), 0);
+    assert_eq!(doc["imported"], 1);
+    assert_eq!(doc["wanted"], 0);
+}
+
+#[test]
+fn watch_json_names_the_mod_and_the_reason_of_a_refused_file() {
+    let f = Fixture::new("modlist-watch-json-refused");
+    std::fs::write(
+        f.path("tiny.toml"),
+        LIST.replace(
+            "file_name = \"Beta.7z\", uploaded",
+            "file_name = \"Beta.7z\", size = 999999, uploaded",
+        ),
+    )
+    .unwrap();
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    let out = watch_once(&f, &["--json"]);
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
+    assert_eq!(doc["refused"][0]["id"], "beta");
+    assert_eq!(doc["refused"][0]["file"], "Beta.7z");
+    assert!(
+        doc["refused"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("999999")
+    );
+    assert_eq!(doc["found"].as_array().unwrap().len(), 0);
+}
+
+#[test]
 fn watch_install_puts_the_mod_into_the_profile_under_the_lists_name() {
     let f = Fixture::new("modlist-watch-install");
     make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);

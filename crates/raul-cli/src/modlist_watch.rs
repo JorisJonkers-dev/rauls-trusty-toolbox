@@ -23,6 +23,7 @@ use raul_modlist::plan::{self, Acquire, NoResolver};
 use raul_modlist::watch::{
     Candidate, Entry, NoLookup, Poller, Verdict, Wanted, classify, download_dirs, md5_file,
 };
+use serde_json::json;
 
 use crate::modlist::{Flags, instance_root, present_in_instance};
 
@@ -160,6 +161,10 @@ pub(crate) fn watch(
     flags: &Flags,
     out: &mut dyn Write,
 ) -> Result<u8, String> {
+    // With --json the lines are not printed: one document says the same at the end.
+    let mut quiet = std::io::sink();
+    let said: &mut dyn Write = if flags.json { &mut quiet } else { &mut *out };
+    let mut report = Report::default();
     let root = instance_root(ctx, flags)?;
     let plan = plan::plan(list, &present_in_instance(ctx, flags)?, &NoResolver);
     let missing: BTreeSet<String> = plan.missing().map(|i| i.id.clone()).collect();
@@ -179,13 +184,21 @@ pub(crate) fn watch(
     }
     if wanted.is_empty() {
         let _ = writeln!(
-            out,
+            said,
             "Nothing to wait for: no missing Mod has a file to download."
         );
+        if flags.json {
+            let doc = json!({ "found": [], "refused": [], "imported": 0, "wanted": 0 });
+            let _ = writeln!(
+                out,
+                "{}",
+                serde_json::to_string_pretty(&doc).unwrap_or_default()
+            );
+        }
         return Ok(crate::OK);
     }
     let _ = writeln!(
-        out,
+        said,
         "Watching {} for {} file(s). Ctrl+C stops.",
         dirs.iter()
             .map(|d| d.display().to_string())
@@ -215,7 +228,15 @@ pub(crate) fn watch(
                     // Our own staging folder: a file there is already imported.
                     continue;
                 }
-                match handle(&entry, &mut wanted, &root, &staging, flags, out) {
+                match handle(
+                    &entry,
+                    &mut wanted,
+                    &root,
+                    &staging,
+                    flags,
+                    &mut *said,
+                    &mut report,
+                ) {
                     Handled::Imported => imported += 1,
                     Handled::Problem => problems += 1,
                     Handled::Ignored => {}
@@ -227,12 +248,28 @@ pub(crate) fn watch(
         }
         std::thread::sleep(POLL);
     }
-    let _ = writeln!(out, "Imported {imported}; {} still wanted.", wanted.len());
+    let _ = writeln!(said, "Imported {imported}; {} still wanted.", wanted.len());
+    if flags.json {
+        let doc = json!({ "found": report.found, "refused": report.refused, "imported": imported,
+            "wanted": wanted.len() });
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        );
+    }
     Ok(if problems == 0 {
         crate::OK
     } else {
         crate::REFUSED
     })
+}
+
+/// What a watch took in and refused, for `--json`.
+#[derive(Default)]
+struct Report {
+    found: Vec<serde_json::Value>,
+    refused: Vec<serde_json::Value>,
 }
 
 enum Handled {
@@ -248,6 +285,7 @@ fn handle(
     staging: &Path,
     flags: &Flags,
     out: &mut dyn Write,
+    report: &mut Report,
 ) -> Handled {
     let candidate = Candidate {
         name: entry.name(),
@@ -267,6 +305,9 @@ fn handle(
                 "Not importing {}: for `{id}`, but {why}.",
                 candidate.name
             );
+            report
+                .refused
+                .push(json!({ "id": id, "file": candidate.name, "why": why }));
             return Handled::Problem;
         }
         Verdict::Match { id, by } => (id, by),
@@ -287,6 +328,9 @@ fn handle(
         staging.display()
     );
     wanted.remove(pos);
+    report
+        .found
+        .push(json!({ "file": candidate.name, "name": name }));
     if flags.install {
         match install(
             root,
