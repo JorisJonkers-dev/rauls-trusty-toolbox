@@ -3030,7 +3030,7 @@ fn demo_list_tested() -> Mods {
     let sig = raul_core::stability::signature(&page.setup());
     page.test.stability.record_pass(
         sig,
-        "80 places, 40 min, 0 hitches".to_owned(),
+        "80 cells, 40 min, 0 hitches".to_owned(),
         1_700_000_000,
     );
     page
