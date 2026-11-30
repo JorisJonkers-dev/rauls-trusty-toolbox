@@ -48,7 +48,6 @@ const gsCtl = (p, f, off) => {
   if (f.type === 'sw') return sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
   return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="1" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
 };
-const gsSource = f => { const by = []; f.keys.forEach(k => { const g = by.find(x => x[0] === k[0] && x[1] === k[1]); g ? g[2].push(k[2]) : by.push([k[0], k[1], [k[2]]]); }); return by.map(g => `${g[0]} · [${g[1]}] ${g[2].join(', ')}`).join(' · '); };
 PAGES.game = () => {
   const p = P(), tab = U.gtab || 'ui', own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
   const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
@@ -59,7 +58,7 @@ function gsUi(p) {
   const O = U.gopen || (U.gopen = {});
   const rowOf = f => {
     const raw = gsRaw(p, f), o = !!O[f.id];
-    const det = `<div class="mdet"><dl class="kv"><dt>Source</dt><dd class="mono">${gsSource(f)}</dd>${raw ? `<dt>In the INI</dt><dd class="mono">${f.keys.map((k, i) => `${k[2]}=${esc(raw[i])}`).join(' · ')}</dd>` : ''}</dl><div class="acts">${raw ? btn('Set in Options again…', { k: 'sec', cls: 'sm', act: 'gsManage', arg: f.id }) : btn('Edit in INI…', { k: 'sec', cls: 'sm', act: 'gsEdit', arg: f.id })}</div></div>`;
+    const det = `<div class="mdet"><p class="muted" style="margin:0">${raw ? 'You edit this option as text in the INI files.' : 'You can edit this option as text instead.'}</p><div class="acts">${raw ? btn('Set in Options again…', { k: 'sec', cls: 'sm', act: 'gsManage', arg: f.id }) : btn('Edit in INI…', { k: 'sec', cls: 'sm', act: 'gsEdit', arg: f.id })}</div></div>`;
     return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="gsOpen" data-arg="${f.id}"><button type="button" class="nm" style="text-align:left" data-act="gsOpen" data-arg="${f.id}" data-k="gsrow:${f.id}" aria-expanded="${o}">${f.label}</button>${f.help ? `<span class="sub">${f.help}</span>` : ''}<span class="end"><span data-act="noop" data-arg="" style="display:flex;gap:10px;align-items:center">${gsCtl(p, f, !!raw)}</span>${raw ? tag('Edited in INI', 'info', 'lock') : ''}<button type="button" class="chev ${o ? 'on' : ''}" data-act="gsOpen" data-arg="${f.id}" aria-label="Details for ${esc(f.label)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div>`;
   };
   return GS_CARDS.map(c => `<div class="sec">${sech(c)}<div class="rows">${GS_FIELDS.filter(f => f.card === c).map(rowOf).join('')}</div></div>`).join('');

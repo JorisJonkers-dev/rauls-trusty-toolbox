@@ -95,7 +95,7 @@ PAGES.home = () => {
   const listH = rows.map(c => `<div class="r click" role="button" tabindex="0" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}"><span class="nm">${c.n}</span><span class="end">${c.st === 'fail' && c.why ? tag(c.why, 'err') : ''}${stt(c.st, c.t)}${ic('chev', 16, 'muted')}</span></div>`).join('');
   return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') +
     `<div class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div style="font-size:1.35rem;font-weight:700;margin-bottom:4px">${big[0]}</div><div class="muted">${big[1]}</div></div>
-     <dl class="kv" style="grid-template-columns:auto auto;margin:0"><dt>Profile</dt><dd><span class="tag">${ic('user', 14)}${esc(p.name)}</span> ${stableChip(p)}</dd><dt>Last played</dt><dd>${last ? `${dayLabel(last.t)} · ${hm(last.mins)}` : 'Not yet'}</dd><dt>Playtime</dt><dd>${tot ? hm(tot) : '0 h'}</dd></dl></div>` +
+     <dl class="kv" style="grid-template-columns:auto auto;margin:0"><dt>Setup</dt><dd>${stableChip(p) || tag('No mods on')}</dd><dt>Last played</dt><dd>${last ? `${dayLabel(last.t)} · ${hm(last.mins)}` : 'Not yet'}</dd><dt>Playtime</dt><dd>${tot ? hm(tot) : '0 h'}</dd></dl></div>` +
     `<div class="sec">${sech('Setup')}<div class="rows">${listH}</div></div>`);
 };
 
