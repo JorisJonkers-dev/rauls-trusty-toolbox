@@ -151,6 +151,7 @@ function recordVersion(p) {
   ensureVersions(p);
   const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1];
   p.pending = vdiff(cur.snap, vsnap(p)) || null;
+  if (typeof lodReuse === 'function') lodReuse(p);
 }
 const vName = v => v.name || vLabel(v.t);
 function saveVersion(p, name) { /* name null: update the current version in place */
@@ -159,6 +160,7 @@ function saveVersion(p, name) { /* name null: update the current version in plac
   if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
   else { cur.snap = s; cur.t = Date.now(); cur.summary = p.pending || cur.summary; }
   p.pending = null;
+  lodReuse(p);
 }
 const vLabel = t => `${dayLabel(t)} ${ftime(t)}`;
 function vStatus(p, v) {
@@ -208,10 +210,40 @@ const missingMasters = p => { const act = new Set(allActiveFiles(p)); const out 
 const sortedPlugins = p => { const arr = p.plugins.slice(); return arr.map((x, i) => [x, i]).sort((a, b) => (pinfo(a[0].f).rank - pinfo(b[0].f).rank) || (a[1] - b[1])).map(x => x[0]); };
 const sortMoves = p => { const vis = visPlugins(p).map(x => x.f); let sorted = sortedPlugins(p).map(x => x.f).filter(f => vis.includes(f)); const lock = new Set(p.plugins.filter(x => x.lock).map(x => x.f)); if (lock.size) { const free = sorted.filter(f => !lock.has(f)); sorted = vis.map(f => lock.has(f) ? f : free.shift()); } const moves = []; vis.forEach((f, i) => { const j = sorted.indexOf(f); if (j !== i) moves.push([f, i - j]); }); return { moves, sorted }; };
 const outOfOrder = p => sortMoves(p).moves.length;
+/* a built LOD is kept with what it was built from; a version with the same inputs reuses it */
+const LOD_GEN = () => PARTS.find(c => c.id === 'lodwright').cur;
+const lodKey = p => [allActiveFiles(p).join(','), p.far.q, JSON.stringify(p.far.fine), LOD_GEN()].join('|');
+const lodPool = () => S.g.lods || (S.g.lods = []);
+const lodUsers = (pid, vid) => lodPool().filter(e => e.users.some(u => u.pid === pid && u.vid === vid));
+function lodRecord(p, b) {
+  lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === p.cur)); }); S.g.lods = lodPool().filter(e => e.users.length);
+  b.key = lodKey(p); b.gen = LOD_GEN(); b.np = allActiveFiles(p).length; b.eid = 'l' + uid();
+  S.g.lods.push({ id: b.eid, key: b.key, size: b.size, q: b.q, fine: !!b.fine, gen: b.gen, np: b.np, users: [{ pid: p.id, vid: p.cur }] });
+}
+function lodReuse(p) {
+  if (J['far:' + p.id]) return; const key = lodKey(p), b = p.far.built, e = lodPool().find(x => x.key === key && (!b || x.id !== b.eid)) || (b && b.key === key ? lodPool().find(x => x.id === b.eid) : null);
+  if (!e) return;
+  if (!b || b.eid !== e.id) p.far.built = { sig: farSig(p), q: p.far.q, fine: clone(p.far.fine), t: Date.now(), size: e.size, n: p.mods.filter(m => m.on).length, key: e.key, gen: e.gen, np: e.np, eid: e.id };
+  if (p.cur && !e.users.some(u => u.pid === p.id && u.vid === p.cur)) e.users.push({ pid: p.id, vid: p.cur });
+}
+const lodSrc = p => { const b = p.far.built, e = b && lodPool().find(x => x.id === b.eid), f = e && e.users[0]; if (!f || (f.pid === p.id && f.vid === p.cur)) return ''; const pr = prof(f.pid), v = pr && pr.versions.find(x => x.id === f.vid); return pr && v ? `${pr.name} · ${vName(v)}` : 'an earlier version'; };
+const GB = x => x < 0.1 ? '< 0.1 GB' : x.toFixed(1) + ' GB';
+const vSize = (p, v) => lodUsers(p.id, v.id).reduce((a, e) => a + e.size, 0) + 0.2 * p.pics.filter(r => r.vid === v.id).length + 0.05;
+const vShare = (p, v) => { const sh = lodUsers(p.id, v.id).filter(e => e.users.length > 1).map(e => { const o = e.users.find(u => !(u.pid === p.id && u.vid === v.id)), pr = prof(o.pid), ov = pr && pr.versions.find(x => x.id === o.vid); return pr && ov ? `${pr.name} · ${vName(ov)}` : 'another version'; }); return sh.length ? `Shared: its LOD is also used by ${sh.join(', ')}. Shared data counts once in the total.` : 'Its own files'; };
+const profSize = p => { const es = new Set(); p.versions.forEach(v => lodUsers(p.id, v.id).forEach(e => es.add(e))); return [...es].reduce((a, e) => a + e.size, 0) + 0.2 * p.pics.length + 0.05 * p.versions.length; };
+/* what deleting versions of a profile removes: the LOD builds nobody else uses go, the others stay */
+function delInfo(p, vids) {
+  const vs = p.versions.filter(v => vids.includes(v.id)), gone = new Set(vids), es = [];
+  vs.forEach(v => lodUsers(p.id, v.id).forEach(e => { if (!es.includes(e)) es.push(e); }));
+  const rows = es.map(e => { const other = e.users.find(u => !(u.pid === p.id && gone.has(u.vid))), pr = other && prof(other.pid), ov = pr && pr.versions.find(x => x.id === other.vid); return { e, kept: other ? (pr && ov ? `${pr.name} · ${vName(ov)}` : 'another version') : '' }; });
+  const pics = p.pics.filter(r => gone.has(r.vid)), ben = p.bench.filter(r => gone.has(r.vid)), stab = p.stab.filter(r => gone.has(r.vid));
+  const frees = vs.length * 0.05 + 0.2 * pics.length + rows.filter(r => !r.kept).reduce((a, r) => a + r.e.size, 0);
+  return { vs, rows, pics, ben, stab, frees };
+}
 function farState(p) {
   if (J['far:' + p.id]) return 'building';
   const b = p.far.built; if (!b) return 'never';
-  if (b.sig !== farSig(p)) return 'stale-mods';
+  if (b.sig !== farSig(p) || (b.key && b.key !== lodKey(p))) return 'stale-mods';
   if (b.q !== p.far.q || JSON.stringify(b.fine) !== JSON.stringify(p.far.fine)) return 'stale-q';
   return 'ok';
 }

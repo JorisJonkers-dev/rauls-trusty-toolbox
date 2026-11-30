@@ -58,8 +58,11 @@ const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod off. Your installed mods are shared.</p>');
 A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
-A.profDelete = () => confirmDlg(`Delete “${esc(P().name)}”?`, 'Its mod choices, load order, settings and test history go. Installed mod files stay for other profiles.', 'Delete profile', 'doDeleteProfile', '', true);
-A.doDeleteProfile = () => { const n = P().name; S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; toast(`Deleted ${n}. Now on ${P().name}`); commit(); };
+const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
+A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, true) + '<p class="muted" style="margin:0">Installed mods stay. Other profiles can use them.</p>', ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
+A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v || v.id === p.cur) return; const d = delInfo(p, [a]); openDlg({ t: 'confirm', title: `Delete “${esc(vName(v))}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, false), ok: 'Delete version', act: 'doVDelete', arg: a, danger: true }); };
+A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; toast('Version deleted'); commit(); };
+A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; toast(`Deleted ${n}. Now on ${P().name}`); commit(); };
 A.newGroup = () => nameDlg('New group', '', 'Create group', 'grpNew');
 A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); nameDlg('Rename group', g.name, 'Rename', 'grpRename:' + a); };
 A.nameOk = () => {
@@ -166,7 +169,7 @@ A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock
 A.farBuild = a => {
   const p = P(); if (a === 'go') nav('far'); if (J['far:' + p.id]) return;
   const pid = p.id;
-  job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
+  job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; toast('Build stopped'); render(); };

@@ -169,7 +169,7 @@ function nxcStep() {
   if (a.p >= 1) {
     if (a.stage === 'install') L.mods.forEach(m => mlAdd(L, { ...m, on: a.all ? true : m.on }, a.pid));
     if (a.stage === 'lod') {
-      p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: 1, n: 3 }; recordVersion(p);
+      p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length }; lodRecord(p, p.far.built); recordVersion(p);
       if (a.update) L.nexus.rev = L.nexus.latest;
       a.state = 'done'; nxcStop(); toast(`${L.name} is in ${p.name}`); return commit();
     }

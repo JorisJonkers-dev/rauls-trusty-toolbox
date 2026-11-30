@@ -668,6 +668,7 @@ function recordVersion(p) {
   ensureVersions(p);
   const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1];
   p.pending = vdiff(cur.snap, vsnap(p)) || null;
+  if (typeof lodReuse === 'function') lodReuse(p);
 }
 const vName = v => v.name || vLabel(v.t);
 function saveVersion(p, name) { /* name null: update the current version in place */
@@ -676,6 +677,7 @@ function saveVersion(p, name) { /* name null: update the current version in plac
   if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
   else { cur.snap = s; cur.t = Date.now(); cur.summary = p.pending || cur.summary; }
   p.pending = null;
+  lodReuse(p);
 }
 const vLabel = t => `${dayLabel(t)} ${ftime(t)}`;
 function vStatus(p, v) {
@@ -725,10 +727,40 @@ const missingMasters = p => { const act = new Set(allActiveFiles(p)); const out 
 const sortedPlugins = p => { const arr = p.plugins.slice(); return arr.map((x, i) => [x, i]).sort((a, b) => (pinfo(a[0].f).rank - pinfo(b[0].f).rank) || (a[1] - b[1])).map(x => x[0]); };
 const sortMoves = p => { const vis = visPlugins(p).map(x => x.f); let sorted = sortedPlugins(p).map(x => x.f).filter(f => vis.includes(f)); const lock = new Set(p.plugins.filter(x => x.lock).map(x => x.f)); if (lock.size) { const free = sorted.filter(f => !lock.has(f)); sorted = vis.map(f => lock.has(f) ? f : free.shift()); } const moves = []; vis.forEach((f, i) => { const j = sorted.indexOf(f); if (j !== i) moves.push([f, i - j]); }); return { moves, sorted }; };
 const outOfOrder = p => sortMoves(p).moves.length;
+/* a built LOD is kept with what it was built from; a version with the same inputs reuses it */
+const LOD_GEN = () => PARTS.find(c => c.id === 'lodwright').cur;
+const lodKey = p => [allActiveFiles(p).join(','), p.far.q, JSON.stringify(p.far.fine), LOD_GEN()].join('|');
+const lodPool = () => S.g.lods || (S.g.lods = []);
+const lodUsers = (pid, vid) => lodPool().filter(e => e.users.some(u => u.pid === pid && u.vid === vid));
+function lodRecord(p, b) {
+  lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === p.cur)); }); S.g.lods = lodPool().filter(e => e.users.length);
+  b.key = lodKey(p); b.gen = LOD_GEN(); b.np = allActiveFiles(p).length; b.eid = 'l' + uid();
+  S.g.lods.push({ id: b.eid, key: b.key, size: b.size, q: b.q, fine: !!b.fine, gen: b.gen, np: b.np, users: [{ pid: p.id, vid: p.cur }] });
+}
+function lodReuse(p) {
+  if (J['far:' + p.id]) return; const key = lodKey(p), b = p.far.built, e = lodPool().find(x => x.key === key && (!b || x.id !== b.eid)) || (b && b.key === key ? lodPool().find(x => x.id === b.eid) : null);
+  if (!e) return;
+  if (!b || b.eid !== e.id) p.far.built = { sig: farSig(p), q: p.far.q, fine: clone(p.far.fine), t: Date.now(), size: e.size, n: p.mods.filter(m => m.on).length, key: e.key, gen: e.gen, np: e.np, eid: e.id };
+  if (p.cur && !e.users.some(u => u.pid === p.id && u.vid === p.cur)) e.users.push({ pid: p.id, vid: p.cur });
+}
+const lodSrc = p => { const b = p.far.built, e = b && lodPool().find(x => x.id === b.eid), f = e && e.users[0]; if (!f || (f.pid === p.id && f.vid === p.cur)) return ''; const pr = prof(f.pid), v = pr && pr.versions.find(x => x.id === f.vid); return pr && v ? `${pr.name} · ${vName(v)}` : 'an earlier version'; };
+const GB = x => x < 0.1 ? '< 0.1 GB' : x.toFixed(1) + ' GB';
+const vSize = (p, v) => lodUsers(p.id, v.id).reduce((a, e) => a + e.size, 0) + 0.2 * p.pics.filter(r => r.vid === v.id).length + 0.05;
+const vShare = (p, v) => { const sh = lodUsers(p.id, v.id).filter(e => e.users.length > 1).map(e => { const o = e.users.find(u => !(u.pid === p.id && u.vid === v.id)), pr = prof(o.pid), ov = pr && pr.versions.find(x => x.id === o.vid); return pr && ov ? `${pr.name} · ${vName(ov)}` : 'another version'; }); return sh.length ? `Shared: its LOD is also used by ${sh.join(', ')}. Shared data counts once in the total.` : 'Its own files'; };
+const profSize = p => { const es = new Set(); p.versions.forEach(v => lodUsers(p.id, v.id).forEach(e => es.add(e))); return [...es].reduce((a, e) => a + e.size, 0) + 0.2 * p.pics.length + 0.05 * p.versions.length; };
+/* what deleting versions of a profile removes: the LOD builds nobody else uses go, the others stay */
+function delInfo(p, vids) {
+  const vs = p.versions.filter(v => vids.includes(v.id)), gone = new Set(vids), es = [];
+  vs.forEach(v => lodUsers(p.id, v.id).forEach(e => { if (!es.includes(e)) es.push(e); }));
+  const rows = es.map(e => { const other = e.users.find(u => !(u.pid === p.id && gone.has(u.vid))), pr = other && prof(other.pid), ov = pr && pr.versions.find(x => x.id === other.vid); return { e, kept: other ? (pr && ov ? `${pr.name} · ${vName(ov)}` : 'another version') : '' }; });
+  const pics = p.pics.filter(r => gone.has(r.vid)), ben = p.bench.filter(r => gone.has(r.vid)), stab = p.stab.filter(r => gone.has(r.vid));
+  const frees = vs.length * 0.05 + 0.2 * pics.length + rows.filter(r => !r.kept).reduce((a, r) => a + r.e.size, 0);
+  return { vs, rows, pics, ben, stab, frees };
+}
 function farState(p) {
   if (J['far:' + p.id]) return 'building';
   const b = p.far.built; if (!b) return 'never';
-  if (b.sig !== farSig(p)) return 'stale-mods';
+  if (b.sig !== farSig(p) || (b.key && b.key !== lodKey(p))) return 'stale-mods';
   if (b.q !== p.far.q || JSON.stringify(b.fine) !== JSON.stringify(p.far.fine)) return 'stale-q';
   return 'ok';
 }
@@ -1100,7 +1132,7 @@ PAGES.mods = () => {
   const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} on`, stableChip(p));
   return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
-PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, 'Saved points of this profile. Go back to any of them.', stableChip(p)) + recCard(p, 'mods') + versionsTab(p)); };
+PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
 PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
 PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
 PAGES.pics = () => { const p = P(), j = J['pics:' + p.id]; abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '' })); return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`)}${testParts(p).pics}</div>`; };
@@ -1280,7 +1312,7 @@ PAGES.load = () => {
 /* ---------- LOD ---------- */
 PAGES.far = () => {
   const p = P(), st = farState(p), j = J['far:' + p.id], b = p.far.built;
-  const STX = { ok: ['ok', 'Up to date', `Matches your ${p.mods.filter(m => m.on).length} enabled mods.`], never: ['warn', 'Not built', 'Far away looks flat until you build it.'], 'stale-mods': ['warn', 'Out of date', 'Mods changed since the last build.'], 'stale-q': ['warn', 'Out of date', 'Quality changed since the last build.'], building: ['run', 'Building', ''] };
+  const STX = { ok: ['ok', 'Up to date', lodSrc(p) ? `Reused from ${esc(lodSrc(p))}. No rebuild needed.` : `Matches your ${p.mods.filter(m => m.on).length} enabled mods.`], never: ['warn', 'Not built', 'Far away looks flat until you build it.'], 'stale-mods': ['warn', 'Out of date', 'Mods changed since the last build.'], 'stale-q': ['warn', 'Out of date', 'Quality changed since the last build.'], building: ['run', 'Building', ''] };
   const sx = STX[st];
   const stages = ['Reading your mods', 'Terrain', 'Objects', 'Trees', 'Packing'];
   const right = j ? `<div style="font-size:1.25rem;font-weight:700;margin-bottom:6px">${stt('run', `Building · ${Math.round(j.p * 100)} %`)}</div><div class="muted" style="margin-bottom:8px">${stages[Math.min(4, Math.floor(j.p * 5))]} · step ${Math.min(5, Math.floor(j.p * 5) + 1)} of 5 · about ${Math.max(1, Math.round((1 - j.p) * QUAL[p.far.q][2]))} min left</div>${pbar(j.p)}`
@@ -1291,7 +1323,7 @@ PAGES.far = () => {
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${right}</div></div>
     <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
-    <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Quality</dt><dd>${b ? (QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : '–'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd></dl>` : ''}</div>`);
+    <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd>${b && b.key ? `<dt>Built from</dt><dd>${plural(b.np, 'plugin')}</dd><dt></dt><dd>${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'} quality</dd><dt></dt><dd>${b.fine ? 'Custom settings' : 'Default settings'}</dd><dt></dt><dd>lodwright ${esc(b.gen)}</dd>` : ''}</dl>` : ''}</div>`);
 };
 PAGES.farset = () => {
   const p = P(), f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
@@ -1420,7 +1452,7 @@ function versionsTab(p) {
     const runs = p.stab.filter(r => r.vid === v.id), bens = p.bench.filter(r => r.vid === v.id);
     return `<div class="tl ${st}"><span class="tld"></span><div class="mrow ${o ? 'open' : ''} ${cur ? 'curv' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vexp" data-arg="${v.id}" data-k="vexp:${v.id}">
       <div style="min-width:0;flex:1"><div class="nm">${esc(vName(v))}</div><div class="sub">${vLabel(v.t)} · ${esc(v.summary)}</div></div>
-      <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}</span></div>
+      <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id }) + btn('Delete version…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'vDelete', arg: v.id })}<span class="muted" style="min-width:72px;text-align:right" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span></span></div>
       ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} on${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Game settings</dt><dd>${esc(sn.gfx.res)} · ${esc(sn.gfx.cap)} fps · ${esc(sn.gfx.up)} · ${esc(sn.gfx.look)}</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
   }).join('');
   return `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
@@ -2075,7 +2107,7 @@ function nxcStep() {
   if (a.p >= 1) {
     if (a.stage === 'install') L.mods.forEach(m => mlAdd(L, { ...m, on: a.all ? true : m.on }, a.pid));
     if (a.stage === 'lod') {
-      p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: 1, n: 3 }; recordVersion(p);
+      p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length }; lodRecord(p, p.far.built); recordVersion(p);
       if (a.update) L.nexus.rev = L.nexus.latest;
       a.state = 'done'; nxcStop(); toast(`${L.name} is in ${p.name}`); return commit();
     }
@@ -2418,7 +2450,7 @@ function genRow(p, q, filt) {
   return `<div class="sec grp"><div class="sech click" data-act="sec" data-arg="gengrp"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="gengrp" data-k="grp:gengrp" aria-expanded="${gOpen}">${ttl}</button><span class="r8">1${sw(off ? false : true, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'off' : 'on'}`)}</span>${fold(gOpen, 'sec', 'gengrp', (gOpen ? 'Fold ' : 'Unfold ') + ttl)}</div>
     ${gOpen ? `<div class="rows"><div class="mrow ${o ? 'open' : ''}" data-genmod="1"><div class="r click" data-act="rowOpen" data-arg="gen"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${ic('lod', 16, 'muted')}</span><span class="hit" data-act="genToggle" data-arg="">${cbx(!off, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'off' : 'on'}`)}</span>
     <button type="button" class="nm" style="text-align:left;${off ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="gen" data-k="mod:gen" aria-expanded="${!!o}">${name}</button>
-    <span class="end">${tag('Generated', 'acc')}${st === 'must' ? tag('LOD out of date', 'warn', 'warn') : st === 'may' ? tag('LOD may be out of date', 'warn', 'warn') : ''}${off ? tag('Off') : ''}<span class="ver">${ftime(b.t)}</span><button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="gen" aria-label="Details for the generated LOD" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div></div>` : ''}</div>`;
+    <span class="end">${tag('Generated', 'acc')}${st === 'ok' && lodSrc(p) ? tag(`Up to date · reused from ${lodSrc(p)}`, 'ok') : ''}${st === 'must' ? tag('LOD out of date', 'warn', 'warn') : st === 'may' ? tag('LOD may be out of date', 'warn', 'warn') : ''}${off ? tag('Off') : ''}<span class="ver">${ftime(b.t)}</span><button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="gen" aria-label="Details for the generated LOD" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div></div>` : ''}</div>`;
 }
 function lodRowHooks() {
   return {
@@ -2755,8 +2787,11 @@ const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod off. Your installed mods are shared.</p>');
 A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
-A.profDelete = () => confirmDlg(`Delete “${esc(P().name)}”?`, 'Its mod choices, load order, settings and test history go. Installed mod files stay for other profiles.', 'Delete profile', 'doDeleteProfile', '', true);
-A.doDeleteProfile = () => { const n = P().name; S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; toast(`Deleted ${n}. Now on ${P().name}`); commit(); };
+const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
+A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, true) + '<p class="muted" style="margin:0">Installed mods stay. Other profiles can use them.</p>', ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
+A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v || v.id === p.cur) return; const d = delInfo(p, [a]); openDlg({ t: 'confirm', title: `Delete “${esc(vName(v))}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, false), ok: 'Delete version', act: 'doVDelete', arg: a, danger: true }); };
+A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; toast('Version deleted'); commit(); };
+A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; toast(`Deleted ${n}. Now on ${P().name}`); commit(); };
 A.newGroup = () => nameDlg('New group', '', 'Create group', 'grpNew');
 A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); nameDlg('Rename group', g.name, 'Rename', 'grpRename:' + a); };
 A.nameOk = () => {
@@ -2863,7 +2898,7 @@ A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock
 A.farBuild = a => {
   const p = P(); if (a === 'go') nav('far'); if (J['far:' + p.id]) return;
   const pid = p.id;
-  job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
+  job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; toast('Build stopped'); render(); };
