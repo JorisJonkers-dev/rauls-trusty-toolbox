@@ -1290,10 +1290,7 @@ impl App {
                 });
         });
         let action = widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
-        // The changes bar (ADR-0025) is not on System (the Versions page here) or Doctor (versions.feature, US-VERS-16).
-        if !matches!(view, View::Page(PageId::Versions | PageId::Doctor)) && view != View::Flow(Flow::Setup) {
-            crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut());
-        }
+        crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut(), view);
 
         // The header is drawn before the page, so a state the page changed while drawing shows in the next frame:
         // ask for it, or the line under the title keeps the old state until the person moves the mouse.

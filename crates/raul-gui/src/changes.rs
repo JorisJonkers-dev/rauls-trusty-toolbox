@@ -12,8 +12,9 @@ use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, sizes};
 use eframe::egui::{self, Color32, RichText};
 use raul_ui_model::changes::{Changes, Group, Kind, Line, Snapshot, Undo, between};
-use raul_ui_model::mods::ModRow;
 use raul_ui_model::dialog::{NAME_MAX, NameError, validate_name};
+use raul_ui_model::mods::ModRow;
+use raul_ui_model::pages::{Flow, PageId, View};
 
 crate::texts!(TEXTS {
     NOTE = "You have unsaved changes";
@@ -110,7 +111,10 @@ impl Unsaved {
         let estimate: f32 = changes
             .sections()
             .iter()
-            .map(|s| HEADER_HEIGHT + LINE_HEIGHT * s.lines.len() as f32)
+            .map(|s| {
+                HEADER_HEIGHT
+                    + LINE_HEIGHT * f32::from(u16::try_from(s.lines.len()).unwrap_or(u16::MAX))
+            })
             .sum();
         self.folded = if estimate <= LIST_MAX_HEIGHT {
             Vec::new()
@@ -123,7 +127,7 @@ impl Unsaved {
     /// Opens the name step of "Create new version" with `typed` in its field.
     pub fn open_name(&mut self, typed: &str) {
         self.step = Some(Step::Name);
-        self.version_name = typed.to_owned();
+        typed.clone_into(&mut self.version_name);
         self.focus_name = true;
     }
 
@@ -217,7 +221,15 @@ pub fn bar(
     t: &Tokens,
     action: Option<egui::Rect>,
     unsaved: Option<&mut Unsaved>,
+    view: View,
 ) {
+    // Not on System (the Versions page here) or Doctor, nor during setup (versions.feature, US-VERS-16).
+    if matches!(
+        view,
+        View::Page(PageId::Versions | PageId::Doctor) | View::Flow(Flow::Setup)
+    ) {
+        return;
+    }
     let Some(u) = unsaved else {
         return;
     };
@@ -267,7 +279,8 @@ pub fn bar(
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = sizes::ACTION_BAR_GAP;
                         ui.label(RichText::new(NOTE).color(t.text.color()));
-                        if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked() {
+                        if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked()
+                        {
                             u.open_list();
                         }
                     });
@@ -275,7 +288,8 @@ pub fn bar(
                 .response
         })
         .inner;
-    ui.ctx().data_mut(|d| d.insert_temp(id, response.rect.width()));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(id, response.rect.width()));
 }
 
 /// Draws the dialog while it is open, over everything else: the list of changes or the name of a new version.
@@ -429,9 +443,7 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     let text = NAME_TEXT.replace("{version}", &u.version);
     ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
     ui.add_space(12.0);
-    ui.label(
-        RichText::new(NAME_LABEL).family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-    );
+    ui.label(RichText::new(NAME_LABEL).family(egui::FontFamily::Name(theme::SEMIBOLD.into())));
     ui.add_space(4.0);
     let existing: Vec<&str> = u.versions.iter().map(String::as_str).collect();
     let check = validate_name(&u.version_name, &existing, None);
@@ -487,8 +499,7 @@ mod tests {
     fn state() -> Unsaved {
         let current = Snapshot {
             mods: vec![row("Wasteland Flora Overhaul", false)],
-            tale: false,
-            lod: Vec::new(),
+            ..Snapshot::default()
         };
         let mut live = current.clone();
         live.mods[0].enabled = true;
@@ -516,7 +527,7 @@ mod tests {
         let mut u = state();
         u.open_list();
         assert!(u.dialog_open());
-        assert!(u.folded.is_empty());
+        assert_eq!(u.folded, Vec::<Kind>::new());
     }
 
     #[test]

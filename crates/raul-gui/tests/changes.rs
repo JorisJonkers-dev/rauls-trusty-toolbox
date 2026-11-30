@@ -2,8 +2,8 @@
 //! The changes bar and its View changes dialog (ADR-0025), driven headless with `egui_kittest`: the bar on the pages
 //! that show it, the dialog's sections, undo, discard, save, and the two ways to name a new version.
 
-use eframe::egui::accesskit::Role;
 use eframe::egui::Key;
+use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::changes;
@@ -98,10 +98,16 @@ fn the_bar_is_centred_on_a_page_with_no_action_bar() {
     h.run_steps(8);
     // The content is the window less the sidebar (216 points): the bar is centred in it.
     let bar = h.get_by_label("View changes").rect();
-    let frame = h.query_by_label("You have unsaved changes").expect("the note").rect();
-    let centre = (frame.min.x + bar.max.x + 6.0) / 2.0;
-    let content_centre = (216.0 + 1280.0) / 2.0;
-    assert!((centre - content_centre).abs() < 40.0, "centred in the content, at {centre}");
+    let frame = h
+        .query_by_label("You have unsaved changes")
+        .expect("the note")
+        .rect();
+    let centre = f32::midpoint(frame.min.x, bar.max.x + 6.0);
+    let content_centre = f32::midpoint(216.0, 1280.0);
+    assert!(
+        (centre - content_centre).abs() < 40.0,
+        "centred in the content, at {centre}"
+    );
 }
 
 #[test]
@@ -159,10 +165,12 @@ fn a_section_folds_shut_and_hides_its_lines() {
 fn a_long_list_opens_with_its_later_sections_folded() {
     let mut f = fixture("mods", "changes-bar");
     let mut u = changes::sample();
-    u.live.mods.extend((0..10).map(|i| raul_ui_model::mods::ModRow {
-        name: format!("Mod {i}"),
-        enabled: true,
-    }));
+    u.live
+        .mods
+        .extend((0..10).map(|i| raul_ui_model::mods::ModRow {
+            name: format!("Mod {i}"),
+            enabled: true,
+        }));
     u.live.lod = vec![("Quality".to_owned(), "High".to_owned())];
     u.current.lod = vec![("Quality".to_owned(), "Balanced".to_owned())];
     f.shell.unsaved = Some(u);
@@ -170,8 +178,14 @@ fn a_long_list_opens_with_its_later_sections_folded() {
     h.run_steps(8);
     open_list(&mut h);
     assert!(h.query_by_label("Mods installed (10)").is_some());
-    assert!(h.query_by_label("Wasteland Flora Overhaul").is_some(), "the first two sections are open");
-    assert!(h.query_by_label("LOD settings (1)").is_some(), "its header stays");
+    assert!(
+        h.query_by_label("Wasteland Flora Overhaul").is_some(),
+        "the first two sections are open"
+    );
+    assert!(
+        h.query_by_label("LOD settings (1)").is_some(),
+        "its header stays"
+    );
     assert!(
         h.query_by_label("Quality").is_none(),
         "the list is too long to open in full, so the later sections are folded"
@@ -182,7 +196,10 @@ fn a_long_list_opens_with_its_later_sections_folded() {
 fn undo_takes_one_change_back_and_the_rest_stay() {
     let mut h = installed();
     open_list(&mut h);
-    h.get_all_by_label("Undo this change").next().expect("an undo").click();
+    h.get_all_by_label("Undo this change")
+        .next()
+        .expect("an undo")
+        .click();
     h.run_steps(6);
     assert!(h.query_by_label("Enabled or disabled (1)").is_none());
     assert!(h.query_by_label("Tale of Two Wastelands (1)").is_some());
@@ -213,7 +230,10 @@ fn discard_all_drops_every_change_and_closes_the_list() {
     h.get_by_label("Discard all").click();
     h.run_steps(6);
     assert!(h.query_by_label("Changes to Mine").is_none());
-    assert!(h.query_by_label("View changes").is_none(), "the bar is gone");
+    assert!(
+        h.query_by_label("View changes").is_none(),
+        "the bar is gone"
+    );
 }
 
 #[test]
@@ -223,7 +243,10 @@ fn save_to_the_current_version_closes_the_bar() {
     h.get_by_label("Save to First version").click();
     h.run_steps(6);
     assert!(h.query_by_label("Changes to Mine").is_none());
-    assert!(h.query_by_label("View changes").is_none(), "the bar is gone");
+    assert!(
+        h.query_by_label("View changes").is_none(),
+        "the bar is gone"
+    );
 }
 
 #[test]
@@ -247,18 +270,28 @@ fn a_new_version_needs_a_free_name_and_is_made_with_create() {
         h.get_by_label("Create").accesskit_node().is_disabled(),
         "Create waits for a name"
     );
-    h.get_all_by_role(Role::TextInput).last().expect("the name field").type_text("First version");
+    h.get_all_by_role(Role::TextInput)
+        .last()
+        .expect("the name field")
+        .type_text("First version");
     h.run_steps(4);
     assert!(
-        h.query_by_label("A version with that name exists.").is_some(),
+        h.query_by_label("A version with that name exists.")
+            .is_some(),
         "a taken name says so"
     );
     assert!(h.get_by_label("Create").accesskit_node().is_disabled());
-    h.get_all_by_role(Role::TextInput).last().expect("the name field").type_text("Without flora");
+    h.get_all_by_role(Role::TextInput)
+        .last()
+        .expect("the name field")
+        .type_text("Without flora");
     h.run_steps(4);
     h.get_by_label("Create").click();
     h.run_steps(6);
-    assert!(h.query_by_label("View changes").is_none(), "the bar is gone");
+    assert!(
+        h.query_by_label("View changes").is_none(),
+        "the bar is gone"
+    );
 }
 
 #[test]
@@ -267,7 +300,10 @@ fn enter_makes_the_new_version_when_the_name_is_free() {
     h.run_steps(8);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert!(h.query_by_label("View changes").is_none(), "the bar is gone");
+    assert!(
+        h.query_by_label("View changes").is_none(),
+        "the bar is gone"
+    );
 }
 
 #[test]
@@ -279,7 +315,10 @@ fn back_returns_to_the_list_of_changes() {
     h.get_by_label("Back").click();
     h.run_steps(6);
     assert!(h.query_by_label("Enabled or disabled (1)").is_some());
-    assert!(h.query_by_label("Create new version").is_none(), "the name step is gone");
+    assert!(
+        h.query_by_label("Create new version").is_none(),
+        "the name step is gone"
+    );
 }
 
 #[test]
@@ -287,7 +326,10 @@ fn the_name_step_says_what_stays_and_escape_closes_the_dialog() {
     let mut h = harness(1280.0, fixture("mods", "changes-create"));
     h.run_steps(8);
     assert!(h.query_by_label("Create new version").is_some());
-    assert!(h.query_by_label_contains("First version stays as it was.").is_some());
+    assert!(
+        h.query_by_label_contains("First version stays as it was.")
+            .is_some()
+    );
     h.key_press(Key::Escape);
     h.run_steps(6);
     assert!(h.query_by_label("Create new version").is_none());
@@ -340,10 +382,16 @@ fn discard_all_after_one_change_of_each_kind_leaves_no_changes_and_no_bar() {
         "LOD settings (1)",
         "Tale of Two Wastelands (1)",
     ] {
-        assert!(h.query_by_label(line).is_some(), "the section {line} is listed");
+        assert!(
+            h.query_by_label(line).is_some(),
+            "the section {line} is listed"
+        );
     }
     h.get_by_label("Discard all").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Changes to Mine").is_none(), "the list is closed");
+    assert!(
+        h.query_by_label("Changes to Mine").is_none(),
+        "the list is closed"
+    );
     assert!(h.query_by_label("View changes").is_none(), "no changes bar");
 }

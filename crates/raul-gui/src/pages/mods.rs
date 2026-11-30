@@ -3306,7 +3306,11 @@ pub fn fixtures() -> Vec<Fixture> {
         grouped_fixture("groups", listed()),
         fixture("changing", changing),
         changes_fixture("changes-bar", changed.clone(), |_| {}),
-        changes_fixture("changes-dialog", changed.clone(), |u| u.open_list()),
+        changes_fixture(
+            "changes-dialog",
+            changed.clone(),
+            changes::Unsaved::open_list,
+        ),
         changes_fixture("changes-create", changed, |u| u.open_name("Without flora")),
         changes_fixture("changes-undo", undo_changed, |_| {}),
         fixture("undo-available", undoable),

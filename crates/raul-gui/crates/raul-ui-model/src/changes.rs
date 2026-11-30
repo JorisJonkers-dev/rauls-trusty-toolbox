@@ -161,197 +161,232 @@ impl Changes {
 
 /// The changes from `current` (the version) to `now` (the live profile).
 pub fn between(current: &Snapshot, now: &Snapshot) -> Changes {
-    let mut by_kind: Vec<Section> = Vec::new();
-    let mut push = |kind: Kind, line: Line| match by_kind.iter_mut().find(|s| s.kind == kind) {
-        Some(section) => section.lines.push(line),
-        None => by_kind.push(Section {
-            kind,
-            lines: vec![line],
-        }),
-    };
-
-    for m in &now.mods {
-        match current.mods.iter().find(|c| c.name == m.name) {
-            None => push(
-                Kind::Installed,
-                Line {
-                    name: m.name.clone(),
-                    from: None,
-                    to: "installed".to_owned(),
-                    undo: Some(Undo::Installed(m.name.clone())),
-                },
-            ),
-            Some(c) => {
-                if c.enabled != m.enabled {
-                    push(
-                        Kind::Enabled,
-                        Line {
-                            name: m.name.clone(),
-                            from: Some(word(c.enabled).to_owned()),
-                            to: word(m.enabled).to_owned(),
-                            undo: Some(Undo::Enabled(m.name.clone())),
-                        },
-                    );
-                }
-                let (was, is) = (current.group_of(&m.name), now.group_of(&m.name));
-                if was != is {
-                    push(
-                        Kind::Groups,
-                        Line {
-                            name: m.name.clone(),
-                            from: Some(current.group_name(was)),
-                            to: now.group_name(is),
-                            undo: Some(Undo::Membership(m.name.clone())),
-                        },
-                    );
-                }
-            }
-        }
+    let sections = [
+        (Kind::Installed, installed_lines(current, now)),
+        (Kind::Removed, removed_lines(current, now)),
+        (Kind::Enabled, enabled_lines(current, now)),
+        (Kind::Order, order_lines(current, now)),
+        (Kind::Groups, groups_lines(current, now)),
+        (Kind::Plugins, plugin_lines(current, now)),
+        (Kind::Lod, lod_lines(current, now)),
+        (Kind::Tale, tale_lines(current, now)),
+    ];
+    Changes {
+        sections: sections
+            .into_iter()
+            .filter(|(_, lines)| !lines.is_empty())
+            .map(|(kind, lines)| Section { kind, lines })
+            .collect(),
     }
+}
 
-    for c in &current.mods {
-        if !now.mods.iter().any(|m| m.name == c.name) {
-            push(
-                Kind::Removed,
-                Line {
-                    name: c.name.clone(),
-                    from: None,
-                    to: "removed".to_owned(),
-                    undo: Some(Undo::Removed(c.name.clone())),
-                },
-            );
-        }
+fn line(name: &str, from: Option<String>, to: String, undo: Option<Undo>) -> Line {
+    Line {
+        name: name.to_owned(),
+        from,
+        to,
+        undo,
     }
+}
 
-    let mod_names = |s: &Snapshot| s.mods.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
-    for (name, from, to) in moved(&mod_names(current), &mod_names(now)) {
-        push(
-            Kind::Order,
-            Line {
-                name,
-                from: Some(format!("#{from}")),
-                to: format!("#{to}"),
-                undo: Some(Undo::Order),
-            },
-        );
-    }
+fn mod_names(s: &Snapshot) -> Vec<String> {
+    s.mods.iter().map(|m| m.name.clone()).collect()
+}
 
+fn group_ids(s: &Snapshot) -> Vec<String> {
+    s.groups.iter().map(|g| g.id.clone()).collect()
+}
+
+fn plugin_names(s: &Snapshot) -> Vec<String> {
+    s.plugins.iter().map(|(n, _)| n.clone()).collect()
+}
+
+fn installed_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    now.mods
+        .iter()
+        .filter(|m| !current.mods.iter().any(|c| c.name == m.name))
+        .map(|m| {
+            line(
+                &m.name,
+                None,
+                "installed".to_owned(),
+                Some(Undo::Installed(m.name.clone())),
+            )
+        })
+        .collect()
+}
+
+fn removed_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    current
+        .mods
+        .iter()
+        .filter(|c| !now.mods.iter().any(|m| m.name == c.name))
+        .map(|c| {
+            line(
+                &c.name,
+                None,
+                "removed".to_owned(),
+                Some(Undo::Removed(c.name.clone())),
+            )
+        })
+        .collect()
+}
+
+fn enabled_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    now.mods
+        .iter()
+        .filter_map(|m| {
+            let c = current.mods.iter().find(|c| c.name == m.name)?;
+            (c.enabled != m.enabled).then(|| {
+                line(
+                    &m.name,
+                    Some(word(c.enabled).to_owned()),
+                    word(m.enabled).to_owned(),
+                    Some(Undo::Enabled(m.name.clone())),
+                )
+            })
+        })
+        .collect()
+}
+
+/// The mods that changed group, as lines of the Groups section.
+fn membership_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    now.mods
+        .iter()
+        .filter_map(|m| {
+            current.mods.iter().find(|c| c.name == m.name)?;
+            let (was, is) = (current.group_of(&m.name), now.group_of(&m.name));
+            (was != is).then(|| {
+                line(
+                    &m.name,
+                    Some(current.group_name(was)),
+                    now.group_name(is),
+                    Some(Undo::Membership(m.name.clone())),
+                )
+            })
+        })
+        .collect()
+}
+
+fn order_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    moved(&mod_names(current), &mod_names(now))
+        .into_iter()
+        .map(|(name, from, to)| {
+            line(
+                &name,
+                Some(format!("#{from}")),
+                format!("#{to}"),
+                Some(Undo::Order),
+            )
+        })
+        .collect()
+}
+
+/// Membership, groups added, renamed or deleted, and the order of the groups.
+fn groups_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    let mut lines = membership_lines(current, now);
     for g in &now.groups {
         match current.groups.iter().find(|x| x.id == g.id) {
-            None => push(
-                Kind::Groups,
-                Line {
-                    name: format!("{} group", g.name),
-                    from: None,
-                    to: "added".to_owned(),
-                    undo: Some(Undo::Group(g.id.clone())),
-                },
-            ),
-            Some(old) if old.name != g.name => push(
-                Kind::Groups,
-                Line {
-                    name: format!("{} group", g.name),
-                    from: None,
-                    to: format!("renamed {} → {}", old.name, g.name),
-                    undo: Some(Undo::Group(g.id.clone())),
-                },
-            ),
+            None => lines.push(line(
+                &format!("{} group", g.name),
+                None,
+                "added".to_owned(),
+                Some(Undo::Group(g.id.clone())),
+            )),
+            Some(old) if old.name != g.name => lines.push(line(
+                &format!("{} group", g.name),
+                None,
+                format!("renamed {} → {}", old.name, g.name),
+                Some(Undo::Group(g.id.clone())),
+            )),
             Some(_) => {}
         }
     }
     for g in &current.groups {
         if !now.groups.iter().any(|x| x.id == g.id) {
-            push(
-                Kind::Groups,
-                Line {
-                    name: format!("{} group", g.name),
-                    from: None,
-                    to: "deleted".to_owned(),
-                    undo: Some(Undo::Group(g.id.clone())),
-                },
-            );
+            lines.push(line(
+                &format!("{} group", g.name),
+                None,
+                "deleted".to_owned(),
+                Some(Undo::Group(g.id.clone())),
+            ));
         }
     }
-    let group_ids = |s: &Snapshot| s.groups.iter().map(|g| g.id.clone()).collect::<Vec<_>>();
     for (id, from, to) in moved(&group_ids(current), &group_ids(now)) {
         let name = now
             .groups
             .iter()
             .find(|g| g.id == id)
             .map_or(id.as_str(), |g| g.name.as_str());
-        push(
-            Kind::Groups,
-            Line {
-                name: format!("{name} group"),
-                from: Some(format!("#{from}")),
-                to: format!("#{to}"),
-                undo: Some(Undo::GroupOrder),
-            },
-        );
+        lines.push(line(
+            &format!("{name} group"),
+            Some(format!("#{from}")),
+            format!("#{to}"),
+            Some(Undo::GroupOrder),
+        ));
     }
+    lines
+}
 
-    for (name, on) in &now.plugins {
-        if let Some((_, before)) = current.plugins.iter().find(|(n, _)| n == name)
-            && before != on
-        {
-            push(
-                Kind::Plugins,
-                Line {
-                    name: name.clone(),
-                    from: Some(word(*before).to_owned()),
-                    to: word(*on).to_owned(),
-                    undo: Some(Undo::Plugin(name.clone())),
-                },
-            );
-        }
-    }
-    let plugin_names = |s: &Snapshot| s.plugins.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
-    for (name, from, to) in moved(&plugin_names(current), &plugin_names(now)) {
-        push(
-            Kind::Plugins,
-            Line {
-                name,
-                from: Some(format!("#{from}")),
-                to: format!("#{to}"),
-                undo: Some(Undo::PluginOrder),
-            },
-        );
-    }
-
-    for (name, value) in &now.lod {
-        if let Some((_, before)) = current.lod.iter().find(|(n, _)| n == name)
-            && before != value
-        {
-            push(
-                Kind::Lod,
-                Line {
-                    name: name.clone(),
-                    from: Some(before.clone()),
-                    to: value.clone(),
-                    undo: Some(Undo::Lod(name.clone())),
-                },
-            );
-        }
-    }
-
-    if current.tale != now.tale {
-        push(
-            Kind::Tale,
-            Line {
-                name: Kind::Tale.title().to_owned(),
-                from: Some(word(current.tale).to_owned()),
-                to: word(now.tale).to_owned(),
-                undo: Some(Undo::Tale),
-            },
-        );
-    }
-
-    Changes {
-        sections: Kind::ALL
+/// Plugins whose enabled state changed, then plugins whose load order changed.
+fn plugin_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    let mut lines: Vec<Line> = now
+        .plugins
+        .iter()
+        .filter_map(|(name, on)| {
+            let (_, before) = current.plugins.iter().find(|(n, _)| n == name)?;
+            (before != on).then(|| {
+                line(
+                    name,
+                    Some(word(*before).to_owned()),
+                    word(*on).to_owned(),
+                    Some(Undo::Plugin(name.clone())),
+                )
+            })
+        })
+        .collect();
+    lines.extend(
+        moved(&plugin_names(current), &plugin_names(now))
             .into_iter()
-            .filter_map(|k| by_kind.iter().find(|s| s.kind == k).cloned())
-            .collect(),
+            .map(|(name, from, to)| {
+                line(
+                    &name,
+                    Some(format!("#{from}")),
+                    format!("#{to}"),
+                    Some(Undo::PluginOrder),
+                )
+            }),
+    );
+    lines
+}
+
+fn lod_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    now.lod
+        .iter()
+        .filter_map(|(name, value)| {
+            let (_, before) = current.lod.iter().find(|(n, _)| n == name)?;
+            (before != value).then(|| {
+                line(
+                    name,
+                    Some(before.clone()),
+                    value.clone(),
+                    Some(Undo::Lod(name.clone())),
+                )
+            })
+        })
+        .collect()
+}
+
+fn tale_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
+    if current.tale == now.tale {
+        return Vec::new();
     }
+    vec![line(
+        Kind::Tale.title(),
+        Some(word(current.tale).to_owned()),
+        word(now.tale).to_owned(),
+        Some(Undo::Tale),
+    )]
 }
 
 impl Snapshot {
@@ -392,30 +427,17 @@ impl Snapshot {
                     let at = self
                         .mods
                         .iter()
-                        .position(|m| index_of(&current.mods, &m.name, |x| &x.name) > index_of(&current.mods, name, |x| &x.name))
+                        .position(|m| {
+                            index_of(&current.mods, &m.name, |x| &x.name)
+                                > index_of(&current.mods, name, |x| &x.name)
+                        })
                         .unwrap_or(self.mods.len());
                     self.mods.insert(at, before.clone());
                 }
                 self.set_membership(current, name);
             }
             Undo::Membership(name) => self.set_membership(current, name),
-            Undo::Group(id) => match current.groups.iter().find(|g| &g.id == id) {
-                Some(before) => match self.groups.iter_mut().find(|g| &g.id == id) {
-                    Some(now) => now.name.clone_from(&before.name),
-                    None => {
-                        let at = self
-                            .groups
-                            .iter()
-                            .position(|g| index_of(&current.groups, &g.id, |x| &x.id) > index_of(&current.groups, id, |x| &x.id))
-                            .unwrap_or(self.groups.len());
-                        self.groups.insert(at, before.clone());
-                    }
-                },
-                None => {
-                    self.groups.retain(|g| &g.id != id);
-                    self.membership.retain(|(_, g)| g != id);
-                }
-            },
+            Undo::Group(id) => self.restore_group(current, id),
             Undo::GroupOrder => self
                 .groups
                 .sort_by_key(|g| index_of(&current.groups, &g.id, |x| &x.id)),
@@ -445,6 +467,28 @@ impl Snapshot {
         }
     }
 
+    /// Puts one group back to `current`: renamed back, re-added at its place, or taken out again when it was added.
+    fn restore_group(&mut self, current: &Snapshot, id: &str) {
+        let Some(before) = current.groups.iter().find(|g| g.id == id) else {
+            self.groups.retain(|g| g.id != id);
+            self.membership.retain(|(_, g)| g.as_str() != id);
+            return;
+        };
+        if let Some(now) = self.groups.iter_mut().find(|g| g.id == id) {
+            now.name.clone_from(&before.name);
+            return;
+        }
+        let at = self
+            .groups
+            .iter()
+            .position(|g| {
+                index_of(&current.groups, &g.id, |x| &x.id)
+                    > index_of(&current.groups, id, |x| &x.id)
+            })
+            .unwrap_or(self.groups.len());
+        self.groups.insert(at, before.clone());
+    }
+
     /// Puts a mod's group back to what `current` holds.
     fn set_membership(&mut self, current: &Snapshot, name: &str) {
         self.membership.retain(|(m, _)| m != name);
@@ -461,7 +505,9 @@ impl Snapshot {
 
 /// The place of `key` in `list` (by `name`), or the end when it is not there: sorts follow the version's order.
 fn index_of<T>(list: &[T], key: &str, name: impl Fn(&T) -> &String) -> usize {
-    list.iter().position(|x| name(x) == key).unwrap_or(usize::MAX)
+    list.iter()
+        .position(|x| name(x) == key)
+        .unwrap_or(usize::MAX)
 }
 
 /// The items that moved in an order: each as its name, its 1-based place in the version and its 1-based place in
