@@ -72,11 +72,13 @@ pub fn banner_with_button(
     m: Mark,
     title: &str,
     body: &str,
-    button: &str,
+    (button, icon): (&str, Option<Icon>),
     kind: crate::widgets::ButtonKind,
 ) -> bool {
+    // `margin-top:12px` on the demo's step banners: a row's own gap is 6 already.
+    ui.add_space(crate::layout::CARD_GAP - crate::layout::ROWS_GAP);
     crate::blocks::notice_card(ui, t, m, title, body, |ui| {
-        crate::widgets::small_button(ui, kind, button).clicked()
+        crate::widgets::button_icon(ui, kind, icon, button).clicked()
     })
 }
 
