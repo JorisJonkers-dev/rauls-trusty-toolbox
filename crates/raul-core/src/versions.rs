@@ -569,6 +569,62 @@ pub fn discard(instance: &NvmodInstance, profile: &str, now: i64) -> Result<Plan
     revert(instance, profile, &current.id.clone(), now)
 }
 
+/// Deletes a saved version that is not the one the profile is on. Its snapshot is unpinned and removed; the files of
+/// the profile stay as they are.
+///
+/// # Errors
+/// `unknown_version`, `is_current` (the profile is on it: go to another version first), or `failed` when the list
+/// could not be written; then nothing is changed.
+pub fn delete(instance: &NvmodInstance, profile: &str, wanted: &str) -> Result<Version, Refusal> {
+    let mut store = load(&instance.root, profile)?;
+    let version = store.find(wanted).cloned().ok_or_else(|| {
+        refusal(
+            "unknown_version",
+            format!("There is no version \"{wanted}\"."),
+        )
+    })?;
+    if store.current.as_deref() == Some(version.id.as_str()) {
+        return Err(refusal(
+            "is_current",
+            format!(
+                "\"{}\" is the version the profile is on. Go to another version first.",
+                version.name
+            ),
+        ));
+    }
+    store.versions.retain(|v| v.id != version.id);
+    write(&instance.root, profile, &store)?;
+    drop_snapshot(instance, profile, &version.snapshot);
+    Ok(version)
+}
+
+/// The bytes a version's snapshot takes on disk, `0` when it cannot be read. Read only.
+#[must_use]
+pub fn snapshot_bytes(instance: &NvmodInstance, profile: &str, snapshot: &str) -> u64 {
+    fn walk(path: &Path) -> u64 {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return 0;
+        };
+        if meta.is_dir() {
+            fs::read_dir(path).map_or(0, |entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|e| walk(&e.path()))
+                    .sum()
+            })
+        } else {
+            meta.len()
+        }
+    }
+    walk(
+        &instance
+            .root
+            .join(".nvmod/backups")
+            .join(profile)
+            .join(snapshot),
+    )
+}
+
 /// How many saved versions of `profile` list the mod `name` (case-insensitive), by reading each snapshot's
 /// `modlist.txt`: what the delete dialog says.
 #[must_use]
@@ -841,6 +897,31 @@ mod tests {
         assert_eq!(versions_holding(&i, "Default", "alpha"), 2);
         assert_eq!(versions_holding(&i, "Default", "Beta"), 1);
         assert_eq!(versions_holding(&i, "Default", "Gamma"), 0);
+    }
+
+    #[test]
+    fn a_version_is_deleted_unless_the_profile_is_on_it() {
+        let f = Fixture::new();
+        let i = f.instance();
+        save(&i, "Default", "One", T0).unwrap();
+        f.modlist("+Alpha\n");
+        let two = save(&i, "Default", "Two", T0 + 60).unwrap();
+        let one = load(&f.root(), "Default")
+            .unwrap()
+            .find("One")
+            .unwrap()
+            .clone();
+        assert_eq!(delete(&i, "Default", "Two").unwrap_err().code, "is_current");
+        assert_eq!(
+            delete(&i, "Default", "Nope").unwrap_err().code,
+            "unknown_version"
+        );
+        assert!(snapshot_bytes(&i, "Default", &one.snapshot) > 0);
+        assert_eq!(delete(&i, "Default", "One").unwrap().name, "One");
+        let store = load(&f.root(), "Default").unwrap();
+        assert_eq!(store.versions.len(), 1);
+        assert_eq!(store.current.as_deref(), Some(two.id.as_str()));
+        assert_eq!(snapshot_bytes(&i, "Default", &one.snapshot), 0);
     }
 
     #[test]

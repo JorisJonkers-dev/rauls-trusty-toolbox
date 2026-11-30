@@ -1629,6 +1629,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
+        PageId::ProfileVersions => msg::PAGE_PROFILE_VERSIONS,
         PageId::Doctor => msg::PAGE_DOCTOR,
         PageId::Settings => msg::PAGE_SETTINGS,
     }
@@ -1719,6 +1720,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,
+        PageId::ProfileVersions => Icon::Clock,
         PageId::Doctor => Icon::Doctor,
         PageId::Settings => Icon::Settings,
     }

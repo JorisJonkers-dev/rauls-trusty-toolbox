@@ -204,7 +204,7 @@ usage:
                               going back undoes, `revert` undoes every change since, newest first, with the
                               change journal's undo; it refuses when there is no point or the journal cannot
                               reach it
-  raul versions list|save <name>|update|discard|revert <version> [--instance <dir>] [--profile <name>] [--json]
+  raul versions list|save <name>|update|discard|revert <version>|delete <version> [--instance <dir>] [--profile <name>] [--json]
                               the saved versions of the profile (a version is made only when you save): `list`
                               says which one the profile is on and whether it changed since; `save` makes a new
                               version from the profile as it is; `update` moves the current version to it;

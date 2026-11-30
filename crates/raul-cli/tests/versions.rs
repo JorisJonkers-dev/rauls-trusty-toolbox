@@ -176,3 +176,28 @@ fn wrong_use_is_a_usage_error() {
     let out = f.raul(&["versions", "list", "--bogus"]);
     assert_eq!(out.status.code(), Some(5));
 }
+
+#[test]
+fn a_version_the_profile_is_not_on_can_be_deleted_and_list_counts_each_snapshot() {
+    let f = Fixture::new("ver-delete");
+    f.versions("save", Some("One"));
+    f.create("Extra");
+    f.versions("save", Some("Two"));
+    let list = f.versions("list", None).1;
+    let bytes: Vec<u64> = list["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["bytes"].as_u64().unwrap())
+        .collect();
+    assert!(bytes.iter().all(|b| *b > 0), "{list}");
+    let (code, doc) = f.versions("delete", Some("Two"));
+    assert_eq!((code, doc["code"].as_str()), (Some(2), Some("is_current")));
+    let (code, doc) = f.versions("delete", Some("One"));
+    assert_eq!(code, Some(0), "{doc}");
+    let list = f.versions("list", None).1;
+    assert_eq!(list["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(list["current"]["name"], "Two");
+    let (code, _) = f.versions("delete", Some("One"));
+    assert_eq!(code, Some(2));
+}

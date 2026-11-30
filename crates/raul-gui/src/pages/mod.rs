@@ -16,6 +16,7 @@ pub mod mod_lists;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
+pub mod profile_versions;
 pub mod settings;
 pub mod setup;
 mod setup_view;
@@ -337,6 +338,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(home::Home::default()),
         Box::new(stability::StabilityPage::default()),
         Box::new(mods::Mods::default()),
+        Box::new(profile_versions::ProfileVersions::default()),
         Box::new(load_order::LoadOrder::default()),
         Box::new(lod::Lod::default()),
         Box::new(versions::Versions::default()),
@@ -358,6 +360,7 @@ pub fn fixtures() -> Vec<Fixture> {
         mod_lists::fixtures(),
         load_order::fixtures(),
         lod::fixtures(),
+        profile_versions::fixtures(),
         versions::fixtures(),
         doctor::fixtures(),
         settings::fixtures(),
