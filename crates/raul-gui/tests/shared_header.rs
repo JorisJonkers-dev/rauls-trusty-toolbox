@@ -207,3 +207,24 @@ fn the_tab_strip_is_the_segmented_pill_with_the_card_gap_below() {
     assert!((pill.rect.height() - layout::SEARCH_HEIGHT).abs() < 0.5);
     assert!((seen.get() - (layout::SEARCH_HEIGHT + layout::CARD_GAP)).abs() < 0.5);
 }
+
+#[test]
+fn the_page_title_is_the_demos_1_55_rem() {
+    let h = harness(move |ui| {
+        widgets::page_header(ui, &header(&[], None));
+    });
+    let base = theme::base(&h.ctx);
+    let size = shapes(&h)
+        .into_iter()
+        .find_map(|s| match s {
+            Shape::Text(t) if t.galley.job.text == "Load order" => {
+                t.galley.job.sections.first().map(|s| s.format.font_id.size)
+            }
+            _ => None,
+        })
+        .expect("the title is drawn");
+    assert!(
+        (size - base * layout::REM * layout::PAGE_TITLE_REM).abs() < 0.01,
+        "{size}"
+    );
+}
