@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-16
 ---
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the Rolling channel is designed there (Stable and Rolling, the engine as a program with a contract that only grows).
+
 # The Rolling engine channel
 
 Amended by [ADR-0018](0018-the-submodule-pins-are-the-set.md): there is no chain of Known-good sets or `known-good.toml` any more. "The newest Known-good set" and "the current set" below mean the Component versions the submodule pins and the lock files fix; the Rolling channel itself stands.

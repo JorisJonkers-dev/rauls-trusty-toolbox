@@ -2,6 +2,8 @@
 status: accepted, amended by ADR-0019 and ADR-0018
 date: 2026-11-17
 ---
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): nv-rs becomes a program with a versioned contract; the linked engine stays as the built-in fallback; every part shows its version.
+
 # Components are incorporated: raul links and calls them in process
 
 Amended by [ADR-0018](0018-the-submodule-pins-are-the-set.md) on one point: `known-good.toml` does not stay as a record of passed sets. It was removed; the submodule pins and the lock files are the set, and CI tests those pins (the "Precedence of compatibility checks" below names `known-good.toml` for sets).
