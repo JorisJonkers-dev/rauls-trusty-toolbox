@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796073519375,
+  "lastUpdate": 1796075540155,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18423,6 +18423,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.726864,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "032c1196b20e3ed564688341fd51fb9aabcc5eb7",
+          "message": "design(gui): the collections wording follows the demo (#852)\n\nThe Mod lists tab is the Collections page in the demo: My collections, requires TTW\nwith an Install TTW button, Disabled instead of Off and Switched off, Premium downloads\nautomatically in the Nexus key card, and no planned text.\n\nChecked by the mod_lists integration test and the unit tests of the page, fmt and clippy.",
+          "timestamp": "2026-11-30T22:49:47+01:00",
+          "tree_id": "09a89547a67d4d6be9f9d9fc2b14f3282dbdf0d0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/032c1196b20e3ed564688341fd51fb9aabcc5eb7"
+        },
+        "date": 1796075538948,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.689983,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.613587,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.239898000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.797664,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.867949999999999,
             "unit": "ms"
           }
         ]
