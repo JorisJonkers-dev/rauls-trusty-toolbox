@@ -55,7 +55,7 @@ const pinfo = f => {
 };
 
 /* ===== stored state ===== */
-const KEY = 'rauls-toolbox-state-1';
+const KEY = 'rauls-toolbox-state-2';
 const store = {
   load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
   save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage blocked: state stays in memory */ } },
