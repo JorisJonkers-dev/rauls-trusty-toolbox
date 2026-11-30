@@ -17,6 +17,7 @@ function appHTML() {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
+  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Discard', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Save changes', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
   return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
 }
@@ -428,7 +429,7 @@ function versionsTab(p) {
     return `<div class="tl ${st}"><span class="tld"></span><div class="mrow ${o ? 'open' : ''} ${cur ? 'curv' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vexp" data-arg="${v.id}" data-k="vexp:${v.id}">
       <div style="min-width:0;flex:1"><div class="nm">${esc(vName(v))}</div><div class="sub">${vLabel(v.t)} · ${esc(v.summary)}</div></div>
       <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id }) + btn('Delete version…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'vDelete', arg: v.id })}<span class="muted" style="min-width:72px;text-align:right" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span></span></div>
-      ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} on${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Game settings</dt><dd>${esc(sn.gfx.res)} · ${esc(sn.gfx.cap)} fps · ${esc(sn.gfx.up)} · ${esc(sn.gfx.look)}</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
+      ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} on${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
   }).join('');
   return `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
 }

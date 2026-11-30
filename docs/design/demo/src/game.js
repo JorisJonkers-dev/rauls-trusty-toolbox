@@ -2,8 +2,11 @@
 /* ===== Game settings: the game's INI files as controls, or as text; a field is edited one way only ===== */
 const GS_FILES = ['Fallout.ini', 'FalloutPrefs.ini', 'FalloutCustom.ini'];
 const GS_SIZES = ['1280 × 720', '1920 × 1080', '2560 × 1440', '3840 × 2160'];
+const GS_DISPLAYS = [['Primary display', 3], ['DELL U2720Q · 3840×2160', 4], ['LG 27GL850 · 2560×1440', 3]];
+const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(null, { id: 'display', def: 'Primary display' })) || GS_DISPLAYS[0])[1]);
 /* one field = one control and the INI keys it writes: [file, section, key] with the text each value becomes */
 const GS_FIELDS = [
+  { id: 'display', card: 'Display', label: 'Display', type: 'select', opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['Fallout.ini', 'Display', 'iSize W'], ['Fallout.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
   { id: 'win', card: 'Display', label: 'Window mode', type: 'seg', opts: ['Fullscreen', 'Windowed'], def: 'Fullscreen', keys: [['FalloutPrefs.ini', 'Display', 'bFull Screen']], ini: v => [v === 'Fullscreen' ? '1' : '0'] },
   { id: 'cap', card: 'Display', label: 'Frame rate limit', type: 'select', opts: ['60', '90', '120', '144', 'Off'], def: '60', keys: [['FalloutPrefs.ini', 'Display', 'iFPSClamp']], ini: v => [v === 'Off' ? '0' : v] },
@@ -34,19 +37,24 @@ const GS_MODINIS = [
   ['nvac', 'NVAC.ini', [['Main', 'bPatchShaders', '1']]],
   ['nsk', 'NMCSky.ini', [['Display', 'fShadowDistance', '3000'], ['Sky', 'bSoftClouds', '1']]]
 ];
-const gsVal = (p, f) => p.gfx[f.id] === undefined ? f.def : (f.type === 'range' ? +p.gfx[f.id] : p.gfx[f.id]);
-const gsRaw = (p, f) => (p.gfx.ini || {})[f.id];
+/* game settings are one set for every profile; edits stay pending until Save changes */
+const gsSaved = () => S.g.gs || (S.g.gs = { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original', vsync: true });
+const gsG = () => U.gsDraft || gsSaved();
+const gsW = () => U.gsDraft || (U.gsDraft = clone(gsSaved()));
+const gsDone = () => { if (JSON.stringify(U.gsDraft) === JSON.stringify(gsSaved())) U.gsDraft = null; render(); };
+const gsVal = (p, f) => gsG()[f.id] === undefined ? f.def : (f.type === 'range' ? +gsG()[f.id] : gsG()[f.id]);
+const gsRaw = (p, f) => (gsG().ini || {})[f.id];
 const gsFile = (p, file) => { /* the lines of one file: set in Options, edited in the INI, or with no option */
   const L = [];
   GS_FIELDS.forEach(f => f.keys.forEach((k, i) => { if (k[0] === file) L.push({ sec: k[1], key: k[2], f, val: gsRaw(p, f) ? gsRaw(p, f)[i] : f.ini(gsVal(p, f))[i], own: gsRaw(p, f) ? 'ini' : 'ui' }); }));
-  GS_UNKNOWN.forEach(u => { if (u[0] === file) L.push({ sec: u[1], key: u[2], val: (p.gfx.raw || {})[file + '|' + u[1] + '|' + u[2]] ?? u[3], own: 'raw', id: file + '|' + u[1] + '|' + u[2] }); });
+  GS_UNKNOWN.forEach(u => { if (u[0] === file) L.push({ sec: u[1], key: u[2], val: (gsG().raw || {})[file + '|' + u[1] + '|' + u[2]] ?? u[3], own: 'raw', id: file + '|' + u[1] + '|' + u[2] }); });
   return L;
 };
 const gsModFiles = p => GS_MODINIS.filter(m => p.mods.some(x => x.id === m[0] && x.on));
 const gsCtl = (p, f, off) => {
   const v = gsVal(p, f), dis = off ? ' disabled' : '';
   if (f.id === 'cap') { const custom = !f.opts.includes(String(v)) || U.capEdit; return `<select class="inp" data-in="gfx" data-id="cap" data-val="${custom ? 'Custom…' : esc(v)}" data-k="gfx:cap" aria-label="${f.label}"${dis}>${[...f.opts, 'Custom…'].map(o => `<option>${o}</option>`).join('')}</select>${custom ? `<input type="number" class="inp" style="width:84px" min="20" max="500" step="1" value="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-val="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-in="gsCap" data-k="gsCap" aria-label="Frame rate limit in fps"${dis}><span class="${U.capErr ? 'errc' : 'muted'}">${U.capErr || 'fps'}</span>` : ''}`; }
-  if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}>${f.opts.map(o => `<option>${o}</option>`).join('')}</select>`;
+  if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}>${(f.id === 'res' ? gsSizes() : f.opts).map(o => `<option>${o}</option>`).join('')}</select>`;
   if (f.type === 'seg') { const s = seg(f.opts.map(o => [o, o]), v, 'gfxSeg', f.label); return (f.opts.reduce((a, o) => a.split(`data-arg="${o}"`).join(`data-arg="${f.id}:${o}"`).split(`data-k="gfxSeg:${o}"`).join(`data-k="gfxSeg:${f.id}:${o}"`), s)).replace(/<button/g, off ? '<button disabled' : '<button'); }
   if (f.type === 'sw') return sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
   return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
@@ -99,25 +107,27 @@ function gameHooks(A, IN) {
 IN.gsSensIn = (v, el) => { const s = gsSens(); s[el.dataset.id] = v; s.applied = null; render(); };
 Object.assign(A, {
   gsSensGame: a => { const s = gsSens(); s.game = a; s.applied = null; render(); },
-  gsSensUse: () => { const p = P(), m = gsMatch(); if (!m || gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'))) return; p.gfx.sens = String(m.val); p.gfx.accel = false; p.gfx.vsame = true; gsSens().applied = m.val.toFixed(1); recordVersion(p); toast(`Mouse sensitivity set to ${m.val.toFixed(1)}`); commit(); },
+  gsSensUse: () => { const p = P(), m = gsMatch(); if (!m || gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'))) return; const g = gsW(); g.sens = String(m.val); g.accel = false; g.vsame = true; gsSens().applied = m.val.toFixed(1); gsDone(); },
   gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
-  gfxTog: a => { P().gfx[a] = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); recordVersion(P()); commit(); },
+  gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
+  gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; toast('Game settings saved'); commit(); },
+  gsDiscard: () => { U.gsDraft = null; U.capEdit = false; U.capErr = ''; render(); },
   gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
   gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
   gsHand: a => {
     const p = P(), f = GS_FIELDS.find(x => x.id === a);
-    if (!gsRaw(p, f)) { p.gfx.ini = { ...(p.gfx.ini || {}), [a]: f.ini(gsVal(p, f)) }; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} is now edited in the INI`); return commit(); }
+    if (!gsRaw(p, f)) { const g = gsW(); g.ini = { ...(g.ini || {}), [a]: f.ini(gsVal(p, f)) }; U.focus = 'gsrow:' + a; return gsDone(); }
     const kind = { range: 'slider', sw: 'switch', select: 'list', seg: 'buttons' }[f.type]; openDlg({ t: 'confirm', title: `Go back to the ${kind}?`, text: `Your INI value (${esc(gsRawText(f, gsRaw(p, f)))}) will be replaced by ${esc(gsShow(f, gsVal(p, f)))}.`, ok: `Use ${kind}`, cancel: 'Keep INI value', act: 'gsHandOff', arg: a });
   },
-  gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const ini = { ...(p.gfx.ini || {}) }; delete ini[a]; p.gfx.ini = ini; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} is back on the ${{ range: 'slider', sw: 'switch', select: 'list', seg: 'buttons' }[f.type]}`); commit(); },
+  gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const g = gsW(), ini = { ...(g.ini || {}) }; delete ini[a]; g.ini = ini; U.focus = 'gsrow:' + a; gsDone(); },
   iniFile: a => { U.iniFile = a; U.hl = null; render(); }
 });
-IN.gsCap = v => { const n = +v; U.capDraft = v; if (!v.trim() || !Number.isInteger(n) || n < 20 || n > 500) { U.capErr = 'Use 20 to 500'; return render(); } U.capErr = ''; U.capEdit = false; P().gfx.cap = String(n); recordVersion(P()); commit(); };
+IN.gsCap = v => { const n = +v; U.capDraft = v; if (!v.trim() || !Number.isInteger(n) || n < 20 || n > 500) { U.capErr = 'Use 20 to 500'; return render(); } U.capErr = ''; U.capEdit = false; gsW().cap = String(n); gsDone(); };
 IN.gsRaw = (v, el) => {
   const p = P(), id = el.dataset.id;
-  if (id.includes('|') && GS_FIELDS.some(f => id.startsWith(f.id + '|'))) { const [fid, key] = id.split('|'), f = GS_FIELDS.find(x => x.id === fid), i = f.keys.findIndex(k => k[2] === key); const cur = [...p.gfx.ini[fid]]; cur[i] = v; p.gfx.ini = { ...p.gfx.ini, [fid]: cur }; }
-  else p.gfx.raw = { ...(p.gfx.raw || {}), [id]: v };
-  recordVersion(p); commit();
+  if (id.includes('|') && GS_FIELDS.some(f => id.startsWith(f.id + '|'))) { const [fid, key] = id.split('|'), f = GS_FIELDS.find(x => x.id === fid), i = f.keys.findIndex(k => k[2] === key); const g = gsW(), cur = [...g.ini[fid]]; cur[i] = v; g.ini = { ...g.ini, [fid]: cur }; }
+  else { const g = gsW(); g.raw = { ...(g.raw || {}), [id]: v }; }
+  gsDone();
 };
 }

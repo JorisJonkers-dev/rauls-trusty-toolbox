@@ -56,11 +56,11 @@ const BUILTIN = [
 const LIB = [['Fixes', ['yup', 'nvac', 'nvtf', 'lrf']], ['Textures', ['nmc', 'ojo', 'wrp']], ['Light and sky', ['ilo', 'nsk']], ['Gameplay', ['jsue', 'wmx', 'b42', 'tt']], ['Ungrouped', ['fco', 'wfo']]];
 const SEED = [
   { id: 'vplus', name: 'Vanilla+', blurb: 'The base game with fixes and a few light touches.', on: ['yup', 'nvac', 'nvtf', 'lrf', 'fco', 'nsk'], open: ['Fixes'], ttw: false, q: 'balanced', stable: true, swap: [],
-    gfx: { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original' }, bench: [61, 63, 62, 64, 65] },
+    bench: [61, 63, 62, 64, 65] },
   { id: 'beaut', name: 'Beautiful', blurb: 'Textures, light and weather turned up.', on: ['yup', 'nvac', 'nvtf', 'nmc', 'ojo', 'wrp', 'ilo', 'nsk', 'fco', 'wfo'], open: ['Textures', 'Light and sky', 'Ungrouped'], ttw: false, q: 'high', stable: true, swap: [],
-    gfx: { res: '2560 × 1440', cap: '120', up: 'FSR', look: 'Original' }, bench: [68, 70, 66, 71, 74] },
+    bench: [68, 70, 66, 71, 74] },
   { id: 'hard', name: 'Hardcore', blurb: 'Both wastelands, tougher rules, fewer caps.', on: ['yup', 'nvac', 'nvtf', 'jsue', 'wmx', 'b42', 'tt'], open: ['Gameplay'], ttw: true, q: 'performance', stable: false, swap: [[1, 3], [5, 6]],
-    gfx: { res: '1920 × 1080', cap: '90', up: 'Off', look: 'Original' }, bench: [58, 57, 59] }
+    bench: [58, 57, 59] }
 ];
 
 const QUAL = { performance: ['Performance', 0.9, 8, 'Smaller textures, nearer distance, sparse trees.'], balanced: ['Balanced', 1.9, 15, 'Matches the game’s own LOD.'], high: ['High', 3.4, 26, 'Sharper textures, farther, denser trees.'] };

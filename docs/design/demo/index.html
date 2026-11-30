@@ -463,11 +463,11 @@ const BUILTIN = [
 const LIB = [['Fixes', ['yup', 'nvac', 'nvtf', 'lrf']], ['Textures', ['nmc', 'ojo', 'wrp']], ['Light and sky', ['ilo', 'nsk']], ['Gameplay', ['jsue', 'wmx', 'b42', 'tt']], ['Ungrouped', ['fco', 'wfo']]];
 const SEED = [
   { id: 'vplus', name: 'Vanilla+', blurb: 'The base game with fixes and a few light touches.', on: ['yup', 'nvac', 'nvtf', 'lrf', 'fco', 'nsk'], open: ['Fixes'], ttw: false, q: 'balanced', stable: true, swap: [],
-    gfx: { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original' }, bench: [61, 63, 62, 64, 65] },
+    bench: [61, 63, 62, 64, 65] },
   { id: 'beaut', name: 'Beautiful', blurb: 'Textures, light and weather turned up.', on: ['yup', 'nvac', 'nvtf', 'nmc', 'ojo', 'wrp', 'ilo', 'nsk', 'fco', 'wfo'], open: ['Textures', 'Light and sky', 'Ungrouped'], ttw: false, q: 'high', stable: true, swap: [],
-    gfx: { res: '2560 × 1440', cap: '120', up: 'FSR', look: 'Original' }, bench: [68, 70, 66, 71, 74] },
+    bench: [68, 70, 66, 71, 74] },
   { id: 'hard', name: 'Hardcore', blurb: 'Both wastelands, tougher rules, fewer caps.', on: ['yup', 'nvac', 'nvtf', 'jsue', 'wmx', 'b42', 'tt'], open: ['Gameplay'], ttw: true, q: 'performance', stable: false, swap: [[1, 3], [5, 6]],
-    gfx: { res: '1920 × 1080', cap: '90', up: 'Off', look: 'Original' }, bench: [58, 57, 59] }
+    bench: [58, 57, 59] }
 ];
 
 const QUAL = { performance: ['Performance', 0.9, 8, 'Smaller textures, nearer distance, sparse trees.'], balanced: ['Balanced', 1.9, 15, 'Matches the game’s own LOD.'], high: ['High', 3.4, 26, 'Sharper textures, farther, denser trees.'] };
@@ -592,7 +592,7 @@ function seedProfile(sd) {
   plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
   const vis = plugins.filter(x => sd.on.includes(pinfo(x.f).mod));
   sd.swap.forEach(([a, b]) => { const ia = plugins.indexOf(vis[a]), ib = plugins.indexOf(vis[b]); [plugins[ia], plugins[ib]] = [plugins[ib], plugins[ia]]; });
-  const p = { id: sd.id, name: sd.name, blurb: sd.blurb, groups, mods, plugins, ttwOn: sd.ttw, gfx: { ...sd.gfx, vsync: true }, far: { q: sd.q, fine: null, built: null },
+  const p = { id: sd.id, name: sd.name, blurb: sd.blurb, groups, mods, plugins, ttwOn: sd.ttw, far: { q: sd.q, fine: null, built: null },
     stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: now - 12 * DAY, example: true };
   const n = sd.bench.length;
   sd.bench.forEach((avg, i) => p.bench.push({ t: now - (n - i) * 2 * DAY, avg, low: Math.round(avg * 0.64), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), ex: true }));
@@ -608,7 +608,7 @@ function seedProfile(sd) {
   return p;
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
-const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, gfx: p.gfx, groups: p.groups });
+const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, groups: p.groups });
 /* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
 function applySnap(p, sn) {
   const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
@@ -616,7 +616,7 @@ function applySnap(p, sn) {
   p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
   p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
   p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
-  p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {}); p.gfx = clone(sn.gfx);
+  p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {});
 }
 /* shared library: installed mods, group names, membership and group order follow the profile that changed them */
 function syncShared(src) {
@@ -660,7 +660,6 @@ function vdiff(a, b) {
   const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} switched`);
   if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'on' : 'off'}`);
   else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts switched');
-  if (JSON.stringify(a.gfx) !== JSON.stringify(b.gfx)) out.push('settings changed');
   return out.slice(0, 3).join(', ');
 }
 /* a version is made only when the player saves: a change just marks the profile as changed (p.pending holds what changed) */
@@ -688,7 +687,7 @@ function vStatus(p, v) {
 const lastStable = p => (p.versions || []).slice().sort((a, b) => b.t - a.t).find(v => v.id !== p.cur && vStatus(p, v) === 'pass');
 function emptyProfile(name) {
   const L = S && S.profiles && S.profiles.length ? libraryCopy() : { groups: [{ id: 'ug', name: 'Ungrouped', open: true }], mods: [], plugins: [] };
-  return { id: 'p' + uid(), name, blurb: '', groups: L.groups, mods: L.mods, plugins: L.plugins, ttwOn: false, gfx: { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original', vsync: true },
+  return { id: 'p' + uid(), name, blurb: '', groups: L.groups, mods: L.mods, plugins: L.plugins, ttwOn: false,
     far: { q: 'balanced', fine: null, built: null }, stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: Date.now(), versions: null };
 }
 function fresh() {
@@ -1051,6 +1050,7 @@ function appHTML() {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
+  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Discard', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Save changes', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
   return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('Create new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn('Save', { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
 }
@@ -1462,7 +1462,7 @@ function versionsTab(p) {
     return `<div class="tl ${st}"><span class="tld"></span><div class="mrow ${o ? 'open' : ''} ${cur ? 'curv' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vexp" data-arg="${v.id}" data-k="vexp:${v.id}">
       <div style="min-width:0;flex:1"><div class="nm">${esc(vName(v))}</div><div class="sub">${vLabel(v.t)} · ${esc(v.summary)}</div></div>
       <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id }) + btn('Delete version…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'vDelete', arg: v.id })}<span class="muted" style="min-width:72px;text-align:right" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span></span></div>
-      ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} on${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Game settings</dt><dd>${esc(sn.gfx.res)} · ${esc(sn.gfx.cap)} fps · ${esc(sn.gfx.up)} · ${esc(sn.gfx.look)}</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
+      ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} on${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
   }).join('');
   return `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
 }
@@ -2616,8 +2616,11 @@ function lodAdvHooks() {
 /* ===== Game settings: the game's INI files as controls, or as text; a field is edited one way only ===== */
 const GS_FILES = ['Fallout.ini', 'FalloutPrefs.ini', 'FalloutCustom.ini'];
 const GS_SIZES = ['1280 × 720', '1920 × 1080', '2560 × 1440', '3840 × 2160'];
+const GS_DISPLAYS = [['Primary display', 3], ['DELL U2720Q · 3840×2160', 4], ['LG 27GL850 · 2560×1440', 3]];
+const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(null, { id: 'display', def: 'Primary display' })) || GS_DISPLAYS[0])[1]);
 /* one field = one control and the INI keys it writes: [file, section, key] with the text each value becomes */
 const GS_FIELDS = [
+  { id: 'display', card: 'Display', label: 'Display', type: 'select', opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['Fallout.ini', 'Display', 'iSize W'], ['Fallout.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
   { id: 'win', card: 'Display', label: 'Window mode', type: 'seg', opts: ['Fullscreen', 'Windowed'], def: 'Fullscreen', keys: [['FalloutPrefs.ini', 'Display', 'bFull Screen']], ini: v => [v === 'Fullscreen' ? '1' : '0'] },
   { id: 'cap', card: 'Display', label: 'Frame rate limit', type: 'select', opts: ['60', '90', '120', '144', 'Off'], def: '60', keys: [['FalloutPrefs.ini', 'Display', 'iFPSClamp']], ini: v => [v === 'Off' ? '0' : v] },
@@ -2648,19 +2651,24 @@ const GS_MODINIS = [
   ['nvac', 'NVAC.ini', [['Main', 'bPatchShaders', '1']]],
   ['nsk', 'NMCSky.ini', [['Display', 'fShadowDistance', '3000'], ['Sky', 'bSoftClouds', '1']]]
 ];
-const gsVal = (p, f) => p.gfx[f.id] === undefined ? f.def : (f.type === 'range' ? +p.gfx[f.id] : p.gfx[f.id]);
-const gsRaw = (p, f) => (p.gfx.ini || {})[f.id];
+/* game settings are one set for every profile; edits stay pending until Save changes */
+const gsSaved = () => S.g.gs || (S.g.gs = { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original', vsync: true });
+const gsG = () => U.gsDraft || gsSaved();
+const gsW = () => U.gsDraft || (U.gsDraft = clone(gsSaved()));
+const gsDone = () => { if (JSON.stringify(U.gsDraft) === JSON.stringify(gsSaved())) U.gsDraft = null; render(); };
+const gsVal = (p, f) => gsG()[f.id] === undefined ? f.def : (f.type === 'range' ? +gsG()[f.id] : gsG()[f.id]);
+const gsRaw = (p, f) => (gsG().ini || {})[f.id];
 const gsFile = (p, file) => { /* the lines of one file: set in Options, edited in the INI, or with no option */
   const L = [];
   GS_FIELDS.forEach(f => f.keys.forEach((k, i) => { if (k[0] === file) L.push({ sec: k[1], key: k[2], f, val: gsRaw(p, f) ? gsRaw(p, f)[i] : f.ini(gsVal(p, f))[i], own: gsRaw(p, f) ? 'ini' : 'ui' }); }));
-  GS_UNKNOWN.forEach(u => { if (u[0] === file) L.push({ sec: u[1], key: u[2], val: (p.gfx.raw || {})[file + '|' + u[1] + '|' + u[2]] ?? u[3], own: 'raw', id: file + '|' + u[1] + '|' + u[2] }); });
+  GS_UNKNOWN.forEach(u => { if (u[0] === file) L.push({ sec: u[1], key: u[2], val: (gsG().raw || {})[file + '|' + u[1] + '|' + u[2]] ?? u[3], own: 'raw', id: file + '|' + u[1] + '|' + u[2] }); });
   return L;
 };
 const gsModFiles = p => GS_MODINIS.filter(m => p.mods.some(x => x.id === m[0] && x.on));
 const gsCtl = (p, f, off) => {
   const v = gsVal(p, f), dis = off ? ' disabled' : '';
   if (f.id === 'cap') { const custom = !f.opts.includes(String(v)) || U.capEdit; return `<select class="inp" data-in="gfx" data-id="cap" data-val="${custom ? 'Custom…' : esc(v)}" data-k="gfx:cap" aria-label="${f.label}"${dis}>${[...f.opts, 'Custom…'].map(o => `<option>${o}</option>`).join('')}</select>${custom ? `<input type="number" class="inp" style="width:84px" min="20" max="500" step="1" value="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-val="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-in="gsCap" data-k="gsCap" aria-label="Frame rate limit in fps"${dis}><span class="${U.capErr ? 'errc' : 'muted'}">${U.capErr || 'fps'}</span>` : ''}`; }
-  if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}>${f.opts.map(o => `<option>${o}</option>`).join('')}</select>`;
+  if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}>${(f.id === 'res' ? gsSizes() : f.opts).map(o => `<option>${o}</option>`).join('')}</select>`;
   if (f.type === 'seg') { const s = seg(f.opts.map(o => [o, o]), v, 'gfxSeg', f.label); return (f.opts.reduce((a, o) => a.split(`data-arg="${o}"`).join(`data-arg="${f.id}:${o}"`).split(`data-k="gfxSeg:${o}"`).join(`data-k="gfxSeg:${f.id}:${o}"`), s)).replace(/<button/g, off ? '<button disabled' : '<button'); }
   if (f.type === 'sw') return sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
   return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
@@ -2713,26 +2721,28 @@ function gameHooks(A, IN) {
 IN.gsSensIn = (v, el) => { const s = gsSens(); s[el.dataset.id] = v; s.applied = null; render(); };
 Object.assign(A, {
   gsSensGame: a => { const s = gsSens(); s.game = a; s.applied = null; render(); },
-  gsSensUse: () => { const p = P(), m = gsMatch(); if (!m || gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'))) return; p.gfx.sens = String(m.val); p.gfx.accel = false; p.gfx.vsame = true; gsSens().applied = m.val.toFixed(1); recordVersion(p); toast(`Mouse sensitivity set to ${m.val.toFixed(1)}`); commit(); },
+  gsSensUse: () => { const p = P(), m = gsMatch(); if (!m || gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'))) return; const g = gsW(); g.sens = String(m.val); g.accel = false; g.vsame = true; gsSens().applied = m.val.toFixed(1); gsDone(); },
   gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
-  gfxTog: a => { P().gfx[a] = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); recordVersion(P()); commit(); },
+  gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
+  gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; toast('Game settings saved'); commit(); },
+  gsDiscard: () => { U.gsDraft = null; U.capEdit = false; U.capErr = ''; render(); },
   gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
   gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
   gsHand: a => {
     const p = P(), f = GS_FIELDS.find(x => x.id === a);
-    if (!gsRaw(p, f)) { p.gfx.ini = { ...(p.gfx.ini || {}), [a]: f.ini(gsVal(p, f)) }; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} is now edited in the INI`); return commit(); }
+    if (!gsRaw(p, f)) { const g = gsW(); g.ini = { ...(g.ini || {}), [a]: f.ini(gsVal(p, f)) }; U.focus = 'gsrow:' + a; return gsDone(); }
     const kind = { range: 'slider', sw: 'switch', select: 'list', seg: 'buttons' }[f.type]; openDlg({ t: 'confirm', title: `Go back to the ${kind}?`, text: `Your INI value (${esc(gsRawText(f, gsRaw(p, f)))}) will be replaced by ${esc(gsShow(f, gsVal(p, f)))}.`, ok: `Use ${kind}`, cancel: 'Keep INI value', act: 'gsHandOff', arg: a });
   },
-  gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const ini = { ...(p.gfx.ini || {}) }; delete ini[a]; p.gfx.ini = ini; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} is back on the ${{ range: 'slider', sw: 'switch', select: 'list', seg: 'buttons' }[f.type]}`); commit(); },
+  gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const g = gsW(), ini = { ...(g.ini || {}) }; delete ini[a]; g.ini = ini; U.focus = 'gsrow:' + a; gsDone(); },
   iniFile: a => { U.iniFile = a; U.hl = null; render(); }
 });
-IN.gsCap = v => { const n = +v; U.capDraft = v; if (!v.trim() || !Number.isInteger(n) || n < 20 || n > 500) { U.capErr = 'Use 20 to 500'; return render(); } U.capErr = ''; U.capEdit = false; P().gfx.cap = String(n); recordVersion(P()); commit(); };
+IN.gsCap = v => { const n = +v; U.capDraft = v; if (!v.trim() || !Number.isInteger(n) || n < 20 || n > 500) { U.capErr = 'Use 20 to 500'; return render(); } U.capErr = ''; U.capEdit = false; gsW().cap = String(n); gsDone(); };
 IN.gsRaw = (v, el) => {
   const p = P(), id = el.dataset.id;
-  if (id.includes('|') && GS_FIELDS.some(f => id.startsWith(f.id + '|'))) { const [fid, key] = id.split('|'), f = GS_FIELDS.find(x => x.id === fid), i = f.keys.findIndex(k => k[2] === key); const cur = [...p.gfx.ini[fid]]; cur[i] = v; p.gfx.ini = { ...p.gfx.ini, [fid]: cur }; }
-  else p.gfx.raw = { ...(p.gfx.raw || {}), [id]: v };
-  recordVersion(p); commit();
+  if (id.includes('|') && GS_FIELDS.some(f => id.startsWith(f.id + '|'))) { const [fid, key] = id.split('|'), f = GS_FIELDS.find(x => x.id === fid), i = f.keys.findIndex(k => k[2] === key); const g = gsW(), cur = [...g.ini[fid]]; cur[i] = v; g.ini = { ...g.ini, [fid]: cur }; }
+  else { const g = gsW(); g.raw = { ...(g.raw || {}), [id]: v }; }
+  gsDone();
 };
 }
 
@@ -2997,13 +3007,13 @@ A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML
 A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { commit(); }, { label: 'Doctor' }); };
 
 /* settings */
-IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +P().gfx.cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } P().gfx[el.dataset.id] = v; recordVersion(P()); toast(`Saved for ${P().name}`); commit(); };
-A.gfxSeg = a => { const [k, v] = a.split(':'); P().gfx[k] = v; recordVersion(P()); commit(); };
-A.gfxVsync = () => { P().gfx.vsync = !P().gfx.vsync; recordVersion(P()); commit(); };
+IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +gsG().cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } const g = gsW(); g[el.dataset.id] = v; if (el.dataset.id === 'display' && !gsSizes().includes(g.res)) g.res = gsSizes()[gsSizes().length - 1]; gsDone(); };
+A.gfxSeg = a => { const [k, v] = a.split(':'); gsW()[k] = v; gsDone(); };
+A.gfxVsync = () => { const g = gsW(); g.vsync = !gsVal(null, { id: 'vsync', def: true }); gsDone(); };
 A.engChan = a => { S.g.engChan = a; toast(a === 'rolling' ? 'Engine channel: Rolling' : 'Engine channel: Stable'); commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
-A.doReset = () => { store.clear(); for (const k of Object.keys(J)) delete J[k]; S = fresh(); Object.assign(U, { page: 'home', dlg: null, menu: null, play: null, run: null, undo: {}, sortPrev: null, ttwFlow: null, open: {}, justUpdated: false, updErr: false }); commit(); };
+A.doReset = () => { U.gsDraft = null; store.clear(); for (const k of Object.keys(J)) delete J[k]; S = fresh(); Object.assign(U, { page: 'home', dlg: null, menu: null, play: null, run: null, undo: {}, sortPrev: null, ttwFlow: null, open: {}, justUpdated: false, updErr: false }); commit(); };
 
 /* wizard */
 const W = () => S.wiz;

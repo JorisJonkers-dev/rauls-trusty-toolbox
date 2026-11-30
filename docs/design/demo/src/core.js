@@ -75,7 +75,7 @@ function seedProfile(sd) {
   plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
   const vis = plugins.filter(x => sd.on.includes(pinfo(x.f).mod));
   sd.swap.forEach(([a, b]) => { const ia = plugins.indexOf(vis[a]), ib = plugins.indexOf(vis[b]); [plugins[ia], plugins[ib]] = [plugins[ib], plugins[ia]]; });
-  const p = { id: sd.id, name: sd.name, blurb: sd.blurb, groups, mods, plugins, ttwOn: sd.ttw, gfx: { ...sd.gfx, vsync: true }, far: { q: sd.q, fine: null, built: null },
+  const p = { id: sd.id, name: sd.name, blurb: sd.blurb, groups, mods, plugins, ttwOn: sd.ttw, far: { q: sd.q, fine: null, built: null },
     stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: now - 12 * DAY, example: true };
   const n = sd.bench.length;
   sd.bench.forEach((avg, i) => p.bench.push({ t: now - (n - i) * 2 * DAY, avg, low: Math.round(avg * 0.64), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), ex: true }));
@@ -91,7 +91,7 @@ function seedProfile(sd) {
   return p;
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
-const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, gfx: p.gfx, groups: p.groups });
+const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, groups: p.groups });
 /* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
 function applySnap(p, sn) {
   const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
@@ -99,7 +99,7 @@ function applySnap(p, sn) {
   p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
   p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
   p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
-  p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {}); p.gfx = clone(sn.gfx);
+  p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {});
 }
 /* shared library: installed mods, group names, membership and group order follow the profile that changed them */
 function syncShared(src) {
@@ -143,7 +143,6 @@ function vdiff(a, b) {
   const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} switched`);
   if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'on' : 'off'}`);
   else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts switched');
-  if (JSON.stringify(a.gfx) !== JSON.stringify(b.gfx)) out.push('settings changed');
   return out.slice(0, 3).join(', ');
 }
 /* a version is made only when the player saves: a change just marks the profile as changed (p.pending holds what changed) */
@@ -171,7 +170,7 @@ function vStatus(p, v) {
 const lastStable = p => (p.versions || []).slice().sort((a, b) => b.t - a.t).find(v => v.id !== p.cur && vStatus(p, v) === 'pass');
 function emptyProfile(name) {
   const L = S && S.profiles && S.profiles.length ? libraryCopy() : { groups: [{ id: 'ug', name: 'Ungrouped', open: true }], mods: [], plugins: [] };
-  return { id: 'p' + uid(), name, blurb: '', groups: L.groups, mods: L.mods, plugins: L.plugins, ttwOn: false, gfx: { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original', vsync: true },
+  return { id: 'p' + uid(), name, blurb: '', groups: L.groups, mods: L.mods, plugins: L.plugins, ttwOn: false,
     far: { q: 'balanced', fine: null, built: null }, stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: Date.now(), versions: null };
 }
 function fresh() {
