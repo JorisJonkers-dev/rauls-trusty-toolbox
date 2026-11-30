@@ -380,6 +380,43 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The Mod lists raul carries.
+        id: "modlist-list",
+        action: Action::Modlist,
+        words: &["list"],
+        flags: &["--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // What a Mod list holds.
+        id: "modlist-show",
+        action: Action::Modlist,
+        words: &["show"],
+        flags: &["--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // What the Profile has and lacks of a Mod list.
+        id: "modlist-plan",
+        action: Action::Modlist,
+        words: &["plan"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // Takes in the archives a person downloaded by hand: they are copied into the Instance's downloads folder, never
+        // into the Instance itself, so it does not hold the writer slot.
+        id: "modlist-watch",
+        action: Action::Modlist,
+        words: &["watch"],
+        flags: &["--instance", "--profile", "--once", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
         id: "modlist-install",
         action: Action::Modlist,
         words: &["install"],

@@ -225,7 +225,7 @@ usage:
                               the page to download each missing Mod from, one per line; with --open each page opens
                               in your browser (at most --limit, 10 by default), through the system's opener. --all
                               lists every Mod and not only the missing ones; nothing is written
-  raul modlist watch <list> [--downloads <dir>] [--install] [--once] [--scan-existing] [--instance <dir>] [--profile <name>]
+  raul modlist watch <list> [--downloads <dir>] [--install] [--once] [--scan-existing] [--instance <dir>] [--profile <name>] [--json]
                               wait for archives you download by hand and recognise each one by file name, then size,
                               then md5 (when the list has them): without --downloads it watches your download folders
                               (XDG, ~/Downloads) and the Instance's downloads folder. A match is copied into the
@@ -233,7 +233,8 @@ usage:
                               into the Profile with `nvmod downloads install` (placed last, not yet in list order,
                               #681; a FOMOD that asks questions is left staged). --once scans what is there and stops;
                               --scan-existing also takes archives already in the folder. Stops when everything wanted
-                              is in, or on Ctrl+C
+                              is in, or on Ctrl+C. --json prints one document at the end: the files taken in
+                              (file, Mod), the files refused (Mod id, file, why) and how many are still wanted
   raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
