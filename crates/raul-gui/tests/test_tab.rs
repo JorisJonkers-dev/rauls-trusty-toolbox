@@ -605,7 +605,7 @@ fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches(
         "it is the setup now"
     );
     assert!(
-        h.query_all_by_label_contains("80 cells").count() >= 2,
+        h.query_all_by_label_contains("80 places").count() >= 2,
         "the card's last result and the list's row"
     );
     assert!(h.query_by_label(KNOWN_NONE).is_none());
@@ -743,14 +743,14 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(6);
     assert!(
-        h.query_by_label_contains("Loading cells · 1 of 80")
+        h.query_by_label_contains("Loading places · 1 of 80")
             .is_some()
     );
     assert!(is_disabled(&h, RUN_BENCHMARK), "one game at a time");
     open_home_now(&mut h);
     open_mods_now(&mut h);
     assert!(
-        h.query_by_label_contains("Loading cells · ").is_some(),
+        h.query_by_label_contains("Loading places · ").is_some(),
         "the run is still going when the page is back"
     );
     open_home_now(&mut h);

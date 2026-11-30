@@ -35,7 +35,7 @@ use raul_ui_model::toast::Toasts;
 pub struct StabilityPass {
     /// The signature of the setup that was tested (`raul_core::stability::signature`).
     pub signature: String,
-    /// What the record says: "80 cells, 40 min, 1 hitch".
+    /// What the record says: "80 places, 40 min, 1 hitch".
     pub label: String,
     /// Unix seconds when it passed.
     pub at_secs: u64,
