@@ -19,9 +19,12 @@ use std::sync::Arc;
 
 /// The pages (slugs of their fixtures) whose layout does not follow the constants yet. Remove a page from this list
 /// when it is converted; do not add one.
-const NOT_CONVERTED: &[&str] = &["doctor", "load-order", "mods", "settings", "ttw"];
+const NOT_CONVERTED: &[&str] = &["load-order", "mods", "settings", "ttw"];
 
 const WINDOW: [f32; 2] = [1280.0, 800.0];
+/// The height the measurement draws a page in: tall enough for the longest page, so every block is drawn. A card
+/// that starts below the bottom of a short window is not drawn at all, and its rows would count as loose.
+const MEASURE_HEIGHT: f32 = 3200.0;
 const SIDEBAR: f32 = 216.0;
 
 /// The width the sidebar takes: the wizard has none.
@@ -289,10 +292,12 @@ fn every_page_fixture_follows_the_layout_constants_or_is_on_the_list() {
             fixture,
             Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get", "mods-list"]),
         );
-        let mut h = Harness::builder().with_size(WINDOW).build_eframe(|cc| {
-            raul_gui::set_up(&cc.egui_ctx);
-            app
-        });
+        let mut h = Harness::builder()
+            .with_size([WINDOW[0], MEASURE_HEIGHT])
+            .build_eframe(|cc| {
+                raul_gui::set_up(&cc.egui_ctx);
+                app
+            });
         h.run_steps(5);
         let (blocks, tile, steps) = measure(&h, &slug);
         let found = problems(&slug, &blocks, tile, steps);
