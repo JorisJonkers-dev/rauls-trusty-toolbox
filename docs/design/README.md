@@ -697,3 +697,25 @@ Mods shows the LOD that raul made as a row (`raul lod mods`), and the setup's pr
 **154. Wizard 6 mo2 imported**
 
 ![wizard 6 mo2 imported](screenshots/154-wizard-6-mo2-imported.png)
+
+System shows every part's version and how it updates, the Engine updates on its own with Go back, and Settings has the engine channel (planned: ADR-0026).
+
+**155. System parts versions**
+
+![system parts versions](screenshots/155-system-parts-versions.png)
+
+**156. System engine updating**
+
+![system engine updating](screenshots/156-system-engine-updating.png)
+
+**157. System engine updated**
+
+![system engine updated](screenshots/157-system-engine-updated.png)
+
+**158. Settings engine channel**
+
+![settings engine channel](screenshots/158-settings-engine-channel.png)
+
+**159. System engine rolling**
+
+![system engine rolling](screenshots/159-system-engine-rolling.png)
