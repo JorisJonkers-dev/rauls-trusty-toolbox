@@ -1191,7 +1191,7 @@ pub fn action_bar(
     area: egui::Rect,
     t: &theme::Tokens,
     add: impl FnOnce(&mut egui::Ui),
-) {
+) -> Option<egui::Rect> {
     let max_width = (area.width() - 2.0 * crate::layout::ABAR_RIGHT).clamp(0.0, 760.0);
     let rect = egui::Rect::from_min_max(
         egui::pos2(
@@ -1244,8 +1244,9 @@ pub fn action_bar(
         add(inner);
     }
     if prep.content_ui.min_rect().width() > 1.0 {
-        let _ = prep.end(&mut bar);
+        return Some(prep.end(&mut bar).rect);
     }
+    None
 }
 
 /// Height of the page header row (`.phdr`): the icon tile's size.

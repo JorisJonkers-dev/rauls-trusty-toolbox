@@ -12,6 +12,7 @@ use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::changes;
 use crate::dialog::{Answer, Dialog};
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
@@ -3336,6 +3337,19 @@ fn demo_fixture(name: &'static str, page: Mods) -> Fixture {
     }
 }
 
+/// [`fixture`] with the changes bar of [`changes::sample`] on it, and its dialog as `open` leaves it.
+fn changes_fixture(
+    name: &'static str,
+    state: State,
+    open: impl FnOnce(&mut changes::Unsaved),
+) -> Fixture {
+    let mut f = fixture(name, state);
+    let mut unsaved = changes::sample();
+    open(&mut unsaved);
+    f.shell.unsaved = Some(unsaved);
+    f
+}
+
 /// [`listed`] with its Mods in groups: one unfolded, one folded, one empty, and one Mod left over.
 fn grouped_fixture(name: &'static str, state: State) -> Fixture {
     let mut f = fixture(name, state);
@@ -3413,6 +3427,30 @@ fn out_of_date(state: &str, reason: &str) -> State {
 
 /// The states the tests run (UI-RULES S1).
 #[allow(clippy::too_many_lines)] // one list of named states
+/// The changes dialog and its name step open over the Installed page. They are kept apart from [`fixtures`]: an open
+/// dialog is not page content, so the layout check of the page's end does not read them.
+pub fn dialog_fixtures() -> Vec<Fixture> {
+    vec![
+        changes_fixture(
+            "changes-dialog",
+            selected_state(),
+            changes::Unsaved::open_list,
+        ),
+        changes_fixture("changes-create", selected_state(), |u| {
+            u.open_name("Without flora");
+        }),
+    ]
+}
+
+/// The state the changes fixtures show: the sample Installed page.
+fn selected_state() -> State {
+    let mut selected = listed();
+    selected.select("Sample Weapons");
+    selected
+}
+
+/// The states the tests run (UI-RULES S1).
+#[allow(clippy::too_many_lines)] // one list of named states
 pub fn fixtures() -> Vec<Fixture> {
     let mut empty = State::default();
     empty.listed("Default".to_owned(), Vec::new());
@@ -3429,10 +3467,12 @@ pub fn fixtures() -> Vec<Fixture> {
     off.select("Generated LOD (Default)");
     let mut filtered = listed();
     "sample".clone_into(&mut filtered.query);
+    let changed = selected.clone();
     let mut changing = selected.clone();
     changing.changing();
     let mut undoable = selected.clone();
     undoable.undoable(UNDO_DISABLED.replace("{name}", "Sample Weapons"));
+    let undo_changed = undoable.clone();
     let mut failed = selected.clone();
     failed.failed(Problem {
         id: REMOVE_FAILED.id,
@@ -3581,6 +3621,8 @@ pub fn fixtures() -> Vec<Fixture> {
         },
         grouped_fixture("groups", listed()),
         fixture("changing", changing),
+        changes_fixture("changes-bar", changed.clone(), |_| {}),
+        changes_fixture("changes-undo", undo_changed, |_| {}),
         fixture("undo-available", undoable),
         fixture("error", failed),
         fixture("long-text", long_text),
