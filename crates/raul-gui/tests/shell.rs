@@ -658,8 +658,8 @@ fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
     assert_eq!(h.state().profiles().active().name, "Hardcore");
     assert!(
         h.query_by_label("Switched to Hardcore: mods, load order, settings, LOD and tests")
-            .is_some(),
-        "the switch shows as a toast"
+            .is_none(),
+        "a switch shows no toast, as in the demo"
     );
     assert!(h.query_by_label_contains("Profile Hardcore").is_some());
 }

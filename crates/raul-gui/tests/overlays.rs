@@ -180,7 +180,10 @@ fn the_name_dialog_refuses_a_name_in_use_and_then_creates_the_profile() {
     h.run_steps(3);
     assert_eq!(h.state().profiles().active().name, "hardcore2");
     assert_eq!(h.state().profiles().list().len(), 3);
-    assert!(h.query_by_label("Created hardcore2").is_some());
+    assert!(
+        h.query_by_label("Created hardcore2").is_none(),
+        "no toast for a new profile"
+    );
 }
 
 #[test]
@@ -218,7 +221,10 @@ fn duplicate_and_rename_name_the_active_profile() {
     h.get_by_label("Duplicate").click();
     h.run_steps(3);
     assert_eq!(h.state().profiles().active().name, "Default copy");
-    assert!(h.query_by_label("Duplicated as Default copy").is_some());
+    assert!(
+        h.query_by_label("Duplicated as Default copy").is_none(),
+        "no toast for a duplicate"
+    );
     open_profile_menu(&mut h);
     h.get_by_label("Rename \u{201c}Default copy\u{201d}\u{2026}")
         .click();

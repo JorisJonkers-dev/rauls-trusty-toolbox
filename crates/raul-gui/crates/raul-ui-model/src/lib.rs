@@ -8,6 +8,7 @@
 //! * [`route`]: the screens, the left rail and the `Ctrl+1` to `Ctrl+8` mapping.
 //! * [`events`]: the `raul-events` stream of the driver commands (`raul ttw`, `raul lod generate`).
 //! * [`error`]: exit classes of the command line and the error shape every screen shows.
+//! * [`changes`]: what changed since the current version of a profile, for the changes bar and its dialog.
 //! * [`copy`]: the plain, self-contained text an error's "Copy details" button puts on the clipboard.
 //! * [`eta`]: minutes-left estimate, per-profile job keys and status line text.
 //! * [`job`]: the job events and the table that orders and de-duplicates them.
@@ -20,6 +21,7 @@
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 #![cfg_attr(test, allow(clippy::assert_is_empty))]
 
+pub mod changes;
 pub mod copy;
 pub mod dialog;
 pub mod doctor;

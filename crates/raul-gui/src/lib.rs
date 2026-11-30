@@ -15,6 +15,7 @@
 pub mod app_icon;
 pub mod blocks;
 pub mod catalogue;
+pub mod changes;
 pub mod dialog;
 pub mod engine_check;
 pub mod fonts;
