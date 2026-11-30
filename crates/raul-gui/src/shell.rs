@@ -535,7 +535,7 @@ impl App {
     }
 
     /// The palette's rows (F-OVERLAY-08): the pages and actions this window can open or run, "Switch to" each
-    /// profile, and every mod. A page the window has no screen for (Doctor, Real data) is left out.
+    /// profile, and every mod. A page the window has no screen for (Real data) is left out.
     fn palette_entries(&self) -> Vec<Entry> {
         let mut all: Vec<Entry> = palette::entries(&Keymap::default(), false)
             .into_iter()
@@ -805,14 +805,18 @@ impl App {
             .width(250.0)
             .gap(6.0)
             .frame(
-                // `.menu`: `raise2` with a deep shadow; only high contrast outlines it.
+                // `.menu`: `raise2` with a deep shadow and a faint edge.
                 egui::Frame::new()
                     .fill(t.raise2.color())
-                    .stroke(if theme::display(&anchor.ctx).high_contrast {
-                        Stroke::new(1.0, t.line.color())
-                    } else {
-                        Stroke::NONE
-                    })
+                    .stroke(Stroke::new(
+                        1.0,
+                        if theme::display(&anchor.ctx).high_contrast {
+                            t.line.color()
+                        } else {
+                            // The menu is `raise2`, like the rows of a card behind it: a faint edge keeps it apart.
+                            Color32::from_white_alpha(18)
+                        },
+                    ))
                     .corner_radius(14)
                     .inner_margin(egui::Margin::same(6))
                     .shadow(egui::Shadow {
@@ -1805,7 +1809,8 @@ fn page_view(page: PalettePage) -> Option<View> {
         PalettePage::Lod => PageId::Lod,
         PalettePage::System => PageId::Versions,
         PalettePage::Settings => PageId::Settings,
-        PalettePage::Doctor | PalettePage::RealData => return None,
+        PalettePage::Doctor => PageId::Doctor,
+        PalettePage::RealData => return None,
     };
     Some(View::Page(id))
 }

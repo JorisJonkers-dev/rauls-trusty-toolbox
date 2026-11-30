@@ -133,3 +133,10 @@ pub const NOTE_INDENT: f32 = 4.0;
 pub const HERO_GAP: f32 = 16.0;
 /// The page title (`.phdr h1`, `1.55rem`; the demo's weight 750 is the semibold face here, the nearest bundled).
 pub const PAGE_TITLE_REM: f32 = 1.55;
+
+/// A tall row (`.r` with `min-height:64px`), as the demo's Fine-tune rows and list rows.
+pub const ROW_TALL_HEIGHT: f32 = 64.0;
+/// `dl.kv` padding: how far the rows of a folded card's facts sit in from the section inset.
+pub const DETAILS_INSET: f32 = 8.0;
+/// `dl.kv dt` width: the label column of a card's facts.
+pub const DETAILS_LABEL_WIDTH: f32 = 162.0;

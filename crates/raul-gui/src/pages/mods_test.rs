@@ -14,6 +14,7 @@
 mod chart;
 mod log;
 mod pictures;
+mod search;
 
 use super::home::{BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, untested_banner};
 use super::{PageCx, StabilityPass, Untested};
@@ -587,7 +588,7 @@ impl TestTab {
                     click = Click::Run;
                 }
             });
-            ui.add_space(8.0);
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
             if running {
                 let secs = self.bench_started.map_or(0, |at| at.elapsed().as_secs());
                 run_panel(
@@ -597,7 +598,7 @@ impl TestTab {
                     &BENCHMARK_RUNNING_NOTE.replace("{s}", &secs.to_string()),
                     None,
                 );
-                ui.add_space(8.0);
+                ui.add_space(crate::layout::SECTION_HEADER_GAP);
             }
             if self.bench.last().is_some() {
                 chart::result_view(ui, t, &self.bench, &mut self.chart);
@@ -629,7 +630,7 @@ impl TestTab {
                     None => return,
                 };
             });
-            ui.add_space(8.0);
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
             if let Some(p) = self.state.running {
                 run_panel(ui, t, &p.stage_line(), &p.facts_line(), Some(p.fraction()));
             } else {
@@ -673,7 +674,7 @@ impl TestTab {
                 }
             }
             self.known_stable(ui, t, setup);
-            ui.add_space(8.0);
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(self.state.note(ttw)).color(t.muted.color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -724,7 +725,7 @@ impl TestTab {
             ui,
             &title,
             open,
-            |ui| fold_title(ui, t, &title),
+            |ui| fold_title(ui, t, &title, open),
             |ui| {
                 if known.is_empty() {
                     ui.label(RichText::new(KNOWN_NONE).color(t.muted.color()));
@@ -751,16 +752,36 @@ impl TestTab {
     }
 }
 
-/// The title of a fold row, painted rather than made a node of its own: the row carries the name for assistive technology.
-fn fold_title(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+/// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
+/// technology), and the demo's round fold button at its right end: the chevron points right, and down when `open`.
+fn fold_title(ui: &mut egui::Ui, t: &Tokens, text: &str, open: bool) {
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
         egui::FontId::proportional(crate::theme::base(ui.ctx())),
         t.muted.color(),
     );
+    let row = ui.max_rect();
     let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
     ui.painter().galley(rect.min, galley, t.muted.color());
+    let centre = egui::pos2(row.right() - FOLD_BUTTON / 2.0, row.center().y);
+    ui.painter()
+        .circle_filled(centre, FOLD_BUTTON / 2.0, t.raise.color());
+    let angle = if open {
+        std::f32::consts::FRAC_PI_2
+    } else {
+        0.0
+    };
+    crate::icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
+        Icon::Chev,
+        t.muted.color(),
+        angle,
+    );
 }
+
+/// The diameter of the round fold button (the demo's `.fold`).
+const FOLD_BUTTON: f32 = 32.0;
 
 /// What the stability card was asked.
 enum Click {
