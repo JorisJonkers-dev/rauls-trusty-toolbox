@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! `raul engine status|channel|update|rollback`: the engine program (ADR-0026). The engine is a program in the storage
+//! folder that the Toolbox starts and updates by itself; these commands read and change which one runs. Update
+//! reports its steps as `raul-events` lines with `--json`, and the result as a `Result` event.
+
+use std::io::Write;
+use std::path::Path;
+
+use raul_core::data;
+use raul_core::engine::{self, Channel, Curl, Net, Probe, Program};
+use raul_drivers::events::Event;
+use serde_json::{Value, json};
+
+use crate::printer::Printer;
+
+const USAGE_LINE: &str = "engine takes `status`, `channel <stable|latest>`, `update [--to <version>]` or `rollback`, each with [--json]";
+
+/// Runs `raul engine ...` against the person's engine store, with the network and the engine program.
+pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let Some(root) = data::folder().map(|d| d.join("engine")) else {
+        let _ = writeln!(err, "raul: the data folder cannot be found");
+        return crate::FAILED;
+    };
+    let net = Curl {
+        program: "curl".into(),
+    };
+    run_with(
+        &root,
+        &net,
+        &Program,
+        engine::system_marker(),
+        engine::TESTED,
+        args,
+        out,
+        err,
+    )
+}
+
+/// [`run`] with the store folder, the network, the program and the list of tested engines given: how the tests run
+/// it without the network and without a program.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_with(
+    root: &Path,
+    net: &dyn Net,
+    probe: &dyn Probe,
+    system: &str,
+    tested: &[&str],
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let json = args.iter().any(|a| a == "--json");
+    let words: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| *a != "--json")
+        .collect();
+    let result = match words.as_slice() {
+        ["status"] => {
+            engine::status(root).map(|s| (json!(s), format!("engine: {}", describe_status(&s))))
+        }
+        ["status", "--check"] => status_checked(root, net, system, tested).map(|(doc, s)| {
+            let text = describe_status(&s);
+            (doc, format!("engine: {text}"))
+        }),
+        ["remove", version] => engine::remove(root, version)
+            .map(|s| (json!(s), format!("engine {version} is removed"))),
+        ["channel", word] => match Channel::parse(word) {
+            Some(channel) => engine::set_channel(root, channel).map(|s| {
+                (
+                    json!(s),
+                    format!("updates follow the {} channel", channel.name()),
+                )
+            }),
+            None => return crate::usage(err, &format!("{word} is not a channel\n{USAGE_LINE}")),
+        },
+        ["rollback"] => {
+            engine::rollback(root).map(|s| (json!(s), format!("engine: {}", describe_status(&s))))
+        }
+        ["update"] => {
+            return update(root, net, probe, system, tested, None, json, out, err);
+        }
+        ["update", "--to", version] => {
+            return update(
+                root,
+                net,
+                probe,
+                system,
+                tested,
+                Some(version),
+                json,
+                out,
+                err,
+            );
+        }
+        _ => return crate::usage(err, USAGE_LINE),
+    };
+    finish(json, result, out, err)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update(
+    root: &Path,
+    net: &dyn Net,
+    probe: &dyn Probe,
+    system: &str,
+    tested: &[&str],
+    to: Option<&str>,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let mut printer = Printer {
+        command: "engine",
+        out,
+        err,
+        json,
+        seq: 0,
+        last_percent: None,
+    };
+    let result = engine::update(root, net, probe, system, tested, to, &mut |step| {
+        if json {
+            printer.emit(Event::Phase {
+                phase: step.phase.to_owned(),
+            });
+        } else {
+            let _ = writeln!(printer.err, "{}", step.message);
+        }
+    });
+    match result {
+        Ok(installed) => {
+            let text = if installed.reused {
+                format!("engine {} is now the one that runs", installed.active)
+            } else {
+                format!(
+                    "engine {} is installed; it runs from the next play",
+                    installed.active
+                )
+            };
+            let doc = json!({ "ok": true, "result": installed });
+            if json {
+                printer.emit(Event::Result { result: doc });
+            } else {
+                let _ = writeln!(printer.out, "{text}");
+            }
+            crate::OK
+        }
+        Err(why) => {
+            let doc = json!({ "ok": false, "error": why });
+            if json {
+                printer.emit(Event::Result { result: doc });
+            } else {
+                let _ = writeln!(printer.err, "raul: {why}");
+            }
+            crate::FAILED
+        }
+    }
+}
+
+/// Prints a result: the document with `--json`, else its sentence. A failure goes to standard error.
+fn finish(
+    json: bool,
+    result: Result<(Value, String), String>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    match result {
+        Ok((doc, text)) => {
+            let line = if json {
+                format!("{}\n", json!({ "ok": true, "result": doc }))
+            } else {
+                format!("{text}\n")
+            };
+            crate::write_or_fail(out, err, &line)
+        }
+        Err(why) => {
+            if json {
+                let _ = writeln!(out, "{}", json!({ "ok": false, "error": why }));
+            } else {
+                let _ = writeln!(err, "raul: {why}");
+            }
+            crate::FAILED
+        }
+    }
+}
+
+/// The status with the release the channel would install now (`offered`), read from the release list. A list that
+/// cannot be read is an error, so the person hears why nothing is offered.
+fn status_checked(
+    root: &Path,
+    net: &dyn Net,
+    system: &str,
+    tested: &[&str],
+) -> Result<(Value, engine::Status), String> {
+    let s = engine::status(root)?;
+    let list = net.text(engine::RELEASES_URL)?;
+    let all = engine::candidates(&list, system)?;
+    let offered = engine::offered(&all, s.channel, tested)
+        .map(|c| json!({ "version": c.version, "kind": c.kind }));
+    let mut doc = json!(s);
+    doc["offered"] = offered.unwrap_or(Value::Null);
+    Ok((doc, s))
+}
+
+fn describe_status(s: &engine::Status) -> String {
+    match &s.active {
+        Some(v) => format!("engine {v} runs ({} channel)", s.channel.name()),
+        None => format!("the built-in engine runs ({} channel)", s.channel.name()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nvmod_testkit::TempDir;
+
+    struct NoNet;
+
+    impl Net for NoNet {
+        fn text(&self, url: &str) -> Result<String, String> {
+            Err(format!("offline in tests: {url}"))
+        }
+        fn file(&self, url: &str, _: &Path) -> Result<(), String> {
+            Err(format!("offline in tests: {url}"))
+        }
+    }
+
+    struct NoProgram;
+
+    impl Probe for NoProgram {
+        fn describe(&self, _: &Path) -> Result<engine::Describe, String> {
+            Err("no program in tests".into())
+        }
+    }
+
+    fn call(root: &Path, args: &[&str]) -> (u8, String, String) {
+        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run_with(
+            root,
+            &NoNet,
+            &NoProgram,
+            "linux",
+            &[],
+            &args,
+            &mut out,
+            &mut err,
+        );
+        (
+            code,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
+    }
+
+    #[test]
+    fn status_says_the_built_in_engine_runs_when_nothing_is_installed() {
+        let dir = TempDir::new("engine-cli");
+        let (code, out, _) = call(dir.path(), &["status"]);
+        assert_eq!(code, 0);
+        assert_eq!(out, "engine: the built-in engine runs (stable channel)\n");
+    }
+
+    #[test]
+    fn status_json_is_a_document_with_ok_and_the_result() {
+        let dir = TempDir::new("engine-cli");
+        let (code, out, _) = call(dir.path(), &["status", "--json"]);
+        assert_eq!(code, 0);
+        let doc: Value = serde_json::from_str(out.trim()).unwrap();
+        assert_eq!(doc["ok"], true);
+        assert_eq!(doc["result"]["channel"], "stable");
+        assert!(doc["result"]["active"].is_null());
+    }
+
+    #[test]
+    fn channel_sets_the_channel_and_refuses_a_name_it_does_not_know() {
+        let dir = TempDir::new("engine-cli");
+        let (code, out, _) = call(dir.path(), &["channel", "latest"]);
+        assert_eq!(code, 0);
+        assert_eq!(out, "updates follow the rolling channel\n");
+        let (code, _, err) = call(dir.path(), &["channel", "beta"]);
+        assert_eq!(code, crate::USAGE);
+        assert!(err.contains("beta is not a channel"));
+    }
+
+    #[test]
+    fn rollback_without_an_earlier_engine_fails_in_plain_words() {
+        let dir = TempDir::new("engine-cli");
+        let (code, _, err) = call(dir.path(), &["rollback"]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("no earlier engine"));
+        let (code, out, _) = call(dir.path(), &["rollback", "--json"]);
+        assert_eq!(code, crate::FAILED);
+        assert!(out.contains("\"ok\":false"));
+    }
+
+    #[test]
+    fn update_without_a_release_list_fails_and_says_why() {
+        let dir = TempDir::new("engine-cli");
+        let (code, _, err) = call(dir.path(), &["update"]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("offline in tests"));
+    }
+
+    #[test]
+    fn update_json_emits_phase_events_and_a_result_line() {
+        let dir = TempDir::new("engine-cli");
+        let args: Vec<String> = vec!["update".into(), "--json".into()];
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run_with(
+            dir.path(),
+            &NoNet,
+            &NoProgram,
+            "linux",
+            &[],
+            &args,
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(code, crate::FAILED);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("\"phase\":\"download\""), "{text}");
+        assert!(text.contains("\"ok\":false"), "{text}");
+    }
+
+    #[test]
+    fn unknown_words_are_a_usage_error() {
+        let dir = TempDir::new("engine-cli");
+        assert_eq!(call(dir.path(), &["frobnicate"]).0, crate::USAGE);
+        assert_eq!(call(dir.path(), &[]).0, crate::USAGE);
+        assert_eq!(call(dir.path(), &["channel"]).0, crate::USAGE);
+    }
+
+    #[test]
+    fn a_write_that_fails_is_a_failure_code() {
+        struct Broken;
+        impl Write for Broken {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let dir = TempDir::new("engine-cli");
+        let args: Vec<String> = vec!["status".into()];
+        let mut err = Vec::new();
+        let code = run_with(
+            dir.path(),
+            &NoNet,
+            &NoProgram,
+            "linux",
+            &[],
+            &args,
+            &mut Broken,
+            &mut err,
+        );
+        assert_eq!(code, crate::FOUND);
+    }
+}

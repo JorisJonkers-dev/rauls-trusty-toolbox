@@ -27,6 +27,49 @@ pub struct Release {
     pub version: String,
     /// The release page.
     pub url: String,
+    /// The day it was published, `YYYY-MM-DD` (empty when GitHub does not say).
+    pub published: String,
+    /// What is new, per part (`What's new`): the release's `### <part>` sections, each with its bullet lines.
+    /// A part with no heading is the Toolbox.
+    pub notes: Vec<PartNotes>,
+}
+
+/// The "What's new" lines of one part of a release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PartNotes {
+    /// The part's name, as the release heading names it (`Toolbox`, `Engine`, `nvmod`, ...).
+    pub part: String,
+    /// One line per bullet, without the bullet mark.
+    pub lines: Vec<String>,
+}
+
+/// The part a release-notes line belongs to when no `### ` heading comes before it.
+pub const TOOLBOX: &str = "Toolbox";
+
+/// The "What's new" of a release body: its `### <part>` sections and their bullet lines (`- ` or `* `), in order. A
+/// part with no bullet lines is left out.
+#[must_use]
+pub fn notes_of(body: &str) -> Vec<PartNotes> {
+    let mut parts: Vec<PartNotes> = Vec::new();
+    let mut current = TOOLBOX.to_owned();
+    for line in body.lines().map(str::trim) {
+        if let Some(heading) = line.strip_prefix("### ") {
+            heading.trim().clone_into(&mut current);
+        } else if let Some(text) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            match parts.iter_mut().find(|p| p.part == current) {
+                Some(p) => p.lines.push(text.to_owned()),
+                None => parts.push(PartNotes {
+                    part: current.clone(),
+                    lines: vec![text.to_owned()],
+                }),
+            }
+        }
+    }
+    parts
 }
 
 #[derive(Deserialize)]
@@ -38,6 +81,10 @@ struct GithubRelease {
     draft: bool,
     #[serde(default)]
     html_url: String,
+    #[serde(default)]
+    published_at: String,
+    #[serde(default)]
+    body: String,
 }
 
 /// The person's settings that the update check needs.
@@ -129,6 +176,13 @@ pub fn newer_release(current: &str, releases_json: &str) -> Result<Option<Releas
         .map(|(_, r)| Release {
             version: r.tag_name.trim_start_matches('v').to_string(),
             url: r.html_url,
+            published: r
+                .published_at
+                .split('T')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            notes: notes_of(&r.body),
         }))
 }
 
@@ -185,4 +239,43 @@ pub fn check(runner: &Runner, curl: &Path, current: &str) -> Result<Option<Relea
         .run(&Call::new("curl", curl, &args))
         .map_err(|e| e.to_string())?;
     newer_release(current, &String::from_utf8_lossy(&out.stdout))
+}
+
+#[cfg(test)]
+mod release_notes_tests {
+    use super::*;
+
+    #[test]
+    fn bullets_go_to_the_part_of_the_heading_before_them_and_the_first_part_is_the_toolbox() {
+        let body = "## What's new\n- Install a mod from an archive\n\n### Engine\n* The engine updates on its own\n- \n### nvmod\nNo bullets here\n- Undo the last change\n";
+        let parts = notes_of(body);
+        assert_eq!(parts.len(), 3);
+        assert_eq!(
+            parts[0],
+            PartNotes {
+                part: TOOLBOX.into(),
+                lines: vec!["Install a mod from an archive".into()]
+            }
+        );
+        assert_eq!(parts[1].part, "Engine");
+        assert_eq!(parts[1].lines, ["The engine updates on its own"]);
+        assert_eq!(parts[2].lines, ["Undo the last change"]);
+    }
+
+    #[test]
+    fn a_body_with_no_bullets_has_no_notes() {
+        assert_eq!(notes_of(""), Vec::new());
+        assert_eq!(notes_of("### Engine\nthanks!\n"), Vec::new());
+    }
+
+    #[test]
+    fn a_newer_release_carries_its_day_and_its_notes() {
+        let list = r#"[{"tag_name":"v0.6.0","html_url":"https://example.invalid/0.6.0","published_at":"2026-11-21T10:00:00Z","body":"- Profiles: switch the whole setup at once\n"}]"#;
+        let r = newer_release("0.5.0", list).unwrap().unwrap();
+        assert_eq!(r.published, "2026-11-21");
+        assert_eq!(
+            r.notes[0].lines,
+            ["Profiles: switch the whole setup at once"]
+        );
+    }
 }
