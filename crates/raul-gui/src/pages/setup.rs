@@ -29,7 +29,7 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
-use raul_ui_model::pages::nexus::{self, KeyStatus, Source};
+use raul_ui_model::pages::nexus::{self, KeyStatus};
 use raul_ui_model::pages::lod::{
     Estimate, Progress as LodProgress, estimate_command, generate_command, parse_estimate,
     read_result, size_words,
@@ -41,7 +41,7 @@ use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key,
 use raul_ui_model::pages::setup::{
     Choice, Existing, FIRST_PROFILE, Far, GB, GameInfo, InstanceStep, ListPlan, Missing, NEEDED_GB,
     PackageSearch, Progress, Starting, State, Step, TtwRun, detect_command, detect_folder_command,
-    init_and_profile_command, init_and_profile_commands, list_install_command,
+    init_and_profile_command, init_and_profile_commands,
     list_preview_command, parse_detect, parse_game_info, parse_list_plan, suggest_storage,
     target_command,
 };
@@ -275,6 +275,14 @@ struct Extras {
     quality_asked: bool,
     /// `raul ttw --resume` continues the run that stopped.
     ttw_resume: bool,
+}
+
+/// The steps the step bar shows: Mods only when the profile is a Mod list.
+fn rail_steps(state: &State) -> Vec<Step> {
+    Step::ALL
+        .into_iter()
+        .filter(|s| *s != Step::Mods || state.has_mods_step())
+        .collect()
 }
 
 /// Where the Nexus key is made.
@@ -1104,7 +1112,7 @@ impl Page for Setup {
     }
 
     fn state_line(&self) -> String {
-        let steps = self.rail_steps();
+        let steps = rail_steps(&self.state);
         let n = steps.iter().position(|s| *s == self.state.step).unwrap_or(0) + 1;
         STATE_STEP
             .replace("{n}", &n.to_string())
@@ -1126,19 +1134,11 @@ impl Page for Setup {
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // The step bar stays under the top bar while the step scrolls.
         if self.state.config.ready().is_some() {
-            let steps = self.rail_steps();
+            let steps = rail_steps(&self.state);
             let names: Vec<&str> = steps.iter().map(|s| rail_name(*s)).collect();
             let at = steps.iter().position(|s| *s == self.state.step).unwrap_or(0);
             stepper::stepper(ui, cx.tokens, &names, at, false);
         }
-    }
-
-    /// The steps the step bar shows: Mods only when the profile is a Mod list.
-    fn rail_steps(&self) -> Vec<Step> {
-        Step::ALL
-            .into_iter()
-            .filter(|s| *s != Step::Mods || self.state.has_mods_step())
-            .collect()
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1814,9 +1814,13 @@ impl Setup {
             }
             return;
         };
+        let ready = match &self.state.list_install {
+            Fetch::Ready(_) => 0,
+            _ => p.installable,
+        };
         let tiles = [
             (MODS_TILE_PRESENT, p.present, Some(t.ok)),
-            (MODS_TILE_READY, p.installable, None),
+            (MODS_TILE_READY, ready, None),
             (MODS_TILE_DOWNLOAD, p.to_download, Some(t.warn)),
             (MODS_TILE_HELD, p.held, None),
         ];
@@ -2260,7 +2264,11 @@ impl Setup {
             Step::Mods => {
                 // Install is added first, so it sits left of Next, and Skip for now left of it, as in the demo.
                 let busy = self.state.list_install == Fetch::Loading;
-                let ready = self.mods_plan().map_or(0, |p| p.installable);
+                // Once the install ran, nothing is left to put in from the dry run.
+                let ready = match &self.state.list_install {
+                    Fetch::Ready(_) => 0,
+                    _ => self.mods_plan().map_or(0, |p| p.installable),
+                };
                 let install = if ready > 0 {
                     MODS_INSTALL.replace("{n}", &ready.to_string())
                 } else {
@@ -3121,6 +3129,7 @@ mod tests {
             started: true,
             left: false,
             finished: false,
+            mods_later: false,
         };
         let mut page = Setup::default();
         page.restore(&stored);

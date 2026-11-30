@@ -191,7 +191,8 @@ impl Exec for Machine {
                     .collect();
                 format!(r#"{{"profile":"Default","mods":[{}]}}"#, rows.join(","))
             }
-            "modlist" => r#"{"list":"beautiful","profile":"Default","dry_run":false,"present":0,"steps":[],"missing":[{"id":"a"},{"id":"b"}],"elsewhere":[],"sort":null}"#.to_owned(),
+            "modlist" if args.iter().any(|a| a == "--dry-run") => r#"{"list":"beautiful","profile":"Default","dry_run":true,"present":0,"steps":[{"result":"would-install"},{"result":"would-install"}],"missing":[],"elsewhere":[],"sort":null}"#.to_owned(),
+            "modlist" => r#"{"list":"beautiful","profile":"Default","dry_run":false,"present":2,"steps":[{"result":"installed"},{"result":"installed"}],"missing":[],"elsewhere":[],"sort":null}"#.to_owned(),
             "lod" if args[1] == "estimate" => r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#.to_owned(),
             "lod" if args[1] == "generate" => {
                 let text = self.lod.lock().unwrap().text();
@@ -291,6 +292,26 @@ fn browse(h: &mut Harness<'static, App>, nth: usize) {
     settle(h);
 }
 
+/// The first line of the Mods step of a Mod list: it is there after Next on the Profile step.
+const MODS_HEAD: &str = "Raul gets the mods of";
+
+/// Installs the two mods of the fake Beautiful list on the Mods step.
+fn install_mods(h: &mut Harness<'static, App>) {
+    h.query_by_label_contains("Install 2 mods")
+        .expect("the Install button of the Mods step")
+        .click();
+    settle(h);
+}
+
+/// Next, and on a Mod list's Mods step, installs the list and goes on from it.
+fn next_past_mods(h: &mut Harness<'static, App>) {
+    press(h, NEXT);
+    if has(h, MODS_HEAD) {
+        install_mods(h);
+        press(h, NEXT);
+    }
+}
+
 fn has(h: &Harness<'static, App>, text: &str) -> bool {
     h.query_by_label_contains(text).is_some()
 }
@@ -349,14 +370,18 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     browse(&mut h, 1);
     press(&mut h, TTW_ADD);
     assert!(has(&h, "TTW added"));
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     // Profile: Beautiful from the start; Next puts in what is there.
-    assert!(has(&h, "2 mods · 2 to download") || has(&h, "to download"));
+    assert!(has(&h, "2 mods · 2 ready in your downloads"));
+    press(&mut h, NEXT);
+    // Mods: Install puts in what is ready, then Next goes on to LOD.
+    assert!(has(&h, MODS_HEAD));
+    install_mods(&mut h);
     press(&mut h, NEXT);
     // LOD: build now.
     press(&mut h, BUILD_NOW);
     assert!(has(&h, "Built"));
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     assert!(has(&h, "You're set."));
     finish(&mut h);
     // Each write ran once, with the arguments of the button that started it.
@@ -436,9 +461,9 @@ fn j1_ttw_skipped_empty_profile_and_lod_later() {
     h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
         .click();
     settle(&mut h);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     press(&mut h, LATER);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     finish(&mut h);
     assert_eq!(m.count(&["ttw"]), 0);
     assert_eq!(m.count(&["lod", "generate"]), 0);
@@ -490,7 +515,7 @@ fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     press(&mut h, BUILD_NOW);
     assert!(has(&h, "lodwright stopped"));
     assert!(has(&h, BUILD_NOW) && has(&h, LATER));
@@ -505,7 +530,7 @@ fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
     settle(&mut h);
     assert!(has(&h, BUILD_NOW));
     press(&mut h, LATER);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     finish(&mut h);
     assert_eq!(m.count(&["lod", "generate"]), 2);
 }
@@ -538,7 +563,7 @@ fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_se
     let mut h = window(&m, Picker::with(held.clone()));
     assert_eq!(h.state().view(), View::Flow(Flow::Setup));
     press(&mut h, START);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     h.get_by_label(BROWSE).click();
     h.run_steps(4);
     h.get_by_label("Leave setup").click();
@@ -604,6 +629,8 @@ fn walk_to(h: &mut Harness<'static, App>, step: usize) {
         go(h, NEXT_NO_TTW, "Pick a starting profile");
     }
     if step >= 7 {
+        go(h, NEXT, MODS_HEAD);
+        install_mods(h);
         go(h, NEXT, "First LOD");
     }
     if step >= 8 {
@@ -657,7 +684,7 @@ fn j1_the_choices_made_so_far_come_back_with_the_step() {
     }
     let mut h = start_app(&m, &file, &storage);
     assert!(has(&h, "Pick a starting profile"));
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     // TTW was skipped before the restart; the Empty card was pressed on the step.
     assert_eq!(m.count(&["ttw"]), 0);
     assert!(
@@ -776,9 +803,9 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     press(&mut h, LATER);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     finish(&mut h);
     // Settings is long: a tall window shows the Setup section without scrolling.
     h.set_size(egui::vec2(1280.0, 2400.0));
@@ -793,11 +820,11 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     assert!(has(&h, START), "Welcome again");
     // On to the Profile step of the second run: the profile has Mods, so the step offers to keep them.
     press(&mut h, START);
-    press(&mut h, NEXT);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
+    next_past_mods(&mut h);
     // The Instance runs on the engine already: the step shows it, with nothing to install.
     assert!(has(&h, "Installed"));
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
     assert!(
@@ -808,7 +835,7 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
         has(&h, "Default · 3 mods on"),
         "the Keep card says what it holds"
     );
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     let installs = m
         .calls()
         .iter()
@@ -827,7 +854,7 @@ fn every_step_has_keyboard_reachable_buttons_with_accessible_names() {
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     settle(&mut h);
-    assert!(has(&h, "step 2 of 8"));
+    assert!(has(&h, "step 2 of 9"));
     for node in h.query_all_by_role(egui::accesskit::Role::Button) {
         let name = node.accesskit_node().label().unwrap_or_default();
         assert!(
@@ -856,7 +883,7 @@ fn reduced_motion_shows_the_working_steps_without_animation() {
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
-    press(&mut h, NEXT);
+    next_past_mods(&mut h);
     h.get_by_label(BUILD_NOW).click();
     until_has(&mut h, STOP);
     assert!(has(&h, STOP));
