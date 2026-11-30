@@ -131,7 +131,7 @@ div.sec{background:var(--raise);border-radius:16px;padding:12px;margin-bottom:12
 .segc button{height:34px;padding:0 16px;border-radius:999px;color:var(--muted);font-weight:500}
 .segc button:hover{color:var(--text)}
 .segc button[aria-pressed="true"],.segc button[aria-selected="true"]{background:var(--accent);color:var(--on-accent);font-weight:700}
-.srch{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;background:var(--raise);color:var(--muted);min-width:240px}
+.srch{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;background:var(--raise2);color:var(--muted);min-width:240px}
 .srch input{background:transparent;border:0;flex:1;min-width:0;color:var(--text)}
 .srch input::placeholder{color:var(--muted)}
 .inp{height:40px;border:0;border-radius:12px;background:var(--sunk);padding:0 12px;color:var(--text);min-width:0}

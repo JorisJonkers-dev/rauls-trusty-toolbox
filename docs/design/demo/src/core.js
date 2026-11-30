@@ -27,6 +27,8 @@ const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role=
 const cbx = (on, act, arg, label) => `<button type="button" class="cb" role="checkbox" ${attrs({ 'aria-checked': String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
 const pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
+/* the one search field: the same shaded pill, icon and height wherever it is used */
+const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
 const fold = (on, act, arg, label) => `<button type="button" class="fold ${on ? 'on' : ''}" aria-expanded="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-arg="${arg}" data-k="${act}:${arg}">${ic('chev', 16)}</button>`;
 const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
@@ -83,6 +85,7 @@ function seedProfile(sd) {
   seedVersions(p, sd);
   p.pics.push({ id: uid(), t: now - 4 * DAY, label: 'Earlier', q: sd.q === 'high' ? 'balanced' : sd.q, look: 0, ex: true });
   p.pics.push({ id: uid(), t: now - 1 * DAY, label: 'Latest', q: sd.q, look: 1, ex: true });
+  p.pics.forEach((r, i) => { r.vid = p.versions[i === 0 ? 0 : p.versions.length - 1].id; });
   return p;
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
