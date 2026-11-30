@@ -42,7 +42,7 @@ fn jobs() -> Jobs {
 
 fn harness(app: App) -> Harness<'static, App> {
     Harness::builder()
-        .with_size([1280.0, 800.0])
+        .with_size([1280.0, 720.0])
         .build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);
             app
@@ -56,6 +56,35 @@ fn save(h: &mut Harness<'_, App>, folder: &Path, name: &str) -> Result<(), Strin
         .map_err(|e| format!("{name}: {e}"))
 }
 
+/// The section heading of the Nexus key card in Settings.
+const NEXUS_SECTION: &str = "Nexus Mods";
+
+/// Scrolls the page until the section named `label` is in view at the top, so a state below the fold is drawn.
+fn scroll_to(h: &mut Harness<'_, App>, label: &str) -> Result<(), String> {
+    h.hover_at(egui::pos2(640.0, 450.0));
+    for _ in 0..30 {
+        h.run_steps(2);
+        let top = h
+            .get_all_by_label(label)
+            .next()
+            .ok_or_else(|| format!("no section {label}"))?
+            .rect()
+            .top();
+        if top <= 170.0 {
+            break;
+        }
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 170.0 - top),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        });
+    }
+    h.run_steps(8);
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let out: PathBuf = std::env::args_os()
         .nth(1)
@@ -67,9 +96,13 @@ fn main() -> Result<(), String> {
     {
         let slug = fixture.page.view().slug();
         let name = format!("{slug}-{}", fixture.name);
+        let nexus = fixture.name.starts_with("nexus-");
         let mut h = harness(App::fixture(fixture, jobs()));
         // A page with a moving progress bar never settles; take the frame after the allowed steps.
         let _ = h.try_run();
+        if nexus {
+            scroll_to(&mut h, NEXUS_SECTION)?;
+        }
         save(&mut h, &out.join(slug), &name)?;
     }
     for name in [

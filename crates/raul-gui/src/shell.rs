@@ -591,10 +591,9 @@ impl App {
                     self.view = view;
                 }
             }
+            // A switch shows no toast: the demo has none for it.
             Do::Profile(id) => {
-                if let Some(toast) = self.profiles.switch(&id) {
-                    self.shell.toast(toast);
-                }
+                self.profiles.switch(&id);
             }
             Do::About => self.dialogs.open(about()),
             Do::OpenMod(name) => open(self, PageId::Mods, Some(Task::OpenMod(name))),
@@ -838,7 +837,7 @@ impl App {
 
     /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
     /// Duplicate, Rename and Delete.
-    /// Switching calls [`Profiles::switch`] and shows its text as a toast; the other four open their dialog.
+    /// Switching calls [`Profiles::switch`] with no toast; the other four open their dialog.
     fn profile_menu(&mut self, anchor: &egui::Response) {
         let t = self.tokens;
         let busy = self
@@ -903,10 +902,9 @@ impl App {
                 }
             });
         match chosen {
+            // A switch shows no toast: the demo has none for it.
             Some(ProfileAction::Switch(id)) => {
-                if let Some(toast) = self.profiles.switch(&id) {
-                    self.shell.toast(toast);
-                }
+                self.profiles.switch(&id);
             }
             Some(ProfileAction::New) => self.open_new_profile(),
             Some(ProfileAction::Duplicate) => {
@@ -1008,13 +1006,13 @@ impl App {
         }
     }
 
-    /// Acts on the answers of the profile dialogs, each with its toast. Each change is made in the Instance too.
+    /// Acts on the answers of the profile dialogs. Each change is made in the Instance too; only a failure and a
+    /// removal say so in a toast, as the demo does.
     fn profile_answers(&mut self) {
         use raul_ui_service::profile_backing as backing;
         if let Some(name) = self.dialogs.take_name(PROFILE_NEW) {
             let id = fresh_profile_id(&self.profiles);
             if self.profiles.create(&name, id).is_ok() {
-                self.shell.toast(format!("Created {name}"));
                 let made = name.clone();
                 self.in_instance(|root| backing::ensure(root, &made));
             }
@@ -1025,7 +1023,6 @@ impl App {
             let from_name = self.profiles.active().name.clone();
             if self.profiles.duplicate(&name, id.clone()).is_ok() {
                 self.copied = Some((id, from));
-                self.shell.toast(format!("Duplicated as {name}"));
                 let made = name.clone();
                 self.in_instance(|root| backing::copy(root, &from_name, &made));
             }
@@ -1033,7 +1030,6 @@ impl App {
         if let Some(name) = self.dialogs.take_name(PROFILE_RENAME) {
             let old = self.profiles.active().name.clone();
             if self.profiles.rename(&name).is_ok() {
-                self.shell.toast("Renamed");
                 let new = name.clone();
                 self.in_instance(|root| backing::rename(root, &old, &new));
             }
