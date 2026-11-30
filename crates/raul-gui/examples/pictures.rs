@@ -75,6 +75,10 @@ fn main() -> Result<(), String> {
         "profile-menu",
         "palette",
         "shortcuts",
+        "profile-new",
+        "profile-duplicate",
+        "profile-rename",
+        "profile-delete",
     ] {
         let mut h = harness(App::new(jobs()));
         h.run();
@@ -96,11 +100,72 @@ fn main() -> Result<(), String> {
                 .next()
                 .ok_or("no profile chip")?
                 .click(),
+            "profile-new" | "profile-duplicate" | "profile-rename" | "profile-delete" => {
+                if name == "profile-delete" {
+                    // The last profile cannot be deleted: make a second one first.
+                    h.get_all_by_label_contains("Profile ")
+                        .next()
+                        .ok_or("no profile chip")?
+                        .click();
+                    h.run_steps(4);
+                    h.get_all_by_label_contains("New profile")
+                        .next()
+                        .ok_or("no menu row")?
+                        .click();
+                    h.run_steps(4);
+                    h.get_by_role(egui::accesskit::Role::TextInput)
+                        .type_text("Hardcore");
+                    h.key_press(egui::Key::Enter);
+                    h.run_steps(4);
+                }
+                h.get_all_by_label_contains("Profile ")
+                    .next()
+                    .ok_or("no profile chip")?
+                    .click();
+                h.run_steps(4);
+                let word = match name {
+                    "profile-new" => "New profile",
+                    "profile-duplicate" => "Duplicate",
+                    "profile-rename" => "Rename",
+                    _ => "Delete",
+                };
+                h.get_all_by_label_contains(word)
+                    .next()
+                    .ok_or("no menu row")?
+                    .click();
+            }
             "palette" => h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K),
             _ => h.get_by_label(msg::SHORTCUTS).click(),
         }
         h.run_steps(4);
         save(&mut h, &out.join("shell"), &format!("shell-{name}"))?;
     }
+    brand_mark_pictures(&out)?;
     Ok(())
+}
+
+/// The brand mark at 160 points as the top bar draws it, and the window icon at 256 pixels, for judging the shape.
+fn brand_mark_pictures(out: &Path) -> Result<(), String> {
+    use raul_gui::icons::{self, Icon};
+    let folder = out.join("shell");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let mut h = Harness::builder().with_size([200.0, 200.0]).build_ui(|ui| {
+        raul_gui::set_up(ui.ctx());
+        let t = raul_gui::theme::DARK;
+        ui.painter().rect_filled(ui.max_rect(), 0.0, t.bg.color());
+        icons::show(ui, Icon::App, 160.0, t.brand.color());
+    });
+    h.run();
+    h.render()?
+        .save(folder.join("brand-mark-large.png"))
+        .map_err(|e| e.to_string())?;
+    let size = raul_gui::app_icon::WINDOW_SIZE;
+    image::save_buffer(
+        folder.join("window-icon.png"),
+        &raul_gui::app_icon::rgba(size),
+        size,
+        size,
+        image::ColorType::Rgba8,
+    )
+    .map_err(|e| e.to_string())
 }
