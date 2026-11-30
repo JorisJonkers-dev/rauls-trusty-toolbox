@@ -92,7 +92,8 @@ profile they were made in, and the bar shows when the player comes back.
 1. **Store: pinned backups.** Snapshots stay `nvmod-backup` snapshots; `prune` skips the ids in `pinned.json`. A
    separate store and `state.json` were rejected (a second restore to keep, and versions lost with the Instance).
 2. **LOD settings (`raul-lod.toml`) are left out of version 1.** A revert can leave the built LOD stale; the LOD page
-   already says so.
+   already says so. *Amended 2026-11-30 (ADR-0027): the settings are part of a version. The built LOD is not; it is
+   kept by its request digest and deleted only when no Profile or version uses it.*
 3. **A restored profile that is changed again:** the bar names the version it was restored from ("Changed since
    <name>") and offers Update or Save as new, with no name asked at once.
 4. **Restore with missing mods is allowed**, after a warning that names how many mods are no longer installed.
