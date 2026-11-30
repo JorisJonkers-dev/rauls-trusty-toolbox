@@ -346,7 +346,7 @@ System or Settings > Advanced, confirm "forgets every choice, profile change and
 
 ### F-SETUP-11 Mods step for a collection profile
 
-Shown after the Profile step when the profile is a collection. Heading "Mods" with the text "Raul gets the mods of <collection> and installs them in order. With a Premium Nexus key it downloads for you.", the Nexus key field, the collection's tiles and list (as on the collection page, F-LISTS-02), and the action bar: Back, "Finish later" (skips the rest of this step and goes on to LOD; the collection keeps what is left on its page), "Open next N pages" and Cancel while a run is going, and Next. Next waits until nothing is left to do ("Next: N to go" while mods are missing).
+Shown after the Profile step when the profile is a collection. Heading "Mods" with the text "Raul gets the mods of <collection> and installs them in order. With a Premium Nexus key it downloads for you.", the Nexus key field, the collection's tiles and list (as on the collection page, F-LISTS-02), and the action bar: Back, "Skip for now" (skips the rest of this step and goes on to LOD; the collection keeps what is left on its page), "Open next N pages" and Cancel while a run is going, and Next. Next waits until nothing is left to do ("Next: N to go" while mods are missing).
 
 - Demo handlers: `A.wizModsLater`, `A.mlOpenTen`, `A.mlCancel`, `A.wizNext`
 - Stories: US-LISTS-12, US-LISTS-06

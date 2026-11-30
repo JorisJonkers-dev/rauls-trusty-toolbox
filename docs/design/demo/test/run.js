@@ -285,12 +285,12 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('engChan', 'rolling')); await w(150); ok((await text()).includes('dev and preview builds included'), 'Rolling says what it offers');
   await click(act('nav', 'system')); await waitText('Checked', 6000); await w(200); ok((await text()).includes('0.26.0-dev') && (await text()).includes('Dev build'), 'Rolling offers the newest engine, marked as a dev build'); await pic('system-engine-rolling');
 
-  // setup Mods step for a collection profile, Finish later
+  // setup Mods step for a collection profile, Skip for now
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
   await click(act('wizProf', 'mlist')); await click(act('wizNext')); await w(300); await pic('wizard-7-mods-step');
   ok((await text()).includes('step 7 of 9') && (await text()).includes('requires Tale of Two Wastelands'), 'a collection profile adds a Mods step that says it requires TTW');
-  await click(act('wizModsLater')); await w(300); ok((await text()).includes('First LOD') || (await text()).includes('LOD'), 'Finish later moves on to LOD'); await pic('wizard-8-lod-after-mods-later');
+  await click(act('wizModsLater')); await w(300); ok((await text()).includes('First LOD') || (await text()).includes('LOD'), 'Skip for now moves on to LOD'); await pic('wizard-8-lod-after-mods-later');
   // enable the mods of a collection for the current profile
   await ready(); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(300); await pic('collection-enable-from-list');
   const mid = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.find(m => c.st.get(m.id) === 'present' && mlProfMod(P(), m)).id; });
