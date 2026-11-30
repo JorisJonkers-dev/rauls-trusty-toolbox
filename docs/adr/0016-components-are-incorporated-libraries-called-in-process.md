@@ -2,7 +2,7 @@
 status: accepted, amended by ADR-0019 and ADR-0018
 date: 2026-11-17
 ---
-Amended (proposed) by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): nv-rs becomes a program with a versioned contract; the linked engine stays as the built-in fallback; every part shows its version.
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): nv-rs becomes a program with a versioned contract; the linked engine stays as the built-in fallback; every part shows its version.
 
 # Components are incorporated: raul links and calls them in process
 

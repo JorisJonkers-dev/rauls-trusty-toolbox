@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-19
 ---
-Amended (proposed) by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the engine build leaves the install unit and updates on its own, reusing this ADR's swap and rollback.
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the engine build leaves the install unit and updates on its own, reusing this ADR's swap and rollback.
 
 # Updating raul replaces it and its packages as one unit, and rolls back
 

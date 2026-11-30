@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-11-18
 ---
-Amended (proposed) by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the set is the launcher plus the built-in engine; an installed engine is outside it and is tested by a compatibility matrix.
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the set is the launcher plus the built-in engine; an installed engine is outside it and is tested by a compatibility matrix.
 
 # The submodule pins and the lock files are the set of Component versions
 

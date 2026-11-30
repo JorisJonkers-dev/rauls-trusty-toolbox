@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
 ---
 # The engine updates on its own, works with any launcher, and every part shows its version
@@ -12,9 +12,9 @@ Today the engine (nv-rs) is linked into `raul` (ADR-0016): one `raul` release ca
 get a newer engine by getting a newer Toolbox, and System shows no part version on purpose. The engine releases
 several times a day (nv-rs v0.24.0 to v0.27.0 so far), the Toolbox does not. This ADR makes the engine a program the
 Toolbox starts and updates by itself, with a contract that only grows, and shows the version of every part in one way.
-It replaces the parts of ADR-0005, 0011, 0016, 0017, 0018 and 0020 listed under "What this replaces". Status is
-*proposed*: the owner approves it before anything in the Toolbox or in nv-rs changes. The demo shows the design first
-(System page, screens 72 to 78).
+It replaces the parts of ADR-0005, 0011, 0016, 0017, 0018 and 0020 listed under "What this replaces". The owner approved
+it on 2026-11-30 with the five decisions at the end. The order of work is: the contract in nv-rs, then the demo's System
+page (screens 72 to 78), then the Toolbox code.
 
 ## Facts this rests on (read in the code on 2026-11-29, not guessed)
 
@@ -37,7 +37,8 @@ It replaces the parts of ADR-0005, 0011, 0016, 0017, 0018 and 0020 listed under 
   (`no_component_version_is_shown_on_the_page`, `raul-gui/src/pages/versions.rs`) guards that. E3 reverses it, so this
   decision changes first and the test with it.
 
-Still to check before this ADR is accepted (each is a task in nv-rs, not an assumption here): what is inside the v0.27.0
+Still to check (each is a task in nv-rs, not an assumption here, and each must be answered before the first engine is
+offered on Stable): what is inside the v0.27.0
 archives and the schema of their manifests; that each runs the same play entry as the linked engine; and what "dev"
 and "preview" mean for support (is a "-dev" Linux build a build the owner would ship to a player?).
 
@@ -177,11 +178,13 @@ the Tale of Two Wastelands package as they are today.
 - **A plug-in loaded into `raul`'s process**: rejected, a crash or a version mismatch would take the window with it;
   the process boundary is what ADR-0016 already chose for the game.
 
-## Decisions the owner may overrule
+## Decisions made (owner, 2026-11-30)
 
 1. The contract is `raul-engine/1`, additive only, with capability ids and a floor (no ceiling).
 2. The linked engine stays as the built-in fallback; an installed engine replaces it for everything or for nothing.
-3. Stable offers only engines the Toolbox tested; Rolling offers the newest. "dev" and "preview" builds are Rolling only
-   until nv-rs says what they mean for support.
+3. **Stable** offers only engines the Toolbox has tested: the list is `engines.toml`, carried by each Toolbox release,
+   one line per engine version that passed the compatibility matrix. **Rolling** offers the newest engine release.
+   "dev" and "preview" builds are Rolling only until nv-rs says what they mean for support.
 4. The engine lives in the storage folder and is outside the Toolbox's install unit.
-5. System shows every part's version with "Updates with the Toolbox" or "Updates on its own".
+5. System shows every part's version with "Updates with the Toolbox" or "Updates on its own"; the channel (Stable or
+   Rolling) is a setting.

@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-11-17
 ---
-Amended (proposed) by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): `raul` reads the engine package.
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): `raul` reads the engine package.
 
 # First-party packages are published on ghcr.io; linked crates stay git tag dependencies
 

@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-11-16
 ---
-Amended (proposed) by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the Rolling channel is designed there (Stable and Rolling, the engine as a program with a contract that only grows).
+Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the Rolling channel is designed there (Stable and Rolling, the engine as a program with a contract that only grows).
 
 # The Rolling engine channel
 
