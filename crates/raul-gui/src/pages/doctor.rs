@@ -38,8 +38,6 @@ crate::texts!(TEXTS {
     RUN = "Run all checks";
     RUN_AGAIN = "Run all checks again";
     CANCEL = "Cancel";
-    INTRO_TITLE = "Check the whole setup";
-    INTRO_BODY = "The Doctor looks at the game folder, the storage, the engine, the load order, LOD and the rest of the setup, and tells you what to fix and where. It only reads: nothing changes until you press a fix.";
     NOT_CHECKED = "Not checked";
     CHECKING = "Checking";
     FOUND = "Found";
@@ -133,6 +131,8 @@ pub struct Doctor {
     done: Option<Done>,
     pending: Pending<()>,
     profile: Option<String>,
+    /// The header parts, refreshed every frame: the summary and the muted rest.
+    shown: [String; 2],
 }
 
 impl Doctor {
@@ -163,6 +163,51 @@ impl Doctor {
     pub fn with_profile(mut self, name: &str) -> Doctor {
         self.profile = Some(name.to_owned());
         self
+    }
+
+    /// The header's coloured summary, and what is muted after it ("Ran just now · Hardcore"; empty before a run).
+    fn summary(&self) -> (String, String) {
+        if let Some(run) = &self.running {
+            let total = run
+                .found
+                .as_ref()
+                .map_or(checks::checks(&SetupState::default()).len(), |f| {
+                    checks::checks(&f.setup).len()
+                });
+            return (
+                STATE_CHECKING
+                    .replace("{n}", &(run.revealed + 1).min(total).to_string())
+                    .replace("{total}", &total.to_string()),
+                String::new(),
+            );
+        }
+        let Some(done) = &self.done else {
+            return (STATE_NOT_RUN.to_owned(), String::new());
+        };
+        let (fails, warns) = counts(&checks::checks(&done.found.setup));
+        let mut parts = Vec::new();
+        if fails > 0 {
+            parts.push(if fails == 1 {
+                STATE_PROBLEM.to_owned()
+            } else {
+                STATE_PROBLEMS.replace("{n}", &fails.to_string())
+            });
+        }
+        if warns > 0 {
+            parts.push(if warns == 1 {
+                STATE_WARNING.to_owned()
+            } else {
+                STATE_WARNINGS.replace("{n}", &warns.to_string())
+            });
+        }
+        if parts.is_empty() {
+            parts.push(STATE_ALL_GOOD.to_owned());
+        }
+        let ran = STATE_RAN.replace(
+            "{ago}",
+            &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
+        );
+        (parts.join(", "), format!("{ran} · {}", self.profile_name()))
     }
 
     fn profile_name(&self) -> &str {
@@ -380,49 +425,40 @@ impl Page for Doctor {
     }
 
     fn state_line(&self) -> String {
-        if let Some(run) = &self.running {
-            let total = run
-                .found
-                .as_ref()
-                .map_or(checks::checks(&SetupState::default()).len(), |f| {
-                    checks::checks(&f.setup).len()
-                });
-            return STATE_CHECKING
-                .replace("{n}", &(run.revealed + 1).min(total).to_string())
-                .replace("{total}", &total.to_string());
+        let (summary, ran) = self.summary();
+        if ran.is_empty() {
+            summary
+        } else {
+            format!("{summary} · {ran}")
         }
-        let Some(done) = &self.done else {
-            return STATE_NOT_RUN.to_owned();
-        };
-        let (fails, warns) = counts(&checks::checks(&done.found.setup));
-        let mut parts = Vec::new();
-        if fails > 0 {
-            parts.push(if fails == 1 {
-                STATE_PROBLEM.to_owned()
-            } else {
-                STATE_PROBLEMS.replace("{n}", &fails.to_string())
+    }
+
+    fn background(&mut self, _cx: &mut PageCx<'_>) {
+        let (summary, ran) = self.summary();
+        self.shown = [summary, ran];
+    }
+
+    fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
+        let [summary, ran] = &self.shown;
+        if summary.is_empty() {
+            return Vec::new();
+        }
+        let mut parts = vec![widgets::SubPart {
+            text: summary,
+            tone: self.state_tone(),
+        }];
+        if !ran.is_empty() {
+            parts.push(widgets::SubPart {
+                text: ran,
+                tone: None,
             });
         }
-        if warns > 0 {
-            parts.push(if warns == 1 {
-                STATE_WARNING.to_owned()
-            } else {
-                STATE_WARNINGS.replace("{n}", &warns.to_string())
-            });
-        }
-        if parts.is_empty() {
-            parts.push(STATE_ALL_GOOD.to_owned());
-        }
-        let ran = STATE_RAN.replace(
-            "{ago}",
-            &ago(done.at.map_or(Duration::ZERO, |at| at.elapsed())),
-        );
-        format!("{} · {ran} · {}", parts.join(", "), self.profile_name())
+        parts
     }
 
     fn state_tone(&self) -> Option<widgets::Tone> {
         if self.running.is_some() {
-            return None;
+            return Some(widgets::Tone::Accent);
         }
         let done = self.done.as_ref()?;
         let (fails, warns) = counts(&checks::checks(&done.found.setup));
@@ -461,22 +497,6 @@ impl Page for Doctor {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         self.advance(cx);
-        if self.running.is_none() && self.done.is_none() {
-            intro(ui);
-        }
-        if let Some(run) = &self.running {
-            let total = run
-                .found
-                .as_ref()
-                .map_or(0, |f| checks::checks(&f.setup).len());
-            let fraction = if total == 0 {
-                None
-            } else {
-                #[allow(clippy::cast_precision_loss)]
-                Some(run.revealed as f32 / total as f32)
-            };
-            widgets::progress(ui, fraction);
-        }
         // What the groups show: a finished run, the run that is on its way (items past the reveal are not checked
         // yet), or, before any run, the list as it stands with nothing checked.
         let (found, revealed): (Findings, usize) = match (&self.running, &self.done) {
@@ -502,13 +522,13 @@ impl Page for Doctor {
             && self.running.is_none()
         {
             let t = *cx.tokens;
-            ui.label(egui::RichText::new(note).color(t.muted.color()));
+            crate::blocks::text_lines(ui, &t, &[note.as_str()]);
         }
         let mut index = 0;
-        for (n, (title, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
+        for (n, (_, items)) in checks::doctor_groups(&list).into_iter().enumerate() {
             let first = index;
             index += items.len();
-            section_counted(ui, GROUP_IDS[n], title, Some(items.len()), |ui| {
+            section_counted(ui, GROUP_IDS[n], GROUP_TITLES[n], Some(items.len()), |ui| {
                 for (i, check) in items.iter().enumerate() {
                     let position = first + i;
                     let shown = if position < revealed {
@@ -550,14 +570,13 @@ enum Shown {
     Pending(bool),
 }
 
-/// The not-run explanation.
-fn intro(ui: &mut egui::Ui) {
-    widgets::card(ui, |ui| {
-        ui.label(egui::RichText::new(INTRO_TITLE).strong());
-        ui.add_space(4.0);
-        ui.label(INTRO_BODY);
-    });
-}
+/// The demo's names of the four groups, in the order of `raul_core::checks::doctor_groups`.
+const GROUP_TITLES: [&str; 4] = [
+    "Game and storage",
+    "Engine and Toolbox",
+    "Mods and plugins",
+    "This profile",
+];
 
 /// One item: its name, the tone tag and, for a result that is not fine, the fix. Returns the page the fix opens
 /// when it was pressed.
@@ -679,10 +698,11 @@ mod tests {
     }
 
     #[test]
-    fn not_run_explains_the_doctor_and_checks_nothing() {
+    fn not_run_checks_nothing_and_has_no_intro_text() {
         let mut h = harness("not-run");
         h.run_steps(3);
-        assert!(h.query_by_label(INTRO_TITLE).is_some());
+        assert!(h.query_by_label_contains("It only reads").is_none());
+        assert!(h.query_by_label("Game and storage").is_some());
         assert!(h.query_by_label(RUN).is_some());
         assert!(h.query_by_label(CANCEL).is_none());
         assert_eq!(h.query_all_by_label(NOT_CHECKED).count(), total());
@@ -696,7 +716,6 @@ mod tests {
         h.run_steps(2);
         assert!(h.query_by_label(CANCEL).is_some());
         assert!(h.query_by_label(RUN).is_none());
-        assert!(h.query_by_label(INTRO_TITLE).is_none());
         assert_eq!(h.query_all_by_label(CHECKING).count(), 1);
         assert_eq!(h.query_all_by_label(NOT_CHECKED).count(), total() - 7);
         assert!(h.query_all_by_label("Found").next().is_some());
@@ -724,10 +743,8 @@ mod tests {
         ] {
             assert!(h.query_all_by_label(fix).next().is_some(), "{fix}");
         }
-        assert!(
-            h.query_by_label("1 problem, 5 warnings · Ran just now · Hardcore")
-                .is_some()
-        );
+        assert!(h.query_by_label("1 problem, 5 warnings").is_some());
+        assert!(h.query_by_label("Ran just now · Hardcore").is_some());
         h.get_by_label(FIX_SHOW_LOAD_ORDER).click();
         h.run_steps(3);
         assert_eq!(h.state().view(), View::Page(PageId::LoadOrder));
