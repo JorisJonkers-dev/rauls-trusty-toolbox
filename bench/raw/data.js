@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796065626063,
+  "lastUpdate": 1796066702824,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18031,6 +18031,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.726160999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "561130532b2a51cf4903257bfe2d21627f759936",
+          "message": "feat(nexus): download queue with md5 and size checks, and modlist fill (#843)\n\n* docs(adr): 0027 Nexus collections are imported by link and planned like mod lists (proposed)\n\n* feat(nexus): the key check says checked, refused or offline\n\nA refused key forgets the remembered account and keeps the key to replace;\nan unreachable Nexus keeps both. The status document carries the result.\n\n* Revert \"feat(nexus): the key check says checked, refused or offline\"\n\nThis reverts commit 58e8e28917192db155c5de3b67e5aff449f71622.\n\n* feat(nexus): download queue with md5 and size checks, and modlist fill\n\n* feat(nexus): download queue with md5 and size checks, and modlist fill\n\nThe Nexus download queue fetches a Mod list's files for a Premium account, checks each\nfile's size and md5 against what Nexus gives, retries a damaged file with a fresh link\n(three attempts), and stops with a plain reason when Premium has ended or Nexus asks to\nslow down. Files already in place and intact are not fetched again, so a stopped run\nresumes by running again. A free account gets the page of each file for a hand download.\n\nraul modlist fill <list> plans what the Profile lacks, fetches it through the queue (or\nnames each page without a key), then installs the list in order with modlist install.\n\n* feat(modlist): modlist fill --json prints one document\n\nThe fill's text lines are not written with --json. One document is printed at the end: what is in place, what a person\nfetches by hand with each page, what failed, why a run stopped, and the install's own document. This is the form\nthe GUI reads for its Mod list step, as modlist install --json already is.\n\n* chore: remove a coverage profile written into the crate folder",
+          "timestamp": "2026-11-30T20:22:27+01:00",
+          "tree_id": "b6e89d7e227e34fdb7aceb7e87a0546dcefc97fe",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/561130532b2a51cf4903257bfe2d21627f759936"
+        },
+        "date": 1796066701512,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.703633,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.686365,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.605332,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.115608,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.914992,
             "unit": "ms"
           }
         ]
