@@ -30,8 +30,15 @@ A player's setting in each game gives degrees of yaw per mouse count:
 - CS2: `degrees_per_count = sensitivity * m_yaw`, with `m_yaw` 0.022 by default.
 - Valorant: `degrees_per_count = sensitivity * 0.07`.
 
-These constants are the games' published values and are to be checked against their current documentation before the
-release that ships the feature (the research cites them, the tests pin the formula, not the constants).
+Sources checked on 2026-11-30:
+
+- CS2 `m_yaw` 0.022: listed as the default in community command references (csdb.gg `m_yaw`, Liquipedia "Mouse Settings").
+  No Valve documentation was found, so this is **not** an official value.
+- Valorant yaw 0.07: listed by converter sites and guides (csdb.gg sensitivity converter, Recharge, Gfinity). No Riot
+  documentation was found; the sources repeat one another. **Not** an official value.
+
+Both stay unconfirmed until checked in the game (rotate a fixed number of counts and measure the turn) or until the
+publisher documents them. The tests pin the formula, not the constants, so a corrected constant changes one line.
 
 ## Decision: the formula
 

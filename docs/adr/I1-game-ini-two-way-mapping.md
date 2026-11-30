@@ -31,9 +31,15 @@ sensitivity = { ini = "Controls:fMouseSensitivity", value = 1.0 }  # written by 
 invert_y    = { ini = "Controls:bInvertYValues", value = false }
 ```
 
-The `ini` keys above are the names the engine reads; the exact section of each key (for example `iFPSClamp`) is to be
-checked against the game's own `Fallout_default.ini` before the first release, and an entry that does not match the
-file is a bug of the mapping, not a reason to guess.
+Key names checked against public sources on 2026-11-30:
+
+- `[Display] bFull Screen`: confirmed in community tweak guides for New Vegas (Step Modifications wiki, Viva New Vegas).
+- `iPresentInterval` (V-sync): confirmed in the same guides (`iPresentInterval=0` disables V-sync).
+- `iFPSClamp`, `iAdapter`, `bBorderless`: only seen in community config dumps and in Fallout 3/4 guides. **Not confirmed for
+  New Vegas.** Each must be checked against the game's own `Fallout_default.ini` before the first release; until then
+  these three are marked unverified in the mapping and the page does not write them.
+
+The section of each key in the table above also follows the community sources, not a Bethesda reference.
 
 ## Ownership: one controller per field
 
@@ -72,9 +78,10 @@ outside Raul. Unmapped text is shown read-only and is never edited from Raul.
 
 ## Open points
 
-- **Global or per Profile.** The owner's brief says the game settings page is global. The demo's settings page shows
-  "Game settings for <profile>" (`docs/design/demo/src/pages.js`, section `s_prof`). The model above is global; the demo
-  must be changed (in its own small PR) or this ADR revised before the page is built.
+- **Global or per Profile: decided, global.** The owner decided this earlier (F-GAME-01 in
+  `docs/redesign/FUNCTIONALITY.md`: one set for every profile). The demo on `origin/main` already shows it that way: the
+  Settings page has no per-profile game section and the Game settings page (`docs/design/demo/src/game.js`) is global.
+  An earlier draft of this ADR said the demo showed a per-profile section; that was read from an outdated checkout.
 - **Frame cap "custom" value** sits beside the list (60, 90, 120, 144, Off), so the model stores the number, and the list
   is only a set of shortcuts to it.
 - **Display choice.** `primary` or a display name is stored as text; the name is resolved against the displays the game
