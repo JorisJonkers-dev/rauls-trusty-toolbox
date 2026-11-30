@@ -239,6 +239,13 @@ fn has(h: &Harness<'static, App>, label: &str) -> bool {
     h.query_by_label(label).is_some()
 }
 
+/// Whether a label reads `word`. The sidebar's entry for the Mods page reads "Installed" too, but it is a button, so
+/// only a label counts.
+fn has_word(h: &Harness<'static, App>, word: &str) -> bool {
+    h.query_all_by_label(word)
+        .any(|n| n.accesskit_node().role() == egui::Role::Label)
+}
+
 fn has_archive(h: &Harness<'static, App>, name: &str) -> bool {
     h.query_all_by_label_contains(name).next().is_some()
 }
@@ -328,7 +335,7 @@ fn a_row_shows_its_real_version_tags_and_facts_and_the_header_counts_the_mods_on
         "its size from the folder"
     );
     assert!(
-        h.query_all_by_label("Installed").next().is_none(),
+        !has_word(&h, "Installed"),
         "it was not installed by this app, so the journal has no day for it"
     );
 }
@@ -343,7 +350,7 @@ fn the_install_day_comes_from_the_journal_and_a_mod_with_a_missing_master_is_cou
     until(&mut h, "the rows", |h| has(h, "5 of 5 on"));
     until(&mut h, "the master check", |h| has(h, "Needs Missing.esm"));
     click(&mut h, "Fresh");
-    until(&mut h, "its facts", |h| has(h, "Installed"));
+    until(&mut h, "its facts", |h| has_word(h, "Installed"));
     assert!(
         has(&h, "Attention 1"),
         "Delta needs a master that is not there"
