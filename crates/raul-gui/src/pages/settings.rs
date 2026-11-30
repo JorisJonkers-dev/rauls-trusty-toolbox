@@ -518,6 +518,18 @@ impl Settings {
         }
     }
 
+    /// What a refused or failed save says, in a block under the card of its row (a row's card holds rows only).
+    fn path_errors(&mut self, ui: &mut egui::Ui, keys: &[Key]) {
+        let t = theme::display(ui.ctx()).tokens();
+        for key in keys {
+            if let Some(f) = self.state.field_mut(*key)
+                && let Save::Refused(why) | Save::Failed(why) = &f.save
+            {
+                error_block(ui, &t, &NOT_SAVED, Some(why));
+            }
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: Option<&str>) {
         let mut leave = None;
@@ -561,6 +573,7 @@ impl Settings {
                 }
             }
         });
+        self.path_errors(ui, &[Key::NewVegas, Key::Fallout3, Key::TtwPackage]);
         section(ui, "storage", SECTION_STORAGE, |ui| {
             if let Some(f) = self.state.field_mut(Key::StorageRoot) {
                 let act = path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true, false, dialog);
@@ -583,6 +596,7 @@ impl Settings {
                 }
             }
         });
+        self.path_errors(ui, &[Key::StorageRoot]);
         if let Some(key) = browse {
             self.browse(cx, key);
         }
@@ -852,10 +866,6 @@ fn path_row(
             act.leave = true;
         }
     });
-    if let Save::Refused(why) | Save::Failed(why) = &f.save {
-        let t = theme::display(ui.ctx()).tokens();
-        error_block(ui, &t, &NOT_SAVED, Some(why));
-    }
     act
 }
 
@@ -1081,19 +1091,9 @@ impl Settings {
                 }
             });
             if checking {
-                super::home::mark(
-                    ui,
-                    t,
-                    super::home::Mark::Working,
-                    NEXUS_CHECKING_SHORT,
-                );
+                super::home::mark(ui, t, super::home::Mark::Working, NEXUS_CHECKING_SHORT);
             } else if failed.is_some() {
-                super::home::mark(
-                    ui,
-                    t,
-                    super::home::Mark::Warning,
-                    NEXUS_NOT_CHECKED_SHORT,
-                );
+                super::home::mark(ui, t, super::home::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
             } else if let Some(p) = premium {
                 if let Some(name) = user {
                     ui.label(RichText::new(name).strong());
