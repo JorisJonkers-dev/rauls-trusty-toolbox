@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796034592162,
+  "lastUpdate": 1796035465229,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17443,6 +17443,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.161055,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d5e724e6fae8c9e46b510e8c40db490e521c42c3",
+          "message": "feat(versions): raul versions list, save, update, discard and revert (#821)\n\n* chore(deps): bump nvmod to 0.22.0\n\n* feat(versions): raul versions list, save, update, discard and revert, with saved snapshots (ADR-0025)\n\n* test(versions): allow the versions command test to run the built binary",
+          "timestamp": "2026-11-30T11:42:22+01:00",
+          "tree_id": "d02b640fd9a40cc8339ab5d50a217cb6447fb476",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d5e724e6fae8c9e46b510e8c40db490e521c42c3"
+        },
+        "date": 1796035464522,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.177483,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.313509,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.226135,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.490359,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.046842,
             "unit": "ms"
           }
         ]
