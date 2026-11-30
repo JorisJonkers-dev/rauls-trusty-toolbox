@@ -51,7 +51,6 @@ crate::texts!(TEXTS {
     AVAILABLE_NOTE = "The version you run now is kept, so you can go back.";
     CHECK_AGAIN = "Check again";
     TITLE_NEWEST = "Up to date";
-    SECTION_DETAILS = "Details";
     TOOLBOX_LABEL = "Raul's Toolbox";
     CHECK_UPDATES = "Check for updates";
     UPDATE = "Update";
@@ -60,7 +59,6 @@ crate::texts!(TEXTS {
     UPDATE_NEWEST = "This is the newest release.";
     UPDATE_FOUND = "Version {version} is out; you run {current}.";
     UPDATE_OPEN = "Release page";
-    UPDATE_NOTE = "Every step is yours to run: nothing is looked up or downloaded until you press its button. An update replaces the Toolbox and everything that comes with it, and the version before is kept so you can go back.";
     DOWNLOAD = "Download update";
     INSTALL = "Install update";
     RESTART = "Restart";
@@ -281,6 +279,7 @@ impl Page for Versions {
     fn state_line(&self) -> String {
         match &self.state.update {
             Update::Checking => STATE_CHECKING,
+            Update::Checked { newer: Some(_), .. } if self.installed() => STATE_NEWEST,
             Update::Checked { newer: Some(_), .. } => STATE_NEWER,
             Update::Checked { newer: None, .. } => STATE_NEWEST,
             Update::Idle | Update::Failed(_) => STATE_IDLE,
@@ -290,6 +289,7 @@ impl Page for Versions {
 
     fn state_tone(&self) -> Option<widgets::Tone> {
         match self.state.update {
+            Update::Checked { newer: Some(_), .. } if self.installed() => Some(widgets::Tone::Ok),
             Update::Checked { newer: Some(_), .. } => Some(widgets::Tone::Info),
             Update::Checked { newer: None, .. } => Some(widgets::Tone::Ok),
             _ => None,
@@ -302,7 +302,8 @@ impl Page for Versions {
 
     fn nav_facts(&self) -> super::NavFacts {
         super::NavFacts {
-            update_available: matches!(self.state.update, Update::Checked { newer: Some(_), .. }),
+            update_available: !self.installed()
+                && matches!(self.state.update, Update::Checked { newer: Some(_), .. }),
             ..super::NavFacts::default()
         }
     }
@@ -353,12 +354,9 @@ impl Page for Versions {
             // The check cannot run from this window yet; it is not tried again on every frame.
             self.state.update = Update::Idle;
         }
-        if self.status_card(ui, cx) && self.state.can_check_updates() && !self.state.busy() {
-            self.do_primary(cx);
-        }
+        self.status_card(ui, cx);
         self.parts_card(ui, cx);
         self.kept_card(ui, cx);
-        self.details_card(ui, cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -371,6 +369,11 @@ impl Page for Versions {
 }
 
 impl Versions {
+    /// Whether the newer release is installed already: it needs a restart, and is no longer out.
+    fn installed(&self) -> bool {
+        matches!(self.state.apply, Apply::Installed(_))
+    }
+
     /// Runs what the primary button does now: the next step of an update, or a new check.
     fn do_primary(&mut self, cx: &mut PageCx<'_>) {
         match self.state.next_step() {
@@ -471,12 +474,11 @@ impl Versions {
         true
     }
 
-    /// Returns true when the Update button of the "Update available" banner was pressed.
-    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) -> bool {
+    /// The banner at the top for the update check; the update itself is the button of the action bar.
+    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let mut update = false;
         if self.apply_card(ui, &t) {
-            return false;
+            return;
         }
         if let Some(reason) = self.state.not_updatable() {
             banner(
@@ -488,7 +490,7 @@ impl Versions {
                 false,
                 |_| (),
             );
-            return false;
+            return;
         }
         match &self.state.update {
             Update::Idle => {}
@@ -510,13 +512,6 @@ impl Versions {
                     Some(AVAILABLE_NOTE),
                     false,
                     |ui| {
-                        update = widgets::small_button_icon(
-                            ui,
-                            ButtonKind::Primary,
-                            Some(Icon::Dl),
-                            UPDATE,
-                        )
-                        .clicked();
                         if widgets::small_button(ui, ButtonKind::Ghost, UPDATE_OPEN).clicked() {
                             cx.dialogs.open(Dialog::info(
                                 UPDATE_DIALOG,
@@ -545,14 +540,17 @@ impl Versions {
                 widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
             }
         }
-        update
     }
 
     /// The parts card: the Toolbox with its version, and the parts that ship inside it, each with a status tag.
     fn parts_card(&self, ui: &mut egui::Ui, cx: &PageCx<'_>) {
         let t = *cx.tokens;
         let version = self.state.raul().map(str::to_owned);
-        let newer = self.state.newer().map(|r| r.version.clone());
+        let newer = self
+            .state
+            .newer()
+            .filter(|_| !self.installed())
+            .map(|r| r.version.clone());
         widgets::card(ui, |ui| {
             let header = widgets::section_header(ui, SECTION_PARTS);
             widgets::header_hint(ui, &header.rect, PARTS_HINT);
@@ -644,24 +642,6 @@ impl Versions {
         if back {
             self.go_back(cx);
         }
-    }
-
-    /// The details block, with one button that copies it.
-    fn details_card(&self, ui: &mut egui::Ui, cx: &PageCx<'_>) {
-        let t = *cx.tokens;
-        let text = self
-            .state
-            .details(std::env::consts::OS, std::env::consts::ARCH);
-        widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_DETAILS);
-            ui.add(egui::Label::new(RichText::new(&text).monospace().color(t.text.color())).wrap());
-            ui.add_space(8.0);
-            if widgets::small_button(ui, ButtonKind::Ghost, COPY_DETAILS).clicked() {
-                ui.ctx().copy_text(text);
-            }
-            ui.add_space(8.0);
-            note(ui, &t, UPDATE_NOTE);
-        });
     }
 }
 
@@ -1230,22 +1210,34 @@ mod tests {
     }
 
     #[test]
-    fn the_details_block_names_the_version() {
+    fn there_is_no_details_block_and_one_update_button() {
         let exec = Arc::new(Recording::default());
         let mut h = harness("active", exec);
         h.run_steps(4);
-        assert!(
-            h.query_by_label(COPY_DETAILS).is_some(),
-            "the details can be copied"
-        );
-        assert!(
-            h.query_by_label_contains("Update check: not checked")
-                .is_some()
-        );
-        assert!(
-            h.query_by_label_contains("Toolbox version: 0.2.0")
-                .is_some(),
-            "the details carry the version the page reads"
-        );
+        assert!(h.query_by_label(COPY_DETAILS).is_none());
+        assert!(h.query_by_label_contains("Toolbox version:").is_none());
+        h.get_by_label(CHECK_UPDATES).click();
+        wait_for_label(&mut h, DOWNLOAD);
+        assert_eq!(h.query_all_by_label(UPDATE).count(), 0);
+        assert_eq!(h.query_all_by_label(DOWNLOAD).count(), 1);
+    }
+
+    #[test]
+    fn once_the_update_is_installed_it_is_no_longer_out() {
+        let mut page = Versions::with(State {
+            update: Update::Checked {
+                raul: "0.2.0".into(),
+                newer: Some(Release {
+                    version: "0.3.0".into(),
+                    url: "u".into(),
+                }),
+            },
+            ..State::default()
+        });
+        assert_eq!(page.state_line(), STATE_NEWER);
+        assert!(page.nav_facts().update_available);
+        page.state.apply = Apply::Installed("0.3.0".into());
+        assert_eq!(page.state_line(), STATE_NEWEST);
+        assert!(!page.nav_facts().update_available);
     }
 }

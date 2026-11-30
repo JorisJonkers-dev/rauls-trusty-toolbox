@@ -10,7 +10,6 @@ use super::home::{
     BANNER_HIDDEN_TOAST, BannerAction, Mark, icon, revert_to_stable, run_stability_test,
     untested_banner,
 };
-use super::mods::magnifier;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
@@ -48,7 +47,7 @@ crate::texts!(TEXTS {
     STATE_UNDOING = "Restoring the old order";
     STATE_CHANGING = "Changing a plugin";
     STATE_UNTESTED = "untested change";
-    SORT = "Sort";
+    SORT = "Sort…";
     APPLY = "Apply {n} moves";
     APPLY_ONE = "Apply 1 move";
     CANCEL = "Cancel";
@@ -87,7 +86,6 @@ crate::texts!(TEXTS {
     ALREADY_SORTED_BODY = "Every plugin is where the masterlist wants it.";
     RESTORE_NOTE = "A restore point is made first, and Undo stays after.";
     SECTION_PLUGINS = "Your plugins";
-    SECTION_LIST = "About the list";
     APPLIED_STATUS = "Load order applied. Undo restores the old one.";
     NOTHING_STATUS = "Nothing to change: the order was already sorted.";
     UNDONE_STATUS = "Previous order restored.";
@@ -165,6 +163,8 @@ pub struct LoadOrder {
     refocus: Option<String>,
     /// The setup changed since the last stability pass (as the shell last said).
     untested: bool,
+    /// The header's sub line as parts with their tones, as the page last drew it.
+    header_parts: Vec<(String, Option<Tone>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +183,41 @@ enum Job {
 const SWITCH_DIALOG: &str = "load-order-generated-off";
 
 impl LoadOrder {
+    /// The demo's header line as parts: the counts muted, the plugins out of order and "untested change" orange.
+    /// Empty (the plain state line) while the page reads or works.
+    fn parts(&self) -> Vec<(String, Option<Tone>)> {
+        let s = &self.state;
+        let mut parts: Vec<(String, Option<Tone>)> = match s.phase {
+            Phase::Listed | Phase::Applied if !s.current.is_empty() => {
+                let ooo = s.out_of_order().len();
+                let mut v = vec![
+                    (format!("{} plugins", s.current.len()), None),
+                    (format!("{} active", s.active()), None),
+                ];
+                if ooo > 0 {
+                    v.push((format!("{ooo} out of order"), Some(Tone::Warn)));
+                }
+                v
+            }
+            Phase::Preview => vec![
+                (format!("{} plugins", s.proposed.len()), None),
+                (
+                    match s.moves().len() {
+                        0 => STATE_SORTED.to_owned(),
+                        1 => "preview, 1 move".to_owned(),
+                        n => format!("preview, {n} moves"),
+                    },
+                    None,
+                ),
+            ],
+            _ => return Vec::new(),
+        };
+        if self.untested {
+            parts.push((STATE_UNTESTED.to_owned(), Some(Tone::Warn)));
+        }
+        parts
+    }
+
     /// The page in `state`, as a fixture shows it; it reads nothing by itself until its Instance changes.
     pub fn with(state: State) -> LoadOrder {
         LoadOrder {
@@ -350,42 +385,22 @@ impl LoadOrder {
 
     /// The search field and the All / Out of order filter.
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, ooo: usize) {
-        ui.horizontal_wrapped(|ui| {
-            egui::Frame::new()
-                .fill(t.raise2.color())
-                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
-                .inner_margin(egui::Margin::symmetric(16, 0))
-                .show(ui, |ui| {
-                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
-                    ui.set_width(240.0);
-                    ui.horizontal_centered(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        magnifier(ui, rect.center(), t);
-                        let width = ui.available_width();
-                        ui.add_sized(
-                            [width, 24.0],
-                            egui::TextEdit::singleline(&mut self.state.query)
-                                .hint_text(SEARCH_HINT)
-                                .frame(egui::Frame::NONE)
-                                .align(egui::Align2::LEFT_CENTER),
-                        );
-                    });
-                });
-            let labels = vec![
-                format!("{FILTER_ALL} {}", self.state.current.len()),
-                format!("{FILTER_OUT_OF_ORDER} {ooo}"),
-            ];
-            let at = usize::from(self.state.filter == Filter::OutOfOrder);
-            if let Some(i) = segmented(ui, &labels, at) {
-                self.state.filter = if i == 0 {
-                    Filter::All
-                } else {
-                    Filter::OutOfOrder
-                };
-            }
-        });
-        ui.add_space(12.0);
+        let labels = vec![
+            format!("{FILTER_ALL} {}", self.state.current.len()),
+            format!("{FILTER_OUT_OF_ORDER} {ooo}"),
+        ];
+        let at = usize::from(self.state.filter == Filter::OutOfOrder);
+        let chosen =
+            crate::blocks::search_bar(ui, t, &mut self.state.query, SEARCH_HINT, 240.0, |ui| {
+                segmented(ui, &labels, at)
+            });
+        if let Some(i) = chosen {
+            self.state.filter = if i == 0 {
+                Filter::All
+            } else {
+                Filter::OutOfOrder
+            };
+        }
     }
 
     /// A locked section of the game's own plugins: its count and "always on", folded by a click on the header.
@@ -621,48 +636,21 @@ impl LoadOrder {
         self.run(cx, if on { Job::Enable } else { Job::Disable });
     }
 
-    /// One line under the list when it holds the stub of a packed LOD Mod: what it is, and what happens when it is off.
-    fn generated_note(&self, ui: &mut egui::Ui, t: &Tokens) {
-        let rows = if matches!(self.state.phase, Phase::Preview | Phase::Applying) {
-            &self.state.proposed
-        } else {
-            &self.state.current
-        };
-        let Some(stub) = rows.iter().find(|p| is_generated_lod(&p.name)) else {
-            return;
-        };
-        let (mark, text) = if stub.active {
-            (Mark::Info, GENERATED_NOTE)
-        } else {
-            (Mark::Warning, GENERATED_OFF)
-        };
-        widgets::card(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                icon(ui, t, mark);
-                ui.add(egui::Label::new(text.replace("{name}", &stub.name)).wrap());
-            });
-        });
-    }
-
     /// The note under the header for the current step.
     fn step_note(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) -> bool {
         match self.state.phase {
             Phase::Loading if self.state.current.is_empty() => {
-                widgets::card(ui, |ui| waiting(ui, t, READING, &list_command(instance)));
+                waiting(ui, t, READING, &list_command(instance));
                 return false;
             }
             Phase::Sorting => {
-                widgets::card(ui, |ui| waiting(ui, t, SORTING, &preview_command(instance)));
+                waiting(ui, t, SORTING, &preview_command(instance));
             }
             Phase::Applying => {
-                widgets::card(ui, |ui| {
-                    waiting(ui, t, STATE_APPLYING, &apply_command(instance));
-                });
+                waiting(ui, t, STATE_APPLYING, &apply_command(instance));
             }
             Phase::Undoing => {
-                widgets::card(ui, |ui| {
-                    waiting(ui, t, STATE_UNDOING, &undo_command(instance));
-                });
+                waiting(ui, t, STATE_UNDOING, &undo_command(instance));
             }
             Phase::Changing => {
                 if let Some(name) = &self.target {
@@ -676,7 +664,7 @@ impl LoadOrder {
                     } else {
                         enable_command(instance, name)
                     };
-                    widgets::card(ui, |ui| waiting(ui, t, CHANGING, &command));
+                    waiting(ui, t, CHANGING, &command);
                 }
             }
             Phase::Preview => self.moves_card(ui, t),
@@ -721,14 +709,34 @@ impl LoadOrder {
             for m in moves {
                 let n = m.from.abs_diff(m.to).to_string();
                 let text = if m.up() { TAG_UP } else { TAG_DOWN };
-                widgets::Row {
-                    title: &m.name,
-                    sub: None,
-                    selected: false,
-                }
-                .show(ui, |ui| {
-                    let arrow = if m.up() { Icon::Up } else { Icon::Down };
-                    widgets::tag_icon(ui, Tone::Accent, Some(arrow), &text.replace("{n}", &n));
+                widgets::row_frame(ui, false, |ui| {
+                    let size = egui::vec2(ui.available_width(), 30.0);
+                    ui.allocate_ui_with_layout(
+                        size,
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            let arrow = if m.up() { Icon::Up } else { Icon::Down };
+                            widgets::tag_icon(
+                                ui,
+                                Tone::Accent,
+                                Some(arrow),
+                                &text.replace("{n}", &n),
+                            );
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&m.name)
+                                                .monospace()
+                                                .color(t.text.color()),
+                                        )
+                                        .truncate(),
+                                    );
+                                },
+                            );
+                        },
+                    );
                 });
             }
             ui.label(RichText::new(RESTORE_NOTE).color(t.muted.color()));
@@ -757,11 +765,23 @@ impl Page for LoadOrder {
 
     fn state_line(&self) -> String {
         let line = state_text(&self.state);
-        if self.untested && matches!(self.state.phase, Phase::Listed | Phase::Applied) {
+        if self.untested
+            && matches!(
+                self.state.phase,
+                Phase::Listed | Phase::Applied | Phase::Preview
+            )
+        {
             format!("{line} · {STATE_UNTESTED}")
         } else {
             line
         }
+    }
+
+    fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
+        self.header_parts
+            .iter()
+            .map(|(text, tone)| widgets::SubPart { text, tone: *tone })
+            .collect()
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -775,6 +795,20 @@ impl Page for LoadOrder {
             severity: Severity::Warning,
             count: u32::try_from(errors).unwrap_or(u32::MAX),
         })
+    }
+
+    /// While the banner shows, the setup is untested: the header says so. Otherwise the Mods page knows.
+    fn nav_facts(&self) -> super::NavFacts {
+        let shown = self.untested
+            && matches!(
+                self.state.phase,
+                Phase::Listed | Phase::Applied | Phase::Preview
+            );
+        super::NavFacts {
+            enabled_mods: shown.then_some(1),
+            known_stable: shown.then_some(false),
+            ..super::NavFacts::default()
+        }
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -836,6 +870,7 @@ impl Page for LoadOrder {
         }
         self.take_answers(cx);
         self.untested = cx.shell.untested == Untested::Shown;
+        self.header_parts = self.parts();
         // The answer counts only while the list rests as it was read, and for the plugin the dialog named.
         if let Some(answer) = cx.dialogs.take_answer(SWITCH_DIALOG) {
             if answer == Answer::Confirmed
@@ -865,10 +900,16 @@ impl Page for LoadOrder {
                 .copied()
                 .unwrap_or(LIST_FAILED);
             error_block(ui, &t, &e, Some(&p.cause));
-            ui.add_space(12.0);
+        }
+        if !self.step_note(ui, &t, &instance) {
+            return;
         }
         if cx.shell.untested == Untested::Shown {
-            match untested_banner(ui, &t, cx.shell.can_revert_stable) {
+            // The banner brings its own gap below it.
+            let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+            let answer = untested_banner(ui, &t, cx.shell.can_revert_stable);
+            ui.spacing_mut().item_spacing.y = gap;
+            match answer {
                 Some(BannerAction::Run) => run_stability_test(cx),
                 Some(BannerAction::Revert) => revert_to_stable(cx),
                 Some(BannerAction::NotNow) => {
@@ -878,20 +919,6 @@ impl Page for LoadOrder {
                 None => {}
             }
         }
-        if !self.step_note(ui, &t, &instance) {
-            return;
-        }
-        if !self.state.notes.is_empty() && self.state.phase == Phase::Preview {
-            widgets::card(ui, |ui| {
-                widgets::section_header(ui, SECTION_LIST);
-                for m in &self.state.notes {
-                    ui.horizontal_top(|ui| {
-                        icon(ui, &t, mark_of(m.kind));
-                        ui.add(egui::Label::new(&m.text).wrap());
-                    });
-                }
-            });
-        }
         if self.state.current.is_empty() && self.state.proposed.is_empty() {
             widgets::card(ui, |ui| {
                 widgets::section_header(ui, SECTION_PLUGINS);
@@ -899,7 +926,6 @@ impl Page for LoadOrder {
             });
         } else {
             let (toggled, wanted) = self.table(ui, &t);
-            self.generated_note(ui, &t);
             if let Some((name, on)) = toggled {
                 self.switched(cx, &instance, name, on);
             } else if let Some(m) = wanted {
@@ -1169,6 +1195,25 @@ fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
             )
             .truncate(),
         );
+    }
+    if generated {
+        let (mark, text, colour) = if p.active {
+            (Mark::Info, GENERATED_NOTE, t.muted)
+        } else {
+            (Mark::Warning, GENERATED_OFF, t.warn)
+        };
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            icon(ui, t, mark);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(text.replace("{name}", &p.name))
+                        .size(widgets::sizes::ROW_SUB_SIZE)
+                        .color(colour.color()),
+                )
+                .wrap(),
+            );
+        });
     }
     for need in p.needs() {
         ui.horizontal_top(|ui| {
@@ -1456,7 +1501,14 @@ pub fn fixtures() -> Vec<Fixture> {
         }),
         fixture("sections", with_sections()),
         fixture("sorting", sorting),
-        fixture("preview", preview()),
+        Fixture {
+            shell: ShellState {
+                untested: Untested::Shown,
+                active_profile: "Hardcore".to_owned(),
+                ..fixture("preview", State::default()).shell
+            },
+            ..fixture("preview", preview())
+        },
         fixture("sorted", sorted),
         fixture("applying", applying),
         fixture("applied", applied),
@@ -1602,6 +1654,55 @@ mod tests {
             text: "[x](y)".into(),
         });
         assert_eq!(m.text, "x");
+    }
+
+    #[test]
+    fn the_preview_shows_the_untested_banner_after_the_moves_and_no_masterlist_card() {
+        use egui_kittest::kittest::Queryable;
+        let fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "preview")
+            .unwrap();
+        let app = App::fixture(fixture, Jobs::new(Arc::new(Silent)).scripted(&[]));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h.get_by_label_contains("This mod setup hasn't been tested yet");
+        h.get_by_label("Not tested yet");
+        assert!(h.query_by_label("About the list").is_none());
+        let moves = h.get_by_label_contains("The 3 moves").rect().top();
+        let banner = h.get_by_label_contains("hasn't been tested").rect().top();
+        assert!(moves < banner, "the banner follows the moves");
+        assert_eq!(SORT, "Sort…");
+    }
+
+    #[test]
+    fn the_header_line_colours_what_is_out_of_order_and_untested() {
+        let mut page = LoadOrder::with(listed(CURRENT));
+        page.untested = true;
+        let parts = page.parts();
+        assert_eq!(parts[0], ("7 plugins".to_owned(), None));
+        assert_eq!(
+            parts.last().unwrap(),
+            &("untested change".to_owned(), Some(Tone::Warn))
+        );
+        let mut s = listed(CURRENT);
+        s.current[0].masters = vec![Master {
+            name: CURRENT[1].to_owned(),
+            present: true,
+            active: true,
+        }];
+        let page = LoadOrder::with(s);
+        assert!(
+            page.parts()
+                .iter()
+                .any(|(t, tone)| t.ends_with("out of order") && *tone == Some(Tone::Warn))
+        );
+        assert_eq!(LoadOrder::with(State::default()).parts().len(), 0);
     }
 
     #[test]

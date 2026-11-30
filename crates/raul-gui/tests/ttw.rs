@@ -416,8 +416,13 @@ fn the_flow_reviews_with_a_dry_run_then_installs_the_mod() {
             .is_file()
     );
     assert!(
-        h.query_by_label("Example.esm").is_some(),
-        "the plugins are listed"
+        h.query_by_label("Tale of Two Wastelands is in your mods")
+            .is_some(),
+        "the short Done card shows"
+    );
+    assert!(
+        h.query_by_label("Example.esm").is_none(),
+        "the plugins are not listed"
     );
 }
 
