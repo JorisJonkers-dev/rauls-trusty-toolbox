@@ -35,6 +35,18 @@ const PICTURE_HEIGHT: f32 = 290.0;
 /// How tall the list of choices may grow before it scrolls, with and without the picture above it.
 const OPTIONS_HEIGHT_WITH_PICTURE: f32 = 160.0;
 const OPTIONS_HEIGHT: f32 = 380.0;
+/// What the options page needs besides the picture and the choices (title, page line, group titles, the buttons and the
+/// dialog's padding), with room for large text: the picture and the choices share the rest of the window.
+const OPTIONS_CHROME: f32 = 340.0;
+
+/// The heights of the picture and of the choices under it in a window `screen` high: the full sizes where they fit, less
+/// in a small window, so that Next stays inside it.
+fn pictured_heights(screen: f32) -> (f32, f32) {
+    let room = (screen - OPTIONS_CHROME).max(0.0);
+    let picture = (room * 0.6).clamp(60.0, PICTURE_HEIGHT);
+    let options = (room - picture).clamp(60.0, OPTIONS_HEIGHT_WITH_PICTURE);
+    (picture, options)
+}
 
 /// `size` scaled to fit `width` by `height`, keeping its proportions; larger than it is only when `grow`.
 fn fit(size: egui::Vec2, width: f32, height: f32, grow: bool) -> (f32, f32) {
@@ -957,7 +969,7 @@ impl Panel {
         let mut touched = None;
         egui::ScrollArea::vertical()
             .max_height(if pictures_here {
-                OPTIONS_HEIGHT_WITH_PICTURE
+                pictured_heights(ui.ctx().content_rect().height()).1
             } else {
                 OPTIONS_HEIGHT
             })
@@ -1063,7 +1075,12 @@ impl Panel {
             .show(ui, |ui| {
                 let width = ui.available_width();
                 let size = texture.size_vec2();
-                let (w, h) = fit(size, width, PICTURE_HEIGHT, true);
+                let (w, h) = fit(
+                    size,
+                    width,
+                    pictured_heights(ui.ctx().content_rect().height()).0,
+                    true,
+                );
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(width, h), egui::Sense::hover());
                 let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h));
                 let response = ui.put(
@@ -1097,6 +1114,8 @@ impl Panel {
                 ui.add_space(6.0);
             });
         if open {
+            // The picture shown by default (no option pointed at yet) is the one that opens.
+            self.shown = Some(key);
             self.zoomed = true;
         }
     }
@@ -1587,6 +1606,21 @@ pub const PANEL_TEXTS: &[(&str, &str)] = TEXTS;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_picture_and_the_choices_shrink_in_a_small_window_and_keep_their_sizes_in_a_big_one() {
+        assert_eq!(
+            super::pictured_heights(1000.0),
+            (super::PICTURE_HEIGHT, super::OPTIONS_HEIGHT_WITH_PICTURE)
+        );
+        let (picture, options) = super::pictured_heights(480.0);
+        assert!(picture < super::PICTURE_HEIGHT && options <= super::OPTIONS_HEIGHT_WITH_PICTURE);
+        assert_eq!(
+            super::pictured_heights(0.0),
+            (60.0, 60.0),
+            "never below a sliver"
+        );
+    }
+
     use super::*;
 
     /// A valid picture of `w` x `h`, written here.

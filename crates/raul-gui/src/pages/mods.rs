@@ -3333,7 +3333,11 @@ mod tests {
     #[test]
     fn the_header_counts_the_mods_and_the_enabled_ones() {
         let page = Mods::with(listed());
-        assert_eq!(page.state_line(), "5 of 6 on");
+        assert_eq!(
+            page.state_line(),
+            "4 of 5 on",
+            "the generated LOD card is not a mod of the list"
+        );
         let mut one = State::default();
         one.listed("Default".into(), entries(&["Only"]));
         assert_eq!(Mods::with(one).state_line(), "1 of 1 on");
