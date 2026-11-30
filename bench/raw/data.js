@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796035465229,
+  "lastUpdate": 1796035760277,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17492,6 +17492,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.046842,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e7d8a523666b68129732b1d90d7d7f7522010639",
+          "message": "feat(gui): the delete dialog counts the saved versions that hold the mod (#825)\n\n* chore(deps): bump nvmod to 0.22.0\n\n* feat(versions): raul versions list, save, update, discard and revert, with saved snapshots (ADR-0025)\n\n* test(versions): allow the versions command test to run the built binary\n\n* feat(gui): the delete dialog says how many saved versions of each profile hold the mod",
+          "timestamp": "2026-11-30T11:47:14+01:00",
+          "tree_id": "05f14293f809780595f37c975c11a4b7ab053104",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e7d8a523666b68129732b1d90d7d7f7522010639"
+        },
+        "date": 1796035759042,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2603139999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.575882,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.067171,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.110734,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.41315,
             "unit": "ms"
           }
         ]
