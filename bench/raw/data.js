@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796060039036,
+  "lastUpdate": 1796060353169,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17884,6 +17884,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.980609,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e00fba6716e5dbd57fd510cb2b79fd39c329a35",
+          "message": "feat(gui): Installed page wording as in the demo (#830)\n\n* feat(gui): Installed page wording as in the demo: Enabled, Disabled, Search mods\n\n* fix(gui): the filter pill squeezes its padding in a narrow window instead of leaving it\n\n* fix(gui): count the filter cells without a lossy cast",
+          "timestamp": "2026-11-30T17:36:37Z",
+          "tree_id": "2f9f29d3a6126c583cbc02377d6178992a6cd236",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1e00fba6716e5dbd57fd510cb2b79fd39c329a35"
+        },
+        "date": 1796060351960,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.7208229999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.790941,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 54.53805,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.192673,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.088361999999998,
             "unit": "ms"
           }
         ]
