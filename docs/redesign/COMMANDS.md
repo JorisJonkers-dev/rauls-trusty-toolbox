@@ -40,7 +40,7 @@ Status words:
 | `lod plan`, `lod estimate`, `lod generate` | LOD page: Build, estimate, progress, details | shown (F-LOD-01 to F-LOD-05) |
 | `lod mods` | Mods: the row `Generated LOD (<profile>)` with the `Generated` tag, `LOD out of date` or `LOD may be out of date`, and `Off` | new in this change (F-EXTRA-08) |
 | `lod settings show/set/unset/reset` | LOD settings: Fine-tune, Restore defaults | shown (F-LOD-05) |
-| `lod settings undo` | LOD settings: "Undo last change" | new in this change (F-LOD-05) |
+| `lod settings undo` | LOD settings: "Undo restore" | new in this change (F-LOD-05) |
 | `stable record/show/revert` | Test tab: known stable setups, "Revert to last stable" | shown (F-TEST-02, F-VERS-03) |
 | `addons list`, `addons apply` | Mods: the row tag "Made by raul"; raul adds the add-on when its mod is installed | new in this change (F-EXTRA-01); `apply` by hand is CLI only on purpose, as raul does it at setup and before every run |
 | `modlist list`, `show` | Mods > Mod lists: choose a list; the plan | new in this change (F-LISTS-01, F-LISTS-02) |

@@ -756,9 +756,9 @@ Presets with description and estimate "X GB · about N min"; picking one clears 
 
 ### F-LOD-05 LOD settings page
 
-Separate page: Distance slider 1-5 (Near to Very far), texture size 256/512/1024, tree density, Far desert plants switch; "Undo last change" (`raul lod settings undo`), Restore defaults and Done; "Custom" tag on LOD.
+Separate page: Distance slider 1-5 (Near to Very far), texture size 256/512/1024, tree density, Far desert plants switch; "Undo restore" (`raul lod settings undo`: it brings back what the last Restore defaults changed, and is off once anything changes after it), Restore defaults and Done; "Custom" tag on LOD. Restore defaults asks once (`Restore the default LOD settings?`, `These change:` with each changed setting, "Allow output in a git folder stays as it is"). Under Fine-tune a folded **Advanced settings** card, closed on every visit: a warning, a one-time "I understand that wrong values can leave distant land missing, slow or broken." and then the settings the app has (the worlds, what is built, which plugins and records to leave out, workers, memory; behind the lock: the git folder switch, object and land face trimming, water options, texture repeats, packing, and for terrain levels 4, 8, 16 and 32 the quality, vertex cap, texture sizes, shine and skirts). Each saves when it is left (`Setting saved.`), shows `Changed`, and the defaults are shown only where raul states them.
 
-- Demo handlers: `A.fine`, `A.fineReset`, `A.fineUndo`, `IN.fineDist`, `A.nav`
+- Demo handlers: `A.fine`, `A.fineReset`, `A.doFineReset`, `A.fineUndo`, `A.advUnderstand`, `A.advSw`, `IN.advIn`, `IN.fineDist`, `A.nav`
 - Stories: US-PAGES-14
 - Screenshots: `../design/screenshots/30-far-finetune.png`
 
@@ -949,7 +949,7 @@ Mods > `Mod lists`: `Bundled with the Toolbox` (Beautiful: name, text, `332 mods
 
 ### F-LISTS-02 The plan
 
-Header card (name, text, `332 mods`, size, `Needs TTW`), four tiles (`Present`, `Ready to install`, `To download`, `Switched off`), search, filters, groups with `n of N present`, rows with number, name, where to get it, `Off` with its reason and a state. A row opens to file, size, place and note. Built: `raul modlist plan`.
+Header card (name, text, `332 mods`, size, `Needs TTW`), four tiles (`Present`, `Ready to install`, `To download`, `Switched off`; a mod the list switches off and whose file is not here counts only as switched off, as the app counts it), search, filters, groups with `n of N present`, rows with number, name, where to get it, `Off` with its reason and a state. A row opens to file, size, place and note. Built: `raul modlist plan`.
 
 - Demo handlers: `mlPlan`, `mlRowHTML`, `mlDetail`, `A.mlRow`, `A.mlFold`
 - Stories: US-LISTS-02
@@ -1049,7 +1049,7 @@ Section `Nexus Mods` (folded by default; its header shows `No key`, `Premium`, `
 
 ### F-NEXUS-02 Check result
 
-Premium (`Premium`, account name, `450 requests left this hour, 19,400 today`, and a `Planned` chip on Downloads: automatic download is planned, #685), Free (`Free`, `By hand`), refused (`Nexus refused this key`), no connection (`Not checked: no connection`; the key is kept; `Check` again).
+Premium (`Premium`, account name, `450 requests left this hour, 19,400 today`, and a `Planned` chip on Downloads: automatic download is planned, #685), Free (`Free`, `By hand`), refused and no connection both show `Not checked` (a warning, as in the app) with the reason under Account (`Nexus refused this key. Replace it, or remove it.` or `No connection to Nexus. The key is kept.`; `Check` again). With no keyring the Save button says `Save in a file`.
 
 - Demo handlers: `nxCheck`, `nxOutcome`
 - Stories: US-NEXUS-02

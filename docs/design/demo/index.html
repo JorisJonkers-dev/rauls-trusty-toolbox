@@ -1241,7 +1241,7 @@ PAGES.far = () => {
 };
 PAGES.farset = () => {
   const p = P(), f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
-  abar(btn('Undo last change', { k: 'ghost', icon: 'undo', act: 'fineUndo', arg: '', dis: !(p.far.finePrev && p.far.finePrev.length) })+btn('Restore defaults', { k: 'ghost', icon: 'undo', act: 'fineReset', arg: '', dis: !p.far.fine }) + btn('Done', { k: 'primary', act: 'nav', arg: 'far' }));
+  abar(btn('Undo restore', { k: 'ghost', icon: 'undo', act: 'fineUndo', arg: '', dis: !p.far.rp, title: 'Puts the settings back that the last Restore defaults changed.' }) + btn('Restore defaults', { k: 'ghost', icon: 'undo', act: 'fineReset', arg: '', dis: !lodRestorable(p).length }) + btn('Done', { k: 'primary', act: 'nav', arg: 'far' }));
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:64px"><div style="flex:1"><div class="nm">${label}</div><div class="sub">${help}</div></div><span class="end">${ctl}</span></div>`;
   return pageWrap('farset', hdr('sliders', 'LOD settings', `${qLabel(p)} · used by the next build`, pillP()) +
     `<div class="sec">${sech('Fine-tune')}<div class="rows">
@@ -1249,7 +1249,7 @@ PAGES.farset = () => {
     ${row('Distance', `How far LOD reaches · ${['', 'Near', 'Short', 'Normal', 'Far', 'Very far'][f.dist]}`, `<input type="range" class="rng" min="1" max="5" step="1" value="${f.dist}" data-val="${f.dist}" data-in="fineDist" data-k="fineDist" aria-label="Distance">`)}
     ${row('Tree density', 'Trees and big shrubs in the distance.', seg([['sparse', 'Sparse'], ['normal', 'Normal'], ['dense', 'Dense']], f.trees, 'fine', 'Tree density').replace(/data-arg="(sparse|normal|dense)"/g, 'data-arg="trees:$1"'))}
     ${row('Far desert plants', 'Small desert plants in the distance. Costs some frames.', sw(f.plants, 'fine', 'plants:' + (!f.plants), 'Far desert plants'))}
-    </div></div>`);
+    </div></div>` + lodAdvancedHTML(p));
 };
 
 /* ---------- TTW flow ---------- */
@@ -1616,11 +1616,12 @@ function mlStat(L, m, have) {
   const r = MLS().run; if (r && r.list === L.id && r.done[m.id] === 'failed') return 'failed';
   if (r && r.list === L.id && r.done[m.id] === 'asks') return 'asks';
   if (UM.wait[L.id + ':' + m.id] === 'found') return 'missing'; /* the row says Found for a moment */
-  return MLS().dl[L.id + ':' + m.id] === 'ready' ? 'ready' : 'missing';
+  if (MLS().dl[L.id + ':' + m.id] === 'ready') return 'ready';
+  return m.on ? 'missing' : 'off'; /* the list switches it off and the archive is not here: nothing is needed */
 }
 function mlCounts(L, p) {
   const have = mlHave(p), c = { present: 0, ready: 0, missing: 0, built: 0, off: 0, failed: 0, asks: 0, all: L.mods.length, st: new Map() };
-  L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
+  L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else if (s !== 'off') c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
   return c;
 }
 const mlNeedsTtw = (L, p) => L.ttw && !ttwActive(p);
@@ -1700,7 +1701,7 @@ function mlChoose(p) {
 }
 function mlRowHTML(L, m, st, p) {
   const q = UM.q, k = L.id + ':' + m.id, w = UM.wait[k], o = UM.row[k], r = mlRun(), W = mlWhere(m);
-  const stat = st === 'present' ? stt('ok', r && r.list === L.id && r.done[m.id] === 'ok' ? 'Installed' : 'Present') : st === 'ready' ? tag('In downloads', 'acc', 'archive') : st === 'failed' ? stt('fail', 'Failed') : st === 'asks' ? tag('Asks questions', 'info', 'info') : st === 'built' ? (m.src === 'tool' ? tag('Needs TTW', 'warn', 'ttw') : '') : '';
+  const stat = st === 'present' ? stt('ok', r && r.list === L.id && r.done[m.id] === 'ok' ? 'Installed' : 'Present') : st === 'ready' ? tag('In downloads', 'acc', 'archive') : st === 'failed' ? stt('fail', 'Failed') : st === 'asks' ? tag('Asks questions', 'info', 'info') : st === 'built' ? (m.src === 'tool' ? tag('Needs TTW', 'warn', 'ttw') : '') : st === 'off' ? tag('Off') : '';
   let act = '', sub = '';
   if (st === 'failed') { act = btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: m.id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mlSkip', arg: m.id }); sub = esc(r.fail && r.fail[m.id] || 'The archive is damaged: it ends too early.'); }
   else if (st === 'asks') act = btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: m.id });
@@ -1872,7 +1873,7 @@ function nxSettings() {
   const o = U.secs; if (o.s_nexus === undefined) o.s_nexus = false;
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end">${ctl}</span></div>`;
-  const field = `<input type="password" class="inp" style="width:250px" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn('Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
+  const field = `<input type="password" class="inp" style="width:250px" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn(S.g.scen.nxNoRing ? 'Save in a file' : 'Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
   let keyCtl;
   if (ph === 'saving') keyCtl = stt('run', 'Saving…');
   else if (!has || NX.replacing) keyCtl = field;
@@ -1880,12 +1881,12 @@ function nxSettings() {
   let acct = '';
   if (has && !NX.replacing && ph !== 'saving') {
     const left = n.left ? `${n.left.h} requests left this hour, ${n.left.d.toLocaleString('en')} today` : '';
-    const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' ? stt('fail', 'Nexus refused this key') : ck === 'offline' ? stt('warn', 'Not checked: no connection') : stt('wait', 'Not checked yet');
-    acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Replace the key, or remove it.' : ck === 'offline' ? 'The key is kept. Check again when you are online.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
+    const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' || ck === 'offline' ? stt('warn', 'Not checked') : stt('wait', 'Not checked yet');
+    acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Nexus refused this key. Replace it, or remove it.' : ck === 'offline' ? 'No connection to Nexus. The key is kept.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
       + row('Kept in', nxKept()[1], tag(nxKept()[0], '', env ? 'lock' : 'key'))
       + row('Downloads', ck === 'premium' ? 'Planned: the Toolbox will download the files of a Mod list for you. Until then you download by hand.' : ck === 'free' ? 'Free accounts download by hand. The Toolbox picks the file up.' : '', ck === 'premium' ? tag('Planned', 'info', 'clock') : ck === 'free' ? tag('By hand', 'info') : tag('Not known yet'));
   }
-  const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' ? tag('Refused', 'err') : ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
+  const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
   const open = o.s_nexus !== false;
   return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Automatic downloads with Premium are planned.', keyCtl)}${acct}</div>` : ''}</div>`;
 }
@@ -2228,7 +2229,7 @@ const SCEN_MORE = [['mlDisk', 'List install: disk fills up', 'Stops on the fourt
 SCEN.push(...SCEN_MORE);
 
 function extraHooks(A, IN) {
-  Object.assign(A, mo2Hooks(), lodRowHooks()); IN.mo2Prof = v => { U.dlg.prof = v; };
+  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
@@ -2325,6 +2326,84 @@ function mo2Hooks() {
   };
 }
 
+
+/* ===== LOD settings: the Advanced settings card, Restore defaults and Undo restore (what `raul lod settings` has) =====
+   The card is closed on every visit, repeats the warning and unlocks the risky settings after a one-time "I understand".
+   A field saves when it is left. Restore defaults asks once, keeps one restore point and leaves "Allow output in a git folder" as it is.
+   Defaults are shown only where raul states them; an unset number is "decided at run time". */
+const ADV_FREE = [
+  ['worlds', 'Worlds', 'The worlds to build, by editor id. Empty builds every world with land. A name that matches no world builds nothing.', 'names'],
+  ['output.terrain', 'Terrain', 'Build distant land.', 'sw', true],
+  ['output.land_textures', 'Land textures', 'Blend the land textures into distant land. Off uses plain colours, which is faster.', 'sw', true],
+  ['output.water', 'Water', 'Build water surfaces into distant land.', 'sw', true],
+  ['output.objects', 'Objects', 'Build distant buildings and other large objects.', 'sw', true],
+  ['output.trees', 'Trees', 'Build distant trees.', 'sw', true],
+  ['inclusion.exclude_plugins', 'Leave out plugins', 'Objects from these plugins stay out of object LOD.', 'names'],
+  ['inclusion.only_plugins', 'Only these plugins', 'When not empty, only objects from these plugins enter object LOD.', 'names'],
+  ['inclusion.exclude_records', 'Leave out records', 'These records stay out of object LOD, each as eight hex digits.', 'names'],
+  ['inclusion.exclude_models', 'Leave out models', 'Models whose path under meshes matches one of these patterns stay out of object LOD; a star matches any run of characters. A broad pattern can leave out everything.', 'names'],
+  ['threads', 'Workers', 'How many parts are built at once. Unset lets the machine decide. It never changes the result.', 'num'],
+  ['memory_mib', 'Memory budget (MiB)', 'An estimate checked before the build starts: a build expected to need more is refused. Measured on Linux, best effort elsewhere.', 'num']
+];
+const ADV_LOCKED = [
+  ['allow_in_repo', 'Allow output in a git folder', 'Lets the LOD be written when the Instance lies inside a git folder. Off by default, and Restore defaults leaves it as it is.', 'sw', false],
+  ['objects.drop_under_terrain', 'Leave out object faces under the land', 'Distant objects lose the faces that lie below the land, which nobody sees. The files get smaller. A face that was meant to show through the land goes too.', 'sw', false],
+  ['objects.drop_under_water', 'Leave out object faces under the water', 'Distant objects lose the faces that lie below the water. The files get smaller. A face seen through clear water goes too.', 'sw', false],
+  ['objects.far_glow', 'Lit windows and signs glow from far', 'On by default. Distant buildings keep the glow of their lit windows, signs and lamps, so a city and the Strip casinos light up at night from far away. The LOD gets one more texture per atlas. Off builds distant objects without glow, as the game’s own far view has them.', 'sw', true],
+  ['terrain.drop_under_water', 'Leave out land faces deep under the water', 'Distant land loses the faces that lie at least this far below the water, in game units, which nobody sees through it. The files get smaller. Empty keeps every face.', 'num', null, 'Default: none'],
+  ['terrain.water_walls', 'Water walls', 'On by default. Writes a vertical wall along the edge of distant water, so no gap shows between the water and the land beside it.', 'sw', true],
+  ['terrain.water_shared_vertices', 'Shared water corners (experimental)', 'Experimental, off by default. Lets neighbouring water faces share their corners. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
+  ['terrain.water_polygons', 'Water polygons (experimental)', 'Experimental, off by default. Builds distant water from polygons that follow the water’s shape. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
+  ['terrain.texture_scales', 'How often a land texture repeats', 'For a land texture, how many times it repeats across a quarter of a cell in the colour textures. Give the land texture’s record id and the number, like 0012AB34=2, separated by commas. A texture that is not listed repeats once.', 'names', null, 'Default: none'],
+  ['output.pack', 'Pack the generated LOD into one archive', 'On by default. The next generate ends by writing the LOD into one archive (a .bsa file) and a small Plugin of the same name that registers it, in place of the loose files. Turning this off applies at the next generate, which builds the loose files again.', 'sw', true]
+];
+[4, 8, 16, 32].forEach(n => {
+  const L = `Terrain level ${n}`;
+  ADV_LOCKED.push([`levels.${n}.quality`, `${L} (Quality)`, 'How far distant land may stray from the real height, in half units. Lower is closer and heavier.', 'num'],
+    [`levels.${n}.max_vertices`, `${L} (Vertex cap)`, 'The most points one block of distant land may have. Too low leaves it coarse.', 'num'],
+    [`levels.${n}.diffuse_size`, `${L} (Colour texture size)`, 'The edge of each block’s colour texture in pixels. Larger costs disk space and memory.', 'num'],
+    [`levels.${n}.normal_size`, `${L} (Shading texture size)`, 'The edge of each block’s shading texture in pixels. Larger costs disk space and memory.', 'num'],
+    [`levels.${n}.specular_alpha`, `${L} (Shine in the shading texture)`, 'Stores how shiny each land texture is in the shading texture, so distant land can shine like the land near you. On by default.', 'sw', true],
+    [`levels.${n}.skirts`, `${L} (Close the gaps between blocks)`, 'Hangs a narrow wall under the edge of every block, as the game’s own blocks do, so no gap shows between neighbouring blocks. Off by default; it is new, so look at the result in the game.', 'sw', false]);
+});
+const ADV_ALL = [...ADV_FREE, ...ADV_LOCKED];
+const advVal = (p, s) => { const v = (p.far.adv || {})[s[0]]; return v === undefined ? (s[3] === 'sw' ? s[4] : '') : v; };
+const advChanged = (p, s) => (p.far.adv || {})[s[0]] !== undefined && (s[3] === 'sw' ? p.far.adv[s[0]] !== s[4] : String(p.far.adv[s[0]]).trim() !== '');
+function lodRestorable(p) { const o = []; if (p.far.fine) o.push('Fine-tune values'); ADV_ALL.forEach(s => { if (s[0] !== 'allow_in_repo' && advChanged(p, s)) o.push(s[1]); }); return o; }
+function lodAdvancedHTML(p) {
+  const open = !!U.secs.lodAdv, un = !!S.g.lodUnderstood, busy = '';
+  const row = (s, locked) => {
+    const v = advVal(p, s), ch = advChanged(p, s), def = s[5] || (s[3] === 'sw' ? '' : s[3] === 'num' ? 'Default: decided at run time' : s[0] === 'worlds' || s[0].startsWith('inclusion') ? 'Default: none' : '');
+    const ctl = s[3] === 'sw' ? sw(v, 'advSw', s[0], s[1], locked) : `<input class="inp mono" style="width:220px" value="${esc(String(v))}" data-in="advIn" data-id="${esc(s[0])}" data-val="${esc(String(v))}" data-adv="1" aria-label="${esc(s[1])}" autocomplete="off" ${locked ? 'disabled' : ''}>`;
+    const hint = s[3] === 'names' ? (s[0] === 'terrain.texture_scales' ? 'Record id and number, like 0012AB34=2, with commas between' : 'Separate names with commas') : '';
+    return `<div class="r${s[3] === 'sw' && !locked ? swRow(ctl) : ''}" style="min-height:64px;align-items:flex-start;padding-top:10px;padding-bottom:10px"><div style="flex:1;min-width:0"><div class="nm" style="white-space:normal">${esc(s[1])}</div><div class="sub">${esc(s[2])}</div>${def || hint ? `<div class="sub">${[def, hint].filter(Boolean).join(' · ')}</div>` : ''}${lodWarn(p, s)}</div><span class="end">${ch ? tag('Changed', 'info') : ''}${ctl}</span></div>`;
+  };
+  const body = open ? `<div class="rows"><div class="r" style="align-items:flex-start">${tag('Warning', 'warn', 'warn')}<div class="sub" style="color:var(--text)">These settings change how distant land is built. The defaults match the game’s own LOD. Change them only if you know what each one does. Wrong values can leave LOD missing, slow or broken in the game. Restore defaults undoes every change on this page.</div></div>
+    <div class="r click" role="button" tabindex="0" data-act="advUnderstand" data-arg="" data-k="advun" style="flex-wrap:wrap">${cbx(un, 'advUnderstand', '', 'I understand that wrong values can leave distant land missing, slow or broken.')}<div style="flex:1;min-width:0"><div class="nm" style="white-space:normal">I understand that wrong values can leave distant land missing, slow or broken.</div>${un ? '' : '<div class="sub">Tick the box above to change these settings.</div>'}</div></div>
+    ${ADV_FREE.map(s => row(s, false)).join('')}${ADV_LOCKED.map(s => row(s, !un)).join('')}</div>` : '';
+  return `<div class="sec">${sech('Advanced settings', '', { fold: open, click: ['sec', 'lodAdv'], plain: 'Advanced settings' })}${body}</div>`;
+}
+function lodWarn(p, s) {
+  if (s[0] !== 'inclusion.only_plugins') return '';
+  const split = v => String(v || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), o = split((p.far.adv || {})['inclusion.only_plugins']), x = split((p.far.adv || {})['inclusion.exclude_plugins']);
+  return o.length && o.every(n => x.includes(n)) ? `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('warn', 14)} Every plugin in Only these plugins is also left out, so no object enters object LOD.</div>` : '';
+}
+function lodRestoreAsk() {
+  const p = P(), ch = lodRestorable(p); if (!ch.length) return;
+  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
+}
+function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; toast('LOD settings put back.'); commit(); }
+function lodAdvHooks() {
+  const cl = o => JSON.parse(JSON.stringify(o === undefined ? null : o));
+  document.addEventListener('focusout', ev => { const el = ev.target; if (el && el.dataset && el.dataset.adv && el.dataset.dirty) { delete el.dataset.dirty; toast('Setting saved.'); render(); } });
+  return {
+    advUnderstand: () => { if (S.g.lodUnderstood) return; S.g.lodUnderstood = true; U.focus = 'advun'; commit(); },
+    advSw: a => { const p = P(), s = ADV_ALL.find(x => x[0] === a); (p.far.adv = p.far.adv || {})[a] = !advVal(p, s); p.far.rp = null; toast('Setting saved.'); U.focus = 'advSw:' + a; commit(); },
+    doFineReset: () => { const p = P(); U.dlg = null; p.far.rp = { fine: cl(p.far.fine), adv: cl(p.far.adv) }; p.far.fine = null; const keep = (p.far.adv || {}).allow_in_repo; p.far.adv = keep === undefined ? {} : { allow_in_repo: keep }; toast('Default LOD settings restored.'); commit(); },
+    __in: (v, el) => { const p = P(); (p.far.adv = p.far.adv || {})[el.dataset.id] = v; p.far.rp = null; el.dataset.dirty = '1'; store.save(); }
+  };
+}
+
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== actions, input, drag, keyboard, start-up ===== */
 const A = {};
@@ -2337,7 +2416,7 @@ const ensureTick = () => { if (!tickT) tickT = setInterval(tick, 120); };
 const modName = id => CAT[id].name;
 
 /* navigation and chrome */
-A.nav = a => { if (a === 'ttw' && !U.ttwFlow) U.ttwFlow = { step: 0 }; nav(a); };
+A.nav = a => { if (a === 'ttw' && !U.ttwFlow) U.ttwFlow = { step: 0 }; if (a === 'farset') U.secs.lodAdv = false; nav(a); };
 A.noop = () => {};
 A.tab = a => { U.tab = a; render(); };
 A.sec = a => { U.secs[a] = !U.secs[a]; render(); };
@@ -2482,10 +2561,10 @@ function movePlugin(f, to) { const p = P(), vis = visPlugins(p).map(x => x.f), f
 
 /* LOD */
 A.farQ = a => { const p = P(); p.far.q = a; p.far.fine = null; commit(); };
-A.fine = a => { const p = P(), [k, v] = a.split(':'); (p.far.finePrev = p.far.finePrev || []).push(clone(p.far.fine)); const base = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' }; base[k] = k === 'tex' ? +v : k === 'plants' ? v === 'true' : v; p.far.fine = base; U.focus = `fine:${k === 'plants' ? 'plants:' + !base.plants : a}`; commit(); };
+A.fine = a => { const p = P(), [k, v] = a.split(':'); p.far.rp = null; const base = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' }; base[k] = k === 'tex' ? +v : k === 'plants' ? v === 'true' : v; p.far.fine = base; U.focus = `fine:${k === 'plants' ? 'plants:' + !base.plants : a}`; commit(); };
 IN.fineDist = v => { const p = P(); A.fine('dist:' + v); p.far.fine.dist = +v; commit(); };
-A.fineReset = () => { const p = P(); (p.far.finePrev = p.far.finePrev || []).push(clone(p.far.fine)); p.far.fine = null; commit(); };
-A.fineUndo = () => { const p = P(), s = p.far.finePrev; if (!s || !s.length) return; p.far.fine = s.pop(); toast('Undid the last LOD setting'); commit(); };
+A.fineReset = () => lodRestoreAsk();
+A.fineUndo = () => lodUndoRestore();
 A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock; toast(x.lock ? `${a} is locked: Sort leaves it where it is` : `${a} is unlocked`); commit(); };
 A.farBuild = a => {
   const p = P(); if (a === 'go') nav('far'); if (J['far:' + p.id]) return;
