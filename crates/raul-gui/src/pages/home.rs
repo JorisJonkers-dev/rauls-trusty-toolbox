@@ -122,7 +122,7 @@ crate::texts!(TEXTS {
     TAG_STABLE = "Tested stable";
     TAG_UNTESTED = "Not tested yet";
     LAST_NEVER = "Never";
-    PLAYTIME_NONE = "0 min";
+    PLAYTIME_NONE = "0 h";
     ROW_MODS = "Mods";
     ROW_ENGINE = "Engine";
     MODS_ON = "{on} of {total} on";
@@ -899,7 +899,12 @@ impl Home {
                     .show(ui, |ui| {
                         ui.label(RichText::new(FACT_PROFILE).color(t.muted.color()));
                         ui.horizontal(|ui| {
-                            widgets::tag(ui, widgets::Tone::Neutral, &profile);
+                            widgets::tag_icon(
+                                ui,
+                                widgets::Tone::Neutral,
+                                Some(Icon::User),
+                                &profile,
+                            );
                             match untested {
                                 Some(true) => widgets::tag_icon(
                                     ui,
@@ -1170,11 +1175,41 @@ impl Home {
     /// The Setup card: one row per readiness row, each a click target for the page that owns it (rule 9).
     fn setup_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let rows: Vec<Row> = self.state.rows();
+        // Toolbox storage and the Engine show only when they need a look, as in the demo.
+        let rows: Vec<Row> = self
+            .state
+            .rows()
+            .into_iter()
+            .filter(|r| r.id != RowId::Storage || r.level != Level::Ok)
+            .collect();
         let engine = cx.shell.engine_version.clone();
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_SETUP);
             for row in &rows {
+                if row.id == RowId::Ttw && engine.is_none() {
+                    // The engine is linked into raul; its version is the top bar's. Without one it could not be
+                    // read, and the row says so (its hover names the version when there is one).
+                    let m = Mark::Unset;
+                    let clicked = widgets::Row {
+                        title: ROW_ENGINE,
+                        sub: None,
+                        selected: false,
+                    }
+                    .show(ui, |ui| {
+                        chevron(ui, &t);
+                        ui.label(
+                            RichText::new(MARK_NOT_CHECKED)
+                                .color(m.colour(&t))
+                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                        );
+                        icon(ui, &t, m);
+                    })
+                    .on_hover_text(ROW_ENGINE)
+                    .clicked();
+                    if clicked {
+                        cx.shell.go_to = Some(View::Page(PageId::Versions));
+                    }
+                }
                 let m = mark_of(row.level);
                 let detail = row_detail(row);
                 let word = self
@@ -1198,34 +1233,6 @@ impl Home {
                 .clicked();
                 if clicked {
                     cx.shell.go_to = Some(row.id.home());
-                }
-                if row.id == RowId::Storage {
-                    // The engine is linked into raul: it is there, with the version the top bar shows, or its
-                    // version could not be read.
-                    let (m, word) = if engine.is_some() {
-                        (Mark::Ok, MARK_OK)
-                    } else {
-                        (Mark::Unset, MARK_NOT_CHECKED)
-                    };
-                    let clicked = widgets::Row {
-                        title: ROW_ENGINE,
-                        sub: None,
-                        selected: false,
-                    }
-                    .show(ui, |ui| {
-                        chevron(ui, &t);
-                        ui.label(
-                            RichText::new(word)
-                                .color(m.colour(&t))
-                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                        );
-                        icon(ui, &t, m);
-                    })
-                    .on_hover_text(engine.as_deref().unwrap_or(ROW_ENGINE))
-                    .clicked();
-                    if clicked {
-                        cx.shell.go_to = Some(View::Page(PageId::Versions));
-                    }
                 }
                 if row.id == RowId::Ttw
                     && let Some((sub, m, word)) = self.mods_row()
@@ -1315,7 +1322,7 @@ impl Home {
             .map_or_else(|| LAST_NEVER.to_owned(), |t| last_played_text(t, now))
     }
 
-    /// The Playtime fact: the profile's total, or "0 min".
+    /// The Playtime fact: the profile's total, or "0 h".
     fn playtime_line(&self) -> String {
         match self.playtime.total(self.profile_name()) {
             0 => PLAYTIME_NONE.to_owned(),
@@ -2033,20 +2040,23 @@ mod tests {
     }
 
     #[test]
-    fn the_setup_card_lists_storage_and_the_engine_as_the_demo_does() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("ready", exec);
+    fn storage_and_the_engine_show_only_when_they_need_a_look() {
+        // Everything fine: neither row.
+        let mut h = harness("ready", Arc::new(Recording::default()));
         h.state_mut().shell_mut().engine_version = Some("0.24.0".to_owned());
         h.run_steps(4);
-        assert!(h.query_all_by_label(ROW_STORAGE).count() >= 1);
-        // The top bar has an Engine label too: the row is the second.
-        assert!(h.query_all_by_label(ROW_ENGINE).count() >= 2);
+        assert!(h.query_by_label(ROW_STORAGE).is_none());
+        // Only the LOD row is "Not checked".
+        assert_eq!(h.query_all_by_label(MARK_NOT_CHECKED).count(), 1);
+        // No engine version: the Engine row shows, not checked, beside the LOD row.
         let mut h = harness("ready", Arc::new(Recording::default()));
+        h.state_mut().shell_mut().engine_version = None;
         h.run_steps(4);
-        assert!(
-            h.query_all_by_label(ROW_ENGINE).count() >= 2,
-            "shown without a version"
-        );
+        assert_eq!(h.query_all_by_label(MARK_NOT_CHECKED).count(), 2);
+        // No storage folder: the Toolbox storage row shows.
+        let mut h = harness("no-storage", Arc::new(Recording::default()));
+        h.run_steps(4);
+        assert!(h.query_all_by_label(ROW_STORAGE).count() >= 1);
     }
 
     #[test]
@@ -2521,7 +2531,7 @@ mod tests {
         h.state_mut().open(View::Page(PageId::Home));
         h.run_steps(6);
         assert!(
-            h.query_by_label("0 min").is_none(),
+            h.query_by_label("0 h").is_none(),
             "Home's playtime fact counts the session"
         );
         assert!(
@@ -2706,7 +2716,7 @@ mod tests {
         let home = ready_home(&[("A", true)]).with_profiles(profiles("Hardcore"));
         assert_eq!(home.profile_name(), "Hardcore");
         assert_eq!(home.last_played_line(1_000), "Never");
-        assert_eq!(home.playtime_line(), "0 min");
+        assert_eq!(home.playtime_line(), "0 h");
         assert_eq!(Home::default().profile_name(), "Default");
     }
 
