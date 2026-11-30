@@ -340,7 +340,7 @@ TTW is a mod: added from Mods in four steps, and it can be turned on or off per 
 
 ### System
 
-Checks for updates on open. One Update button for the Toolbox; every part says how it updates (`Updates with the Toolbox` or `Updates on its own`), a linked part that changes says "will be updated with the Toolbox", and the Engine has its own update and Go back (planned: ADR-0026). Each part has a change list.
+Checks for updates on open. One Update button for the Toolbox; every part says how it updates (`Updates with the Toolbox` or `Updates on its own`), a linked part that changes says "will be updated with the Toolbox", and the Engine has its own update and Go back (ADR-0026). Each part has a change list.
 
 **72. System checking**
 
@@ -698,7 +698,29 @@ Mods shows the LOD that raul made as a row (`raul lod mods`), and the setup's pr
 
 ![wizard 6 mo2 imported](screenshots/154-wizard-6-mo2-imported.png)
 
-System shows every part's version and how it updates, the Engine updates on its own with Go back, and Settings has the engine channel (planned: ADR-0026).
+LOD settings has a folded Advanced settings card with its warning and the one-time lock (the per-level terrain settings and the git folder switch), and Undo restore brings back what the last Restore defaults changed (`raul lod settings undo`).
+
+**155. Lod settings advanced locked**
+
+![lod settings advanced locked](screenshots/155-lod-settings-advanced-locked.png)
+
+**156. Lod settings advanced open**
+
+![lod settings advanced open](screenshots/156-lod-settings-advanced-open.png)
+
+**157. Lod settings restore confirm**
+
+![lod settings restore confirm](screenshots/157-lod-settings-restore-confirm.png)
+
+**158. Lod settings undo restore**
+
+![lod settings undo restore](screenshots/158-lod-settings-undo-restore.png)
+
+**159. Mod list plan counts**
+
+![mod list plan counts](screenshots/159-mod-list-plan-counts.png)
+
+System shows every part's version and how it updates, the Engine updates on its own with Go back, and Settings has the engine channel (ADR-0026).
 
 **160. System parts versions**
 

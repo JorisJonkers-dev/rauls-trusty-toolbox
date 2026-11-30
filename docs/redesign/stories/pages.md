@@ -327,7 +327,16 @@ Demo handlers: A.gset (autoCheck), A.resetAll, A.doReset
 
 Totals: 32 stories (Load order 8, LOD 7, TTW 5, System 6, Doctor 2, Settings 4). See `redesign/features/pages.feature` for one scenario per story.
 
-### US-PAGES-33 Update the engine on its own (planned, ADR-0026 proposed)
+### US-PAGES-33 Advanced LOD settings behind a warning
+As a modder, I want the risky LOD settings out of the way until I say I understand.
+Acceptance:
+- LOD settings has a folded `Advanced settings` card, closed on every visit. Open, it shows a warning and `I understand that wrong values can leave distant land missing, slow or broken.`; until it is ticked the risky settings (the git folder switch, face trimming, water options, texture repeats, packing and the terrain levels 4, 8, 16 and 32) are locked with `Tick the box above to change these settings.`
+- The settings that only choose what is built (worlds, outputs, plugins and records to leave out, workers, memory) are not locked.
+- A field saves when it is left (`Setting saved.`) and shows `Changed`. `Restore defaults` asks, lists what changes and keeps the git folder switch; `Undo restore` puts it back until the next change.
+Screens: lod-settings-advanced-locked, lod-settings-advanced-open, lod-settings-restore-confirm, lod-settings-undo-restore
+Demo handlers: A.advUnderstand, A.advSw, A.fineReset, A.doFineReset, A.fineUndo
+
+### US-PAGES-34 Update the engine on its own (ADR-0026)
 As a modder, I want a new engine without waiting for a new Toolbox, and to see which parts update with the Toolbox.
 Acceptance:
 - Every part row on System has a version and a tag: `Updates with the Toolbox` (the linked parts) or `Updates on its own` (the Engine). A linked part that changes says `will be updated with the Toolbox`.

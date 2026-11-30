@@ -326,6 +326,15 @@ Feature: Settings
     Then nothing is reset
 
   @US-PAGES-33
+  Scenario: Advanced LOD settings behind a warning
+    When I open LOD settings and unfold "Advanced settings"
+    Then I see the warning and the settings for terrain levels are locked
+    When I tick "I understand"
+    Then they can be changed and each saves when I leave it
+    When I click "Restore defaults" and confirm
+    Then "Undo restore" brings the settings back
+
+  @US-PAGES-34
   Scenario: Update the engine on its own
     Given a newer engine exists
     When I open System

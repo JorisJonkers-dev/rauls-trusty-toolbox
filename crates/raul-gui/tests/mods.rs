@@ -257,8 +257,8 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
         "it names the profiles that lose the Mod"
     );
     assert!(
-        h.query_by_label("Default").is_some(),
-        "the profile that lists it"
+        h.query_by_label("Default · No version uses it").is_some(),
+        "the profile that lists it, with no version holding the Mod"
     );
     h.get_by_label(msg::CANCEL).click();
     settle(&mut h);

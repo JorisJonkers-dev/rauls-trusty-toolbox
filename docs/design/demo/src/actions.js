@@ -10,7 +10,7 @@ const ensureTick = () => { if (!tickT) tickT = setInterval(tick, 120); };
 const modName = id => CAT[id].name;
 
 /* navigation and chrome */
-A.nav = a => { if (a === 'ttw' && !U.ttwFlow) U.ttwFlow = { step: 0 }; nav(a); };
+A.nav = a => { if (a === 'ttw' && !U.ttwFlow) U.ttwFlow = { step: 0 }; if (a === 'farset') U.secs.lodAdv = false; nav(a); };
 A.noop = () => {};
 A.tab = a => { U.tab = a; render(); };
 A.sec = a => { U.secs[a] = !U.secs[a]; render(); };
@@ -155,10 +155,10 @@ function movePlugin(f, to) { const p = P(), vis = visPlugins(p).map(x => x.f), f
 
 /* LOD */
 A.farQ = a => { const p = P(); p.far.q = a; p.far.fine = null; commit(); };
-A.fine = a => { const p = P(), [k, v] = a.split(':'); (p.far.finePrev = p.far.finePrev || []).push(clone(p.far.fine)); const base = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' }; base[k] = k === 'tex' ? +v : k === 'plants' ? v === 'true' : v; p.far.fine = base; U.focus = `fine:${k === 'plants' ? 'plants:' + !base.plants : a}`; commit(); };
+A.fine = a => { const p = P(), [k, v] = a.split(':'); p.far.rp = null; const base = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' }; base[k] = k === 'tex' ? +v : k === 'plants' ? v === 'true' : v; p.far.fine = base; U.focus = `fine:${k === 'plants' ? 'plants:' + !base.plants : a}`; commit(); };
 IN.fineDist = v => { const p = P(); A.fine('dist:' + v); p.far.fine.dist = +v; commit(); };
-A.fineReset = () => { const p = P(); (p.far.finePrev = p.far.finePrev || []).push(clone(p.far.fine)); p.far.fine = null; commit(); };
-A.fineUndo = () => { const p = P(), s = p.far.finePrev; if (!s || !s.length) return; p.far.fine = s.pop(); toast('Undid the last LOD setting'); commit(); };
+A.fineReset = () => lodRestoreAsk();
+A.fineUndo = () => lodUndoRestore();
 A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock; toast(x.lock ? `${a} is locked: Sort leaves it where it is` : `${a} is unlocked`); commit(); };
 A.farBuild = a => {
   const p = P(); if (a === 'go') nav('far'); if (J['far:' + p.id]) return;

@@ -285,7 +285,7 @@ PAGES.far = () => {
 };
 PAGES.farset = () => {
   const p = P(), f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
-  abar(btn('Undo last change', { k: 'ghost', icon: 'undo', act: 'fineUndo', arg: '', dis: !(p.far.finePrev && p.far.finePrev.length) })+btn('Restore defaults', { k: 'ghost', icon: 'undo', act: 'fineReset', arg: '', dis: !p.far.fine }) + btn('Done', { k: 'primary', act: 'nav', arg: 'far' }));
+  abar(btn('Undo restore', { k: 'ghost', icon: 'undo', act: 'fineUndo', arg: '', dis: !p.far.rp, title: 'Puts the settings back that the last Restore defaults changed.' }) + btn('Restore defaults', { k: 'ghost', icon: 'undo', act: 'fineReset', arg: '', dis: !lodRestorable(p).length }) + btn('Done', { k: 'primary', act: 'nav', arg: 'far' }));
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:64px"><div style="flex:1"><div class="nm">${label}</div><div class="sub">${help}</div></div><span class="end">${ctl}</span></div>`;
   return pageWrap('farset', hdr('sliders', 'LOD settings', `${qLabel(p)} · used by the next build`, pillP()) +
     `<div class="sec">${sech('Fine-tune')}<div class="rows">
@@ -293,7 +293,7 @@ PAGES.farset = () => {
     ${row('Distance', `How far LOD reaches · ${['', 'Near', 'Short', 'Normal', 'Far', 'Very far'][f.dist]}`, `<input type="range" class="rng" min="1" max="5" step="1" value="${f.dist}" data-val="${f.dist}" data-in="fineDist" data-k="fineDist" aria-label="Distance">`)}
     ${row('Tree density', 'Trees and big shrubs in the distance.', seg([['sparse', 'Sparse'], ['normal', 'Normal'], ['dense', 'Dense']], f.trees, 'fine', 'Tree density').replace(/data-arg="(sparse|normal|dense)"/g, 'data-arg="trees:$1"'))}
     ${row('Far desert plants', 'Small desert plants in the distance. Costs some frames.', sw(f.plants, 'fine', 'plants:' + (!f.plants), 'Far desert plants'))}
-    </div></div>`);
+    </div></div>` + lodAdvancedHTML(p));
 };
 
 /* ---------- TTW flow ---------- */

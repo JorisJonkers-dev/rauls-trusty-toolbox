@@ -14,6 +14,7 @@ mod modlist_export;
 mod modlist_install;
 mod modlist_watch;
 mod stable;
+mod versions;
 
 mod nexus;
 pub mod play;
@@ -42,6 +43,7 @@ pub use stable::answer as stable_answer;
 pub use ttw::{TtwJob, install_job as ttw_install_job, install_job_in as ttw_install_job_in};
 pub use update::{Failure as UpdateFailure, answer as update_answer};
 pub use version::document as version_document;
+pub use versions::answer as versions_answer;
 
 use std::io::Write;
 
@@ -75,6 +77,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "addons",
     "modlist",
     "stable",
+    "versions",
     "nexus",
     "support-bundle",
     "target",
@@ -200,6 +203,13 @@ usage:
                               going back undoes, `revert` undoes every change since, newest first, with the
                               change journal's undo; it refuses when there is no point or the journal cannot
                               reach it
+  raul versions list|save <name>|update|discard|revert <version> [--instance <dir>] [--profile <name>] [--json]
+                              the saved versions of the profile (a version is made only when you save): `list`
+                              says which one the profile is on and whether it changed since; `save` makes a new
+                              version from the profile as it is; `update` moves the current version to it;
+                              `discard` and `revert` put a version's files back, after a snapshot of the present
+                              state (--dry-run says what it would drop); `update --replace-stable` replaces a
+                              setup that passed a stability test
   raul addons list [--instance <dir>] [--profile <name>] [--json]
                               raul's add-ons (small Mods raul makes on this machine for a mod the Profile has, such
                               as a small lamp glow for Street Lights TTW) and where each stands; nothing is written
@@ -288,6 +298,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("addons") => addons::run(ctx, &args[1..], out, err),
         Some("modlist") => modlist::run(ctx, &args[1..], out, err),
         Some("stable") => stable::run(ctx, &args[1..], out, err),
+        Some("versions") => versions::run(ctx, &args[1..], out, err),
 
         Some("nexus") => nexus::run(ctx, &args[1..], out, err),
         Some("support-bundle") => support_bundle::run(ctx, &args[1..], out, err),
