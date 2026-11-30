@@ -114,6 +114,7 @@ function mlAfterLoad() {
   const M = S.g.ml; if (!M) return;
   Object.entries(M.cat || {}).forEach(([id, [name, ver, size, ln]]) => { CAT[id] = { name, ver, kind: 'assets', size, plugins: [], what: `From the collection “${esc(ln)}”.` }; });
   if (M.run && M.run.state === 'running') { M.run.state = 'stopped'; M.run.reason = 'The Toolbox was closed'; }
+  if (M.add && M.add.state === 'running') M.add.state = 'paused';
   if (M.nx && M.nx.run && M.nx.run.state === 'running') { M.nx.run.state = 'stopped'; M.nx.run.reason = 'The Toolbox was closed'; }
 }
 
@@ -129,11 +130,11 @@ function mlRunBanner(p) {
   return `<div class="banner ${r.state === 'error' ? 'err' : r.state === 'stopped' ? 'warn' : r.state === 'done' ? 'ok' : 'acc'}" role="status"><span class="bi">${ic(r.state === 'running' ? 'refresh' : r.state === 'done' ? 'ok' : 'warn', 22, r.state === 'running' ? 'spin' : '')}</span><div><div class="bt">${st}</div></div><div class="ba">${btn('Show', { k: 'primary', act: 'mlOpen', arg: r.list })}</div></div>`;
 }
 function mlChoose(p) {
-  const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Needs TTW', 'warn', 'ttw') : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
+  const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Needs TTW', 'warn', 'ttw') : ''}${L.nexus ? nxcRowEnd(L) : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
   const mine = MLS().mine;
-  abar(btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }) + btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }));
-  return pageWrap('mods-lists', collHead() + mlRunBanner(p) + `<div class="sec">${sech('Bundled with the Toolbox', '1')}<div class="rows">${row(mlBeautiful())}</div></div>
-    <div class="sec">${sech('My collections', String(mine.length))}<div class="rows">${mine.length ? mine.map(row).join('') : `<div class="empty">No collections of your own yet.<div style="margin-top:10px">${btn('Import a collection…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'mlImport', arg: '' })}</div></div>`}</div></div>`);
+  abar(btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }) + btn('Add from Nexus…', { k: 'sec', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }));
+  return pageWrap('mods-lists', collHead() + nxcCard() + mlRunBanner(p) + `<div class="sec">${sech('Bundled with the Toolbox', '1')}<div class="rows">${row(mlBeautiful())}</div></div>${mine.some(l => l.nexus) ? `<div class="sec">${sech('From Nexus', String(mine.filter(l => l.nexus).length))}<div class="rows">${mine.filter(l => l.nexus).map(row).join('')}</div></div>` : ''}
+    <div class="sec">${sech('My collections', String(mine.filter(l => !l.nexus).length))}<div class="rows">${mine.some(l => !l.nexus) ? mine.filter(l => !l.nexus).map(row).join('') : `<div class="empty">No collections of your own yet.<div style="margin-top:10px">${btn('Import a collection…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'mlImport', arg: '' })}</div></div>`}</div></div>`);
 }
 function mlRowHTML(L, m, st, p) {
   const q = UM.q, k = L.id + ':' + m.id, w = UM.wait[k], o = UM.row[k], r = mlRun(), W = mlWhere(m);

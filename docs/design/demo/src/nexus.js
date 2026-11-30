@@ -137,6 +137,99 @@ function mlDlgMore(d, wrap) {
         : `<p>Paste the key from your Nexus account. It stays on this computer and is never shown again.</p><div class="field"><label for="nxIn">Nexus key</label><input id="nxIn" type="password" class="inp" placeholder="Paste your key" autocomplete="off" data-in="nxKey" data-k="nxkey"></div><div style="margin-top:8px">${btn('Get your key', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`;
     return wrap('Nexus key', body, ph ? '' : done ? btn(ck === 'refused' || ck === 'offline' ? 'Close' : 'Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim(), key: 'dlgok' }));
   }
+  if (d.k === 'nxc') return nxcDlg(d, wrap);
   if (typeof mlDlgImport === 'function') return mlDlgImport(d, wrap);
   return '';
+}
+
+/* ===== Add a collection from a Nexus link: add it, download, install, sort the load order, build the LOD ===== */
+const NXC_SAMPLE = 'https://www.nexusmods.com/games/newvegas/collections/wasteland-reborn';
+const NXC_STAGES = ['dl', 'install', 'sort', 'lod'];
+let NXCT = null;
+const nxcSlug = s => { const m = /^(?:https?:\/\/)?(?:www\.)?nexusmods\.com\/games\/newvegas\/collections\/([a-z0-9-]{2,60})\/?(?:[?#].*)?$/i.exec(String(s).trim()); return m ? m[1].toLowerCase() : null; };
+const nxcName = slug => { const t = slug.replace(/-+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+function nxcList(slug) {
+  const B = mlBeautiful(), mods = clone(B.mods).slice(0, 120).map((m, i) => ({ ...m, q: 0, pos: i + 1 })), gids = new Set(mods.map(m => m.g));
+  const sum = [...slug].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  return { id: slug, name: nxcName(slug), desc: 'From Nexus Mods.', ttw: B.ttw, bundled: false, groups: clone(B.groups).filter(g => gids.has(g.id)), mods, at: Date.now(), nexus: { rev: 12, latest: sum % 2 ? 12 : 13, curator: 'Example curator', pid: null } };
+}
+function nxcStop() { delete J.nxc; if (NXCT) { clearInterval(NXCT); NXCT = null; } }
+function nxcKick() {
+  const a = MLS().add; if (!a || a.state !== 'running') return;
+  if (!J.nxc) job('nxc', 1e9, null, { label: `Adding ${mlGet(a.list).name}` });
+  if (!NXCT) NXCT = setInterval(nxcStep, 380);
+}
+function nxcStep() {
+  const M = MLS(), a = M.add; if (!a || a.state !== 'running') return nxcStop();
+  const L = mlGet(a.list), p = prof(a.pid); if (!L || !p) { M.add = null; return nxcStop(); }
+  a.p = Math.min(1, a.p + (a.stage === 'dl' ? 0.07 : 0.2));
+  if (a.p >= 1) {
+    if (a.stage === 'install') L.mods.forEach(m => mlAdd(L, { ...m, on: a.all ? true : m.on }, a.pid));
+    if (a.stage === 'lod') {
+      p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: 1, n: 3 }; recordVersion(p);
+      if (a.update) L.nexus.rev = L.nexus.latest;
+      a.state = 'done'; nxcStop(); toast(`${L.name} is in ${p.name}`); return commit();
+    }
+    a.stage = NXC_STAGES[NXC_STAGES.indexOf(a.stage) + 1]; a.p = 0;
+  }
+  if (J.nxc) J.nxc.start = Date.now() - 1e9 * ((NXC_STAGES.indexOf(a.stage) + a.p) / 4);
+  store.save(); render();
+}
+function nxcBegin(L, pid, all, update) {
+  const M = MLS(); L.nexus.pid = pid;
+  M.add = { list: L.id, pid, all, update, stage: 'dl', p: 0, hand: !nxPremium(), state: nxPremium() ? 'running' : 'hand' };
+  if (M.add.state === 'running') nxcKick();
+}
+const nxcRowEnd = L => tag(`Revision ${L.nexus.rev}`) + (L.nexus.latest > L.nexus.rev ? btn(`Update to ${L.nexus.latest}`, { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nxcUpdate', arg: L.id }) : '');
+function nxcCard() {
+  const a = MLS().add, L = a && mlGet(a.list), p = a && prof(a.pid); if (!L || !p) return '';
+  if (a.state === 'done') return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(L.name)} is in ${esc(p.name)}</div><div class="bs">Installed, sorted, and the LOD is built with the default settings.</div></div><div class="ba">${S.active !== a.pid ? btn(`Switch to ${esc(p.name)}`, { k: 'primary', act: 'profSwitch', arg: a.pid }) : ''}${btn('Done', { k: 'ghost', act: 'nxcDone', arg: '' })}</div></div>`;
+  const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Download by hand' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
+  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : stt('warn', a.state === 'hand' ? 'Waiting for you' : 'Paused')}</span></div>`).join('');
+  const acts = a.state === 'hand' ? btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) + btn('The files are downloaded', { k: 'primary', act: 'nxcContinue', arg: '' }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
+  return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Adding ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
+}
+function nxcDlg(d, wrap) {
+  const p = P();
+  if (d.step === 'link') return wrap('Add from Nexus', `<p>Paste the link of a collection from Nexus Mods.</p><div class="field"><label for="nxcIn">Collection link</label><input id="nxcIn" class="inp" value="${esc(d.link)}" data-val="${esc(d.link)}" data-in="nxcLink" data-k="nxclink" placeholder="nexusmods.com/games/newvegas/collections/…" autocomplete="off" spellcheck="false"></div>${d.err ? `<div class="banner err" style="background:var(--raise2);margin-top:10px" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(d.err)}</div></div></div>` : ''}<div style="margin-top:8px">${btn('Use an example link', { k: 'ghost', cls: 'sm', act: 'nxcSample', arg: '' })}</div>`,
+    btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'nxcCheck', arg: '', dis: !d.link.trim(), key: 'dlgok' }), true);
+  if (d.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
+  const L = d.L, need = mlNeedsTtw(L, p);
+  return wrap(esc(L.name), `<dl class="kv" style="margin-bottom:12px"><dt>Curator</dt><dd>${esc(L.nexus.curator)}</dd><dt>Revision</dt><dd>${L.nexus.rev}</dd><dt>Mods</dt><dd>${L.mods.length} in ${plural(L.groups.length, 'group')}</dd><dt>Size</dt><dd>${mlSz(mlTotal(L))}</dd><dt>Downloads</dt><dd>${nxPremium() ? 'Automatic with your Premium account' : 'By hand. The Toolbox picks the files up.'}</dd></dl>
+    ${need ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">It needs Tale of Two Wastelands</div><div class="bs">${S.g.ttwInstalled ? 'It is switched on for the new profile.' : 'Add TTW first to install it.'}</div></div></div>` : ''}
+    <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Add it as</span>${seg([['new', 'New profile with everything on'], ['here', `Add to ${esc(p.name)}`]], d.mode, 'nxcMode', 'Where it goes')}</div>
+    ${d.mode === 'new' ? `<div class="field" style="margin-top:12px"><label for="nxcNm">Name of the profile</label><input id="nxcNm" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="nxcNm" data-k="nxcnm" maxlength="60" autocomplete="off">${d.nerr ? `<div class="hint err">${esc(d.nerr)}</div>` : ''}</div>` : ''}
+    <p>It downloads, installs, sorts the load order and builds the LOD with the default settings.</p>`,
+    btn('Back', { k: 'ghost', act: 'nxcBack', arg: '' }) + btn('Add collection', { k: 'primary', icon: 'plus', act: 'nxcGo', arg: '', dis: d.mode === 'new' && !d.name.trim() || need && !S.g.ttwInstalled, key: 'dlgok' }), true);
+}
+function nxcHooks(A, IN) {
+  IN.nxcLink = v => { U.dlg.link = v; U.dlg.err = ''; render(); };
+  IN.nxcNm = v => { U.dlg.name = v; U.dlg.nerr = ''; render(); };
+  Object.assign(A, {
+    nxcOpen: () => { if (U.page !== 'colls') { UM.open = null; nav('colls'); } openDlg({ t: 'ml', k: 'nxc', step: 'link', link: '', err: '' }); },
+    nxcSample: () => { U.dlg.link = NXC_SAMPLE; U.dlg.err = ''; U.focus = 'nxclink'; render(); },
+    nxcBack: () => { const d = U.dlg; d.step = 'link'; U.dlgFresh = true; render(); },
+    nxcCheck: () => {
+      const d = U.dlg, slug = nxcSlug(d.link);
+      if (!slug) { d.err = 'This is not a link to a New Vegas collection on Nexus Mods'; return render(); }
+      if (mlGet(slug)) { d.err = `“${nxcName(slug)}” is already in Collections`; return render(); }
+      d.step = 'check'; U.dlgFresh = true; render();
+      setTimeout(() => { if (U.dlg !== d) return; d.L = nxcList(slug); d.mode = 'new'; d.name = d.L.name; d.nerr = ''; d.step = 'preview'; U.dlgFresh = true; render(); }, 650);
+    },
+    nxcMode: a => { U.dlg.mode = a; render(); },
+    nxcGo: () => {
+      const d = U.dlg, L = d.L, M = MLS(); let pid = S.active;
+      if (d.mode === 'new') {
+        const v = d.name.trim(); if (!v) return;
+        if (S.profiles.some(x => x.name.toLowerCase() === v.toLowerCase())) { d.nerr = 'A profile with that name exists.'; return render(); }
+        const np = emptyProfile(v); np.ttwOn = !!L.ttw; ensureVersions(np); S.profiles.push(np); pid = np.id;
+      }
+      M.mine.push(L); U.dlg = null; U.focus = null; nxcBegin(L, pid, d.mode === 'new', false);
+      toast(`Adding ${L.name} to ${prof(pid).name}`); commit();
+    },
+    nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); toast(`Updating ${L.name} to revision ${L.nexus.latest}`); commit(); },
+    nxcContinue: () => { const a = MLS().add; if (!a) return; if (a.state === 'hand') a.p = 1; a.state = 'running'; nxcKick(); commit(); },
+    nxcCancel: () => { MLS().add = null; nxcStop(); toast('Stopped. What was installed stays.'); commit(); },
+    nxcDone: () => { MLS().add = null; commit(); }
+  });
 }
