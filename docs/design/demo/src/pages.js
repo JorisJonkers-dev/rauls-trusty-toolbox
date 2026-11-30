@@ -2,7 +2,7 @@
 /* ===== app shell and pages ===== */
 let ABAR = '';
 const abar = h => { ABAR = h; };
-const NAV = [['PLAY', [['home', 'Home', 'home'], ['mods', 'Mods', 'mods'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
+const NAV = [['PLAY', [['home', 'Home', 'home']]], ['MODS', [['mods', 'Installed', 'mods'], ['colls', 'Collections', 'box'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
 const PAGES = {};
 const pillP = () => { const p = P(); return `<button type="button" class="ppill" data-act="profMenu" data-arg="pill" data-k="profMenu:pill" aria-haspopup="menu" aria-expanded="${U.menu && U.menu.id === 'prof' && U.menu.anchor === 'profMenu:pill'}">${ic('user', 16)}<span class="lb">Profile</span>${esc(p.name)}${ic('chevd', 14)}</button>`; };
 const stableChip = p => !p.mods.some(m => m.on) ? '' : stableNow(p) ? tag('Tested stable', 'ok', 'shield') : tag('Not tested yet', 'warn', 'warn');
@@ -18,11 +18,11 @@ function appHTML() {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
-  const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'load', 'settings', 'far'].includes(U.page)) return '';
+  const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'load', 'settings', 'far'].includes(U.page)) return '';
   const cur = p.versions.find(v => v.id === p.cur), n = esc(vName(cur));
   return `<div class="abar vbar" role="toolbar" aria-label="Version" style="bottom:${ABAR ? 74 : 14}px"><span class="note">${ic('info', 15)} Changed since <b>${n}</b></span>${btn('Save as new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn(`Update ${n}`, { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
 }
-const pageTitle = () => ({ home: 'Home', mods: 'Mods', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
+const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 
 function topHTML() {
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
@@ -99,12 +99,15 @@ PAGES.home = () => {
     `<div class="sec">${sech('Setup')}<div class="rows">${listH}</div></div>`);
 };
 
-/* ---------- Mods ---------- */
+/* ---------- Collections ---------- */
+PAGES.colls = () => listsTab(P());
+
+/* ---------- Installed ---------- */
 PAGES.mods = () => {
   const p = P(), on = p.mods.filter(m => m.on).length;
-  const head = hdr('mods', 'Mods', `${on} of ${p.mods.length} on`, stableChip(p) + pillP());
-  const tabs = `<div class="bar" role="tablist" aria-label="Mods views"><div class="segc">${[['list', 'Mod list'], ['lists', 'Mod lists'], ['test', 'Test your setup'], ['versions', 'Versions']].map(([v, t]) => `<button type="button" role="tab" aria-selected="${U.tab === v}" data-act="tab" data-arg="${v}" data-k="tab:${v}">${t}</button>`).join('')}</div></div>`;
-  return pageWrap('mods-' + U.tab, head + tabs + recCard(p, 'mods') + (U.tab === 'list' ? modList(p) : U.tab === 'lists' ? listsTab(p) : U.tab === 'versions' ? versionsTab(p) : testTab(p)));
+  const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} on`, stableChip(p) + pillP());
+  const tabs = `<div class="bar" role="tablist" aria-label="Installed views"><div class="segc">${[['list', 'Mods'], ['test', 'Test your setup'], ['versions', 'Versions']].map(([v, t]) => `<button type="button" role="tab" aria-selected="${U.tab === v}" data-act="tab" data-arg="${v}" data-k="tab:${v}">${t}</button>`).join('')}</div></div>`;
+  return pageWrap('mods-' + U.tab, head + tabs + recCard(p, 'mods') + (U.tab === 'list' ? modList(p) : U.tab === 'versions' ? versionsTab(p) : testTab(p)));
 };
 function modMatches(m, q, filt, p) {
   const c = CAT[m.id];
@@ -310,9 +313,9 @@ PAGES.ttw = () => {
   if (s === 2) {
     const low = !ttwRoom(S.g.storeFree);
     body = j ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins', 'Adding TTW to your mods'][Math.min(4, Math.floor(j.p * 5))]}</b><span class="muted">${Math.round(j.p * 100)} % · about ${Math.max(1, Math.round((1 - j.p) * 22))} min left</span></div>${pbar(j.p)}</div>`
-      : `<div class="rows"><div class="r"><span class="nm">Space needed</span><span class="end">${low ? stt('fail', `25 GB, only ${S.g.storeFree} GB free`) : stt('ok', `25 GB of ${S.g.storeFree} GB free`)}</span></div><div class="r"><span class="nm">Takes about</span><span class="end">22 min</span></div><div class="r"><span class="nm">Lands in</span><span class="end">Mods, pinned at the top</span></div></div>${low ? `<div class="banner err" style="margin-top:12px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Not enough space</div><div class="bs">Free some space or move the Toolbox storage.</div></div><div class="ba">${btn('Free up space…', { k: 'sec', act: 'cleanCache', arg: '' })}${btn('Change storage', { k: 'sec', act: 'pickFolder', arg: 'store' })}</div></div>` : ''}`;
+      : `<div class="rows"><div class="r"><span class="nm">Space needed</span><span class="end">${low ? stt('fail', `25 GB, only ${S.g.storeFree} GB free`) : stt('ok', `25 GB of ${S.g.storeFree} GB free`)}</span></div><div class="r"><span class="nm">Takes about</span><span class="end">22 min</span></div><div class="r"><span class="nm">Lands in</span><span class="end">Installed, pinned at the top</span></div></div>${low ? `<div class="banner err" style="margin-top:12px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Not enough space</div><div class="bs">Free some space or move the Toolbox storage.</div></div><div class="ba">${btn('Free up space…', { k: 'sec', act: 'cleanCache', arg: '' })}${btn('Change storage', { k: 'sec', act: 'pickFolder', arg: 'store' })}</div></div>` : ''}`;
   }
-  if (s === 3) body = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Tale of Two Wastelands ${S.g.ttwVer} is in your mods</div><div class="bs">Switch it on or off per profile in Mods.</div></div></div>`;
+  if (s === 3) body = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Tale of Two Wastelands ${S.g.ttwVer} is in your mods</div><div class="bs">Switch it on or off per profile in Installed.</div></div></div>`;
   const next = s === 0 ? btn('Next: TTW file', { k: 'primary', act: 'ttwNext', arg: '', dis: !fo3 }) : s === 1 ? btn('Next: Install', { k: 'primary', act: 'ttwNext', arg: '', dis: !!S.g.scen.ttwFile && !UT.found }) : s === 2 ? (j ? '' : btn('Install', { k: 'primary', icon: 'dl', act: 'ttwInstall', arg: '', dis: !ttwRoom(S.g.storeFree) })) : btn('Done', { k: 'primary', act: 'ttwClose', arg: '' });
   abar((j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'ttw' }) : btn('Close', { k: 'ghost', icon: 'x', act: 'ttwClose', arg: '' }) + (s > 0 && s < 3 ? btn('Back', { k: 'ghost', act: 'ttwBack', arg: '' }) : '')) + next);
   return pageWrap('ttw', hdr('ttw', 'Add Tale of Two Wastelands', `Step ${s + 1} of 4`) + stepper + body);
@@ -379,7 +382,7 @@ PAGES.settings = () => {
   const pathRow = (label, help, path, ok, kind, okText) => row(label, help, `<span class="inp mono" style="display:inline-flex;align-items:center;width:340px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis" title="${esc(path || '')}">${path ? esc(path) : '<span class="muted">Not set</span>'}</span>${btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: kind })}${kind !== 'store' ? btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: kind, busy: !!J['find:' + kind] }) : ''}<span style="min-width:110px">${J['find:' + kind] ? stt('run', 'Looking…') : ok === true ? stt('ok', okText || 'Found') : ok === 'warn' ? stt('warn', okText) : stt('fail', okText || 'Not found')}</span>`);
   const sec = (key, title, body, extra = '') => `<div class="sec">${sech(title, extra, { fold: o[key] !== false, click: ['secS', key], plain: title })}${o[key] !== false ? `<div class="rows">${body}</div>` : ''}</div>`;
   if (o.s_game === undefined) Object.assign(o, { s_game: true, s_store: false, s_prof: false, s_look: false, s_upd: false, adv: false });
-  const ttwRow = row('Tale of Two Wastelands', '', `${gp.ttwInstalled ? stt('ok', 'Added') : stt('wait', 'Not added')}${btn(gp.ttwInstalled ? 'Show in Mods' : 'Add…', { k: 'ghost', act: gp.ttwInstalled ? 'nav' : 'ttwStart', arg: gp.ttwInstalled ? 'mods' : '' })}`);
+  const ttwRow = row('Tale of Two Wastelands', '', `${gp.ttwInstalled ? stt('ok', 'Added') : stt('wait', 'Not added')}${btn(gp.ttwInstalled ? 'Show in Installed' : 'Add…', { k: 'ghost', act: gp.ttwInstalled ? 'nav' : 'ttwStart', arg: gp.ttwInstalled ? 'mods' : '' })}`);
   return pageWrap('settings', hdr('settings', 'Settings', 'Changes save as you go') +
     sec('s_game', 'Game installations', pathRow('Fallout: New Vegas', 'Required', gp.gamePath, gameOk(), 'fnv', gameOk() ? 'Found' : gp.gamePath && !gp.scen.game ? 'No game here' : 'Not found') + pathRow('Fallout 3', 'For TTW', gp.fo3Path, gp.fo3Path && !gp.scen.fo3 ? true : false, 'fo3') + ttwRow) +
     sec('s_store', 'Toolbox storage', pathRow('Storage folder', 'Mods, LOD and backups live here', gp.storePath, storeLow() ? 'warn' : true, 'store', storeLow() ? `${gp.storeFree} GB free, low on space` : `${gp.storeFree} GB free`) + row('Download cache', `${gp.cache.toFixed(1)} GB of archives you already installed`, btn('Clean up…', { k: 'sec', cls: 'sm', act: 'cleanCache', arg: '', dis: gp.cache < 0.1 }))) +

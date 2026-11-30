@@ -29,7 +29,7 @@ function confRows(p, m) {
 }
 
 /* Copy details on an error: one fixed shape, the home folder written as ~ */
-const ERR_TEXT = { archive: ['Installing a mod', 'This archive is damaged'], update: ['Updating the Toolbox', 'The download stopped'], play: ['Starting the game', 'Play stopped by a check'], mldisk: ['Installing a Mod list', 'Not enough space to go on'], mlbusy: ['Installing a Mod list', 'The Instance is in use'], import: ['Importing a Mod list', 'The list could not be read'], nxend: ['Downloading for a Mod list', 'Premium ended during the run'] };
+const ERR_TEXT = { archive: ['Installing a mod', 'This archive is damaged'], update: ['Updating the Toolbox', 'The download stopped'], play: ['Starting the game', 'Play stopped by a check'], mldisk: ['Installing a collection', 'Not enough space to go on'], mlbusy: ['Installing a collection', 'The Instance is in use'], import: ['Importing a collection', 'The collection could not be read'], nxend: ['Downloading for a collection', 'Premium ended during the run'] };
 function copyDetails(a) {
   const [what, err] = ERR_TEXT[a] || ['Working', 'Something failed'];
   const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${S.g.tbVer}\nSystem: windows x86_64\n`;
