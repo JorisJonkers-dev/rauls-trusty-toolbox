@@ -12,6 +12,10 @@ function wizHTML() {
 }
 const wbar = (next, o = {}) => abar((S.wiz.step > 0 && !o.noBack ? btn('Back', { k: 'ghost', act: 'wizBack', arg: '', dis: o.busy }) : '') + (o.extra || '') + next);
 const wrow = (name, sub, end) => `<div class="r" style="min-height:64px"><div style="flex:1;min-width:0"><div class="nm">${name}</div>${sub ? `<div class="sub mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</div>` : ''}</div><span class="end">${end}</span></div>`;
+/* the status of a path row sits in one fixed column, so Browse and Find line up across rows */
+const wstat = h => `<span style="min-width:110px;display:inline-flex;justify-content:flex-end">${h}</span>`;
+const ttwFileOk = () => UT.found || !S.g.scen.ttwFile;
+const ttwFileRow = () => { const f = J['find:ttwfile'], ok = ttwFileOk(); return wrow('TTW installer file', ok ? pth(UT.path || `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`) : pth(f ? 'Looking…' : 'No file yet'), wstat(f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'ttwfile' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!f })); };
 const WIZ = [
   () => { wbar(btn('Start', { k: 'primary', act: 'wizNext', arg: '' })); return `<div class="hero">${welcomeMark()}<div><h1>Let's get New Vegas ready.</h1><p class="lead">A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes.</p><p class="muted" style="margin:0">About 5 minutes, plus the LOD build if you want it now.</p></div></div>`; },
   () => {
@@ -40,10 +44,10 @@ const WIZ = [
   () => {
     const W = S.wiz, j = J.wttw, f = J['find:wfo3'], fo3 = W.fo3 && W.fo3.ok;
     const decided = W.ttw === 'added' || W.ttw === 'skipped', room = ttwRoom(W.store ? W.store.free : 0);
-    wbar(btn(W.ttw === 'skipped' ? 'Next without TTW' : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { busy: !!j, extra: !decided && !j ? btn('Skip for now', { k: 'ghost', act: 'wizTtw', arg: 'skip' }) + btn('Add TTW', { k: 'sec', icon: 'plus', act: 'wizTtw', arg: 'add', dis: !fo3 || !room }) : W.ttw === 'skipped' ? btn('Add TTW instead', { k: 'ghost', act: 'wizTtw', arg: 'undo' }) : '' });
+    wbar(btn(W.ttw === 'skipped' ? 'Next without TTW' : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { busy: !!j, extra: !decided && !j ? btn('Skip for now', { k: 'ghost', act: 'wizTtw', arg: 'skip' }) + btn('Add TTW', { k: 'sec', icon: 'plus', act: 'wizTtw', arg: 'add', dis: !fo3 || !room || !ttwFileOk() }) : W.ttw === 'skipped' ? btn('Add TTW instead', { k: 'ghost', act: 'wizTtw', arg: 'undo' }) : '' });
     return `<h2 style="margin:4px 0 4px">Tale of Two Wastelands <span class="tag">Optional</span></h2><p class="muted" style="margin:0 0 12px">Plays Fallout 3 inside New Vegas. You can add it later from Installed.</p>
-      <div class="rows">${wrow('Fallout 3', W.fo3 && W.fo3.path ? pth(W.fo3.path) : f ? 'Looking…' : 'No folder yet', (f ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : W.fo3 ? stt('fail', 'Not found') : '') + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfo3', busy: !!f }))}
-      ${wrow('TTW installer file', pth(`Downloads › ${S.g.ttwFile}`), stt('ok', 'Found'))}</div>
+      <div class="rows">${wrow('Fallout 3', W.fo3 && W.fo3.path ? pth(W.fo3.path) : pth(f ? 'Looking…' : 'No folder yet'), wstat(f ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : W.fo3 ? stt('fail', 'Not found') : '') + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfo3', busy: !!f }))}
+      ${ttwFileRow()}</div>
       ${j ? `<div class="card sunk" style="margin-top:12px"><div style="margin-bottom:8px"><b>${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins'][Math.min(3, Math.floor(j.p * 4))]}</b> <span class="muted">${Math.round(j.p * 100)} %</span></div>${pbar(j.p)}</div>` : ''}
       ${!room && !decided ? `<div class="banner warn" style="margin-top:12px"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Not enough space for TTW</div><div class="bs">TTW needs ${TTW_GB} GB; the storage folder has ${W.store ? W.store.free : 0} GB free. Skip it, or add it later from Installed.</div></div></div>` : ''}
       ${W.ttw === 'added' ? `<div class="banner ok" style="margin-top:12px"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">TTW ${S.g.ttwVer} added</div><div class="bs">It shows in Installed, pinned at the top.</div></div></div>` : ''}

@@ -512,6 +512,7 @@ const PARTS = [
 const FOLDERS = {
   fnv: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas', true], ['GOG Games', 'C:\\GOG Games\\Fallout New Vegas', true], ['Downloads', 'C:\\Users\\Player\\Downloads', false]],
   fo3: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout 3 goty', true], ['GOG Games', 'C:\\GOG Games\\Fallout 3 GOTY', true], ['Documents', 'C:\\Users\\Player\\Documents', false]],
+  ttwfile: [['Downloads', 'C:\\Users\\Player\\Downloads\\TTW_Installer.mpi', true], ['Desktop', 'C:\\Users\\Player\\Desktop\\TTW_Installer.mpi', true], ['Documents', 'C:\\Users\\Player\\Documents\\notes.mpi', false]],
   store: [['Fast drive', 'E:\\RaulsToolbox', true, 412], ['Game drive', 'D:\\RaulsToolbox', true, 142], ['USB stick', 'F:\\RaulsToolbox', true, 11]]
 };
 
@@ -1400,16 +1401,15 @@ PAGES.ttw = () => {
   const subs = [fo3 ? 'Found' : 'Not found', 'Found', j ? `${Math.round(j.p * 100)} %` : s > 2 ? 'Done' : 'Waiting', s === 3 ? (S.g.ttwUpdate ? 'Update available' : 'Up to date') : 'Waiting'];
   const stepper = `<div class="stp" aria-label="Steps">${TTW_STEPS.map((t, i) => `${i ? `<span class="ln ${i <= s ? 'on' : ''}"></span>` : ''}<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''} ${i === 0 && !fo3 && s === 0 ? 'bad' : ''}" ${i === s ? 'aria-current="step"' : ''}><span class="n">${i < s ? ic('check', 16) : i + 1}</span><span class="lb"><b>${t}</b><span>${subs[i]}</span></span></div>`).join('')}</div>`;
   let body = '';
-  if (s === 0) body = `<div class="rows"><div class="r" style="min-height:64px"><div style="flex:1"><div class="nm">Fallout 3</div><div class="sub mono">${fo3 ? esc(S.g.fo3Path) : 'No Fallout 3 folder found'}</div></div><span class="end">${J['find:fo3'] ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : stt('fail', 'Not found')}${btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' })}${btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'fo3', busy: !!J['find:fo3'] })}</span></div></div>${fo3 ? '' : '<p class="muted" style="margin:10px 4px">TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.</p>'}`;
-  if (s === 1 && S.g.scen.ttwFile && !UT.found) body = ttwFileMissing();
-  else if (s === 1) body = `<div class="rows"><div class="r" style="min-height:64px"><div style="flex:1"><div class="nm">TTW installer file</div><div class="sub mono">${pth(`Downloads › ${S.g.ttwFile}`)}</div></div><span class="end">${stt('ok', 'Found')}${btn('Browse…', { k: 'ghost', icon: 'folder', act: 'openLink', arg: 'browse:ttw' })}</span></div></div><div class="cca" style="justify-content:flex-start">${btn('Get the file', { k: 'ghost', icon: 'link', act: 'openLink', arg: 'ttwsite' })}</div>`;
+  if (s === 0) body = `<div class="rows">${wrow('Fallout 3', fo3 ? pth(S.g.fo3Path) : pth('No Fallout 3 folder found'), wstat(J['find:fo3'] ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'fo3', busy: !!J['find:fo3'] }))}</div>${fo3 ? '' : '<p class="muted" style="margin:10px 4px">TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.</p>'}`;
+  if (s === 1) body = `<div class="rows">${ttwFileRow()}</div>${ttwFileOk() ? '' : '<p class="muted" style="margin:10px 4px">Download the TTW installer file, then Browse to it or let Find look in your Downloads.</p>'}<div class="cca" style="justify-content:flex-start">${btn('Get the file', { k: 'ghost', icon: 'link', act: 'openLink', arg: 'ttwsite' })}</div>`;
   if (s === 2) {
     const low = !ttwRoom(S.g.storeFree);
     body = j ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins', 'Adding TTW to your mods'][Math.min(4, Math.floor(j.p * 5))]}</b><span class="muted">${Math.round(j.p * 100)} % · about ${Math.max(1, Math.round((1 - j.p) * 22))} min left</span></div>${pbar(j.p)}</div>`
       : `<div class="rows"><div class="r"><span class="nm">Space needed</span><span class="end">${low ? stt('fail', `25 GB, only ${S.g.storeFree} GB free`) : stt('ok', `25 GB of ${S.g.storeFree} GB free`)}</span></div><div class="r"><span class="nm">Takes about</span><span class="end">22 min</span></div><div class="r"><span class="nm">Lands in</span><span class="end">Installed, pinned at the top</span></div></div>${low ? `<div class="banner err" style="margin-top:12px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Not enough space</div><div class="bs">Free some space or move the Toolbox storage.</div></div><div class="ba">${btn('Free up space…', { k: 'sec', act: 'cleanCache', arg: '' })}${btn('Change storage', { k: 'sec', act: 'pickFolder', arg: 'store' })}</div></div>` : ''}`;
   }
   if (s === 3) body = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Tale of Two Wastelands ${S.g.ttwVer} is in your mods</div><div class="bs">Switch it on or off per profile in Installed.</div></div></div>`;
-  const next = s === 0 ? btn('Next: TTW file', { k: 'primary', act: 'ttwNext', arg: '', dis: !fo3 }) : s === 1 ? btn('Next: Install', { k: 'primary', act: 'ttwNext', arg: '', dis: !!S.g.scen.ttwFile && !UT.found }) : s === 2 ? (j ? '' : btn('Install', { k: 'primary', icon: 'dl', act: 'ttwInstall', arg: '', dis: !ttwRoom(S.g.storeFree) })) : btn('Done', { k: 'primary', act: 'ttwClose', arg: '' });
+  const next = s === 0 ? btn('Next: TTW file', { k: 'primary', act: 'ttwNext', arg: '', dis: !fo3 }) : s === 1 ? btn('Next: Install', { k: 'primary', act: 'ttwNext', arg: '', dis: !ttwFileOk() }) : s === 2 ? (j ? '' : btn('Install', { k: 'primary', icon: 'dl', act: 'ttwInstall', arg: '', dis: !ttwRoom(S.g.storeFree) })) : btn('Done', { k: 'primary', act: 'ttwClose', arg: '' });
   abar((j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'ttw' }) : btn('Close', { k: 'ghost', icon: 'x', act: 'ttwClose', arg: '' }) + (s > 0 && s < 3 ? btn('Back', { k: 'ghost', act: 'ttwBack', arg: '' }) : '')) + next);
   return pageWrap('ttw', hdr('ttw', 'Add Tale of Two Wastelands', `Step ${s + 1} of 4`) + stepper + body);
 };
@@ -1526,6 +1526,10 @@ function wizHTML() {
 }
 const wbar = (next, o = {}) => abar((S.wiz.step > 0 && !o.noBack ? btn('Back', { k: 'ghost', act: 'wizBack', arg: '', dis: o.busy }) : '') + (o.extra || '') + next);
 const wrow = (name, sub, end) => `<div class="r" style="min-height:64px"><div style="flex:1;min-width:0"><div class="nm">${name}</div>${sub ? `<div class="sub mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</div>` : ''}</div><span class="end">${end}</span></div>`;
+/* the status of a path row sits in one fixed column, so Browse and Find line up across rows */
+const wstat = h => `<span style="min-width:110px;display:inline-flex;justify-content:flex-end">${h}</span>`;
+const ttwFileOk = () => UT.found || !S.g.scen.ttwFile;
+const ttwFileRow = () => { const f = J['find:ttwfile'], ok = ttwFileOk(); return wrow('TTW installer file', ok ? pth(UT.path || `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`) : pth(f ? 'Looking…' : 'No file yet'), wstat(f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'ttwfile' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!f })); };
 const WIZ = [
   () => { wbar(btn('Start', { k: 'primary', act: 'wizNext', arg: '' })); return `<div class="hero">${welcomeMark()}<div><h1>Let's get New Vegas ready.</h1><p class="lead">A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes.</p><p class="muted" style="margin:0">About 5 minutes, plus the LOD build if you want it now.</p></div></div>`; },
   () => {
@@ -1554,10 +1558,10 @@ const WIZ = [
   () => {
     const W = S.wiz, j = J.wttw, f = J['find:wfo3'], fo3 = W.fo3 && W.fo3.ok;
     const decided = W.ttw === 'added' || W.ttw === 'skipped', room = ttwRoom(W.store ? W.store.free : 0);
-    wbar(btn(W.ttw === 'skipped' ? 'Next without TTW' : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { busy: !!j, extra: !decided && !j ? btn('Skip for now', { k: 'ghost', act: 'wizTtw', arg: 'skip' }) + btn('Add TTW', { k: 'sec', icon: 'plus', act: 'wizTtw', arg: 'add', dis: !fo3 || !room }) : W.ttw === 'skipped' ? btn('Add TTW instead', { k: 'ghost', act: 'wizTtw', arg: 'undo' }) : '' });
+    wbar(btn(W.ttw === 'skipped' ? 'Next without TTW' : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { busy: !!j, extra: !decided && !j ? btn('Skip for now', { k: 'ghost', act: 'wizTtw', arg: 'skip' }) + btn('Add TTW', { k: 'sec', icon: 'plus', act: 'wizTtw', arg: 'add', dis: !fo3 || !room || !ttwFileOk() }) : W.ttw === 'skipped' ? btn('Add TTW instead', { k: 'ghost', act: 'wizTtw', arg: 'undo' }) : '' });
     return `<h2 style="margin:4px 0 4px">Tale of Two Wastelands <span class="tag">Optional</span></h2><p class="muted" style="margin:0 0 12px">Plays Fallout 3 inside New Vegas. You can add it later from Installed.</p>
-      <div class="rows">${wrow('Fallout 3', W.fo3 && W.fo3.path ? pth(W.fo3.path) : f ? 'Looking…' : 'No folder yet', (f ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : W.fo3 ? stt('fail', 'Not found') : '') + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfo3', busy: !!f }))}
-      ${wrow('TTW installer file', pth(`Downloads › ${S.g.ttwFile}`), stt('ok', 'Found'))}</div>
+      <div class="rows">${wrow('Fallout 3', W.fo3 && W.fo3.path ? pth(W.fo3.path) : pth(f ? 'Looking…' : 'No folder yet'), wstat(f ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : W.fo3 ? stt('fail', 'Not found') : '') + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfo3', busy: !!f }))}
+      ${ttwFileRow()}</div>
       ${j ? `<div class="card sunk" style="margin-top:12px"><div style="margin-bottom:8px"><b>${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins'][Math.min(3, Math.floor(j.p * 4))]}</b> <span class="muted">${Math.round(j.p * 100)} %</span></div>${pbar(j.p)}</div>` : ''}
       ${!room && !decided ? `<div class="banner warn" style="margin-top:12px"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Not enough space for TTW</div><div class="bs">TTW needs ${TTW_GB} GB; the storage folder has ${W.store ? W.store.free : 0} GB free. Skip it, or add it later from Installed.</div></div></div>` : ''}
       ${W.ttw === 'added' ? `<div class="banner ok" style="margin-top:12px"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">TTW ${S.g.ttwVer} added</div><div class="bs">It shows in Installed, pinned at the top.</div></div></div>` : ''}
@@ -1642,7 +1646,7 @@ function dlgHTML() {
   if (d.t === 'name') return wrap(d.title, `<div class="field"><label for="nameIn">${d.label || 'Name'}</label><input id="nameIn" class="inp" value="${esc(d.v)}" data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" autocomplete="off" maxlength="40">${d.err ? `<span class="err-text" role="alert">${d.err}</span>` : ''}</div>${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
     const list = FOLDERS[d.kind.replace(/^w/, '')];
-    return wrap(d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}</div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
+    return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}</div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
@@ -2457,12 +2461,7 @@ function copyDetails(a) {
 }
 const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
 
-/* TTW file not in Downloads: Find it, or watch the folder (shown when the scenario is on) */
-const UT = { find: false, watch: false, found: false };
-function ttwFileMissing() {
-  const ok = UT.found, w = UT.watch, f = J['find:ttwfile'];
-  return `<div class="rows"><div class="r" style="min-height:64px"><div style="flex:1"><div class="nm">TTW installer file</div><div class="sub mono">${ok ? pth('Downloads › ' + S.g.ttwFile) : 'Not in your Downloads folder'}</div></div><span class="end">${ok ? stt('ok', 'Found') : f ? stt('run', 'Looking…') : w ? stt('run', 'Waiting for the file') : stt('fail', 'Not found')}${ok ? '' : btn('Browse…', { k: 'ghost', icon: 'folder', act: 'openLink', arg: 'browse:ttw' }) + btn('Find it for me', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!f }) + btn(w ? 'Stop watching' : 'Watch Downloads', { k: 'ghost', icon: 'eye', act: 'ttwWatch', arg: '' })}</span></div></div>${ok ? '' : `<p class="muted" style="margin:10px 4px">Download the TTW installer file. The Toolbox picks it up from your Downloads folder when it arrives.</p><div class="cca" style="justify-content:flex-start">${btn('Get the file', { k: 'ghost', icon: 'link', act: 'openLink', arg: 'ttwsite' })}</div>`}`;
-}
+const UT = { found: false, path: '' };
 
 /* the bug report (support bundle): what goes in, what stays out, where it is saved; nothing is sent */
 function extraRows() {
@@ -2487,11 +2486,10 @@ function extraHooks(A, IN) {
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
-    ttwFind: () => { job('find:ttwfile', 1400, () => { toast('No TTW installer in your Downloads folder, or in the folders inside it'); }, { label: 'Looking for the TTW file' }); },
-    ttwWatch: () => { if (UT.watch) { UT.watch = false; clearTimeout(UT.t); return render(); } UT.watch = true; UT.t = setTimeout(() => { if (!UT.watch) return; UT.found = true; UT.watch = false; toast(`Found ${S.g.ttwFile} in your Downloads folder`); render(); }, 2600); render(); }
+    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) { toast('No TTW installer in Downloads, on the Desktop or in your game libraries. Try Browse'); } else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); }
   });
   const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
-  const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { find: false, watch: false, found: false }); rs(); };
+  const rs = A.doReset; A.doReset = () => { Object.assign(UT, { found: false, path: '' }); rs(); };
 }
 
 
@@ -3019,6 +3017,7 @@ A.folderOk = () => {
   if (k === 'store') { S.g.storePath = f[1]; S.g.storeFree = f[3]; S.g.scen.disk = f[3] < 20; }
   if (k === 'wfnv') { S.wiz.game = { path: f[1], ok: f[2] }; if (f[2]) S.g.scen.game = false; }
   if (k === 'wfo3') { S.wiz.fo3 = { path: f[1], ok: f[2] }; if (f[2]) S.g.scen.fo3 = false; }
+  if (k === 'ttwfile') { if (f[2]) { UT.found = true; UT.path = f[1]; } else toast('That is not the TTW installer file'); }
   if (k === 'wstore') S.wiz.store = { path: f[1], free: f[3] };
   commit();
 };

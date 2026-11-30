@@ -105,5 +105,6 @@ const PARTS = [
 const FOLDERS = {
   fnv: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas', true], ['GOG Games', 'C:\\GOG Games\\Fallout New Vegas', true], ['Downloads', 'C:\\Users\\Player\\Downloads', false]],
   fo3: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout 3 goty', true], ['GOG Games', 'C:\\GOG Games\\Fallout 3 GOTY', true], ['Documents', 'C:\\Users\\Player\\Documents', false]],
+  ttwfile: [['Downloads', 'C:\\Users\\Player\\Downloads\\TTW_Installer.mpi', true], ['Desktop', 'C:\\Users\\Player\\Desktop\\TTW_Installer.mpi', true], ['Documents', 'C:\\Users\\Player\\Documents\\notes.mpi', false]],
   store: [['Fast drive', 'E:\\RaulsToolbox', true, 412], ['Game drive', 'D:\\RaulsToolbox', true, 142], ['USB stick', 'F:\\RaulsToolbox', true, 11]]
 };

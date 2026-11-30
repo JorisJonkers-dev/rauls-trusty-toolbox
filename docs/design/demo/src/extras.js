@@ -38,12 +38,7 @@ function copyDetails(a) {
 }
 const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
 
-/* TTW file not in Downloads: Find it, or watch the folder (shown when the scenario is on) */
-const UT = { find: false, watch: false, found: false };
-function ttwFileMissing() {
-  const ok = UT.found, w = UT.watch, f = J['find:ttwfile'];
-  return `<div class="rows"><div class="r" style="min-height:64px"><div style="flex:1"><div class="nm">TTW installer file</div><div class="sub mono">${ok ? pth('Downloads › ' + S.g.ttwFile) : 'Not in your Downloads folder'}</div></div><span class="end">${ok ? stt('ok', 'Found') : f ? stt('run', 'Looking…') : w ? stt('run', 'Waiting for the file') : stt('fail', 'Not found')}${ok ? '' : btn('Browse…', { k: 'ghost', icon: 'folder', act: 'openLink', arg: 'browse:ttw' }) + btn('Find it for me', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!f }) + btn(w ? 'Stop watching' : 'Watch Downloads', { k: 'ghost', icon: 'eye', act: 'ttwWatch', arg: '' })}</span></div></div>${ok ? '' : `<p class="muted" style="margin:10px 4px">Download the TTW installer file. The Toolbox picks it up from your Downloads folder when it arrives.</p><div class="cca" style="justify-content:flex-start">${btn('Get the file', { k: 'ghost', icon: 'link', act: 'openLink', arg: 'ttwsite' })}</div>`}`;
-}
+const UT = { found: false, path: '' };
 
 /* the bug report (support bundle): what goes in, what stays out, where it is saved; nothing is sent */
 function extraRows() {
@@ -68,11 +63,10 @@ function extraHooks(A, IN) {
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
-    ttwFind: () => { job('find:ttwfile', 1400, () => { toast('No TTW installer in your Downloads folder, or in the folders inside it'); }, { label: 'Looking for the TTW file' }); },
-    ttwWatch: () => { if (UT.watch) { UT.watch = false; clearTimeout(UT.t); return render(); } UT.watch = true; UT.t = setTimeout(() => { if (!UT.watch) return; UT.found = true; UT.watch = false; toast(`Found ${S.g.ttwFile} in your Downloads folder`); render(); }, 2600); render(); }
+    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) { toast('No TTW installer in Downloads, on the Desktop or in your game libraries. Try Browse'); } else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); }
   });
   const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
-  const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { find: false, watch: false, found: false }); rs(); };
+  const rs = A.doReset; A.doReset = () => { Object.assign(UT, { found: false, path: '' }); rs(); };
 }
 
 

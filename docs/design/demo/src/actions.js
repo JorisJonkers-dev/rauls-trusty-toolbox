@@ -225,6 +225,7 @@ A.folderOk = () => {
   if (k === 'store') { S.g.storePath = f[1]; S.g.storeFree = f[3]; S.g.scen.disk = f[3] < 20; }
   if (k === 'wfnv') { S.wiz.game = { path: f[1], ok: f[2] }; if (f[2]) S.g.scen.game = false; }
   if (k === 'wfo3') { S.wiz.fo3 = { path: f[1], ok: f[2] }; if (f[2]) S.g.scen.fo3 = false; }
+  if (k === 'ttwfile') { if (f[2]) { UT.found = true; UT.path = f[1]; } else toast('That is not the TTW installer file'); }
   if (k === 'wstore') S.wiz.store = { path: f[1], free: f[3] };
   commit();
 };
