@@ -19,6 +19,7 @@ pub mod mods_test;
 pub mod settings;
 pub mod setup;
 mod setup_view;
+pub mod stability;
 pub mod ttw;
 pub mod versions;
 
@@ -77,6 +78,8 @@ pub struct ShellState {
     pub untested: Untested,
     /// Passed stability tests the shell has not handed to the owner of the record yet.
     pub stability_passes: Vec<StabilityPass>,
+    /// Setups the person forgot as known stable, by signature, not yet handed to the owner of the record.
+    pub stability_forgets: Vec<String>,
     /// Whether the active profile has a stable point the journal can take it back to; Home reads it from the Instance,
     /// the Mods page sets it when a test passes. It decides whether the untested-setup banner offers "Revert to last
     /// stable".
@@ -117,6 +120,9 @@ pub struct ShellState {
     pub undone: Vec<raul_ui_model::toast::UndoTarget>,
     /// The names of all profiles, which the setup wizard's profile step checks a new name against.
     pub profile_names: Vec<String>,
+    /// The mod setup of the active profile as the Mods page holds it; the Stability tests page tests it. Mods sets it every
+    /// frame, so it is `None` until the Mods page has been drawn once.
+    pub mod_setup: Option<raul_core::stability::Setup>,
     /// The name of the active profile, which is the one the wizard names (it may keep its own name).
     pub active_profile: String,
     /// A name the setup wizard gave the active profile; the shell renames it and saves the profiles.
@@ -153,7 +159,7 @@ pub enum Task {
     CheckForUpdates,
     /// Open this mod's details with the filters cleared.
     OpenMod(String),
-    /// Open the Test your setup tab of the Mods page and start the stability test.
+    /// Open the Stability tests page and start the stability test.
     RunStabilityTest,
     /// Ask on the Home page to take the setup back to the last stable one.
     RevertToStable,
@@ -269,6 +275,11 @@ pub trait Page {
         let _ = passes;
     }
 
+    /// Takes the setups forgotten as known stable, if this page owns the Known stable record.
+    fn forget_passes(&mut self, signatures: &[String]) {
+        let _ = signatures;
+    }
+
     /// The mods the palette lists (F-OVERLAY-08); only the Mods page has any.
     fn palette_mods(&self) -> Vec<raul_ui_model::palette::ModRef> {
         Vec::new()
@@ -324,6 +335,7 @@ impl Fixture {
 pub fn registry() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(home::Home::default()),
+        Box::new(stability::StabilityPage::default()),
         Box::new(mods::Mods::default()),
         Box::new(load_order::LoadOrder::default()),
         Box::new(lod::Lod::default()),
@@ -340,6 +352,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
 pub fn fixtures() -> Vec<Fixture> {
     [
         home::fixtures(),
+        stability::fixtures(),
         mods::fixtures(),
         mods_test::fixtures(),
         mod_lists::fixtures(),

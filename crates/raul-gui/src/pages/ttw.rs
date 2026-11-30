@@ -1854,6 +1854,18 @@ mod tests {
         assert_eq!(phase_words(""), PHASE_STARTING);
     }
 
+    /// The commands the page ran that are not reads of the Mods list: the Mods page reads its list in the background,
+    /// whichever page is open (`mods unlisted`, `addons list`), so those are no step of the TTW flow.
+    fn not_list_reads(calls: &std::sync::Mutex<Vec<Vec<String>>>) -> Vec<Vec<String>> {
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| !matches!(c.first().map(String::as_str), Some("addons" | "mods")))
+            .cloned()
+            .collect()
+    }
+
     /// Answers `raul config set` as the contract does and records every command.
     #[derive(Default)]
     struct Recording {
@@ -1950,7 +1962,7 @@ mod tests {
             exec.clone(),
         );
         h.run();
-        assert!(exec.calls.lock().unwrap().is_empty());
+        assert_eq!(not_list_reads(&exec.calls), Vec::<Vec<String>>::new());
         h.get_by_label(WATCH).click();
         h.run_steps(2);
         // A download that grows: package-shaped from the first bytes, a megabyte only at the end.
@@ -1969,17 +1981,16 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1500));
         h.run_steps(2);
         assert!(
-            exec.calls.lock().unwrap().is_empty(),
+            not_list_reads(&exec.calls).is_empty(),
             "a file that is still growing is not used"
         );
         let want = file.display().to_string();
         let mut used = false;
         for _ in 0..1000 {
             h.run_steps(2);
-            used =
-                exec.calls.lock().unwrap().iter().any(|c| {
-                    c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want)
-                });
+            used = not_list_reads(&exec.calls)
+                .iter()
+                .any(|c| c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want));
             if used {
                 break;
             }
@@ -2025,10 +2036,9 @@ mod tests {
         let mut used = false;
         for _ in 0..1000 {
             h.run_steps(2);
-            used =
-                exec.calls.lock().unwrap().iter().any(|c| {
-                    c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want)
-                });
+            used = not_list_reads(&exec.calls)
+                .iter()
+                .any(|c| c.get(2).map(String::as_str) == Some("ttw.package") && c.contains(&want));
             if used {
                 break;
             }
@@ -2146,14 +2156,14 @@ mod tests {
         );
         h.get_by_label(USE_THIS).click();
         for _ in 0..100 {
-            if !exec.calls.lock().unwrap().is_empty() {
+            if !not_list_reads(&exec.calls).is_empty() {
                 break;
             }
             h.run_steps(2);
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(
-            exec.calls.lock().unwrap().first().cloned(),
+            not_list_reads(&exec.calls).first().cloned(),
             Some(
                 ["config", "set", "ttw.package", file.as_str(), "--json"]
                     .map(String::from)
@@ -2195,14 +2205,14 @@ mod tests {
         assert!(h.query_by_label(FOUND).is_some(), "the found state");
         h.get_by_label(USE_THIS).click();
         for _ in 0..100 {
-            if !exec.calls.lock().unwrap().is_empty() {
+            if !not_list_reads(&exec.calls).is_empty() {
                 break;
             }
             h.run_steps(2);
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(
-            exec.calls.lock().unwrap().first().cloned(),
+            not_list_reads(&exec.calls).first().cloned(),
             Some(
                 ["config", "set", "ttw.package", file.as_str(), "--json"]
                     .map(String::from)
@@ -2250,14 +2260,14 @@ mod tests {
         h.run_steps(3);
         h.get_by_label(USE_FOLDER).click();
         for _ in 0..100 {
-            if !exec.calls.lock().unwrap().is_empty() {
+            if !not_list_reads(&exec.calls).is_empty() {
                 break;
             }
             h.run_steps(2);
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(
-            exec.calls.lock().unwrap().first().cloned(),
+            not_list_reads(&exec.calls).first().cloned(),
             Some(
                 [
                     "config",
@@ -2289,12 +2299,12 @@ mod tests {
         h.get_by_label(BROWSE).click();
         for _ in 0..100 {
             h.run_steps(2);
-            if !exec.calls.lock().unwrap().is_empty() {
+            if !not_list_reads(&exec.calls).is_empty() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        let calls = exec.calls.lock().unwrap().clone();
+        let calls = not_list_reads(&exec.calls).clone();
         assert_eq!(
             calls[0][..4],
             ["config", "set", "game.fallout3", "/games/Fallout 3"]
@@ -2332,7 +2342,7 @@ mod tests {
                 .query_by_role(eframe::egui::accesskit::Role::TextInput)
                 .is_some();
             assert_eq!(field, typed);
-            assert!(exec.calls.lock().unwrap().is_empty());
+            assert_eq!(not_list_reads(&exec.calls), Vec::<Vec<String>>::new());
         }
     }
 

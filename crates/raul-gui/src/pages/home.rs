@@ -107,8 +107,10 @@ crate::texts!(TEXTS {
     RAUL_READY = "All set. Go on, the Mojave's waiting.";
     RAUL_ENDED_STOPPED = "The game was stopped as asked. Ready when you are.";
     RAUL_ENDED = "The game has ended. Ready when you are.";
-    BANNER_TITLE = "This mod setup hasn't been tested yet.";
-    BANNER_SUB = "A 20-minute test checks this exact set and order.";
+    BANNER_TITLE = "This version hasn't been tested yet.";
+    BANNER_SUB = "A 20-minute test checks these mods in this order.";
+    BANNER_RUNNING = "Stability test running · {p} %";
+    SHOW_TEST = "Show test";
     NOT_NOW = "Not now";
     RUN_STABILITY_TEST = "Run stability test";
     REVERT_STABLE = "Revert to last stable";
@@ -641,6 +643,12 @@ impl Page for Home {
         for p in passes {
             self.stability
                 .record_pass(p.signature.clone(), p.label.clone(), p.at_secs);
+        }
+    }
+
+    fn forget_passes(&mut self, signatures: &[String]) {
+        for sig in signatures {
+            self.stability.forget(sig);
         }
     }
 
@@ -1387,6 +1395,7 @@ impl Home {
             ui,
             cx.tokens,
             revert_offered(self.can_revert, self.pending_revert()),
+            None,
         ) {
             Some(BannerAction::Run) => run_stability_test(cx),
             Some(BannerAction::Revert) => {
@@ -1398,7 +1407,7 @@ impl Home {
                     cx.shell.toast(NOT_NOW_TOAST);
                 }
             }
-            None => {}
+            Some(BannerAction::Show) | None => {}
         }
     }
 }
@@ -1412,6 +1421,8 @@ pub(super) enum BannerAction {
     Revert,
     /// "Not now".
     NotNow,
+    /// "Show test": the run that goes on is shown on its page.
+    Show,
 }
 
 /// Whether the banner offers "Revert to last stable": a stable point the journal can reach exists, and no revert is
@@ -1443,11 +1454,13 @@ pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
 /// The toast after "Not now".
 pub(super) const BANNER_HIDDEN_TOAST: &str = NOT_NOW_TOAST;
 
-/// Draws the untested-setup banner, the same on every page that shows it; the answer is the button pressed.
+/// Draws the untested-setup banner, the same on every page that shows it; the answer is the button pressed. While a
+/// stability test runs (`running`, its fraction), it says so and offers "Show test" instead of the three buttons.
 pub(super) fn untested_banner(
     ui: &mut egui::Ui,
     t: &Tokens,
     can_revert: bool,
+    running: Option<f32>,
 ) -> Option<BannerAction> {
     let warn = t.warn.color();
     let mut action = None;
@@ -1487,10 +1500,20 @@ pub(super) fn untested_banner(
                         RichText::new(BANNER_TITLE)
                             .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                     );
-                    ui.label(RichText::new(BANNER_SUB).color(t.muted.color()));
+                    let sub = running.map_or_else(
+                        || BANNER_SUB.to_owned(),
+                        |p| BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0)),
+                    );
+                    ui.label(RichText::new(sub).color(t.muted.color()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
+                    if running.is_some() {
+                        if widgets::button(ui, widgets::ButtonKind::Ghost, SHOW_TEST).clicked() {
+                            action = Some(BannerAction::Show);
+                        }
+                        return;
+                    }
                     if widgets::button_icon(
                         ui,
                         widgets::ButtonKind::Primary,
@@ -2327,7 +2350,7 @@ mod tests {
             .with_size([900.0, 300.0])
             .build_ui(move |ui| {
                 crate::set_up(ui.ctx());
-                untested_banner(ui, &t, true);
+                untested_banner(ui, &t, true, None);
             });
         h.run_steps(4);
         let shapes = painted(&h.output().shapes);
