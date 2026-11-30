@@ -2703,7 +2703,17 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         fx("welcome", Setup::with(base.clone())),
         fx("game-looking", Setup::with(looking)),
-        fx("game-found", at(Step::Game, &base)),
+        // Empty: eight steps, as the demo's default wizard shows (the Beautiful card adds the Mods step).
+        fx(
+            "game-found",
+            at(
+                Step::Game,
+                &State {
+                    starting: Starting::Empty,
+                    ..base.clone()
+                },
+            ),
+        ),
         fx(
             "game-found-unknown-version",
             at(
@@ -3192,6 +3202,14 @@ mod tests {
         press(&mut h, NEXT_NO_TTW);
         // Profile: the Beautiful list is chosen from the start; Next puts in what is in the downloads folder.
         press(&mut h, NEXT);
+        // The Beautiful card goes on to its Mods step: the list is installed there.
+        if h.query_by_label_contains("Raul gets the mods of").is_some() {
+            h.query_by_label_contains("Install 1 mods")
+                .expect("the Install button of the Mods step")
+                .click();
+            settle(&mut h);
+            press(&mut h, NEXT);
+        }
         assert_eq!(h.state().profiles().active().name, "Beautiful");
         // LOD: later, then the summary.
         press(&mut h, LATER);

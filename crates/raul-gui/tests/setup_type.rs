@@ -25,10 +25,6 @@ impl Exec for Quiet {
 }
 
 fn harness(name: &str) -> Harness<'static, App> {
-    harness_sized(name, [1280.0, 800.0])
-}
-
-fn harness_sized(name: &str, size: [f32; 2]) -> Harness<'static, App> {
     let fixture = pages::fixtures()
         .into_iter()
         .find(|f| f.page.view().slug() == "setup" && f.name == name)
@@ -37,10 +33,12 @@ fn harness_sized(name: &str, size: [f32; 2]) -> Harness<'static, App> {
         fixture,
         Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get"]),
     );
-    let mut h = Harness::builder().with_size(size).build_eframe(|cc| {
-        raul_gui::set_up(&cc.egui_ctx);
-        app
-    });
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
     h.run_steps(12);
     h
 }
@@ -89,8 +87,7 @@ fn the_step_title_is_one_and_a_half_times_the_base_size() {
 
 #[test]
 fn the_names_of_later_steps_are_in_the_text_colour() {
-    // The Beautiful card makes nine steps; egui shows every name only in a window this wide.
-    let h = harness_sized("game-found", [1600.0, 800.0]);
+    let h = harness("game-found");
     let t = theme::display(&h.ctx).tokens();
     let all = texts(&h);
     for name in ["Welcome", "Game", "Storage", "Engine", "TTW", "Done"] {
