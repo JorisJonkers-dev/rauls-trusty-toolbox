@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796075540155,
+  "lastUpdate": 1796078304440,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18472,6 +18472,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.867949999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f3c1309dce59f7e42faa05b9338670aa241ee32e",
+          "message": "feat(gui): the changes bar and View changes dialog follow the demo (ADR-0025) (#851)\n\n* feat(gui): the changes bar and View changes dialog (ADR-0025)\n\n* feat(gui): the changes bar and View changes dialog follow the demo (ADR-0025)\n\n* refactor(gui): split the changes diff into section helpers; satisfy clippy\n\n* test(gui): keep the open changes dialogs out of the page layout check\n\nThe end-of-page rule measures the page's blocks. With the changes dialog open\nover the Installed page, the dialog's own buttons were read as page content,\nso the check saw blocks under the action bar that the page does not have.\nThe two dialog fixtures move to dialog_fixtures(), which the pictures example\nand the changes tests still draw; the page fixtures keep only the bar.",
+          "timestamp": "2026-11-30T23:36:06+01:00",
+          "tree_id": "45a2b6d442acd0c0b7a7d11d6638a4aa29de2936",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f3c1309dce59f7e42faa05b9338670aa241ee32e"
+        },
+        "date": 1796078302668,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2917940000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.923396,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.416000999999994,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.189017,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.8256939999999995,
             "unit": "ms"
           }
         ]
