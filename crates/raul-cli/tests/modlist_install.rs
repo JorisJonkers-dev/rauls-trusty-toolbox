@@ -252,7 +252,7 @@ fn a_collection_that_needs_ttw_is_refused_plainly_when_the_instance_lacks_ttw() 
     );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("This collection requires Tale of Two Wastelands. Add TTW first."),
+        err.contains("This collection requires Tale of Two Wastelands. Install TTW first."),
         "{err}"
     );
     assert!(!err.contains("profile yet"), "{err}");

@@ -420,7 +420,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
         .calls()
         .into_iter()
         .filter(|c| {
-            starts(c, &["modlist", "install", "beautiful"]) && !c.contains(&"--dry-run".to_owned())
+            starts(c, &["modlist", "fill", "beautiful"]) && !c.contains(&"--dry-run".to_owned())
         })
         .count();
     assert_eq!(installs, 1);
