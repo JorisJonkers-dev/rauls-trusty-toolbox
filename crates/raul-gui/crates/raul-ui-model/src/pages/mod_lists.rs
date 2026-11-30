@@ -665,7 +665,7 @@ impl Filter {
             Filter::Ready => "Ready",
             Filter::ToDownload => "To download",
             Filter::Present => "Present",
-            Filter::Off => "Off",
+            Filter::Off => "Disabled",
         }
     }
 
