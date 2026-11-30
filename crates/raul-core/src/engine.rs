@@ -180,6 +180,23 @@ pub struct Candidate {
     pub archive_url: String,
     /// The address of the `SHA256SUMS` that lists the archive.
     pub sums_url: String,
+    /// The address of the release's `release-manifest.json`, which carries what is new, when it is published.
+    pub manifest_url: Option<String>,
+}
+
+/// What is new in an engine release, from its `release-manifest.json` (`release_notes`). Missing notes are none.
+///
+/// # Errors
+/// When the text is not a JSON object.
+pub fn manifest_notes(text: &str) -> Result<Vec<String>, String> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        #[serde(default)]
+        release_notes: Vec<String>,
+    }
+    let m: Manifest =
+        serde_json::from_str(text).map_err(|e| format!("engine release manifest: {e}"))?;
+    Ok(m.release_notes)
 }
 
 #[derive(Deserialize)]
@@ -224,6 +241,11 @@ pub fn candidates(releases_json: &str, system: &str) -> Result<Vec<Candidate>, S
         let (Some(archive), Some(sums)) = (archive, sums) else {
             continue;
         };
+        let manifest_url = r
+            .assets
+            .iter()
+            .find(|a| a.name == "release-manifest.json")
+            .map(|a| a.browser_download_url.clone());
         let lower = archive.name.to_ascii_lowercase();
         let kind = if lower.contains("preview") {
             Kind::Preview
@@ -241,6 +263,7 @@ pub fn candidates(releases_json: &str, system: &str) -> Result<Vec<Candidate>, S
                 archive_name: archive.name.clone(),
                 archive_url: archive.browser_download_url.clone(),
                 sums_url: sums.browser_download_url.clone(),
+                manifest_url,
             },
         ));
     }
@@ -666,6 +689,34 @@ mod tests {
         assert_eq!(all[1].kind, Kind::Release);
         assert_eq!(all[1].sums_url, "https://example.invalid/s27");
         assert_eq!(candidates(LIST, "windows").unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn the_manifest_notes_are_read_and_a_manifest_without_them_has_none() {
+        assert_eq!(
+            manifest_notes(
+                r#"{"version":"0.27.0","release_notes":["Tells when the LOD is out of date"]}"#
+            )
+            .unwrap(),
+            ["Tells when the LOD is out of date"]
+        );
+        assert_eq!(manifest_notes("{}").unwrap(), Vec::<String>::new());
+        assert!(
+            manifest_notes("[")
+                .unwrap_err()
+                .contains("engine release manifest")
+        );
+        let with = r#"[{"tag_name":"v0.27.0","draft":false,"html_url":"","assets":[
+            {"name":"nv-rs-linux-x86_64.tar.gz","browser_download_url":"https://example.invalid/a"},
+            {"name":"SHA256SUMS","browser_download_url":"https://example.invalid/s"},
+            {"name":"release-manifest.json","browser_download_url":"https://example.invalid/m"}]}]"#;
+        assert_eq!(
+            candidates(with, "linux").unwrap()[0]
+                .manifest_url
+                .as_deref(),
+            Some("https://example.invalid/m")
+        );
+        assert_eq!(candidates(LIST, "linux").unwrap()[0].manifest_url, None);
     }
 
     #[test]

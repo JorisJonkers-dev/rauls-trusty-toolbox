@@ -195,8 +195,16 @@ fn status_checked(
     let s = engine::status(root)?;
     let list = net.text(engine::RELEASES_URL)?;
     let all = engine::candidates(&list, system)?;
-    let offered = engine::offered(&all, s.channel, tested)
-        .map(|c| json!({ "version": c.version, "kind": c.kind }));
+    let offered = engine::offered(&all, s.channel, tested).map(|c| {
+        // The notes are optional: a manifest that cannot be read leaves the offer without them.
+        let notes = c
+            .manifest_url
+            .as_deref()
+            .and_then(|url| net.text(url).ok())
+            .and_then(|text| engine::manifest_notes(&text).ok())
+            .unwrap_or_default();
+        json!({ "version": c.version, "kind": c.kind, "notes": notes })
+    });
     let mut doc = json!(s);
     doc["offered"] = offered.unwrap_or(Value::Null);
     Ok((doc, s))

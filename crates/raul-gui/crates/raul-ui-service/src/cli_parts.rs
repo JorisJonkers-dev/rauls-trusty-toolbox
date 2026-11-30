@@ -143,12 +143,23 @@ impl<E: Exec> Parts for CliParts<E> {
             .collect();
         let updated_days_ago = loot["updated_days_ago"]
             .as_u64()
-            .map_or(u32::MAX, |d| u32::try_from(d).unwrap_or(u32::MAX));
+            .and_then(|d| u32::try_from(d).ok());
+        let engine_notes: Vec<NoteLine> = status["offered"]["notes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .map(|text| NoteLine {
+                feature: true,
+                text: text.to_owned(),
+            })
+            .collect();
         Ok(PartsReport {
             engine: EnginePart {
                 version: active.unwrap_or_else(|| BUILT_IN.to_owned()),
                 update_to,
                 dev_build,
+                notes: engine_notes,
             },
             builds,
             channel,
@@ -188,7 +199,7 @@ mod tests {
     fn read_builds_the_report_from_the_engine_and_loot_documents() {
         let exec = ScriptedExec::new();
         exec.on_run(
-            &[r#"{"ok":true,"result":{"channel":"stable","active":null,"previous":null,"installed":["0.24.0","0.23.0"],"offered":{"version":"0.25.0","kind":"release"}}}"#],
+            &[r#"{"ok":true,"result":{"channel":"stable","active":null,"previous":null,"installed":["0.24.0","0.23.0"],"offered":{"version":"0.25.0","kind":"release","notes":["Tells when the LOD is out of date"]}}}"#],
             0,
             "",
         );
@@ -204,7 +215,11 @@ mod tests {
         assert!(!report.engine.dev_build);
         assert_eq!(report.builds, ["0.24.0", "0.23.0"]);
         assert_eq!(report.channel, Channel::Stable);
-        assert_eq!(report.loot.updated_days_ago, 2);
+        assert_eq!(report.loot.updated_days_ago, Some(2));
+        assert_eq!(
+            report.engine.notes[0].text,
+            "Tells when the LOD is out of date"
+        );
         assert_eq!(report.loot.new_messages, 1);
     }
 
@@ -227,7 +242,7 @@ mod tests {
         assert_eq!(report.engine.update_to.as_deref(), Some("0.26.0"));
         assert!(report.engine.dev_build);
         assert_eq!(report.channel, Channel::Rolling);
-        assert_eq!(report.loot.updated_days_ago, u32::MAX, "never updated");
+        assert_eq!(report.loot.updated_days_ago, None, "never updated");
     }
 
     #[test]
