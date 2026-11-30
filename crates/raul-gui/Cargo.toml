@@ -47,6 +47,7 @@ engine = ["raul-engine/engine"]
 
 [dev-dependencies]
 raul-testkit = { workspace = true }
+nvmod-instance = { workspace = true }
 nvmod-api = { workspace = true }
 egui_kittest = { workspace = true }
 # Reads and writes the launcher icon's PNG files (the example that makes them and the test that checks them); already
