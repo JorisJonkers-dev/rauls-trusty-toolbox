@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796053578979,
+  "lastUpdate": 1796056272144,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17639,6 +17639,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.019658,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "454b113385161939f31e9de01b2a3469343140fa",
+          "message": "feat(design): the redesigned demo as the design standard, with tests, pictures and specs (#826)\n\n* feat(design): Mods sidebar group with Installed and Collections pages\n\n* feat(design): Benchmarks, Stability tests, Versions and Side by side become pages\n\n* feat(design): automatic Nexus downloads are shown as working, no planned wording\n\n* feat(design): add a collection from a Nexus link into a new profile, with download, install, sort and LOD\n\n* feat(design): by-hand collection downloads continue by themselves, benchmark points name their profile and version and open it\n\n* feat(design): the engine, TTW with its DLCs and the generated LOD look like groups; LOD page manages them in Installed\n\n* feat(design): Side by side compares profiles and versions; TTW DLC switches follow into the load order\n\n* feat(design): one search field component with the shaded pill; pictures are taken per version\n\n* feat(design): Game settings page with the game's INI files as controls or as text\n\n* fix(design): Side by side fits the window, pickers wrap under the caption\n\n* fix(design): profile and Play only in the top bar\n\n* feat(design): System page with Update all, the Toolbox and its parts in one row, the engine in its own\n\n* feat(design): Game settings options as single-line rows with details; INI files split into game and mod files\n\n* fix(design): no INI source lines outside the INI files, no profile label on Home\n\n* feat(design): Game settings: one switch, Set by hand in the INI, with jumps between option and line\n\n* fix(design): Game settings wording: edit in the INI file instead, open in INI, go back to the slider\n\n* feat(design): short changes bar, profile and version terms made consistent, alignment fixes\n\n* fix(design): Side by side fits the window with menus above the pictures; updates list only the Toolbox and engine\n\n* fix(design): say LOOT sorting rules instead of masterlist\n\n* feat(design): one path helper: right-aligned, cut at the start, full path in the tooltip\n\n* feat(design): match mouse sensitivity from another shooter in Game settings controls\n\n* fix(design): Create new version in the changes bar and its dialog\n\n* fix(design): changes bar text and even padding\n\n* fix(design): changes bar centred alone, left of the action bar otherwise\n\n* fix(design): floating bars sit closer to the bottom\n\n* fix(design): floating bars 2px above the status bar, with a demo flag to sit on it\n\n* feat(design): built LODs remember their inputs and are reused; version sizes; delete profile and version with what goes and what stays\n\n* feat(design): example profiles start with built LODs, one shared\n\n* feat(design): game settings are global with a Save changes bar; display choice\n\n* fix(design): the unsaved settings bar sits bottom right\n\n* feat(design): Borderless window mode\n\n* fix(design): toasts only for background work, errors, off-screen effects and undoable removals\n\n* feat(design): View changes dialog on the changes bar\n\n* fix(design): Take pictures button in empty frames, Import from Nexus in My collections, fresh saved state\n\n* feat(design): changes dialog shows before and after in collapsible sections; LOD settings belong to versions\n\n* fix(design): changes dialog lists each changed LOD setting with real values\n\n* fix(design): the TTW installer file row matches the Fallout 3 row, with Browse and Find\n\n* fix(design): Find keeps watching Downloads for the TTW file\n\n* feat(design): setup Mods step for collection profiles; Beautiful holds the whole collection\n\n* feat(design): enable mods of a collection for the current profile from its list\n\n* feat(design): say requires, enabled and disabled in the demo's wording\n\n* fix(design): put the tested stable chip after the page subtitle and at the right of profile cards\n\n* fix(design): say enabled in the first version's summary\n\n* wip(design): demo tests, features, stories and docs for the redesign (unfinished)\n\n* fix(design): setup, version and wording fixes found while testing the demo\n\n- other profiles' saved versions include the shared library mods (disabled), so switching shows no changes\n- the Beautiful card says the collection's mod count and no tested stable\n- Finish completes setup the same way for a collection profile; TTW added in setup counts on the Mods step\n- the first LOD is recorded after the Beautiful collection is added, so a copy of it is up to date\n- the collection's mods bring their plugins into Load order\n- both update banners show while the engine update is pending\n- plugin rows say enabled and disabled; Search or go to...; no game settings in version texts; no Game settings saved toast\n\n* fix(design): look plugin files up through an index so the Beautiful profile renders quickly\n\n* test(design): bring the demo tests to the redesigned demo and regenerate its screenshots\n\nEvery script in docs/design/demo/test passes on the approved build. Tests that leaned on the old behaviour check the fixed one\n(a new profile shows no unsaved changes, the Beautiful collection joins the library when it is picked, Collections and Game\nsettings are their own pages). The screenshots are renumbered in one sequence and named by state; the README figure list is\nrebuilt from the files. The scratch walk scripts are removed.\n\n* docs(redesign): bring stories, features and use cases in line with the demo\n\nUse cases are rebuilt from the story ids, so every story is in one. Ids that no longer exist in FUNCTIONALITY and TICKETS point to the\nversions and game settings stories. The wording follows the demo: enabled and disabled, requires, no toast for a saved setting,\nno game settings in version texts. Observation notes of the old tabbed demo are removed.\n\n* test(redesign): walk scripts and pictures for the redesigned demo (in progress)\n\n* docs(design): list the figures in screenshot order\n\n* docs(wiki): cite the Installed page picture by its new name\n\n* fix(site): point the tour and its check at the redesigned demo\n\nThe stability and pictures steps open Stability tests and Side by side, the group and undo steps open Installed, and Reset clears the demo's current storage key.",
+          "timestamp": "2026-11-30T17:28:58+01:00",
+          "tree_id": "b74a5d72d1eb3d7c4e2b5b3c4861249e95abf163",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/454b113385161939f31e9de01b2a3469343140fa"
+        },
+        "date": 1796056270387,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.238361,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.600828,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.214413,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.205294,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.287706,
             "unit": "ms"
           }
         ]
