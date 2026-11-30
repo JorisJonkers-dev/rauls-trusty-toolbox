@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
 ---
 # A version is a saved snapshot of a profile, made only when the player saves
@@ -30,8 +30,8 @@ matches no version and is tied to none.
 **Where it lives.** In the Instance, so a copied Instance carries its versions and the `nvmod` command line can read
 them. Snapshots are `nvmod-backup` snapshots under `.nvmod/backups/<profile>/<id>/`. A second file,
 `.nvmod/versions/<profile>.json` (schema 1, written with `write_atomic`), lists the versions
-(`id`, `name`, `snapshot`, `saved_at_ms`, `signature`) and says which one is `current`. A snapshot is immutable; a
-version points at one. Nothing about versions goes in the Toolbox's `state.json` (per machine, lost when the Instance
+(`id`, `name`, `snapshot`, `saved_at_ms`, `signature`) and says which one is `current`. A snapshot is immutable;
+a version points at one. Nothing about versions goes in the Toolbox's `state.json` (per machine, lost when the Instance
 moves).
 
 **Pruning.** `nvmod-backup` prunes to the newest 10 and one per day. A snapshot that a version or a known-stable record
@@ -48,9 +48,9 @@ each profile has its own `current`, and the bar for the profile on show is rebui
 
 **Save as new version.** The name is trimmed, 1 to 60 characters, no control characters, and unique in the profile
 (case-insensitive). An empty or taken name is refused in the dialog (Enter saves). Steps: `nvmod_backup::create`
-(writes to a temporary folder, nothing is left behind on failure), verify it, add the version and set it `current`, write
-the list file atomically. Any step that fails changes nothing: the old list file is intact, the bar stays, and the dialog
-shows the error with Copy details.
+(writes to a temporary folder, nothing is left behind on failure), verify it, add the version and set it
+`current`, write the list file atomically. Any step that fails changes nothing: the old list file is intact, the bar
+stays, and the dialog shows the error with Copy details.
 
 **Update "<name>".** Takes a new snapshot, then points the version at it. The old snapshot is dropped unless a
 known-stable record points at it (see below). The version keeps its name and its place; its signature is recomputed.
@@ -81,24 +81,21 @@ name it. The delete dialog counts the versions that hold it by reading each snap
 version is allowed and says "N mods of this version are no longer installed" first; the lines stay, and the Mods page
 shows them as Folder missing. A mod that was reinstalled under the same name works again.
 
-**Several profiles.** Versions belong to one profile. Duplicating a profile copies its versions and snapshots (the stable
-setups are copied already). Renaming moves them with the profile. Deleting a profile deletes them, and the delete dialog
-says how many. A switch of profile with unsaved changes asks nothing: the changes stay applied in the profile they were
-made in, and the bar shows when the player comes back.
+**Several profiles.** Versions belong to one profile. Duplicating a profile copies its versions and snapshots (the
+stable setups are copied already). Renaming moves them with the profile. Deleting a profile deletes them, and the
+delete dialog says how many. A switch of profile with unsaved changes asks nothing: the changes stay applied in the
+profile they were made in, and the bar shows when the player comes back.
 
-## Options left open (recommendation first)
+## Choices the owner made (2026-11-30)
 
-1. **Store: pinned backups (recommended)** against a separate store under `.raul/versions/` that copies back by itself,
-   against `state.json`. The first reuses verify and restore and the safety snapshot, at the price of one `nvmod-rs`
-   change; the second duplicates restore; the third loses versions with the Instance.
-2. **LOD settings (`raul-lod.toml`):** leave out of v1 (recommended) against adding the name to nvmod-backup's tracked
-   set so a revert also returns the LOD settings. Leaving it out means a revert can make the built LOD stale, which the
-   LOD page already says.
-3. **A version for a restored-from-version profile that is changed again:** the bar names the version restored from
-   (recommended) against asking for a new name at once.
-4. **Restore with missing mods:** allow with a warning (recommended) against refusing.
-5. **Limit:** none (recommended; a snapshot is a few text files of at most 16 MiB each) against a soft limit of 100
-   versions per profile with a message.
+1. **Store: pinned backups.** Snapshots stay `nvmod-backup` snapshots; `prune` skips the ids in `pinned.json`. A
+   separate store and `state.json` were rejected (a second restore to keep, and versions lost with the Instance).
+2. **LOD settings (`raul-lod.toml`) are left out of version 1.** A revert can leave the built LOD stale; the LOD page
+   already says so.
+3. **A restored profile that is changed again:** the bar names the version it was restored from ("Changed since
+   <name>") and offers Update or Save as new, with no name asked at once.
+4. **Restore with missing mods is allowed**, after a warning that names how many mods are no longer installed.
+5. **No limit** on versions per profile (a snapshot is a few text files of at most 16 MiB each).
 
 ## Consequences
 
