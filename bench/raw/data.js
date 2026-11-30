@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796059425792,
+  "lastUpdate": 1796060039036,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17835,6 +17835,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.182502,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c3ce30f7a633a0a911d0ac526bec347f60c66d8",
+          "message": "feat(gui): the sidebar has the Play, Mods and System groups of the demo (#831)\n\n* feat(gui): the sidebar has the Play, Mods and System groups of the demo\n\nHome is alone under Play. Installed, Load order and LOD sit under Mods, and System, Doctor and Settings under System.\nThe Mods page is listed as Installed.\n\n* test(gui): the Mods tests find their labels past the sidebar's Installed entry\n\nThe sidebar lists the Mods page as Installed, so a label query for Installed or Mods now\nalso matches the sidebar entry. The tests count or look up the Home row and the Mods\nrow by their label role, and the banner test counts the sidebar entry by its page title.\n\n* test(gui): the install-day checks count the Installed labels\n\nThe Mods page heading and the sidebar entry both read Installed, so a test that looks for the word cannot tell the install day from them. The two install-day checks now compare the number of Installed labels before and after the detail opens.",
+          "timestamp": "2026-11-30T17:32:00Z",
+          "tree_id": "bd922e90aafdb21b0b2e13b85a1b4ea72c402208",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5c3ce30f7a633a0a911d0ac526bec347f60c66d8"
+        },
+        "date": 1796060038435,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.1843249999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.327324,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.535636,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.493417,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.980609,
             "unit": "ms"
           }
         ]
