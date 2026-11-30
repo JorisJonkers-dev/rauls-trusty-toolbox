@@ -324,3 +324,15 @@ Feature: Settings
     Then the dialog "Start setup again?" is shown
     When I click "Cancel"
     Then nothing is reset
+
+  @US-PAGES-33
+  Scenario: Update the engine on its own
+    Given a newer engine exists
+    When I open System
+    Then every part says how it updates and the Engine has "Update to"
+    When I click "Update to" the new engine
+    Then I see the stages and the toast "will run the game from the next start"
+    And the Toolbox version is unchanged
+    When I click "Go back to engine" and confirm
+    Then the previous engine is in use
+

@@ -340,7 +340,7 @@ TTW is a mod: added from Mods in four steps, and it can be turned on or off per 
 
 ### System
 
-Checks for updates on open. One Update button; every part that changes says "will be updated", with a change list.
+Checks for updates on open. One Update button for the Toolbox; every part says how it updates (`Updates with the Toolbox` or `Updates on its own`), a linked part that changes says "will be updated with the Toolbox", and the Engine has its own update and Go back (planned: ADR-0026). Each part has a change list.
 
 **72. System checking**
 

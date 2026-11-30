@@ -326,3 +326,13 @@ Demo handlers: A.gset (autoCheck), A.resetAll, A.doReset
 ---
 
 Totals: 32 stories (Load order 8, LOD 7, TTW 5, System 6, Doctor 2, Settings 4). See `redesign/features/pages.feature` for one scenario per story.
+
+### US-PAGES-33 Update the engine on its own (planned, ADR-0026 proposed)
+As a modder, I want a new engine without waiting for a new Toolbox, and to see which parts update with the Toolbox.
+Acceptance:
+- Every part row on System has a version and a tag: `Updates with the Toolbox` (the linked parts) or `Updates on its own` (the Engine). A linked part that changes says `will be updated with the Toolbox`.
+- The Engine row has `Update to <version>` when a newer engine exists; progress names the stages and says the game keeps running on the current engine until the next start. A failure leaves the current engine untouched.
+- After the update the previous engine is kept: `Go back to engine <version>…` asks first. The Toolbox version does not change.
+Screens: system-parts-versions, system-engine-updating, system-engine-updated
+Demo handlers: A.engUpdate, A.engBack, A.doEngBack
+

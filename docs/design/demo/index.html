@@ -487,7 +487,8 @@ const PARTS = [
   { id: 'toolbox', n: "Raul's Toolbox", role: 'This app', icon: 'app', cur: '0.5.0', nw: '0.6.0', v: [
     ['0.6.0', '21 Nov', [['feat', 'Install a mod from an archive, with its install options'], ['feat', 'Undo the last change on the Mods page'], ['feat', 'Tells when the LOD is out of date'], ['feat', 'Profiles: switch the whole setup at once'], ['feat', 'Checks free space before the TTW install']]],
     ['0.5.0', '19 Nov', [['feat', 'Setup installs the engine without a separate program'], ['feat', 'LOD built in the app']]]] },
-  { id: 'engine', n: 'Engine', role: 'Runs the game', icon: 'bolt', cur: '0.24.0', nw: '0.24.0', v: [
+  { id: 'engine', n: 'Engine', role: 'Runs the game', icon: 'bolt', cur: '0.24.0', nw: '0.25.0', v: [
+    ['0.25.0', '1 Dec', [['feat', 'New engine features. The Toolbox offers each one once the engine says it has it'], ['fix', 'Fixes for the graphics overlay']]],
     ['0.24.0', '24 Nov', [['feat', 'Balanced fill light indoors and out'], ['feat', 'A subtle moon highlight'], ['fix', 'A dead light no longer stops the game'], ['fix', 'Some textures no longer draw black']]],
     ['0.23.0', '23 Nov', [['feat', 'Graphics overlay in the game, on F10'], ['feat', 'Reads BC4, BC5 and BC7 textures'], ['fix', 'New Game no longer hangs after a graphics card change']]]] },
   { id: 'lodwright', n: 'lodwright', role: 'Builds the LOD', icon: 'lod', cur: '0.17.0', nw: '0.17.0', v: [
@@ -1275,9 +1276,14 @@ PAGES.ttw = () => {
 };
 
 /* ---------- System ---------- */
-const vcmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
-const parts = () => PARTS.map(c => S.g.tbVer === TB().nw ? { ...c, cur: c.nw } : c);
-const updLine = () => `Updates Raul's Toolbox ${TB().cur} → ${TB().nw}, including ${PARTS.filter(c => c.id !== 'toolbox' && vcmp(c.nw, c.cur) > 0).map(c => `${c.n} ${c.nw}`).join(', ')}`;
+const vcmp = (a, b) => { const x = a.split('.').map(v => parseInt(v, 10) || 0), y = b.split('.').map(v => parseInt(v, 10) || 0); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+/* how each part updates: the linked parts with the Toolbox, the engine on its own */
+const HOW = c => c.id === 'engine' ? 'own' : c.id === 'toolbox' ? 'self' : 'tb';
+/* Stable offers the engines the Toolbox has tested (engines.toml); Rolling the newest, dev builds included */
+const engNw = () => S.g.engChan === 'rolling' ? '0.26.0-dev' : '0.25.0';
+const ENG_DEV = ['0.26.0-dev', '1 Dec', [['feat', 'A dev build: the newest engine, not yet tested with this Toolbox'], ['fix', 'Fixes that are still being checked']]];
+const parts = () => PARTS.map(c => c.id === 'engine' ? { ...c, cur: S.g.engine, nw: engNw(), v: S.g.engChan === 'rolling' ? [ENG_DEV, ...c.v] : c.v } : S.g.tbVer === TB().nw ? { ...c, cur: c.nw } : c);
+const updLine = () => `Updates Raul's Toolbox ${TB().cur} → ${TB().nw}, including ${PARTS.filter(c => c.id !== 'toolbox' && c.id !== 'engine' && vcmp(c.nw, c.cur) > 0).map(c => `${c.n} ${c.nw}`).join(', ')}`;
 PAGES.system = () => {
   const chk = J.check, up = J.update, ml = J.ml, avail = updAvail();
   const checked = chk ? '' : S.g.lastCheck ? `<span class="muted" style="margin-left:8px">Checked ${ago(S.g.lastCheck)}</span>` : '';
@@ -1286,18 +1292,20 @@ PAGES.system = () => {
   if (chk) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Checking for updates…</div><div style="margin-top:8px">${pbar(0, 'ind')}</div></div></div>`;
   else if (up) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating to ${TB().nw} · ${Math.round(up.p * 100)} %</div><div class="bs">${['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][Math.min(3, Math.floor(up.p * 4))]}</div><div style="margin-top:8px">${pbar(up.p)}</div></div></div>`;
   else if (U.updErr) top = `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The download stopped</div><div class="bs">The server didn't answer. Your current version is untouched.</div></div><div class="ba">${cdBtn('update')}</div></div>`;
+  else if (J.engup) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating the engine to ${engNw()} · ${Math.round(J.engup.p * 100)} %</div><div class="bs">${['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][Math.min(3, Math.floor(J.engup.p * 4))]}. The game keeps running on ${S.g.engine} until the next start.</div><div style="margin-top:8px">${pbar(J.engup.p)}</div></div></div>`;
+  else if (U.engErr) top = `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The engine update stopped</div><div class="bs">${S.g.engine} is still in use and untouched.</div></div><div class="ba">${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}</div></div>`;
   else if (avail) top = `<div class="banner info"><span class="bi">${ic('dl', 22)}</span><div><div class="bt">Update available</div><div class="bs">${updLine()}</div></div></div>`;
   else if (U.justUpdated) top = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Updated to ${TB().nw}</div><div class="bs">The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.</div></div></div>`;
-  abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : (S.g.tbPrev ? btn(`Go back to ${S.g.tbPrev}…`, { k: 'ghost', icon: 'undo', act: 'tbBack', arg: '' }) : '') + btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + (avail ? btn(U.updErr ? 'Try again' : 'Update', { k: 'primary', icon: 'dl', act: 'update', arg: '', title: updLine() }) : ''));
+  abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : (S.g.engPrev && !J.engup ? btn(`Go back to engine ${S.g.engPrev}…`, { k: 'ghost', icon: 'undo', act: 'engBack', arg: '' }) : '') + (S.g.tbPrev ? btn(`Go back to ${S.g.tbPrev}…`, { k: 'ghost', icon: 'undo', act: 'tbBack', arg: '' }) : '') + btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + (avail ? btn(U.updErr ? 'Try again' : 'Update', { k: 'primary', icon: 'dl', act: 'update', arg: '', title: updLine() }) : ''));
   const rowsH = parts().map(c => {
-    const upd = vcmp(c.nw, c.cur) > 0, o = U.vopen === c.id;
-    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}">${ic(c.icon, 20)}<span class="nm">${c.n}</span><span class="sub">${c.role}</span><span class="end">${upd ? `<span class="muted">${c.nw} · will be updated</span>` : ''}<span class="ver">${c.id === 'engine' ? S.g.engine : c.cur}</span><span class="chev ${o ? 'on' : ''}">${ic('chev', 16)}</span></span></div>
-    ${o ? `<div class="mdet" style="display:block;padding-left:48px">${c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag('With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('')}</div>` : ''}</div>`;
+    const upd = vcmp(c.nw, c.id === 'engine' ? S.g.engine : c.cur) > 0, o = U.vopen === c.id;
+    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}">${ic(c.icon, 20)}<span class="nm">${c.n}</span><span class="sub">${c.role}</span><span class="end">${upd ? (c.id === 'engine' ? (J.engup ? '' : (c.nw.includes('-dev') ? tag('Dev build', 'warn') : '') + btn(`Update to ${c.nw}`, { k: 'primary', cls: 'sm', icon: 'dl', act: 'engUpdate', arg: '' })) : `<span class="muted">${c.nw} · will be updated${c.id === 'toolbox' ? '' : ' with the Toolbox'}</span>`) : ''}${HOW(c) === 'tb' ? tag('Updates with the Toolbox') : HOW(c) === 'own' ? tag('Updates on its own', 'info') : ''}<span class="ver">${c.id === 'engine' ? S.g.engine : c.cur}</span><span class="chev ${o ? 'on' : ''}">${ic('chev', 16)}</span></span></div>
+    ${o ? `<div class="mdet" style="display:block;padding-left:48px">${c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag(c.id === 'engine' ? 'In the engine update' : 'With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('')}</div>` : ''}</div>`;
   }).join('');
   const eo = U.secs.engines;
   const eng = `<div class="sec">${sech('Engine builds', `${S.g.builds.length}`, { fold: eo, click: ['sec', 'engines'], plain: 'Engine builds' })}${eo ? `<div class="rows">${S.g.builds.map(v => `<div class="r">${ic('bolt', 18)}<span class="nm">Engine <span class="mono">${v}</span></span><span class="end">${v === S.g.engine ? tag('In use', 'ok') : btn('Use this build…', { k: 'sec', cls: 'sm', act: 'useBuild', arg: v }) + btn('Remove…', { k: 'ghost', cls: 'sm', act: 'removeBuild', arg: v })}</span></div>`).join('')}</div><p class="muted" style="margin:8px 6px 2px">Older builds stay so you can go back if a new one misbehaves.</p>` : ''}</div>`;
   const mlH = `<div class="sec">${sech('Masterlist', `<span class="muted">${ml ? 'Updating…' : `Updated ${ago(S.g.mlAt)}`}</span>`)}<div class="rows"><div class="r"><span class="nm">Load order rules and plugin messages</span><span class="sub">${S.g.mlNew ? plural(S.g.mlNew, 'new message') : 'Used by Sort on Load order'}</span><span class="end">${ml ? `<div style="width:140px">${pbar(ml.p)}</div>` : btn('Update masterlist', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'mlUpdate', arg: '' })}</span></div></div></div>`;
-  return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and its parts', `<span title="The parts ship inside the app and update with it.">${ic('info', 15)}</span>`)}<div class="rows">${rowsH}</div></div>` + eng + mlH);
+  return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and its parts', `<span title="Each part says how it updates. The linked parts update with the Toolbox; the engine updates on its own.">${ic('info', 15)}</span>`)}<div class="rows">${rowsH}</div></div>` + eng + mlH);
 };
 
 /* ---------- Doctor ---------- */
@@ -1347,7 +1355,7 @@ PAGES.settings = () => {
       row('Look', 'Original keeps the game’s own light.', seg([['Original', 'Original'], ['Modern', 'Modern']], p.gfx.look, 'gfxSeg', 'Look').replace(/data-arg="(Original|Modern)"/g, 'data-arg="look:$1"')) +
       row('V-sync', '', sw(p.gfx.vsync, 'gfxVsync', '', 'V-sync')), pillP()) +
     sec('s_look', 'Appearance', row('Reduce motion', 'Spinners pulse, bars stay still.', sw(!gp.motion, 'gset', 'motion', 'Reduce motion')) + row('High contrast', 'Black background, outlines on every block.', sw(gp.hc, 'gset', 'hc', 'High contrast')) + row('Larger text', '', sw(gp.big, 'gset', 'big', 'Larger text'))) +
-    sec('s_upd', 'Updates', row('Check for updates when System opens', 'At most once every 5 minutes.', sw(gp.autoCheck, 'gset', 'autoCheck', 'Check for updates automatically'))) +
+    sec('s_upd', 'Updates', row('Check for updates when System opens', 'At most once every 5 minutes.', sw(gp.autoCheck, 'gset', 'autoCheck', 'Check for updates automatically')) + row('Engine channel', gp.engChan === 'rolling' ? 'Rolling: the newest engine, dev and preview builds included. Not yet tested with this Toolbox.' : 'Stable: only engines this Toolbox has tested.', seg([['stable', 'Stable'], ['rolling', 'Rolling']], gp.engChan || 'stable', 'engChan', 'Engine channel'))) +
     sec('adv', 'Advanced', extraRows() + row('Start setup again', 'Forgets every choice and profile change, then runs setup from the start.', btn('Start setup again…', { k: 'sec', cls: 'sm danger', icon: 'refresh', act: 'resetAll', arg: '' }))));
 };
 
@@ -2570,6 +2578,9 @@ A.checkUpdates = a => { if (a === 'go') { U.page = 'system'; U.scrollTop = true;
 A.tbBack = () => confirmDlg(`Go back to Raul’s Toolbox ${S.g.tbPrev}?`, 'The version you had before the update is put back. Your profiles, mods and settings stay. The update is offered again.', 'Go back', 'doTbBack');
 A.doTbBack = () => { U.dlg = null; S.g.tbVer = S.g.tbPrev; S.g.tbPrev = null; U.justUpdated = false; toast(`Back on Raul’s Toolbox ${S.g.tbVer}`); commit(); };
 A.update = () => { U.updErr = false; job('update', 7000, () => { S.g.tbPrev = S.g.tbVer; S.g.tbVer = TB().nw; U.justUpdated = true; U.vopen = 'toolbox'; toast(`Updated to Raul's Toolbox ${TB().nw}`); commit(); }, { label: 'Updating', failAt: S.g.scen.dl ? 0.35 : null, fail: () => { U.updErr = true; toast('The download stopped'); render(); } }); };
+A.engUpdate = () => { if (J.engup) return; U.engErr = false; const nw = engNw(); job('engup', 5000, () => { S.g.engPrev = S.g.engine; if (!S.g.builds.includes(nw)) S.g.builds.unshift(nw); S.g.engine = nw; U.vopen = 'engine'; toast(`Engine ${nw} will run the game from the next start. ${S.g.engPrev} is kept`); commit(); }, { label: 'Updating the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.engErr = true; render(); } }); };
+A.engBack = () => confirmDlg(`Go back to engine ${S.g.engPrev}?`, `The game runs on ${S.g.engPrev} from the next start. The engine update is offered again. Your profiles, mods and settings stay.`, 'Go back', 'doEngBack');
+A.doEngBack = () => { U.dlg = null; S.g.engine = S.g.engPrev; S.g.engPrev = null; toast(`Back on engine ${S.g.engine}`); commit(); };
 A.useBuild = a => confirmDlg(`Use engine ${a}?`, `The game runs on ${a} from the next start. You can switch back here.`, `Use ${a}`, 'doUseBuild', a);
 A.doUseBuild = a => { U.dlg = null; S.g.engine = a; toast(`Engine ${a} in use`); commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
@@ -2581,6 +2592,7 @@ A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { comm
 IN.gfx = (v, el) => { P().gfx[el.dataset.id] = v; recordVersion(P()); toast(`Saved for ${P().name}`); commit(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); P().gfx[k] = v; recordVersion(P()); commit(); };
 A.gfxVsync = () => { P().gfx.vsync = !P().gfx.vsync; recordVersion(P()); commit(); };
+A.engChan = a => { S.g.engChan = a; toast(a === 'rolling' ? 'Engine channel: Rolling' : 'Engine channel: Stable'); commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
 A.doReset = () => { store.clear(); for (const k of Object.keys(J)) delete J[k]; S = fresh(); Object.assign(U, { page: 'home', dlg: null, menu: null, play: null, run: null, undo: {}, sortPrev: null, ttwFlow: null, open: {}, justUpdated: false, updErr: false }); commit(); };
