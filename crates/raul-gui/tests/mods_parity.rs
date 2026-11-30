@@ -2043,8 +2043,11 @@ fn the_keyboard_picks_an_option_and_its_picture_follows_the_focus() {
     let mut h = f.app(f.exec());
     open_archive(&mut h, "Pictured.zip");
     until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
+    // The picture is the first option's, or the one the pointer rests on: the pointer stays where the last click was.
     until(&mut h, "the pictures", |h| {
-        h.query_by_label("Picture of Special Edition").is_some()
+        h.query_all_by_label_contains("Picture of ")
+            .next()
+            .is_some()
     });
     h.get_by_role_and_label(egui::Role::RadioButton, "VR")
         .focus();
@@ -2068,25 +2071,37 @@ fn a_click_on_the_picture_opens_it_full_size_and_escape_closes_only_the_picture(
     let mut h = f.app(f.exec());
     open_archive(&mut h, "Pictured.zip");
     until(&mut h, "the pictures", |h| {
-        h.query_by_label("Picture of Special Edition").is_some()
+        h.query_all_by_label_contains("Picture of ")
+            .next()
+            .is_some()
     });
-    assert!(!has(&h, "Full size picture of Special Edition"));
+    let full = |h: &Harness<'static, App>| {
+        h.query_all_by_label_contains("Full size picture of ")
+            .next()
+            .is_some()
+    };
+    assert!(!full(&h));
     // The dialog may still be settling when the picture appears (a click whose press and release land on a moving
     // picture is no click), so the click is repeated until the picture opens.
     let start = Instant::now();
-    while !has(&h, "Full size picture of Special Edition") {
+    while !full(&h) {
         assert!(
             start.elapsed() < Duration::from_secs(20),
             "the full size picture never opened"
         );
-        h.get_by_label("Picture of Special Edition").click();
+        h.get_all_by_label_contains("Picture of ")
+            .next()
+            .expect("a picture")
+            .click();
         h.run_steps(4);
         let _ = h.state_mut().wait_for_jobs(Duration::from_secs(5));
     }
     // Escape closes the picture and leaves the dialog where it was.
     h.key_press(egui::Key::Escape);
     until(&mut h, "the picture closed", |h| {
-        !has(h, "Full size picture of Special Edition")
+        h.query_all_by_label_contains("Full size picture of ")
+            .next()
+            .is_none()
     });
     assert!(has(&h, "Page 1 · Game Version"), "the dialog stays open");
     // A second Escape closes the dialog.
