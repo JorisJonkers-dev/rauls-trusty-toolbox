@@ -351,6 +351,11 @@ pub fn registry() -> Vec<Box<dyn Page>> {
     ]
 }
 
+/// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
+pub fn dialog_fixtures() -> Vec<Fixture> {
+    mods::dialog_fixtures()
+}
+
 /// Every page's fixtures.
 pub fn fixtures() -> Vec<Fixture> {
     [

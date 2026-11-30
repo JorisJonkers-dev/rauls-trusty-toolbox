@@ -3136,6 +3136,30 @@ fn out_of_date(state: &str, reason: &str) -> State {
 
 /// The states the tests run (UI-RULES S1).
 #[allow(clippy::too_many_lines)] // one list of named states
+/// The changes dialog and its name step open over the Installed page. They are kept apart from [`fixtures`]: an open
+/// dialog is not page content, so the layout check of the page's end does not read them.
+pub fn dialog_fixtures() -> Vec<Fixture> {
+    vec![
+        changes_fixture(
+            "changes-dialog",
+            selected_state(),
+            changes::Unsaved::open_list,
+        ),
+        changes_fixture("changes-create", selected_state(), |u| {
+            u.open_name("Without flora");
+        }),
+    ]
+}
+
+/// The state the changes fixtures show: the sample Installed page.
+fn selected_state() -> State {
+    let mut selected = listed();
+    selected.select("Sample Weapons");
+    selected
+}
+
+/// The states the tests run (UI-RULES S1).
+#[allow(clippy::too_many_lines)] // one list of named states
 pub fn fixtures() -> Vec<Fixture> {
     let mut empty = State::default();
     empty.listed("Default".to_owned(), Vec::new());
@@ -3306,12 +3330,6 @@ pub fn fixtures() -> Vec<Fixture> {
         grouped_fixture("groups", listed()),
         fixture("changing", changing),
         changes_fixture("changes-bar", changed.clone(), |_| {}),
-        changes_fixture(
-            "changes-dialog",
-            changed.clone(),
-            changes::Unsaved::open_list,
-        ),
-        changes_fixture("changes-create", changed, |u| u.open_name("Without flora")),
         changes_fixture("changes-undo", undo_changed, |_| {}),
         fixture("undo-available", undoable),
         fixture("error", failed),

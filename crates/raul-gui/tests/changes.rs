@@ -30,6 +30,7 @@ impl Exec for Quiet {
 fn fixture(slug: &str, name: &str) -> Fixture {
     pages::fixtures()
         .into_iter()
+        .chain(pages::dialog_fixtures())
         .find(|f| f.page.view().slug() == slug && f.name == name)
         .unwrap_or_else(|| panic!("no fixture {slug}-{name}"))
 }
