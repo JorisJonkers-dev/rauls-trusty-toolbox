@@ -307,7 +307,6 @@ fn an_icon_keeps_the_demos_stroke_on_its_grid_at_every_size_and_keeps_its_curves
         "a circle has many points: {ring:?}"
     );
     let wrench = path_widths(24.0, Icon::Settings);
-    // The line is cut at a sharp corner to give it a round join, so its curves are counted over all its runs.
     assert!(
         wrench.iter().map(|(n, _)| *n).sum::<usize>() >= 40,
         "the wrench's arcs: {wrench:?}"

@@ -663,50 +663,27 @@ pub fn paint_styled(
                 p.circle_filled(*end, width / 2.0, colour);
             }
         }
-        // The demo's joins are round: egui's are mitred, which draws a sharp turn as a spike (a turn back on
-        // itself as a very long one). So the line is cut at every sharp vertex, each run is drawn on its own and
-        // a disc of the stroke's width sits on the cut.
-        let n = points.len();
-        let sharp: Vec<bool> = (0..n)
-            .map(|i| {
-                let (prev, next) = match (i, piece.closed) {
-                    (0, true) => (points[n - 1], points[1 % n]),
-                    (_, true) => (points[i - 1], points[(i + 1) % n]),
-                    (i, false) if i > 0 && i + 1 < n => (points[i - 1], points[i + 1]),
-                    _ => return false,
-                };
-                let (a, b) = (points[i] - prev, next - points[i]);
-                a.length() > 0.01 && b.length() > 0.01 && a.normalized().dot(b.normalized()) < 0.8
-            })
-            .collect();
-        let stroke = Stroke::new(width, colour);
-        let Some(first_cut) = sharp.iter().position(|s| *s) else {
-            p.add(if piece.closed {
-                Shape::closed_line(points, stroke)
-            } else {
-                Shape::line(points, stroke)
-            });
-            continue;
-        };
-        for (i, _) in sharp.iter().enumerate().filter(|(_, s)| **s) {
-            p.circle_filled(points[i], width / 2.0, colour);
+        // The demo's joins are round, egui's are mitred and draw a sharp turn as a spike. So the line is cut at every
+        // vertex that turns sharply, each piece is stroked on its own and a disc of the stroke's width joins them.
+        let mut line = points.clone();
+        if piece.closed
+            && let Some(first) = points.first()
+        {
+            line.push(*first);
         }
-        // Walk from the first cut, round the shape if it is closed, and draw a run at every cut.
-        let order: Vec<usize> = if piece.closed {
-            (0..=n).map(|k| (first_cut + k) % n).collect()
-        } else {
-            (0..n).collect()
-        };
-        let mut run: Vec<Pos2> = Vec::new();
-        for (k, &i) in order.iter().enumerate() {
-            run.push(points[i]);
-            if sharp[i] && k > 0 || k + 1 == order.len() {
-                if run.len() > 1 {
-                    p.add(Shape::line(std::mem::take(&mut run), stroke));
-                }
-                run.clear();
-                run.push(points[i]);
+        let stroke = Stroke::new(width, colour);
+        let mut start = 0;
+        for i in 1..line.len().saturating_sub(1) {
+            let (a, b) = (line[i] - line[i - 1], line[i + 1] - line[i]);
+            if a.length() > 0.01 && b.length() > 0.01 && a.normalized().dot(b.normalized()) < 0.8 {
+                p.add(Shape::line(line[start..=i].to_vec(), stroke));
+                p.circle_filled(line[i], width / 2.0, colour);
+                start = i;
             }
+        }
+        p.add(Shape::line(line[start..].to_vec(), stroke));
+        if piece.closed {
+            p.circle_filled(line[0], width / 2.0, colour);
         }
     }
 }

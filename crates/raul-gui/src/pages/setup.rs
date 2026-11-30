@@ -77,7 +77,7 @@ crate::texts!(TEXTS {
     TITLE_STORAGE = "Toolbox storage";
     TITLE_ENGINE = "Install the engine";
     TITLE_TTW = "Tale of Two Wastelands";
-    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can add it later from Home.";
+    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can add it later from Mods.";
     TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
     TITLE_LOD = "First LOD";
@@ -143,13 +143,12 @@ crate::texts!(TEXTS {
     TTW_ADD_INSTEAD = "Add TTW instead";
     TTW_CANCEL = "Cancel";
     TTW_TRY_AGAIN = "Try TTW again";
-    TTW_NO_PACKAGE = "Download the TTW installer from taleoftwowastelands.com, then Find it or Browse to it.";
     BAN_TTW_ADDED = "TTW added";
     BAN_TTW_ADDED_BODY = "It is in Mods now, with its plugins on.";
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Add it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or add it later from Home.";
+    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or add it later from Mods.";
     TTW_STOPPED = "Stopped. Nothing was added; Add TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
@@ -173,7 +172,6 @@ crate::texts!(TEXTS {
     ESTIMATE_HOVER = "What the LOD plan expects for the terrain; the objects and trees add to it.";
     DONE_TITLE = "You're set.";
     DONE_LEAD = "Press Play any time. Raul checks your setup first.";
-    DONE_DOWNLOADS = "{list} still needs {n} Mods from Nexus. Mods shows where to get each.";
     ROW_DONE_GAME = "Fallout: New Vegas";
     ROW_DONE_STORAGE = "Toolbox storage";
     ROW_DONE_TTW = "Tale of Two Wastelands";
@@ -1349,7 +1347,7 @@ impl Setup {
                 Mark::Problem,
                 title,
                 BAN_FIND_BODY,
-                BROWSE,
+                (BROWSE, Some(Icon::Folder)),
                 ButtonKind::Primary,
             ) && !cx.shell.picker.is_open()
             {
@@ -1395,13 +1393,16 @@ impl Setup {
             widgets::Tone::Accent
         };
         widgets::row_frame(ui, false, |ui| {
+            ui.set_min_height(
+                layout::WIZARD_ROW_HEIGHT - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y,
+            );
             let needed = RichText::new(SPACE_NEEDED).color(t.muted.color());
             let bar = |ui: &mut egui::Ui| {
                 let _ = widgets::progress_toned(ui, fraction, tone);
             };
             if ui.available_width() < 520.0 {
                 ui.vertical(|ui| {
-                    ui.label(ROW_SPACE);
+                    ui.label(name_text(ui, ROW_SPACE));
                     ui.add_space(6.0);
                     bar(ui);
                     ui.add(egui::Label::new(needed).wrap());
@@ -1410,7 +1411,7 @@ impl Setup {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width((ui.available_width() - 270.0).max(60.0));
-                        ui.label(ROW_SPACE);
+                        ui.label(name_text(ui, ROW_SPACE));
                         ui.add_space(6.0);
                         bar(ui);
                     });
@@ -1427,7 +1428,7 @@ impl Setup {
                 Mark::Warning,
                 BAN_LOW,
                 BAN_LOW_BODY,
-                PICK_ANOTHER_DRIVE,
+                (PICK_ANOTHER_DRIVE, None),
                 ButtonKind::Ghost,
             )
             && !cx.shell.picker.is_open()
@@ -1461,8 +1462,8 @@ impl Setup {
                 } else {
                     TARGETING
                 };
-                widgets::card(ui, |ui| {
-                    ui.label(RichText::new(what).strong());
+                crate::blocks::sunk_card(ui, &t, |ui| {
+                    ui.label(name_text(ui, what));
                     ui.add_space(8.0);
                     widgets::progress(ui, None);
                 });
@@ -1499,16 +1500,7 @@ impl Setup {
     #[allow(clippy::too_many_lines)]
     fn ttw(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(TITLE_TTW)
-                    .text_style(theme::title_style())
-                    .size(theme::base(ui.ctx()) * 1.25),
-            );
-            let _ = widgets::tag(ui, widgets::Tone::Neutral, TAG_OPTIONAL);
-        });
-        ui.add(egui::Label::new(RichText::new(SUB_TTW).color(t.muted.color())).wrap());
-        ui.add_space(8.0);
+        heading_tagged(ui, &t, TITLE_TTW, Some(TAG_OPTIONAL), Some(SUB_TTW));
         let s = &self.state;
         // The Fallout 3 row.
         let looking = s.finding == Some(Key::Fallout3);
@@ -1568,7 +1560,6 @@ impl Setup {
             path_or(&s.ttw_package, NO_FILE)
         };
         let package_refusal = refusal_of(&s.ttw_package);
-        let missing_file = !have && s.package_search == PackageSearch::NotFound;
         self.path_row(
             ui,
             cx,
@@ -1581,8 +1572,6 @@ impl Setup {
         );
         if let Some(why) = package_refusal {
             ui.label(RichText::new(why).color(t.err.color()));
-        } else if missing_file {
-            note(ui, &t, TTW_NO_PACKAGE);
         }
         match &self.state.ttw_run {
             TtwRun::Installing(percent, phase) => {
@@ -1592,9 +1581,9 @@ impl Setup {
                     phase.as_str()
                 };
                 ui.add_space(8.0);
-                widgets::card(ui, |ui| {
+                crate::blocks::sunk_card(ui, &t, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(phase).strong());
+                        ui.label(name_text(ui, phase));
                         if let Some(p) = percent {
                             ui.label(RichText::new(format!("{p} %")).color(t.muted.color()));
                         }
@@ -1772,7 +1761,7 @@ impl Setup {
                     step_text(&self.state.far_phase)
                 };
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(what).strong());
+                    ui.label(name_text(ui, what));
                     if let Some(p) = self.state.far_percent {
                         ui.label(RichText::new(format!("{p} %")).color(t.muted.color()));
                     }
@@ -1791,20 +1780,22 @@ impl Setup {
         };
         widgets::card(ui, |ui| {
             if ui.available_width() >= 560.0 {
-                ui.columns(2, |cols| {
-                    // The words sit level with the middle of the near/far picture, as in the demo.
-                    let picture_height = cols[0]
-                        .scope(|ui| hero(ui, &t, picture))
+                // `.farhero`: the picture and the words in 1.3fr and 1fr, 16 apart, the words level with the middle
+                // of the picture.
+                let total = ui.available_width();
+                let picture_width = (total - layout::HERO_GAP) * 1.3 / 2.3;
+                let words_width = total - layout::HERO_GAP - picture_width;
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = layout::HERO_GAP;
+                    let picture_height = ui
+                        .allocate_ui(egui::vec2(picture_width, 0.0), |ui| hero(ui, &t, picture))
                         .response
                         .rect
                         .height();
-                    let width = cols[1].available_width();
-                    cols[1].allocate_ui_with_layout(
-                        egui::vec2(width, picture_height),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.vertical(|ui| text(ui));
-                        },
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(words_width, picture_height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| centred_vertically(ui, picture_height, text),
                     );
                 });
             } else {
@@ -1835,8 +1826,10 @@ impl Setup {
         let enabled = known && self.extras.applying.is_none() && self.state.far != Far::Building;
         let labels: Vec<String> = PRESETS.iter().map(|r| r.name.to_owned()).collect();
         let clicked = widgets::card(ui, |ui| {
+            // `.sech` keeps `SECTION_HEADER_GAP` between itself and what follows.
+            ui.spacing_mut().item_spacing.y = 0.0;
             widgets::section_header(ui, SECTION_QUALITY);
-            ui.add_space(6.0);
+            ui.add_space(layout::SECTION_HEADER_GAP);
             ui.horizontal_wrapped(|ui| {
                 let c = ui
                     .add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
@@ -1886,14 +1879,20 @@ impl Setup {
                                 .size(theme::base(ui.ctx()) * layout::REM * layout::HERO_TITLE_REM),
                         );
                         ui.add(
-                            egui::Label::new(RichText::new(DONE_LEAD).color(t.muted.color()))
-                                .wrap(),
+                            egui::Label::new(
+                                RichText::new(DONE_LEAD)
+                                    .size(
+                                        theme::base(ui.ctx()) * layout::REM * layout::HERO_LEAD_REM,
+                                    )
+                                    .color(t.muted.color()),
+                            )
+                            .wrap(),
                         );
                     });
                 });
             });
         ui.add_space(12.0);
-        wrow(ui, &t, ROW_DONE_GAME, None, |ui| {
+        done_row(ui, &t, ROW_DONE_GAME, |ui| {
             mark(ui, &t, Mark::Ok, ST_FOUND);
         });
         let (m, word) = match (s.free_gb(), s.low_space()) {
@@ -1901,13 +1900,13 @@ impl Setup {
             (Some(g), false) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
             _ => (Mark::Ok, ST_FOUND.to_owned()),
         };
-        wrow(ui, &t, ROW_DONE_STORAGE, None, |ui| mark(ui, &t, m, &word));
+        done_row(ui, &t, ROW_DONE_STORAGE, |ui| mark(ui, &t, m, &word));
         let engine = cx
             .shell
             .engine_version
             .clone()
             .unwrap_or_else(|| ST_ENGINE_BUILT_IN.to_owned());
-        wrow(ui, &t, ROW_ENGINE, None, |ui| {
+        done_row(ui, &t, ROW_ENGINE, |ui| {
             mark(ui, &t, Mark::Ok, &engine);
         });
         let (m, word) = if s.want_ttw() {
@@ -1915,11 +1914,11 @@ impl Setup {
         } else {
             (Mark::Unset, ST_NOT_ADDED)
         };
-        wrow(ui, &t, ROW_DONE_TTW, None, |ui| mark(ui, &t, m, word));
+        done_row(ui, &t, ROW_DONE_TTW, |ui| mark(ui, &t, m, word));
         let name = s
             .profile_name()
             .unwrap_or_else(|_| FIRST_PROFILE.to_owned());
-        wrow(ui, &t, ROW_DONE_PROFILE, None, |ui| {
+        done_row(ui, &t, ROW_DONE_PROFILE, |ui| {
             let _ = widgets::tag_icon(ui, widgets::Tone::Neutral, Some(Icon::User), &name);
         });
         let (m, word) = if s.far == Far::Built {
@@ -1927,15 +1926,7 @@ impl Setup {
         } else {
             (Mark::Unset, ST_NOT_BUILT)
         };
-        wrow(ui, &t, ROW_DONE_LOD, None, |ui| mark(ui, &t, m, word));
-        if let Fetch::Ready(done) = &s.list_install
-            && done.to_download > 0
-        {
-            let line = DONE_DOWNLOADS
-                .replace("{list}", s.starting.name())
-                .replace("{n}", &done.to_download.to_string());
-            note(ui, &t, &line);
-        }
+        done_row(ui, &t, ROW_DONE_LOD, |ui| mark(ui, &t, m, word));
     }
 
     /// What a disabled Next waits for, in one line: shown on hover, since the demo shows none under the step.
@@ -2145,14 +2136,32 @@ fn path_or(f: &Field, none: &str) -> String {
 
 /// A step's heading (`h2`), with a muted line under it when the step has one.
 fn heading(ui: &mut egui::Ui, t: &Tokens, title: &str, sub: Option<&str>) {
+    heading_tagged(ui, t, title, None, sub);
+}
+
+/// [`heading`] with a tag after the title (`Optional`).
+fn heading_tagged(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    title: &str,
+    tag: Option<&str>,
+    sub: Option<&str>,
+) {
     ui.add_space(layout::TITLE_MARGIN_TOP);
-    ui.label(
-        RichText::new(title)
-            .text_style(theme::title_style())
-            .size(theme::base(ui.ctx()) * layout::TITLE_SCALE),
-    );
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(title)
+                .text_style(theme::title_style())
+                .size(theme::base(ui.ctx()) * layout::TITLE_SCALE),
+        );
+        if let Some(tag) = tag {
+            let _ = widgets::tag(ui, widgets::Tone::Neutral, tag);
+        }
+    });
     if let Some(sub) = sub {
+        ui.add_space(layout::TITLE_DESC_GAP);
         ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
+        ui.add_space(layout::DESC_MARGIN_BOTTOM - layout::TITLE_MARGIN_BOTTOM);
     }
     ui.add_space(layout::TITLE_MARGIN_BOTTOM);
 }
@@ -2160,7 +2169,34 @@ fn heading(ui: &mut egui::Ui, t: &Tokens, title: &str, sub: Option<&str>) {
 /// A muted line under a step's content.
 fn note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add_space(4.0);
-    ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+    ui.horizontal_top(|ui| {
+        ui.add_space(layout::NOTE_INDENT);
+        ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+    });
+}
+
+/// What `add` draws, level with the middle of a block `height` high: it is drawn once unseen to measure, then in
+/// place.
+fn centred_vertically(ui: &mut egui::Ui, height: f32, add: impl Fn(&mut egui::Ui)) {
+    let mut unseen = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(ui.available_rect_before_wrap())
+            .layout(egui::Layout::top_down(egui::Align::Min))
+            .invisible()
+            .sizing_pass(),
+    );
+    add(&mut unseen);
+    let used = unseen.min_rect().height();
+    ui.add_space(((height - used) / 2.0).max(0.0));
+    add(ui);
+}
+
+/// A row's name (`.r .nm`): semibold, the nearest face to the demo's 500.
+fn name_text(ui: &egui::Ui, name: &str) -> RichText {
+    RichText::new(name).font(egui::FontId::new(
+        theme::base(ui.ctx()),
+        egui::FontFamily::Name(theme::SEMIBOLD.into()),
+    ))
 }
 
 /// A row of the step (`.r`): a name with its path under it, and what the step says about it at the right end,
@@ -2172,18 +2208,37 @@ fn wrow(
     sub: Option<&str>,
     trailing: impl FnOnce(&mut egui::Ui),
 ) {
+    wrow_high(ui, t, layout::WIZARD_ROW_HEIGHT, name, sub, trailing);
+}
+
+/// A plain row of the Done step (`.r`): 48 high, the name level with what is at the right.
+fn done_row(ui: &mut egui::Ui, t: &Tokens, name: &str, trailing: impl FnOnce(&mut egui::Ui)) {
+    wrow_high(ui, t, layout::ROW_MIN_HEIGHT, name, None, trailing);
+}
+
+/// [`wrow`] at a height of its own: the steps' rows are 64 high, the Done step's plain rows 48.
+fn wrow_high(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    height: f32,
+    name: &str,
+    sub: Option<&str>,
+    trailing: impl FnOnce(&mut egui::Ui),
+) {
+    let inner = height - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y;
     widgets::row_frame(ui, false, |ui| {
+        ui.set_min_height(inner);
         let narrow = ui.available_width() < 520.0;
         let left = |ui: &mut egui::Ui| {
             if sub.is_none() {
                 // A row with no path under its name keeps the name level with what is at the right.
                 ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), 28.0),
+                    egui::vec2(ui.available_width(), inner),
                     egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| ui.label(name),
+                    |ui| ui.label(name_text(ui, name)),
                 );
             } else {
-                ui.label(name);
+                ui.label(name_text(ui, name));
             }
             if let Some(sub) = sub {
                 ui.add(
@@ -2213,6 +2268,7 @@ fn wrow(
 
 /// A status card (`.banner`): a mark, a semibold title and a muted line under it.
 fn banner(ui: &mut egui::Ui, t: &Tokens, m: Mark, title: &str, body: &str) {
+    ui.add_space(layout::CARD_GAP - layout::ROWS_GAP);
     crate::blocks::notice_card(ui, t, m, title, body, |_| ());
 }
 
@@ -2720,7 +2776,8 @@ mod tests {
                 crate::set_up(&cc.egui_ctx);
                 app
             });
-        h.run();
+        // The scripted jobs answer on their own threads and repaint when they do: wait on that, not on a step count.
+        settle(&mut h);
         h
     }
 

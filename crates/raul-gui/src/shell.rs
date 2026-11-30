@@ -1186,7 +1186,12 @@ impl App {
                         ui,
                         &widgets::PageHeader {
                             page: icon,
-                            icon: (view == View::Flow(Flow::Ttw)).then_some(Icon::Ttw),
+                            icon: match view {
+                                View::Flow(Flow::Ttw) => Some(Icon::Ttw),
+                                // The fine-tune page wears the sliders, the demo's `farset` header.
+                                View::Flow(Flow::LodSettings) => Some(Icon::Sliders),
+                                _ => None,
+                            },
                             parts: &parts,
                             title: page.title(),
                             sub: &shown_line,
@@ -1196,7 +1201,11 @@ impl App {
                         },
                     );
                 }
-                ui.add_space(crate::layout::HEADER_GAP);
+                ui.add_space(if view == View::Flow(Flow::Setup) {
+                    crate::layout::WIZARD_MARGIN_TOP - CONTENT_TOP
+                } else {
+                    crate::layout::HEADER_GAP
+                });
                 page.pinned(ui, &mut cx);
             })
             .response
