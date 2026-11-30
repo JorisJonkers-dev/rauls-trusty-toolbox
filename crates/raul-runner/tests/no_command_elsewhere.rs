@@ -36,6 +36,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "runs the built raul binary as a black box",
     ),
     (
+        "raul-cli/tests/modlist_fill.rs",
+        "runs the built raul binary as a black box",
+    ),
+    (
         "raul-cli/tests/modlist_install.rs",
         "runs the built raul binary as a black box",
     ),

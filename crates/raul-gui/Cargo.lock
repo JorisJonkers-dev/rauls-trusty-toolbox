@@ -4561,6 +4561,7 @@ dependencies = [
  "nvmod-run",
  "nvmod-stage",
  "raul-drivers",
+ "raul-modlist",
  "raul-runner",
  "schemars",
  "semver",

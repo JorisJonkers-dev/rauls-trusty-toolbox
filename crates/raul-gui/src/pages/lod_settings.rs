@@ -851,10 +851,10 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
             } else {
                 ""
             };
-            let edit = egui::TextEdit::singleline(&mut f.draft)
-                .hint_text(hint)
-                .desired_width(ui.available_width().min(420.0));
-            let mut response = ui.add_enabled(editable && !saving, edit);
+            let mut response = crate::widgets::TextField::new(&mut f.draft, hint)
+                .width(ui.available_width().min(420.0))
+                .enabled(editable && !saving)
+                .show(ui);
             if let Some(id) = label_id {
                 response = response.labelled_by(id);
             }

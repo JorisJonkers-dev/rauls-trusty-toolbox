@@ -256,7 +256,7 @@ fn enable_ttw(root: &Path, profile: &str) -> Result<(), String> {
 /// The Profile the collection installs into and the names of the Mods it lists whose folders exist. The Profile is
 /// made when the collection needs it and the Instance has none (named after the collection, or the one given). A
 /// collection that needs Tale of Two Wastelands is refused, before anything is made, when the Instance lacks it.
-fn present_mods(
+pub(crate) fn present_mods(
     root: &Path,
     named: Option<&str>,
     list: &ModList,
