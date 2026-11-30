@@ -17,7 +17,7 @@
     const share = (() => { const v = U.vexp && p.versions.find(x => x.id === U.vexp); return !!v && vShare(p, v).startsWith("Shared"); })();
     const mine = (S.g.ml && S.g.ml.mine) || [];
     return {
-      wiz: !!S.wiz.done, wizTtw: S.wiz.ttw || null, wizMods: !!S.wiz.mlPid,
+      wiz: !!S.wiz.done, wizTtw: S.wiz.ttw || null, wizMods: S.wiz.step >= 6 && typeof wizHasMods === "function" && wizHasMods(S.wiz),
       page: U.page, active: S.active, pid: p.id, menu: !!U.menu, menuId: U.menu ? U.menu.id : null,
       dlg: U.dlg ? U.dlg.t : null, dlgK: U.dlg ? (U.dlg.k || null) : null, dlgStep: U.dlg ? (U.dlg.step || null) : null,
       groups: p.groups.map(g => g.id), on: p.mods.filter(m => m.on).map(m => m.id).join(","), pending: !!p.pending,
@@ -54,16 +54,16 @@
       target: (s) => (s.wiz ? null : { sel: ".abar .btn.primary:not(:disabled), .abar .btn:not(:disabled):not([data-act='wizBack'])", label: "" }),
     },
     {
-      group: "Set up", id: "setup-ttw", title: "Add Tale of Two Wastelands in setup",
-      text: "On the Tale of Two Wastelands step Raul finds the installer file in your Downloads folder by itself. Press Add TTW and wait a few seconds.",
+      group: "Set up", id: "setup-ttw", title: "Install Tale of Two Wastelands in setup",
+      text: "On the Tale of Two Wastelands step Raul finds the installer file in your Downloads folder by itself. Press Install TTW and wait a few seconds.",
       done: (s) => s.wizTtw === "added",
-      target: (s) => (s.wiz ? null : { sel: '[data-act="wizTtw"][data-arg="add"]:not(:disabled)', label: "Add TTW" }),
+      target: (s) => (s.wiz ? null : { sel: '[data-act="wizTtw"][data-arg="add"]:not(:disabled)', label: "Install TTW" }),
     },
     {
-      group: "Set up", id: "setup-mods", title: "Start from a collection in setup",
-      text: "On the profile step pick Beautiful list. Setup gets a Mods step: it takes your Nexus key (Premium downloads for you) and installs the collection's mods in order. Go on to the Mods step, then go back if you like.",
+      group: "Set up", id: "setup-mods", title: "Install a profile's mods in setup",
+      text: "On the profile step pick Beautiful. Setup then gets a Mods step, as it does for Vanilla+, Hardcore and an imported collection: it takes your Nexus key (Premium downloads for you) and installs the mods in order. Go on to the Mods step, then go back if you like.",
       done: (s) => s.wizMods,
-      target: (s) => (s.wiz ? null : { sel: '[data-act="wizProf"][data-arg="mlist"]', label: "Beautiful list" }),
+      target: (s) => (s.wiz ? null : { sel: '[data-act="wizProf"][data-arg="beaut"]', label: "Beautiful" }),
     },
     {
       group: "Find your way", id: "sidebar", title: "Walk the sidebar",
@@ -111,7 +111,7 @@
     },
     {
       group: "Installed", id: "ttwdlc", title: "Disable one Tale of Two Wastelands DLC",
-      text: "The Tale of Two Wastelands group lists its Fallout 3 DLC. Disable one, for example The Pitt; its plugins go with it. This needs TTW to be added.",
+      text: "The Tale of Two Wastelands group lists its Fallout 3 DLC. Disable one, for example The Pitt; its plugins go with it. This needs TTW to be installed.",
       done: (s, b) => s.wiz && s.ttwp !== b.ttwp,
       target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="ttwPart"]', label: "A DLC" },
     },

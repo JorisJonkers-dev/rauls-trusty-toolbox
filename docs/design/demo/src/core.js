@@ -81,9 +81,9 @@ function seedProfile(sd) {
     stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: now - 12 * DAY, example: true };
   const n = sd.bench.length;
   sd.bench.forEach((avg, i) => p.bench.push({ t: now - (n - i) * 2 * DAY, avg, low: Math.round(avg * 0.64), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), ex: true }));
-  if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul added' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
+  if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul installed' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
   if (sd.id === 'vplus') p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' });
-  if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders added' });
+  if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders installed' });
   if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 20, ex: true }); }
   else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 11, where: 'Freeside', ex: true });
   seedVersions(p, sd);
@@ -94,13 +94,43 @@ function seedProfile(sd) {
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
 const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, far: { q: p.far.q, fine: p.far.fine }, groups: p.groups });
-/* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
+/* a version is the whole profile: its mods, which are on and which group they are in, the group names and order, the plugins, TTW and LOD.
+   Restoring one aspect is the same code the whole restore uses, so a line in "Changes" undoes exactly that line. */
+const snIdx = (list, id) => { const i = list.findIndex(x => x.id === id); return i < 0 ? 1e6 : i; };
+/* a mod removed since the version comes back from its archive, which stays in the downloads after a delete; a mod with no archive stays out */
+function restoreMod(p, sn, id) {
+  const sm = sn.mods.find(x => x.id === id); if (!sm || p.mods.some(m => m.id === id) || !archiveKept(id)) return false;
+  p.mods.push({ id, on: sm.on, g: sm.g, at: Date.now(), opts: [] });
+  sn.plugins.forEach(sx => { if (pinfo(sx.f).mod === id && !p.plugins.some(y => y.f === sx.f)) p.plugins.push({ f: sx.f, on: sx.on }); });
+  return true;
+}
+const archiveKept = id => !!CAT[id];
+/* a mod added since the version goes out of the profile with its plugins */
+function takeOutMod(p, id) { p.mods = p.mods.filter(m => m.id !== id); p.plugins = p.plugins.filter(x => pinfo(x.f).mod !== id); }
+/* one group as the version has it: a name, or it comes back where it was, or it goes and its mods go to Ungrouped */
+function restoreGroup(p, sn, id) {
+  const sg = sn.groups.find(g => g.id === id), i = p.groups.findIndex(g => g.id === id);
+  if (sg && i < 0) p.groups.splice(Math.min(sn.groups.indexOf(sg), p.groups.length), 0, { ...clone(sg), open: !!sg.open });
+  else if (sg) p.groups[i].name = sg.name;
+  else if (i >= 0) { const to = p.groups.find(g => g.id === 'ug') || p.groups.find(g => g.id !== id); p.groups.splice(i, 1); if (to) p.mods.forEach(m => { if (m.g === id) m.g = to.id; }); }
+}
+const restoreGroupOrder = (p, sn) => p.groups.sort((a, b) => snIdx(sn.groups, a.id) - snIdx(sn.groups, b.id));
+/* the enabled state and group of each mod that is in the profile */
+function restoreMembers(p, sn, only) {
+  const ids = new Set(p.groups.map(g => g.id));
+  p.mods.forEach(m => { if (only && m.id !== only) return; const sm = sn.mods.find(x => x.id === m.id); if (!sm) return; m.on = sm.on; if (ids.has(sm.g)) m.g = sm.g; });
+}
+function restoreModOrder(p, sn) { p.mods.sort((a, b) => snIdx(sn.mods, a.id) - snIdx(sn.mods, b.id)); }
+function restorePluginOrder(p, sn) { const pIdx = f => { const i = sn.plugins.findIndex(y => y.f === f); return i < 0 ? 1e6 : i; }; p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; }); p.plugins.sort((a, b) => pIdx(a.f) - pIdx(b.f)); }
+/* the whole profile back to a version */
 function applySnap(p, sn) {
-  const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
-  p.mods.forEach(m => { const sm = sn.mods.find(x => x.id === m.id); m.on = sm ? sm.on : false; if (sm && p.groups.some(g => g.id === sm.g)) m.g = sm.g; });
-  p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
-  p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
-  p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
+  p.mods.filter(m => !sn.mods.some(x => x.id === m.id)).map(m => m.id).forEach(id => takeOutMod(p, id));
+  sn.mods.forEach(sm => restoreMod(p, sn, sm.id));
+  [...new Set([...sn.groups.map(g => g.id), ...p.groups.map(g => g.id)])].forEach(id => restoreGroup(p, sn, id));
+  restoreGroupOrder(p, sn);
+  restoreMembers(p, sn);
+  restoreModOrder(p, sn);
+  restorePluginOrder(p, sn);
   p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {});
   if (sn.far) { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
 }
@@ -278,8 +308,8 @@ function checks(p = P()) {
   L.push(storeLow() ? { id: 'store', n: 'Toolbox storage', st: 'warn', t: `${S.g.storeFree} GB free`, why: 'Low on space', fix: ['Free up space…', 'cleanCache', ''] } : { id: 'store', n: 'Toolbox storage', st: 'ok', t: 'OK', chip: `${S.g.storeFree} GB free` });
   L.push(S.g.scen.engine ? { id: 'engine', n: 'Engine', st: 'fail', t: 'Damaged', why: '3 engine files changed', fix: ['Repair engine', 'repairEngine', ''] } : { id: 'engine', n: 'Engine', st: 'ok', t: 'OK', chip: S.g.engine });
   if (!p.ttwOn) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Not used' });
-  else if (!S.g.ttwInstalled) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'warn', t: 'Not added', why: 'This profile uses TTW', fix: ['Add TTW…', 'ttwStart', ''] });
-  else L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Added', chip: S.g.ttwVer });
+  else if (!S.g.ttwInstalled) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'warn', t: 'Not installed', why: 'This profile uses TTW', fix: ['Install TTW…', 'ttwStart', ''] });
+  else L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Installed', chip: S.g.ttwVer });
   L.push({ id: 'mods', n: 'Mods', st: 'ok', t: 'OK', chip: `${on} of ${p.mods.length} enabled` });
   if (mm.length) L.push({ id: 'load', n: 'Load order', st: 'fail', t: 'Missing master', why: `${mm[0][0]} requires ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] });
   else if (ooo) L.push({ id: 'load', n: 'Load order', st: 'warn', t: `${ooo} out of order`, why: 'Not sorted', fix: ['Sort…', 'sortGo', ''] });
@@ -287,7 +317,7 @@ function checks(p = P()) {
   if (fs === 'ok') L.push({ id: 'far', n: 'LOD', st: 'ok', t: 'Up to date' });
   else if (fs === 'building') L.push({ id: 'far', n: 'LOD', st: 'info', t: 'Building' });
   else L.push({ id: 'far', n: 'LOD', st: 'warn', t: fs === 'never' ? 'Not built' : 'Out of date', why: fs === 'never' ? 'Far away looks flat' : fs === 'stale-q' ? 'Quality changed' : 'Mods changed since the build', fix: [fs === 'never' ? 'Build LOD' : 'Rebuild LOD', 'farBuild', 'go'] });
-  if (S.g.modsLater) { const c = mlCounts(mlBeautiful(), prof(S.wiz.mlPid) || p), n = [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; if (n) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: `${plural(n, 'mod')} to go`, why: 'Setup was left before the mods were done', fix: ['Finish the mods', 'mlOpen', 'beautiful'] }); else S.g.modsLater = false; }
+  if (S.g.modsLater) { const WL = wizListOf(S.wiz), n = WL ? wizModsLeft() : 0; if (!WL) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: 'No collection yet', why: 'Setup was left before the collection was imported', fix: ['Import a collection', 'mlImport', ''] }); else if (n) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: `${plural(n, 'mod')} to go`, why: 'Setup was left before the mods were done', fix: ['Finish the mods', 'mlOpen', WL.id] }); else S.g.modsLater = false; }
   if (stableNow(p)) L.push({ id: 'stab', n: 'This version', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
   else L.push({ id: 'stab', n: 'This version', st: 'warn', t: 'Not tested yet', why: 'This version has no stability test', fix: ['Run stability test', 'stabGo', ''] });
   return L;

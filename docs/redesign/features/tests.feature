@@ -80,7 +80,7 @@ Feature: Stability tests, benchmarks, side by side and profiles (raul demo)
     Then I see the place "Freeside" in the place menu
     When I open the place menu and choose "Freeside"
     Then the place "Freeside" is shown in both pictures
-    When Tale of Two Wastelands is added
+    When Tale of Two Wastelands is installed
     Then the world choice "New Vegas" and "Capital Wasteland" is shown
 
   @US-TESTS-09

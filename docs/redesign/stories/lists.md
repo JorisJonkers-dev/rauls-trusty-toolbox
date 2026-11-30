@@ -4,7 +4,7 @@ Source of truth: `../design/demo/src/lists.js`, `nexus.js`, `import.js`, `extras
 
 In the demo the list of mods that comes with a setup is a "collection": the page is Collections and the import is "Import collection…". A collection that comes from a Nexus link is a "Nexus collection"; the others are "My collections" or the bundled "Beautiful".
 
-Shared setup: the demo is set up, TTW added and enabled for the profile unless a story says otherwise, profile with its mods off. Test situations are toggled with Ctrl+Shift+D.
+Shared setup: the demo is set up, TTW installed and enabled for the profile unless a story says otherwise, profile with its mods off. Test situations are toggled with Ctrl+Shift+D.
 
 ---
 
@@ -43,7 +43,7 @@ Demo handlers: IN.mlq, A.mlFilt, A.mlMore, A.mlClear
 ### US-LISTS-04 A collection that needs Tale of Two Wastelands
 As a player, I want to be told when TTW is missing, so that I add it first.
 Acceptance:
-- A warning `<collection> requires Tale of Two Wastelands` with `Add TTW…` when TTW is not added, or `Enable TTW` when it is added but off for this profile. `Install N mods…` stays disabled until then, with the reason as its title.
+- A warning `<collection> requires Tale of Two Wastelands` with `Install TTW…` when TTW is not installed, or `Enable TTW` when it is added but off for this profile. `Install N mods…` stays disabled until then, with the reason as its title.
 Screens: screenshots/94-mod-list-needs-ttw.png
 Demo handlers: A.ttwStart, A.ttwToggle
 
@@ -59,7 +59,7 @@ Demo handlers: A.mlInstall, mlDlg, A.mlGo
 As a player, I want to see the install go and to leave while it runs, so that I can do other things.
 Acceptance:
 - A progress card with the stage (`Installing mods`, then `Sorting the plugins` with `The last step`), `n of N · <mod> · about m min left` and a bar. The status line shows it on every page; the Collections page shows a banner `Installing <collection> · n of N` with `Show`. The floating bar offers `Cancel`.
-- Leaving the page and coming back shows the run still going. Mods are added to the profile as they are installed; the run makes one version.
+- Leaving the page and coming back shows the run still going. Mods go into the profile as they are installed; the run makes one version.
 - When it ends the toast reads `Installed N mods from <collection>`.
 Screens: screenshots/96-mod-list-installing.png
 Demo handlers: mlStart, mlStep, A.mlCancel, J.mlrun
@@ -106,10 +106,10 @@ Demo handlers: A.mlResume, A.mlRetry, A.mlSkip, scenarios mlDisk and mlFail
 ### US-LISTS-12 Start from a collection in setup
 As a new player, I want the profile step to offer a collection, so that I can start from it.
 Acceptance:
-- The profile step shows six cards: the three examples, `Empty`, `Beautiful list` (`Requires TTW`) and `Import a collection` (`From a file`).
-- Choosing `Beautiful list` makes a profile of that name for the Mods step (US-LISTS-13). `Import a collection` opens the import after setup (US-IMPORT-01).
+- The profile step shows five cards: the three examples, `Empty` and `Import a collection` (`From a file`). `Beautiful` is the card for the Beautiful collection (`requires TTW`); there is no separate `Beautiful list` card.
+- Every card with mods except `Empty` makes the Mods step (US-LISTS-13). `Import a collection` takes its file on that step (US-IMPORT-01).
 Screens: screenshots/90-wizard-6-profile-with-lists.png
-Demo handlers: A.wizProf('mlist'), A.wizFinish
+Demo handlers: A.wizProf('beaut'), A.wizFinish
 
 ### US-LISTS-13 Mods step of a collection profile in setup
 As a new player who chose a collection, I want to install its mods during setup, or finish later, so that setup does not wait on a long download.
@@ -118,7 +118,7 @@ Acceptance:
 - The Nexus Mods section is open with the key field; the key prompt is not shown on this step.
 - The plan of the collection follows (tiles, search, filters, groups, rows) and the same install dialog (US-LISTS-05) applies.
 - The next button reads `Next: N to go` while mods are still to install and is disabled; `Skip for now` (ghost) moves on to LOD with the rest left for later (US-START-18).
-- While `Beautiful` needs TTW, the warning `Beautiful requires Tale of Two Wastelands` with `Add TTW…` shows on this step.
+- While `Beautiful` needs TTW, the warning `Beautiful requires Tale of Two Wastelands` with `Install TTW…` shows on this step.
 - The Done summary does not list the Mods step.
 Screens: screenshots/90-wizard-6-profile-with-lists.png (the step itself has no picture yet)
 Demo handlers: wizEnter (step 6), A.wizModsLater, wizModsLeft, mlPlanParts
@@ -252,9 +252,9 @@ Screens: screenshots/131-export-form.png, screenshots/132-export-done.png
 Demo handlers: A.mlExport, A.mlExpGo, mlFromProfile
 
 ### US-EXTRA-01 Add-ons made by raul
-As a player, I want to see what raul added and keep control.
+As a player, I want to see what raul installed and keep control.
 Acceptance:
-- Installing Street Lights TTW makes raul add `Raul Small Lamp Glow` right above it; the toast reads `Raul added its add-on Raul Small Lamp Glow` and the row is tagged `Made by raul`. Switch it off and it stays off; remove it and raul does not add it back.
+- Installing Street Lights TTW makes raul add `Raul Small Lamp Glow` right above it; the toast reads `Raul installed its add-on Raul Small Lamp Glow` and the row is tagged `Made by raul`. Switch it off and it stays off; remove it and raul does not add it back.
 Screens: screenshots/133-addon-made-by-raul.png
 Demo handlers: addonAfter, CAT.rlg
 
