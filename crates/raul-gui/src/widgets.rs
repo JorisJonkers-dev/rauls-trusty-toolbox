@@ -1674,24 +1674,16 @@ impl<'a> TextField<'a> {
             edit = edit.font(egui::TextStyle::Monospace);
         }
         let edit = centred_edit(edit, FIELD_HEIGHT)
-            .margin(egui::Margin::symmetric(FIELD_PADDING_X as i8, 0))
+            .margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .desired_width(width);
-        let mut edit = Some(edit);
-        let mut out = None;
-        egui::Frame::new()
+        let shown = egui::Frame::new()
             .fill(fill)
             .corner_radius(FIELD_RADIUS)
             .show(ui, |ui| {
-                ui.add_enabled_ui(self.enabled, |ui| {
-                    let shown = edit.take().expect("the field is drawn once").show(ui);
-                    out = Some(shown);
-                });
-            });
-        let shown = out.expect("the field is drawn once");
-        let text = shown
-            .galley
-            .rect
-            .translate(shown.galley_pos.to_vec2());
+                ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner
+            })
+            .inner;
+        let text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
         let response = shown.response.response;
         ui.ctx().data_mut(|d| {
             d.insert_temp(
