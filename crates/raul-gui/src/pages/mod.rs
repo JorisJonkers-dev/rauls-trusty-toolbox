@@ -136,6 +136,9 @@ pub struct ShellState {
     pub home: Option<std::path::PathBuf>,
     /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
     pub setup: SetupOffer,
+    /// What changed since the current version of the active profile: the changes bar and its dialog (ADR-0025).
+    /// `None` while the profile has no version to compare with.
+    pub unsaved: Option<crate::changes::Unsaved>,
 }
 
 impl ShellState {
@@ -346,6 +349,11 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(ttw::Ttw::default()),
         Box::new(lod_settings::LodSettings::default()),
     ]
+}
+
+/// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
+pub fn dialog_fixtures() -> Vec<Fixture> {
+    mods::dialog_fixtures()
 }
 
 /// Every page's fixtures.

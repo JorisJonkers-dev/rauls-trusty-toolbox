@@ -383,6 +383,7 @@ impl App {
             .frame(page_bg.inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
+        crate::changes::dialog(&ctx, &t, self.shell.unsaved.as_mut());
         self.overlays.shortcuts(&ctx, &t);
         if let Some(pick) = self.overlays.palette(&ctx, &t) {
             self.run_pick(pick);
@@ -1288,7 +1289,8 @@ impl App {
                     ui.add_space(CONTENT_BOTTOM);
                 });
         });
-        widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
+        let action = widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
+        crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut(), view);
 
         // The header is drawn before the page, so a state the page changed while drawing shows in the next frame:
         // ask for it, or the line under the title keeps the old state until the person moves the mouse.

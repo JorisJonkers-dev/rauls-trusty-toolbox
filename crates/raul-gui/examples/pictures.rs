@@ -61,7 +61,10 @@ fn main() -> Result<(), String> {
         .nth(1)
         .ok_or("usage: pictures <folder>")?
         .into();
-    for fixture in pages::fixtures() {
+    for fixture in pages::fixtures()
+        .into_iter()
+        .chain(pages::dialog_fixtures())
+    {
         let slug = fixture.page.view().slug();
         let name = format!("{slug}-{}", fixture.name);
         let mut h = harness(App::fixture(fixture, jobs()));
