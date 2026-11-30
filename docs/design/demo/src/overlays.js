@@ -96,7 +96,7 @@ function optLabels(d) { const a = ARCH[d.sel]; if (!a.fomod) return []; return a
 
 /* search or go to */
 function palItems() {
-  const it = [['Home', 'home', 'nav', 'home'], ['Installed', 'mods', 'nav', 'mods'], ['Collections', 'box', 'nav', 'colls'], ['Load order', 'load', 'nav', 'load'], ['LOD', 'lod', 'nav', 'far'], ['System', 'versions', 'nav', 'system'], ['Doctor', 'doctor', 'nav', 'doctor'], ['Settings', 'settings', 'nav', 'settings'],
+  const it = [['Home', 'home', 'nav', 'home'], ['Installed', 'mods', 'nav', 'mods'], ['Collections', 'box', 'nav', 'colls'], ['Versions', 'clock', 'nav', 'vers'], ['Load order', 'load', 'nav', 'load'], ['LOD', 'lod', 'nav', 'far'], ['Side by side', 'camera', 'nav', 'pics'], ['Benchmarks', 'bolt', 'nav', 'bench'], ['Stability tests', 'shield', 'nav', 'stab'], ['System', 'versions', 'nav', 'system'], ['Doctor', 'doctor', 'nav', 'doctor'], ['Settings', 'settings', 'nav', 'settings'],
     ['Play', 'play', 'play', ''], ['Install mod…', 'plus', 'install', ''], ['Sort the load order', 'load', 'sortGo', ''], ['Build the LOD', 'lod', 'farBuild', 'go'], ['Run a stability test', 'shield', 'stabGo', 'pal'], ['Run the benchmark', 'bolt', 'benchGo', 'pal'], ['Check for updates', 'refresh', 'checkUpdates', 'go'], ['New profile…', 'plus', 'profNew', ''], ['Import a collection…', 'plus', 'mlImport', ''], ['Export this profile as a collection…', 'up', 'mlExport', ''], ['Nexus key', 'key', 'nxGo', ''], ['Make a bug report…', 'archive', 'bundleOpen', '']];
   S.profiles.forEach(p => it.push([`Switch to ${p.name}`, 'user', 'profSwitch', p.id]));
   P().mods.forEach(m => it.push([CAT[m.id].name, 'mods', 'findMod', m.id]));

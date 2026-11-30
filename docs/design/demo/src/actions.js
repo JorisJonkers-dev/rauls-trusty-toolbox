@@ -12,7 +12,6 @@ const modName = id => CAT[id].name;
 /* navigation and chrome */
 A.nav = a => { if (a === 'ttw' && !U.ttwFlow) U.ttwFlow = { step: 0 }; nav(a); };
 A.noop = () => {};
-A.tab = a => { U.tab = a; render(); };
 A.sec = a => { U.secs[a] = !U.secs[a]; render(); };
 A.secS = a => { U.secs[a] = !U.secs[a]; render(); };
 A.docFold = a => { U.secs['doc' + a] = U.secs['doc' + a] === false; render(); };
@@ -48,7 +47,7 @@ A.shortcuts = () => openDlg({ t: 'shortcuts' });
 A.palette = () => { U.ret = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null; if (!U.ret) U.ret = 'palette:'; U.pal = { q: '', i: 0 }; U.menu = null; U.focus = 'palIn'; render(); };
 A.palGo = a => { const it = palItems()[+a]; U.pal = null; if (!it) return render(); run(it[2], it[3]); };
 A.openLink = a => { toast(a.startsWith('browse') ? 'Your file browser opened' : a === 'ttwsite' ? 'The TTW download page opened in your browser' : a.startsWith('orig') ? `${a.slice(5)}: the original mod’s page opened in your browser` : `${a.slice(5)}: our version’s source opened in your browser`); render(); };
-A.findMod = a => { U.tab = 'list'; U.q = ''; U.filt = 'all'; U.open[a] = true; U.focus = 'mod:' + a; nav('mods'); };
+A.findMod = a => { U.q = ''; U.filt = 'all'; U.open[a] = true; U.focus = 'mod:' + a; nav('mods'); };
 
 /* profiles */
 A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'prof', anchor, fresh: true, alignLeft: a === 'top' }; render(); };
@@ -116,7 +115,7 @@ A.undo = () => undo();
 A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
 A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); toast('Hidden until the mod setup changes'); commit(); };
-A.stabShow = () => { U.tab = 'test'; nav('mods'); };
+A.stabShow = () => nav('stab');
 
 /* install a mod */
 A.install = () => { const p = P(); openDlg({ t: 'install', step: 'pick', sel: null, ch: {}, page: 0, g: (p.groups.find(g => g.id !== 'ug') || p.groups[0]).id }); };
@@ -140,7 +139,7 @@ A.instGo = () => {
     U.dlg = null;
     change(`Installed ${modName(a.mod)}`, p => { p.mods.push({ id: a.mod, on: true, g: d.g, at: Date.now(), opts: labels }); const tg = p.groups.find(x => x.id === d.g); if (tg) tg.open = true; plugs.forEach(f => { if (!p.plugins.some(x => x.f === f)) p.plugins.push({ f, on: true }); }); }, { event: `${modName(a.mod)} added`, toast: `Installed ${modName(a.mod)}` });
     addonAfter(a.mod);
-    U.open[a.mod] = true; U.tab = 'list'; U.q = ''; U.filt = 'all'; U.focus = 'mod:' + a.mod; nav('mods');
+    U.open[a.mod] = true; U.q = ''; U.filt = 'all'; U.focus = 'mod:' + a.mod; nav('mods');
   }, { label: 'Installing' });
 };
 A.instCancel = () => { delete J.install; U.dlg.step = 'review'; render(); };
@@ -171,13 +170,13 @@ A.cancelJob = a => { delete J[a]; toast('Stopped'); render(); };
 
 /* tests */
 A.stabGo = a => {
-  const p = P(); U.tab = 'test'; if (U.page !== 'mods') nav('mods'); if (J['stab:' + p.id]) return render();
+  const p = P(); if (U.page !== 'stab') nav('stab'); if (J['stab:' + p.id]) return render();
   const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
   job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 20 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
     { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
-  const p = P(); if (a === 'pal') { U.tab = 'test'; nav('mods'); } if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
+  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
 A.picsGo = () => { const p = P(), pid = p.id; if (J['pics:' + pid]) return; job('pics:' + pid, 5000, () => { const pp = prof(pid); const prevLast = pp.pics[pp.pics.length - 1]; const r = { id: uid(), t: Date.now(), q: pp.far.q, trees: pp.mods.some(m => m.id === 'wfo' && m.on), look: pp.mods.some(m => m.id === 'nsk' && m.on) ? 1 : 0 }; pp.pics.push(r); U.picA = prevLast ? prevLast.id : null; U.picB = r.id; toast('New pictures taken'); commit(); }, { label: 'Taking pictures' }); };

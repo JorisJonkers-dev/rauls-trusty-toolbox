@@ -2,7 +2,7 @@
 /* ===== app shell and pages ===== */
 let ABAR = '';
 const abar = h => { ABAR = h; };
-const NAV = [['PLAY', [['home', 'Home', 'home']]], ['MODS', [['mods', 'Installed', 'mods'], ['colls', 'Collections', 'box'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
+const NAV = [['PLAY', [['home', 'Home', 'home'], ['bench', 'Benchmarks', 'bolt'], ['stab', 'Stability tests', 'shield']]], ['MODS', [['mods', 'Installed', 'mods'], ['colls', 'Collections', 'box'], ['vers', 'Versions', 'clock'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod'], ['pics', 'Side by side', 'camera']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
 const PAGES = {};
 const pillP = () => { const p = P(); return `<button type="button" class="ppill" data-act="profMenu" data-arg="pill" data-k="profMenu:pill" aria-haspopup="menu" aria-expanded="${U.menu && U.menu.id === 'prof' && U.menu.anchor === 'profMenu:pill'}">${ic('user', 16)}<span class="lb">Profile</span>${esc(p.name)}${ic('chevd', 14)}</button>`; };
 const stableChip = p => !p.mods.some(m => m.on) ? '' : stableNow(p) ? tag('Tested stable', 'ok', 'shield') : tag('Not tested yet', 'warn', 'warn');
@@ -18,11 +18,11 @@ function appHTML() {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
-  const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'load', 'settings', 'far'].includes(U.page)) return '';
+  const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
   const cur = p.versions.find(v => v.id === p.cur), n = esc(vName(cur));
   return `<div class="abar vbar" role="toolbar" aria-label="Version" style="bottom:${ABAR ? 74 : 14}px"><span class="note">${ic('info', 15)} Changed since <b>${n}</b></span>${btn('Save as new version…', { k: 'ghost', act: 'vNew', arg: '' })}${btn(`Update ${n}`, { k: 'primary', icon: 'check', act: 'vUpdate', arg: '' })}</div>`;
 }
-const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
+const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Add Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 
 function topHTML() {
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
@@ -66,7 +66,7 @@ const homeRows = p => {
   return L.filter(c => want.includes(c.id) || c.st !== 'ok').filter(c => c.id !== 'stab').map(c => shortRow(c, p));
 };
 const shortRow = (c, p) => c.id === 'ttw' && c.st === 'ok' ? { ...c, st: p.ttwOn ? 'ok' : 'off', t: p.ttwOn ? 'Installed' : S.g.ttwInstalled ? 'Installed, off here' : 'Not added' } : { ...c, n: c.id === 'far' ? 'LOD' : c.n, t: c.st === 'ok' ? 'OK' : c.t };
-const ROWNAV = { game: 'settings', store: 'settings', engine: 'system', ttw: 'mods', mods: 'mods', load: 'load', far: 'far', stab: 'mods' };
+const ROWNAV = { game: 'settings', store: 'settings', engine: 'system', ttw: 'mods', mods: 'mods', load: 'load', far: 'far', stab: 'stab' };
 PAGES.home = () => {
   const p = P(), pl = U.play;
   let rows = homeRows(p), card = '', status, big;
@@ -106,9 +106,12 @@ PAGES.colls = () => listsTab(P());
 PAGES.mods = () => {
   const p = P(), on = p.mods.filter(m => m.on).length;
   const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} on`, stableChip(p) + pillP());
-  const tabs = `<div class="bar" role="tablist" aria-label="Installed views"><div class="segc">${[['list', 'Mods'], ['test', 'Test your setup'], ['versions', 'Versions']].map(([v, t]) => `<button type="button" role="tab" aria-selected="${U.tab === v}" data-act="tab" data-arg="${v}" data-k="tab:${v}">${t}</button>`).join('')}</div></div>`;
-  return pageWrap('mods-' + U.tab, head + tabs + recCard(p, 'mods') + (U.tab === 'list' ? modList(p) : U.tab === 'versions' ? versionsTab(p) : testTab(p)));
+  return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
+PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', 'Versions', plural(p.versions.length, 'version'), stableChip(p) + pillP()) + recCard(p, 'mods') + versionsTab(p)); };
+PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), pillP()) + testParts(p).bench); };
+PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p) + pillP()) + recCard(p, 'mods') + t.stab + t.log); };
+PAGES.pics = () => { const p = P(); return pageWrap('pics', hdr('camera', 'Side by side', plural(p.pics.length, 'set'), pillP()) + testParts(p).pics); };
 function modMatches(m, q, filt, p) {
   const c = CAT[m.id];
   if (q && !(c.name.toLowerCase().includes(q.toLowerCase()) || c.plugins.some(x => x[0].toLowerCase().includes(q.toLowerCase())))) return false;
@@ -174,8 +177,8 @@ function modDetail(p, m) {
     <div class="acts">${btn('Up', { k: 'ghost', cls: 'sm', icon: 'up', act: 'modMove', arg: m.id + ':-1', title: 'Move up (Alt+Up)' })}${btn('Down', { k: 'ghost', cls: 'sm', icon: 'down', act: 'modMove', arg: m.id + ':1', title: 'Move down (Alt+Down)' })}${btn('Remove…', { k: 'sec', cls: 'sm danger', icon: 'trash', act: 'modRemove', arg: m.id })}</div></div>`;
 }
 
-/* Test your setup */
-function testTab(p) {
+/* The benchmark, stability and picture cards, one page each */
+function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
   const last = p.bench[p.bench.length - 1], prev = p.bench[p.bench.length - 2];
   const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="empty">No benchmark for ${esc(p.name)} yet.</div>`;
@@ -218,7 +221,7 @@ function testTab(p) {
     <div class="rows">${log.filter(l => l.k !== 'info').slice(0, 3).map(l => logLine(l)).join('') || '<div class="empty">No warnings or errors from the last runs.</div>'}</div>
     <div class="sech click" data-act="sec" data-arg="fulllog" style="min-height:40px;padding-top:12px"><span class="muted">Full log · ${log.length} lines</span><span class="r8"></span>${fold(fo, 'sec', 'fulllog', 'Full log')}</div>
     ${fo ? `<div class="bar">${seg([['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], U.logF, 'logF', 'Log filter')}<label class="srch">${ic('search', 16)}<span class="sr-only">Search the log</span><input type="search" placeholder="Search the log" value="${esc(U.logQ)}" data-val="${esc(U.logQ)}" data-in="logQ" data-k="in:logQ"></label></div><div class="logbox">${shown.map(l => logLine(l, true)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : ''}</div>`;
-  return bench + stab + pics + logH;
+  return { bench, stab, pics, log: logH };
 }
 function testLog(p) {
   const L = []; const lastS = p.stab[p.stab.length - 1];
