@@ -118,3 +118,10 @@ pub const REM: f32 = 16.0 / 14.0;
 pub const HERO_TITLE_REM: f32 = 1.9;
 /// The welcome lead (`.wiz .lead`, `1.05rem`).
 pub const HERO_LEAD_REM: f32 = 1.05;
+
+/// A tall row (`.r` with `min-height:64px`), as the demo's Fine-tune rows and list rows.
+pub const ROW_TALL_HEIGHT: f32 = 64.0;
+/// `dl.kv` padding: how far the rows of a folded card's facts sit in from the section inset.
+pub const DETAILS_INSET: f32 = 8.0;
+/// `dl.kv dt` width: the label column of a card's facts.
+pub const DETAILS_LABEL_WIDTH: f32 = 162.0;
