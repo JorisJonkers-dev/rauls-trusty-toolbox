@@ -235,6 +235,18 @@ pub fn text_card<R>(ui: &mut egui::Ui, t: &Tokens, add: impl FnOnce(&mut egui::U
         .inner
 }
 
+/// A card on the `raise2` fill (`.card.sunk`), for what runs inside a step: [`layout::CARD_PADDING_X`] by
+/// [`layout::CARD_PADDING_Y`], [`layout::CARD_GAP`] below.
+pub fn sunk_card<R>(ui: &mut egui::Ui, t: &Tokens, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let display = theme::display(ui.ctx());
+    frame(ui, t, display.high_contrast, t.raise2.color())
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
 /// A [`text_card`] of plain lines, selectable, the first in the text colour and the rest muted.
 pub fn text_lines(ui: &mut egui::Ui, t: &Tokens, lines: &[&str]) {
     text_card(ui, t, |ui| {

@@ -155,3 +155,105 @@ fn the_welcome_title_and_lead_are_in_the_demos_rem_sizes() {
     assert!((size("Let's get") - base * layout::REM * layout::HERO_TITLE_REM).abs() < 0.01);
     assert!((size("A few steps") - base * layout::REM * layout::HERO_LEAD_REM).abs() < 0.01);
 }
+
+fn semibold(h: &Harness<'_, App>, text: &str) -> bool {
+    let mut shapes = Vec::new();
+    for c in &h.output().shapes {
+        flatten(&c.shape, &mut shapes);
+    }
+    shapes
+        .into_iter()
+        .filter_map(|s| match s {
+            Shape::Text(t) => Some(t),
+            _ => None,
+        })
+        .find(|t| t.galley.job.text == text)
+        .and_then(|t| {
+            t.galley
+                .job
+                .sections
+                .first()
+                .map(|s| s.format.font_id.family.clone())
+        })
+        .is_some_and(|f| f == egui::FontFamily::Name(theme::SEMIBOLD.into()))
+}
+
+fn rects(h: &Harness<'_, App>, fill: egui::Color32, radius: u8) -> Vec<egui::Rect> {
+    let mut shapes = Vec::new();
+    for c in &h.output().shapes {
+        flatten(&c.shape, &mut shapes);
+    }
+    let mut found: Vec<egui::Rect> = shapes
+        .into_iter()
+        .filter_map(|s| match s {
+            Shape::Rect(r) if r.fill == fill && r.corner_radius.nw == radius => Some(r.rect),
+            _ => None,
+        })
+        .filter(|r| r.width() > 300.0)
+        .collect();
+    found.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    found
+}
+
+#[test]
+fn a_wizard_row_is_64_high_with_a_semibold_name_and_status() {
+    let h = harness("game-found");
+    let t = theme::display(&h.ctx).tokens();
+    let rows = rects(&h, t.raise2.color(), layout::ROW_RADIUS);
+    assert!(
+        rows.iter()
+            .any(|r| (r.height() - layout::WIZARD_ROW_HEIGHT).abs() < 0.5),
+        "{rows:?}"
+    );
+    assert!(semibold(&h, "Fallout: New Vegas"), "the name");
+    assert!(semibold(&h, "Found"), "the status");
+}
+
+#[test]
+fn a_banner_under_the_rows_is_a_card_gap_from_them() {
+    let h = harness("game-not-found");
+    let t = theme::display(&h.ctx).tokens();
+    let rows = rects(&h, t.raise2.color(), layout::ROW_RADIUS);
+    let cards = rects(&h, t.raise.color(), layout::CARD_RADIUS);
+    let (row, card) = (rows.first().expect("a row"), cards.last().expect("a card"));
+    assert!(
+        ((card.top() - row.bottom()) - layout::CARD_GAP).abs() < 0.6,
+        "{row:?} {card:?}"
+    );
+}
+
+#[test]
+fn the_ttw_step_has_the_title_tag_and_no_hint_under_the_rows() {
+    let h = harness("ttw");
+    let all = texts(&h);
+    assert!(all.iter().any(|t| t.0 == "Optional"));
+    assert!(
+        all.iter().any(|t| t.0.contains("add it later from Mods")),
+        "the demo says Mods"
+    );
+    assert!(
+        !all.iter()
+            .any(|t| t.0.contains("Download the TTW installer")),
+        "no extra hint"
+    );
+}
+
+#[test]
+fn the_words_of_the_lod_step_sit_level_with_the_middle_of_the_picture() {
+    let h = harness("lod");
+    let t = theme::display(&h.ctx).tokens();
+    let cards = rects(&h, t.raise.color(), layout::CARD_RADIUS);
+    let hero = cards
+        .iter()
+        .find(|c| c.height() > 100.0)
+        .expect("the picture card");
+    let words = texts(&h)
+        .into_iter()
+        .find(|t| t.0.starts_with("About"))
+        .expect("the estimate is drawn");
+    // The text's top is its centre less half its line: the centre is within 12 px of the card's middle.
+    assert!(
+        (words.3.y + words.1 / 2.0 - hero.center().y).abs() < 12.0,
+        "{words:?} {hero:?}"
+    );
+}
