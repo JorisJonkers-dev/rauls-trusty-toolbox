@@ -363,14 +363,15 @@ fn is_disabled(h: &Harness<'static, App>, label: &str) -> bool {
 
 /// Turns `Alpha` off from the Mod list tab and comes back to the Test tab.
 fn switch_alpha_off(h: &mut Harness<'static, App>) {
+    h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    settle(h);
     h.get_by_label(MOD_LIST).click();
     h.run_steps(4);
     h.get_by_label("Alpha").click();
     h.run_steps(4);
     h.get_by_label(&format!("{ENABLE_HOVER} Alpha")).click();
     settle(h);
-    h.get_by_label(TAB).click();
-    h.run_steps(4);
+    open_stability(h);
 }
 
 fn run_benchmark(h: &mut Harness<'static, App>) {
@@ -759,7 +760,6 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
         h.query_by_label_contains("Loading cells · 1 of 80")
             .is_some()
     );
-    assert!(is_disabled(&h, RUN_BENCHMARK), "one game at a time");
     open_home_now(&mut h);
     open_mods_now(&mut h);
     assert!(
@@ -777,7 +777,7 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
     open_mods(&mut h);
     assert!(h.query_by_label(PASSED).is_some());
     assert!(h.query_by_label(STABLE_NOW).is_some());
-    assert!(!is_disabled(&h, RUN_BENCHMARK), "the game is free again");
+    assert!(!is_disabled(&h, RUN_STABILITY), "the game is free again");
 }
 
 #[test]

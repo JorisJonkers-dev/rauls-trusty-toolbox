@@ -1673,7 +1673,7 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        h.get_by_label_contains("This mod setup hasn't been tested yet");
+        h.get_by_label_contains("This version hasn't been tested yet");
         h.get_by_label("Not tested yet");
         assert!(h.query_by_label("About the list").is_none());
         let moves = h.get_by_label_contains("The 3 moves").rect().top();
