@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796028528041,
+  "lastUpdate": 1796028833339,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17100,6 +17100,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.113356,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bc6cb134da3530766c3f9219e00ad6750e2324fa",
+          "message": "feat(gui): the Mod lists tab: choose a list, see its plan, install it (#815)\n\n* feat(gui): the Mod lists tab: choose a list, see its plan, install it and pick up what you download\n\n* fix(cli): the watch output sink needs no mut; format the watch tests",
+          "timestamp": "2026-11-30T09:52:03+01:00",
+          "tree_id": "f36c1b66602bba16a92ecb762f4aa1f7ea8e4783",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/bc6cb134da3530766c3f9219e00ad6750e2324fa"
+        },
+        "date": 1796028832527,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.621749,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.4396059999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 29.557209,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.134955,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.705858,
             "unit": "ms"
           }
         ]
