@@ -2903,6 +2903,8 @@ mod tests {
     );
 
     /// The answer of `raul modlist install --dry-run --json` for a list of three Mods: one ready, two to download.
+    /// What the install run answers once the Mods are in.
+    const LIST_INSTALLED: &str = r#"{"list":"beautiful","profile":"Default","dry_run":false,"present":1,"steps":[{"position":0,"id":"a","name":"A","archive":"a.7z","place":"top","enabled":true,"result":"installed","why":null}],"missing":[],"elsewhere":[],"sort":null}"#;
     const LIST_PLAN: &str = r#"{"list":"beautiful","profile":"Default","dry_run":true,"present":0,"steps":[{"position":0,"id":"a","name":"A","archive":"a.7z","place":"top","enabled":true,"result":"would-install","why":null}],"missing":[{"id":"b"},{"id":"c"}],"elsewhere":[],"sort":null}"#;
 
     /// Answers each command as `raul` does on success and records them.
@@ -2962,7 +2964,8 @@ mod tests {
                     r#"{"folder":"/s","free_bytes":150000000000,"total_bytes":500000000000}"#
                         .to_owned()
                 }
-                Some("modlist") => LIST_PLAN.to_owned(),
+                Some("modlist") if args.iter().any(|a| a == "--dry-run") => LIST_PLAN.to_owned(),
+                Some("modlist") => LIST_INSTALLED.to_owned(),
                 Some("mods") => {
                     let rows: Vec<String> = (0..self.mods)
                         .map(|i| {
@@ -3163,14 +3166,14 @@ mod tests {
     }
 
     #[test]
-    fn the_wizard_walks_its_eight_steps_names_the_profile_and_opens_home() {
+    fn the_wizard_walks_its_steps_names_the_profile_and_opens_home() {
         let storage = std::env::temp_dir().join("raul-setup-test-does-not-exist");
         let storage = storage.to_string_lossy().into_owned();
         let exec = Arc::new(Script::default());
         let mut h = harness(configured(&storage), &exec);
         press(&mut h, START);
         // The top bar carries the step; the page has no header of its own.
-        assert!(h.query_by_label_contains("step 2 of 8").is_some());
+        assert!(h.query_by_label_contains("step 2 of 9").is_some());
         press(&mut h, NEXT);
         // Storage: the free space was read, and the step goes on.
         press(&mut h, NEXT);
@@ -3261,7 +3264,7 @@ mod tests {
         let exec = Arc::new(Script::default());
         let mut h = harness(made(Step::Game), &exec);
         h.run_steps(4);
-        assert!(h.query_by_label_contains("Setup · step 2 of 8").is_some());
+        assert!(h.query_by_label_contains("Setup · step 2 of 9").is_some());
         for gone in ["Play", "About", "Search", "Engine"] {
             assert!(
                 h.query_by_label(gone).is_none(),
@@ -3573,6 +3576,9 @@ mod tests {
     }
 
     /// The Profile step, walked to the end with `choose` pressed first; the commands it ran.
+    /// The first line of the Mods step of a Mod list.
+    const MODS_HEAD: &str = "Raul gets the mods of";
+
     fn profile_walk(exec: &Arc<Script>, choose: Option<&str>) -> (Vec<Vec<String>>, String) {
         let mut h = harness(made(Step::Profile), exec);
         h.run_steps(4);
@@ -3583,6 +3589,14 @@ mod tests {
             settle(&mut h);
         }
         press(&mut h, NEXT);
+        // The Beautiful card goes on to its Mods step: the list is installed there.
+        if h.query_by_label_contains(MODS_HEAD).is_some() {
+            h.query_by_label_contains("Install 1 mods")
+                .expect("the Install button of the Mods step")
+                .click();
+            settle(&mut h);
+            press(&mut h, NEXT);
+        }
         let name = h.state().profiles().active().name.clone();
         (calls(exec), name)
     }

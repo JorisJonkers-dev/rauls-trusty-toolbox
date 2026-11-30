@@ -1142,6 +1142,13 @@ mod tests {
         s.profile = " Beautiful ".into();
         assert_eq!(s.profile_name().as_deref(), Ok("Beautiful"));
         assert!(s.advance());
+        assert_eq!(
+            s.step,
+            Step::Mods,
+            "the Beautiful card goes on to its Mods step"
+        );
+        s.skip_mods();
+        assert!(s.advance());
         assert_eq!(s.step, Step::Lod);
     }
 
