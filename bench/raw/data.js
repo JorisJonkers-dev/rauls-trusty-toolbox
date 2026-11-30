@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796067362143,
+  "lastUpdate": 1796067736546,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18129,6 +18129,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.742007,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d29c743146c9beaf439125807ed42f6c847a9e2",
+          "message": "feat(gui): Stability tests is its own page under Play (#845)\n\n* feat(gui): stability test wording and cells as in the demo\n\nStage line reads \"Loading cells · N of M\", a passed result reads \"N cells, N min, N hitches\",\nthe known stable list is \"Known stable versions\" and the card says \"This version passed a\nstability test.\" / \"This version has no passed test yet.\", as in the demo (F-TEST-01, F-TEST-02).\nPlaces stay at the engine's count; the demo's 40 places is open for the owner.\n\n* feat(gui): Stability tests is its own page under Play\n\n* fix(gui): the stability tests page is the one place the tests run and log\n\n* fix(gui): the stability tests page holds the forget and header pill of the demo; tests follow it\n\n* style(gui): format and clippy fixes for the stability page",
+          "timestamp": "2026-11-30T20:39:41+01:00",
+          "tree_id": "d19400ad912b228ff4e88d8712d19ee64121573a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7d29c743146c9beaf439125807ed42f6c847a9e2"
+        },
+        "date": 1796067735187,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.722461,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.764111999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.572465,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.196768,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.056039,
             "unit": "ms"
           }
         ]
