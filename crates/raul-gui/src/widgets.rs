@@ -1519,14 +1519,18 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                     tag_icon(ui, tone, icon, text);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(header.title)
-                            .text_style(theme::title_style())
-                            .size(
-                                theme::base(ui.ctx())
-                                    * crate::layout::REM
-                                    * crate::layout::PAGE_TITLE_REM,
-                            ),
+                    // A narrow window shortens the title rather than push the page past its edge.
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(header.title)
+                                .text_style(theme::title_style())
+                                .size(
+                                    theme::base(ui.ctx())
+                                        * crate::layout::REM
+                                        * crate::layout::PAGE_TITLE_REM,
+                                ),
+                        )
+                        .truncate(),
                     );
                     if header.page == PageId::Lod && header.title == crate::catalogue::PAGE_LOD {
                         info_mark(ui, crate::catalogue::LOD_HINT);
