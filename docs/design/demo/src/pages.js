@@ -110,7 +110,7 @@ PAGES.mods = () => {
 PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, 'Saved points of this profile. Go back to any of them.', stableChip(p)) + recCard(p, 'mods') + versionsTab(p)); };
 PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
 PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
-PAGES.pics = () => { const p = P(); return pageWrap('pics', hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`) + testParts(p).pics); };
+PAGES.pics = () => { const p = P(), j = J['pics:' + p.id]; abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '' })); return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`)}${testParts(p).pics}</div>`; };
 function modMatches(m, q, filt, p) {
   const c = CAT[m.id];
   if (q && !(c.name.toLowerCase().includes(q.toLowerCase()) || c.plugins.some(x => x[0].toLowerCase().includes(q.toLowerCase())))) return false;
@@ -189,6 +189,9 @@ function modDetail(p, m) {
     <div class="acts">${btn('Up', { k: 'ghost', cls: 'sm', icon: 'up', act: 'modMove', arg: m.id + ':-1', title: 'Move up (Alt+Up)' })}${btn('Down', { k: 'ghost', cls: 'sm', icon: 'down', act: 'modMove', arg: m.id + ':1', title: 'Move down (Alt+Down)' })}${btn('Remove…', { k: 'sec', cls: 'sm danger', icon: 'trash', act: 'modRemove', arg: m.id })}</div></div>`;
 }
 
+/* Side by side: the places of this profile, and what A and B show (a profile and one of its versions; the current version against the one before it until chosen) */
+const picPlaces = p => { const all = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)); if (U.picWorld === 'cw' && !ttwActive(p)) U.picWorld = 'nv'; const q = (U.picQ || '').trim().toLowerCase(); const w = x => x[2] === 'Capital Wasteland' ? 'cw' : 'nv'; return all.filter(x => q ? (x[1].toLowerCase().includes(q) || x[2].toLowerCase().includes(q)) : w(x) === U.picWorld); };
+const picPick = which => { const p = P(), vcur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], vprev = p.versions.filter(v => v.t < vcur.t).sort((a, b) => b.t - a.t)[0] || vcur; const s = U['pic' + which], pr = s && prof(s.pid), v = pr && pr.versions.find(x => x.id === s.vid); return pr && v ? { pr, v } : { pr: p, v: which === 'A' ? vcur : vprev }; };
 /* The benchmark, stability and picture cards, one page each */
 function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
@@ -209,28 +212,18 @@ function testParts(p) {
     ${so ? `<div class="rows">${p.stable.length ? p.stable.map((s, i) => `<div class="r"><span class="nm">${s.sig.split('|')[0].replace(/^T?;/, '').split(',').filter(Boolean).length} mods${s.sig.startsWith('T') ? ' + TTW' : ''}</span><span class="sub">Passed ${fdate(s.t)}</span><span class="end">${s.sig === sig(p) ? tag('Matches now', 'ok') : ''}${btn('Forget', { k: 'ghost', cls: 'sm', act: 'forgetStable', arg: i })}</span></div>`).join('') : '<div class="empty">None yet. A passed test adds the setup here.</div>'}</div>` : ''}
     <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab' })}</div></div>`;
   /* pictures */
-  const allPlaces = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)), worldOf = x => x[2] === 'Capital Wasteland' ? 'cw' : 'nv';
-  if (U.picWorld === 'cw' && !ttwActive(p)) U.picWorld = 'nv';
-  const q = (U.picQ || '').trim().toLowerCase();
-  const places = allPlaces.filter(x => q ? (x[1].toLowerCase().includes(q) || x[2].toLowerCase().includes(q)) : worldOf(x) === U.picWorld);
-  const showAll = U.picAll || !!q;
+  const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
   if (!allPlaces.find(x => x[0] === U.picPlace)) U.picPlace = allPlaces[0][0];
   const curPlace = allPlaces.find(x => x[0] === U.picPlace);
-  /* A and B each pick a profile and one of its versions: the current one against the one before it, until chosen */
-  const runs = p.pics, vcur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], vprev = p.versions.filter(v => v.t < vcur.t).sort((a, b) => b.t - a.t)[0] || vcur;
-  const pick = which => { const s = U['pic' + which], pr = s && prof(s.pid), v = pr && pr.versions.find(x => x.id === s.vid); return pr && v ? { pr, v } : { pr: p, v: which === 'A' ? vcur : vprev }; };
-  const A = pick('A'), B = pick('B');
-  const opts = (sel, which) => `<span class="pk"><span class="muted nowrap">Profile</span><select class="inp" style="height:32px" data-in="picP${which}" data-val="${sel.pr.id}" data-k="picP${which}" aria-label="Profile ${which}">${S.profiles.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><span class="muted nowrap">Version</span><select class="inp" style="height:32px" data-in="picV${which}" data-val="${sel.v.id}" data-k="picV${which}" aria-label="Version ${which}">${sel.pr.versions.slice().sort((a, b) => b.t - a.t).map(x => `<option value="${x.id}">${esc(vName(x))}${x.id === sel.pr.cur ? ' · current' : ''}</option>`).join('')}</select></span>`;
+  const A = picPick('A'), B = picPick('B');
+  const msel = (label, arg) => `<button type="button" class="btn sec sm" style="min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-act="picMenu" data-arg="${arg}" data-k="picM:${arg}" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'picM:' + arg)}"><span style="overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>${ic('chevd', 14)}</button>`;
   const pic = (sel, which) => { const rs = sel.pr.pics.filter(r => r.vid === sel.v.id), r = rs[rs.length - 1], nm = `${esc(sel.pr.name)} · ${esc(vName(sel.v))}`;
     const frame = r ? scene(U.picPlace, { q: r.q, trees: r.trees, look: r.look, seed: r.id, label: `${curPlace[1]}, ${plain(sel.pr.name)} · ${plain(vName(sel.v))}` }).replace('<svg ', `<svg style="transform:translate(${(U.pan.x * 100).toFixed(3)}%,${(U.pan.y * 100).toFixed(3)}%) scale(${U.zoom.toFixed(3)})" `)
       : `<div class="empty" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px">No pictures of ${nm} yet${J['pics:' + sel.pr.id] ? '' : btn('Take pictures of this version', { k: 'sec', cls: 'sm', icon: 'camera', act: 'picsGo', arg: sel.pr.id + ':' + sel.v.id })}</div>`;
-    return `<div class="pic"><div class="vp">${frame}</div><div class="cap"><b>${which}</b><span class="muted">${nm}</span>${opts(sel, which)}</div></div>`; };
-  const pics = `<div class="sec">${sech(`${ic('camera', 16)} Location pictures`)}
-    <div class="bar">${ttwActive(p) ? seg([['nv', 'New Vegas'], ['cw', 'Capital Wasteland']], q ? '' : U.picWorld, 'picWorld', 'World') : '<b class="muted">New Vegas</b>'}${srch('Search places', 'Search places', U.picQ, 'picQ', 'in:picQ')}</div>
-    <div class="plrow"><div class="places${showAll ? '' : ' strip'}" role="group" aria-label="Place">${places.map(([id, n]) => `<button type="button" class="btn sm ${U.picPlace === id ? 'primary' : ''}" aria-pressed="${U.picPlace === id}" data-act="picPlace" data-arg="${id}" data-k="picPlace:${id}">${n}</button>`).join('') || '<span class="muted">No place matches.</span>'}</div>${q ? `<span class="muted nowrap">${plural(places.length, 'match', 'matches')}</span>` : btn(U.picAll ? 'Fewer' : `All ${places.length}`, { k: 'ghost', cls: 'sm', act: 'picAll' })}</div>
+    return `<div class="pic fit"><div class="cap"><b>${which}</b>${msel(sel.pr.name, which + ':p')}${msel(vName(sel.v) + (sel.v.id === sel.pr.cur ? ' · current' : ''), which + ':v')}</div><div class="vp">${frame}</div></div>`; };
+  const pics = `<div class="bar">${ttwActive(p) ? seg([['nv', 'New Vegas'], ['cw', 'Capital Wasteland']], q ? '' : U.picWorld, 'picWorld', 'World') : '<b class="muted">New Vegas</b>'}${srch('Search places', 'Search places', U.picQ, 'picQ', 'in:picQ')}${msel(curPlace[1], 'pl')}</div>
     <div class="bar"><b>${esc(curPlace[1])}</b><span class="muted">${esc(curPlace[2])}</span><span style="margin-left:auto" class="muted">Wheel zooms, drag pans, double-click resets</span>${seg([['two', 'Side by side'], ['one', 'Single']], U.picMode, 'picMode', 'Compare')}${seg([[1, '1x'], [2, '2x'], [4, '4x'], [8, '8x']].map(([v, t]) => [String(v), t]), [1, 2, 4, 8].includes(U.zoom) ? String(U.zoom) : '', 'zoom', 'Zoom')}</div>
-    ${jpix ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Taking pictures · ${Math.min(allPlaces.length, Math.floor(jpix.p * allPlaces.length) + 1)} of ${allPlaces.length} places</b></div>${pbar(jpix.p)}</div>` : (U.picMode === 'one' ? `<div class="pics one">${pic(B, 'B')}</div>` : `<div class="pics">${pic(A, 'A')}${pic(B, 'B')}</div>`)}
-    <div class="cca"><span class="note">Same spot, same time of day, side by side</span>${jpix ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '' })}</div></div>`;
+    ${jpix ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Taking pictures · ${Math.min(allPlaces.length, Math.floor(jpix.p * allPlaces.length) + 1)} of ${allPlaces.length} places</b></div>${pbar(jpix.p)}</div>` : (U.picMode === 'one' ? `<div class="pics fit one">${pic(B, 'B')}</div>` : `<div class="pics fit">${pic(A, 'A')}${pic(B, 'B')}</div>`)}`;
   /* log */
   const log = testLog(p), nw = log.filter(l => l.k === 'warn').length, ne = log.filter(l => l.k === 'err').length;
   const shown = log.filter(l => (U.logF === 'all' || l.k === U.logF) && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase())));
@@ -344,13 +337,13 @@ PAGES.ttw = () => {
 
 /* ---------- System ---------- */
 const vcmp = (a, b) => { const x = a.split('.').map(v => parseInt(v, 10) || 0), y = b.split('.').map(v => parseInt(v, 10) || 0); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
-/* the linked parts update with the Toolbox and are listed inside its row; the engine updates on its own */
+/* the Toolbox and the engine are the two things a player updates */
 const engUpd = () => vcmp(engNw(), S.g.engine) > 0;
 /* Stable offers the engines the Toolbox has tested (engines.toml); Rolling the newest, dev builds included */
 const engNw = () => S.g.engChan === 'rolling' ? '0.26.0-dev' : '0.25.0';
 const ENG_DEV = ['0.26.0-dev', '1 Dec', [['feat', 'A dev build: the newest engine, not yet tested with this Toolbox'], ['fix', 'Fixes that are still being checked']]];
 const parts = () => PARTS.map(c => c.id === 'engine' ? { ...c, cur: S.g.engine, nw: engNw(), v: S.g.engChan === 'rolling' ? [ENG_DEV, ...c.v] : c.v } : S.g.tbVer === TB().nw ? { ...c, cur: c.nw } : c);
-const updLine = () => `Updates ${[updAvail() ? `Raul's Toolbox ${TB().cur} → ${TB().nw}, including ${PARTS.filter(c => c.id !== 'toolbox' && c.id !== 'engine' && vcmp(c.nw, c.cur) > 0).map(c => `${c.n} ${c.nw}`).join(', ')}` : '', engUpd() ? `the engine ${S.g.engine} → ${engNw()}` : ''].filter(Boolean).join(' and ')}`;
+const updLine = () => { const l = [updAvail() ? `Raul's Toolbox ${TB().nw}` : '', engUpd() ? `engine ${engNw()}` : ''].filter(Boolean); return `${l.join(' and ')} ${l.length > 1 ? 'are' : 'is'} ready`; };
 PAGES.system = () => {
   const chk = J.check, up = J.update, ml = J.ml, avail = updAvail();
   const checked = chk ? '' : S.g.lastCheck ? `<span class="muted" style="margin-left:8px">Checked ${ago(S.g.lastCheck)}</span>` : '';
@@ -366,12 +359,11 @@ PAGES.system = () => {
   abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + (avail || engUpd() ? btn(U.updErr || U.engErr ? 'Try again' : 'Update all', { k: 'primary', icon: 'dl', act: 'updateAll', arg: '', dis: !!J.engup, title: updLine() }) : ''));
   const vlist = c => c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag(c.id === 'engine' ? 'In the engine update' : 'With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('');
   const rowsH = parts().filter(c => c.id === 'toolbox' || c.id === 'engine').map(c => {
-    const eng = c.id === 'engine', cur = eng ? S.g.engine : c.cur, upd = vcmp(c.nw, cur) > 0, o = U.vopen === c.id, linked = parts().filter(x => x.id !== 'toolbox' && x.id !== 'engine');
+    const eng = c.id === 'engine', cur = eng ? S.g.engine : c.cur, upd = vcmp(c.nw, cur) > 0, o = U.vopen === c.id;
     const act = eng ? (upd && !J.engup ? (c.nw.includes('-dev') ? tag('Dev build', 'warn') : '') + btn(`Update to ${c.nw}`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'engUpdate', arg: '' }) : '') + (S.g.engPrev && !J.engup ? btn(`Go back to ${S.g.engPrev}…`, { k: 'ghost', cls: 'sm', icon: 'undo', act: 'engBack', arg: '' }) : '')
       : (upd && !up ? btn(`Update to ${c.nw}`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'update', arg: '' }) : '') + (S.g.tbPrev && !up ? btn(`Go back to ${S.g.tbPrev}…`, { k: 'ghost', cls: 'sm', icon: 'undo', act: 'tbBack', arg: '' }) : '');
-    const inc = eng ? '' : `<div class="sub" style="padding:0 14px 10px 48px">Includes ${linked.map(x => vcmp(x.nw, x.cur) > 0 ? `${x.n} ${x.cur} → ${x.nw}` : `${x.n} ${x.cur}`).join(' · ')}</div>`;
-    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}">${ic(c.icon, 20)}<span class="nm">${c.n}</span><span class="sub">${c.role}</span><span class="end">${act}<span class="ver">${upd ? `${cur} → ${c.nw}` : cur}</span><span class="chev ${o ? 'on' : ''}">${ic('chev', 16)}</span></span></div>${inc}
-    ${o ? `<div class="mdet" style="display:block;padding-left:48px">${vlist(c)}${eng ? '' : linked.map(x => `<div style="margin-top:12px"><b>${x.n}</b> <span class="muted">${x.role}</span></div>${vlist(x)}`).join('')}</div>` : ''}</div>`;
+    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}">${ic(c.icon, 20)}<span class="nm">${c.n}</span><span class="sub">${c.role}</span><span class="end">${act}<span class="ver">${upd ? `${cur} → ${c.nw}` : cur}</span><span class="chev ${o ? 'on' : ''}">${ic('chev', 16)}</span></span></div>
+    ${o ? `<div class="mdet" style="display:block;padding-left:48px">${eng ? '' : '<div class="muted" style="margin:4px 0">What’s new</div>'}${vlist(c)}</div>` : ''}</div>`;
   }).join('');
   const eo = U.secs.engines;
   const eng = `<div class="sec">${sech('Engine builds', `${S.g.builds.length}`, { fold: eo, click: ['sec', 'engines'], plain: 'Engine builds' })}${eo ? `<div class="rows">${S.g.builds.map(v => `<div class="r">${ic('bolt', 18)}<span class="nm">Engine <span class="mono">${v}</span></span><span class="end">${v === S.g.engine ? tag('In use', 'ok') : btn('Use this build…', { k: 'sec', cls: 'sm', act: 'useBuild', arg: v }) + btn('Remove…', { k: 'ghost', cls: 'sm', act: 'removeBuild', arg: v })}</span></div>`).join('')}</div><p class="muted" style="margin:8px 6px 2px">Older builds stay so you can go back if a new one misbehaves.</p>` : ''}</div>`;

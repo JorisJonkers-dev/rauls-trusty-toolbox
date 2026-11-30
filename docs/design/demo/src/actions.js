@@ -37,7 +37,9 @@ document.addEventListener('pointerdown', ev => { const vp = ev.target.closest &&
 document.addEventListener('pointermove', ev => { if (!panD) return; U.pan.x = panD.px + (ev.clientX - panD.x) / panD.w; U.pan.y = panD.py + (ev.clientY - panD.y) / panD.h; clampPan(); render(); });
 document.addEventListener('pointerup', () => { if (panD) { panD = null; document.querySelectorAll('.vp.panning').forEach(v => v.classList.remove('panning')); } });
 document.addEventListener('dblclick', ev => { if (ev.target.closest && ev.target.closest('.pic .vp')) { U.zoom = 1; U.pan = { x: 0, y: 0 }; render(); } });
-A.picPlace = a => { U.picPlace = a; render(); };
+A.picPlace = a => { U.picPlace = a; U.menu = null; render(); };
+A.picMenu = a => { const anchor = 'picM:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pic', arg: a, anchor, fresh: true, alignLeft: true }; render(); };
+A.picSet = a => { const [w, k, id] = a.split(':'); U.menu = null; if (k === 'p') { const pr = prof(id); if (pr) U['pic' + w] = { pid: pr.id, vid: (pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]).id }; } else U['pic' + w] = { pid: picPick(w).pr.id, vid: id }; render(); };
 A.toastX = a => { U.toasts = U.toasts.filter(t => t.id !== a); render(); };
 A.scrim = () => { if (U.pal) { U.pal = null; U.focus = U.ret; render(); return; } if (U.dlg && !(U.dlg.t === 'install' && U.dlg.step === 'busy')) closeDlg(); };
 A.dlgClose = () => closeDlg();
@@ -182,11 +184,6 @@ A.benchGo = a => {
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
 A.picsGo = a => { const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) return; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); commit(); }, { label: 'Taking pictures' }); };
-const picSel = w => { const s = U['pic' + w]; return s && prof(s.pid) ? s : null; };
-['A', 'B'].forEach(w => {
-  IN['picP' + w] = v => { const pr = prof(v); if (!pr) return; const cur = pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]; U['pic' + w] = { pid: pr.id, vid: cur.id }; render(); };
-  IN['picV' + w] = v => { const s = picSel(w) || { pid: P().id }; U['pic' + w] = { pid: s.pid, vid: v }; render(); };
-});
 IN.logQ = v => { U.logQ = v; render(); };
 A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); toast('Forgotten'); commit(); };
 
