@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796031470830,
+  "lastUpdate": 1796031851248,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17247,6 +17247,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.641661,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "00285cfe286aa0fc419a0012b83aa361127262c8",
+          "message": "chore(deps): bump nvmod to 0.22.0 (#819)",
+          "timestamp": "2026-11-30T10:42:11+01:00",
+          "tree_id": "ce4861c00c48f24b03a2c22bf8804752edfc6ade",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/00285cfe286aa0fc419a0012b83aa361127262c8"
+        },
+        "date": 1796031850614,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.197708,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.363797,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.248758,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.500105,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.098791,
             "unit": "ms"
           }
         ]
