@@ -235,7 +235,7 @@ Demo handlers: A.ttwFind, A.ttwWatch
 As a player, I want the rest of what raul can do within reach.
 Acceptance:
 - Load order: each plugin row has a lock button (`raul plugins lock`); a locked plugin shows `Locked` and Sort leaves it where it is.
-- LOD settings: `Undo last change` (`raul lod settings undo`) next to `Restore defaults`; off when there is nothing to undo.
+- LOD settings: `Undo restore` (`raul lod settings undo`) next to `Restore defaults`; it brings back what the last Restore defaults changed and is off before a restore and after any later change.
 - System, after an update: `Go back to <version>…` (`raul update rollback`) asks first and puts the earlier version back; the update is offered again.
 Screens: plugin-locked
 Demo handlers: A.plugLock, A.fineUndo, A.tbBack, A.doTbBack

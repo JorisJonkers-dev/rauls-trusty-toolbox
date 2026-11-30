@@ -62,7 +62,7 @@ const SCEN_MORE = [['mlDisk', 'List install: disk fills up', 'Stops on the fourt
 SCEN.push(...SCEN_MORE);
 
 function extraHooks(A, IN) {
-  Object.assign(A, mo2Hooks(), lodRowHooks()); IN.mo2Prof = v => { U.dlg.prof = v; };
+  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
@@ -156,5 +156,83 @@ function mo2Hooks() {
       }, 350);
     },
     mo2Use: () => { const r = U.dlg.res; U.dlg = null; S.wiz.prof = 'mo2'; S.wiz.mo2 = { profile: r.profile, mods: r.mods, enabled: r.enabled }; U.focus = 'wizMo2'; commit(); }
+  };
+}
+
+
+/* ===== LOD settings: the Advanced settings card, Restore defaults and Undo restore (what `raul lod settings` has) =====
+   The card is closed on every visit, repeats the warning and unlocks the risky settings after a one-time "I understand".
+   A field saves when it is left. Restore defaults asks once, keeps one restore point and leaves "Allow output in a git folder" as it is.
+   Defaults are shown only where raul states them; an unset number is "decided at run time". */
+const ADV_FREE = [
+  ['worlds', 'Worlds', 'The worlds to build, by editor id. Empty builds every world with land. A name that matches no world builds nothing.', 'names'],
+  ['output.terrain', 'Terrain', 'Build distant land.', 'sw', true],
+  ['output.land_textures', 'Land textures', 'Blend the land textures into distant land. Off uses plain colours, which is faster.', 'sw', true],
+  ['output.water', 'Water', 'Build water surfaces into distant land.', 'sw', true],
+  ['output.objects', 'Objects', 'Build distant buildings and other large objects.', 'sw', true],
+  ['output.trees', 'Trees', 'Build distant trees.', 'sw', true],
+  ['inclusion.exclude_plugins', 'Leave out plugins', 'Objects from these plugins stay out of object LOD.', 'names'],
+  ['inclusion.only_plugins', 'Only these plugins', 'When not empty, only objects from these plugins enter object LOD.', 'names'],
+  ['inclusion.exclude_records', 'Leave out records', 'These records stay out of object LOD, each as eight hex digits.', 'names'],
+  ['inclusion.exclude_models', 'Leave out models', 'Models whose path under meshes matches one of these patterns stay out of object LOD; a star matches any run of characters. A broad pattern can leave out everything.', 'names'],
+  ['threads', 'Workers', 'How many parts are built at once. Unset lets the machine decide. It never changes the result.', 'num'],
+  ['memory_mib', 'Memory budget (MiB)', 'An estimate checked before the build starts: a build expected to need more is refused. Measured on Linux, best effort elsewhere.', 'num']
+];
+const ADV_LOCKED = [
+  ['allow_in_repo', 'Allow output in a git folder', 'Lets the LOD be written when the Instance lies inside a git folder. Off by default, and Restore defaults leaves it as it is.', 'sw', false],
+  ['objects.drop_under_terrain', 'Leave out object faces under the land', 'Distant objects lose the faces that lie below the land, which nobody sees. The files get smaller. A face that was meant to show through the land goes too.', 'sw', false],
+  ['objects.drop_under_water', 'Leave out object faces under the water', 'Distant objects lose the faces that lie below the water. The files get smaller. A face seen through clear water goes too.', 'sw', false],
+  ['objects.far_glow', 'Lit windows and signs glow from far', 'On by default. Distant buildings keep the glow of their lit windows, signs and lamps, so a city and the Strip casinos light up at night from far away. The LOD gets one more texture per atlas. Off builds distant objects without glow, as the game’s own far view has them.', 'sw', true],
+  ['terrain.drop_under_water', 'Leave out land faces deep under the water', 'Distant land loses the faces that lie at least this far below the water, in game units, which nobody sees through it. The files get smaller. Empty keeps every face.', 'num', null, 'Default: none'],
+  ['terrain.water_walls', 'Water walls', 'On by default. Writes a vertical wall along the edge of distant water, so no gap shows between the water and the land beside it.', 'sw', true],
+  ['terrain.water_shared_vertices', 'Shared water corners (experimental)', 'Experimental, off by default. Lets neighbouring water faces share their corners. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
+  ['terrain.water_polygons', 'Water polygons (experimental)', 'Experimental, off by default. Builds distant water from polygons that follow the water’s shape. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
+  ['terrain.texture_scales', 'How often a land texture repeats', 'For a land texture, how many times it repeats across a quarter of a cell in the colour textures. Give the land texture’s record id and the number, like 0012AB34=2, separated by commas. A texture that is not listed repeats once.', 'names', null, 'Default: none'],
+  ['output.pack', 'Pack the generated LOD into one archive', 'On by default. The next generate ends by writing the LOD into one archive (a .bsa file) and a small Plugin of the same name that registers it, in place of the loose files. Turning this off applies at the next generate, which builds the loose files again.', 'sw', true]
+];
+[4, 8, 16, 32].forEach(n => {
+  const L = `Terrain level ${n}`;
+  ADV_LOCKED.push([`levels.${n}.quality`, `${L} (Quality)`, 'How far distant land may stray from the real height, in half units. Lower is closer and heavier.', 'num'],
+    [`levels.${n}.max_vertices`, `${L} (Vertex cap)`, 'The most points one block of distant land may have. Too low leaves it coarse.', 'num'],
+    [`levels.${n}.diffuse_size`, `${L} (Colour texture size)`, 'The edge of each block’s colour texture in pixels. Larger costs disk space and memory.', 'num'],
+    [`levels.${n}.normal_size`, `${L} (Shading texture size)`, 'The edge of each block’s shading texture in pixels. Larger costs disk space and memory.', 'num'],
+    [`levels.${n}.specular_alpha`, `${L} (Shine in the shading texture)`, 'Stores how shiny each land texture is in the shading texture, so distant land can shine like the land near you. On by default.', 'sw', true],
+    [`levels.${n}.skirts`, `${L} (Close the gaps between blocks)`, 'Hangs a narrow wall under the edge of every block, as the game’s own blocks do, so no gap shows between neighbouring blocks. Off by default; it is new, so look at the result in the game.', 'sw', false]);
+});
+const ADV_ALL = [...ADV_FREE, ...ADV_LOCKED];
+const advVal = (p, s) => { const v = (p.far.adv || {})[s[0]]; return v === undefined ? (s[3] === 'sw' ? s[4] : '') : v; };
+const advChanged = (p, s) => (p.far.adv || {})[s[0]] !== undefined && (s[3] === 'sw' ? p.far.adv[s[0]] !== s[4] : String(p.far.adv[s[0]]).trim() !== '');
+function lodRestorable(p) { const o = []; if (p.far.fine) o.push('Fine-tune values'); ADV_ALL.forEach(s => { if (s[0] !== 'allow_in_repo' && advChanged(p, s)) o.push(s[1]); }); return o; }
+function lodAdvancedHTML(p) {
+  const open = !!U.secs.lodAdv, un = !!S.g.lodUnderstood, busy = '';
+  const row = (s, locked) => {
+    const v = advVal(p, s), ch = advChanged(p, s), def = s[5] || (s[3] === 'sw' ? '' : s[3] === 'num' ? 'Default: decided at run time' : s[0] === 'worlds' || s[0].startsWith('inclusion') ? 'Default: none' : '');
+    const ctl = s[3] === 'sw' ? sw(v, 'advSw', s[0], s[1], locked) : `<input class="inp mono" style="width:220px" value="${esc(String(v))}" data-in="advIn" data-id="${esc(s[0])}" data-val="${esc(String(v))}" data-adv="1" aria-label="${esc(s[1])}" autocomplete="off" ${locked ? 'disabled' : ''}>`;
+    const hint = s[3] === 'names' ? (s[0] === 'terrain.texture_scales' ? 'Record id and number, like 0012AB34=2, with commas between' : 'Separate names with commas') : '';
+    return `<div class="r${s[3] === 'sw' && !locked ? swRow(ctl) : ''}" style="min-height:64px;align-items:flex-start;padding-top:10px;padding-bottom:10px"><div style="flex:1;min-width:0"><div class="nm" style="white-space:normal">${esc(s[1])}</div><div class="sub">${esc(s[2])}</div>${def || hint ? `<div class="sub">${[def, hint].filter(Boolean).join(' · ')}</div>` : ''}${lodWarn(p, s)}</div><span class="end">${ch ? tag('Changed', 'info') : ''}${ctl}</span></div>`;
+  };
+  const body = open ? `<div class="rows"><div class="r" style="align-items:flex-start">${tag('Warning', 'warn', 'warn')}<div class="sub" style="color:var(--text)">These settings change how distant land is built. The defaults match the game’s own LOD. Change them only if you know what each one does. Wrong values can leave LOD missing, slow or broken in the game. Restore defaults undoes every change on this page.</div></div>
+    <div class="r click" role="button" tabindex="0" data-act="advUnderstand" data-arg="" data-k="advun" style="flex-wrap:wrap">${cbx(un, 'advUnderstand', '', 'I understand that wrong values can leave distant land missing, slow or broken.')}<div style="flex:1;min-width:0"><div class="nm" style="white-space:normal">I understand that wrong values can leave distant land missing, slow or broken.</div>${un ? '' : '<div class="sub">Tick the box above to change these settings.</div>'}</div></div>
+    ${ADV_FREE.map(s => row(s, false)).join('')}${ADV_LOCKED.map(s => row(s, !un)).join('')}</div>` : '';
+  return `<div class="sec">${sech('Advanced settings', '', { fold: open, click: ['sec', 'lodAdv'], plain: 'Advanced settings' })}${body}</div>`;
+}
+function lodWarn(p, s) {
+  if (s[0] !== 'inclusion.only_plugins') return '';
+  const split = v => String(v || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), o = split((p.far.adv || {})['inclusion.only_plugins']), x = split((p.far.adv || {})['inclusion.exclude_plugins']);
+  return o.length && o.every(n => x.includes(n)) ? `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('warn', 14)} Every plugin in Only these plugins is also left out, so no object enters object LOD.</div>` : '';
+}
+function lodRestoreAsk() {
+  const p = P(), ch = lodRestorable(p); if (!ch.length) return;
+  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
+}
+function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; toast('LOD settings put back.'); commit(); }
+function lodAdvHooks() {
+  const cl = o => JSON.parse(JSON.stringify(o === undefined ? null : o));
+  document.addEventListener('focusout', ev => { const el = ev.target; if (el && el.dataset && el.dataset.adv && el.dataset.dirty) { delete el.dataset.dirty; toast('Setting saved.'); render(); } });
+  return {
+    advUnderstand: () => { if (S.g.lodUnderstood) return; S.g.lodUnderstood = true; U.focus = 'advun'; commit(); },
+    advSw: a => { const p = P(), s = ADV_ALL.find(x => x[0] === a); (p.far.adv = p.far.adv || {})[a] = !advVal(p, s); p.far.rp = null; toast('Setting saved.'); U.focus = 'advSw:' + a; commit(); },
+    doFineReset: () => { const p = P(); U.dlg = null; p.far.rp = { fine: cl(p.far.fine), adv: cl(p.far.adv) }; p.far.fine = null; const keep = (p.far.adv || {}).allow_in_repo; p.far.adv = keep === undefined ? {} : { allow_in_repo: keep }; toast('Default LOD settings restored.'); commit(); },
+    __in: (v, el) => { const p = P(); (p.far.adv = p.far.adv || {})[el.dataset.id] = v; p.far.rp = null; el.dataset.dirty = '1'; store.save(); }
   };
 }

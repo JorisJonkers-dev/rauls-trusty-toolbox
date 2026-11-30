@@ -697,3 +697,25 @@ Mods shows the LOD that raul made as a row (`raul lod mods`), and the setup's pr
 **154. Wizard 6 mo2 imported**
 
 ![wizard 6 mo2 imported](screenshots/154-wizard-6-mo2-imported.png)
+
+LOD settings has a folded Advanced settings card with its warning and the one-time lock (the per-level terrain settings and the git folder switch), and Undo restore brings back what the last Restore defaults changed (`raul lod settings undo`).
+
+**155. Lod settings advanced locked**
+
+![lod settings advanced locked](screenshots/155-lod-settings-advanced-locked.png)
+
+**156. Lod settings advanced open**
+
+![lod settings advanced open](screenshots/156-lod-settings-advanced-open.png)
+
+**157. Lod settings restore confirm**
+
+![lod settings restore confirm](screenshots/157-lod-settings-restore-confirm.png)
+
+**158. Lod settings undo restore**
+
+![lod settings undo restore](screenshots/158-lod-settings-undo-restore.png)
+
+**159. Mod list plan counts**
+
+![mod list plan counts](screenshots/159-mod-list-plan-counts.png)
