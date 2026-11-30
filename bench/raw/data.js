@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795999131484,
+  "lastUpdate": 1796000018103,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16806,6 +16806,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.6546829999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "271135ad2f58fc5d9c53badfef98a119af066d7c",
+          "message": "feat(gui): the Test tab follows the demo: fold buttons, shared spacing and search bar, no p99 line (#806)",
+          "timestamp": "2026-11-30T01:51:49+01:00",
+          "tree_id": "490633d3d2f823d6f7b6522d042e3d03895c322e",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/271135ad2f58fc5d9c53badfef98a119af066d7c"
+        },
+        "date": 1796000017115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.6786349999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.690379,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 30.834704000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.347786,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.0974580000000005,
             "unit": "ms"
           }
         ]
