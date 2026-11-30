@@ -2822,13 +2822,8 @@ impl Page for Mods {
         if !self.queue.is_empty() {
             ui.ctx().request_repaint();
         }
-        let labels: Vec<String> = Tab::ALL.iter().map(|t| t.label().to_owned()).collect();
-        let at = Tab::ALL
-            .iter()
-            .position(|t| *t == self.test.state.tab)
-            .unwrap_or(0);
-        if let Some(i) = crate::blocks::tab_strip(ui, &labels, at) {
-            self.test.state.tab = Tab::ALL[i];
+        if let Some(tab) = self.test.strip(ui) {
+            self.test.state.tab = tab;
         }
         if self.test.state.tab == Tab::TestSetup {
             let setup = self.setup();
