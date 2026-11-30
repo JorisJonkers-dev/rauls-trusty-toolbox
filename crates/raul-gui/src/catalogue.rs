@@ -69,10 +69,9 @@ texts!(SHELL {
     SEARCH_HINT = "Ctrl K";
     PLAY = "Play";
     GROUP_PLAY = "Play";
-    GROUP_MODS = "Mods";
     GROUP_SYSTEM = "System";
     PAGE_HOME = "Home";
-    PAGE_MODS = "Installed";
+    PAGE_MODS = "Mods";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
     LOD_HINT = "Render distance";
