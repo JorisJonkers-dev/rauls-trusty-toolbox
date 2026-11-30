@@ -1011,13 +1011,17 @@ impl Mods {
         };
         let mut dialog =
             Dialog::confirm(REMOVE_DIALOG, title, cost.replace("{name}", name), action);
-        // A Mod is shared by every profile that lists it: say which ones lose it. The Instance keeps no versions of
-        // a profile yet, so no count of them is given.
+        // A Mod is shared by every profile that lists it: say which ones lose it, and how many of their saved
+        // versions hold it (counted from the snapshots).
         if !generated {
-            let profiles = mod_facts::profiles_listing(std::path::Path::new(instance), name);
-            if !profiles.is_empty() {
+            let holders = mod_facts::removal_holders(std::path::Path::new(instance), name);
+            if !holders.is_empty() {
                 dialog.body.push(REMOVE_PROFILES.to_owned());
-                dialog.body.extend(profiles);
+                dialog.body.extend(
+                    holders
+                        .iter()
+                        .map(|h| raul_ui_model::pages::mods::removal_line(&h.profile, h.versions)),
+                );
             }
         }
         cx.dialogs.open(
