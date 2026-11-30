@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796067736546,
+  "lastUpdate": 1796068867657,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18178,6 +18178,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.056039,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e8777aecbdaf2673726c0191ef1cd283523a44af",
+          "message": "fix: a TTW build and a collection install no longer need a profile to exist (#842)\n\n* fix: a TTW build and a collection install no longer need a profile to exist\n\nThe window's profiles were never made in the Instance, so every profile-scoped job\nrefused with \"the Instance has no profile yet\" even after a profile was created in\nthe menu. The window now keeps its profiles in the Instance: a profile made,\nduplicated, renamed or deleted in the menu is made, copied, renamed or deleted in\nthe Instance too, and a window whose profiles the Instance lacks gets them when the\nInstance is seen. Every profile-scoped command the window starts names the active\nprofile with --profile, so it never falls back to a profile the Instance does not\nhave.\n\nTTW builds without a profile. With none to enable the Mod in, it is placed in the\nInstance's mods folder and reported as not yet in a profile; with one, it is enabled\nthere as before.\n\n`raul modlist install` creates the profile a collection goes onto (named after the\ncollection or --profile) when the Instance has none. A collection that builds TTW is\nrefused, before anything is made, with \"This collection requires Tale of Two\nWastelands. Add TTW first.\" only when TTW is not in the Instance. When it is there but\nthe profile does not list it, it is adopted into the profile.\n\n* fix: keep the lint and the GUI suite green with the profile backing\n\nLint: format the collection tests, drop a needless mut, use let-else in place of\nerr().expect(), gate the link test on unix, and collapse a nested if.\n\nA dry run of a collection that needs Tale of Two Wastelands is a preview again:\nonly an install is refused when the Instance lacks the Mod.\n\nThe window names the active profile for the collection install and preview too.\nA rename of the window's profile carries the Instance's profile with it.\n\nTests that asserted the old argv or the old refusal now assert the profile the\nwindow names, and the synthetic Instances that install the bundled collection\nhave the Tale of Two Wastelands Mod it needs.\n\n* test(gui): wait for the sidebar before the Mod lists fixture opens the Mods page\n\nThe window reads its configuration first, so under load the sidebar can be a few frames late.\n\n* style(gui): put the registry test module after the items it tests\n\n* ci: run the checks on the merge with main",
+          "timestamp": "2026-11-30T19:58:44Z",
+          "tree_id": "90c8136e97d6feeae9a16e9eaf3421bcf3af2448",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e8777aecbdaf2673726c0191ef1cd283523a44af"
+        },
+        "date": 1796068866314,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.237373,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.492844,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.231784000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.958934,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.170443000000001,
             "unit": "ms"
           }
         ]
