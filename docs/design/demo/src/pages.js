@@ -23,26 +23,36 @@ function lcsMoves(o, n) { /* items that moved: [id, places up (+) or down (-)] *
   return c.filter(x => !keep.has(x)).map(x => [x, c.indexOf(x) - d.indexOf(x)]);
 }
 function vchanges(p) {
-  const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], a = cur.snap, b = vsnap(p), G = [], nm = id => (CAT[id] ? CAT[id].name : id);
-  const add = (kind, text, undo) => { let g = G.find(x => x.kind === kind); if (!g) G.push(g = { kind, lines: [] }); g.lines.push({ text, undo }); };
-  const A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m])), mv = d => `moved ${d > 0 ? 'up' : 'down'} ${Math.abs(d)}`;
-  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Installed and removed', `${nm(m.id)} · installed`); else { if (o.on !== m.on) add('Switched on or off', `${nm(m.id)} · ${m.on ? 'on' : 'off'}`, `mod:${m.id}`); if (o.g !== m.g) add('Groups', `${nm(m.id)} · moved to ${(b.groups.find(g => g.id === m.g) || {}).name}`); } });
-  a.mods.forEach(m => { if (!B.has(m.id)) add('Installed and removed', `${nm(m.id)} · removed`); });
-  lcsMoves(modsInOrder(a).map(m => m.id), modsInOrder(b).map(m => m.id)).forEach(([id, d]) => add('Order', `${nm(id)} · ${mv(d)}`));
-  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} · new group`); else if (o.name !== g.name) add('Groups', `${o.name} · renamed to ${g.name}`); });
-  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} · deleted`); });
-  lcsMoves(a.groups.map(g => g.id), b.groups.map(g => g.id)).forEach(([id, d]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} · ${mv(d)}`));
-  const PA = new Map(a.plugins.map(x => [x.f, x]));
-  b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', `${x.f} · ${x.on ? 'on' : 'off'}`, `plug:${x.f}`); });
-  lcsMoves(a.plugins.map(x => x.f), b.plugins.map(x => x.f)).forEach(([f, d]) => add('Plugins', `${f} · ${mv(d)}`));
-  if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', `Tale of Two Wastelands · ${b.ttwOn ? 'on' : 'off'}`, 'ttw:');
-  [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', `${n} · ${w ? 'on' : 'off'}`, `ttwp:${id}`); });
-  return { cur, groups: G };
+  const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], a = cur.snap, b = vsnap(p), G = {}, nm = id => (CAT[id] ? CAT[id].name : id);
+  const add = (kind, name, from, to, undo) => { (G[kind] = G[kind] || []).push({ name, from, to, undo }); };
+  const A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m])), oa = modsInOrder(a).map(m => m.id), ob = modsInOrder(b).map(m => m.id);
+  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added'); else { if (o.on !== m.on) add('Switched on/off', nm(m.id), o.on ? 'on' : 'off', m.on ? 'on' : 'off', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name); } });
+  a.mods.forEach(m => { if (!B.has(m.id)) add('Mods removed', nm(m.id), '', 'removed'); });
+  lcsMoves(oa, ob).forEach(([id]) => add('Load order', nm(id), `#${oa.indexOf(id) + 1}`, `#${ob.indexOf(id) + 1}`));
+  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} group`, '', 'added'); else if (o.name !== g.name) add('Groups', `${g.name} group`, '', `renamed ${o.name} → ${g.name}`); });
+  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} group`, '', 'deleted'); });
+  const ga = a.groups.map(g => g.id), gb = b.groups.map(g => g.id);
+  lcsMoves(ga, gb).forEach(([id]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} group`, `#${ga.indexOf(id) + 1}`, `#${gb.indexOf(id) + 1}`));
+  const PA = new Map(a.plugins.map(x => [x.f, x])), pa = a.plugins.map(x => x.f), pb = b.plugins.map(x => x.f);
+  b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'on' : 'off', x.on ? 'on' : 'off', `plug:${x.f}`); });
+  lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`));
+  if (a.far) {
+    const qn = q => (QUAL[q] ? QUAL[q][0] : q), fa = a.far.fine, fb = b.far.fine, DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
+    if (a.far.q !== b.far.q) add('LOD settings', 'Quality', qn(a.far.q), qn(b.far.q), 'farq:');
+    if (!fa !== !fb) add('LOD settings', 'Fine-tune', fa ? 'custom' : 'defaults', fb ? 'custom' : 'defaults');
+    else if (fa && fb) [['tex', 'Texture size', x => x], ['dist', 'Distance', x => DN[x] || x], ['trees', 'Tree density', x => x], ['plants', 'Far desert plants', x => (x ? 'on' : 'off')]].forEach(([k, l, f]) => { if (fa[k] !== fb[k]) add('LOD settings', l, f(fa[k]), f(fb[k]), `fine:${k}`); });
+  }
+  if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', 'Tale of Two Wastelands', a.ttwOn ? 'on' : 'off', b.ttwOn ? 'on' : 'off', 'ttw:');
+  [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', n, o ? 'on' : 'off', w ? 'on' : 'off', `ttwp:${id}`); });
+  const ORDER = ['Mods added', 'Mods removed', 'Switched on/off', 'Load order', 'Groups', 'Plugins', 'LOD settings', 'Tale of Two Wastelands'];
+  return { cur, groups: ORDER.filter(k => G[k]).map(k => ({ kind: k, lines: G[k] })) };
 }
 function changesDlg(d, wrap) {
   const p = P(), { cur, groups } = vchanges(p), n = esc(vName(cur));
   if (d.step === 'name') return wrap('Create new version', `<p>The current mods, order and game settings are kept under this name. ${n} stays as it was.</p><div class="field"><label for="vcIn">Name</label><input id="vcIn" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="vcName" data-k="vcIn" maxlength="40" autocomplete="off">${d.err ? `<div class="hint err">${esc(d.err)}</div>` : ''}</div>`, btn('Back', { k: 'ghost', act: 'vCreateBack', arg: '' }) + btn('Create', { k: 'primary', act: 'vCreateOk', arg: '', dis: !d.name.trim(), key: 'dlgok' }));
-  const body = groups.length ? `<div style="max-height:330px;overflow:auto;margin:0 -4px;padding:0 4px">${groups.map(g => `<div class="muted" style="font-size:.74rem;letter-spacing:.08em;font-weight:700;text-transform:uppercase;padding:10px 4px 6px">${g.kind}</div><div class="rows">${g.lines.map(l => `<div class="r" style="min-height:42px"><span class="nm">${esc(l.text)}</span><span class="end">${l.undo ? btn('', { k: 'ghost', cls: 'icon', icon: 'undo', act: 'vlineUndo', arg: l.undo, title: 'Undo this change' }) : ''}</span></div>`).join('')}</div>`).join('')}</div>` : '<p>No changes left.</p>';
+  if (!d.open) { const est = groups.reduce((a, g) => a + 54 + 48 * g.lines.length, 0); d.open = {}; groups.forEach((g, i) => { d.open[g.kind] = est <= 340 || i < 2; }); }
+  const line = l => `<div class="r" style="min-height:42px"><span class="nm">${esc(l.name)}</span><span class="end"><span class="muted" style="text-align:right">${l.from ? `${esc(l.from)} <span style="opacity:.7">→</span> <b style="color:var(--text);font-weight:600">${esc(l.to)}</b>` : `<b style="color:var(--text);font-weight:600">${esc(l.to)}</b>`}</span><span style="display:inline-flex;width:32px;justify-content:center">${l.undo ? btn('', { k: 'ghost', cls: 'icon', icon: 'undo', act: 'vlineUndo', arg: l.undo, title: 'Undo this change' }) : ''}</span></span></div>`;
+  const body = groups.length ? `<div style="max-height:340px;overflow:auto;margin:0 -4px;padding:0 4px">${groups.map(g => { const o = d.open[g.kind] !== false; return `<div class="sec" style="margin:0 0 6px">${sech(`${g.kind} (${g.lines.length})`, '', { fold: o, click: ['vcFold', g.kind], plain: g.kind })}${o ? `<div class="rows">${g.lines.map(line).join('')}</div>` : ''}</div>`; }).join('')}</div>` : '<p>No changes left.</p>';
   return wrap(`Changes to ${esc(p.name)}`, body, groups.length ? btn('Discard all', { k: 'ghost', act: 'vDiscard', arg: '' }) + btn('Create new version…', { k: 'sec', act: 'vCreateStart', arg: '' }) + btn(`Save to ${n}`, { k: 'primary', icon: 'check', act: 'vSaveCur', arg: '', key: 'dlgok' }) : btn('Close', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), 'wide');
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */

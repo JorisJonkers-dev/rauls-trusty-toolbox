@@ -91,15 +91,16 @@ function seedProfile(sd) {
   return p;
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
-const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, groups: p.groups });
+const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, far: { q: p.far.q, fine: p.far.fine }, groups: p.groups });
 /* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
 function applySnap(p, sn) {
   const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
-  p.mods.forEach(m => { const sm = sn.mods.find(x => x.id === m.id); m.on = sm ? sm.on : false; });
+  p.mods.forEach(m => { const sm = sn.mods.find(x => x.id === m.id); m.on = sm ? sm.on : false; if (sm && p.groups.some(g => g.id === sm.g)) m.g = sm.g; });
   p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
   p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
   p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
   p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {});
+  if (sn.far) { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
 }
 /* shared library: installed mods, group names, membership and group order follow the profile that changed them */
 function syncShared(src) {
@@ -143,6 +144,7 @@ function vdiff(a, b) {
   const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} switched`);
   if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'on' : 'off'}`);
   else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts switched');
+  if (a.far && JSON.stringify(a.far) !== JSON.stringify(b.far)) out.push('LOD settings changed');
   return out.slice(0, 3).join(', ');
 }
 /* a version is made only when the player saves: a change just marks the profile as changed (p.pending holds what changed) */
@@ -350,7 +352,7 @@ function morph(a, b) {
 }
 let rq = false;
 function render() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; draw(); }); }
-function commit() { store.save(); render(); }
+function commit() { const p = P(); if (p && S.wiz.done) recordVersion(p); store.save(); render(); }
 function draw() {
   const root = document.getElementById('app');
   const html = U.quit ? `<div class="wiz"><div class="inner" style="text-align:center;padding-top:160px"><h1>Raul’s Toolbox has closed</h1><p class="lead" style="margin:0 auto 18px">Your setup is saved.</p><button type="button" class="btn primary" data-act="reopen" data-arg="" data-k="reopen:">Open again</button></div></div>` : S.wiz.done ? appHTML() : wizHTML();

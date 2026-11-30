@@ -432,9 +432,12 @@ A.vlineUndo = a => {
   if (k === 'mod') p.mods.find(m => m.id === id).on = sn.mods.find(m => m.id === id).on;
   else if (k === 'plug') p.plugins.find(x => x.f === id).on = sn.plugins.find(x => x.f === id).on;
   else if (k === 'ttw') p.ttwOn = sn.ttwOn;
+  else if (k === 'farq') p.far.q = sn.far.q;
+  else if (k === 'fine') { p.far.fine = { ...(p.far.fine || sn.far.fine), [id]: sn.far.fine[id] }; if (JSON.stringify(p.far.fine) === JSON.stringify(sn.far.fine)) p.far.fine = clone(sn.far.fine); }
   else if (k === 'ttwp') p.ttwParts = { ...(p.ttwParts || {}), [id]: (sn.ttwParts || {})[id] };
   syncShared(p); recordVersion(p); U.dlgFresh = false; commit();
 };
+A.vcFold = a => { const d = U.dlg; d.open[a] = !(d.open[a] !== false); render(); };
 A.vDiscard = () => { const p = P(), v = vchanges(p).cur; applySnap(p, v.snap); p.pending = null; U.undo[p.id] = []; U.sortPrev = null; U.dlg = null; commit(); };
 A.vSaveCur = () => { U.dlg = null; saveVersion(P(), null); commit(); };
 A.vCreateStart = () => { U.dlg.step = 'name'; U.dlgFresh = true; render(); };
