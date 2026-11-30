@@ -11,7 +11,7 @@ use crate::icons::Icon;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, sizes};
 use eframe::egui::{self, Color32, RichText};
-use raul_ui_model::changes::{Changes, Kind, Line, Snapshot, Undo, between};
+use raul_ui_model::changes::{Changes, Group, Kind, Line, Snapshot, Undo, between};
 use raul_ui_model::mods::ModRow;
 use raul_ui_model::dialog::{NAME_MAX, NameError, validate_name};
 
@@ -180,13 +180,23 @@ pub fn sample() -> Unsaved {
         name: "Wasteland Flora Overhaul".to_owned(),
         enabled,
     };
+    let groups = vec![Group {
+        id: "ug".to_owned(),
+        name: "Ungrouped".to_owned(),
+    }];
     let current = Snapshot {
         mods: vec![row(false)],
+        groups: groups.clone(),
+        membership: Vec::new(),
+        plugins: Vec::new(),
         tale: false,
         lod: Vec::new(),
     };
     let live = Snapshot {
         mods: vec![row(true)],
+        groups,
+        membership: Vec::new(),
+        plugins: Vec::new(),
         tale: true,
         lod: Vec::new(),
     };
@@ -349,7 +359,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
     } else {
         egui::ScrollArea::vertical()
             .max_height(LIST_MAX_HEIGHT)
-            .auto_shrink([false, false])
+            .auto_shrink([false, true])
             .show(ui, |ui| {
                 for section in changes.sections() {
                     let open = !u.folded.contains(&section.kind);

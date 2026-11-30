@@ -169,7 +169,7 @@ fn a_long_list_opens_with_its_later_sections_folded() {
     let mut h = harness(1280.0, f);
     h.run_steps(8);
     open_list(&mut h);
-    assert!(h.query_by_label("Mods added (10)").is_some());
+    assert!(h.query_by_label("Mods installed (10)").is_some());
     assert!(h.query_by_label("Wasteland Flora Overhaul").is_some(), "the first two sections are open");
     assert!(h.query_by_label("LOD settings (1)").is_some(), "its header stays");
     assert!(
@@ -292,4 +292,58 @@ fn the_name_step_says_what_stays_and_escape_closes_the_dialog() {
     h.run_steps(6);
     assert!(h.query_by_label("Create new version").is_none());
     assert!(h.query_by_label("View changes").is_some(), "the bar stays");
+}
+
+#[test]
+fn discard_all_after_one_change_of_each_kind_leaves_no_changes_and_no_bar() {
+    use raul_ui_model::changes::Group;
+    use raul_ui_model::mods::ModRow;
+    let row = |name: &str, enabled: bool| ModRow {
+        name: name.to_owned(),
+        enabled,
+    };
+    let mut f = fixture("mods", "changes-bar");
+    let mut u = changes::sample();
+    // The version: two mods, two plugins, a LOD setting, and a mod that is later removed.
+    u.current.mods = vec![
+        row("Wasteland Flora Overhaul", false),
+        row("Other", true),
+        row("Gone", true),
+    ];
+    u.current.plugins = vec![("A.esp".to_owned(), true), ("B.esp".to_owned(), true)];
+    u.current.lod = vec![("Quality".to_owned(), "Balanced".to_owned())];
+    // The live profile: one change of each kind on top of it.
+    u.live.mods = vec![
+        row("Other", true),
+        row("Wasteland Flora Overhaul", true), // enabled, and moved below Other
+        row("New", true),                      // installed
+    ];
+    u.live.groups.push(Group {
+        id: "tg".to_owned(),
+        name: "Test".to_owned(),
+    }); // group added
+    u.live.membership = vec![("Other".to_owned(), "tg".to_owned())]; // group membership
+    u.live.plugins = vec![("B.esp".to_owned(), false), ("A.esp".to_owned(), true)]; // plugin enabled and moved
+    u.live.lod = vec![("Quality".to_owned(), "High".to_owned())];
+    u.live.tale = true;
+    f.shell.unsaved = Some(u);
+    let mut h = harness(1280.0, f);
+    h.run_steps(8);
+    open_list(&mut h);
+    for line in [
+        "Mods installed (1)",
+        "Mods removed (1)",
+        "Enabled or disabled (1)",
+        "Load order (1)",
+        "Groups (2)",
+        "Plugins (2)",
+        "LOD settings (1)",
+        "Tale of Two Wastelands (1)",
+    ] {
+        assert!(h.query_by_label(line).is_some(), "the section {line} is listed");
+    }
+    h.get_by_label("Discard all").click();
+    h.run_steps(6);
+    assert!(h.query_by_label("Changes to Mine").is_none(), "the list is closed");
+    assert!(h.query_by_label("View changes").is_none(), "no changes bar");
 }
