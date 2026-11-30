@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796034222349,
+  "lastUpdate": 1796034411531,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17345,6 +17345,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.753973,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "667ebfaa4688bf2bdf642d9820de71186d028d0c",
+          "message": "fix(site): fetch playwright-core from the public npm registry (#824)",
+          "timestamp": "2026-11-30T11:24:27+01:00",
+          "tree_id": "828e02e825ea10e551a53afc5a33dd82b65cb08b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/667ebfaa4688bf2bdf642d9820de71186d028d0c"
+        },
+        "date": 1796034410777,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.799337,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.234686,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 55.79674,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.201359,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.596477,
             "unit": "ms"
           }
         ]
