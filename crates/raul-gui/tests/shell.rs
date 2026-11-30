@@ -764,7 +764,7 @@ fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_n
     let h = harness(1280.0, app());
     for name in [msg::SEARCH, msg::PLAY, msg::NEW_VEGAS, msg::ENGINE] {
         assert!(
-            h.query_by_label(name).is_some(),
+            h.query_all_by_label(name).next().is_some(),
             "{name} has an accessible name"
         );
     }

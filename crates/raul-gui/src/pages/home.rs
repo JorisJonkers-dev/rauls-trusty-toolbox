@@ -2044,7 +2044,7 @@ mod tests {
         let mut h = harness("ready", Arc::new(Recording::default()));
         h.run_steps(4);
         assert!(
-            h.query_by_label(ROW_ENGINE).is_some(),
+            h.query_all_by_label(ROW_ENGINE).count() >= 2,
             "shown without a version"
         );
     }
