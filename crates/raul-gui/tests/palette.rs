@@ -103,6 +103,18 @@ fn typing_filters_and_enter_opens_the_page() {
 }
 
 #[test]
+fn the_palette_opens_the_doctor_page() {
+    let mut h = harness();
+    ctrl_k(&mut h);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("doctor");
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().view(), View::Page(PageId::Doctor));
+}
+
+#[test]
 fn the_arrow_keys_move_the_pick() {
     let mut h = harness();
     ctrl_k(&mut h);

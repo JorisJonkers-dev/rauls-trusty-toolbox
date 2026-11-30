@@ -86,7 +86,7 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
                 tag(ui, Tone::Ok, LOG_CLEAN);
             }
         });
-        ui.add_space(8.0);
+        ui.add_space(crate::layout::SECTION_HEADER_GAP);
         let preview: Vec<LogLine> = state.preview().into_iter().cloned().collect();
         if preview.is_empty() {
             ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
@@ -100,7 +100,7 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
             ui,
             &title,
             open,
-            |ui| super::fold_title(ui, t, &title),
+            |ui| super::fold_title(ui, t, &title, open),
             |ui| full_log(ui, t, state, shown),
         );
         if response.clicked() {
@@ -119,33 +119,12 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         .iter()
         .position(|f| *f == state.filter)
         .unwrap_or(0);
-    if let Some(i) = segmented(ui, &labels, at) {
+    let clicked = super::search::bar(ui, t, &mut state.query, SEARCH_LOG, 200.0, |ui| {
+        segmented(ui, &labels, at)
+    });
+    if let Some(i) = clicked {
         state.filter = LogFilter::ALL[i];
     }
-    ui.add_space(8.0);
-    egui::Frame::new()
-        .fill(t.raise2.color())
-        .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
-        .inner_margin(egui::Margin::symmetric(16, 0))
-        .show(ui, |ui| {
-            ui.set_height(widgets::sizes::BUTTON_HEIGHT);
-            ui.set_width(ui.available_width().min(260.0));
-            ui.horizontal_centered(|ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                crate::icons::paint(ui.painter(), rect, Icon::Search, t.muted.color());
-                let width = ui.available_width();
-                ui.add_sized(
-                    [width, 24.0],
-                    egui::TextEdit::singleline(&mut state.query)
-                        .hint_text(SEARCH_LOG)
-                        .frame(egui::Frame::NONE)
-                        .align(egui::Align2::LEFT_CENTER),
-                )
-                .accessible_name(SEARCH_LOG);
-            });
-        });
-    ui.add_space(8.0);
     let lines: Vec<usize> = shown.of(state).to_vec();
     if lines.is_empty() {
         ui.label(RichText::new(NOTHING_MATCHES).color(t.muted.color()));

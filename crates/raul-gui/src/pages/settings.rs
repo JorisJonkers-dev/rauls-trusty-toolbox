@@ -28,7 +28,7 @@ use raul_ui_service::Output;
 use raul_ui_service::registry;
 
 crate::texts!(TEXTS {
-    STATE_SAVES = "Changes save when you leave a field";
+    STATE_SAVES = "Changes save as you go";
     STATE_READING = "Reading the settings";
     STATE_UNREADABLE = "The settings could not be read";
     STATE_SAVING = "Saving";
@@ -79,7 +79,6 @@ crate::texts!(TEXTS {
     OPEN_ABOUT = "About and notices";
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
-    CONFIG_FILE = "Saved in";
     LABEL_NEXUS_KEY = "API key";
     HINT_NEXUS_KEY = "Never shown after you save it";
     NEXUS_KEY_HINT_TEXT = "Paste your Nexus Mods API key";
@@ -422,9 +421,8 @@ impl Page for Settings {
                 }
             }
             Fetch::Ready(config) => {
-                let file = config.file.clone();
                 let instance = config.get(Key::Instance).map(str::to_owned);
-                self.form(ui, cx, &file, instance.as_deref());
+                self.form(ui, cx, instance.as_deref());
             }
         }
     }
@@ -488,7 +486,7 @@ impl Settings {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, file: &str, instance: Option<&str>) {
+    fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: Option<&str>) {
         let mut leave = None;
         let mut find = None;
         let mut browse = None;
@@ -541,7 +539,6 @@ impl Settings {
                 }
             }
             value_row(ui, LABEL_INSTANCE, HINT_INSTANCE, instance, true);
-            value_row(ui, CONFIG_FILE, "", Some(file), true);
             // The installer path stays reachable once TTW is a Mod: it is only needed to install again.
             if ttw_added && let Some(f) = self.state.field_mut(Key::TtwPackage) {
                 let act = installer_row(ui, f, dialog);
@@ -593,7 +590,8 @@ impl Settings {
                 selected: false,
             }
             .show(ui, |ui| {
-                go = widgets::small_button(ui, ButtonKind::Ghost, RUN_SETUP).clicked();
+                go = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), RUN_SETUP)
+                    .clicked();
             });
             if go {
                 cx.shell.restart_setup = true;
@@ -608,7 +606,8 @@ impl Settings {
                 selected: false,
             }
             .show(ui, |ui| {
-                open = widgets::small_button(ui, ButtonKind::Ghost, OPEN_ABOUT).clicked();
+                open = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Info), OPEN_ABOUT)
+                    .clicked();
             });
             if open {
                 cx.dialogs.open(shell::about());
@@ -678,6 +677,23 @@ fn value_row(ui: &mut egui::Ui, title: &str, sub: &str, value: Option<&str>, mon
         selected: false,
     }
     .show(ui, |ui| {
+        // The value ends where the title and its hint end, so a long path is elided instead of running over them.
+        let base = theme::base(ui.ctx());
+        let widest = [title, sub]
+            .iter()
+            .map(|s| {
+                ui.painter()
+                    .layout_no_wrap(
+                        (*s).to_owned(),
+                        egui::FontId::proportional(base),
+                        t.text.color(),
+                    )
+                    .size()
+                    .x
+            })
+            .fold(0.0_f32, f32::max);
+        let room = (ui.available_width() - widest - crate::layout::ROW_PARTS_GAP).max(80.0);
+        ui.set_max_width(room);
         let text = value.unwrap_or(MARK_NOT_SET);
         let rich = if value.is_some() {
             let r = RichText::new(text).color(t.text.color());
@@ -740,12 +756,11 @@ fn path_row(
         if find {
             let can = available(&detect_command());
             let go = ui.add_enabled_ui(can, |ui| {
-                widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
+                widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
             });
             act.find = go.inner.clicked();
         }
-        browse =
-            widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE).clicked();
+        browse = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE).clicked();
         quiet_edit(ui);
         let saving = f.save == Save::Saving;
         let edit = egui::TextEdit::singleline(&mut f.draft)
