@@ -33,6 +33,7 @@
     if (n === "sha256sums") return { os: null, what: "Checksums of every file", extra: true };
     if (/\.cdx\.json$/.test(n)) return { os: null, what: "Software bill of materials (CycloneDX)", extra: true };
     if (/third-party/.test(n)) return { os: null, what: "Licences of the parts raul is made of", extra: true };
+    if (n === "parts.json") return { os: null, what: "Versions of the parts and their packages", extra: true };
     if (!os) return { os: null, what: "Other file", extra: true };
     if (/\.appimage$/.test(n)) return { os: os, what: "Runs anywhere, no install (AppImage)", rank: 0 };
     if (/\.deb$/.test(n)) return { os: os, what: "Package for Debian and Ubuntu", rank: 1 };
@@ -220,7 +221,11 @@
   Promise.all([get(API + "/latest", 8000), get(API + "?per_page=30", 8000)]).then(function (res) {
     var latest = fromApi(res[0]);
     var list = res[1].filter(function (r) { return !r.draft; }).map(fromApi);
-    if (!latest.assets || !latest.assets.length) throw new Error("no assets");
+    /* A release is offered only with installers. The release workflow keeps a release a draft until every file is
+       attached, so this is a second guard: a published release without them gives way to the newest one that has them. */
+    var installers = function (r) { return !!r.assets && r.assets.some(function (a) { return kind(a.name).os; }); };
+    if (!installers(latest)) latest = list.filter(function (r) { return !r.prerelease && installers(r); })[0];
+    if (!latest) throw new Error("no release with installers");
     render(list.length ? list : [latest], latest, true);
   }).catch(function () { root.setAttribute("data-source", "build"); });
 })();

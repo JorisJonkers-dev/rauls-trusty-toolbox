@@ -27,9 +27,11 @@ pub mod versions;
 /// A sidebar group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
-    /// Home, Mods, Load order and LOD.
+    /// Home.
     Play,
-    /// Versions, Doctor and Settings.
+    /// Installed, Load order and LOD.
+    Mods,
+    /// System, Doctor and Settings.
     System,
 }
 
@@ -67,7 +69,8 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Play,
+            PageId::Home => Group::Play,
+            PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
@@ -183,15 +186,15 @@ mod tests {
     }
 
     #[test]
-    fn play_comes_before_system() {
+    fn the_groups_come_in_the_demo_order() {
         let groups: Vec<Group> = PageId::ALL.into_iter().map(PageId::group).collect();
         assert_eq!(
             groups,
             [
                 Group::Play,
-                Group::Play,
-                Group::Play,
-                Group::Play,
+                Group::Mods,
+                Group::Mods,
+                Group::Mods,
                 Group::System,
                 Group::System,
                 Group::System
