@@ -115,7 +115,7 @@ Feature: Collections
     And the Nexus Mods section is open and no key prompt is shown
     And the tiles read "Ready to install" 28 and "To download" 289
     And "Next: 317 to go" is disabled
-    When I press "Finish later"
+    When I press "Skip for now"
     Then the LOD step is shown with "Later: finish the mods first"
 
   @US-LISTS-14
