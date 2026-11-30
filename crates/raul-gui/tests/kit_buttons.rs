@@ -100,7 +100,7 @@ fn every_palette_action_opens_the_page_that_owns_it() {
         ("Sort the load order", PageId::LoadOrder),
         ("Build the LOD", PageId::Lod),
         ("Run a stability test", PageId::Stability),
-        ("Run the benchmark", PageId::Mods),
+        ("Run the benchmark", PageId::Benchmarks),
         ("Check for updates", PageId::Versions),
     ] {
         let exec = Arc::new(Recording::default());
