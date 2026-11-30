@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796034411531,
+  "lastUpdate": 1796034592162,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17394,6 +17394,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.596477,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ed45f9f2b7e88b79276d96a084faccd1fe50371",
+          "message": "feat(demo): LOD settings Advanced card, Undo restore, plan counts and Nexus states as the app has them (#822)\n\nLOD settings gets the folded Advanced settings card (warning, one-time lock, per-level terrain settings,\ngit folder switch) and Undo restore after Restore defaults replaces Undo last change. The plan's four\ncounts no longer count a mod the list switches off as to download. Settings Nexus shows refused and\noffline as Not checked with the reason, and Save in a file without a keyring.",
+          "timestamp": "2026-11-30T11:27:27+01:00",
+          "tree_id": "f8fcbbb222eb948ed769513ef4195ec3ae38fb7b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3ed45f9f2b7e88b79276d96a084faccd1fe50371"
+        },
+        "date": 1796034591054,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.569107,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.125224,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 31.774743,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.076701,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.161055,
             "unit": "ms"
           }
         ]
