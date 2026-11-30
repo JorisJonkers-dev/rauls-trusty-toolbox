@@ -2071,10 +2071,18 @@ fn a_click_on_the_picture_opens_it_full_size_and_escape_closes_only_the_picture(
         h.query_by_label("Picture of Special Edition").is_some()
     });
     assert!(!has(&h, "Full size picture of Special Edition"));
-    h.get_by_label("Picture of Special Edition").click();
-    until(&mut h, "the full size picture", |h| {
-        has(h, "Full size picture of Special Edition")
-    });
+    // The dialog may still be settling when the picture appears (a click whose press and release land on a moving
+    // picture is no click), so the click is repeated until the picture opens.
+    let start = Instant::now();
+    while !has(&h, "Full size picture of Special Edition") {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the full size picture never opened"
+        );
+        h.get_by_label("Picture of Special Edition").click();
+        h.run_steps(4);
+        let _ = h.state_mut().wait_for_jobs(Duration::from_secs(5));
+    }
     // Escape closes the picture and leaves the dialog where it was.
     h.key_press(egui::Key::Escape);
     until(&mut h, "the picture closed", |h| {
