@@ -12,6 +12,7 @@ use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::changes;
 use crate::dialog::{Answer, Dialog};
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
@@ -3051,6 +3052,19 @@ fn demo_fixture(name: &'static str, page: Mods) -> Fixture {
     }
 }
 
+/// [`fixture`] with the changes bar of [`changes::sample`] on it, and its dialog as `open` leaves it.
+fn changes_fixture(
+    name: &'static str,
+    state: State,
+    open: impl FnOnce(&mut changes::Unsaved),
+) -> Fixture {
+    let mut f = fixture(name, state);
+    let mut unsaved = changes::sample();
+    open(&mut unsaved);
+    f.shell.unsaved = Some(unsaved);
+    f
+}
+
 /// [`listed`] with its Mods in groups: one unfolded, one folded, one empty, and one Mod left over.
 fn grouped_fixture(name: &'static str, state: State) -> Fixture {
     let mut f = fixture(name, state);
@@ -3144,10 +3158,12 @@ pub fn fixtures() -> Vec<Fixture> {
     off.select("Generated LOD (Default)");
     let mut filtered = listed();
     "sample".clone_into(&mut filtered.query);
+    let changed = selected.clone();
     let mut changing = selected.clone();
     changing.changing();
     let mut undoable = selected.clone();
     undoable.undoable(UNDO_DISABLED.replace("{name}", "Sample Weapons"));
+    let undo_changed = undoable.clone();
     let mut failed = selected.clone();
     failed.failed(Problem {
         id: REMOVE_FAILED.id,
@@ -3295,6 +3311,10 @@ pub fn fixtures() -> Vec<Fixture> {
         },
         grouped_fixture("groups", listed()),
         fixture("changing", changing),
+        changes_fixture("changes-bar", changed.clone(), |_| {}),
+        changes_fixture("changes-dialog", changed.clone(), |u| u.open_list()),
+        changes_fixture("changes-create", changed, |u| u.open_name("Without flora")),
+        changes_fixture("changes-undo", undo_changed, |_| {}),
         fixture("undo-available", undoable),
         fixture("error", failed),
         fixture("long-text", long_text),

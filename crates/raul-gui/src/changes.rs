@@ -1,0 +1,554 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The changes bar and the View changes dialog (the demo's `.vbar` and `changesDlg`, ADR-0025).
+//!
+//! A change to a profile only marks it as changed: nothing is a version until the person saves one. The bar says so
+//! on every page where changes can be made, and sits to the left of the page's action bar (above it when the window
+//! is too narrow). "View changes" opens the dialog, which lists what differs from the current version by section,
+//! lets one change be undone, and saves: to the current version, or as a new version with a name. [`Unsaved`] holds
+//! the two snapshots and what the dialog shows; the model of what differs is `raul_ui_model::changes`.
+
+use crate::icons::Icon;
+use crate::theme::{self, Tokens};
+use crate::widgets::{self, ButtonKind, sizes};
+use eframe::egui::{self, Color32, RichText};
+use raul_ui_model::changes::{Changes, Kind, Line, Snapshot, Undo, between};
+use raul_ui_model::mods::ModRow;
+use raul_ui_model::dialog::{NAME_MAX, NameError, validate_name};
+
+crate::texts!(TEXTS {
+    NOTE = "You have unsaved changes";
+    VIEW = "View changes";
+    DIALOG_TITLE = "Changes to {profile}";
+    NO_CHANGES = "No changes left.";
+    DISCARD_ALL = "Discard all";
+    CREATE_NEW = "Create new version…";
+    SAVE_TO = "Save to {version}";
+    CLOSE = "Close";
+    NAME_TITLE = "Create new version";
+    NAME_TEXT = "The current mods and order are kept under this name. {version} stays as it was.";
+    NAME_LABEL = "Name";
+    BACK = "Back";
+    CREATE = "Create";
+    DUPLICATE = "A version with that name exists.";
+    UNDO_LINE = "Undo this change";
+});
+
+/// The width of the bar before it has been drawn once: the room it needs is checked against it.
+const BAR_WIDTH_GUESS: f32 = 360.0;
+/// The gap between the bar and the action bar beside it (the demo's 10 px).
+const GAP: f32 = 10.0;
+/// The height of one line of the dialog's sections, and of a section header, for the open-by-default rule.
+const LINE_HEIGHT: f32 = 48.0;
+const HEADER_HEIGHT: f32 = 54.0;
+/// The most a section list grows before it scrolls.
+const LIST_MAX_HEIGHT: f32 = 340.0;
+/// The dialog's width in its two steps (the demo's `wide` dialog and its plain one), counting its padding.
+const LIST_WIDTH: f32 = 760.0;
+const NAME_WIDTH: f32 = 520.0;
+
+/// The step of the dialog that is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// The list of changes.
+    List,
+    /// The name of a new version.
+    Name,
+}
+
+/// What the changes bar and its dialog show: the current version, the live profile, and the dialog's state.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Unsaved {
+    /// The profile's name, which the dialog's title names.
+    pub profile: String,
+    /// The name of the current version, which "Save to" names.
+    pub version: String,
+    /// Every version's name, which a new name is checked against.
+    pub versions: Vec<String>,
+    /// What the current version holds.
+    pub current: Snapshot,
+    /// What the profile holds now.
+    pub live: Snapshot,
+    step: Option<Step>,
+    folded: Vec<Kind>,
+    version_name: String,
+    focus_name: bool,
+}
+
+impl Unsaved {
+    /// The state of a profile whose `live` holds changes made after `version` was saved.
+    pub fn new(
+        profile: impl Into<String>,
+        version: impl Into<String>,
+        versions: Vec<String>,
+        current: Snapshot,
+        live: Snapshot,
+    ) -> Unsaved {
+        Unsaved {
+            profile: profile.into(),
+            version: version.into(),
+            versions,
+            current,
+            live,
+            ..Unsaved::default()
+        }
+    }
+
+    /// What differs between the current version and the live profile.
+    pub fn changes(&self) -> Changes {
+        between(&self.current, &self.live)
+    }
+
+    /// Whether the dialog is open.
+    pub fn dialog_open(&self) -> bool {
+        self.step.is_some()
+    }
+
+    /// Opens the list of changes. The sections that do not fit are folded shut, as the demo folds them: all of them
+    /// when the list is long, and every one after the first two.
+    pub fn open_list(&mut self) {
+        let changes = self.changes();
+        let estimate: f32 = changes
+            .sections()
+            .iter()
+            .map(|s| HEADER_HEIGHT + LINE_HEIGHT * s.lines.len() as f32)
+            .sum();
+        self.folded = if estimate <= LIST_MAX_HEIGHT {
+            Vec::new()
+        } else {
+            changes.sections().iter().skip(2).map(|s| s.kind).collect()
+        };
+        self.step = Some(Step::List);
+    }
+
+    /// Opens the name step of "Create new version" with `typed` in its field.
+    pub fn open_name(&mut self, typed: &str) {
+        self.step = Some(Step::Name);
+        self.version_name = typed.to_owned();
+        self.focus_name = true;
+    }
+
+    /// Takes one change back in the live profile, as the dialog's undo icon does.
+    pub fn undo(&mut self, undo: &Undo) {
+        self.live.undo(&self.current, undo);
+    }
+
+    /// Discards every change: the live profile becomes the current version again.
+    pub fn discard(&mut self) {
+        self.live = self.current.clone();
+        self.step = None;
+    }
+
+    /// Saves the changes into the current version, which keeps its name.
+    pub fn save_current(&mut self) {
+        self.current = self.live.clone();
+        self.step = None;
+    }
+
+    /// Saves the changes as a new version with `name`, which becomes the current one. The name is checked like a
+    /// profile name: it is trimmed, may not be empty, and may not match another version's name.
+    ///
+    /// # Errors
+    /// The [`NameError`] the name breaks; nothing changes then.
+    pub fn create_version(&mut self, name: &str) -> Result<(), NameError> {
+        let existing: Vec<&str> = self.versions.iter().map(String::as_str).collect();
+        let name = validate_name(name, &existing, None)?;
+        self.versions.push(name.clone());
+        self.version = name;
+        self.current = self.live.clone();
+        self.step = None;
+        Ok(())
+    }
+}
+
+/// What the person did in the dialog this frame, applied once the frame is drawn.
+enum Act {
+    Close,
+    Back,
+    ToName,
+    Fold(Kind),
+    Undo(Undo),
+    Discard,
+    SaveCurrent,
+    Create,
+}
+
+/// The sample the pictures and the fixtures show (docs/design/screenshots 152 to 154): the profile "Mine", whose
+/// current version is "First version", with "Wasteland Flora Overhaul" switched on and Tale of Two Wastelands
+/// enabled since then.
+pub fn sample() -> Unsaved {
+    let row = |enabled| ModRow {
+        name: "Wasteland Flora Overhaul".to_owned(),
+        enabled,
+    };
+    let current = Snapshot {
+        mods: vec![row(false)],
+        tale: false,
+        lod: Vec::new(),
+    };
+    let live = Snapshot {
+        mods: vec![row(true)],
+        tale: true,
+        lod: Vec::new(),
+    };
+    Unsaved::new(
+        "Mine",
+        "First version",
+        vec!["First version".to_owned()],
+        current,
+        live,
+    )
+}
+
+/// Draws the changes bar over the page's content: at the bottom, beside the action bar `action` when there is room,
+/// above it when there is not, and centred when the page has none. Nothing is drawn when nothing differs.
+pub fn bar(
+    ui: &mut egui::Ui,
+    area: egui::Rect,
+    t: &Tokens,
+    action: Option<egui::Rect>,
+    unsaved: Option<&mut Unsaved>,
+) {
+    let Some(u) = unsaved else {
+        return;
+    };
+    if u.changes().is_empty() {
+        return;
+    }
+    let id = egui::Id::unique("changes-bar-width");
+    // The bar's width is the one it had last frame: a frame is drawn from its top left corner, so the place it goes
+    // is worked out from that width, and corrected on the next frame when the width changes.
+    let width = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(id))
+        .unwrap_or(BAR_WIDTH_GUESS);
+    let height = sizes::ACTION_BAR_HEIGHT;
+    let room = |a: egui::Rect| a.left() - GAP - width >= area.left() + crate::layout::ABAR_RIGHT;
+    let left_top = match action {
+        // Beside the action bar, on its line.
+        Some(a) if room(a) => egui::pos2(a.left() - GAP - width, a.top()),
+        // Too narrow beside it: right-aligned above it.
+        Some(a) => egui::pos2(a.right() - width, a.top() - GAP - height),
+        // No action bar: centred in the content, at the bottom.
+        None => egui::pos2(
+            area.center().x - width / 2.0,
+            area.bottom() - crate::layout::ABAR_BOTTOM - height,
+        ),
+    };
+    let frame = egui::Frame::new()
+        .fill(t.raise2.color())
+        .corner_radius(height / 2.0)
+        .inner_margin(egui::Margin {
+            left: 18,
+            right: 6,
+            top: 6,
+            bottom: 6,
+        })
+        .shadow(egui::epaint::Shadow {
+            offset: [0, 10],
+            blur: 30,
+            spread: 0,
+            color: Color32::from_black_alpha(128),
+        });
+    let rect = egui::Rect::from_min_size(left_top, egui::vec2(width, height));
+    let response = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            frame
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = sizes::ACTION_BAR_GAP;
+                        ui.label(RichText::new(NOTE).color(t.text.color()));
+                        if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked() {
+                            u.open_list();
+                        }
+                    });
+                })
+                .response
+        })
+        .inner;
+    ui.ctx().data_mut(|d| d.insert_temp(id, response.rect.width()));
+}
+
+/// Draws the dialog while it is open, over everything else: the list of changes or the name of a new version.
+pub fn dialog(ctx: &egui::Context, t: &Tokens, unsaved: Option<&mut Unsaved>) {
+    let Some(u) = unsaved else {
+        return;
+    };
+    let Some(step) = u.step else {
+        return;
+    };
+    let changes = u.changes();
+    let width = match step {
+        Step::List => LIST_WIDTH,
+        Step::Name => NAME_WIDTH,
+    };
+    let frame = egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(20)
+        .inner_margin(egui::Margin::symmetric(22, 20))
+        .shadow(egui::Shadow {
+            offset: [0, 12],
+            blur: 40,
+            spread: 0,
+            color: Color32::from_black_alpha(150),
+        });
+    let mut act = None;
+    let response = egui::Modal::new(egui::Id::unique("changes-dialog"))
+        .frame(frame)
+        .backdrop_color(Color32::from_black_alpha(140))
+        .show(ctx, |ui| {
+            ui.set_width((width - 44.0).min(ctx.content_rect().width() - 70.0));
+            let title = match step {
+                Step::List => DIALOG_TITLE.replace("{profile}", &u.profile),
+                Step::Name => NAME_TITLE.to_owned(),
+            };
+            ui.add(
+                egui::Label::new(
+                    RichText::new(title)
+                        .text_style(theme::title_style())
+                        .size(theme::base(ctx) * 1.25),
+                )
+                .wrap(),
+            );
+            ui.add_space(6.0);
+            match step {
+                Step::List => list_body(ui, t, u, &changes, &mut act),
+                Step::Name => name_body(ui, t, u, &mut act),
+            }
+        });
+    if act.is_none() && response.should_close() {
+        act = Some(Act::Close);
+    }
+    match act {
+        None => {}
+        Some(Act::Close) => u.step = None,
+        Some(Act::Back) => u.step = Some(Step::List),
+        Some(Act::ToName) => {
+            u.open_name("");
+        }
+        Some(Act::Fold(kind)) => {
+            if let Some(at) = u.folded.iter().position(|k| *k == kind) {
+                u.folded.remove(at);
+            } else {
+                u.folded.push(kind);
+            }
+        }
+        Some(Act::Undo(undo)) => u.undo(&undo),
+        Some(Act::Discard) => u.discard(),
+        Some(Act::SaveCurrent) => u.save_current(),
+        Some(Act::Create) => {
+            let name = u.version_name.clone();
+            // The button is only enabled for a name that is accepted, so a refusal here cannot happen.
+            let _ = u.create_version(&name);
+        }
+    }
+}
+
+fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act: &mut Option<Act>) {
+    if changes.is_empty() {
+        ui.label(RichText::new(NO_CHANGES).color(t.muted.color()));
+    } else {
+        egui::ScrollArea::vertical()
+            .max_height(LIST_MAX_HEIGHT)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for section in changes.sections() {
+                    let open = !u.folded.contains(&section.kind);
+                    let title = format!("{} ({})", section.kind.title(), section.lines.len());
+                    if widgets::section_header_open(ui, &title, Some(open)).clicked() {
+                        *act = Some(Act::Fold(section.kind));
+                    }
+                    if open {
+                        for line in &section.lines {
+                            line_row(ui, t, line, act);
+                        }
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+    }
+    ui.add_space(12.0);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if changes.is_empty() {
+            if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
+                *act = Some(Act::Close);
+            }
+            return;
+        }
+        let save = SAVE_TO.replace("{version}", &u.version);
+        if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Check), &save).clicked() {
+            *act = Some(Act::SaveCurrent);
+        }
+        if widgets::button(ui, ButtonKind::Ghost, CREATE_NEW).clicked() {
+            *act = Some(Act::ToName);
+        }
+        if widgets::button(ui, ButtonKind::Quiet, DISCARD_ALL).clicked() {
+            *act = Some(Act::Discard);
+        }
+    });
+}
+
+/// One change: its name, the value before and after at the right, and the undo icon at the far end.
+fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
+    widgets::row_frame(ui, false, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&line.name).color(t.text.color()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                match &line.undo {
+                    Some(undo) => {
+                        if widgets::icon_button_drawn(ui, Icon::Undo, UNDO_LINE).clicked() {
+                            *act = Some(Act::Undo(undo.clone()));
+                        }
+                    }
+                    None => ui.add_space(sizes::ICON_BUTTON),
+                }
+                ui.label(
+                    RichText::new(&line.to)
+                        .color(t.text.color())
+                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                );
+                if let Some(from) = &line.from {
+                    ui.label(RichText::new("→").color(t.muted.color()));
+                    ui.label(RichText::new(from).color(t.muted.color()));
+                }
+            });
+        });
+    });
+}
+
+fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Act>) {
+    let text = NAME_TEXT.replace("{version}", &u.version);
+    ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+    ui.add_space(12.0);
+    ui.label(
+        RichText::new(NAME_LABEL).family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+    );
+    ui.add_space(4.0);
+    let existing: Vec<&str> = u.versions.iter().map(String::as_str).collect();
+    let check = validate_name(&u.version_name, &existing, None);
+    let input = egui::Frame::new()
+        .fill(t.bg.color())
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(12, 7))
+        .show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut u.version_name)
+                    .frame(egui::Frame::NONE)
+                    .desired_width(f32::INFINITY)
+                    .char_limit(NAME_MAX),
+            )
+        })
+        .inner;
+    input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_LABEL));
+    if u.focus_name {
+        u.focus_name = false;
+        input.request_focus();
+    }
+    if let Err(NameError::Duplicate) = check {
+        ui.add_space(4.0);
+        ui.label(RichText::new(DUPLICATE).color(t.err.color()));
+    }
+    let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    ui.add_space(12.0);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let accepted = check.is_ok();
+        let create = ui.add_enabled_ui(accepted, |ui| {
+            widgets::button(ui, ButtonKind::Primary, CREATE)
+        });
+        if create.inner.clicked() || (enter && accepted) {
+            *act = Some(Act::Create);
+        }
+        if widgets::button(ui, ButtonKind::Quiet, BACK).clicked() {
+            *act = Some(Act::Back);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(name: &str, enabled: bool) -> ModRow {
+        ModRow {
+            name: name.to_owned(),
+            enabled,
+        }
+    }
+
+    fn state() -> Unsaved {
+        let current = Snapshot {
+            mods: vec![row("Wasteland Flora Overhaul", false)],
+            tale: false,
+            lod: Vec::new(),
+        };
+        let mut live = current.clone();
+        live.mods[0].enabled = true;
+        live.tale = true;
+        Unsaved::new(
+            "Mine",
+            "First version",
+            vec!["First version".to_owned()],
+            current,
+            live,
+        )
+    }
+
+    #[test]
+    fn the_bar_follows_the_changes() {
+        let mut u = state();
+        assert!(!u.changes().is_empty());
+        u.discard();
+        assert!(u.changes().is_empty());
+        assert!(!u.dialog_open());
+    }
+
+    #[test]
+    fn opening_the_list_sets_the_step_and_folds_nothing_when_short() {
+        let mut u = state();
+        u.open_list();
+        assert!(u.dialog_open());
+        assert!(u.folded.is_empty());
+    }
+
+    #[test]
+    fn a_long_list_folds_every_section_after_the_second() {
+        let mut u = state();
+        let mut live = u.live.clone();
+        live.mods = (0..12).map(|i| row(&format!("Mod {i}"), true)).collect();
+        live.lod = vec![("Quality".to_owned(), "High".to_owned())];
+        u.live = live;
+        u.open_list();
+        let sections = u.changes().sections().len();
+        assert!(sections > 2);
+        assert_eq!(u.folded.len(), sections - 2);
+    }
+
+    #[test]
+    fn undo_takes_one_change_back_and_discard_all_takes_the_rest() {
+        let mut u = state();
+        u.undo(&Undo::Tale);
+        assert_eq!(u.changes().len(), 1);
+        u.discard();
+        assert!(u.changes().is_empty());
+    }
+
+    #[test]
+    fn save_to_the_current_version_keeps_its_name_and_count() {
+        let mut u = state();
+        u.save_current();
+        assert!(u.changes().is_empty());
+        assert_eq!(u.version, "First version");
+        assert_eq!(u.versions.len(), 1);
+    }
+
+    #[test]
+    fn a_new_version_takes_a_free_name_and_becomes_current() {
+        let mut u = state();
+        assert_eq!(u.create_version("  "), Err(NameError::Empty));
+        assert_eq!(u.create_version("first VERSION"), Err(NameError::Duplicate));
+        assert!(!u.changes().is_empty());
+        assert_eq!(u.create_version(" Without flora "), Ok(()));
+        assert_eq!(u.version, "Without flora");
+        assert_eq!(u.versions, ["First version", "Without flora"]);
+        assert!(u.changes().is_empty());
+    }
+}
