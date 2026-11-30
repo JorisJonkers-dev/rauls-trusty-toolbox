@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Shell behaviour of Raul's Toolbox demo (area: shell). One scenario per story in stories/shell.md.
+# Shell behaviour of Raul's Toolbox demo (area: shell): sidebar, top bar, keyboard, dialogs, menus, toasts, window.
+# One scenario per story in stories/shell.md.
 # Window: Raul's Toolbox, 1280x720 design size. Setup finished, profile "Beautiful".
 
 Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
@@ -10,9 +11,9 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
     When I press Tab until the "Home" nav item is focused
     And I press Enter
     Then the page heading area is "Home"
-    When I press Tab until the "Mods" nav item is focused
+    When I press Tab until the "Installed" nav item is focused
     And I press Enter
-    Then the page heading area is "Mods"
+    Then the page heading area is "Installed"
     When I press Tab until the "Load order" nav item is focused
     And I press Enter
     Then the page heading area is "Load order"
@@ -33,10 +34,10 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
   Scenario: Search or go to with Ctrl K
     Given the app is open with setup finished
     When I press Ctrl K
-    Then a dialog labelled "Search or go to" is open
+    Then a dialog labelled "Search" is open
     And the search field with placeholder "Pages, actions, profiles, mods" is focused
     When I type "mod"
-    Then the list shows "Mods Page", "Install mod… Action" and "Weapon Mods Expanded Mod"
+    Then the list shows "Install mod… Action" and "Weapon Mods Expanded Mod"
     When I press ArrowDown and then Enter
     Then the dialog "Install a mod" is open
     And the search dialog is closed
@@ -88,8 +89,8 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
   @US-SHELL-06
   Scenario: Profile menu with arrows, End, Escape and Tab
     Given the app is open with setup finished
-    When I click "Profile"
-    Then a menu is open inside the window
+    When I click the "Profile" button in the top bar
+    Then a menu headed "Profiles" is open inside the window
     And the first item "Vanilla+" is focused
     When I press ArrowDown
     Then "Beautiful" is focused
@@ -102,19 +103,21 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
     Then no menu is open
 
   @US-SHELL-07
-  Scenario: Toast with Undo, stacking and timing
-    Given the app is open with setup finished on the Mods page
+  Scenario: Toasts only for background work, errors and undoable removals
+    Given the app is open with setup finished on the Installed page
     When I switch off "NMC's Texture Pack"
-    Then a toast reads "NMC's Texture Pack off" with buttons "Undo" and "Dismiss"
+    Then no toast is shown
+    When I remove "Tougher Traders" with "Delete mod"
+    Then a toast reads "Deleted Tougher Traders" with buttons "Undo" and "Dismiss"
     And the toast container is 440 px wide and 40 px above the window bottom
     When I click "Undo"
-    Then the toast reads "Undone: NMC's Texture Pack on"
-    When I switch off three mods in a row
+    Then the toast is gone and "Tougher Traders" is listed again
+    When I remove two more mods in a row
     Then at most 2 toasts are shown
     And an undo toast disappears after about 5 seconds
     When I click "Dismiss" on a toast
     Then that toast is gone at once
-    When I switch off a mod and then open the quit confirm
+    When I remove a mod and then open the quit confirm
     Then no toast is shown while the dialog is open
 
   @US-SHELL-08
@@ -127,18 +130,20 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
 
   @US-SHELL-09
   Scenario: Action bar placement and primary position
-    Given the app is open on Mods
+    Given the app is open on Installed
     Then the action bar shows "New group" and then "Install mod…"
     And "Install mod…" is the rightmost button
     And both buttons are 36 px high
     And the action bar is inside the content area 20 px from the right and 14 px from the bottom
+    When a change to undo is made
+    Then "Undo" is the first button of the action bar
 
   @US-SHELL-10
   Scenario: Reduce motion from the OS and from the in-app switch
     Given the OS asks for reduced motion
     Then the page entrance animation lasts about 0 seconds
     And spinners pulse instead of spinning
-    Given the app is open on Settings
+    Given the app is open on Settings with "Appearance" unfolded
     When I turn on the "Reduce motion" switch
     Then the page entrance animation lasts about 0 seconds
     When I turn off the "Reduce motion" switch
@@ -168,10 +173,11 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
   @US-SHELL-14
   Scenario: Sidebar badges follow the state
     Given the app is open with setup finished
-    Then only "System" shows an "Update available" icon badge
-    When I switch off one mod
-    Then "Load order" shows a badge "1" titled "untested change"
+    Then "System" shows an "Update available" icon badge
+    And "Load order" shows a badge "1" titled "untested change"
     And "LOD" shows a badge "1" titled "LOD out of date"
+    When a mod needs attention
+    Then "Installed" shows a badge with the count and the tooltip "1 mod needs attention"
 
   @US-SHELL-15
   Scenario: Arrow keys in the folder picker and Alt+Down moves a mod
@@ -180,6 +186,28 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
     And I press ArrowDown
     Then the second folder is selected
     When I press Escape
-    Given the app is open on Mods with the first mod focused
+    Given the app is open on Installed with the first mod focused
     When I press Alt+ArrowDown
     Then the first mod moves one place down
+
+  @US-SHELL-16
+  Scenario: Profile and Play live only in the top bar
+    Given the app is open with setup finished
+    Then the top bar shows "Profile Beautiful" and "Play"
+    And no page header shows a profile button
+    And the Home page does not repeat the profile name in a label
+
+  @US-SHELL-17
+  Scenario: Sidebar groups PLAY, MODS and SYSTEM
+    Given the app is open with setup finished
+    Then the sidebar has the group "PLAY" with "Home", "Benchmarks", "Stability tests" and "Game settings"
+    And the group "MODS" with "Installed", "Collections", "Versions", "Load order", "LOD" and "Side by side"
+    And the group "SYSTEM" with "System", "Doctor" and "Settings"
+
+  @US-SHELL-18
+  Scenario: Words used in the interface
+    Given the app is open with setup finished
+    Then the LOD page is named "LOD", not "Far view"
+    And a mod row says "enabled" or "disabled", never "on", "off" or "switched"
+    And the sorting rules are called "LOOT sorting rules"
+    And no text in the interface says "planned"

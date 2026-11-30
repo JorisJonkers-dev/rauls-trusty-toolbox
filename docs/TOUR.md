@@ -2,6 +2,10 @@
 
 The [README](../README.md) is the short version. This page walks through raul's window, page by page.
 
+The sidebar has three groups: **PLAY** (Home, Benchmarks, Stability tests, Game settings), **MODS** (Installed,
+Collections, Versions, Load order, LOD, Side by side) and **SYSTEM** (System, Doctor, Settings). The sections below
+follow the PLAY and MODS groups; Play also covers the SYSTEM group.
+
 The pictures below are raul's own pages with made-up example data, drawn by
 `cargo run --example pictures -- <folder>` in `crates/raul-gui` and copied to `docs/images/tour`.
 
@@ -13,10 +17,18 @@ build the LOD, done.
 
 <p align="center"><img src="images/tour/setup-game-found.png" alt="Setup, step 2 of 8: the game folder found, with its version and DLC" width="800"></p>
 
-## Mods
+## Play
 
-Install a mod from its archive; a mod with an installer (FOMOD) asks its questions in the window. Mods can be turned
-on and off, moved up and down, and removed, and the last change can be undone. This page is
+**Play** starts the game on the nv-rs engine, which is built into raul. The engine's graphics presets and its F10
+overlay are described in the [nv-rs README](https://github.com/JorisJonkers-dev/nv-rs#readme). Settings holds the game
+folders, the TTW package and raul's storage folder; Game settings is a page of its own in the PLAY group, one set for
+every profile. System checks for a new release only when you ask, and an update keeps the version before it so you can
+go back.
+
+## Installed
+
+Install a mod from its archive; a mod with an installer (FOMOD) asks its questions in the window. Mods can be enabled
+and disabled, moved up and down, and removed, and the last change can be undone. This page is
 [nvmod-rs](https://github.com/JorisJonkers-dev/nvmod-rs) at work.
 
 <p align="center">
@@ -26,14 +38,14 @@ on and off, moved up and down, and removed, and the last change can be undone. T
 
 ## Load order
 
-Sort the plugins with the LOOT masterlist. raul shows every move and the masterlist's messages first, and changes
+Sort the plugins with the LOOT sorting rules. raul shows every move and the rules' messages first, and changes
 nothing until you press Apply. Sorting is [loot-rs](https://github.com/JorisJonkers-dev/loot-rs).
 
 <p align="center"><img src="images/tour/load-order-preview.png" alt="The Load order page: a preview of three moves with the masterlist's messages, and an Apply button" width="800"></p>
 
 ## LOD
 
-Generate the distant land, objects and trees for exactly your load order. The result is one Mod in your mod list,
+Generate the distant land, objects and trees for exactly your load order. The result is one mod on the Installed page,
 `Generated LOD (<profile>)`; a new run replaces it. The settings page changes what is built. The generator is
 [lodwright-rs](https://github.com/JorisJonkers-dev/lodwright-rs).
 
@@ -42,8 +54,8 @@ Generate the distant land, objects and trees for exactly your load order. The re
   <img src="images/tour/lod-settings-defaults.png" alt="The LOD settings page: worlds, terrain, land textures, water, objects and trees" width="49%">
 </p>
 
-Why it matters: with mods, the game's own far view no longer matches the world you walk through. On a 312-mod Tale
-of Two Wastelands profile, a far view generated for that load order brings back the dishes on Black Mountain and the
+Why it matters: with mods, the game's own distant view no longer matches the world you walk through. On a 312-mod Tale
+of Two Wastelands profile, a LOD generated for that load order brings back the dishes on Black Mountain and the
 casinos and buildings of the Strip (right):
 
 <p align="center">
@@ -55,18 +67,11 @@ casinos and buildings of the Strip (right):
 
 TTW is built from your own Fallout 3 and New Vegas copies and the installer package you download from the TTW site;
 both games stay untouched. raul checks the sources, shows where the output goes and how much space it needs, installs,
-and adds TTW to the Instance as one Mod. The installer is [ttwright-rs](https://github.com/JorisJonkers-dev/ttwright-rs).
+and adds TTW to the Instance as one mod. The installer is [ttwright-rs](https://github.com/JorisJonkers-dev/ttwright-rs).
 
 <p align="center">
   <img src="images/tour/ttw-file-ready.png" alt="TTW, step 2 of 4: the TTW installer file found" width="49%">
   <img src="images/tour/ttw-installing.png" alt="TTW installing at 25 percent" width="49%">
 </p>
-
-## Play
-
-**Play** starts the game on the nv-rs engine, which is built into raul. The engine's graphics presets and its F10
-overlay are described in the [nv-rs README](https://github.com/JorisJonkers-dev/nv-rs#readme). Settings holds the game
-folders, the TTW package and raul's storage folder; System checks for a new release only when you ask, and
-an update keeps the version before it so you can go back.
 
 The same steps as commands are in [USAGE.md](USAGE.md).

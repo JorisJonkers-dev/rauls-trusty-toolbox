@@ -7,28 +7,29 @@ Open `demo/index.html` in a browser. It starts with the setup wizard and keeps i
 
 ## Rules
 
-- A 1280x720 desktop window. Sidebar: Play (Home, Mods, Load order, LOD) and System (System, Doctor, Settings), with badges on Load order, LOD, Mods and System when something needs doing.
+- A 1280x720 desktop window. Sidebar in three groups: PLAY (Home, Benchmarks, Stability tests, Game settings), MODS (Installed, Collections, Versions, Load order, LOD, Side by side) and SYSTEM (System, Doctor, Settings), with badges on Installed, Load order, LOD and System when something needs doing, and on Doctor after a run. The profile switcher and Play live only in the top bar.
 - Cool blue-grey dark with a teal accent; warnings orange, errors red; Raul's amber only for the brand. High contrast mode; no light theme.
 - Rounded blocks instead of lines. A card's header and its rows share the same insets and padding.
 - Page actions sit bottom-right in a compact floating bar with equal-height buttons, the primary one rightmost. Headers hold title and status only.
 - Show little text. No command lines or "Show command" in the UI. Say "LOD" (tooltip "Render distance"), never "Far view".
-- A version is made only when the player saves: after a change a floating bar names the version and offers "Update <name>" or "Save as new version…". Install-option pictures are large and open full size on a click. Deleting a mod names the profiles it leaves and their versions.
+- A version is made only when the player saves: after a change a floating bar, "You have unsaved changes", offers "View changes"; the dialog saves the change to the current version or creates a new one ("Create new version…"). Game settings are global: they are kept as a draft until "Save changes" and are not part of a version. Install-option pictures are large and open full size on a click. Deleting a mod names the profiles it leaves and their versions.
 - Whole rows are click targets: a click folds a row open or flips its switch; nested buttons keep their own action.
 - Enter submits forms and dialogs, Escape cancels. Text fields show only the caret when focused; other controls show one subtle indicator for keyboard focus only.
 - Toasts have a fixed width with the close X on the right.
-- Check again and Update live only on the System page; elsewhere a badge on the System nav.
-- The demo shows what `raul` does, or says clearly that it is planned (`docs/redesign/COMMANDS.md`). Text that comes from a file or a field is shown as plain text, and a key is never shown again after it is saved.
-- Location pictures: filter by world (New Vegas, plus Capital Wasteland when TTW is on), one side-scrolling row with "All N" to expand, search across both worlds; wheel zooms, drag pans.
+- Check again and "Update all" live only on the System page; elsewhere a badge on the System nav.
+- Words: "enabled" and "disabled" (never on and off), "requires", "LOOT sorting rules" (never masterlist), "LOD" (never Far view), and "collection" for what was a mod list.
+- The demo shows what `raul` does; `docs/redesign/COMMANDS.md` lists the command behind each screen. Text that comes from a file or a field is shown as plain text, and a key is never shown again after it is saved.
+- Location pictures (Side by side): each side picks a profile and a version; filter by world (New Vegas, plus Capital Wasteland when TTW is on), one side-scrolling row with "All N" to expand, search across both worlds; wheel zooms, drag pans.
 
 ## Checking the demo
 
-`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the Mod lists, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
+`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the collections, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
 
 ## The flows
 
 ### First start: the setup wizard
 
-The toolbox opens on an eight-step wizard: find the game, choose storage, install the engine, add Tale of Two Wastelands, pick a profile, build LOD, done. Each step shows what was found, what went wrong (game not found, wrong folder, low space) and a busy state.
+The toolbox opens on an eight-step wizard: find the game, choose storage, install the engine, add Tale of Two Wastelands, pick a profile, build LOD, done. Choosing the Beautiful collection as the profile adds a Mods step (nine steps), which installs the collection and can be finished later. Each step shows what was found, what went wrong (game not found, wrong folder, low space) and a busy state.
 
 **1. Wizard 1 welcome**
 
@@ -100,7 +101,7 @@ The toolbox opens on an eight-step wizard: find the game, choose storage, instal
 
 ### Home and playing
 
-Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Load order OK, LOD OK; Engine only when it can be updated), the live profile, one playtime total and Last played. Play always rechecks the setup first.
+Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Load order OK, LOD OK; storage and engine rows only when they need attention), the live profile, one playtime total and Last played. Play always rechecks the setup first. The stability banner shows here when the setup is untested.
 
 **18. Home after setup**
 
@@ -136,7 +137,7 @@ Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Lo
 
 ### LOD (render distance)
 
-Build, rebuild after changes, quality, fine-tuning and details.
+Build, rebuild after changes, quality presets, the LOD settings page and details. A built LOD is reused: it remembers the mods, order, quality and settings it was built from, and Installed shows it as the generated LOD group.
 
 **26. Far never**
 
@@ -162,9 +163,9 @@ Build, rebuild after changes, quality, fine-tuning and details.
 
 ![far details](screenshots/31-far-details.png)
 
-### Mods
+### Installed
 
-Shared mod library with custom groups that fold and drag, rows that fold open on click, the built-in engine group (Built in or In progress, with links), install with options and review, and remove with confirm.
+Installed has no tabs. It holds the shared mod library with custom groups that fold and drag, rows that fold open on click, the built-in engine group (Built in or In progress, with links), the Tale of Two Wastelands group, install with options and review, and remove with confirm. Benchmarks, stability tests, versions and collections are pages of their own.
 
 **32. Mods list**
 
@@ -234,9 +235,9 @@ Shared mod library with custom groups that fold and drag, rows that fold open on
 
 ![mods remove confirm](screenshots/48-mods-remove-confirm.png)
 
-### Test your setup
+### Benchmarks, stability tests and side by side
 
-On the Mods page: stability test, benchmark with history, location pictures with zoom and pan, and a filtered log with warnings and errors. A stability test is recommended whenever the exact mod set and order has not passed before.
+Three pages of their own: Stability tests (PLAY) with the run, the known stable setups and a filtered log of warnings and errors; Benchmarks (PLAY) with the run and a history chart; and Side by side (MODS) with location pictures, zoom and pan, where each side picks a profile and a version. A stability test is recommended whenever the exact mod set and order has not passed before; the banner on Installed, Load order, Versions and Home says so.
 
 **49. Test tab**
 
@@ -272,7 +273,7 @@ On the Mods page: stability test, benchmark with history, location pictures with
 
 ### Profiles and load order
 
-Profiles share installed mods and groups; each has its own enabled set, order, settings, LOD, tests and versions. Load order sorts with a preview and flags missing masters, also on Home and in sidebar badges.
+Profiles share installed mods and groups; each has its own enabled set, order, LOD, test history, versions, pictures and benchmarks. Game settings are one set for every profile. The profile switcher and Play are in the top bar only. Load order sorts with a preview and flags missing masters, also on Home and in sidebar badges.
 
 **57. Mods hardcore shared library**
 
@@ -312,7 +313,7 @@ Profiles share installed mods and groups; each has its own enabled set, order, s
 
 ### Tale of Two Wastelands
 
-TTW is a mod: added from Mods in four steps, and it can be turned on or off per profile.
+TTW is a mod: added from Installed in four steps (from the TTW group, Home or Settings), with a TTW installer file row with Browse and Find in step 2, and it can be enabled or disabled per profile.
 
 **66. Ttw 1 notfound**
 
@@ -340,7 +341,7 @@ TTW is a mod: added from Mods in four steps, and it can be turned on or off per 
 
 ### System
 
-Checks for updates on open. One Update button for the Toolbox; every part says how it updates (`Updates with the Toolbox` or `Updates on its own`), a linked part that changes says "will be updated with the Toolbox", and the Engine has its own update and Go back (ADR-0026). Each part has a change list.
+Checks for updates on open. The section "Toolbox and engine" has two rows: Raul's Toolbox, with its own update button and the versions and changes of the Toolbox, and Engine, with its own update and Go back (ADR-0026). "Update all" in the header runs the updates that are available, and "Check again" sits beside it when nothing is. Engine builds are listed with "Use this build…" and "Remove…". LOOT sorting rules have their own section with an update button.
 
 **72. System checking**
 
@@ -418,9 +419,9 @@ Doctor checks, settings, high contrast, command palette, shortcuts, reset to the
 
 ![far building reduced motion](screenshots/89-far-building-reduced-motion.png)
 
-### Mod lists
+### Collections
 
-Mods has a tab `Mod lists`. It shows the lists the Toolbox has and the ones you keep, and the plan of one list against your profile: what you have, what you can install from your downloads, what you still have to get and where, and what the list switches off. A list of 332 mods stays usable: groups fold, search and filters count, and long groups show 40 rows at a time. The confirmation says what changes (mods are added in list order, nothing is removed, plugins are sorted afterwards). The install shows its stage, `n of N`, the mod now installing and the minutes left, and the player can leave and come back. Mods whose installer asks questions wait, then the install options dialog asks them one after another with `n more mods after this`. Downloads by hand: `Open page`, `Waiting for the file`, `Found the file`, and a wrong file refused with its reason. A stopped run resumes; errors say what to do. The profile step of setup offers `Beautiful list` and `Import a Mod list` on cards of the same size.
+Collections is a page of its own under MODS. It shows the bundled Beautiful collection, the collections from Nexus and My collections, and the plan of one collection against your profile: what you have, what you can install from your downloads, what you still have to get and where, and what the collection disables. `Add from Nexus…`, `Import collection…` and `Export profile…` are on the page, and `Enable all for <profile>` enables a collection's mods for the current profile. A collection of 332 mods stays usable: groups fold, search and filters count, and long groups show 40 rows at a time. The confirmation says what changes (mods are added in list order, nothing is removed, plugins are sorted afterwards). The install shows its stage, `n of N`, the mod now installing and the minutes left, and the player can leave and come back. Mods whose installer asks questions wait, then the install options dialog asks them one after another with `n more mods after this`. Downloads by hand: `Open page`, `Waiting for the file`, `Found the file`, and a wrong file refused with its reason. A stopped run resumes; errors say what to do. The profile step of setup offers `Empty`, `Beautiful list` and `Import a collection` on cards of the same size.
 
 **90. Wizard 6 profile with lists**
 
@@ -484,7 +485,7 @@ Mods has a tab `Mod lists`. It shows the lists the Toolbox has and the ones you 
 
 ### The Nexus key and automatic downloads
 
-Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows only dots and is never shown again, and the check says whether the account is Premium or Free, or that Nexus refused the key, or that there was no connection (the key is kept). It says where the key is kept: the system keyring, a private file when there is no keyring, or the `NEXUS_API_KEY` setting, which cannot be changed here. A short prompt on a plan that needs the key opens the same dialog. With Premium the Toolbox can download for you: the queue, speed, size, time left, pause, and what happens when a file is damaged, when Nexus's request limit is reached, and when Premium ends or the key is removed during a run. **Automatic downloads are planned, not in `raul` yet (#685).** A Free account has one path: open the page, download by hand, and the Toolbox picks the file up. Nexus allows personal keys for personal use; a public release needs an app registration or written permission (#692), and the demo has no registration or sign-in flow.
+Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows only dots and is never shown again, and the check says whether the account is Premium or Free, or that Nexus refused the key, or that there was no connection (the key is kept). It says where the key is kept: the system keyring, a private file when there is no keyring, or the `NEXUS_API_KEY` setting, which cannot be changed here. A short prompt on a collection that needs the key opens the same dialog. With Premium the Toolbox can download for you: the queue, speed, size, time left, pause, and what happens when a file is damaged, when Nexus's request limit is reached, and when Premium ends or the key is removed during a run. **Automatic downloads are planned, not in `raul` yet (#685).** A Free account has one path: open the page, download by hand, and the Toolbox picks the file up. Nexus allows personal keys for personal use; a public release needs an app registration or written permission (#692), and the demo has no registration or sign-in flow.
 
 **105. Nexus no key**
 
@@ -538,9 +539,9 @@ Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows on
 
 ![mod list download premium ended](screenshots/117-mod-list-download-premium-ended.png)
 
-### Import and export of Mod lists
+### Import and export of collections
 
-`Import list…` takes a TOML file by picking, Browse or drop, checks it, and shows a preview before anything changes. Then `Install now…` or `Keep in My lists`. Errors are plain: not a TOML file (the line), another format, another game, an empty file, a file that is too big, and broken rules, all of them listed with their mods. A list with the same name can replace the old one or be kept beside it. Text from the file is always shown as plain text. `Export profile…` writes the profile as a Mod list: what goes in, what stays out, and the mods without a Nexus id that become `by hand`. **Keeping imported lists ("My lists") is planned, not in `raul` yet: `raul modlist` takes a path to a file.**
+`Import collection…` takes a TOML file by picking, Browse or drop, checks it, and shows a preview before anything changes. Then `Install now…` or `Keep in My collections`. Errors are plain: not a TOML file (the line), another format, another game, an empty file, a file that is too big, and broken rules, all of them listed with their mods. A list with the same name can replace the old one or be kept beside it. Text from the file is always shown as plain text. `Export profile…` writes the profile as a collection: what goes in, what stays out, and the mods without a Nexus id that become `by hand`. **Keeping imported collections ("My collections") is planned, not in `raul` yet: `raul modlist` takes a path to a file.**
 
 **118. Import pick**
 
@@ -604,7 +605,7 @@ Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows on
 
 ### Other things raul does
 
-`Made by raul` add-ons that stay off when switched off and are not added back when removed; the file conflicts of a mod in its details; the window mode with the other display settings; and the bug report. The TTW file can be found in, or waited for in, the Downloads folder. `docs/redesign/COMMANDS.md` lists every command and the demo screen that shows it.
+`Made by raul` add-ons that stay off when switched off and are not added back when removed; the file conflicts of a mod in its details; the window mode with the other display settings on Game settings; and the bug report. The TTW file can be found in, or waited for in, the Downloads folder. `docs/redesign/COMMANDS.md` lists every command and the demo screen that shows it.
 
 **133. Addon made by raul**
 
@@ -652,7 +653,7 @@ Also: the install options have a large picture that opens full size on a click, 
 
 ![plugin locked](screenshots/143-plugin-locked.png)
 
-Mods shows the LOD that raul made as a row (`raul lod mods`), and the setup's profile step can import a Mod Organizer 2 profile (`raul setup --import-mo2`).
+Installed shows the LOD that raul made as a group (`raul lod mods`), and the setup's profile step can import a Mod Organizer 2 profile (`raul setup --import-mo2`).
 
 **144. Mods generated lod**
 

@@ -34,7 +34,7 @@ game itself runs as a separate program, started from raul's own binary.
 
 ## Next
 
-- Profiles, Doctor and Test your setup from the demo, in the real window.
+- Profiles, Doctor, Stability tests and Side by side from the demo, in the real window.
 - Signing for Windows and macOS.
 - Frame-time benchmarks, when the engine can record them.
 

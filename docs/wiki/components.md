@@ -8,7 +8,7 @@ its own command line.
 | --- | --- |
 | [nv-rs](https://github.com/JorisJonkers-dev/nv-rs) | The game engine. A Rust port of Fallout: New Vegas, from slaterain. This is the project's fork of [slaterain/nv-rs](https://github.com/slaterain/nv-rs). raul starts the game on it. |
 | [nvmod-rs](https://github.com/JorisJonkers-dev/nvmod-rs) | Mods. Instances, profiles, installing mods, conflicts and the load order list. |
-| [loot-rs](https://github.com/JorisJonkers-dev/loot-rs) | Sorts the load order with the [LOOT](https://loot.github.io/) masterlist. It reads the list when it runs and does not copy it. |
+| [loot-rs](https://github.com/JorisJonkers-dev/loot-rs) | Sorts the load order with the [LOOT](https://loot.github.io/) sorting rules. It reads the rules when it runs and does not copy them. |
 | [lodwright-rs](https://github.com/JorisJonkers-dev/lodwright-rs) | Builds the distant terrain, objects and trees for your mods. |
 | [ttwright-rs](https://github.com/JorisJonkers-dev/ttwright-rs) | Installs Tale of Two Wastelands from your own game copies. A rewrite of [TTW_Linux_Installer](https://github.com/SulfurNitride/TTW_Linux_Installer). |
 

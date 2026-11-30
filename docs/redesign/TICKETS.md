@@ -9,11 +9,11 @@ F-ids are in `FUNCTIONALITY.md`; the current state of each is in `GAP-AUDIT.md`.
 |---|---|---|
 | raul GUI (`crates/raul-gui`) | Everything drawn and every input: theme, widgets, shell, pages, dialogs, menus, palette, focus and keyboard, view models (`raul-ui-model`), headless UI tests and snapshots. | The GUI is a thin view: it shows state and sends intents. It holds no business rules except view rules (what to show for a state). |
 | raul core/orchestration (`raul-core`, app logic in the Toolbox) | State and rules that cross pages: profiles, shared versus per-profile data, versions and undo, the checks model that feeds badges, Home, Play and Doctor, jobs, play flow, setup flow, update flow, settings, the fake service. | Each rule has one home and one test; pages only read it. The Components stay free of app concepts such as profiles and badges. |
-| nvmod-rs | Archives and the mod library: inspect, install options, staged install, plugin lists, kinds, missing masters, remove. | It already manages mods; the install dialog and the Mods list show its data. |
-| loot-rs | Sorting and masters: proposed order with reasons, masterlist notes, missing masters, masterlist update. | The Load order page and the Sort preview are views of its result. |
+| nvmod-rs | Archives and the mod library: inspect, install options, staged install, plugin lists, kinds, missing masters, remove. | It already manages mods; the install dialog and the Installed page show its data. |
+| loot-rs | Sorting and masters: proposed order with reasons, LOOT sorting rules notes, missing masters, LOOT sorting rules update. | The Load order page and the Sort preview are views of its result. |
 | lodwright-rs | LOD builds: stages, progress, estimates, quality presets, fine-tune parameters, stale detection input, cancel that keeps the old LOD. | It does the build; the LOD pages show its progress and parameters. |
 | ttwright-rs | The TTW install: Fallout 3 detection, installer file check, space estimate, staged install, update check. | The four-step flow is a view of its result. |
-| nv-rs (engine) | Things only the engine can do: engine install, builds and repair, game launch and stop, stability runs, benchmark runs, location picture sets, run logs, graphics settings applied per profile. | The engine is under our control, so runs work without the main menu and without scripts. |
+| nv-rs (engine) | Things only the engine can do: engine install, builds and repair, game launch and stop, stability runs, benchmark runs, location picture sets, run logs, game settings applied at launch (one set for every profile). | The engine is under our control, so runs work without the main menu and without scripts. |
 
 Rule of thumb: if the work needs the game, it is nv-rs. If it needs a file format or an install, it is a Component. If
 it holds a rule that more than one page reads, it is core. If it is drawn or clicked, it is GUI.
@@ -29,46 +29,47 @@ it holds a rule that more than one page reads, it is core. If it is drawn or cli
 | GUI-05 | Folder picker dialog | raul GUI (crates/raul-gui) | S | M1 | GUI-04 | 0/0/1 | JorisJonkers-dev/rauls-trusty-toolbox#645 |
 | GUI-06 | Command palette and shortcuts sheet | raul GUI (crates/raul-gui) | M | M1 | GUI-04, CORE-09 | 0/2/1 | JorisJonkers-dev/rauls-trusty-toolbox#646 |
 | GUI-07 | Focus look and keyboard map | raul GUI (crates/raul-gui) | M | M1 | GUI-02, GUI-03 | 0/2/0 | JorisJonkers-dev/rauls-trusty-toolbox#647 |
-| GUI-08 | Setup wizard pages | raul GUI (crates/raul-gui) | L | M1 | GUI-03, GUI-05, CORE-06 | 0/6/4 | JorisJonkers-dev/rauls-trusty-toolbox#648 |
+| GUI-08 | Setup wizard pages | raul GUI (crates/raul-gui) | L | M1 | GUI-03, GUI-05, CORE-06 | 0/6/5 | JorisJonkers-dev/rauls-trusty-toolbox#648 |
 | GUI-09 | Home page and play-check cards | raul GUI (crates/raul-gui) | L | M1 | GUI-03, CORE-02, CORE-04, CORE-05 | 0/4/4 | JorisJonkers-dev/rauls-trusty-toolbox#649 |
-| GUI-10 | Mods page: frame, search, filters, built-in section, rows, details, empty states, TTW row | raul GUI (crates/raul-gui) | L | M2 | GUI-03, NVMOD-02, CORE-01, CORE-02 | 0/9/1 | JorisJonkers-dev/rauls-trusty-toolbox#650 |
+| GUI-10 | Installed page: frame, search, filters, built-in group, rows, details, empty states, Tale of Two Wastelands group | raul GUI (crates/raul-gui) | L | M2 | GUI-03, NVMOD-02, CORE-01, CORE-02 | 0/9/1 | JorisJonkers-dev/rauls-trusty-toolbox#650 |
 | GUI-11 | Groups and drag and drop | raul GUI (crates/raul-gui) | M | M2 | GUI-10, CORE-01 | 0/0/2 | JorisJonkers-dev/rauls-trusty-toolbox#651 |
 | GUI-12 | Install dialog | raul GUI (crates/raul-gui) | M | M2 | GUI-04, NVMOD-01 | 0/4/1 | JorisJonkers-dev/rauls-trusty-toolbox#652 |
-| GUI-13 | Test tab: stability, known stable, benchmark | raul GUI (crates/raul-gui) | M | M3 | GUI-10, CORE-05, NV-01, NV-02 | 0/0/3 | JorisJonkers-dev/rauls-trusty-toolbox#653 |
+| GUI-13 | Benchmarks, Stability tests and Side by side pages | raul GUI (crates/raul-gui) | M | M3 | GUI-10, CORE-05, NV-01, NV-02 | 0/0/4 | JorisJonkers-dev/rauls-trusty-toolbox#653 |
 | GUI-14 | Location pictures viewer and log | raul GUI (crates/raul-gui) | M | M3 | GUI-13, NV-03, NV-04 | 0/0/3 | JorisJonkers-dev/rauls-trusty-toolbox#654 |
-| GUI-15 | Versions tab and revert | raul GUI (crates/raul-gui) | M | M3 | GUI-10, CORE-01 | 0/0/3 | JorisJonkers-dev/rauls-trusty-toolbox#655 |
-| GUI-16 | Profiles UI: pill, menu, dialogs | raul GUI (crates/raul-gui) | M | M2 | GUI-04, CORE-01 | 0/0/4 | JorisJonkers-dev/rauls-trusty-toolbox#656 |
+| GUI-15 | Versions page, changes bar and save dialogs | raul GUI (crates/raul-gui) | M | M3 | GUI-10, CORE-01 | 0/0/7 | JorisJonkers-dev/rauls-trusty-toolbox#655 |
+| GUI-16 | Profiles UI: top bar pill, menu, dialogs | raul GUI (crates/raul-gui) | M | M2 | GUI-04, CORE-01 | 0/0/4 | JorisJonkers-dev/rauls-trusty-toolbox#656 |
 | GUI-17 | Load order page and sort preview | raul GUI (crates/raul-gui) | L | M2 | GUI-10, LOOT-01 | 0/2/4 | JorisJonkers-dev/rauls-trusty-toolbox#657 |
-| GUI-18 | LOD page and LOD settings page | raul GUI (crates/raul-gui) | M | M2 | GUI-03, LOD-01 | 0/4/2 | JorisJonkers-dev/rauls-trusty-toolbox#658 |
+| GUI-18 | LOD page and LOD settings page | raul GUI (crates/raul-gui) | M | M2 | GUI-03, LOD-01 | 0/4/3 | JorisJonkers-dev/rauls-trusty-toolbox#658 |
 | GUI-19 | Tale of Two Wastelands flow | raul GUI (crates/raul-gui) | M | M2 | GUI-05, TTW-01 | 0/5/0 | JorisJonkers-dev/rauls-trusty-toolbox#659 |
-| GUI-20 | System page | raul GUI (crates/raul-gui) | M | M3 | GUI-03, CORE-07 | 0/2/3 | JorisJonkers-dev/rauls-trusty-toolbox#660 |
+| GUI-20 | System page | raul GUI (crates/raul-gui) | M | M3 | GUI-03, CORE-07 | 0/2/5 | JorisJonkers-dev/rauls-trusty-toolbox#660 |
 | GUI-21 | Doctor page | raul GUI (crates/raul-gui) | S | M3 | GUI-03, CORE-02 | 0/0/3 | JorisJonkers-dev/rauls-trusty-toolbox#661 |
-| GUI-22 | Settings page | raul GUI (crates/raul-gui) | M | M3 | GUI-03, CORE-08 | 0/1/5 | JorisJonkers-dev/rauls-trusty-toolbox#662 |
+| GUI-22 | Settings page | raul GUI (crates/raul-gui) | M | M3 | GUI-03, CORE-08 | 0/1/4 | JorisJonkers-dev/rauls-trusty-toolbox#662 |
 | CORE-01 | App state, profiles, shared library, versions and undo | raul core/orchestration (raul-core, Toolbox app logic) | L | M0 | none | 0/1/6 | JorisJonkers-dev/rauls-trusty-toolbox#663 |
 | CORE-02 | Checks model for badges, Home rows, Doctor and Play checks | raul core/orchestration (raul-core, Toolbox app logic) | L | M0 | CORE-01 | 0/3/4 | JorisJonkers-dev/rauls-trusty-toolbox#664 |
 | CORE-03 | Job runner: progress, cancel, per-profile keys, status line, resume | raul core/orchestration (raul-core, Toolbox app logic) | M | M0 | none | 0/2/0 | JorisJonkers-dev/rauls-trusty-toolbox#665 |
 | CORE-04 | Play orchestration: check, start, run, stop, playtime | raul core/orchestration (raul-core, Toolbox app logic) | M | M1 | CORE-02, CORE-03, NV-06 | 0/2/3 | JorisJonkers-dev/rauls-trusty-toolbox#666 |
 | CORE-05 | Stability recommendation and known-stable logic | raul core/orchestration (raul-core, Toolbox app logic) | M | M1 | CORE-01 | 0/0/3 | JorisJonkers-dev/rauls-trusty-toolbox#667 |
 | CORE-06 | Setup wizard orchestration | raul core/orchestration (raul-core, Toolbox app logic) | M | M1 | CORE-03, NV-05 | 0/5/3 | JorisJonkers-dev/rauls-trusty-toolbox#668 |
-| CORE-07 | Update orchestration: check, update parts, engine builds | raul core/orchestration (raul-core, Toolbox app logic) | L | M3 | CORE-03, NV-05 | 0/2/2 | JorisJonkers-dev/rauls-trusty-toolbox#669 |
-| CORE-08 | Settings, game folders, storage and cache | raul core/orchestration (raul-core, Toolbox app logic) | M | M1 | CORE-01 | 0/2/5 | JorisJonkers-dev/rauls-trusty-toolbox#670 |
+| CORE-07 | Update orchestration: check, update parts, engine builds | raul core/orchestration (raul-core, Toolbox app logic) | L | M3 | CORE-03, NV-05 | 0/2/4 | JorisJonkers-dev/rauls-trusty-toolbox#669 |
+| CORE-08 | Settings, game folders, storage and cache | raul core/orchestration (raul-core, Toolbox app logic) | M | M1 | CORE-01 | 0/2/12 | JorisJonkers-dev/rauls-trusty-toolbox#670 |
 | CORE-09 | Palette index and action registry | raul core/orchestration (raul-core, Toolbox app logic) | S | M1 | none | 0/1/0 | JorisJonkers-dev/rauls-trusty-toolbox#671 |
 | CORE-10 | Fake service and scenario states for app tests | raul core/orchestration (raul-core, Toolbox app logic) | M | M0 | none | 0/0/1 | JorisJonkers-dev/rauls-trusty-toolbox#672 |
-| GUI-23 | Mod-list screens in the demo, then the GUI | raul GUI (crates/raul-gui) | M | M2 | GUI-02, GUI-04 | new | JorisJonkers-dev/rauls-trusty-toolbox#720 |
+| GUI-23 | Collection screens in the demo, then the GUI | raul GUI (crates/raul-gui) | M | M2 | GUI-02, GUI-04 | new | JorisJonkers-dev/rauls-trusty-toolbox#720 |
 | GUI-24 / CORE-11 | Continue from a save on Home, with the save's profile | raul GUI and raul core | M | M1 | CORE-01, CORE-04, GUI-09, NV-06 | new | JorisJonkers-dev/rauls-trusty-toolbox#719 |
-| GUI-25 | Mod-list screens in the window (choose, plan, install, questions, by-hand downloads, summary, resume, errors, setup card) | raul GUI (crates/raul-gui) | L | M2 | GUI-23, GUI-02, GUI-04 | new | JorisJonkers-dev/rauls-trusty-toolbox#690 |
+| GUI-25 | Collection screens in the window (choose, plan, install, questions, by-hand downloads, summary, resume, errors, setup card) | raul GUI (crates/raul-gui) | L | M2 | GUI-23, GUI-02, GUI-04 | new | JorisJonkers-dev/rauls-trusty-toolbox#690 |
 | GUI-26 | Nexus key in Settings and the short prompt on a plan | raul GUI (crates/raul-gui) | M | M2 | GUI-23, GUI-22 | new | none yet: no issue exists |
-| GUI-27 | Import and export of Mod lists (file picker and drop, preview, errors, duplicate names, export) | raul GUI (crates/raul-gui) | M | M2 | GUI-23, GUI-25 | new | none yet: no issue exists (the window part of #690) |
-| CORE-12 | "My lists": keep imported lists, replace or keep both, remove | raul core/orchestration | M | M2 | GUI-27 | new | none yet: no issue exists |
-| CORE-13 | A Mod list install that can be cancelled and resumed, with progress, minutes left and named errors (disk full, Instance in use) | raul core/orchestration | M | M2 | GUI-25 | new | JorisJonkers-dev/rauls-trusty-toolbox#690 |
+| GUI-27 | Import and export of collections (file picker and drop, preview, errors, duplicate names, export) | raul GUI (crates/raul-gui) | M | M2 | GUI-23, GUI-25 | new | none yet: no issue exists (the window part of #690) |
+| CORE-12 | "My collections": keep imported collections, replace or keep both, remove | raul core/orchestration | M | M2 | GUI-27 | new | none yet: no issue exists |
+| CORE-13 | A collection install that can be cancelled and resumed, with progress, minutes left and named errors (disk full, Instance in use) | raul core/orchestration | M | M2 | GUI-25 | new | JorisJonkers-dev/rauls-trusty-toolbox#690 |
 | CORE-14 | Automatic downloads with a Premium key (planned, not in raul yet) | raul core/orchestration | L | M3 | GUI-26 | new | JorisJonkers-dev/rauls-trusty-toolbox#685 |
 | CORE-15 | `nxm://` links for Free accounts (planned, not in raul yet; the demo's Free path is by hand) | raul core/orchestration | L | M3 | CORE-14 | new | JorisJonkers-dev/rauls-trusty-toolbox#686 |
 | CORE-16 | Nexus app registration or written permission (not code; a public release needs it) | the owner | S | M3 | none | new | JorisJonkers-dev/rauls-trusty-toolbox#692 |
-| GUI-28 | Other things raul does that the window lacks: add-ons tag, file conflicts, window mode, Copy details, bug report, TTW Downloads watch (see `COMMANDS.md`) | raul GUI (crates/raul-gui) | M | M3 | GUI-23 | new | none yet: no issue exists |
+| GUI-28 | Other things raul does that the window lacks: add-ons tag, file conflicts, Copy details, bug report, TTW Downloads watch (see `COMMANDS.md`) | raul GUI (crates/raul-gui) | M | M3 | GUI-23 | new | none yet: no issue exists |
+| GUI-29 | Game settings page: Options and INI files tabs, the option cards, window mode, frame rate limit, sensitivity match, INI lines, mod INI files, Unsaved settings bar | raul GUI (crates/raul-gui) | L | M3 | GUI-03, CORE-08, NV-06 | 0/0/8 | none yet: no issue exists |
 | NVMOD-01 | Archive inspection and install with options | nvmod-rs | L | M2 | none | 0/4/1 | JorisJonkers-dev/nvmod-rs#291 |
 | NVMOD-02 | Mod library: toggle, remove, plugins, kinds, masters | nvmod-rs | M | M2 | none | 0/5/0 | JorisJonkers-dev/nvmod-rs#292 |
 | LOOT-01 | Sort preview with reasons, notes and missing masters | loot-rs | M | M2 | none | 0/2/1 | JorisJonkers-dev/loot-rs#117 |
-| LOOT-02 | Masterlist update with message count | loot-rs | S | M3 | LOOT-01 | 0/0/1 | JorisJonkers-dev/loot-rs#118 |
+| LOOT-02 | LOOT sorting rules update with message count | loot-rs | S | M3 | LOOT-01 | 0/0/1 | JorisJonkers-dev/loot-rs#118 |
 | LOD-01 | Build with named stages, estimates and fine-tune parameters | lodwright-rs | M | M2 | none | 0/4/2 | JorisJonkers-dev/lodwright-rs#437 |
 | TTW-01 | TTW install: Fallout 3 detection, installer file, space check, staged install, update check | ttwright-rs | M | M2 | none | 0/5/0 | JorisJonkers-dev/ttwright-rs#80 |
 | NV-01 | Stability run over 40 places | nv-rs | L | M3 | none | 0/0/1 | JorisJonkers-dev/nv-rs#1012 |
@@ -76,7 +77,7 @@ it holds a rule that more than one page reads, it is core. If it is drawn or cli
 | NV-03 | Location picture sets | nv-rs | M | M3 | none | 0/0/1 | JorisJonkers-dev/nv-rs#1014 |
 | NV-04 | Run log with levels | nv-rs | S | M3 | none | 0/0/1 | JorisJonkers-dev/nv-rs#1015 |
 | NV-05 | Engine integrity check and repair | nv-rs | M | M1 | none | 0/1/2 | JorisJonkers-dev/nv-rs#1016 |
-| NV-06 | Game launch, stop and session time; per-profile graphics settings | nv-rs | M | M1 | none | 0/1/1 | JorisJonkers-dev/nv-rs#1017 |
+| NV-06 | Game launch, stop and session time; game settings applied at launch | nv-rs | M | M1 | none | 0/1/3 | JorisJonkers-dev/nv-rs#1017 |
 
 Gap now is exists / differs / missing across the ticket's functions.
 
@@ -169,10 +170,10 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#648
 - Project: raul GUI (crates/raul-gui)
 - Size: L. Milestone: M1. Depends on: GUI-03, GUI-05, CORE-06.
-- Functions: F-SETUP-01, F-SETUP-02, F-SETUP-03, F-SETUP-04, F-SETUP-05, F-SETUP-06, F-SETUP-07, F-SETUP-08, F-SETUP-09, F-SETUP-10
+- Functions: F-SETUP-01, F-SETUP-02, F-SETUP-03, F-SETUP-04, F-SETUP-05, F-SETUP-06, F-SETUP-07, F-SETUP-08, F-SETUP-09, F-SETUP-10, F-SETUP-11
 - Stories: US-START-01, US-START-02, US-START-03, US-START-04, US-START-05, US-START-06, US-START-07, US-START-08, US-START-09, US-START-12, US-START-17
-- Gap now (exists/differs/missing): 0/6/4
-- Acceptance: All eight steps with every state of `../design/screenshots/01` to `17` and `87`, `88`.
+- Gap now (exists/differs/missing): 0/6/5
+- Acceptance: All eight steps and the Mods step of a collection profile, with every state of `../design/screenshots/01` to `17` and `87`, `88`.
 - Gherkin: `features/start.feature`, scenarios `@US-START-01` `@US-START-02` `@US-START-03` `@US-START-04` `@US-START-05` `@US-START-06` `@US-START-07` `@US-START-08` `@US-START-09` `@US-START-12` `@US-START-17`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -188,7 +189,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Gherkin: `features/start.feature`, `features/tests.feature`, scenarios `@US-START-10` `@US-START-11` `@US-START-13` `@US-START-14` `@US-START-15` `@US-TESTS-13`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### GUI-10 Mods page: frame, search, filters, built-in section, rows, details, empty states, TTW row
+### GUI-10 Installed page: frame, search, filters, built-in group, rows, details, empty states, Tale of Two Wastelands group
 
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#650
 - Project: raul GUI (crates/raul-gui)
@@ -224,15 +225,15 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Gherkin: `features/mods.feature`, scenarios `@US-MODS-26` `@US-MODS-27` `@US-MODS-28` `@US-MODS-29`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### GUI-13 Test tab: stability, known stable, benchmark
+### GUI-13 Benchmarks, Stability tests and Side by side pages
 
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#653
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-10, CORE-05, NV-01, NV-02.
-- Functions: F-TEST-01, F-TEST-02, F-TEST-03
+- Functions: F-TEST-01, F-TEST-02, F-TEST-03, F-TEST-07
 - Stories: US-TESTS-01, US-TESTS-02, US-TESTS-03, US-TESTS-04, US-TESTS-05, US-TESTS-06
-- Gap now (exists/differs/missing): 0/0/3
-- Acceptance: Live stage text, results, Known stable fold with Matches now and Forget, benchmark tiles and chart with point menu.
+- Gap now (exists/differs/missing): 0/0/4
+- Acceptance: Live stage text, results, Known stable fold with Matches now and Forget, benchmark tiles and chart with point menu. Side by side: two sides, each with its own profile and version picker.
 - Gherkin: `features/tests.feature`, scenarios `@US-TESTS-01` `@US-TESTS-02` `@US-TESTS-03` `@US-TESTS-04` `@US-TESTS-05` `@US-TESTS-06`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -248,19 +249,19 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Gherkin: `features/tests.feature`, scenarios `@US-TESTS-07` `@US-TESTS-08` `@US-TESTS-09` `@US-TESTS-10`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### GUI-15 Versions tab and revert
+### GUI-15 Versions page, changes bar and save dialogs
 
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#655
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-10, CORE-01.
-- Functions: F-VERS-01, F-VERS-02, F-VERS-03, F-VERS-04 (a version is made only when the player saves: the floating bar with "Update <name>" and "Save as new version…")
+- Functions: F-VERS-01 to F-VERS-07 (a version is made only when the player saves, from the changes bar: View changes, then Create new version… or Save to <current version name>)
 - Stories: US-TESTS-11, US-TESTS-12, US-TESTS-20
-- Gap now (exists/differs/missing): 0/0/3
-- Acceptance: Timeline, chips, expand, Revert and Use this version with confirm, Revert to last stable.
+- Gap now (exists/differs/missing): 0/0/7
+- Acceptance: Timeline, chips, expand, Revert and Use this version with confirm, Revert to last stable; the changes bar, the View changes and Create new version dialogs, and Delete version with what goes and what stays.
 - Gherkin: `features/tests.feature`, scenarios `@US-TESTS-11` `@US-TESTS-12`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### GUI-16 Profiles UI: pill, menu, dialogs
+### GUI-16 Profiles UI: top bar pill, menu, dialogs
 
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#656
 - Project: raul GUI (crates/raul-gui)
@@ -268,7 +269,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: F-PROF-01, F-PROF-02, F-PROF-03, F-PROF-04
 - Stories: US-TESTS-14, US-TESTS-15, US-TESTS-16, US-TESTS-17, US-TESTS-18, US-TESTS-19, US-PAGES-08
 - Gap now (exists/differs/missing): 0/0/4
-- Acceptance: Menu rules, name validation, delete confirm, switch toast, pill in headers.
+- Acceptance: Menu rules, name validation, delete confirm, switch toast, pill in the top bar only.
 - Gherkin: `features/tests.feature`, `features/pages.feature`, scenarios `@US-TESTS-14` `@US-TESTS-15` `@US-TESTS-16` `@US-TESTS-17` `@US-TESTS-18` `@US-TESTS-19` `@US-PAGES-08`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -289,9 +290,9 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#658
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M2. Depends on: GUI-03, LOD-01.
-- Functions: F-LOD-01, F-LOD-02, F-LOD-03, F-LOD-04, F-LOD-05, F-LOD-06
+- Functions: F-LOD-01, F-LOD-02, F-LOD-03, F-LOD-04, F-LOD-05, F-LOD-06, F-LOD-07
 - Stories: US-PAGES-09, US-PAGES-10, US-PAGES-11, US-PAGES-12, US-PAGES-13, US-PAGES-14, US-PAGES-15
-- Gap now (exists/differs/missing): 0/4/2
+- Gap now (exists/differs/missing): 0/4/3
 - Acceptance: All states of `../design/screenshots/26` to `31`; stop confirm; presets and fine-tune page.
 - Gherkin: `features/pages.feature`, scenarios `@US-PAGES-09` `@US-PAGES-10` `@US-PAGES-11` `@US-PAGES-12` `@US-PAGES-13` `@US-PAGES-14` `@US-PAGES-15`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
@@ -313,10 +314,10 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#660
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-03, CORE-07.
-- Functions: F-SYSTEM-01, F-SYSTEM-02, F-SYSTEM-03, F-SYSTEM-04, F-SYSTEM-05
-- Stories: US-PAGES-21, US-PAGES-22, US-PAGES-23, US-PAGES-24, US-PAGES-25, US-PAGES-26
-- Gap now (exists/differs/missing): 0/2/3
-- Acceptance: Check on open, parts and changes, Update with progress and failure, engine builds with confirms, masterlist.
+- Functions: F-SYSTEM-01, F-SYSTEM-02, F-SYSTEM-03, F-SYSTEM-04, F-SYSTEM-05, F-SYSTEM-05b, F-SYSTEM-06
+- Stories: US-PAGES-21, US-PAGES-22, US-PAGES-23, US-PAGES-24, US-PAGES-25, US-PAGES-26, US-PAGES-34
+- Gap now (exists/differs/missing): 0/2/5
+- Acceptance: Check on open, Toolbox and engine rows, Update with progress and failure, Update all, engine builds with confirms, LOOT sorting rules.
 - Gherkin: `features/pages.feature`, scenarios `@US-PAGES-21` `@US-PAGES-22` `@US-PAGES-23` `@US-PAGES-24` `@US-PAGES-25` `@US-PAGES-26`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -337,10 +338,10 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#662
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-03, CORE-08.
-- Functions: F-SETTINGS-01, F-SETTINGS-02, F-SETTINGS-03, F-SETTINGS-04, F-SETTINGS-05, F-SETTINGS-06
+- Functions: F-SETTINGS-01, F-SETTINGS-02, F-SETTINGS-04, F-SETTINGS-05, F-SETTINGS-06
 - Stories: US-PAGES-29, US-PAGES-30, US-PAGES-31, US-PAGES-32
-- Gap now (exists/differs/missing): 0/1/5
-- Acceptance: Sections with fold defaults, game rows, storage and cache, per-profile settings with toast, appearance switches.
+- Gap now (exists/differs/missing): 0/1/4
+- Acceptance: Sections with fold defaults, game installation rows, storage and cache, appearance switches. Game settings are their own page (GUI-29).
 - Gherkin: `features/pages.feature`, scenarios `@US-PAGES-29` `@US-PAGES-30` `@US-PAGES-31` `@US-PAGES-32`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -352,7 +353,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: F-PROF-01, F-PROF-02, F-PROF-03, F-PROF-04, F-VERS-01, F-VERS-02, F-OVERLAY-02
 - Stories: US-TESTS-11, US-TESTS-14, US-TESTS-15, US-TESTS-16, US-TESTS-17, US-TESTS-19, US-MODS-23, US-MODS-24, US-MODS-25
 - Gap now (exists/differs/missing): 0/1/6
-- Acceptance: Shared and per-profile state split; version per change with 30 s folding; per-profile undo stack of 30 cleared by revert; persisted; unit tests per rule.
+- Acceptance: Shared and per-profile state split; a version is made only when the player saves (F-VERS-05, F-VERS-06), changes stay pending until then; per-profile undo stack of 30 cleared by revert; persisted; unit tests per rule.
 - Gherkin: `features/tests.feature`, `features/mods.feature`, scenarios `@US-TESTS-11` `@US-TESTS-14` `@US-TESTS-15` `@US-TESTS-16` `@US-TESTS-17` `@US-TESTS-19` `@US-MODS-23` `@US-MODS-24` `@US-MODS-25`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -421,9 +422,9 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#669
 - Project: raul core/orchestration (raul-core, Toolbox app logic)
 - Size: L. Milestone: M3. Depends on: CORE-03, NV-05.
-- Functions: F-SYSTEM-01, F-SYSTEM-02, F-SYSTEM-03, F-SYSTEM-04
-- Stories: US-PAGES-21, US-PAGES-22, US-PAGES-23, US-PAGES-24, US-PAGES-25
-- Gap now (exists/differs/missing): 0/2/2
+- Functions: F-SYSTEM-01, F-SYSTEM-02, F-SYSTEM-03, F-SYSTEM-04, F-SYSTEM-05b, F-SYSTEM-06
+- Stories: US-PAGES-21, US-PAGES-22, US-PAGES-23, US-PAGES-24, US-PAGES-25, US-PAGES-34
+- Gap now (exists/differs/missing): 0/2/4
 - Acceptance: Check on open (throttled 5 min, setting), per-part change list, staged update, failure leaves current version, the kept Toolbox versions with "Go back to <old version>" (the engine builds of F-SYSTEM-04, since the engine ships inside the Toolbox).
 - Gherkin: `features/pages.feature`, scenarios `@US-PAGES-21` `@US-PAGES-22` `@US-PAGES-23` `@US-PAGES-24` `@US-PAGES-25`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
@@ -433,10 +434,10 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#670
 - Project: raul core/orchestration (raul-core, Toolbox app logic)
 - Size: M. Milestone: M1. Depends on: CORE-01.
-- Functions: F-SETTINGS-01, F-SETTINGS-02, F-SETTINGS-03, F-SETTINGS-04, F-SETTINGS-05, F-SETUP-03, F-SETUP-04
+- Functions: F-SETTINGS-01, F-SETTINGS-02, F-SETTINGS-04, F-SETTINGS-05, F-SETUP-03, F-SETUP-04, F-GAME-01 to F-GAME-08
 - Stories: US-PAGES-29, US-PAGES-30, US-PAGES-31, US-PAGES-32, US-START-02, US-START-03
-- Gap now (exists/differs/missing): 0/2/5
-- Acceptance: Find the game in Steam and GOG libraries, validate folders, free space, clean cache, appearance flags, per-profile game settings that record a version.
+- Gap now (exists/differs/missing): 0/2/12
+- Acceptance: Find the game in Steam and GOG libraries, validate folders, free space, clean cache, appearance flags, and the game settings as one set for every profile that are not part of a version (F-GAME-01).
 - Gherkin: `features/pages.feature`, `features/start.feature`, scenarios `@US-PAGES-29` `@US-PAGES-30` `@US-PAGES-31` `@US-PAGES-32` `@US-START-02` `@US-START-03`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -464,14 +465,14 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Gherkin: `features/shell.feature`, scenarios `@US-SHELL-05`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### GUI-23 Mod-list screens in the demo, then the GUI
+### GUI-23 Collection screens in the demo, then the GUI
 
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#720
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M2. Depends on: GUI-02, GUI-04.
-- Functions: F-LISTS-01 to F-LISTS-12, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01 to F-EXTRA-09, F-VERS-04 (the demo has them; see `COMMANDS.md`).
+- Functions: F-LISTS-01 to F-LISTS-12, F-LISTS-14, F-NEXUS-01 to F-NEXUS-08, F-IMPORT-01 to F-IMPORT-08, F-EXTRA-01, F-EXTRA-02, F-EXTRA-04 to F-EXTRA-09, F-VERS-04 (the demo has them; see `COMMANDS.md`).
 - Stories: US-LISTS-01 to US-EXTRA-09 (`stories/lists.md`), US-TESTS-20.
-- Acceptance: Demo screens first (list picker, plan view, install progress, manual-download list), then new F-ids, stories and scenarios; #690 is built to them. Done in the demo: Mod lists, the Nexus key with automatic downloads (planned, #685), import and export, and the extras.
+- Acceptance: Demo screens first (list picker, plan view, install progress, manual-download list), then new F-ids, stories and scenarios; #690 is built to them. Done in the demo: collections, the Nexus key with automatic downloads (not in raul yet, #685), import and export, and the extras.
 - Gherkin: `features/lists.feature`
 
 ### GUI-24 / CORE-11 Continue from a save on Home, with the save's profile
@@ -482,14 +483,14 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: new, added to `FUNCTIONALITY.md` once the demo has the screen.
 - Acceptance: "Continue from" picker on Home's status card; saves the Toolbox starts are tagged with their profile, older saves match by plugin list; a save from another profile offers "Switch to <profile>"; Play starts straight into the picked save; each save shows its in-game time, while Home's total stays the Toolbox session record.
 
-### GUI-25 Mod-list screens in the window
+### GUI-25 Collection screens in the window
 
 - Issue: JorisJonkers-dev/rauls-trusty-toolbox#690
 - Project: raul GUI (crates/raul-gui)
 - Size: L. Milestone: M2. Depends on: GUI-23, GUI-02, GUI-04.
-- Functions: F-LISTS-01 to F-LISTS-12
+- Functions: F-LISTS-01 to F-LISTS-12, F-LISTS-14
 - Stories: US-LISTS-01 to US-LISTS-12
-- Acceptance: The window matches the demo's Mod lists tab, plan, confirmation, progress, questions, by-hand downloads, summary, resume and errors, and the profile step's "Beautiful list" card. The plan reads `raul modlist plan`, the run is `raul modlist install`, the downloads are `raul modlist fetch` and `watch`. A list of 332 mods stays fast.
+- Acceptance: The window matches the demo's collection page, plan, confirmation, progress, questions, by-hand downloads, summary, resume and errors, and the profile step's "Beautiful list" card. The plan reads `raul modlist plan`, the run is `raul modlist install`, the downloads are `raul modlist fetch` and `watch`. A list of 332 mods stays fast.
 - Gherkin: `features/lists.feature`, scenarios `@US-LISTS-01` to `@US-LISTS-12`
 - Check: the scenarios above against the app, snapshot against the design pictures 90 to 104.
 
@@ -498,13 +499,13 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: none yet: no issue exists
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M2. Depends on: GUI-23, GUI-22.
-- Functions: F-NEXUS-01 to F-NEXUS-06
+- Functions: F-NEXUS-01 to F-NEXUS-06, F-LISTS-13
 - Stories: US-NEXUS-01 to US-NEXUS-04
 - Acceptance: The Settings section and the prompt of the demo, on `raul nexus key set`, `status` and `clear`: a masked field, the check with Premium, Free, refused and offline, where the key is kept (keyring, a private file, the environment), replace and remove. The key is never shown after it is saved and never enters the saved state or a log. No registration or sign-in flow is made up (#692).
 - Gherkin: `features/lists.feature`, scenarios `@US-NEXUS-01` to `@US-NEXUS-04`
 - Check: the scenarios above against the app, snapshot against the design pictures 105 to 113.
 
-### GUI-27 Import and export of Mod lists
+### GUI-27 Import and export of collections
 
 - Issue: none yet: no issue exists (the window part of #690)
 - Project: raul GUI (crates/raul-gui)
@@ -515,14 +516,14 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Gherkin: `features/lists.feature`, scenarios `@US-IMPORT-01` to `@US-IMPORT-06`
 - Check: the scenarios above against the app, snapshot against the design pictures 118 to 132.
 
-### CORE-12 "My lists"
+### CORE-12 "My collections"
 
 - Issue: none yet: no issue exists
 - Project: raul core/orchestration
 - Size: M. Milestone: M2. Depends on: GUI-27.
 - Functions: F-LISTS-01, F-IMPORT-02, F-IMPORT-04, F-IMPORT-06, F-IMPORT-07
 - Stories: US-LISTS-01, US-IMPORT-03, US-IMPORT-05
-- Acceptance: Planned, not in raul yet: `raul modlist` only takes a path to a file today. A place for the player's own lists, with keep, replace, keep both and remove; removing a list leaves the mods installed from it.
+- Acceptance: Planned, not in raul yet: `raul modlist` only takes a path to a file today. A place for the player's own collections, with keep, replace, keep both and remove; removing a collection leaves the mods installed from it.
 - Gherkin: `features/lists.feature`, scenarios `@US-IMPORT-03` `@US-IMPORT-05`
 - Check: unit tests for the rules and the scenarios above.
 
@@ -568,11 +569,23 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Issue: none yet: no issue exists
 - Project: raul GUI (crates/raul-gui)
 - Size: M. Milestone: M3. Depends on: GUI-23.
-- Functions: F-EXTRA-01 to F-EXTRA-06
+- Functions: F-EXTRA-01, F-EXTRA-02, F-EXTRA-04 to F-EXTRA-06
 - Stories: US-EXTRA-01 to US-EXTRA-06
-- Acceptance: The add-ons tag, file conflicts in a mod's details, window mode, Copy details on errors, the bug report and the TTW Downloads watch, as in the demo, where the window does not have them. `COMMANDS.md` also lists what the demo still lacks (Mod Organizer 2 import, plugin lock, the generated LOD row, Toolbox rollback, LOD settings undo).
+- Acceptance: The add-ons tag, file conflicts in a mod's details, Copy details on errors, the bug report and the TTW Downloads watch, as in the demo, where the window does not have them. `COMMANDS.md` also lists what the demo still lacks (Mod Organizer 2 import, plugin lock, the generated LOD row, Toolbox rollback, LOD settings undo).
 - Gherkin: `features/lists.feature`, scenarios `@US-EXTRA-01` to `@US-EXTRA-06`
 - Check: the scenarios above against the app, snapshot against the design pictures 133 to 137.
+
+### GUI-29 Game settings page
+
+- Issue: none yet: no issue exists
+- Project: raul GUI (crates/raul-gui)
+- Size: L. Milestone: M3. Depends on: GUI-03, CORE-08, NV-06.
+- Functions: F-GAME-01 to F-GAME-08
+- Stories: US-PAGES-29
+- Gap now (exists/differs/missing): 0/0/8
+- Acceptance: The demo's Game settings page: Options and INI files tabs, the five option cards, window mode and the frame rate limit with Custom, the sensitivity match, INI lines with their owners, mod INI files, and the Unsaved settings bar with Save changes. One set for every profile; not part of a version; changes stay a draft until Save changes.
+- Gherkin: `features/pages.feature`, scenarios `@US-PAGES-29`
+- Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
 ### NVMOD-01 Archive inspection and install with options
 
@@ -606,11 +619,11 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: F-LOAD-01, F-LOAD-03, F-LOAD-05
 - Stories: US-PAGES-01, US-PAGES-05, US-PAGES-06
 - Gap now (exists/differs/missing): 0/2/1
-- Acceptance: API: proposed order with moves and reasons, masterlist note per plugin, missing masters, out-of-order flags, plugin count.
+- Acceptance: API: proposed order with moves and reasons, LOOT sorting rules note per plugin, missing masters, out-of-order flags, plugin count.
 - Gherkin: `features/pages.feature`, scenarios `@US-PAGES-01` `@US-PAGES-05` `@US-PAGES-06`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### LOOT-02 Masterlist update with message count
+### LOOT-02 LOOT sorting rules update with message count
 
 - Issue: JorisJonkers-dev/loot-rs#118
 - Project: loot-rs
@@ -642,7 +655,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Functions: F-TTW-02, F-TTW-03, F-TTW-04, F-TTW-05, F-MODS-05
 - Stories: US-PAGES-16, US-PAGES-17, US-PAGES-18, US-PAGES-19, US-PAGES-20, US-MODS-05
 - Gap now (exists/differs/missing): 0/5/0
-- Acceptance: API: find Fallout 3, check installer file, space needed (the installer manifest's `FreeSize` once a file is picked, 25 GB before that; no hard-coded figure) and time estimate, staged install with cancel, check for a newer TTW, result lands pinned first.
+- Acceptance: API: find Fallout 3, check installer file, space needed (the installer manifest's `FreeSize` once a file is picked, 25 GB before that; no hard-coded figure) and time estimate, staged install with cancel, check for a newer TTW, result lands at the top of Installed.
 - Gherkin: `features/pages.feature`, `features/mods.feature`, scenarios `@US-PAGES-16` `@US-PAGES-17` `@US-PAGES-18` `@US-PAGES-19` `@US-PAGES-20` `@US-MODS-05`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
@@ -706,14 +719,14 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Gherkin: `features/start.feature`, `features/pages.feature`, scenarios `@US-START-04` `@US-PAGES-25` `@US-PAGES-28`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.
 
-### NV-06 Game launch, stop and session time; per-profile graphics settings
+### NV-06 Game launch, stop and session time; game settings applied at launch
 
 - Issue: JorisJonkers-dev/nv-rs#1017
 - Project: nv-rs
 - Size: M. Milestone: M1. Depends on: none.
-- Functions: F-PLAY-04, F-SETTINGS-03
+- Functions: F-PLAY-04, F-GAME-02, F-GAME-03, F-GAME-04
 - Stories: US-START-15, US-PAGES-29
-- Gap now (exists/differs/missing): 0/1/1
-- Acceptance: Start, running state, stop, session length; apply Look, Resolution, Upscaling, V-sync, Frame rate limit per profile.
+- Gap now (exists/differs/missing): 0/1/3
+- Acceptance: Start, running state, stop, session length; apply the game settings (Look, Resolution, Upscaling, V-sync, Frame rate limit) to every profile; game settings are not part of a version.
 - Gherkin: `features/start.feature`, `features/pages.feature`, scenarios `@US-START-15` `@US-PAGES-29`
 - Check: unit tests for the rules, the scenarios above against the app, snapshot against the design pictures listed in the functions.

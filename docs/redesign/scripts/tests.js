@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// usage: node scripts/tests.js — walks Mods > Test your setup, Versions, profiles and the Home stability banner
+// usage: node scripts/tests.js — walks Stability tests, Benchmarks, Side by side, Versions, profiles and the Home stability banner
 // writes screens/tests/NN-<step>.png and prints observations; exits non-zero on console errors or failed checks
 const { chromium } = require('playwright');
 const path = require('path'); const fs = require('fs');
@@ -19,6 +19,7 @@ const note = m => obs.push('    ' + m);
   const act = (a, arg) => `[data-act="${a}"]${arg !== undefined ? `[data-arg="${arg}"]` : ''}`;
   const text = () => pg.locator('#app').innerText();
   const has = async t => (await text()).toLowerCase().includes(t.toLowerCase());
+  const go = async page => { await pg.evaluate(p => A.nav(p), page); await pg.waitForTimeout(150); };
   const toasts = async () => [...new Set(await pg.evaluate(() => [...document.querySelectorAll('[class*="toast"]')].map(e => e.innerText.trim()).filter(Boolean)))];
   const waitText = (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('#app').innerText.includes(t), t, { timeout: ms });
   const st = () => pg.evaluate(() => JSON.parse(JSON.stringify(S)));
@@ -26,14 +27,12 @@ const note = m => obs.push('    ' + m);
 
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await pg.evaluate(() => { S.wiz.done = true; S.g.ttwInstalled = true; commit(); });
-  await click('[data-act="nav"][data-arg="mods"]'); await pg.waitForTimeout(300);
+  await go('stab'); await pg.waitForTimeout(300);
 
-  // ---- Test your setup: initial
-  await click(act('tab', 'test')); await shot('test-tab-initial');
+  // ---- Stability tests: initial
+  await shot('test-tab-initial');
   ok(await has('Stability test'), 'Test tab shows Stability test section');
-  ok(await has('Benchmark'), 'Test tab shows Benchmark section');
-  ok(await has('Location pictures'), 'Test tab shows Location pictures section');
-  ok(await has('Log'), 'Test tab shows Log section');
+  ok(await has('Log'), 'Stability tests page shows Log section');
   note('initial stability text: ' + ((await text()).match(/This exact mod set[^\n]*/) || ['none'])[0]);
   note('initial benchmark: ' + ((await text()).includes('No benchmark for') ? 'empty state' : 'has tiles'));
   const hasRec = await pg.locator('.banner.rec').count();
@@ -71,7 +70,7 @@ const note = m => obs.push('    ' + m);
   await pg.evaluate(() => { S.g.scen.stab = false; commit(); });
 
   // ---- benchmark
-  await click(act('benchGo')); await pg.waitForTimeout(800); await shot('bench-running');
+  await go('bench'); await click(act('benchGo')); await pg.waitForTimeout(800); await shot('bench-running');
   ok(await has('Running the benchmark route'), 'benchmark running text');
   note('bench running sub-line: ' + ((await text()).match(/(Loading Goodsprings|Walking to Primm|Crossing the Strip|Back to the start)[^\n]*/) || ['?'])[0]);
   await click(act('cancelJob', 'bench:' + (await pg.evaluate(() => S.active)))); await pg.waitForTimeout(200);
@@ -81,8 +80,8 @@ const note = m => obs.push('    ' + m);
   await shot('bench-history-graph');
   note('toasts after bench: ' + JSON.stringify(await toasts()));
 
-  // ---- location pictures
-  await click(act('picsGo')); await pg.waitForTimeout(800); await shot('pics-running');
+  // ---- side by side (location pictures)
+  await go('pics'); await click(act('picsGo')); await pg.waitForTimeout(800); await shot('pics-running');
   ok(await has('Taking pictures'), 'pictures running text');
   await waitText('New pictures taken', 12000).catch(() => {}); await shot('pics-side-by-side');
   note('pic count after take: ' + (await P()).pics + ' ; mode ' + (await pg.evaluate(() => U.picMode)));
@@ -106,6 +105,7 @@ const note = m => obs.push('    ' + m);
   await click(act('zoom', '1')); await shot('pics-zoom-chips');
 
   // ---- log
+  await go('stab');
   if (!(await pg.evaluate(() => U.secs.fulllog))) await click('[data-act="sec"][data-arg="fulllog"]'); await shot('log-open');
   await click(act('logF', 'warn')); await shot('log-warnings');
   await click(act('logF', 'err')); await shot('log-errors');
@@ -118,7 +118,7 @@ const note = m => obs.push('    ' + m);
   await click('.logbox .logl, .rows .r .btn').catch(() => {});
 
   // ---- Versions
-  await click(act('tab', 'versions')); await shot('versions-list');
+  await go('vers'); await shot('versions-list');
   note('version rows: ' + await pg.locator('.tlist .mrow').count());
   await click('.tlist .mrow .r.click >> nth=1'); await shot('versions-expanded');
   note('current chip present: ' + (await has('Current')));
@@ -134,19 +134,19 @@ const note = m => obs.push('    ' + m);
   note('versions count after revert: ' + (await P()).versions + ' (newer versions should remain)');
 
   // revert to last stable
-  await click(act('tab', 'test')); await pg.evaluate(() => { U.tab = 'test'; render(); });
+  await go('stab');
   const lsBtn = pg.locator('.banner.rec [data-act="vRevertStable"]');
   note('Revert to last stable on banner: ' + (await lsBtn.count()));
 
   // ---- recommendation rules: change the mod set
-  await click('[data-act="nav"][data-arg="mods"]'); await click(act('tab', 'list'));
-  await click('[data-act="modToggle"]'); await pg.waitForTimeout(200); await click(act('tab', 'test')); await shot('rec-after-toggle');
+  await go('mods');
+  await click('[data-act="modToggle"]'); await pg.waitForTimeout(200); await go('stab'); await shot('rec-after-toggle');
   note('toast after toggle: ' + JSON.stringify(await toasts()));
   ok(await has("hasn't been tested yet"), 'changing mod set shows "This mod setup hasn\'t been tested yet."');
   note('rec banner text: ' + ((await pg.locator('.banner.rec').innerText().catch(() => '')) || '').replace(/\n/g, ' | '));
   note('stability card text now: ' + ((await text()).match(/(This exact mod set[^\n]*|has no passed[^\n]*)/i) || ['?'])[0]);
   note('Known stable list entries after change: ' + await pg.evaluate(() => S.profiles.find(p => p.id === S.active).stable.length));
-  await click('[data-act="tab"][data-arg="list"]'); await click('[data-act="modToggle"]'); await pg.waitForTimeout(200); await click(act('tab', 'test'));
+  await go('mods'); await click('[data-act="modToggle"]'); await pg.waitForTimeout(200); await go('stab');
   note('after toggling back, banner count: ' + (await pg.locator('.banner.rec').count()) + ' ; toasts ' + JSON.stringify(await toasts()));
   await shot('rec-after-toggle-back');
 
@@ -155,8 +155,8 @@ const note = m => obs.push('    ' + m);
   const bannerHome = await pg.locator('.banner.rec').count(); note('Home rec banner count: ' + bannerHome);
   if (bannerHome) {
     await pg.locator('.banner.rec [data-act="stabGo"]').first().click(); await pg.waitForTimeout(400);
-    const pageNow = await pg.evaluate(() => U.page + '/' + U.tab);
-    ok(pageNow === 'mods/test', 'Home banner Run stability test lands on Mods > Test your setup (got ' + pageNow + ')');
+    const pageNow = await pg.evaluate(() => U.page);
+    ok(pageNow === 'stab', 'Home banner Run stability test lands on Stability tests (got ' + pageNow + ')');
     await shot('home-banner-run-lands-on-test'); await waitText('Stability test passed', 15000).catch(() => {});
     await click('[data-act="nav"][data-arg="home"]');
     const lsHome = pg.locator('.banner.rec [data-act="vRevertStable"]');
@@ -165,13 +165,13 @@ const note = m => obs.push('    ' + m);
   }
 
   // ---- Home revert-to-last-stable with an untested setup
-  await click('[data-act="nav"][data-arg="mods"]'); await click(act('tab', 'list')); await click('[data-act="modToggle"]'); await pg.waitForTimeout(200);
+  await go('mods'); await click('[data-act="modToggle"]'); await pg.waitForTimeout(200);
   await click('[data-act="nav"][data-arg="home"]'); await pg.waitForTimeout(200); await shot('home-untested-banner');
   const lsH = pg.locator('.banner.rec [data-act="vRevertStable"]');
   note('Home banner Revert to last stable count (untested setup): ' + (await lsH.count()) + ' ; banner: ' + ((await pg.locator('.banner.rec').innerText().catch(() => '')) || '').replace(/\n/g, ' | '));
   if (await lsH.count()) { await lsH.first().click(); await pg.waitForTimeout(200); await shot('home-banner-revert-dialog'); note('dialog: ' + ((await pg.locator('.dlg').innerText().catch(() => '')) || '').replace(/\n/g, ' | ')); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150); ok((await pg.locator('.dlg').count()) === 0, 'Escape closes Home revert dialog'); }
-  note('Home page after revert click: ' + (await pg.evaluate(() => U.page + '/' + U.tab)));
-  await click('[data-act="nav"][data-arg="mods"]'); await click(act('tab', 'list')); await click('[data-act="modToggle"]'); await pg.waitForTimeout(200);
+  note('Home page after revert click: ' + (await pg.evaluate(() => U.page)));
+  await go('mods'); await click('[data-act="modToggle"]'); await pg.waitForTimeout(200);
 
   // ---- profiles
   const p0 = await P();
@@ -190,9 +190,9 @@ const note = m => obs.push('    ' + m);
   await pg.locator('#nameIn').fill('Test renamed'); await click(act('nameOk')); await pg.waitForTimeout(200);
   note('after rename: ' + JSON.stringify(await P()));
   // switch from Load order and LOD
-  await click('[data-act="nav"][data-arg="load"]'); await click(act('profMenu', 'pill')); await shot('profile-menu-from-load');
+  await click('[data-act="nav"][data-arg="load"]'); await click(act('profMenu', 'top')); await shot('profile-menu-from-load');
   await click('.menu [data-act="profSwitch"][data-arg="beaut"]'); await pg.waitForTimeout(200); note('switch from Load order to beaut: ' + JSON.stringify(await P()) + ' toasts ' + JSON.stringify(await toasts()));
-  await click('[data-act="nav"][data-arg="far"]'); await click(act('profMenu', 'pill')); await shot('profile-menu-from-lod');
+  await click('[data-act="nav"][data-arg="far"]'); await click(act('profMenu', 'top')); await shot('profile-menu-from-lod');
   const renamedId = await pg.evaluate(() => S.profiles.find(p => p.name === 'Test renamed').id);
   await click(`.menu [data-act="profSwitch"][data-arg="${renamedId}"]`); await pg.waitForTimeout(200); note('switch from LOD to Test renamed: ' + JSON.stringify(await P()) + ' ; page ' + (await pg.evaluate(() => U.page)));
   await click('[data-act="nav"][data-arg="mods"]');
@@ -216,14 +216,14 @@ const note = m => obs.push('    ' + m);
 
   // ---- TTW world tabs, Not now
   await pg.evaluate(() => { const p = S.profiles.find(x => x.id === S.active); p.ttwOn = true; S.g.ttwInstalled = true; commit(); });
-  await click('[data-act="nav"][data-arg="mods"]'); await click(act('tab', 'test')); await pg.waitForTimeout(200);
+  await go('pics'); await pg.waitForTimeout(200);
   await pg.locator('.pics').first().scrollIntoViewIfNeeded().catch(() => {});
   note('TTW on: world seg present: ' + (await has('Capital Wasteland')) + ' ; places: ' + (await pg.locator('.places button').allInnerTexts()).length);
   await click(act('picWorld', 'cw')); await pg.waitForTimeout(200); await shot('pics-capital-wasteland');
   note('after Capital Wasteland: place ' + (await pg.evaluate(() => U.picPlace)) + ' ; shown ' + (await pg.locator('.places button').allInnerTexts()).slice(0, 8).join(', '));
   await click(act('picWorld', 'nv')); await pg.waitForTimeout(150);
   await pg.evaluate(() => { const p = S.profiles.find(x => x.id === S.active); p.ttwOn = false; commit(); });
-  await click('[data-act="nav"][data-arg="mods"]'); await click(act('tab', 'test'));
+  await go('pics');
   note('TTW off: world seg present: ' + (await has('Capital Wasteland')));
   const notNow = pg.locator('.banner.rec [data-act="recDismiss"]');
   if (await notNow.count()) { await notNow.first().click(); await pg.waitForTimeout(200); note('after Not now: banner count ' + (await pg.locator('.banner.rec').count()) + ' ; toasts ' + JSON.stringify(await toasts())); await shot('rec-after-not-now'); }

@@ -1,6 +1,8 @@
-# Area: pages (Load order, LOD, TTW flow, System, Doctor, Settings)
-# Source stories: redesign/stories/pages.md. Exact UI text in quotes.
-# Background is the demo state after first-run setup: profile "Hardcore", TTW on but not added.
+# SPDX-License-Identifier: GPL-3.0-only
+# Area: pages (Load order, LOD and LOD settings, Add Tale of Two Wastelands, System, Doctor, Settings)
+# Source stories: redesign/stories/pages.md. Exact UI text in quotes. Game settings are in game-settings.feature,
+# Versions and profiles in versions.feature.
+# Background is the demo state after first-run setup: profile "Hardcore" (7 of 344 mods enabled, TTW added).
 
 Feature: Load order
   Background:
@@ -9,10 +11,10 @@ Feature: Load order
 
   @US-PAGES-01
   Scenario: See the load order status and what needs fixing
-    Then the header status reads "17 plugins · 17 active · 4 out of order"
+    Then the header status reads "24 plugins · 24 enabled · 4 out of order · untested change"
     And the "Load order" sidebar badge is 5 with the title "4 out of order, untested change"
     And the sections "BASE GAME" and "YOUR PLUGINS" are shown
-    And the row "WMX-DLCMerged.esp" is tagged "Out of order"
+    And the plugin "WMX-DLCMerged.esp" is tagged "Out of order"
 
   @US-PAGES-02
   Scenario: Search plugins
@@ -30,13 +32,12 @@ Feature: Load order
     And the filter "All 7" is available again when I choose it
 
   @US-PAGES-04
-  Scenario: Turn a plugin off and undo it
+  Scenario: Turn a plugin off and undo it from the page header
     When I click the checkbox "Tougher Traders.esp active"
     Then the checkbox reads "Tougher Traders.esp inactive"
-    And a toast reads "Tougher Traders.esp inactive" with an "Undo" action
+    And no toast is shown
     When I click "Undo" in the action bar
-    Then the toast reads "Undone: Tougher Traders.esp inactive"
-    And "Tougher Traders.esp" is active again
+    Then "Tougher Traders.esp" is active again
 
   @US-PAGES-05
   Scenario: Preview a sort and cancel it
@@ -51,9 +52,9 @@ Feature: Load order
   Scenario: Apply a sort
     Given I have previewed the sort
     When I click "Apply 4 moves"
-    Then a toast reads "Sorted: 4 moves"
-    And the header status reads "17 plugins · 17 active · sorted"
-    And the "Load order" sidebar badge is 1
+    Then the header status reads "24 plugins · 24 enabled · sorted · untested change"
+    And the "Load order" sidebar badge is 1 with the title "untested change"
+    And the changes bar "You have unsaved changes" is shown with "View changes"
 
   @US-PAGES-07
   Scenario: Move a plugin with Alt+Down
@@ -62,12 +63,14 @@ Feature: Load order
     Then "JSawyer Ultimate.esm" has moved one place down
 
   @US-PAGES-08
-  Scenario: Switch profile from the profile pill
-    When I click the "Profile" pill
-    Then the menu "Profiles" lists the profiles with "Beautiful" marked "not tested" when untested
+  Scenario: Switch profile from the top bar
+    When I click the "Profile Hardcore" button in the top bar
+    Then the menu "Profiles" lists the profiles, and a profile whose setup is not tested is marked "not tested"
     And the menu offers "New profile…", "Duplicate “Hardcore”…", "Rename “Hardcore”…" and "Delete “Hardcore”…"
     When I choose "Beautiful"
-    Then a toast reads "Switched to Beautiful: mods, load order, settings, LOD and tests"
+    Then no toast is shown
+    And the top bar reads "Profile Beautiful"
+    And the page is still "Load order"
     When I open the profile menu and press "Escape"
     Then the menu closes and the profile is still "Beautiful"
 
@@ -79,20 +82,21 @@ Feature: LOD
   @US-PAGES-09
   Scenario: See whether LOD is built and current
     Then the status reads "Up to date" with "Matches your 7 enabled mods."
+    And the status shows "Built 2 days ago" with "1.1 GB" and "Performance"
     And there is no LOD sidebar badge
-    When I switch to the profile "Beautiful" and open LOD
+    When I switch to a profile with no LOD built and open LOD
     Then the status reads "Not built" with "Far away looks flat until you build it."
     And the button "Build LOD" is shown
     And the LOD sidebar badge is shown
 
   @US-PAGES-10
   Scenario: Build LOD with progress
-    Given the profile "Beautiful" has no LOD
+    Given the profile has no LOD
     When I click "Build LOD"
     Then the status shows "Building · NN %" and "Reading your mods", "Terrain", "Objects", "Trees" or "Packing" with "step N of 5"
     And the action bar shows "Cancel…"
     When the build finishes
-    Then a toast reads "LOD for Beautiful is ready"
+    Then a toast reads "LOD for <profile> is ready"
     And the status reads "Up to date"
 
   @US-PAGES-11
@@ -103,7 +107,7 @@ Feature: LOD
     When I click "Cancel" in the dialog
     Then the build is still running
     When I click "Cancel…" and then "Stop build"
-    Then a toast reads "Build stopped"
+    Then the build stops with no toast and the LOD you had stays in place
 
   @US-PAGES-12
   Scenario: LOD goes out of date after a quality or mod change
@@ -111,7 +115,7 @@ Feature: LOD
     When I choose the quality "High"
     Then the status reads "Out of date" with "Quality changed since the last build."
     And the LOD sidebar badge reads "LOD out of date"
-    When I change a mod that is on
+    When I change a mod that is enabled
     And I open LOD
     Then the status reads "Out of date" with "Mods changed since the last build."
 
@@ -133,22 +137,47 @@ Feature: LOD
     Then the distance label reads "Far"
     And LOD shows "Custom" when I return with "Done"
     When I click "Restore defaults"
-    Then "Restore defaults" is disabled
+    Then the dialog "Restore the default LOD settings?" lists the values that change
+    When I click "Restore defaults" in the dialog
+    Then the values go back to the quality's own values
 
   @US-PAGES-15
   Scenario: Open LOD details
     When I click the "Details" header
-    Then I see "Profile", "Built", "Quality", "Size", "Worlds", "Mods in it"
+    Then I see "Profile", "Built", "Size", "Worlds" and "Mods in it"
     And "Worlds" reads "Mojave Wasteland and the DLC worlds"
 
-Feature: TTW flow
+  @US-PAGES-35
+  Scenario: LOD is managed from Installed
+    Given the LOD is built
+    When I click "Manage in Installed"
+    Then the Installed page is shown with the generated LOD row open
+    And the "GENERATED LOD" group is open
+
+Feature: LOD settings
+  Background:
+    Given Raul's Toolbox is set up with the profile "Hardcore"
+    And I am on the "LOD settings" page
+
+  @US-PAGES-33
+  Scenario: Advanced LOD settings behind a warning
+    When I unfold "ADVANCED SETTINGS"
+    Then I see the warning "These settings change how distant land is built."
+    And I see "Wrong values can leave distant land missing, slow or broken in the game."
+    And the advanced settings are locked
+    When I tick "I understand that wrong values can leave distant land missing, slow or broken."
+    Then the advanced settings can be changed
+    When I click "Restore defaults" and confirm "Restore defaults"
+    Then "Undo restore" brings the changed settings back
+
+Feature: Add Tale of Two Wastelands
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore" and Tale of Two Wastelands is not added
-    And I am on the "Mods" page
+    And I am on the "Installed" page
 
   @US-PAGES-16
-  Scenario: Start TTW from Mods and see Fallout 3 found
-    Then the Mods card shows "Tale of Two Wastelands" with "Not added" and "Add…"
+  Scenario: Start TTW from Installed and see Fallout 3 found
+    Then the TTW group shows "Tale of Two Wastelands" with "Not added" and "Add…"
     When I click "Add…"
     Then the page "Add Tale of Two Wastelands" shows "Step 1 of 4"
     And the step "Fallout 3" reads "Found"
@@ -165,13 +194,13 @@ Feature: TTW flow
     When I click "Browse…" and choose a folder that is not Fallout 3 and click "Use this folder"
     Then a toast reads "No Fallout 3 in that folder"
     When I click "Browse…" and choose the Steam library and click "Use this folder"
-    Then a toast reads "Fallout 3 folder saved"
+    Then "Fallout 3" reads "Found"
     And "Next: TTW file" is enabled
 
   @US-PAGES-18
   Scenario: TTW installer file and download page
     Given I am on step "TTW file"
-    Then I see "TTW installer file" with "Downloads › TTW_3.4.0.mpi"
+    Then I see "TTW installer file" with the file name and its folder
     When I click "Get the file"
     Then a toast reads "The TTW download page opened in your browser"
     When I click "Browse…"
@@ -182,7 +211,7 @@ Feature: TTW flow
   @US-PAGES-19
   Scenario: Install is blocked on low disk space
     Given I am on step "Install" and free space is under 20 GB
-    Then I see "25 GB, only 11 GB free"
+    Then I see "25 GB, only N GB free"
     And I see "Not enough space"
     And "Install" is disabled
     And the buttons "Free up space…" and "Change storage" are shown
@@ -193,12 +222,12 @@ Feature: TTW flow
     When I click "Install"
     Then the progress card shows a stage and "NN % · about N min left"
     When I click "Cancel"
-    Then a toast reads "Stopped"
+    Then the install stops with no toast and I am on step "Install" again
     When I click "Install" and wait for it to finish
     Then the banner reads "Tale of Two Wastelands 3.4 is in your mods"
     And a toast reads "Tale of Two Wastelands added"
     When I click "Done"
-    Then I am on the "Mods" page
+    Then I am on the "Installed" page
 
 Feature: System
   Background:
@@ -216,15 +245,16 @@ Feature: System
   @US-PAGES-22
   Scenario: See what an update changes, per part
     Given an update is available
-    Then the banner reads "Updates Raul's Toolbox 0.5.0 → 0.6.0, including nvmod 0.18.0, loot-rs 0.10.0, ttwright 0.6.0"
-    And the part "nvmod" shows "0.18.0 · will be updated"
-    When I click the part "Raul's Toolbox"
+    Then the banner reads "Update available" and "Raul's Toolbox 0.6.0 and engine 0.25.0 are ready"
+    And the group "TOOLBOX AND ENGINE" has the row "Raul's Toolbox" with "This app" and "0.5.0 → 0.6.0"
+    And the row "Engine" has "Runs the game" and "0.24.0 → 0.25.0"
+    When I click the row "Raul's Toolbox"
     Then I see the version "0.6.0" with the tag "With the update" and the tag "Feature"
 
   @US-PAGES-23
   Scenario: Update Raul's Toolbox with progress
     Given an update is available
-    When I click "Update"
+    When I click "Update to 0.6.0"
     Then the banner reads "Updating to 0.6.0 · NN %" with a stage
     And the action bar shows "Cancel"
     When the update finishes
@@ -234,7 +264,7 @@ Feature: System
   @US-PAGES-24
   Scenario: Update fails, then retry works
     Given the download fails
-    When I click "Update"
+    When I click "Update to 0.6.0"
     Then the alert reads "The download stopped" with "The server didn't answer. Your current version is untouched."
     And the action bar shows "Try again"
     When the download works and I click "Try again"
@@ -246,18 +276,30 @@ Feature: System
     And I click "Use this build…" for "Engine 0.23.0"
     Then the dialog "Use engine 0.23.0?" reads "The game runs on 0.23.0 from the next start. You can switch back here."
     When I click "Use 0.23.0"
-    Then a toast reads "Engine 0.23.0 in use"
-    When I click "Remove…" for "Engine 0.23.0"
-    Then the dialog "Remove engine 0.23.0?" reads "You can’t switch back to it after this."
+    Then the engine in use is 0.23.0 and no toast is shown
+    When I click "Remove…" for "Engine 0.24.0"
+    Then the dialog "Remove engine 0.24.0?" reads "You can’t switch back to it after this."
     When I click "Remove"
-    Then a toast reads "Engine 0.23.0 removed"
+    Then "Engine 0.24.0" is no longer listed
 
   @US-PAGES-26
-  Scenario: Update the masterlist
-    When I click "Update masterlist"
+  Scenario: Update the LOOT sorting rules
+    When I click "Update LOOT rules"
     Then the header reads "Updating…" and a progress bar is shown
     When the update finishes
-    Then a toast reads "Masterlist updated: 4 new messages"
+    Then a toast reads "LOOT rules updated: 4 new messages"
+
+  @US-PAGES-34
+  Scenario: Update the engine on its own
+    Given a newer engine exists
+    When I open System
+    Then the Engine row has the button "Update to 0.25.0"
+    When I click "Update to 0.25.0"
+    Then I see the stages and the banner "The game keeps running on 0.24.0 until the next start."
+    And the toast "Engine 0.25.0 will run the game from the next start. 0.24.0 is kept"
+    And the Toolbox version is unchanged
+    When I click "Go back to 0.24.0…" and confirm "Go back"
+    Then the engine in use is 0.24.0
 
 Feature: Doctor
   Background:
@@ -272,7 +314,7 @@ Feature: Doctor
     When the checks finish
     Then the header shows "2 warnings" and "Ran just now · Hardcore"
     And the button reads "Run all checks again"
-    When I click the group "Game and storage"
+    When I click the group "GAME AND STORAGE"
     Then its rows are hidden
 
   @US-PAGES-28
@@ -289,59 +331,28 @@ Feature: Settings
     Given Raul's Toolbox is set up with the profile "Hardcore"
     And I am on the "Settings" page
 
-  @US-PAGES-29
-  Scenario: Game settings for this profile
-    When I choose "2560 × 1440" for "Resolution"
-    Then a toast reads "Saved for Hardcore"
-    When I choose "144" for "Frame rate limit"
-    And I choose "FSR" for "Upscaling"
-    And I choose "Modern" for "Look"
-    And I switch "V-sync" on
-    Then the changes are kept for "Hardcore"
-
   @US-PAGES-30
   Scenario: Storage folder and download cache
-    Then "Storage folder" shows "Mods, LOD and backups live here" with "412 GB free"
+    Then "Storage folder" shows "Mods, LOD and backups live here" with the free space in GB
     When I click "Clean up…" under "Download cache"
     Then the dialog "Clean up the download cache?" offers "Clean up"
     When I click "Clean up"
-    Then a toast reads "Freed 3.2 GB"
+    Then the cache is empty and no toast is shown
 
   @US-PAGES-31
   Scenario: Appearance switches apply at once
-    When I switch on "Reduce motion"
+    When I open the section "APPEARANCE"
+    And I switch on "Reduce motion"
     And I switch on "High contrast"
     And I switch on "Larger text"
     Then each switch is on
 
   @US-PAGES-32
   Scenario: Updates setting, TTW row and start setup again
+    When I open the section "UPDATES"
     Then "Check for updates when System opens" says "At most once every 5 minutes."
-    And the "Tale of Two Wastelands" row reads "Not added" with "Add…"
-    When I click "Add…" on that row
-    Then the TTW flow opens at "Step 1 of 4"
+    And the "Tale of Two Wastelands" row reads "Added" with "Show in Installed"
     When I click "Start setup again…"
     Then the dialog "Start setup again?" is shown
     When I click "Cancel"
     Then nothing is reset
-
-  @US-PAGES-33
-  Scenario: Advanced LOD settings behind a warning
-    When I open LOD settings and unfold "Advanced settings"
-    Then I see the warning and the settings for terrain levels are locked
-    When I tick "I understand"
-    Then they can be changed and each saves when I leave it
-    When I click "Restore defaults" and confirm
-    Then "Undo restore" brings the settings back
-
-  @US-PAGES-34
-  Scenario: Update the engine on its own
-    Given a newer engine exists
-    When I open System
-    Then every part says how it updates and the Engine has "Update to"
-    When I click "Update to" the new engine
-    Then I see the stages and the toast "will run the game from the next start"
-    And the Toolbox version is unchanged
-    When I click "Go back to engine" and confirm
-    Then the previous engine is in use
-

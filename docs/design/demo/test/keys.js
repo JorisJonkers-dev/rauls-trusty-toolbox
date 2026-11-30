@@ -8,7 +8,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1366, height: 768 } });
   pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text()); });
   await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload();
-  await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'beaut', far: 'built', q: 'high' }; A.wizFinish(); U.toasts = []; U.page = 'mods'; render(); });
+  await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'beaut', far: 'built', q: 'high' }; A.wizFinish(); S.profiles.forEach(p => p.groups.forEach(g => { g.open = true; })); U.toasts = []; U.page = 'mods'; render(); });
   const ev = (f, a) => pg.evaluate(f, a); const w = (n = 150) => pg.waitForTimeout(n);
   const ring = sel => ev(s => { const e = document.querySelector(s); const c = getComputedStyle(e); return { ow: c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth), bs: c.boxShadow }; }, sel);
   const ringOf = () => ev(() => { const e = document.activeElement; const c = getComputedStyle(e); return { tag: e.tagName, ow: c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth), bs: c.boxShadow, vis: e.matches(':focus-visible') }; });
@@ -32,7 +32,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const r6 = await ring('.srch input'); ok(r6.ow === 0, 'search input still no outline');
   // rename group via menu, Enter
   const gid = await ev(() => P().groups.find(g => g.name === 'Weather').id);
-  await pg.click(`[data-act="grpMenu"][data-arg="${gid}"]`); await pg.click('.menu [data-act="grpRename"]'); await w(); await pg.keyboard.press('Control+a'); await pg.keyboard.type('Weather mods'); await pg.keyboard.press('Enter'); await w(300);
+  await pg.click(`[data-act="grpMenu"][data-arg="${gid}"]`); await pg.click('.menu [data-act="grpRename"]'); await w(); await pg.keyboard.press('ControlOrMeta+a'); await pg.keyboard.type('Weather mods'); await pg.keyboard.press('Enter'); await w(300);
   ok(await ev(() => P().groups.some(g => g.name === 'Weather mods')), 'Enter renames the group');
   // profile name
   await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profNew"]'); await w(); await pg.keyboard.type('Keyboard'); await pg.keyboard.press('Enter'); await w(300);
@@ -42,10 +42,12 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok(await ev(() => !U.dlg && P().name === 'Keyboard'), 'Escape cancels rename');
   // install: archive row Enter -> options, Enter -> next page, Enter -> review, Enter -> install
   await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="beaut"]'); await w();
-  await pg.click('[data-act="install"]'); await w(); await pg.locator('[data-act="archSel"][data-arg="1"]').focus(); await pg.keyboard.press('Enter'); await w(300);
-  ok(await ev(() => U.dlg && U.dlg.step === 'opts'), 'Enter on an archive goes to its options');
-  await pg.keyboard.press('Enter'); await w(250); ok(await ev(() => U.dlg.step === 'opts' && U.dlg.page === 1), 'Enter on options goes to the next page');
-  await pg.keyboard.press('Enter'); await w(250); ok(await ev(() => U.dlg.step === 'review'), 'Enter reaches review');
+  await pg.click('[data-act="install"]'); await w(); await pg.locator('[data-act="archSel"][data-arg="1"]').focus(); await pg.keyboard.press('Enter');
+  /* the page behind the dialog holds the whole Beautiful collection, so a redraw takes a moment: wait for the state instead of a fixed time */
+  const until = async f => { try { await pg.waitForFunction(f, null, { timeout: 4000 }); return true; } catch { return false; } };
+  ok(await until(() => U.dlg && U.dlg.step === 'opts'), 'Enter on an archive goes to its options');
+  await pg.keyboard.press('Enter'); ok(await until(() => U.dlg.step === 'opts' && U.dlg.page === 1), 'Enter on options goes to the next page');
+  await pg.keyboard.press('Enter'); ok(await until(() => U.dlg.step === 'review'), 'Enter reaches review');
   await pg.screenshot({ path: `${OUT}/dialog-install-review.png` });
   await pg.keyboard.press('Enter'); await w(250); ok(await ev(() => U.dlg && U.dlg.step === 'busy'), 'Enter installs');
   await pg.waitForFunction(() => !U.dlg, null, { timeout: 6000 });

@@ -25,7 +25,7 @@ No. It is optional, and you can add it later.
 
 ## What is LOD?
 
-The land, objects and trees you see far away. With mods, the game's own far view no longer matches the world, so
+The land, objects and trees you see far away. With mods, the game's own distant view no longer matches the world, so
 raul builds a new one for your mods. If you change your mods, build it again.
 
 ## What is the demo? Is it the real app?

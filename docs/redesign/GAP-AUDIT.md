@@ -8,7 +8,7 @@ The state of the app (Toolbox repository, `origin/main` at commit `1634aea`, GUI
 - **differs**: it exists but behaves or looks different; the note says how.
 - **missing**: not in the app.
 
-The functions F-LISTS, F-NEXUS, F-IMPORT and F-EXTRA (the Mod lists work, added with the demo) are not audited against the app here. What `raul` has and what is planned is in `COMMANDS.md`; the work is in `TICKETS.md` (GUI-25 to GUI-28, CORE-12 to CORE-16).
+The functions F-LISTS-01 to F-LISTS-12, F-NEXUS, F-IMPORT and F-EXTRA (the collections work, added with the demo) are not audited against the app here; F-LISTS-13 and F-LISTS-14 are listed as missing. What `raul` has is in `COMMANDS.md`; the work is in `TICKETS.md` (GUI-23 to GUI-28, CORE-12 to CORE-16).
 
 ## Summary
 
@@ -24,21 +24,23 @@ asks for 40 GB where the demo says 25 GB, LOD says "Generate", the dialogs are 5
 | SHELL | 0 | 9 | 1 |
 | OVERLAY | 0 | 5 | 7 |
 | ACCESS | 0 | 2 | 4 |
-| SETUP | 0 | 6 | 4 |
+| SETUP | 0 | 6 | 5 |
 | HOME | 0 | 3 | 1 |
 | PLAY | 0 | 1 | 3 |
 | MODS | 0 | 9 | 3 |
 | INSTALL | 0 | 4 | 1 |
-| TEST | 0 | 0 | 6 |
-| VERS | 0 | 0 | 3 |
+| TEST | 0 | 0 | 7 |
+| VERS | 0 | 0 | 7 |
 | PROF | 0 | 0 | 4 |
 | LOAD | 0 | 2 | 4 |
-| LOD | 0 | 4 | 2 |
+| LOD | 0 | 4 | 3 |
 | TTW | 0 | 5 | 0 |
-| SYSTEM | 0 | 2 | 3 |
+| SYSTEM | 0 | 2 | 5 |
 | DOCTOR | 0 | 0 | 3 |
-| SETTINGS | 0 | 1 | 5 |
-| **All 107** | **0** | **53** | **54** |
+| SETTINGS | 0 | 1 | 4 |
+| GAME | 0 | 0 | 8 |
+| LISTS (13, 14) | 0 | 0 | 2 |
+| **All 125** | **0** | **53** | **72** |
 
 Nothing counts as "exists" yet, because every function has at least a text, size, step or behaviour difference. Several
 "differs" entries are close and need small changes (for example F-LOAD-05, F-LOD-03, F-SETUP-05, F-TTW-04, F-PLAY-04).
@@ -112,6 +114,7 @@ Treat file references as starting points, not proof of every word.
 | F-SETUP-08 | LOD step | missing | No LOD step in setup; no quality presets, preview, Build now/Later or "Build now instead". | `crates/raul-gui/src/pages/setup.rs:Setup::ui` |
 | F-SETUP-09 | Done step | differs | Summary lists Game, Storage path, TTW, Instance, Checks; no free space, engine, profile or LOD rows. | `crates/raul-gui/src/pages/setup.rs:Setup::ready`<br>`crates/raul-gui/src/pages/setup.rs:Setup::footer` |
 | F-SETUP-10 | Start setup again | differs | "Run setup again" opens wizard directly; no Advanced section or forget-confirmation wording. | `crates/raul-gui/src/pages/settings.rs:Settings::ui` |
+| F-SETUP-11 | Mods step for a collection profile | missing | No Mods step; the setup has no collection choice. | `crates/raul-gui/src/pages/setup.rs:Setup::ui` |
 
 ## Home
 
@@ -131,15 +134,15 @@ Treat file references as starting points, not proof of every word.
 | F-PLAY-03 | Failed card | missing | No "Play stopped: N checks failed" card, reasons, Check again or first-failure fix. | `crates/raul-gui/src/pages/home.rs:Home::launch_panel` |
 | F-PLAY-04 | Starting and running | differs | Starting and Stop without confirm exist; no 1.5s "Loading your mods", session record or playtime toast. | `crates/raul-gui/src/pages/home.rs:Home::launch_panel`<br>`crates/raul-gui/src/pages/home.rs:Home::stop_game` |
 
-## Mods list
+## Installed page
 
 | Id | Function | State | What differs or is missing | Where in the app |
 |---|---|---|---|---|
-| F-MODS-01 | Page frame | differs | Header shows "{n} Mods, {e} enabled"; no tabs, profile pill, stable chip or untested card. | `crates/raul-gui/src/pages/mods.rs:Mods::state_line`<br>`crates/raul-gui/src/pages/mod.rs:Page::pinned` |
+| F-MODS-01 | Page frame | differs | Header shows "{n} Mods, {e} enabled"; no profile pill, stable chip or untested card. | `crates/raul-gui/src/pages/mods.rs:Mods::state_line`<br>`crates/raul-gui/src/pages/mod.rs:Page::pinned` |
 | F-MODS-02 | Search and filters | differs | Search matches names only, no highlighting; filters All/Enabled/Disabled, no counts or Attention. | `crates/raul-gui/src/pages/mods.rs:Mods::search`<br>`crates/raul-gui/crates/raul-ui-model/src/pages/mods.rs:State::visible` |
-| F-MODS-03 | Built-in engine section | missing | No foldable "Built into the engine" section, lock icon, "Built in" states or two links. | `crates/raul-gui/src/pages/mods.rs:Mods::ui` |
+| F-MODS-03 | Built into the engine group | missing | No foldable "Built into the engine" section, lock icon, "Built in" states or two links. | `crates/raul-gui/src/pages/mods.rs:Mods::ui` |
 | F-MODS-04 | Locked plugin lists | differs | All plugins in one load-order table; no Base game/TTW sections or bundled-plugin detail list. | `crates/raul-gui/src/pages/load_order.rs:LoadOrder::table`<br>`crates/raul-gui/src/pages/mods.rs:Mods::detail` |
-| F-MODS-05 | TTW row | differs | No pinned TTW row on Mods; separate flow, no Bundle tag, update buttons or per-profile switch. | `crates/raul-gui/src/pages/mods.rs:Mods::ui`<br>`crates/raul-gui/src/pages/ttw.rs:Ttw::ui` |
+| F-MODS-05 | Tale of Two Wastelands group | differs | No pinned TTW row on Mods; separate flow, no Bundle tag, update buttons or per-profile switch. | `crates/raul-gui/src/pages/mods.rs:Mods::ui`<br>`crates/raul-gui/src/pages/ttw.rs:Ttw::ui` |
 | F-MODS-06 | Groups | missing | No groups at all: no create/rename/delete, fold, tri-state switch, move, drag or Ungrouped. | `crates/raul-gui/src/pages/mods.rs:Mods::list` |
 | F-MODS-07 | Mod row | differs | Row has number, checkbox, name, tag; no grip, chevron, version, attention tag or fold-out. | `crates/raul-gui/src/pages/mods.rs:Mods::list`<br>`crates/raul-gui/src/pages/mods.rs:tag` |
 | F-MODS-08 | Mod details | differs | Detail shows state, priority, Enable/Disable, Move up/down, Remove; no What it does, Plugins, Options, Size, date. | `crates/raul-gui/src/pages/mods.rs:Mods::detail` |
@@ -158,7 +161,7 @@ Treat file references as starting points, not proof of every word.
 | F-INSTALL-04 | Install progress | differs | Inline status, no staged progress or Review return; Cancel stops job; no dialog scrim. | `crates/raul-gui/src/pages/mods_install.rs:Panel::running_ui`<br>`crates/raul-gui/src/pages/mods_install.rs:Panel::cancel` |
 | F-INSTALL-05 | Broken archive | differs | Failed phase shows error block plus Install/Close; no "Pick another". | `crates/raul-gui/src/pages/mods_install.rs:Panel::choosing`<br>`crates/raul-gui/crates/raul-ui-model/src/pages/mods_install.rs:State::failed` |
 
-## Test your setup
+## Benchmarks, Stability tests and Side by side
 
 | Id | Function | State | What differs or is missing | Where in the app |
 |---|---|---|---|---|
@@ -168,6 +171,7 @@ Treat file references as starting points, not proof of every word.
 | F-TEST-04 | Location pictures | missing | No location-pictures feature; "pictures" only in tests/snapshots.rs. | `crates/raul-gui/crates/raul-ui-model/src/pages/mod.rs:PageId` |
 | F-TEST-05 | Zoom and pan | missing | No zoom/pan code anywhere in the GUI. | `crates/raul-gui/src/pages/mod.rs` |
 | F-TEST-06 | Log | missing | No log page or viewer; no "Full log"/"Nothing matches." strings. | `crates/raul-gui/src/shell.rs` |
+| F-TEST-07 | Side by side compares two versions | missing | No side-by-side page; no per-side profile or version picker. | `crates/raul-gui/crates/raul-ui-model/src/pages/mod.rs:PageId` |
 
 ## Versions
 
@@ -176,6 +180,10 @@ Treat file references as starting points, not proof of every word.
 | F-VERS-01 | Version history | missing | "Versions" page is About/Update for the Toolbox itself; no change history, timeline or tags. | `crates/raul-gui/src/pages/versions.rs:TEXTS`<br>`crates/raul-ui-model/src/pages/versions.rs` |
 | F-VERS-02 | Revert | missing | Only Toolbox-update rollback ("Go back to version"); no Revert/Use-this-version for setup versions. | `crates/raul-gui/src/pages/versions.rs (GO_BACK)` |
 | F-VERS-03 | Revert to last stable | missing | Home has readiness rows only; no stable banner or revert-to-stable action. | `crates/raul-gui/src/pages/home.rs:TEXTS` |
+| F-VERS-04 | Changes bar | missing | No unsaved-changes bar and no save dialogs; setup versions do not exist in the app (F-VERS-01). | `crates/raul-gui/src/pages/versions.rs` |
+| F-VERS-05 | View changes dialog | missing | No change list, before and after lines or per-line undo. | `crates/raul-gui/src/pages/versions.rs` |
+| F-VERS-06 | Create new version dialog | missing | No naming dialog and no "Create new version" action. | `crates/raul-gui/src/pages/versions.rs` |
+| F-VERS-07 | Delete a version | missing | No version delete; setup versions do not exist in the app (F-VERS-01). | `crates/raul-gui/src/pages/versions.rs` |
 
 ## Profiles
 
@@ -195,7 +203,7 @@ Treat file references as starting points, not proof of every word.
 | F-LOAD-03 | Missing masters | missing | Field is parsed but never rendered; no red line or badge. | `crates/raul-gui/crates/raul-ui-service/src/conflicts.rs:masters_missing` |
 | F-LOAD-04 | Move plugins | missing | No drag, no Alt+↑/↓; plugins move only through the sort preview. | `crates/raul-gui/src/pages/load_order.rs:table` |
 | F-LOAD-05 | Sort | differs | Inline preview with moved rows, "Apply N moves", Cancel, "Already sorted"; different notes, no restore-point card. | `crates/raul-gui/src/pages/load_order.rs:tools,step_note` |
-| F-LOAD-06 | Page profile switch and untested card | missing | No profile pill (profiles internal) and no untested-change card anywhere. | `crates/raul-gui/crates/raul-ui-model/src/pages/mod.rs:PageId` |
+| F-LOAD-06 | Untested card | missing | No profile pill (profiles internal) and no untested-change card anywhere. | `crates/raul-gui/crates/raul-ui-model/src/pages/mod.rs:PageId` |
 
 ## LOD
 
@@ -207,6 +215,7 @@ Treat file references as starting points, not proof of every word.
 | F-LOD-04 | Quality presets | missing | No quality presets, estimates or "X GB · about N min" anywhere. | `crates/raul-gui/src/pages/lod_settings.rs` |
 | F-LOD-05 | LOD settings page | differs | Separate page exists with expert fields and Restore defaults (with confirm) and "Back to LOD"; no distance slider, texture presets, tree density or desert-plants switch. | `crates/raul-gui/src/pages/lod_settings.rs:TEXTS,RESTORE` |
 | F-LOD-06 | Details fold | missing | Built time and file count shown inline only; no details fold, quality/size, or per-profile LOD. | `crates/raul-gui/src/pages/lod.rs:existing_line` |
+| F-LOD-07 | A built LOD is reused | missing | No input record for a built LOD and no reuse; per-profile LOD is missing (F-LOD-06). | `crates/raul-gui/src/pages/lod.rs:existing_line` |
 
 ## TTW flow
 
@@ -223,10 +232,12 @@ Treat file references as starting points, not proof of every word.
 | Id | Function | State | What differs or is missing | Where in the app |
 |---|---|---|---|---|
 | F-SYSTEM-01 | Check for updates | differs | Manual "Check for updates" button only; no auto-run on open, no setting, throttle, "Checked N ago" or palette command. | `crates/raul-gui/src/pages/versions.rs:CHECK_UPDATES` |
-| F-SYSTEM-02 | Parts list | missing | Explicitly shows no Component versions; no six-part parts list. | `crates/raul-gui/src/pages/versions.rs (doc)` |
+| F-SYSTEM-02 | Toolbox and engine rows | missing | Explicitly shows no Component versions; no Toolbox and engine rows. | `crates/raul-gui/src/pages/versions.rs (doc)` |
 | F-SYSTEM-03 | Update | differs | Update via Download→Install→Restart with rollback UI; no Cancel and no "server didn't answer" banner. | `crates/raul-gui/src/pages/versions.rs (DOWNLOAD/INSTALL/RESTART/GO_BACK)` |
 | F-SYSTEM-04 | Engine builds | missing | No engine-builds list or Use/Remove actions. | `crates/raul-gui/src/pages/versions.rs` |
-| F-SYSTEM-05 | Masterlist | missing | Masterlist only mentioned as pinned during sort; no update section. | `crates/raul-gui/src/pages/versions.rs`<br>`crates/raul-gui/src/pages/load_order.rs:SORTING` |
+| F-SYSTEM-05 | LOOT sorting rules | missing | LOOT sorting rules only mentioned as pinned during sort; no update section. | `crates/raul-gui/src/pages/versions.rs`<br>`crates/raul-gui/src/pages/load_order.rs:SORTING` |
+| F-SYSTEM-05b | Update the engine on its own | missing | No engine row or engine update; the Toolbox update is the only update (F-SYSTEM-03). | `crates/raul-gui/src/pages/versions.rs` |
+| F-SYSTEM-06 | Update all | missing | No "Update all" button; the Toolbox update is the only one (F-SYSTEM-03). | `crates/raul-gui/src/pages/versions.rs` |
 
 ## Doctor
 
@@ -240,10 +251,29 @@ Treat file references as starting points, not proof of every word.
 
 | Id | Function | State | What differs or is missing | Where in the app |
 |---|---|---|---|---|
-| F-SETTINGS-01 | Game installations | differs | New Vegas (Required), Fallout 3 (Only for TTW), TTW installer rows exist as text fields saved on leave; no Browse…/Find buttons, no "Add". Since 7728d87 (#702) Settings also has a Nexus Mods section with the API key, which the demo does not show yet. | `crates/raul-gui/src/pages/settings.rs:form,path_field` |
+| F-SETTINGS-01 | Game installations | differs | New Vegas (Required), Fallout 3 (Only for TTW), TTW installer rows exist as text fields saved on leave; no Browse…/Find buttons, no "Add". Since 7728d87 (#702) Settings also has a Nexus Mods section with the API key, which the demo shows as Settings > Nexus Mods (F-NEXUS-01). | `crates/raul-gui/src/pages/settings.rs:form,path_field` |
 | F-SETTINGS-02 | Toolbox storage | missing | Storage folder row only; no free space, cache or "Clean up…". | `crates/raul-gui/src/pages/settings.rs:SECTION_STORAGE` |
-| F-SETTINGS-03 | Game settings for profile | missing | Settings page is paths only; no Look/Resolution/Upscaling/V-sync/Frame-rate settings. | `crates/raul-gui/src/pages/settings.rs:form` |
 | F-SETTINGS-04 | Updates setting | missing | No update-check setting exists. | `crates/raul-gui/src/pages/settings.rs` |
 | F-SETTINGS-05 | Appearance | missing | No High contrast, Larger text or Reduce motion options. | `crates/raul-gui/src/theme.rs` |
 | F-SETTINGS-06 | Section folds | missing | Section labels are static; only LOD settings has an "Advanced settings" disclosure. | `crates/raul-gui/src/shell.rs:section_label` |
+
+## Game settings
+
+| Id | Function | State | What differs or is missing | Where in the app |
+|---|---|---|---|---|
+| F-GAME-01 | Page and tabs | missing | No game settings page; the Settings page is paths only. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-02 | Options cards | missing | No Display, Graphics, Gameplay, Audio or Controls cards; no game options. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-03 | Display and window mode | missing | No display or window mode choice; the Settings page is paths only. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-04 | Frame rate limit and custom value | missing | No frame rate limit or custom value; the Settings page is paths only. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-05 | Match mouse sensitivity from another shooter | missing | No sensitivity matching; no Controls card. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-06 | INI files tab: lines and their owners | missing | No INI files tab and no line owners. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-07 | Mod INI files | missing | No view of the INI files of mods. | `crates/raul-gui/src/pages/settings.rs:form` |
+| F-GAME-08 | Unsaved settings bar | missing | No draft and no Unsaved settings bar; no Save changes. | `crates/raul-gui/src/pages/settings.rs:form` |
+
+## Collections
+
+| Id | Function | State | What differs or is missing | Where in the app |
+|---|---|---|---|---|
+| F-LISTS-13 | Add from Nexus | missing | No Add from Nexus in the window; `raul modlist` is on the command line only (`COMMANDS.md`). | none yet |
+| F-LISTS-14 | Enable a collection for the current profile | missing | No "Enable all for <profile>" in the window. | none yet |
 

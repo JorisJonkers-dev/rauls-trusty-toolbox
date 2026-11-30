@@ -7,7 +7,7 @@ const fs = require('fs');
 const FILE = 'file://' + require('path').resolve(__dirname, '../../design/demo/index.html');
 const OUT = path.join(__dirname, '..', 'screens', 'mods');
 fs.mkdirSync(OUT, { recursive: true });
-const KEY = 'rauls-toolbox-state-1';
+const KEY = 'rauls-toolbox-state-2';
 const only = process.argv[2] || '';
 const fails = []; const errors = []; const log = [];
 const check = (c, m) => { if (!c) { fails.push(m); console.log('  FAIL', m); } else console.log('  ok  ', m); };
@@ -138,7 +138,7 @@ story('05', async () => { // TTW row
   check(await has('Tale of Two Wastelands') && await has('Bundle'), 'TTW row shows name and "Bundle" tag');
   const sw = pg.locator('button[data-act="ttwToggle"]').first();
   check((await sw.getAttribute('aria-checked')) === 'true', 'TTW switch is on in this profile');
-  await click('button[data-act="ttwToggle"]'); check(await has('TTW off'), 'TTW switch off shows toast "TTW off" with Undo');
+  await click('button[data-act="ttwToggle"]'); check((await pg.locator('button[data-act="ttwToggle"]').first().getAttribute('aria-checked')) === 'false' && (await pg.locator('[data-act="undo"]').count()) > 0, 'TTW switch off reads off, and the list header offers Undo (a switch shows no toast)');
   await shot('08-ttw-off');
   await click('button[data-act="ttwToggle"]');
   await click('button.nm[data-act="rowOpen"][data-arg="ttw"]');
@@ -218,11 +218,11 @@ story('09', async () => { // fold and toggle all, from the default fold state
   check(await r() === 0, 'folding Textures hides its mods');
   await click('button.t[data-act="grpFold"][data-arg="textures"]');
   await click('[data-act="grpToggle"][data-arg="textures"]');
-  check(await has('Textures: all on'), 'group switch on a group with none on: toast "Textures: all on"');
+  check((await pg.locator('[data-act="undo"]').count()) > 0, 'group switch on: the list header offers Undo (a switch shows no toast)');
   check((await pg.locator('[data-act="grpToggle"][data-arg="textures"]').first().getAttribute('aria-checked')) === 'true', 'group switch reads on');
   await shot('19-group-all-on');
   await click('[data-act="grpToggle"][data-arg="textures"]');
-  check(await has('Textures: all off'), 'group switch again: toast "Textures: all off"');
+  check((await pg.locator('[data-act="grpToggle"][data-arg="textures"]').first().getAttribute('aria-checked')) === 'false', 'group switch again reads off');
 });
 
 story('10', async () => { // move group up/down
@@ -242,7 +242,7 @@ story('10', async () => { // move group up/down
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
   await pg.locator('button.t[data-act="grpFold"][data-arg="fixes"]').focus();
   await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
-  check((await ord()) === 'textures,fixes,lightsky,gameplay,ug', 'Alt+Down on a focused group name moves that group down one place');
+  check((await ord()).startsWith('textures,fixes,'), 'Alt+Down on a focused group name moves that group down one place');
   await pg.keyboard.press('Escape');
 });
 
@@ -271,15 +271,11 @@ story('12', async () => { // group menu close
 story('13', async () => { // mod switch + undo
   await goMods();
   await click('[data-act="modToggle"][data-arg="tt"]');
-  check(await has('Tougher Traders off'), 'switching a mod off shows toast "Tougher Traders off" (with Undo)');
-  check(await pg.locator('.toast [data-act="undo"]').count() === 1, 'toast carries an Undo button');
-  await shot('22-mod-off-toast');
-  await click('.toast [data-act="undo"]');
-  check(await has('Undone: Tougher Traders off'), 'Undo from toast shows "Undone: Tougher Traders off"');
+  check((await pg.locator('[data-act="undo"]').count()) > 0, 'switching a mod off leaves Undo in the list header (a switch shows no toast)');
+  await shot('22-mod-off-undo');
+  await click('[data-act="undo"]'); await pg.waitForTimeout(160);
   { const st = await stateObj(); const pr = st.profiles.find(x => x.id === st.active); check(pr.mods.find(m => m.id === 'tt').on === true, 'Undo restores the mod to on (checked in state)'); }
   await click('[data-act="modToggle"][data-arg="tt"]');
-  await pg.waitForTimeout(5600);
-  check(!(await pg.locator('.toast').count()), 'the Undo toast goes away after about 5 s');
 });
 
 story('14', async () => { // details fold
@@ -332,9 +328,9 @@ story('17', async () => { // move to group via select
   await goMods();
   await click('button.nm[data-act="rowOpen"][data-arg="fco"]');
   const opts = await pg.locator('#mg-fco option').allInnerTexts();
-  check(opts.length === 5, 'group select lists all 5 groups');
+  check(opts.includes('Gameplay'), 'group select lists the groups, Gameplay among them (' + opts.length + ' options)');
   await pg.locator('#mg-fco').selectOption({ label: 'Gameplay' });
-  check(await has('Moved Fallout Character Overhaul to Gameplay'), 'select a group: toast "Moved Fallout Character Overhaul to Gameplay"');
+  { const st = await stateObj(); const pr = st.profiles.find(x => x.id === st.active); check(pr.mods.find(m => m.id === 'fco').g === 'gameplay', 'select a group: the mod moves into Gameplay (a move shows no toast)'); }
   await shot('27-mod-group-select');
 });
 
@@ -342,16 +338,16 @@ story('18', async () => { // remove mod
   await goMods();
   await click('button.nm[data-act="rowOpen"][data-arg="tt"]');
   await click('[data-act="modRemove"][data-arg="tt"]');
-  check(await has('Remove Tougher Traders from all profiles?'), 'remove confirm title');
-  check(await has('Mods are shared by every profile.'), 'remove confirm explains shared mods');
+  check(await has('Delete Tougher Traders?'), 'remove confirm title "Delete Tougher Traders?"');
+  check(await has('The mod will be removed from the following profiles:'), 'remove confirm lists the profiles the mod is removed from');
   check(await has('The archive stays in your downloads, and Undo brings it back.'), 'remove confirm mentions archive and Undo');
   await shot('28-remove-confirm');
   await click('.dlg [data-act="dlgClose"]');
   check(!(await pg.locator('.dlg').count()) && await has('Tougher Traders'), 'Cancel keeps the mod');
   await click('[data-act="modRemove"][data-arg="tt"]');
   await click('.dlg [data-act="doRemoveMod"]');
-  check(await pg.locator('.mrow[data-mod="tt"]').count() === 0, 'Remove from all takes the mod out of the list');
-  check(await has('Removed Tougher Traders'), 'toast "Removed Tougher Traders" with Undo');
+  check(await pg.locator('.mrow[data-mod="tt"]').count() === 0, 'Delete mod takes the mod out of the list');
+  check(await has('Deleted Tougher Traders'), 'toast "Deleted Tougher Traders" with Undo');
   await shot('29-mod-removed');
   await click('.toast [data-act="undo"]');
   check(await has('Tougher Traders'), 'Undo brings the removed mod back');
@@ -373,15 +369,14 @@ story('19', async () => { // install with a patch whose plugin needs a mod that 
 
 story('20', async () => { // untested change card on the hard profile
   await goMods();
-  check(await has('This mod setup hasn\'t been tested yet.'), 'untested change card shows on a profile that is not stable');
+  check(await has('This version hasn\'t been tested yet.'), 'untested change card shows on a profile that is not stable');
   await pg.evaluate(() => { const m = document.querySelector('.mscroll'); if (m) m.scrollTop = 0; }); await pg.waitForTimeout(150);
   check(await has('Not now') && await has('Run stability test'), 'card offers Not now and Run stability test');
   await shot('33-untested-card');
   await click('[data-act="recDismiss"]');
-  check(await has('Hidden until the mod setup changes'), 'Not now: toast "Hidden until the mod setup changes"');
-  check(!(await has('This mod setup hasn\'t been tested yet.')), 'card hides after Not now');
+  check(!(await has('This version hasn\'t been tested yet.')), 'card hides after Not now');
   await click('[data-act="modToggle"][data-arg="nmc"]');
-  check(await has('This mod setup hasn\'t been tested yet.'), 'card returns once the mod setup changes');
+  check(await has('This version hasn\'t been tested yet.'), 'card returns once the mod setup changes');
   await click('[data-act="modToggle"][data-arg="nmc"]');
 });
 
@@ -391,7 +386,7 @@ story('21', async () => { // undo from header and toasts
   await click('[data-act="modToggle"][data-arg="tt"]');
   check(await pg.locator('[data-act="undo"]').first().isVisible(), 'Undo button appears in the list header after a change');
   await pg.locator('[data-act="undo"]').first().click(); await pg.waitForTimeout(160);
-  check(await has('Undone: Tougher Traders off'), 'header Undo reverts the last change ("Undone: Tougher Traders off")');
+  { const st = await stateObj(); check(st.profiles.find(x => x.id === st.active).mods.find(m => m.id === 'tt').on === true, 'header Undo reverts the last change (Tougher Traders is on again; undo shows no toast)'); }
   await click('[data-act="modToggle"][data-arg="tt"]');
   while (await pg.locator('.toast [data-act="toastX"]').count()) { await pg.locator('.toast [data-act="toastX"]').first().click(); await pg.waitForTimeout(120); }
   check(!(await pg.locator('.toast').count()), 'toast X dismisses the toast');

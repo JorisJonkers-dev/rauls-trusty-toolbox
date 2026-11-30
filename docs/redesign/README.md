@@ -6,7 +6,7 @@ Everything needed to make the egui app work and look like the clickable demo. Th
 
 | Part | What it is |
 |---|---|
-| `FUNCTIONALITY.md` | The final inventory: 141 functions with stable ids `F-<AREA>-NN`, demo handlers, story ids and screenshots. |
+| `FUNCTIONALITY.md` | The final inventory: 161 functions with stable ids `F-<AREA>-NN`, demo handlers, story ids and screenshots. |
 | `SPEC.md` | Colours, type, spacing, sizes, alignment, animations, focus and keyboard rules, product rules, and where the demo implements each. |
 | `USE-CASES.md` | The user stories grouped into end-to-end use cases. |
 | `GAP-AUDIT.md` | The current app against each function: exists, differs or missing, with file references. |
@@ -15,7 +15,7 @@ Everything needed to make the egui app work and look like the clickable demo. Th
 | `COMMANDS.md` | Every `raul` command and every GUI registry command against the demo screen that shows it, `missing`, or `CLI only on purpose`. |
 | `DEMO-BUGS.md` | Things that look like demo bugs, each with a decision to take. |
 | `../design/demo/` | The clickable demo (not copied here). `index.html` is built from `src/` by `build.sh`. `test/` holds the demo's own checks. |
-| `../design/screenshots/` | The design pictures, numbered: 1 to 89 for the first demo and 90 to 137 for the Mod lists work (not copied here). |
+| `../design/screenshots/` | The design pictures, numbered: 1 to 89 for the first demo and 90 to 137 for the collections work (not copied here). |
 | `stories/` | 143 user stories in six areas (start, mods, tests, pages, shell, lists). |
 | `features/` | One Gherkin feature per area, one scenario per story, tagged with the story id. |
 | `screens/` | 232 pictures taken while walking each story. |
