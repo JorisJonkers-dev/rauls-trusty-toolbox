@@ -19,9 +19,12 @@ use std::sync::Arc;
 
 /// The pages (slugs of their fixtures) whose layout does not follow the constants yet. Remove a page from this list
 /// when it is converted; do not add one.
-const NOT_CONVERTED: &[&str] = &["settings"];
+const NOT_CONVERTED: &[&str] = &[];
 
 const WINDOW: [f32; 2] = [1280.0, 800.0];
+/// The height the measurement draws a page in: tall enough for the longest page, so every block is drawn. A card
+/// that starts below the bottom of a short window is not drawn at all, and its rows would count as loose.
+const MEASURE_HEIGHT: f32 = 3200.0;
 const SIDEBAR: f32 = 216.0;
 
 /// The width the sidebar takes: the wizard has none.
@@ -69,25 +72,6 @@ fn measure(
     for clipped in &h.output().shapes {
         flatten(&clipped.shape, &mut rects);
     }
-    // A dialog (radius 20, a `raise` panel taller than a pill) is not the page: what it holds is left out.
-    let dialogs: Vec<egui::Rect> = rects
-        .iter()
-        .filter(|r| {
-            r.fill == t.raise.color()
-                && r.corner_radius.nw == 20
-                && r.rect.height() > 2.0 * layout::SEARCH_HEIGHT
-                && r.rect.width() >= 300.0
-        })
-        .map(|r| r.rect)
-        .collect();
-    let rects: Vec<_> = rects
-        .into_iter()
-        .filter(|r| {
-            !dialogs
-                .iter()
-                .any(|d| d.contains_rect(r.rect) && *d != r.rect)
-        })
-        .collect();
     let mut blocks = Vec::new();
     let mut tile = None;
     let mut steps = None;
@@ -119,7 +103,7 @@ fn measure(
             && radius == layout::ROW_RADIUS
             && wide
         {
-            // An open row (`.mrow.open`) is a row filled `sel`.
+            // A selected or open row (`.mrow.open`, a moved row in the sort preview) is a row filled `sel`.
             blocks.push(Block {
                 rect: r.rect,
                 card: false,
@@ -163,9 +147,6 @@ fn measure(
         card: true,
         bar: true,
     }));
-    // Below the window nothing is drawn or measured: the background of a card there is not painted at all, so its
-    // rows would look like loose rows.
-    blocks.retain(|b| b.rect.top() < WINDOW[1]);
     blocks.sort_by(|a, b| a.rect.top().total_cmp(&b.rect.top()));
     (blocks, tile, steps)
 }
@@ -315,10 +296,12 @@ fn every_page_fixture_follows_the_layout_constants_or_is_on_the_list() {
             fixture,
             Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get", "mods-list"]),
         );
-        let mut h = Harness::builder().with_size(WINDOW).build_eframe(|cc| {
-            raul_gui::set_up(&cc.egui_ctx);
-            app
-        });
+        let mut h = Harness::builder()
+            .with_size([WINDOW[0], MEASURE_HEIGHT])
+            .build_eframe(|cc| {
+                raul_gui::set_up(&cc.egui_ctx);
+                app
+            });
         h.run_steps(5);
         let (blocks, tile, steps) = measure(&h, &slug);
         let found = problems(&slug, &blocks, tile, steps);

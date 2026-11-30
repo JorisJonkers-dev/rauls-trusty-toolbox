@@ -291,14 +291,23 @@ impl Dialogs {
                         if primary.inner.clicked() {
                             chosen = Some(Answer::Confirmed);
                         }
-                        // Cancel is plain text beside the action, as the demo draws it.
+                        // Cancel is the demo's ghost button: muted text, no fill, the kit's 18 px of padding.
                         let cancel = egui::Button::new(
                             egui::RichText::new(crate::catalogue::CANCEL)
+                                .color(tokens.muted.color())
                                 .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
                         )
                         .frame(false)
                         .min_size(egui::vec2(0.0, 40.0));
-                        if !dialog.busy && ui.add(cancel).clicked() {
+                        if !dialog.busy
+                            && ui
+                                .scope(|ui| {
+                                    ui.spacing_mut().button_padding.x = 18.0;
+                                    ui.add(cancel)
+                                })
+                                .inner
+                                .clicked()
+                        {
                             chosen = Some(Answer::Closed);
                         }
                     } else if button(ui, ButtonKind::Primary, crate::catalogue::CLOSE).clicked() {

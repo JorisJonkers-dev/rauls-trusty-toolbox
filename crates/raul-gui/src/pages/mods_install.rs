@@ -200,6 +200,8 @@ pub struct Panel {
     shown: Option<(String, String)>,
     /// The picture shows at full size over the dialog.
     zoomed: bool,
+    /// The frame the full size picture was opened in: the click that opened it must not also close it.
+    zoomed_at: u64,
     /// When the job that runs began.
     started: Option<Instant>,
     /// A stop was asked while the job ran.
@@ -1117,6 +1119,7 @@ impl Panel {
             // The picture shown by default (no option pointed at yet) is the one that opens.
             self.shown = Some(key);
             self.zoomed = true;
+            self.zoomed_at = ui.ctx().cumulative_frame_nr();
         }
     }
 
@@ -1150,7 +1153,7 @@ impl Panel {
                 ui.add_space(6.0);
                 ui.label(RichText::new(&key.1).color(t.text.color()));
             });
-        if response.should_close() {
+        if response.should_close() && ctx.cumulative_frame_nr() > self.zoomed_at + 1 {
             self.zoomed = false;
         }
     }

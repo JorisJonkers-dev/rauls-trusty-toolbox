@@ -79,9 +79,35 @@ crate::texts!(TEXTS {
     OPEN_ABOUT = "About and notices";
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
-    LABEL_NEXUS_KEY = "API key";
-    HINT_NEXUS_KEY = "Never shown after you save it";
-    NEXUS_KEY_HINT_TEXT = "Paste your Nexus Mods API key";
+    LABEL_NEXUS_KEY = "Nexus key";
+    HINT_NEXUS_KEY = "Checks your account. Automatic downloads with Premium are planned.";
+    NEXUS_KEY_HINT_TEXT = "Paste your key";
+    NEXUS_GET_KEY = "Get your key";
+    NEXUS_REPLACE = "Replace";
+    NEXUS_REMOVE = "Remove…";
+    NEXUS_MASK = "••••••••••••••••";
+    NEXUS_MASK_NAME = "A key is saved. It is never shown.";
+    NEXUS_OUTSIDE = "Set outside the Toolbox";
+    NEXUS_SAVING_SHORT = "Saving…";
+    NEXUS_CLEARING_SHORT = "Removing…";
+    NEXUS_CHECKING_SHORT = "Checking…";
+    NEXUS_NOT_CHECKED_SHORT = "Not checked";
+    NEXUS_PREMIUM = "Premium";
+    NEXUS_FREE = "Free";
+    NEXUS_KEY_SAVED = "Key saved";
+    NEXUS_PLANNED = "Planned";
+    NEXUS_BY_HAND = "By hand";
+    NEXUS_NOT_KNOWN = "Not known yet";
+    NEXUS_ENV_HINT = "Change it where it is set";
+    NEXUS_NO_KEYRING_HINT = "This computer has no keyring";
+    NEXUS_DOWNLOADS_PLANNED = "Planned: the Toolbox will download the files of a Mod list for you. Until then you download by hand.";
+    NEXUS_DOWNLOADS_HAND = "Free accounts download by hand. The Toolbox picks the file up.";
+    NEXUS_REMOVE_TITLE = "Remove the Nexus key?";
+    NEXUS_REMOVE_BODY = "The Toolbox forgets the key. Files you downloaded stay.";
+    NEXUS_REMOVE_ACTION = "Remove key";
+    LABEL_NEXUS_ACCOUNT = "Account";
+    LABEL_NEXUS_DOWNLOADS = "Downloads";
+    CANCEL = "Cancel";
     NEXUS_KEY_SAVED_HINT_TEXT = "A key is saved; paste a new one to replace it";
     NEXUS_SAVE = "Save";
     NEXUS_SAVE_FILE = "Save in a file";
@@ -92,12 +118,12 @@ crate::texts!(TEXTS {
     NEXUS_CLEARING = "Removing the key";
     NEXUS_CHECKING = "Asking Nexus Mods";
     NEXUS_NO_KEY = "No key saved";
-    NEXUS_IN_KEYRING = "Saved in the system keyring";
-    NEXUS_IN_FILE = "Saved in a key file only you can read";
-    NEXUS_FROM_ENV = "Taken from the NEXUS_API_KEY environment variable";
+    NEXUS_IN_KEYRING = "Your system keyring";
+    NEXUS_IN_FILE = "A private file only you can read";
+    NEXUS_FROM_ENV = "The NEXUS_API_KEY setting of this computer";
     NEXUS_ENV_FIRST = "NEXUS_API_KEY is set, and it is used instead of a saved key. Unset it where you set it to use the saved key.";
     NEXUS_NO_KEYRING = "No system keyring is available here, so Save keeps the key in a file in the settings folder that only you can read. You can also set the NEXUS_API_KEY environment variable before you start the Toolbox.";
-    LABEL_NEXUS_KEPT = "Key";
+    LABEL_NEXUS_KEPT = "Kept in";
     LABEL_NEXUS_USER = "Account";
     LABEL_NEXUS_PREMIUM = "Premium";
     LABEL_NEXUS_CHECKED = "Last checked";
@@ -138,6 +164,11 @@ crate::errors!(ERRORS {
     );
 });
 
+/// The id of the dialog that asks whether to remove the Nexus key.
+const NEXUS_REMOVE_DIALOG: &str = "settings-nexus-remove";
+/// The page of Nexus Mods where a person makes an API key.
+const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api";
+
 /// The Settings page.
 #[derive(Debug, Default)]
 pub struct Settings {
@@ -147,6 +178,8 @@ pub struct Settings {
     pub display: super::game_display::GameDisplay,
     /// The Nexus API key section: its status, what is typed and what runs.
     pub nexus: nexus::State,
+    /// Whether the saved key is being replaced: the field shows again.
+    nexus_replacing: bool,
     /// Whether TTW is installed as a Mod; `None` until the mod list was read.
     ttw_installed: Option<bool>,
     pending: Pending<Job>,
@@ -485,6 +518,18 @@ impl Settings {
         }
     }
 
+    /// What a refused or failed save says, in a block under the card of its row (a row's card holds rows only).
+    fn path_errors(&mut self, ui: &mut egui::Ui, keys: &[Key]) {
+        let t = theme::display(ui.ctx()).tokens();
+        for key in keys {
+            if let Some(f) = self.state.field_mut(*key)
+                && let Save::Refused(why) | Save::Failed(why) = &f.save
+            {
+                error_block(ui, &t, &NOT_SAVED, Some(why));
+            }
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: Option<&str>) {
         let mut leave = None;
@@ -528,6 +573,7 @@ impl Settings {
                 }
             }
         });
+        self.path_errors(ui, &[Key::NewVegas, Key::Fallout3, Key::TtwPackage]);
         section(ui, "storage", SECTION_STORAGE, |ui| {
             if let Some(f) = self.state.field_mut(Key::StorageRoot) {
                 let act = path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true, false, dialog);
@@ -550,6 +596,7 @@ impl Settings {
                 }
             }
         });
+        self.path_errors(ui, &[Key::StorageRoot]);
         if let Some(key) = browse {
             self.browse(cx, key);
         }
@@ -637,6 +684,43 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
 /// the window and saved in the state file.
 pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     section_counted(ui, id, title, None, body);
+}
+
+/// A foldable section card with a tag at the right end of its header, left of the chevron (the demo's `sech` extra).
+pub(crate) fn section_tagged(
+    ui: &mut egui::Ui,
+    id: &str,
+    title: &str,
+    tag: Option<(Tone, Option<Icon>, &str)>,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
+    widgets::card(ui, |ui| {
+        let header = widgets::section_header_open(ui, title, Some(open));
+        if header.clicked() {
+            open = !open;
+        }
+        if let Some((tone, icon, text)) = tag {
+            let area = egui::Rect::from_min_max(
+                header.rect.left_top(),
+                egui::pos2(header.rect.right() - 44.0 - 8.0, header.rect.bottom()),
+            );
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(area)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            widgets::tag_icon(&mut child, tone, icon, text);
+        }
+        if open {
+            body(ui);
+        }
+    });
+    let mut all = folds(ui.ctx());
+    if all.get(id).copied().unwrap_or(true) != open {
+        all.insert(id.to_owned(), open);
+        set_folds(ui.ctx(), all);
+    }
 }
 
 /// A foldable section card that also shows how many rows it holds, left of the chevron (the demo's `sech` count).
@@ -782,10 +866,6 @@ fn path_row(
             act.leave = true;
         }
     });
-    if let Save::Refused(why) | Save::Failed(why) = &f.save {
-        let t = theme::display(ui.ctx()).tokens();
-        error_block(ui, &t, &NOT_SAVED, Some(why));
-    }
     act
 }
 
@@ -829,13 +909,23 @@ struct PathAction {
 impl Settings {
     /// The Nexus Mods API key: a field that never shows what is stored, Save, Clear and Check, and what is known
     /// about the key and its account (docs/adr/0024).
+    #[allow(clippy::too_many_lines)]
     fn nexus_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         if self.nexus.status == Fetch::Idle {
             self.start_nexus(cx, Op::Idle);
         }
+        // The confirmation of Remove: the key is forgotten only when it is confirmed.
+        if cx.dialogs.take_answer(NEXUS_REMOVE_DIALOG) == Some(crate::dialog::Answer::Confirmed) {
+            self.start_nexus(cx, Op::Clearing);
+        }
         let mut ask = None;
-        section(ui, "nexus", SECTION_NEXUS, |ui| {
+        let mut remove = false;
+        let tag = match &self.nexus.status {
+            Fetch::Ready(status) => Some(nexus_badge(status, self.nexus.failed.is_some())),
+            _ => None,
+        };
+        section_tagged(ui, "nexus", SECTION_NEXUS, tag, |ui| {
             let status = match &self.nexus.status {
                 Fetch::Idle | Fetch::Loading => {
                     waiting(ui, &t, NEXUS_READING, &Command::config_list());
@@ -852,145 +942,241 @@ impl Settings {
             };
             let busy = self.nexus.busy();
             let typed = !self.nexus.draft.is_empty();
+            let field = !status.key_set() || self.nexus_replacing;
             let mut enter = false;
+            let mut replace = None;
             Row {
                 title: LABEL_NEXUS_KEY,
                 sub: Some(HINT_NEXUS_KEY),
                 selected: false,
             }
-            .show(ui, |ui| {
-                // Right to left: the buttons first, then the field takes what is left.
-                nexus_buttons(ui, &status, busy, typed, &mut ask);
-                let hint = if status.key_set() {
-                    NEXUS_KEY_SAVED_HINT_TEXT
-                } else {
-                    NEXUS_KEY_HINT_TEXT
-                };
-                // The key is typed into a masked field and never drawn back: what is stored is not read into the
-                // window.
-                quiet_edit(ui);
-                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                    .password(true)
-                    .hint_text(hint)
-                    .desired_width((ui.available_width() - 200.0).clamp(80.0, 340.0));
-                let response = ui.add_enabled(!busy, edit).accessible_name(LABEL_NEXUS_KEY);
-                enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            .show(ui, |ui| match (self.nexus.op, field) {
+                (Op::Saving, _) => super::home::mark_truncated(
+                    ui,
+                    &t,
+                    super::home::Mark::Working,
+                    NEXUS_SAVING_SHORT,
+                ),
+                (Op::Clearing, _) => super::home::mark_truncated(
+                    ui,
+                    &t,
+                    super::home::Mark::Working,
+                    NEXUS_CLEARING_SHORT,
+                ),
+                (_, true) => {
+                    // Right to left: Save first, then the way to the key, then the field takes what is left.
+                    let save = if status.saves_to_file() {
+                        NEXUS_SAVE_FILE
+                    } else {
+                        NEXUS_SAVE
+                    };
+                    ui.add_enabled_ui(typed && !busy, |ui| {
+                        if widgets::small_button(ui, ButtonKind::Primary, save).clicked() {
+                            ask = Some(Op::Saving);
+                        }
+                    });
+                    if self.nexus_replacing
+                        && widgets::small_button(ui, ButtonKind::Ghost, CANCEL).clicked()
+                    {
+                        replace = Some(false);
+                    }
+                    if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET_KEY)
+                        .clicked()
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(NEXUS_KEY_PAGE));
+                    }
+                    let hint = if status.key_set() {
+                        NEXUS_KEY_SAVED_HINT_TEXT
+                    } else {
+                        NEXUS_KEY_HINT_TEXT
+                    };
+                    // The key is typed into a masked field and never drawn back: what is stored is not read into
+                    // the window.
+                    quiet_edit(ui);
+                    let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
+                        .password(true)
+                        .hint_text(hint)
+                        .desired_width((ui.available_width() - 200.0).clamp(80.0, 250.0));
+                    let response = ui.add_enabled(!busy, edit).accessible_name(LABEL_NEXUS_KEY);
+                    enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                }
+                (_, false) => {
+                    let outside = status.source == Some(Source::Env);
+                    ui.add_enabled_ui(!outside && !busy, |ui| {
+                        if widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Ghost,
+                            Some(Icon::Trash),
+                            NEXUS_REMOVE,
+                        )
+                        .clicked()
+                        {
+                            remove = true;
+                        }
+                        if widgets::small_button(ui, ButtonKind::Ghost, NEXUS_REPLACE).clicked() {
+                            replace = Some(true);
+                        }
+                    });
+                    // What is stored is never read, so the field shows a mask and nothing of the key.
+                    let text = if outside { NEXUS_OUTSIDE } else { NEXUS_MASK };
+                    nexus_mask(ui, &t, text);
+                }
             });
+            if let Some(on) = replace {
+                self.nexus_replacing = on;
+                self.nexus.draft.0.clear();
+            }
+            if remove {
+                cx.dialogs.open(crate::dialog::Dialog {
+                    danger: true,
+                    ..crate::dialog::Dialog::confirm(
+                        NEXUS_REMOVE_DIALOG,
+                        NEXUS_REMOVE_TITLE,
+                        NEXUS_REMOVE_BODY,
+                        NEXUS_REMOVE_ACTION,
+                    )
+                });
+            }
             if enter && typed && !busy {
                 ask = Some(Op::Saving);
             }
-            let working = match self.nexus.op {
-                Op::Idle => None,
-                Op::Saving => Some(NEXUS_SAVING),
-                Op::Clearing => Some(NEXUS_CLEARING),
-                Op::Checking => Some(NEXUS_CHECKING),
-            };
-            if let Some(word) = working {
-                super::home::mark_truncated(ui, &t, super::home::Mark::Working, word);
-            }
-            if let Some(why) = &self.nexus.failed {
+            if let Some(why) = &self.nexus.failed
+                && self.nexus.op == Op::Idle
+                && !status.key_set()
+            {
                 error_block(ui, &t, &NEXUS_FAILED, Some(why));
             }
-            nexus_status(ui, &t, &status);
+            if status.key_set() && !field {
+                self.nexus_account(ui, &t, &status, busy, &mut ask);
+            }
+            if let Some(problem) = &status.problem {
+                error_block(ui, &t, &NEXUS_UNREAD, Some(problem));
+            }
         });
         if let Some(ask) = ask {
             self.start_nexus(cx, ask);
         }
     }
-}
 
-/// Save, Clear and Check, laid out right to left. Enter in the key field counts as Save once something is typed.
-fn nexus_buttons(
-    ui: &mut egui::Ui,
-    status: &KeyStatus,
-    busy: bool,
-    typed: bool,
-    ask: &mut Option<Op>,
-) {
-    let save = if status.saves_to_file() {
-        NEXUS_SAVE_FILE
-    } else {
-        NEXUS_SAVE
-    };
-    let mut button = |ui: &mut egui::Ui, on: bool, kind, label, op| {
-        ui.add_enabled_ui(on && !busy, |ui| {
-            if widgets::small_button(ui, kind, label).clicked() {
-                *ask = Some(op);
+    /// The rows under the key once there is one: the account and its Check, where the key is kept and what the
+    /// downloads are.
+    fn nexus_account(
+        &self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        status: &KeyStatus,
+        busy: bool,
+        ask: &mut Option<Op>,
+    ) {
+        let checking = self.nexus.op == Op::Checking;
+        let premium = status.is_premium;
+        let user = status.user_name.as_deref();
+        let failed = self.nexus.failed.as_deref();
+        Row {
+            title: LABEL_NEXUS_ACCOUNT,
+            sub: failed,
+            selected: false,
+        }
+        .show(ui, |ui| {
+            ui.add_enabled_ui(!busy, |ui| {
+                if widgets::small_button_icon(
+                    ui,
+                    ButtonKind::Ghost,
+                    Some(Icon::Refresh),
+                    NEXUS_CHECK,
+                )
+                .clicked()
+                {
+                    *ask = Some(Op::Checking);
+                }
+            });
+            if checking {
+                super::home::mark(ui, t, super::home::Mark::Working, NEXUS_CHECKING_SHORT);
+            } else if failed.is_some() {
+                super::home::mark(ui, t, super::home::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
+            } else if let Some(p) = premium {
+                if let Some(name) = user {
+                    ui.label(RichText::new(name).strong());
+                }
+                if p {
+                    widgets::tag_icon(ui, Tone::Ok, Some(Icon::Star), NEXUS_PREMIUM);
+                } else {
+                    widgets::tag(ui, Tone::Info, NEXUS_FREE);
+                }
+            } else {
+                super::home::mark(ui, t, super::home::Mark::Unset, NEXUS_NOT_CHECKED);
             }
         });
-    };
-    button(ui, typed, ButtonKind::Primary, save, Op::Saving);
-    button(
-        ui,
-        status.key_set(),
-        ButtonKind::Ghost,
-        NEXUS_CHECK,
-        Op::Checking,
-    );
-    button(
-        ui,
-        status.key_set(),
-        ButtonKind::Ghost,
-        NEXUS_CLEAR,
-        Op::Clearing,
-    );
+        let (kept, kept_icon, hint) = match status.source {
+            Some(Source::Env) => (NEXUS_FROM_ENV, Icon::Lock, NEXUS_ENV_HINT),
+            Some(Source::File) => (
+                NEXUS_IN_FILE,
+                Icon::Key,
+                if status.keyring_available {
+                    ""
+                } else {
+                    NEXUS_NO_KEYRING_HINT
+                },
+            ),
+            _ => (NEXUS_IN_KEYRING, Icon::Key, ""),
+        };
+        Row {
+            title: LABEL_NEXUS_KEPT,
+            sub: (!hint.is_empty()).then_some(hint),
+            selected: false,
+        }
+        .show(ui, |ui| {
+            widgets::tag_icon(ui, Tone::Neutral, Some(kept_icon), kept);
+        });
+        // Automatic downloads are planned (#685): the page says so and nothing here pretends otherwise.
+        let (sub, tag_text, tone, icon) = match premium {
+            Some(true) => (
+                NEXUS_DOWNLOADS_PLANNED,
+                NEXUS_PLANNED,
+                Tone::Info,
+                Some(Icon::Clock),
+            ),
+            Some(false) => (NEXUS_DOWNLOADS_HAND, NEXUS_BY_HAND, Tone::Info, None),
+            None => ("", NEXUS_NOT_KNOWN, Tone::Neutral, None),
+        };
+        Row {
+            title: LABEL_NEXUS_DOWNLOADS,
+            sub: (!sub.is_empty()).then_some(sub),
+            selected: false,
+        }
+        .show(ui, |ui| {
+            widgets::tag_icon(ui, tone, icon, tag_text);
+        });
+    }
 }
 
-/// What is known about the key and its account: where it is kept, who it belongs to, whether that account is
-/// premium and when Nexus Mods last said so, and what to do when there is no keyring.
-fn nexus_status(ui: &mut egui::Ui, t: &Tokens, status: &KeyStatus) {
-    let (kept, tone) = match status.source {
-        None => (NEXUS_NO_KEY, Tone::Neutral),
-        Some(Source::Keyring) => (NEXUS_IN_KEYRING, Tone::Ok),
-        Some(Source::File) => (NEXUS_IN_FILE, Tone::Ok),
-        Some(Source::Env) => (NEXUS_FROM_ENV, Tone::Ok),
-    };
-    if !status.keyring_available {
-        ui.label(RichText::new(NEXUS_NO_KEYRING).color(t.muted.color()));
+/// The mask in the place of a saved key: a dark inset like the field, with nothing of the key.
+fn nexus_mask(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    let width = 250.0;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 40.0), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 12.0, t.sunk.color());
+    ui.painter().text(
+        egui::pos2(rect.left() + 14.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        egui::FontId::monospace(theme::base(ui.ctx())),
+        t.text.color(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NEXUS_MASK_NAME));
+}
+
+/// The tag at the right end of the Nexus section's header: where the key stands.
+fn nexus_badge(status: &KeyStatus, failed: bool) -> (Tone, Option<Icon>, &'static str) {
+    if !status.key_set() {
+        return (Tone::Neutral, None, NEXUS_NO_KEY);
     }
-    Row {
-        title: LABEL_NEXUS_KEPT,
-        sub: Some(HINT_NEXUS_KEPT),
-        selected: false,
+    if failed {
+        return (Tone::Warn, None, NEXUS_NOT_CHECKED_SHORT);
     }
-    .show(ui, |ui| {
-        widgets::tag(ui, tone, kept).on_hover_text(kept);
-    });
-    if status.key_set() {
-        let user = status.user_name.as_deref();
-        let premium = status
-            .is_premium
-            .map(|p| if p { NEXUS_YES } else { NEXUS_NO });
-        let checked = status.checked_at.map(nexus::utc_text);
-        for (label, hint, value) in [
-            (LABEL_NEXUS_USER, HINT_NEXUS_USER, user),
-            (LABEL_NEXUS_PREMIUM, HINT_NEXUS_PREMIUM, premium),
-            (LABEL_NEXUS_CHECKED, HINT_NEXUS_CHECKED, checked.as_deref()),
-        ] {
-            let text = value.unwrap_or(NEXUS_NOT_CHECKED);
-            Row {
-                title: label,
-                sub: Some(hint),
-                selected: false,
-            }
-            .show(ui, |ui| {
-                let colour = if value.is_some() { t.text } else { t.muted };
-                ui.add(egui::Label::new(RichText::new(text).color(colour.color())).truncate())
-                    .on_hover_text(text);
-            });
-        }
-        if status.is_premium == Some(false) {
-            ui.label(RichText::new(NEXUS_NO_PREMIUM_NOTE).color(t.muted.color()));
-        }
-    }
-    if status.env_set {
-        ui.label(RichText::new(NEXUS_ENV_FIRST).color(t.muted.color()));
-    }
-    if let Some(problem) = &status.problem {
-        ui.label(
-            RichText::new(NEXUS_UNREADABLE.replace("{problem}", problem))
-                .color(super::home::Mark::Problem.colour(t)),
-        );
+    match status.is_premium {
+        Some(true) => (Tone::Ok, Some(Icon::Star), NEXUS_PREMIUM),
+        Some(false) => (Tone::Info, None, NEXUS_FREE),
+        None => (Tone::Neutral, None, NEXUS_KEY_SAVED),
     }
 }
 
@@ -1911,12 +2097,14 @@ mod tests {
 
         h.get_by_label(NEXUS_CHECK).click();
         until(&mut h, |h| h.query_by_label("Courier6").is_some());
-        assert!(h.query_by_label(NEXUS_YES).is_some(), "premium");
+        assert!(h.query_all_by_label(NEXUS_PREMIUM).count() > 0, "premium");
         let settings = std::fs::read_to_string(dir.join("settings.toml")).unwrap();
         assert!(settings.contains("Courier6") && !settings.contains(TYPED));
         assert!(!leaks(&h));
 
-        h.get_by_label(NEXUS_CLEAR).click();
+        h.get_by_label(NEXUS_REMOVE).click();
+        until(&mut h, |h| h.state().dialogs().is_open());
+        h.get_by_label(NEXUS_REMOVE_ACTION).click();
         until(&mut h, |h| h.query_by_label(NEXUS_NO_KEY).is_some());
         assert_eq!(*keyring.value.lock().unwrap(), None);
         assert!(
@@ -1933,7 +2121,7 @@ mod tests {
             ..Memory::default()
         });
         let (mut h, dir) = nexus_window(keyring, "file");
-        until(&mut h, |h| h.query_by_label(NEXUS_NO_KEYRING).is_some());
+        until(&mut h, |h| h.query_by_label(NEXUS_NO_KEY).is_some());
         h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
             .click();
         h.run_steps(4);
