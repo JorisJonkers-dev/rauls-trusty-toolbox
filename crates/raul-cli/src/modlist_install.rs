@@ -193,7 +193,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
 }
 
 /// The Profile and the names of the Mods it lists whose folders exist.
-fn present_mods(root: &Path, profile: Option<&str>) -> Result<(String, Vec<String>), String> {
+pub(crate) fn present_mods(root: &Path, profile: Option<&str>) -> Result<(String, Vec<String>), String> {
     let instance =
         NvmodInstance::open_read_only(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let profile = instance

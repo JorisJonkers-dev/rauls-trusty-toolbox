@@ -83,13 +83,16 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     if verb == "install" {
         return crate::modlist_install::run(ctx, &args[1..], out, err);
     }
+    if verb == "fill" {
+        return crate::modlist_fill::run(ctx, &args[1..], out, err);
+    }
     if verb == "export" {
         return crate::modlist_export::run(ctx, &args[1..], out, err);
     }
     let flags = match verb {
         "list" | "show" | "plan" | "fetch" | "watch" => parse(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export` or `install`"
+            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export`, `install` or `fill`"
                 .to_owned(),
         ),
     };
