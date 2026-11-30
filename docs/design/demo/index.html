@@ -2622,7 +2622,7 @@ const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(nu
 const GS_FIELDS = [
   { id: 'display', card: 'Display', label: 'Display', type: 'select', opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['Fallout.ini', 'Display', 'iSize W'], ['Fallout.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
-  { id: 'win', card: 'Display', label: 'Window mode', type: 'seg', opts: ['Fullscreen', 'Windowed'], def: 'Fullscreen', keys: [['FalloutPrefs.ini', 'Display', 'bFull Screen']], ini: v => [v === 'Fullscreen' ? '1' : '0'] },
+  { id: 'win', card: 'Display', label: 'Window mode', type: 'seg', opts: ['Fullscreen', 'Borderless', 'Windowed'], def: 'Fullscreen', keys: [['FalloutPrefs.ini', 'Display', 'bFull Screen'], ['FalloutPrefs.ini', 'Display', 'bBorderless']], ini: v => [v === 'Fullscreen' ? '1' : '0', v === 'Borderless' ? '1' : '0'] },
   { id: 'cap', card: 'Display', label: 'Frame rate limit', type: 'select', opts: ['60', '90', '120', '144', 'Off'], def: '60', keys: [['FalloutPrefs.ini', 'Display', 'iFPSClamp']], ini: v => [v === 'Off' ? '0' : v] },
   { id: 'vsync', card: 'Display', label: 'V-sync', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Display', 'iPresentInterval']], ini: v => [v ? '1' : '0'] },
   { id: 'up', card: 'Graphics', label: 'Upscaling', help: 'Smaller render, sharper, more FPS', type: 'seg', opts: ['Off', 'FSR'], def: 'Off', keys: [['FalloutCustom.ini', 'Display', 'bEnableUpscaler']], ini: v => [v === 'FSR' ? '1' : '0'] },
@@ -2696,7 +2696,7 @@ function gsUi(p) {
   const rowOf = f => {
     const raw = gsRaw(p, f), o = !!O[f.id];
     const det = `<div class="mdet"><div class="nm">Edit in the INI file instead</div><div class="acts">${sw(!!raw, 'gsHand', f.id, `${f.label}: edit in the INI file instead`)}</div></div>`;
-    const ctl = raw ? `<span class="mono muted">${esc(gsRawText(f, raw))}</span>${btn('Open in INI', { k: 'ghost', cls: 'sm', act: 'gsLine', arg: f.id })}` : gsCtl(p, f, false);
+    const ctl = f.id === 'res' && !raw && gsVal(p, { id: 'win', def: 'Fullscreen' }) === 'Borderless' ? '<span class="muted">Uses the display’s resolution</span>' : raw ? `<span class="mono muted">${esc(gsRawText(f, raw))}</span>${btn('Open in INI', { k: 'ghost', cls: 'sm', act: 'gsLine', arg: f.id })}` : gsCtl(p, f, false);
     return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="gsOpen" data-arg="${f.id}"><button type="button" class="nm" style="text-align:left" data-act="gsOpen" data-arg="${f.id}" data-k="gsrow:${f.id}" aria-expanded="${o}">${f.label}</button>${f.help ? `<span class="sub">${f.help}</span>` : ''}<span class="end"><span data-act="noop" data-arg="" style="display:flex;gap:10px;align-items:center">${ctl}</span>${raw ? tag('Edited in INI', 'warn') : ''}<button type="button" class="chev ${o ? 'on' : ''}" data-act="gsOpen" data-arg="${f.id}" aria-label="Details for ${esc(f.label)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div>`;
   };
   return GS_CARDS.map(c => `<div class="sec">${sech(c)}<div class="rows">${GS_FIELDS.filter(f => f.card === c).map(rowOf).join('')}${c === 'Controls' ? gsMatchRow(p) : ''}</div></div>`).join('');
