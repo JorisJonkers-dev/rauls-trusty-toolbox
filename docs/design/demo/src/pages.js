@@ -26,7 +26,7 @@ function vchanges(p) {
   const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], a = cur.snap, b = vsnap(p), G = {}, nm = id => (CAT[id] ? CAT[id].name : id);
   const add = (kind, name, from, to, undo) => { (G[kind] = G[kind] || []).push({ name, from, to, undo }); };
   const A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m])), oa = modsInOrder(a).map(m => m.id), ob = modsInOrder(b).map(m => m.id);
-  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added'); else { if (o.on !== m.on) add('Switched on/off', nm(m.id), o.on ? 'on' : 'off', m.on ? 'on' : 'off', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name); } });
+  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added'); else { if (o.on !== m.on) add('Enabled or disabled', nm(m.id), o.on ? 'enabled' : 'disabled', m.on ? 'enabled' : 'disabled', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name); } });
   a.mods.forEach(m => { if (!B.has(m.id)) add('Mods removed', nm(m.id), '', 'removed'); });
   lcsMoves(oa, ob).forEach(([id]) => add('Load order', nm(id), `#${oa.indexOf(id) + 1}`, `#${ob.indexOf(id) + 1}`));
   b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} group`, '', 'added'); else if (o.name !== g.name) add('Groups', `${g.name} group`, '', `renamed ${o.name} → ${g.name}`); });
@@ -34,7 +34,7 @@ function vchanges(p) {
   const ga = a.groups.map(g => g.id), gb = b.groups.map(g => g.id);
   lcsMoves(ga, gb).forEach(([id]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} group`, `#${ga.indexOf(id) + 1}`, `#${gb.indexOf(id) + 1}`));
   const PA = new Map(a.plugins.map(x => [x.f, x])), pa = a.plugins.map(x => x.f), pb = b.plugins.map(x => x.f);
-  b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'on' : 'off', x.on ? 'on' : 'off', `plug:${x.f}`); });
+  b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'enabled' : 'disabled', x.on ? 'enabled' : 'disabled', `plug:${x.f}`); });
   lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`));
   if (a.far) {
     const qn = q => (QUAL[q] ? QUAL[q][0] : q), DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
@@ -42,9 +42,9 @@ function vchanges(p) {
     const ea = farEff(a.far), eb = farEff(b.far), cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
     [['tex', 'Texture size', x => x], ['dist', 'Distance', x => DN[x] || x], ['trees', 'Tree density', cap], ['plants', 'Far desert plants', x => (x ? 'on' : 'off')]].forEach(([k, l, f]) => { if (ea[k] !== eb[k]) add('LOD settings', l, f(ea[k]), f(eb[k]), `fine:${k}`); });
   }
-  if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', 'Tale of Two Wastelands', a.ttwOn ? 'on' : 'off', b.ttwOn ? 'on' : 'off', 'ttw:');
-  [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', n, o ? 'on' : 'off', w ? 'on' : 'off', `ttwp:${id}`); });
-  const ORDER = ['Mods added', 'Mods removed', 'Switched on/off', 'Load order', 'Groups', 'Plugins', 'LOD settings', 'Tale of Two Wastelands'];
+  if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', 'Tale of Two Wastelands', a.ttwOn ? 'enabled' : 'disabled', b.ttwOn ? 'enabled' : 'disabled', 'ttw:');
+  [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', n, o ? 'enabled' : 'disabled', w ? 'enabled' : 'disabled', `ttwp:${id}`); });
+  const ORDER = ['Mods added', 'Mods removed', 'Enabled or disabled', 'Load order', 'Groups', 'Plugins', 'LOD settings', 'Tale of Two Wastelands'];
   return { cur, groups: ORDER.filter(k => G[k]).map(k => ({ kind: k, lines: G[k] })) };
 }
 function changesDlg(d, wrap) {
@@ -105,7 +105,7 @@ const homeRows = p => {
   const L = checks(p), want = ['game', 'ttw', 'mods', 'load', 'far'];
   return L.filter(c => want.includes(c.id) || c.st !== 'ok').filter(c => c.id !== 'stab').map(c => shortRow(c, p));
 };
-const shortRow = (c, p) => c.id === 'ttw' && c.st === 'ok' ? { ...c, st: p.ttwOn ? 'ok' : 'off', t: p.ttwOn ? 'Installed' : S.g.ttwInstalled ? 'Installed, off here' : 'Not added' } : { ...c, n: c.id === 'far' ? 'LOD' : c.n, t: c.st === 'ok' ? 'OK' : c.t };
+const shortRow = (c, p) => c.id === 'ttw' && c.st === 'ok' ? { ...c, st: p.ttwOn ? 'ok' : 'off', t: p.ttwOn ? 'Installed' : S.g.ttwInstalled ? 'Installed, disabled here' : 'Not added' } : { ...c, n: c.id === 'far' ? 'LOD' : c.n, t: c.st === 'ok' ? 'OK' : c.t };
 const ROWNAV = { game: 'settings', store: 'settings', engine: 'system', ttw: 'mods', mods: 'mods', load: 'load', far: 'far', stab: 'stab', modslater: 'colls' };
 PAGES.home = () => {
   const p = P(), pl = U.play;
@@ -145,7 +145,7 @@ PAGES.colls = () => listsTab(P());
 /* ---------- Installed ---------- */
 PAGES.mods = () => {
   const p = P(), on = p.mods.filter(m => m.on).length;
-  const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} on`, stableChip(p));
+  const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} enabled`, stableChip(p));
   return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
 PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
@@ -159,12 +159,12 @@ function modMatches(m, q, filt, p) {
   if (filt === 'att' && !modAttention(m, p)) return false;
   return true;
 }
-function modAttention(m, p) { const mm = missingMasters(p); const files = [...CAT[m.id].plugins.map(x => x[0]), ...p.plugins.filter(x => pinfo(x.f).mod === m.id).map(x => x.f)]; const hit = mm.find(x => files.includes(x[0])); return hit ? `Needs ${hit[1]}` : ''; }
+function modAttention(m, p) { const mm = missingMasters(p); const files = [...CAT[m.id].plugins.map(x => x[0]), ...p.plugins.filter(x => pinfo(x.f).mod === m.id).map(x => x.f)]; const hit = mm.find(x => files.includes(x[0])); return hit ? `Requires ${hit[1]}` : ''; }
 function modList(p) {
   const q = U.q, filt = U.filt, mods = modsInOrder(p);
   const att = mods.filter(m => modAttention(m, p)).length;
   const cnt = { all: p.mods.length, on: p.mods.filter(m => m.on).length, off: p.mods.filter(m => !m.on).length, att };
-  const bar = `<div class="bar">${srch('Search mods', 'Search mods', q, 'q', 'in:q')}${seg([['all', `All ${cnt.all}`], ['on', `On ${cnt.on}`], ['off', `Off ${cnt.off}`], ['att', `Attention ${cnt.att}`]], filt, 'filt', 'Filter mods')}</div>`;
+  const bar = `<div class="bar">${srch('Search mods', 'Search mods', q, 'q', 'in:q')}${seg([['all', `All ${cnt.all}`], ['on', `Enabled ${cnt.on}`], ['off', `Disabled ${cnt.off}`], ['att', `Attention ${cnt.att}`]], filt, 'filt', 'Filter mods')}</div>`;
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
   const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end">${o.end || ''}${o.ver ? `<span class="ver">${o.ver}</span>` : ''}${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : ''}</span></div>${o.open ? o.det : ''}</div>`;
   const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
@@ -172,7 +172,7 @@ function modList(p) {
   /* built into the engine */
   const bo = U.secs.builtin;
   const bRows = BUILTIN.filter(b => !q || b[0].toLowerCase().includes(q.toLowerCase()));
-  const builtin = sysGroup('Built into the engine', 'builtin', bo, BUILTIN.length, tag('Always on', 'ok', 'lock'), bRows.map((b, i) => `<div class="mrow"><div class="r"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${i + 1}</span><span class="hit">${lockCtl}</span><span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div></div>`).join(''));
+  const builtin = sysGroup('Built into the engine', 'builtin', bo, BUILTIN.length, tag('Always enabled', 'ok', 'lock'), bRows.map((b, i) => `<div class="mrow"><div class="r"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${i + 1}</span><span class="hit">${lockCtl}</span><span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div></div>`).join(''));
   /* TTW */
   const tOpen = U.open.ttw, tg = U.secs.ttwgrp;
   const TTWD = [['anchorage', 'Operation Anchorage', 'Anchorage.esm'], ['pitt', 'The Pitt', 'ThePitt.esm'], ['steel', 'Broken Steel', 'BrokenSteel.esm'], ['lookout', 'Point Lookout', 'PointLookout.esm'], ['zeta', 'Mothership Zeta', 'Zeta.esm']];
@@ -180,12 +180,12 @@ function modList(p) {
   let ttw;
   if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, 1, '', sysRow({ n: 1, ctl: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not added')}${btn('Add…', { k: 'primary', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
   else {
-    const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Off</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
-    const lockRow = (n, name, file) => sysRow({ n, ctl: lockCtl, name, dim: !p.ttwOn, end: `${tag('Always on with TTW', '', 'lock')}`, ver: file });
-    const trows = sysRow({ n: 1, ctl: cbx(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'on' : 'off'}`), hit: 'data-act="ttwToggle" data-arg=""', name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
-      + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, ctl: cbx(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'on' : 'off'}`), hit: `data-act="ttwPart" data-arg="${id}"`, name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
+    const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Disabled</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
+    const lockRow = (n, name, file) => sysRow({ n, ctl: lockCtl, name, dim: !p.ttwOn, end: `${tag('Always enabled with TTW', '', 'lock')}`, ver: file });
+    const trows = sysRow({ n: 1, ctl: cbx(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'enabled' : 'disabled'}`), hit: 'data-act="ttwToggle" data-arg=""', name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
+      + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, ctl: cbx(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'enabled' : 'disabled'}`), hit: `data-act="ttwPart" data-arg="${id}"`, name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
       + lockRow(TTWD.length + 2, 'Fallout 3', 'Fallout3.esm') + lockRow(TTWD.length + 3, 'TTW core files', 'TaleOfTwoWastelands.esm');
-    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, TTWD.length + 3, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands on. Off: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands off'), trows);
+    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, TTWD.length + 3, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
   }
   /* groups */
   let n = 0; const filtered = !!q || filt !== 'all';
@@ -204,7 +204,7 @@ function modList(p) {
       const drop = D && D.moved && D.kind === 'mod' && D.id !== m.id && D.toG === g.id && D.toI === gmx.indexOf(m) ? '<div class="dropline"></div>' : '';
       return `${drop}<div class="mrow ${o ? 'open' : ''} ${D && D.id === m.id ? 'dragsrc' : ''}" data-mod="${m.id}" data-group="${g.id}" data-idx="${idx}"><div class="r click" data-act="rowOpen" data-arg="${m.id}">
         <span class="grip" data-grip="mod" data-id="${m.id}" title="Drag to move. Keyboard: Alt+Up or Alt+Down on the name.">${ic('grip', 16)}</span><span class="num">${nums[idx]}</span>
-        <span class="hit" data-act="modToggle" data-arg="${m.id}">${cbx(m.on, 'modToggle', m.id, `${c.name} ${m.on ? 'on' : 'off'}`)}</span>
+        <span class="hit" data-act="modToggle" data-arg="${m.id}">${cbx(m.on, 'modToggle', m.id, `${c.name} ${m.on ? 'enabled' : 'disabled'}`)}</span>
         <button type="button" class="nm" style="text-align:left;${m.on ? '' : 'color:var(--muted)'}" data-act="rowOpen" data-arg="${m.id}" data-k="mod:${m.id}" data-move="mod" aria-expanded="${!!o}">${hl(c.name, q)}</button>
         <span class="end">${a ? tag(a, 'err', 'err') : ''}${c.addon ? tag('Made by raul', 'acc') : ''}${c.kind === 'dll' ? tag('Engine plugin') : c.kind === 'assets' ? tag('Files only') : ''}<span class="ver">${c.ver}</span><button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="${m.id}" aria-label="Details for ${esc(c.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>
         ${o ? modDetail(p, m) : ''}</div>`;
@@ -283,7 +283,7 @@ function testLog(p) {
   if (has('nmc')) L.push({ k: 'warn', tm: '06:40', t: 'Slow place load: Freeside (2.1 s)', d: 'Large textures from NMC’s Texture Pack. Expected with 2K textures.' });
   if (has('fco')) L.push({ k: 'warn', tm: '09:05', t: 'Face tint mismatch for two characters', d: 'Fallout Character Overhaul changes faces that another plugin also edits.' });
   L.push({ k: 'info', tm: '10:00', t: 'Travel: Goodsprings → New Vegas Strip', d: 'Fast travel 6 times, 0 problems.' });
-  if (lastS && !lastS.ok) L.push({ k: 'err', tm: `${String(lastS.mins).padStart(2, '0')}:20`, t: `Crash in ${lastS.where || 'Freeside'}`, d: `The game stopped while loading ${lastS.where || 'Freeside'}. Last plugin to touch the place: ${visPlugins(p).filter(x => x.on).slice(-1)[0]?.f || 'FalloutNV.esm'}. Try the stability test again after turning recent mods off.` });
+  if (lastS && !lastS.ok) L.push({ k: 'err', tm: `${String(lastS.mins).padStart(2, '0')}:20`, t: `Crash in ${lastS.where || 'Freeside'}`, d: `The game stopped while loading ${lastS.where || 'Freeside'}. Last plugin to touch the place: ${visPlugins(p).filter(x => x.on).slice(-1)[0]?.f || 'FalloutNV.esm'}. Try the stability test again after disabling recent mods.` });
   L.push({ k: 'info', tm: '20:00', t: 'Stability test finished', d: lastS && lastS.ok ? 'Passed' : 'See the error above' });
   return L;
 }
@@ -293,7 +293,7 @@ const logLine = (l, full) => { const k = l.k + l.tm; const o = U.logOpen[k]; ret
 PAGES.load = () => {
   const p = P(), prev = U.sortPrev && U.sortPrev.pid === p.id ? U.sortPrev : null;
   const vis = visPlugins(p), act = allActiveFiles(p), mm = missingMasters(p), ooo = outOfOrder(p);
-  const status = `${plural(BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0) + vis.length, 'plugin')} · ${act.length} active · ${prev ? `preview, ${plural(prev.moves.length, 'move')}` : mm.length ? `<span class="errc">${plural(mm.length, 'missing master')}</span>` : ooo ? `<span class="warnc">${ooo} out of order</span>` : '<span class="okc">sorted</span>'}${stableNow(p) ? '' : ' · <span class="warnc">untested change</span>'}`;
+  const status = `${plural(BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0) + vis.length, 'plugin')} · ${act.length} enabled · ${prev ? `preview, ${plural(prev.moves.length, 'move')}` : mm.length ? `<span class="errc">${plural(mm.length, 'missing master')}</span>` : ooo ? `<span class="warnc">${ooo} out of order</span>` : '<span class="okc">sorted</span>'}${stableNow(p) ? '' : ' · <span class="warnc">untested change</span>'}`;
   const q = U.lq, filt = U.lfilt;
   const order = prev ? prev.sorted.map(f => p.plugins.find(x => x.f === f)) : vis;
   const movedSet = new Set(prev ? prev.moves.map(m => m[0]) : []);
@@ -310,10 +310,10 @@ PAGES.load = () => {
     return `${drop}<div class="mrow ${mv ? 'moved' : ''} ${D && D.id === x.f ? 'dragsrc' : ''}" data-plugin="${esc(x.f)}" data-idx="${i}"><div class="r click" data-act="plugToggle" data-arg="${esc(x.f)}" style="align-items:flex-start;padding-top:10px;padding-bottom:10px">
       ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>${cbx(x.on, 'plugToggle', x.f, `${x.f} ${x.on ? 'active' : 'inactive'}`)}
       <div style="min-width:0;flex:1"><button type="button" class="mono" style="text-align:left;${x.on ? '' : 'color:var(--muted)'}" data-act="plugToggle" data-arg="${esc(x.f)}" aria-pressed="${x.on}" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</button><div class="sub">${esc(modName)}</div>
-      ${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('err', 14)} Needs ${esc(m[1])}, which is off or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}</div>
+      ${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('err', 14)} Requires ${esc(m[1])}, which is disabled or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}</div>
       <span class="end">${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
   }).join('') + (D && D.moved && D.kind === 'plugin' && D.to === order.length - 1 ? '<div class="dropline"></div>' : '');
-  const lock = (key, title, files) => { const o = U.secs[key]; return `<div class="sec">${sech(title, `${files.length} · always on`, { fold: o, click: ['sec', key], plain: title })}${o ? `<div class="rows">${files.map((f, i) => `<div class="r dim"><span class="grip">${ic('lock', 14)}</span><span class="num">${(key === 'lttw' ? BASE.length : 0) + i + 1}</span><span class="mono">${f}</span></div>`).join('')}</div>` : ''}</div>`; };
+  const lock = (key, title, files) => { const o = U.secs[key]; return `<div class="sec">${sech(title, `${files.length} · always enabled`, { fold: o, click: ['sec', key], plain: title })}${o ? `<div class="rows">${files.map((f, i) => `<div class="r dim"><span class="grip">${ic('lock', 14)}</span><span class="num">${(key === 'lttw' ? BASE.length : 0) + i + 1}</span><span class="mono">${f}</span></div>`).join('')}</div>` : ''}</div>`; };
   const ust = U.undo[p.id] || [];
   abar(prev ? btn('Cancel', { k: 'ghost', act: 'sortCancel', arg: '' }) + btn(prev.moves.length ? `Apply ${plural(prev.moves.length, 'move')}` : 'Nothing to move', { k: 'primary', icon: 'check', act: 'sortApply', arg: '', dis: !prev.moves.length })
     : (ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Sort…', { k: ooo ? 'primary' : 'sec', icon: 'load', act: 'sortGo', arg: '' }));
@@ -362,14 +362,14 @@ PAGES.ttw = () => {
   const subs = [fo3 ? 'Found' : 'Not found', 'Found', j ? `${Math.round(j.p * 100)} %` : s > 2 ? 'Done' : 'Waiting', s === 3 ? (S.g.ttwUpdate ? 'Update available' : 'Up to date') : 'Waiting'];
   const stepper = `<div class="stp" aria-label="Steps">${TTW_STEPS.map((t, i) => `${i ? `<span class="ln ${i <= s ? 'on' : ''}"></span>` : ''}<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''} ${i === 0 && !fo3 && s === 0 ? 'bad' : ''}" ${i === s ? 'aria-current="step"' : ''}><span class="n">${i < s ? ic('check', 16) : i + 1}</span><span class="lb"><b>${t}</b><span>${subs[i]}</span></span></div>`).join('')}</div>`;
   let body = '';
-  if (s === 0) body = `<div class="rows">${wrow('Fallout 3', fo3 ? pth(S.g.fo3Path) : pth('No Fallout 3 folder found'), wstat(J['find:fo3'] ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'fo3', busy: !!J['find:fo3'] }))}</div>${fo3 ? '' : '<p class="muted" style="margin:10px 4px">TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.</p>'}`;
+  if (s === 0) body = `<div class="rows">${wrow('Fallout 3', fo3 ? pth(S.g.fo3Path) : pth('No Fallout 3 folder found'), wstat(J['find:fo3'] ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'fo3', busy: !!J['find:fo3'] }))}</div>${fo3 ? '' : '<p class="muted" style="margin:10px 4px">TTW requires Fallout 3 GOTY installed. Steam and GOG copies both work.</p>'}`;
   if (s === 1) body = `<div class="rows">${ttwFileRow()}</div>${ttwFileOk() ? '' : '<p class="muted" style="margin:10px 4px">Download the TTW installer file, then Browse to it or let Find look in your Downloads.</p>'}<div class="cca" style="justify-content:flex-start">${btn('Get the file', { k: 'ghost', icon: 'link', act: 'openLink', arg: 'ttwsite' })}</div>`;
   if (s === 2) {
     const low = !ttwRoom(S.g.storeFree);
     body = j ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins', 'Adding TTW to your mods'][Math.min(4, Math.floor(j.p * 5))]}</b><span class="muted">${Math.round(j.p * 100)} % · about ${Math.max(1, Math.round((1 - j.p) * 22))} min left</span></div>${pbar(j.p)}</div>`
       : `<div class="rows"><div class="r"><span class="nm">Space needed</span><span class="end">${low ? stt('fail', `25 GB, only ${S.g.storeFree} GB free`) : stt('ok', `25 GB of ${S.g.storeFree} GB free`)}</span></div><div class="r"><span class="nm">Takes about</span><span class="end">22 min</span></div><div class="r"><span class="nm">Lands in</span><span class="end">Installed, pinned at the top</span></div></div>${low ? `<div class="banner err" style="margin-top:12px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Not enough space</div><div class="bs">Free some space or move the Toolbox storage.</div></div><div class="ba">${btn('Free up space…', { k: 'sec', act: 'cleanCache', arg: '' })}${btn('Change storage', { k: 'sec', act: 'pickFolder', arg: 'store' })}</div></div>` : ''}`;
   }
-  if (s === 3) body = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Tale of Two Wastelands ${S.g.ttwVer} is in your mods</div><div class="bs">Switch it on or off per profile in Installed.</div></div></div>`;
+  if (s === 3) body = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Tale of Two Wastelands ${S.g.ttwVer} is in your mods</div><div class="bs">Enable or disable it per profile in Installed.</div></div></div>`;
   const next = s === 0 ? btn('Next: TTW file', { k: 'primary', act: 'ttwNext', arg: '', dis: !fo3 }) : s === 1 ? btn('Next: Install', { k: 'primary', act: 'ttwNext', arg: '', dis: !ttwFileOk() }) : s === 2 ? (j ? '' : btn('Install', { k: 'primary', icon: 'dl', act: 'ttwInstall', arg: '', dis: !ttwRoom(S.g.storeFree) })) : btn('Done', { k: 'primary', act: 'ttwClose', arg: '' });
   abar((j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'ttw' }) : btn('Close', { k: 'ghost', icon: 'x', act: 'ttwClose', arg: '' }) + (s > 0 && s < 3 ? btn('Back', { k: 'ghost', act: 'ttwBack', arg: '' }) : '')) + next);
   return pageWrap('ttw', hdr('ttw', 'Add Tale of Two Wastelands', `Step ${s + 1} of 4`) + stepper + body);
@@ -416,9 +416,9 @@ const DOC = [['Game and storage', ['game', 'gamefiles', 'store']], ['Engine and 
 function docItems(p) {
   const C = Object.fromEntries(checks(p).map(c => [c.id, c])), mm = missingMasters(p), ooo = outOfOrder(p), n = allActiveFiles(p).length;
   return {
-    game: { ...C.game, n: 'Game folder' }, gamefiles: gameOk() ? { n: 'Game files', st: 'ok', t: 'Intact' } : { n: 'Game files', st: 'wait', t: 'Needs the game folder' }, store: { ...C.store, t: C.store.st === 'ok' ? `${S.g.storeFree} GB free` : C.store.t },
+    game: { ...C.game, n: 'Game folder' }, gamefiles: gameOk() ? { n: 'Game files', st: 'ok', t: 'Intact' } : { n: 'Game files', st: 'wait', t: 'Requires the game folder' }, store: { ...C.store, t: C.store.st === 'ok' ? `${S.g.storeFree} GB free` : C.store.t },
     engine: { ...C.engine, t: C.engine.st === 'ok' ? `${S.g.engine} · OK` : C.engine.t }, tb: updAvail() ? { n: "Raul's Toolbox", st: 'info', t: 'Update available', fix: ['Open System', 'nav', 'system'] } : { n: "Raul's Toolbox", st: 'ok', t: `${TB().nw} · newest` },
-    masters: mm.length ? { n: 'Masters', st: 'fail', t: `${mm[0][0]} needs ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] } : { n: 'Masters', st: 'ok', t: 'All present' },
+    masters: mm.length ? { n: 'Masters', st: 'fail', t: `${mm[0][0]} requires ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] } : { n: 'Masters', st: 'ok', t: 'All present' },
     sorted: ooo ? { n: 'Load order', st: 'warn', t: `${ooo} out of order`, fix: ['Sort…', 'sortGo', ''] } : { n: 'Load order', st: 'ok', t: 'Sorted' },
     count: { n: 'Plugin count', st: n > 230 ? 'warn' : 'ok', t: `${n} of 255` }, ext: { n: 'Script extenders', st: 'ok', t: 'Built into the engine' },
     far: { ...C.far, n: 'LOD' }, stab: { ...C.stab, n: 'This version' }, ttw: { ...C.ttw }
@@ -468,7 +468,7 @@ function versionsTab(p) {
     return `<div class="tl ${st}"><span class="tld"></span><div class="mrow ${o ? 'open' : ''} ${cur ? 'curv' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vexp" data-arg="${v.id}" data-k="vexp:${v.id}">
       <div style="min-width:0;flex:1"><div class="nm">${esc(vName(v))}</div><div class="sub">${vLabel(v.t)} · ${esc(v.summary)}</div></div>
       <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id }) + btn('Delete version…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'vDelete', arg: v.id })}<span class="muted" style="min-width:72px;text-align:right" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span></span></div>
-      ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} on${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
+      ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} enabled${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
   }).join('');
   return `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
 }

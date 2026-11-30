@@ -55,7 +55,7 @@ A.findMod = a => { U.q = ''; U.filt = 'all'; U.open[a] = true; U.focus = 'mod:' 
 A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'prof', anchor, fresh: true, alignLeft: a === 'top' }; render(); };
 A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
-A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod off. Your installed mods are shared.</p>');
+A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod disabled. Your installed mods are shared.</p>');
 A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
 const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
@@ -79,8 +79,8 @@ A.nameOk = () => {
 IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
 
 /* mods */
-A.modToggle = a => { const m = P().mods.find(x => x.id === a); change(`${modName(a)} ${m.on ? 'off' : 'on'}`, p => { p.mods.find(x => x.id === a).on = !m.on; }, { event: `${modName(a)} turned ${m.on ? 'off' : 'on'}` }); };
-A.grpToggle = a => { const p = P(), gm = p.mods.filter(m => m.g === a), on = !gm.every(m => m.on), g = p.groups.find(x => x.id === a); change(`${g.name}: all ${on ? 'on' : 'off'}`, pp => pp.mods.forEach(m => { if (m.g === a) m.on = on; }), { event: `${g.name} turned ${on ? 'on' : 'off'}` }); };
+A.modToggle = a => { const m = P().mods.find(x => x.id === a); change(`${modName(a)} ${m.on ? 'disabled' : 'enabled'}`, p => { p.mods.find(x => x.id === a).on = !m.on; }, { event: `${modName(a)} ${m.on ? 'disabled' : 'enabled'}` }); };
+A.grpToggle = a => { const p = P(), gm = p.mods.filter(m => m.g === a), on = !gm.every(m => m.on), g = p.groups.find(x => x.id === a); change(`${g.name}: all ${on ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === a) m.on = on; }), { event: `${g.name} ${on ? 'enabled' : 'disabled'}` }); };
 A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open; commit(); };
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
@@ -116,8 +116,8 @@ A.modRemove = a => {
 A.doRemoveMod = a => { if (a === 'rlg') (S.g.addons = S.g.addons || {}).lamp = 'removed'; U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Deleted ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} deleted` }); delete U.open[a]; };
 A.undo = () => undo();
 A.lodManage = () => { const p = P(), b = p.far.built, ids = s => new Set(s.slice(2).split(',').filter(Boolean)), was = b ? ids(b.sig) : new Set(), now = ids(farSig(p)); const m = [...new Set([...now].filter(x => !was.has(x)).concat([...was].filter(x => !now.has(x))))].map(id => p.mods.find(x => x.id === id)).find(Boolean); if (m) { const g = p.groups.find(x => x.id === m.g); if (g) g.open = true; return A.findMod(m.id); } U.q = ''; U.filt = 'all'; U.secs.gengrp = true; U.open.gen = true; U.focus = 'mod:gen'; nav('mods'); };
-A.ttwPart = a => { const p = P(), on = (p.ttwParts || {})[a] === false, nm = { anchorage: 'Operation Anchorage', pitt: 'The Pitt', steel: 'Broken Steel', lookout: 'Point Lookout', zeta: 'Mothership Zeta' }[a]; if (!p.ttwOn) return toast('Switch TTW on first'); change(`${nm} ${on ? 'on' : 'off'}`, pp => { pp.ttwParts = { ...(pp.ttwParts || {}), [a]: on }; }, { event: `${nm} turned ${on ? 'on' : 'off'}` }); };
-A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
+A.ttwPart = a => { const p = P(), on = (p.ttwParts || {})[a] === false, nm = { anchorage: 'Operation Anchorage', pitt: 'The Pitt', steel: 'Broken Steel', lookout: 'Point Lookout', zeta: 'Mothership Zeta' }[a]; if (!p.ttwOn) return toast('Enable TTW first'); change(`${nm} ${on ? 'enabled' : 'disabled'}`, pp => { pp.ttwParts = { ...(pp.ttwParts || {}), [a]: on }; }, { event: `${nm} ${on ? 'enabled' : 'disabled'}` }); };
+A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'enabled' : 'disabled'}`, p => { p.ttwOn = on; }, { event: `TTW ${on ? 'enabled' : 'disabled'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
 A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); commit(); };
 A.stabShow = () => nav('stab');
@@ -150,7 +150,7 @@ A.instGo = () => {
 A.instCancel = () => { delete J.install; U.dlg.step = 'review'; render(); };
 
 /* load order */
-A.plugToggle = a => { const x = P().plugins.find(y => y.f === a); change(`${a} ${x.on ? 'inactive' : 'active'}`, p => { const y = p.plugins.find(z => z.f === a); y.on = !y.on; }, { event: 'Load order changed' }); };
+A.plugToggle = a => { const x = P().plugins.find(y => y.f === a); change(`${a} ${x.on ? 'disabled' : 'enabled'}`, p => { const y = p.plugins.find(z => z.f === a); y.on = !y.on; }, { event: 'Load order changed' }); };
 A.sortGo = () => { U.dlg = null; const p = P(); U.sortPrev = { pid: p.id, ...sortMoves(p) }; U.lfilt = 'all'; nav('load'); };
 A.sortCancel = () => { U.sortPrev = null; render(); };
 A.sortApply = () => { const pr = U.sortPrev; U.sortPrev = null; change(`Sorted: ${plural(pr.moves.length, 'move')}`, p => applyVisOrder(p, pr.sorted), { event: 'Load order sorted' }); };

@@ -124,7 +124,7 @@ function seedVersions(p, sd) {
   const first = clone(full); first.mods.find(m => m.id === drop).on = false;
   const tAdd = { vplus: 6, beaut: 5, hard: 3 }[sd.id];
   const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First version', summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
-  const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} on`, summary: `${CAT[drop].name} on`, snap: full };
+  const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} enabled`, summary: `${CAT[drop].name} enabled`, snap: full };
   p.versions = [v1, v2]; p.cur = v2.id;
   const vAt = t => (t >= v2.t ? v2 : v1).id;
   p.bench.forEach(r => { r.vid = vAt(r.t); }); p.stab.forEach(r => { r.vid = vAt(r.t); });
@@ -136,14 +136,14 @@ function vdiff(a, b) {
   const add = b.mods.filter(m => !A.has(m.id)).length, rem = a.mods.filter(m => !B.has(m.id)).length;
   if (add) out.push(`+${plural(add, 'mod')}`); if (rem) out.push(`−${plural(rem, 'mod')}`);
   const on = b.mods.filter(m => A.has(m.id) && A.get(m.id).on !== m.on);
-  if (on.length) out.push(on.length === 1 ? `${CAT[on[0].id].name} ${on[0].on ? 'on' : 'off'}` : `${on.length} mods switched`);
+  if (on.length) out.push(on.length === 1 ? `${CAT[on[0].id].name} ${on[0].on ? 'enabled' : 'disabled'}` : `${on.length} mods enabled or disabled`);
   const common = x => x.filter(id => A.has(id) && B.has(id));
   const ord = p => modsInOrder(p).map(m => m.id), pl = p => p.plugins.map(x => x.f);
   const pa = new Set(a.plugins.map(x => x.f)), pb = new Set(b.plugins.map(x => x.f));
   if (common(ord(a)).join() !== common(ord(b)).join() || pl(a).filter(f => pb.has(f)).join() !== pl(b).filter(f => pa.has(f)).join()) out.push('order changed');
-  const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} switched`);
-  if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'on' : 'off'}`);
-  else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts switched');
+  const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} enabled or disabled`);
+  if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'enabled' : 'disabled'}`);
+  else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts enabled or disabled');
   if (a.far && JSON.stringify(a.far) !== JSON.stringify(b.far)) out.push('LOD settings changed');
   return out.slice(0, 3).join(', ');
 }
@@ -200,7 +200,7 @@ const groupOrder = p => p.groups;
 /* mods in display order (group by group); row numbers follow this order */
 const modsInOrder = p => { const out = []; p.groups.forEach(g => p.mods.forEach(m => { if (m.g === g.id) out.push(m); })); return out; };
 const visPlugins = p => p.plugins.filter(x => { const i = pinfo(x.f); const m = p.mods.find(mm => mm.id === i.mod); return m ? m.on : true; });
-/* the TTW DLCs can be switched off one by one; their plugins follow */
+/* the TTW DLCs can be disabled one by one; their plugins follow */
 const TTWPM = { 'Anchorage.esm': 'anchorage', 'ThePitt.esm': 'pitt', 'BrokenSteel.esm': 'steel', 'PointLookout.esm': 'lookout', 'Zeta.esm': 'zeta' };
 const ttwFiles = p => TTWP.filter(f => !TTWPM[f] || (p.ttwParts || {})[TTWPM[f]] !== false);
 const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? ttwFiles(p) : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
@@ -277,8 +277,8 @@ function checks(p = P()) {
   if (!p.ttwOn) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Not used' });
   else if (!S.g.ttwInstalled) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'warn', t: 'Not added', why: 'This profile uses TTW', fix: ['Add TTW…', 'ttwStart', ''] });
   else L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Added', chip: S.g.ttwVer });
-  L.push({ id: 'mods', n: 'Mods', st: 'ok', t: 'OK', chip: `${on} of ${p.mods.length} on` });
-  if (mm.length) L.push({ id: 'load', n: 'Load order', st: 'fail', t: 'Missing master', why: `${mm[0][0]} needs ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] });
+  L.push({ id: 'mods', n: 'Mods', st: 'ok', t: 'OK', chip: `${on} of ${p.mods.length} enabled` });
+  if (mm.length) L.push({ id: 'load', n: 'Load order', st: 'fail', t: 'Missing master', why: `${mm[0][0]} requires ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] });
   else if (ooo) L.push({ id: 'load', n: 'Load order', st: 'warn', t: `${ooo} out of order`, why: 'Not sorted', fix: ['Sort…', 'sortGo', ''] });
   else L.push({ id: 'load', n: 'Load order', st: 'ok', t: 'OK', chip: plural(allActiveFiles(p).length, 'plugin') });
   if (fs === 'ok') L.push({ id: 'far', n: 'LOD', st: 'ok', t: 'Up to date' });
