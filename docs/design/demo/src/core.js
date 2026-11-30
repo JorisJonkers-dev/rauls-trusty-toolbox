@@ -29,6 +29,8 @@ const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-lab
 const pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
 /* the one search field: the same shaded pill, icon and height wherever it is used */
 const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
+/* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
+const pth = s => `<span class="pth" title="${esc(s)}"><bdi>${esc(s)}</bdi></span>`;
 const fold = (on, act, arg, label) => `<button type="button" class="fold ${on ? 'on' : ''}" aria-expanded="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-arg="${arg}" data-k="${act}:${arg}">${ic('chev', 16)}</button>`;
 const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
