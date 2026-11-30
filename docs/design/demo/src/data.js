@@ -83,7 +83,8 @@ const PARTS = [
   { id: 'toolbox', n: "Raul's Toolbox", role: 'This app', icon: 'app', cur: '0.5.0', nw: '0.6.0', v: [
     ['0.6.0', '21 Nov', [['feat', 'Install a mod from an archive, with its install options'], ['feat', 'Undo the last change on the Mods page'], ['feat', 'Tells when the LOD is out of date'], ['feat', 'Profiles: switch the whole setup at once'], ['feat', 'Checks free space before the TTW install']]],
     ['0.5.0', '19 Nov', [['feat', 'Setup installs the engine without a separate program'], ['feat', 'LOD built in the app']]]] },
-  { id: 'engine', n: 'Engine', role: 'Runs the game', icon: 'bolt', cur: '0.24.0', nw: '0.24.0', v: [
+  { id: 'engine', n: 'Engine', role: 'Runs the game', icon: 'bolt', cur: '0.24.0', nw: '0.25.0', v: [
+    ['0.25.0', '1 Dec', [['feat', 'New engine features. The Toolbox offers each one once the engine says it has it'], ['fix', 'Fixes for the graphics overlay']]],
     ['0.24.0', '24 Nov', [['feat', 'Balanced fill light indoors and out'], ['feat', 'A subtle moon highlight'], ['fix', 'A dead light no longer stops the game'], ['fix', 'Some textures no longer draw black']]],
     ['0.23.0', '23 Nov', [['feat', 'Graphics overlay in the game, on F10'], ['feat', 'Reads BC4, BC5 and BC7 textures'], ['fix', 'New Game no longer hangs after a graphics card change']]]] },
   { id: 'lodwright', n: 'lodwright', role: 'Builds the LOD', icon: 'lod', cur: '0.17.0', nw: '0.17.0', v: [

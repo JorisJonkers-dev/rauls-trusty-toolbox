@@ -340,7 +340,7 @@ TTW is a mod: added from Mods in four steps, and it can be turned on or off per 
 
 ### System
 
-Checks for updates on open. One Update button; every part that changes says "will be updated", with a change list.
+Checks for updates on open. One Update button for the Toolbox; every part says how it updates (`Updates with the Toolbox` or `Updates on its own`), a linked part that changes says "will be updated with the Toolbox", and the Engine has its own update and Go back (ADR-0026). Each part has a change list.
 
 **72. System checking**
 
@@ -719,3 +719,25 @@ LOD settings has a folded Advanced settings card with its warning and the one-ti
 **159. Mod list plan counts**
 
 ![mod list plan counts](screenshots/159-mod-list-plan-counts.png)
+
+System shows every part's version and how it updates, the Engine updates on its own with Go back, and Settings has the engine channel (ADR-0026).
+
+**160. System parts versions**
+
+![system parts versions](screenshots/160-system-parts-versions.png)
+
+**161. System engine updating**
+
+![system engine updating](screenshots/161-system-engine-updating.png)
+
+**162. System engine updated**
+
+![system engine updated](screenshots/162-system-engine-updated.png)
+
+**163. Settings engine channel**
+
+![settings engine channel](screenshots/163-settings-engine-channel.png)
+
+**164. System engine rolling**
+
+![system engine rolling](screenshots/164-system-engine-rolling.png)
