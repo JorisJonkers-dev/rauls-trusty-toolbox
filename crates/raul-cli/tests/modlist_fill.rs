@@ -212,3 +212,15 @@ fn a_fill_with_json_prints_one_document_and_no_text_lines() {
     assert!(doc["install"].is_null());
     assert!(!stdout.contains("to fetch"), "{stdout}");
 }
+
+#[test]
+fn a_dry_run_fetches_nothing_and_says_so() {
+    let f = Fixture::new("fill-dry-run");
+    let out = fill(&f, &["--dry-run", "--no-install"], Some("0123456789abcdef"));
+    let stdout = text(&out.stdout);
+    assert!(stdout.contains("dry run: nothing is fetched"), "{stdout}");
+    assert!(
+        stdout.contains("1 to fill by hand") || stdout.contains("2 to fill by hand"),
+        "{stdout}"
+    );
+}
