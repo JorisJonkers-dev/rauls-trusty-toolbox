@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796062837134,
+  "lastUpdate": 1796065626063,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17982,6 +17982,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.590454,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "be0713c1d1b8c12cd8875e31a8268c5627540c75",
+          "message": "test(gui): open the Mod lists tab through the Installed entry of the sidebar (#844)",
+          "timestamp": "2026-11-30T20:04:54+01:00",
+          "tree_id": "4bcd8833f1128bb272da63fa623188775edf7d6b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/be0713c1d1b8c12cd8875e31a8268c5627540c75"
+        },
+        "date": 1796065624808,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.260367,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.665467,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.468618,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.205713,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.726160999999999,
             "unit": "ms"
           }
         ]
