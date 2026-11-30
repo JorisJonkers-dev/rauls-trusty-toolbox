@@ -16,7 +16,9 @@ const GS_FIELDS = [
   { id: 'subs', card: 'Gameplay', label: 'Subtitles', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Interface', 'bGeneralSubtitles']], ini: v => [v ? '1' : '0'] },
   { id: 'vol', card: 'Audio', label: 'Master volume', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fAudioMasterVolume']], ini: v => [(v / 100).toFixed(2)] },
   { id: 'music', card: 'Audio', label: 'Music', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMusicEnabled']], ini: v => [v ? '1' : '0'] },
-  { id: 'sens', card: 'Controls', label: 'Mouse sensitivity', type: 'range', min: 1, max: 10, def: 5, keys: [['FalloutPrefs.ini', 'Controls', 'fMouseHeadingXScale']], ini: v => [(v * 0.0025).toFixed(4)] },
+  { id: 'sens', card: 'Controls', label: 'Mouse sensitivity', type: 'range', min: 1, max: 10, step: 0.1, def: 5, keys: [['FalloutPrefs.ini', 'Controls', 'fMouseHeadingSensitivity']], ini: v => [(v * 0.0007).toFixed(4)] },
+  { id: 'accel', card: 'Controls', label: 'Mouse acceleration', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseAcceleration']], ini: v => [v ? '1' : '0'] },
+  { id: 'vsame', card: 'Controls', label: 'Vertical = horizontal', help: 'Same speed up and down', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseVerticalMatch']], ini: v => [v ? '1' : '0'] },
   { id: 'invy', card: 'Controls', label: 'Invert mouse Y', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bInvertYValues']], ini: v => [v ? '1' : '0'] }
 ];
 const GS_CARDS = ['Display', 'Graphics', 'Gameplay', 'Audio', 'Controls'];
@@ -47,7 +49,7 @@ const gsCtl = (p, f, off) => {
   if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}>${f.opts.map(o => `<option>${o}</option>`).join('')}</select>`;
   if (f.type === 'seg') { const s = seg(f.opts.map(o => [o, o]), v, 'gfxSeg', f.label); return (f.opts.reduce((a, o) => a.split(`data-arg="${o}"`).join(`data-arg="${f.id}:${o}"`).split(`data-k="gfxSeg:${o}"`).join(`data-k="gfxSeg:${f.id}:${o}"`), s)).replace(/<button/g, off ? '<button disabled' : '<button'); }
   if (f.type === 'sw') return sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
-  return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="1" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
+  return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
 };
 PAGES.game = () => {
   const p = P(), tab = U.gtab || 'ui', own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
@@ -57,6 +59,16 @@ PAGES.game = () => {
 };
 const gsRawText = (f, raw) => f.id === 'res' ? raw.join(' × ') : raw.join(' / ');
 const gsShow = (f, v) => f.type === 'sw' ? (v ? 'on' : 'off') : String(v);
+/* match the mouse feel of another shooter: degrees per count from the other game, against this game's own */
+const GS_GAMES = [['cs2', 'CS2', 0.022], ['valorant', 'Valorant', 0.07], ['apex', 'Apex Legends', 0.022], ['ow2', 'Overwatch 2', 0.0066]];
+const GS_NV_YAW = v => 0.0275 * (v * 0.0007) / 0.0035;
+const gsSens = () => U.sens || (U.sens = { game: 'cs2', sens: '1', dpi: '800', applied: null });
+const gsMatch = () => { const s = gsSens(), g = GS_GAMES.find(x => x[0] === s.game), sens = +s.sens, dpi = +s.dpi; if (!(sens > 0) || !(dpi > 0)) return null; const deg = g[2] * sens, cm = 360 / (deg * dpi) * 2.54, want = deg / GS_NV_YAW(1), val = Math.min(10, Math.max(1, Math.round(want * 10) / 10)); return { cm, val, clamped: want < 1 || want > 10 }; };
+function gsMatchRow(p) {
+  const s = gsSens(), m = gsMatch(), o = !!(U.gopen || {}).match, sf = GS_FIELDS.find(f => f.id === 'sens'), hand = !!gsRaw(p, sf);
+  const det = `<div class="mdet"><div style="display:flex;flex-direction:column;gap:10px"><div>${seg(GS_GAMES.map(g => [g[0], g[1]]), s.game, 'gsSensGame', 'Game')}</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="muted" for="gsSensIn">Sensitivity</label><input id="gsSensIn" type="number" class="inp" min="0.01" step="0.01" style="width:90px" value="${esc(s.sens)}" data-val="${esc(s.sens)}" data-in="gsSensIn" data-id="sens" data-k="gsSensIn"><label class="muted" for="gsDpiIn">Mouse DPI</label><input id="gsDpiIn" type="number" class="inp" min="50" step="50" style="width:90px" value="${esc(s.dpi)}" data-val="${esc(s.dpi)}" data-in="gsSensIn" data-id="dpi" data-k="gsDpiIn"></div><div class="nm">${m ? `≈ ${m.cm.toFixed(1)} cm per 360°` : 'Enter a sensitivity and a DPI'}</div>${m && m.clamped ? '<div class="sub">The slider is as close as it goes</div>' : ''}${hand ? '<div class="sub">Mouse sensitivity is edited in the INI</div>' : ''}${s.applied ? `<div class="sub">Mouse sensitivity set to ${s.applied}</div><div class="sub">Mouse acceleration turned off</div><div class="sub">Vertical sensitivity matched to horizontal</div>` : ''}</div><div class="acts">${btn('Use this', { k: 'primary', cls: 'sm', act: 'gsSensUse', arg: '', dis: !m || hand })}</div></div>`;
+  return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="gsOpen" data-arg="match"><button type="button" class="nm" style="text-align:left" data-act="gsOpen" data-arg="match" data-k="gsrow:match" aria-expanded="${o}">Match sensitivity from</button><span class="sub">Same mouse feel as your shooter</span><span class="end"><button type="button" class="chev ${o ? 'on' : ''}" data-act="gsOpen" data-arg="match" aria-label="Details for match sensitivity" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div>`;
+}
 function gsUi(p) {
   const O = U.gopen || (U.gopen = {});
   const rowOf = f => {
@@ -65,7 +77,7 @@ function gsUi(p) {
     const ctl = raw ? `<span class="mono muted">${esc(gsRawText(f, raw))}</span>${btn('Open in INI', { k: 'ghost', cls: 'sm', act: 'gsLine', arg: f.id })}` : gsCtl(p, f, false);
     return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="gsOpen" data-arg="${f.id}"><button type="button" class="nm" style="text-align:left" data-act="gsOpen" data-arg="${f.id}" data-k="gsrow:${f.id}" aria-expanded="${o}">${f.label}</button>${f.help ? `<span class="sub">${f.help}</span>` : ''}<span class="end"><span data-act="noop" data-arg="" style="display:flex;gap:10px;align-items:center">${ctl}</span>${raw ? tag('Edited in INI', 'warn') : ''}<button type="button" class="chev ${o ? 'on' : ''}" data-act="gsOpen" data-arg="${f.id}" aria-label="Details for ${esc(f.label)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div>`;
   };
-  return GS_CARDS.map(c => `<div class="sec">${sech(c)}<div class="rows">${GS_FIELDS.filter(f => f.card === c).map(rowOf).join('')}</div></div>`).join('');
+  return GS_CARDS.map(c => `<div class="sec">${sech(c)}<div class="rows">${GS_FIELDS.filter(f => f.card === c).map(rowOf).join('')}${c === 'Controls' ? gsMatchRow(p) : ''}</div></div>`).join('');
 }
 function gsIni(p) {
   const mods = gsModFiles(p), modNames = mods.map(m => m[1]), files = [...GS_FILES, ...modNames], file = files.includes(U.iniFile) ? U.iniFile : files[0], mod = GS_MODINIS.find(m => m[1] === file);
@@ -84,7 +96,10 @@ function gsIni(p) {
     + group('Other lines', '', lines.filter(l => l.own === 'raw'), edit);
 }
 function gameHooks(A, IN) {
+IN.gsSensIn = (v, el) => { const s = gsSens(); s[el.dataset.id] = v; s.applied = null; render(); };
 Object.assign(A, {
+  gsSensGame: a => { const s = gsSens(); s.game = a; s.applied = null; render(); },
+  gsSensUse: () => { const p = P(), m = gsMatch(); if (!m || gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'))) return; p.gfx.sens = String(m.val); p.gfx.accel = false; p.gfx.vsame = true; gsSens().applied = m.val.toFixed(1); recordVersion(p); toast(`Mouse sensitivity set to ${m.val.toFixed(1)}`); commit(); },
   gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
   gfxTog: a => { P().gfx[a] = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); recordVersion(P()); commit(); },
