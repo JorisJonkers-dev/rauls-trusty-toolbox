@@ -827,9 +827,16 @@ pub fn removal_line(profile: &str, versions: usize) -> String {
     format!("{profile} · {counted}")
 }
 
-/// The header's state line: how many of the Mods are on, as `10 of 15 on`.
+/// The clock time of a moment (UTC, `17:02`), as the generated LOD row shows when it was made.
+#[must_use]
+pub fn time_text(ms: u64) -> String {
+    let secs = (ms / 1000) % 86_400;
+    format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60)
+}
+
+/// The header's state line: how many of the Mods are enabled, as `10 of 15 enabled`.
 pub fn on_of_text(on: usize, all: usize) -> String {
-    format!("{on} of {all} on")
+    format!("{on} of {all} enabled")
 }
 
 #[cfg(test)]
@@ -1080,8 +1087,14 @@ mod tests {
 
     #[test]
     fn the_state_line_counts_the_mods_that_are_on() {
-        assert_eq!(on_of_text(10, 15), "10 of 15 on");
-        assert_eq!(on_of_text(0, 0), "0 of 0 on");
+        assert_eq!(on_of_text(10, 15), "10 of 15 enabled");
+        assert_eq!(on_of_text(0, 0), "0 of 0 enabled");
+    }
+
+    #[test]
+    fn the_clock_time_of_a_moment_is_hours_and_minutes() {
+        assert_eq!(time_text(0), "00:00");
+        assert_eq!(time_text(951_782_400_000 + 17 * 3_600_000 + 2 * 60_000), "17:02");
     }
 
     #[test]

@@ -184,12 +184,30 @@ fn the_generated_lod_is_a_card_of_its_own_that_a_search_hides_and_the_counts_lea
 }
 
 #[test]
+fn the_generated_lod_group_switch_turns_the_lod_off_and_on_in_the_real_list() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    // The group's switch is the generated LOD's own switch, as the demo's GENERATED LOD header has it.
+    h.get_by_role_and_label(egui::Role::Switch, "Generated LOD enabled or disabled")
+        .click();
+    settle(&mut h);
+    assert!(
+        f.modlist().contains(&format!("-{LOD}")),
+        "the group's switch turns the generated LOD off in the mod list"
+    );
+    h.get_by_role_and_label(egui::Role::Switch, "Generated LOD enabled or disabled")
+        .click();
+    settle(&mut h);
+    assert!(f.modlist().contains(&format!("+{LOD}")), "and on again");
+}
+
+#[test]
 fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_the_lod_page() {
     covers(&[ids::gui::pages::MODS_PAGE]);
     let f = Fixture::new();
     let mut h = f.app();
     assert!(
-        h.query_by_label("2 of 2 on").is_some(),
+        h.query_by_label("2 of 2 enabled").is_some(),
         "the header counts the Mods, not the generated LOD"
     );
     assert_eq!(
@@ -274,7 +292,7 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     assert!(!f.path("storage/instance/mods/Alpha").exists());
     assert_eq!(f.modlist(), ["+Beta".to_owned(), format!("+{LOD}")]);
     assert!(
-        h.query_by_label("1 of 1 on").is_some(),
+        h.query_by_label("1 of 1 enabled").is_some(),
         "the list is read again"
     );
 

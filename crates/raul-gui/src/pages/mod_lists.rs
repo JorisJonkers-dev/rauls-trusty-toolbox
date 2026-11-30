@@ -27,21 +27,21 @@ use raul_ui_service::Output;
 
 crate::texts!(TEXTS {
     ML_BUNDLED = "Bundled with the Toolbox";
-    ML_MINE = "My collections";
-    ML_NONE_OF_YOUR_OWN = "No collections of your own yet.";
-    ML_NO_INSTANCE = "Collections are installed into the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
+    ML_MINE = "My lists";
+    ML_NONE_OF_YOUR_OWN = "No lists of your own yet.";
+    ML_NO_INSTANCE = "Mod lists are installed into the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     ML_OPEN_SETTINGS = "Settings";
-    ML_READING = "Reading the collections";
+    ML_READING = "Reading the Mod lists";
     ML_READING_PLAN = "Reading what the profile has";
     ML_MODS = "{n} mods";
     ML_MOD_ONE = "1 mod";
-    ML_NEEDS_TTW = "Requires TTW";
-    ML_BACK = "Back to Collections";
+    ML_NEEDS_TTW = "Needs TTW";
+    ML_BACK = "Back to Mod lists";
     ML_TILE_PRESENT = "Present";
     ML_TILE_READY = "Ready to install";
     ML_TILE_DOWNLOAD = "To download";
-    ML_TILE_OFF = "Disabled";
-    ML_SEARCH = "Search the collection";
+    ML_TILE_OFF = "Switched off";
+    ML_SEARCH = "Search the list";
     ML_SHOW_MORE = "Show {n} more";
     ML_NO_MATCH = "No mods match.";
     ML_NO_MATCH_FOR = "No mods match “{q}”.";
@@ -50,7 +50,7 @@ crate::texts!(TEXTS {
     ML_GROUP_PRESENT = "{n} of {m} present";
     ML_GROUP_FILTERED = "{n} of {m}";
     ML_UNGROUPED = "Mods";
-    ML_OFF = "Disabled";
+    ML_OFF = "Off";
     ML_PRESENT = "Present";
     ML_IN_DOWNLOADS = "In downloads";
     ML_FAILED = "Failed";
@@ -61,25 +61,25 @@ crate::texts!(TEXTS {
     ML_WAITING_FOR_FILE = "Waiting for the file";
     ML_FOUND_FILE = "Found the file";
     ML_ANSWER = "Answer…";
-    ML_SWITCHED_OFF_WHY = "Disabled: {why}";
+    ML_SWITCHED_OFF_WHY = "Switched off: {why}";
     ML_ASKS_SUB = "Its installer asks questions. The archive is staged in the downloads folder.";
     ML_D_WHERE = "Where";
     ML_D_CHECKED = " · checked by its sha256";
     ML_D_FILE = "File";
     ML_D_SIZE = "Size";
-    ML_D_IN_LIST = "In the collection";
+    ML_D_IN_LIST = "In the list";
     ML_D_IN_LIST_VALUE = "No. {pos} of {n} · {group}";
     ML_D_NO_GROUP = "No group";
     ML_D_NOTE = "Note";
-    ML_D_OFF = "Disabled";
-    ML_TTW_TITLE = "{list} requires Tale of Two Wastelands";
-    ML_TTW_BODY = "Install TTW first, then install the collection.";
-    ML_ADD_TTW = "Install TTW…";
+    ML_D_OFF = "Switched off";
+    ML_TTW_TITLE = "{list} needs Tale of Two Wastelands";
+    ML_TTW_BODY = "Add it first, then install the list.";
+    ML_ADD_TTW = "Add TTW…";
     ML_WATCH_TITLE = "Watching your Downloads folder";
-    ML_WATCH_BODY = "A file is used when its name, size and checksum match the collection. Other files are left alone.";
+    ML_WATCH_BODY = "A file is used when its name, size and checksum match the list. Other files are left alone.";
     ML_STOP_WATCHING = "Stop watching";
     ML_NEXUS_TITLE = "Add your Nexus key";
-    ML_NEXUS_BODY = "Premium downloads automatically. Without it you download by hand.";
+    ML_NEXUS_BODY = "Automatic downloads with Premium are planned. For now you download by hand.";
     ML_NOT_NOW = "Not now";
     ML_ADD_KEY = "Add key…";
     ML_INSTALL = "Install";
@@ -96,7 +96,7 @@ crate::texts!(TEXTS {
     ML_RESUME = "Resume";
     ML_DONE_TITLE = "{n} mods installed";
     ML_DONE_ONE = "1 mod installed";
-    ML_DONE_OFF = "{title}, {off} disabled as the collection says";
+    ML_DONE_OFF = "{title}, {off} switched off as the list says";
     ML_DONE_NONE = "Nothing was installed";
     ML_STILL_TO_DOWNLOAD = "Still to download";
     ML_WAITING_ANSWERS = "Waiting for your answers";
@@ -109,8 +109,8 @@ crate::texts!(TEXTS {
     ML_SHOW = "Show";
     ML_CONFIRM_TITLE = "Install {n} mods into {profile}?";
     ML_CONFIRM_TITLE_ONE = "Install 1 mod into {profile}?";
-    ML_CONFIRM_ADDS = "Adds {n} from the downloads folder, in collection order.";
-    ML_CONFIRM_OFF = "{n} are disabled, as the collection says.";
+    ML_CONFIRM_ADDS = "Adds {n} from the downloads folder, in list order.";
+    ML_CONFIRM_OFF = "{n} are switched off, as the list says.";
     ML_CONFIRM_STAYS = "Every mod the profile already has stays as it is. Nothing is removed.";
     ML_CONFIRM_AFTER = "The plugins are not sorted by this: sort the load order afterwards.";
     ML_CONFIRM_LEFT = "{n} are still to download.";
@@ -120,7 +120,7 @@ crate::texts!(TEXTS {
 
 crate::errors!(ERRORS {
     ML_LISTS_FAILED = (
-        "The collections could not be read",
+        "The Mod lists could not be read",
         "Nothing changed. The line below says why."
     );
     ML_PLAN_FAILED = (
@@ -128,7 +128,7 @@ crate::errors!(ERRORS {
         "Nothing changed. The line below says why."
     );
     ML_INSTALL_FAILED = (
-        "The collection was not installed",
+        "The Mod list was not installed",
         "The mods installed before it stopped stay. The line below says why."
     );
     ML_WATCH_FAILED = (
@@ -2140,10 +2140,10 @@ mod tests {
         open_tiny(&mut h);
         assert!(h.query_by_label("All 3").is_some());
         assert!(h.query_by_label("To download 2").is_some());
-        assert!(h.query_by_label("Disabled 1").is_some());
+        assert!(h.query_by_label("Off 1").is_some());
         assert!(
             h.query_by_label(ML_NEXUS_TITLE).is_some(),
-            "premium downloads are offered"
+            "automatic downloads are planned"
         );
         h.get_by_label("Alpha").click();
         h.run_steps(3);

@@ -211,34 +211,6 @@ impl TestTab {
     /// The width under which the tab strip wraps its tabs as buttons.
     const NARROW_STRIP: f32 = 560.0;
 
-    /// Draws the tab strip; returns the tab clicked.
-    pub fn strip(&self, ui: &mut egui::Ui) -> Option<Tab> {
-        let labels: Vec<String> = Tab::ALL.iter().map(|t| t.label().to_owned()).collect();
-        let at = Tab::ALL
-            .iter()
-            .position(|t| *t == self.state.tab)
-            .unwrap_or(0);
-        // The four tabs as one control need about 560 points; a narrower window wraps them as buttons.
-        if ui.available_width() >= Self::NARROW_STRIP {
-            return crate::blocks::tab_strip(ui, &labels, at).map(|i| Tab::ALL[i]);
-        }
-        let mut picked = None;
-        ui.horizontal_wrapped(|ui| {
-            for (i, label) in labels.iter().enumerate() {
-                let kind = if i == at {
-                    crate::widgets::ButtonKind::Primary
-                } else {
-                    crate::widgets::ButtonKind::Ghost
-                };
-                if crate::widgets::small_button(ui, kind, label).clicked() {
-                    picked = Some(Tab::ALL[i]);
-                }
-            }
-        });
-        ui.add_space((crate::layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0));
-        picked
-    }
-
     /// Starts the benchmark as a job.
     fn start_bench(
         &mut self,

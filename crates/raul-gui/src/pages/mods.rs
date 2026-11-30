@@ -69,6 +69,11 @@ crate::texts!(TEXTS {
     ENABLE_HOVER = "Turns the Mod on or off.";
     TAG_GENERATED = "Generated";
     TAG_OFF = "Disabled";
+    TAG_LOCKED_TTW = "Always enabled with TTW";
+    TAG_ALWAYS = "Always enabled";
+    TAG_DLC = "Fallout 3 DLC";
+    GENERATED_GROUP = "Generated LOD";
+    GENERATED_SWITCH = "Generated LOD enabled or disabled";
     DETAIL_WHAT_IT_IS = "What it is";
     DETAIL_MADE = "Made";
     DETAIL_STATUS = "Status";
@@ -89,8 +94,8 @@ crate::texts!(TEXTS {
     TTW_NAME = "Tale of Two Wastelands";
     TTW_SUB = "Fallout 3 inside New Vegas";
     TTW_BUNDLE = "Bundle";
-    TTW_NOT_ADDED = "Not added";
-    TTW_ADD = "Add…";
+    TTW_NOT_INSTALLED = "Not installed";
+    TTW_INSTALL = "Install TTW…";
     TTW_SWITCH_ON = "Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.";
     TTW_SWITCH_OFF = "Tale of Two Wastelands disabled";
     TTW_WHAT = "Fallout 3 and its DLC inside New Vegas";
@@ -141,6 +146,9 @@ crate::texts!(TEXTS {
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
+    MOD_LISTS = "Mod lists";
+    BENCHMARKS = "Benchmarks";
+    BACK_TO_INSTALLED = "Installed";
     UNDO_HOVER = "Takes back the last change to the mod list.";
     UNDO_ENABLED = "Undo turns {name} off again.";
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
@@ -152,15 +160,15 @@ crate::texts!(TEXTS {
     UNDO_GROUP_DELETED = "Undo brings the group {name} back.";
     UNDO_ADOPTED = "Undo takes {name} out of the list again.";
     STATUS_GROUP_MOVED = "Group moved.";
-    STATUS_GROUP_ADDED = "Group added.";
+    STATUS_GROUP_ADDED = "Group created.";
     STATUS_GROUP_RENAMED = "Group renamed.";
     STATUS_GROUP_DELETED = "Group deleted.";
-    STATUS_ADOPTED = "Mod added to the list.";
+    STATUS_ADOPTED = "Mod put in this profile.";
     TOAST_GROUP_MOVED = "Moved the group {name}";
-    TOAST_GROUP_ADDED = "Added the group {name}";
+    TOAST_GROUP_ADDED = "Created the group {name}";
     TOAST_GROUP_RENAMED = "Renamed the group to {name}";
     TOAST_GROUP_DELETED = "Deleted the group {name}";
-    TOAST_ADOPTED = "Added {name} to the list";
+    TOAST_ADOPTED = "Put {name} in this profile";
     STALE_LIST = "The mod list changed since it was read, so nothing was moved. It is shown as it is now; try again.";
     BUSY_CHANGE = "A change is still running. Try again when it is done.";
     OTHERS_TITLE = "This also changes other profiles";
@@ -170,7 +178,7 @@ crate::texts!(TEXTS {
     UNLISTED_INFO = "These Mods are in the Instance and this profile does not list them.";
     UNLISTED_PLUGINS = "Has plugins";
     UNLISTED_PLUGINS_HOVER = "Adding it would not turn its plugins on, so it would not work in the game. nvmod's mods adopt does not do that yet.";
-    UNLISTED_ADD = "Add {name} to this profile, on";
+    UNLISTED_ADD = "Put {name} in this profile, on";
     UNLISTED_ELSEWHERE = "In {profiles}";
     UNDONE_STATUS = "Last change undone.";
     UNREADABLE = "The command finished, but what it printed could not be read.";
@@ -1030,30 +1038,6 @@ impl Mods {
         );
     }
 
-    /// Undo for the last change of the list, with what it would take back; not shown when there is nothing to undo.
-    fn undo_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        let Some(line) = self.state.undo.clone() else {
-            return;
-        };
-        let can = !self.state.busy();
-        let mut clicked = false;
-        ui.horizontal_wrapped(|ui| {
-            clicked = ui
-                .add_enabled_ui(can, |ui| {
-                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
-                })
-                .inner
-                .on_hover_text(UNDO_HOVER)
-                .on_hover_text(undo_command(instance).shown())
-                .clicked();
-            ui.add(egui::Label::new(RichText::new(&line).color(t.muted.color())).wrap());
-        });
-        ui.add_space(8.0);
-        if clicked {
-            self.run(cx, Job::Undo);
-        }
-    }
-
     /// The Mods as the groups model sees them. `changeable` keeps only the ones a switch can turn on or off; a
     /// search or a filter leaves out separators.
     fn model_rows(&self, changeable: bool) -> Vec<ModRow> {
@@ -1208,28 +1192,6 @@ impl Mods {
 
     /// The Versions tab: what is real. The installed Mods and their count, and Undo; the Profile's earlier versions and
     /// a Mod's own version are not recorded anywhere yet, and nothing is invented for them.
-    fn versions_tab(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let Some(instance) = self.state.instance.clone() else {
-            ui.label(NO_INSTANCE);
-            return;
-        };
-        widgets::section_header(ui, VERSIONS_SECTION);
-        let line = if self.state.mods.is_empty() {
-            VERSIONS_NONE.to_owned()
-        } else {
-            VERSIONS_COUNTS
-                .replace("{n}", &self.state.mod_count().to_string())
-                .replace("{e}", &self.state.enabled_count().to_string())
-        };
-        widgets::card(ui, |ui| {
-            ui.label(line);
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(VERSIONS_NOTE).color(t.muted.color())).wrap());
-        });
-        ui.add_space(12.0);
-        self.undo_row(ui, cx, t, &instance);
-    }
-
     /// The toolbar row: the search field and the filter (`blocks::search_bar`).
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         let all = self.state.mod_count();
@@ -1319,27 +1281,26 @@ impl Mods {
         }
         let sections = self.sections();
         let query = self.state.query.trim().to_lowercase();
-        let extras = self.filter == GroupFilter::All;
-        // A block that has nothing to show is not given a scope: an empty one still adds the item spacing.
-        if extras && query.is_empty() && self.state.mods.iter().any(|m| m.generated.is_some()) {
-            stable(ui, "mods-generated-card", |ui| {
-                self.generated_card(ui, cx, t, instance)
-            });
-        }
+        // The engine, the generated LOD and Tale of Two Wastelands look like groups and come first, as in the demo.
+        // The engine follows the search only; the generated LOD hides while a search or filter is set; Tale of Two
+        // Wastelands stays listed (its rows are not filtered).
+        // A block with nothing to show is not given a scope: an empty one still adds the item spacing.
         let builtin_here = self
             .builtin
             .iter()
             .any(|b| query.is_empty() || b.name.to_lowercase().contains(&query));
-        let shown_builtin = extras
-            && builtin_here
-            && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query)).inner;
-        let shown_ttw = extras
-            && (query.is_empty() || TTW_NAME.to_lowercase().contains(&query))
-            && stable(ui, "mods-ttw", |ui| {
-                self.ttw_card(ui, cx, t, instance, &query)
-            })
-            .inner;
-        if sections.is_empty() && !shown_builtin && !shown_ttw {
+        let shown_builtin =
+            builtin_here && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query)).inner;
+        if query.is_empty()
+            && self.filter == GroupFilter::All
+            && self.state.mods.iter().any(|m| m.generated.is_some())
+        {
+            stable(ui, "mods-generated-card", |ui| {
+                self.generated_card(ui, cx, t, instance)
+            });
+        }
+        stable(ui, "mods-ttw", |ui| self.ttw_card(ui, cx, t)).inner;
+        if sections.is_empty() && !shown_builtin {
             widgets::card(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
@@ -1396,8 +1357,37 @@ impl Mods {
         }
     }
 
-    /// The "Built into the engine" card: the script extenders the engine carries, from its own capabilities file.
-    /// Returns whether it was drawn: not with no extenders, nor when the search matches none of them.
+    /// The header of a group that is not one of the player's (the engine, the generated LOD, Tale of Two Wastelands):
+    /// its title and the chevron, with `controls` at the right end left of the chevron, as a group's count and switch
+    /// sit. It has no grip and no menu. Returns whether it is open.
+    fn system_head(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        title: &str,
+        controls: impl FnOnce(&mut egui::Ui),
+    ) -> bool {
+        let open = self.is_open(key);
+        let head = widgets::section_header_open(ui, title, Some(open));
+        let rect = head.rect;
+        let mut ctl = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(egui::Rect::from_min_max(
+                    egui::pos2(rect.left() + 24.0, rect.top()),
+                    egui::pos2(rect.right() - 48.0, rect.bottom()),
+                ))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        controls(&mut ctl);
+        if head.clicked() && !self.filtering() {
+            self.folds.insert(key.to_owned(), !open);
+        }
+        open
+    }
+
+    /// The "Built into the engine" group: the script extenders the engine carries, from its own capabilities file,
+    /// numbered, with a lock (they cannot be turned off). Returns whether it was drawn: not with no extenders, nor when
+    /// the search matches none of them.
     fn builtin_card(&mut self, ui: &mut egui::Ui, t: &Tokens, query: &str) -> bool {
         let rows: Vec<Builtin> = self
             .builtin
@@ -1411,8 +1401,20 @@ impl Mods {
         let open = self.builtin_open || !query.is_empty();
         widgets::card(ui, |ui| {
             let head = widgets::section_header_open(ui, BUILTIN_TITLE, Some(open));
-            widgets::header_count(ui, &head.rect, rows.len(), t);
-            widgets::header_hint(ui, &head.rect, BUILTIN_INFO);
+            let rect = head.rect;
+            let mut ctl = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_max(
+                        egui::pos2(rect.left() + 24.0, rect.top()),
+                        egui::pos2(rect.right() - 48.0, rect.bottom()),
+                    ))
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            widgets::tag_icon(&mut ctl, Tone::Ok, Some(Icon::Lock), TAG_ALWAYS)
+                .on_hover_text(BUILTIN_INFO);
+            let count = rows.len().to_string();
+            let font = name_font(&ctl);
+            row_text(&mut ctl, &count, t.muted.color(), font);
             if head.clicked() && query.is_empty() {
                 self.builtin_open = !self.builtin_open;
             }
@@ -1420,7 +1422,12 @@ impl Mods {
                 return;
             }
             ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
-            for b in &rows {
+            for (i, b) in rows.iter().enumerate() {
+                let (text, tone) = if b.complete() {
+                    (BUILT_IN, Tone::Ok)
+                } else {
+                    (IN_PROGRESS, Tone::Info)
+                };
                 let sub = if b.complete() {
                     COMMANDS_DONE.replace("{m}", &b.total.to_string())
                 } else {
@@ -1428,55 +1435,71 @@ impl Mods {
                         .replace("{n}", &b.implemented.to_string())
                         .replace("{m}", &b.total.to_string())
                 };
-                widgets::Row {
-                    title: &b.name,
-                    sub: Some(&sub),
-                    selected: false,
-                }
-                .show(ui, |ui| {
-                    if b.complete() {
-                        tag(ui, Tone::Ok, BUILT_IN);
-                    } else {
-                        tag(ui, Tone::Info, IN_PROGRESS);
-                    }
-                });
+                widgets::fold_row(
+                    ui,
+                    &b.name,
+                    false,
+                    |ui| {
+                        system_lead(ui, t, Some(i + 1), Icon::Lock, t.muted.color());
+                        row_text(ui, &b.name, t.text.color(), name_font(ui));
+                        row_text(
+                            ui,
+                            &sub,
+                            t.muted.color(),
+                            egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            tag(ui, tone, text);
+                        });
+                    },
+                    |_| {},
+                );
             }
         });
         true
     }
 
-    /// The pinned Tale of Two Wastelands row: on or off with the switch, Bundle, its version, and what the Instance
-    /// says about it; "Not added" with Add… while the Mod is not in the list. Returns whether it was drawn.
-    fn ttw_card(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        instance: &str,
-        query: &str,
-    ) -> bool {
-        let _ = instance;
-        if !query.is_empty() && !TTW_NAME.to_lowercase().contains(query) {
-            return false;
-        }
+    /// Tale of Two Wastelands as a group, as the demo draws it: its switch and count in the header, its own row (the
+    /// box turns the Mod on or off, its details fold below), the five Fallout 3 DLC it lists and the two that are always
+    /// enabled with it. Not installed, it is a group of one row with Install TTW… .
+    fn ttw_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) -> bool {
         let Some(m) = self.state.mods.iter().find(|m| m.name == TTW_MOD).cloned() else {
             let mut add = false;
             widgets::card(ui, |ui| {
-                widgets::Row {
-                    title: TTW_NAME,
-                    sub: Some(TTW_SUB),
-                    selected: false,
-                }
-                .show(ui, |ui| {
-                    add = widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Primary,
-                        Some(Icon::Plus),
-                        TTW_ADD,
-                    )
-                    .clicked();
-                    tag(ui, Tone::Neutral, TTW_NOT_ADDED);
+                let open = self.system_head(ui, TTW_FOLD, TTW_NAME, |ui| {
+                    row_text(ui, "1", t.muted.color(), name_font(ui));
                 });
+                if !open {
+                    return;
+                }
+                widgets::fold_row(
+                    ui,
+                    TTW_NAME,
+                    false,
+                    |ui| {
+                        system_lead(ui, t, Some(1), Icon::Ttw, t.text.color());
+                        ui.vertical(|ui| {
+                            row_text(ui, TTW_NAME, t.text.color(), name_font(ui));
+                            row_text(
+                                ui,
+                                TTW_SUB,
+                                t.muted.color(),
+                                egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            add = widgets::small_button_icon(
+                                ui,
+                                ButtonKind::Primary,
+                                Some(Icon::Plus),
+                                TTW_INSTALL,
+                            )
+                            .clicked();
+                            tag(ui, Tone::Neutral, TTW_NOT_INSTALLED);
+                        });
+                    },
+                    |_| {},
+                );
             });
             if add {
                 cx.shell.go_to = Some(View::Flow(Flow::Ttw));
@@ -1484,36 +1507,52 @@ impl Mods {
             return true;
         };
         let busy = self.state.busy();
-        let open = self.state.selected.as_deref() == Some(TTW_MOD);
+        let open_row = self.state.selected.as_deref() == Some(TTW_MOD);
         let facts = self.facts.get(TTW_MOD).cloned();
         let mut toggled = None;
         let mut clicked = false;
+        let count = (1 + TTW_DLC.len() + TTW_LOCKED.len()).to_string();
         widgets::card(ui, |ui| {
+            let open = self.system_head(ui, TTW_FOLD, TTW_NAME, |ui| {
+                let mut on = m.enabled;
+                let label = if m.enabled {
+                    TTW_SWITCH_ON
+                } else {
+                    TTW_SWITCH_OFF
+                };
+                let r = ui
+                    .add_enabled_ui(!busy && m.installed, |ui| {
+                        widgets::switch(ui, &mut on, label)
+                    })
+                    .inner;
+                if r.changed() {
+                    toggled = Some(on);
+                }
+                row_text(ui, &count, t.muted.color(), name_font(ui));
+            });
+            if !open {
+                return;
+            }
             let response = widgets::fold_row(
                 ui,
                 TTW_NAME,
-                open,
+                open_row,
                 |ui| {
-                    crate::icons::show(ui, Icon::Pin, 16.0, t.muted.color());
+                    ui.add_space(GRIP_SPACE);
+                    place_label(ui, t, 1);
                     let mut on = m.enabled;
-                    let label = if m.enabled {
-                        TTW_SWITCH_ON
-                    } else {
-                        TTW_SWITCH_OFF
-                    };
                     let r = ui
                         .add_enabled_ui(!busy && m.installed, |ui| {
-                            widgets::switch(ui, &mut on, label)
+                            widgets::checkbox(ui, &mut on, TTW_SWITCH_ON)
                         })
                         .inner;
                     if r.changed() {
                         toggled = Some(on);
                     }
-                    crate::icons::show(ui, Icon::Ttw, 20.0, t.text.color());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        chevron(ui, rect.center(), open, t);
+                        chevron(ui, rect.center(), open_row, t);
                         if let Some(v) = facts.as_ref().and_then(|f| f.version.as_deref()) {
                             ui.label(RichText::new(v).monospace().color(t.muted.color()));
                         }
@@ -1527,9 +1566,17 @@ impl Mods {
                 |ui| ttw_facts(ui, t, facts.as_ref()),
             );
             clicked = response.clicked();
+            // The Fallout 3 DLC are listed with the Mod: they go on and off with it, dimmed while it is off.
+            for (i, (name, file)) in TTW_DLC.iter().enumerate() {
+                dlc_row(ui, t, i + 2, name, file, m.enabled, TAG_DLC, false);
+            }
+            for (i, (name, file)) in TTW_LOCKED.iter().enumerate() {
+                let place = i + 2 + TTW_DLC.len();
+                dlc_row(ui, t, place, name, file, m.enabled, TAG_LOCKED_TTW, true);
+            }
         });
         if clicked {
-            if open {
+            if open_row {
                 self.state.selected = None;
             } else {
                 self.state.select(TTW_MOD);
@@ -1844,7 +1891,7 @@ impl Mods {
         });
         self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
-        self.ttw_card(ui, cx, t, instance, "");
+        self.ttw_card(ui, cx, t);
     }
 
     /// What is dropped on the row of `m` in the group `group`: a Mod takes the row's place in the list and joins the
@@ -2069,8 +2116,8 @@ impl Mods {
         ui.add_space(6.0);
     }
 
-    /// The generated LOD Mods (`div.sec` with one `.mrow` each): their own card above the groups, not counted among
-    /// the Mods. Returns whether it was drawn.
+    /// The generated LOD Mods as their own group, as the demo draws it: the group's switch and count in its header,
+    /// then a row per generated LOD Mod (the LOD icon where the place is). Not counted among the Mods.
     fn generated_card(
         &mut self,
         ui: &mut egui::Ui,
@@ -2090,7 +2137,24 @@ impl Mods {
         }
         let busy = self.state.busy();
         let (mut toggled, mut clicked, mut ask, mut regenerate) = (None, None, None, false);
+        let count = rows.len().to_string();
         widgets::card(ui, |ui| {
+            let open = self.system_head(ui, GENERATED_FOLD, GENERATED_GROUP, |ui| {
+                // One generated LOD Mod per profile (ADR-0021): the switch turns that one on or off.
+                let mut on = rows.iter().any(|m| m.enabled);
+                let r = ui
+                    .add_enabled_ui(!busy, |ui| widgets::switch(ui, &mut on, GENERATED_SWITCH))
+                    .inner;
+                if r.changed()
+                    && let Some(m) = rows.first()
+                {
+                    toggled = Some((m.name.clone(), on));
+                }
+                row_text(ui, &count, t.muted.color(), name_font(ui));
+            });
+            if !open {
+                return;
+            }
             ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
             for m in &rows {
                 let Some(g) = m.generated.clone() else {
@@ -2208,6 +2272,137 @@ impl Mods {
     }
 }
 
+/// The fold keys of the groups that are not the player's: the engine's is [`BUILTIN_TITLE`]'s own flag.
+const GENERATED_FOLD: &str = "\u{1}generated";
+const TTW_FOLD: &str = "\u{1}ttw";
+
+/// The Fallout 3 DLC Tale of Two Wastelands lists, by name and plugin file.
+const TTW_DLC: [(&str, &str); 5] = [
+    ("Operation Anchorage", "Anchorage.esm"),
+    ("The Pitt", "ThePitt.esm"),
+    ("Broken Steel", "BrokenSteel.esm"),
+    ("Point Lookout", "PointLookout.esm"),
+    ("Mothership Zeta", "Zeta.esm"),
+];
+
+/// The two Mods Tale of Two Wastelands always brings with it.
+const TTW_LOCKED: [(&str, &str); 2] = [
+    ("Fallout 3", "Fallout3.esm"),
+    ("TTW core files", "TaleOfTwoWastelands.esm"),
+];
+
+/// The width of a row's grip, which a row of a group that cannot be dragged leaves empty.
+const GRIP_SPACE: f32 = 22.0;
+
+/// Paints `text` where the row lays it out, with no accessibility node of its own: the row's response carries its
+/// name, and a count or a sub line is decoration.
+fn row_text(
+    ui: &mut egui::Ui,
+    text: &str,
+    colour: egui::Color32,
+    font: egui::FontId,
+) -> egui::Rect {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, colour);
+    let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+    ui.painter().galley(rect.min, galley, colour);
+    rect
+}
+
+/// The base-size font of a row's name.
+fn name_font(ui: &egui::Ui) -> egui::FontId {
+    egui::FontId::proportional(theme::base(ui.ctx()))
+}
+
+/// The place of a row among the list, in the number's column.
+fn place_label(ui: &mut egui::Ui, t: &Tokens, place: usize) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 20.0), egui::Sense::hover());
+    let galley = ui.painter().layout_no_wrap(
+        place.to_string(),
+        egui::FontId::proportional(theme::base(ui.ctx())),
+        t.muted.color(),
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
+        galley,
+        t.muted.color(),
+    );
+}
+
+/// The lead of a row of a group that is not a box of its own: the grip's space, then the place and the icon in the
+/// box's column (`place` given), or the icon alone where the place is (`place` none: a generated LOD row).
+fn system_lead(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    place: Option<usize>,
+    icon: Icon,
+    colour: egui::Color32,
+) {
+    ui.add_space(GRIP_SPACE);
+    let width = if let Some(n) = place {
+        place_label(ui, t, n);
+        22.0
+    } else {
+        28.0
+    };
+    let (slot, _) = ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::hover());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(slot.center(), egui::vec2(16.0, 16.0)),
+        icon,
+        colour,
+    );
+}
+
+/// A row of Tale of Two Wastelands that is not its own Mod: a Fallout 3 DLC (its box shows the Mod's state and cannot
+/// be turned) or a Mod that is always on with it (a lock). Its plugin file is set at the right end, the tag before it.
+#[allow(clippy::too_many_arguments)] // one row of the group: its place, names, state and kind
+fn dlc_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    place: usize,
+    name: &str,
+    file: &str,
+    on: bool,
+    tag_text: &str,
+    locked: bool,
+) {
+    let colour = if on { t.text } else { t.muted };
+    widgets::fold_row(
+        ui,
+        name,
+        false,
+        |ui| {
+            ui.add_space(GRIP_SPACE);
+            place_label(ui, t, place);
+            if locked {
+                let (slot, _) =
+                    ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::hover());
+                icons::paint(
+                    ui.painter(),
+                    egui::Rect::from_center_size(slot.center(), egui::vec2(16.0, 16.0)),
+                    Icon::Lock,
+                    t.muted.color(),
+                );
+            } else {
+                let mut shown = on;
+                let state = if on { "enabled" } else { "disabled" };
+                let label = format!("{name} {state}");
+                ui.add_enabled_ui(false, |ui| widgets::checkbox(ui, &mut shown, &label));
+            }
+            row_text(ui, name, colour.color(), name_font(ui));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(file).monospace().color(t.muted.color()));
+                if locked {
+                    widgets::tag_icon(ui, Tone::Neutral, Some(Icon::Lock), tag_text);
+                } else {
+                    tag(ui, Tone::Neutral, tag_text);
+                }
+            });
+        },
+        |_| {},
+    );
+}
+
 /// The header of a generated LOD row: the LOD icon, the box, the name, its tags, the day it was made and the chevron.
 fn generated_header(
     ui: &mut egui::Ui,
@@ -2218,7 +2413,7 @@ fn generated_header(
     busy: bool,
     toggled: &mut Option<(String, bool)>,
 ) {
-    icons::show(ui, Icon::Lod, 16.0, t.muted.color());
+    system_lead(ui, t, None, Icon::Lod, t.muted.color());
     let mut on = m.enabled;
     let r = ui
         .add_enabled_ui(!busy, |ui| {
@@ -2234,9 +2429,10 @@ fn generated_header(
         chevron(ui, rect.center(), open, t);
         if let Some(at) = g.generated_at {
             ui.label(
-                RichText::new(raul_ui_model::pages::mods::date_text(
+                RichText::new(raul_ui_model::pages::mods::time_text(
                     at.saturating_mul(1000),
                 ))
+                .monospace()
                 .color(t.muted.color()),
             );
         }
@@ -2718,9 +2914,23 @@ impl Page for Mods {
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        if matches!(self.test.state.tab, Tab::ModLists | Tab::TestSetup)
+            && widgets::bar_button(ui, true, ButtonKind::Ghost, None, BACK_TO_INSTALLED).clicked()
+        {
+            self.test.state.tab = Tab::ModList;
+        }
         if self.test.state.tab == Tab::ModLists {
             self.lists.tools(ui, cx);
             return;
+        }
+        if self.test.state.tab == Tab::ModList {
+            // Stub routes until Collections and Benchmarks have pages of their own: they are not tabs of this page.
+            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, BENCHMARKS).clicked() {
+                self.test.state.tab = Tab::TestSetup;
+            }
+            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, MOD_LISTS).clicked() {
+                self.test.state.tab = Tab::ModLists;
+            }
         }
         let Some(instance) = self.state.instance.clone() else {
             return;
@@ -2818,8 +3028,11 @@ impl Page for Mods {
         if !self.queue.is_empty() {
             ui.ctx().request_repaint();
         }
-        if let Some(tab) = self.test.strip(ui) {
-            self.test.state.tab = tab;
+        // The Installed page has no tabs. Versions is its own page; the benchmark and the Mod lists are stub routes
+        // from the bar until Benchmarks and Collections have pages of their own.
+        if self.test.state.tab == Tab::Versions {
+            self.test.state.tab = Tab::ModList;
+            cx.shell.go_to = Some(View::Page(PageId::Versions));
         }
         if self.test.state.tab == Tab::TestSetup {
             let setup = self.setup();
@@ -2831,10 +3044,6 @@ impl Page for Mods {
                 self.state.instance.clone().as_deref(),
                 profile.as_deref(),
             );
-            return;
-        }
-        if self.test.state.tab == Tab::Versions {
-            self.versions_tab(ui, cx, &t);
             return;
         }
         if self.test.state.tab == Tab::ModLists {
@@ -3021,6 +3230,88 @@ fn grouped_entries(groups: &[(&str, &[&str])], loose: &[&str]) -> Vec<ModEntry> 
         m.position = i + 1;
     }
     out
+}
+
+/// The Installed page of the demo's Hardcore profile (`docs/design/screenshots/32`): Tale of Two Wastelands added and
+/// on, the generated LOD out of date, two groups of Mods (one on, and two loose and off), and the engine's Mods. The
+/// names are synthetic; the shape is the demo's.
+fn hardcore() -> Mods {
+    let mut ttw = ModEntry::named(TTW_MOD, 1);
+    ttw.enabled = true;
+    let mut lod = ModEntry::named("Generated LOD (Hardcore)", 9);
+    lod.enabled = true;
+    let groups = grouped_entries(
+        &[(
+            "Gameplay",
+            &[
+                "Sample Weapons",
+                "Sample Armour",
+                "Sample Radio",
+                "Sample Companions",
+            ],
+        )],
+        &["Sample Interface", "Sample Lighting"],
+    );
+    let mut mods = vec![ttw, lod];
+    mods.extend(groups);
+    for (i, m) in mods.iter_mut().enumerate() {
+        m.position = i + 1;
+    }
+    for name in ["Sample Interface", "Sample Lighting"] {
+        if let Some(m) = mods.iter_mut().find(|m| m.name == name) {
+            m.enabled = false;
+        }
+    }
+    let mut page = Mods::with(State {
+        instance: Some(INSTANCE.to_owned()),
+        ..State::default()
+    });
+    page.state.listed("Hardcore".to_owned(), mods);
+    let lod = GeneratedList {
+        own_name: "Generated LOD (Hardcore)".to_owned(),
+        mods: vec![GeneratedRow {
+            name: "Generated LOD (Hardcore)".to_owned(),
+            own: true,
+            legacy: false,
+            lodwright_version: Some("0.3.0".to_owned()),
+            stale: Some(StaleRow {
+                state: "must".to_owned(),
+                reason: "The LOD settings changed since the last run.".to_owned(),
+            }),
+            generated_at: Some(1_700_000_000),
+            files: None,
+        }],
+    };
+    page.state.mark_generated(lod);
+    page.builtin = [
+        ("Sample Script Extender", 60, 60),
+        ("Sample Script Functions", 40, 40),
+        ("Sample Script Helpers", 12, 30),
+    ]
+    .into_iter()
+    .map(|(name, implemented, total)| Builtin {
+        name: name.to_owned(),
+        implemented,
+        total,
+    })
+    .collect();
+    for (name, version) in [
+        (TTW_MOD, "3.4"),
+        ("Sample Weapons", "2.1"),
+        ("Sample Armour", "1.8"),
+        ("Sample Radio", "1.3"),
+        ("Sample Companions", "1.3"),
+    ] {
+        page.facts.insert(
+            name.to_owned(),
+            ModFacts {
+                version: Some(version.to_owned()),
+                ..ModFacts::default()
+            },
+        );
+    }
+    page.folds.insert("Gameplay".to_owned(), true);
+    page
 }
 
 /// [`demo_list`] with a recorded passing stability test for exactly this setup.
@@ -3271,6 +3562,7 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         fixture("empty", empty),
         demo_fixture("listed", demo_list()),
+        demo_fixture("hardcore", hardcore()),
         demo_fixture("tested", demo_list_tested()),
         fixture("selected", selected),
         fixture("generated", generated),
@@ -3341,12 +3633,12 @@ mod tests {
         let page = Mods::with(listed());
         assert_eq!(
             page.state_line(),
-            "4 of 5 on",
+            "4 of 5 enabled",
             "the generated LOD card is not a mod of the list"
         );
         let mut one = State::default();
         one.listed("Default".into(), entries(&["Only"]));
-        assert_eq!(Mods::with(one).state_line(), "1 of 1 on");
+        assert_eq!(Mods::with(one).state_line(), "1 of 1 enabled");
         assert_eq!(Mods::default().state_line(), STATE_NO_INSTANCE);
     }
 
