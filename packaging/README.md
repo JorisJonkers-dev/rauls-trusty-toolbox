@@ -33,6 +33,13 @@ Debian and Ubuntu images in the release workflow and starts `raul --version` and
 `.tar.gz` carry no system libraries; the README lists them. `scripts/check-release-assets.sh` fails a release or a dry run
 that lacks an installer.
 
+Each system is built and packaged by its own call of `.github/workflows/release-package.yml`, all in parallel; macOS
+packages as soon as its two halves are built. The release is a draft until every file is attached and checked, and is
+published only then. The release also carries `PARTS.json`: the version of every Component and its standalone
+program package on ghcr.io for each system, by digest. `scripts/component-packages.sh` pulls each of those packages
+anonymously, checks its archive against the manifest and verifies its provenance attestation; a release with any
+Component package missing for any system is not published.
+
 The launcher icon is the demo's `app` icon (a gear and a wrench) in the brand's amber on a rounded tile. One source
 makes every size and format: the path data of `crates/raul-gui/src/icons.rs`. `cargo run --example make_app_icons`
 (from `crates/raul-gui`) writes `icons/raul.svg`, `raul-<size>.png`, `raul.ico` and `raul.icns`, and

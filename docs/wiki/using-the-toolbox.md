@@ -40,7 +40,7 @@ The profile switcher and the Play button are in the top bar.
 your mods, run a quick check, done.
 
 **Demo.** Eight steps: Welcome, Game, Storage, Engine, TTW, Profile, LOD and Done. Choosing the Beautiful collection as
-the profile adds a Mods step, which installs the collection in order; Finish later leaves the rest for its page. Each step shows what was
+the profile adds a Mods step, which installs the collection in order; Skip for now leaves the rest for its page. Each step shows what was
 found, what went wrong (game not found, wrong folder, low space) and a busy state. If you close the window, setup
 carries on where it stopped.
 

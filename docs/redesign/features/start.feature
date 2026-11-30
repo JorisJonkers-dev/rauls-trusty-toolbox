@@ -333,7 +333,7 @@ Feature: Start: setup wizard, Home and Play
   @US-START-18
   Scenario: Finish setup with the collection's mods still to install
     Given I chose the profile "Beautiful list" and skipped TTW
-    When I go to the Mods step and press "Finish later"
+    When I go to the Mods step and press "Skip for now"
     And I go to the LOD step
     Then the banner reads "Later: finish the mods first"
     And the banner text reads "LOD is built from your mods. N mods still to install. You can build it from the LOD page."

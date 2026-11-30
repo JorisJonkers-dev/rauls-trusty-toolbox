@@ -183,7 +183,7 @@ Demo handlers: A.resetAll, A.doReset, A.secS (adv)
 ### US-START-18 Finish setup with the collection's mods still to install
 As a player who chose a collection profile, I want to finish setup before its mods are in, so that I can get them later from Collections.
 Acceptance:
-- On the Mods step, "Finish later" (ghost) moves on to LOD while the header keeps counting the Mods step. The LOD step says "Later: finish the mods first" with "LOD is built from your mods. N mods still to install. You can build it from the LOD page." and "Next" is enabled; no build decision is asked.
+- On the Mods step, "Skip for now" (ghost) moves on to LOD while the header keeps counting the Mods step. The LOD step says "Later: finish the mods first" with "LOD is built from your mods. N mods still to install. You can build it from the LOD page." and "Next" is enabled; no build decision is asked.
 - The Done summary shows Profile "Beautiful list" and LOD "Not built".
 - Home is "Ready, with warnings"; the Checks row "Mods not complete" reads "N mods to go" and opens Collections with the profile's plan (US-LISTS-02). Play checks it as one more item.
 Screens: screenshots/NN-wizard-7-lod.png, screenshots/62-home-missing-master.png
