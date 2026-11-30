@@ -14,7 +14,7 @@ use raul_ui_service::{
     CancelHandle, CliService, DirectJob, Exec, JobSpec, Output, ServiceError, cancel_job,
     run_direct,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -59,6 +59,9 @@ pub struct Jobs {
     rx: Receiver<Report>,
     next: u64,
     cancels: HashMap<JobId, CancelHandle>,
+    /// Cancels asked before the table knew the job: it learns of a job only when its first event is polled, so the
+    /// Cancel is kept here and applied once the table has the job.
+    early_cancels: HashSet<JobId>,
     outputs: HashMap<JobId, Output>,
     failures: HashMap<JobId, ViewError>,
     /// The writing job started but not ended yet; the table learns of it only when its first event arrives.
@@ -101,6 +104,7 @@ impl Jobs {
             rx,
             next: 1,
             cancels: HashMap::new(),
+            early_cancels: HashSet::new(),
             outputs: HashMap::new(),
             failures: HashMap::new(),
             writer: None,
@@ -425,6 +429,13 @@ impl Jobs {
     /// # Errors
     /// The job is unknown, not offered Cancel, or not running.
     pub fn cancel(&mut self, id: JobId) -> Result<(), JobError> {
+        self.poll();
+        if self.table.get(id).is_none() && self.cancels.contains_key(&id) {
+            // The job runs on its thread, but its first event is not polled yet. Refusing here would leave the job
+            // running with nobody asking it to stop, so the Cancel is applied once the table has the job.
+            self.early_cancels.insert(id);
+            return Ok(());
+        }
         let handle = self.cancels.get(&id).cloned().unwrap_or_default();
         cancel_job(&mut self.table, id, &handle)
     }
@@ -438,6 +449,7 @@ impl Jobs {
                 }
                 Report::Done(id, result) => {
                     self.cancels.remove(&id);
+                    self.early_cancels.remove(&id);
                     if self.writer == Some(id) {
                         self.writer = None;
                     }
@@ -450,6 +462,18 @@ impl Jobs {
                         }
                     }
                 }
+            }
+        }
+        let known: Vec<JobId> = self
+            .early_cancels
+            .iter()
+            .copied()
+            .filter(|id| self.table.get(*id).is_some())
+            .collect();
+        for id in known {
+            self.early_cancels.remove(&id);
+            if let Some(handle) = self.cancels.get(&id).cloned() {
+                let _ = cancel_job(&mut self.table, id, &handle);
             }
         }
     }
@@ -605,6 +629,38 @@ mod tests {
         assert!(jobs.cancel(JobId(999)).is_err());
         assert!(jobs.wait_all(Duration::from_secs(10)));
         assert!(format!("{jobs:?}").contains("Jobs"));
+    }
+
+    /// A job that runs until it is asked to stop, as the location pictures do between their start and a Cancel.
+    fn running_until_stopped() -> DirectJob {
+        DirectJob::streaming(None, |_sink, cancel| {
+            while !cancel.is_cancelled() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            (4, Some("cancelled".to_owned()))
+        })
+    }
+
+    #[test]
+    fn a_cancel_before_the_table_has_the_job_still_stops_it() {
+        let mut jobs = Jobs::new(Arc::new(Panicking));
+        let id = jobs
+            .start_direct(Action::Scene, running_until_stopped(), false)
+            .unwrap();
+        // Nothing has been polled since the start, so the table does not know the job yet: the Cancel must still reach
+        // the job, or it runs on until its own end.
+        assert!(jobs.cancel(id).is_ok());
+        assert!(
+            jobs.wait_all(Duration::from_secs(10)),
+            "the job was never asked to stop"
+        );
+        assert!(jobs.is_over(id));
+    }
+
+    #[test]
+    fn a_cancel_of_an_unknown_job_is_refused() {
+        let mut jobs = Jobs::new(Arc::new(Panicking));
+        assert!(jobs.cancel(JobId(999)).is_err());
     }
 
     #[test]
