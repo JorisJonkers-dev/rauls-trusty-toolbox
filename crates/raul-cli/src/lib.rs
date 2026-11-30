@@ -11,6 +11,7 @@ mod lod;
 mod lod_settings;
 mod modlist;
 mod modlist_export;
+mod modlist_fill;
 mod modlist_install;
 mod modlist_watch;
 mod stable;
