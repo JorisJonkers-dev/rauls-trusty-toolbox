@@ -11,6 +11,7 @@ description = "Orchestration of the Toolbox: game detection, benches and the upd
 [dependencies]
 raul-runner = { workspace = true }
 raul-drivers = { workspace = true }
+raul-modlist = { workspace = true }
 schemars = { workspace = true }
 semver = { workspace = true }
 keyring = { workspace = true }
