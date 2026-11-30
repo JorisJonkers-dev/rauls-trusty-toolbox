@@ -1118,6 +1118,7 @@ pub fn fold_row(
 pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
     const INSET: f32 = 4.0;
     const PADDING_X: f32 = 16.0;
+    const MIN_PADDING_X: f32 = 8.0;
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let galleys: Vec<_> = labels
@@ -1131,11 +1132,12 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
         })
         .collect();
     let height = sizes::SMALL_BUTTON_HEIGHT + 2.0 * INSET;
-    let total: f32 = galleys
-        .iter()
-        .map(|g| g.size().x + 2.0 * PADDING_X)
-        .sum::<f32>()
-        + 2.0 * INSET;
+    // A narrow window squeezes the padding (down to MIN_PADDING_X) before the pill leaves the window.
+    let text: f32 = galleys.iter().map(|g| g.size().x).sum();
+    let room = ui.available_width() - 2.0 * INSET - text;
+    let count = f32::from(u16::try_from(galleys.len().max(1)).unwrap_or(u16::MAX));
+    let padding_x = (room / (2.0 * count)).clamp(MIN_PADDING_X, PADDING_X);
+    let total: f32 = text + 2.0 * padding_x * count + 2.0 * INSET;
     let (rect, whole) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::hover());
     ui.painter()
         .rect_filled(rect, height / 2.0, t.raise2.color());
@@ -1144,7 +1146,7 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
     let mut clicked = None;
     for (i, galley) in galleys.into_iter().enumerate() {
         let size = egui::vec2(
-            galley.size().x + 2.0 * PADDING_X,
+            galley.size().x + 2.0 * padding_x,
             sizes::SMALL_BUTTON_HEIGHT,
         );
         let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top() + INSET), size);

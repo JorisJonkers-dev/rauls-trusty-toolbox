@@ -4,10 +4,14 @@ Nothing resolves or releases from a moving branch: `main` is an integration bran
 
 1. Changes land through squash-merged pull requests with Conventional Commit titles (`feat:`,
    `fix:`, `chore:`, `feat!:` or `BREAKING CHANGE:` for majors).
-2. `release.yml` (release-please) maintains a release pull request. Merging it tags `vX.Y.Z`,
-   writes `CHANGELOG.md` and bumps `.release-please-manifest.json`.
-3. The published release carries the platform packages, checksums, SBOM and build provenance
-   (Phase 5 of `docs/PLAN.md`).
+2. `release.yml` (release-please) maintains a release pull request. Merging it writes
+   `CHANGELOG.md`, bumps `.release-please-manifest.json`, tags `vX.Y.Z` and creates the GitHub release
+   as a draft.
+3. The release run builds every platform in parallel, fetches and verifies every Component's
+   ghcr.io package for every platform (`PARTS.json`), attaches the packages, checksums, SBOM and
+   build provenance, and only then publishes the draft. A release is never visible without its
+   files. The test suite is not part of the release run: it gates the release pull request and
+   runs again on `main`.
 
 SemVer: before 1.0 a minor bump is the breaking lever (`bump-minor-pre-major`).
 
