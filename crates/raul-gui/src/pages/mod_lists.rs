@@ -2366,15 +2366,15 @@ mod tests {
                 });
             h.run_steps(4);
             match name {
-                "mod-lists-choose" => assert!(h.query_by_label(ML_BUNDLED).is_some()),
-                "mod-list-waiting-for-file" => {
+                "choose" => assert!(h.query_by_label(ML_BUNDLED).is_some()),
+                "waiting-for-file" => {
                     assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
                     assert!(h.query_by_label(ML_WAITING_FOR_FILE).is_some());
                 }
-                "mod-list-needs-ttw" => assert!(h.query_by_label(ML_ADD_TTW).is_some()),
-                "mod-list-installing" => assert!(h.query_by_label(ML_INSTALLING).is_some()),
-                "mod-list-stopped" => assert!(h.query_by_label(ML_STOPPED_TITLE).is_some()),
-                "mod-list-questions" => assert!(h.query_all_by_label(ML_ANSWER).next().is_some()),
+                "needs-ttw" => assert!(h.query_by_label(ML_ADD_TTW).is_some()),
+                "installing" => assert!(h.query_by_label(ML_INSTALLING).is_some()),
+                "stopped" => assert!(h.query_by_label(ML_STOPPED_TITLE).is_some()),
+                "questions" => assert!(h.query_all_by_label(ML_ANSWER).next().is_some()),
                 _ => assert!(h.query_all_by_label(ML_TILE_PRESENT).next().is_some()),
             }
         }
