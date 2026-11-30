@@ -412,12 +412,11 @@ impl Mods {
                 .map(|m| (m.name.clone(), m.enabled))
                 .collect(),
             plugins: Vec::new(),
-            ttw: self.test.ttw
-                || self
-                    .state
-                    .mods
-                    .iter()
-                    .any(|m| m.name == raul_ui_model::pages::home::TTW_MOD),
+            ttw: self
+                .state
+                .mods
+                .iter()
+                .any(|m| m.name == raul_ui_model::pages::home::TTW_MOD),
         }
     }
 
@@ -1274,12 +1273,10 @@ impl Mods {
         let renaming = edit.target.is_some();
         let (mut confirm, mut cancel) = (false, false);
         ui.horizontal_wrapped(|ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut edit.text)
-                    .hint_text(GROUP_NAME_HINT)
-                    .char_limit(NAME_MAX)
-                    .desired_width(220.0),
-            );
+            let field = crate::widgets::TextField::new(&mut edit.text, GROUP_NAME_HINT)
+                .char_limit(NAME_MAX)
+                .width(220.0)
+                .show(ui);
             if edit.fresh {
                 field.request_focus();
                 edit.fresh = false;
@@ -2655,11 +2652,6 @@ impl Page for Mods {
                 }
                 true
             }
-            Task::RunStabilityTest => {
-                self.test.state.tab = Tab::TestSetup;
-                self.test.autostart = true;
-                true
-            }
             Task::RunBenchmark => {
                 self.test.state.tab = Tab::TestSetup;
                 self.test.autostart_bench = true;
@@ -2892,6 +2884,10 @@ impl Page for Mods {
     /// Work the page does whichever page is open: taking the answers of its jobs and of the install, so an install
     /// that ends while another page shows is not lost, and the Undo of its toast.
     fn background(&mut self, cx: &mut PageCx<'_>) {
+        // The Stability tests page tests the setup this list holds, so the list is read whichever page is open and the
+        // setup is handed over every frame.
+        self.follow_instance(cx);
+        cx.shell.mod_setup = Some(self.setup());
         self.test.background(cx);
         self.take_answers(cx);
         self.take_facts(cx);

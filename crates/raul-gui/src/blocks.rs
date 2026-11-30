@@ -289,12 +289,12 @@ pub fn search_bar<R>(
                             ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                         icons::paint(ui.painter(), rect, Icon::Search, t.muted.color());
                         let width = ui.available_width();
-                        ui.add_sized(
-                            [width, 24.0],
-                            egui::TextEdit::singleline(query)
-                                .hint_text(hint)
-                                .frame(egui::Frame::NONE)
-                                .align(egui::Align2::LEFT_CENTER),
+                        ui.add(
+                            widgets::centred_edit(
+                                egui::TextEdit::singleline(query).hint_text(hint),
+                                24.0,
+                            )
+                            .desired_width(width),
                         );
                     });
                 });

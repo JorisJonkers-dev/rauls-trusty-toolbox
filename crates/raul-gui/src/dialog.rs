@@ -9,6 +9,11 @@ use crate::catalogue::ErrorText;
 use eframe::egui;
 use raul_ui_model::dialog::{NAME_MAX, Named, validate_name};
 
+/// The id of a name dialog's text field, so a test can find where its text is drawn.
+pub fn name_field_id() -> egui::Id {
+    egui::Id::unique("dialog-name-field")
+}
+
 /// How a dialog was answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
@@ -339,19 +344,10 @@ impl Dialogs {
                 .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
         ));
         ui.add_space(4.0);
-        let input = egui::Frame::new()
-            .fill(t.bg.color())
-            .corner_radius(10)
-            .inner_margin(egui::Margin::symmetric(12, 7))
-            .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut field.value)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(f32::INFINITY)
-                        .char_limit(NAME_MAX),
-                )
-            })
-            .inner;
+        let input = crate::widgets::TextField::new(&mut field.value, "")
+            .id(name_field_id())
+            .char_limit(NAME_MAX)
+            .show(ui);
         if focus {
             input.request_focus();
         }

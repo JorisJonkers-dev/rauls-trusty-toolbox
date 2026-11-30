@@ -99,7 +99,7 @@ fn every_palette_action_opens_the_page_that_owns_it() {
         ("Install mod…", PageId::Mods),
         ("Sort the load order", PageId::LoadOrder),
         ("Build the LOD", PageId::Lod),
-        ("Run a stability test", PageId::Mods),
+        ("Run a stability test", PageId::Stability),
         ("Run the benchmark", PageId::Mods),
         ("Check for updates", PageId::Versions),
     ] {
