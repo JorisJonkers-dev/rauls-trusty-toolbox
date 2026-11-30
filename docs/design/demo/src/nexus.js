@@ -154,14 +154,17 @@ function nxcList(slug) {
   return { id: slug, name: nxcName(slug), desc: 'From Nexus Mods.', ttw: B.ttw, bundled: false, groups: clone(B.groups).filter(g => gids.has(g.id)), mods, at: Date.now(), nexus: { rev: 12, latest: sum % 2 ? 12 : 13, curator: 'Example curator', pid: null } };
 }
 function nxcStop() { delete J.nxc; if (NXCT) { clearInterval(NXCT); NXCT = null; } }
+/* by hand: the files of the whole collection are watched for in Downloads; it goes on by itself when the last one is here */
+const nxcHere = L => { const need = L.mods.filter(m => m.on && (m.src === 'nexus' || m.src === 'url')); return [need.filter(m => MLS().dl[L.id + ':' + m.id] === 'ready').length, need.length]; };
 function nxcKick() {
-  const a = MLS().add; if (!a || a.state !== 'running') return;
+  const a = MLS().add; if (!a || (a.state !== 'running' && a.state !== 'hand')) return;
   if (!J.nxc) job('nxc', 1e9, null, { label: `Adding ${mlGet(a.list).name}` });
   if (!NXCT) NXCT = setInterval(nxcStep, 380);
 }
 function nxcStep() {
-  const M = MLS(), a = M.add; if (!a || a.state !== 'running') return nxcStop();
+  const M = MLS(), a = M.add; if (!a || (a.state !== 'running' && a.state !== 'hand')) return nxcStop();
   const L = mlGet(a.list), p = prof(a.pid); if (!L || !p) { M.add = null; return nxcStop(); }
+  if (a.state === 'hand') { const [here, all] = nxcHere(L); if (here < all) return; a.state = 'running'; a.p = 1; toast('All the files are in your downloads'); }
   a.p = Math.min(1, a.p + (a.stage === 'dl' ? 0.07 : 0.2));
   if (a.p >= 1) {
     if (a.stage === 'install') L.mods.forEach(m => mlAdd(L, { ...m, on: a.all ? true : m.on }, a.pid));
@@ -178,15 +181,15 @@ function nxcStep() {
 function nxcBegin(L, pid, all, update) {
   const M = MLS(); L.nexus.pid = pid;
   M.add = { list: L.id, pid, all, update, stage: 'dl', p: 0, hand: !nxPremium(), state: nxPremium() ? 'running' : 'hand' };
-  if (M.add.state === 'running') nxcKick();
+  nxcKick();
 }
 const nxcRowEnd = L => tag(`Revision ${L.nexus.rev}`) + (L.nexus.latest > L.nexus.rev ? btn(`Update to ${L.nexus.latest}`, { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nxcUpdate', arg: L.id }) : '');
 function nxcCard() {
   const a = MLS().add, L = a && mlGet(a.list), p = a && prof(a.pid); if (!L || !p) return '';
   if (a.state === 'done') return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(L.name)} is in ${esc(p.name)}</div><div class="bs">Installed, sorted, and the LOD is built with the default settings.</div></div><div class="ba">${S.active !== a.pid ? btn(`Switch to ${esc(p.name)}`, { k: 'primary', act: 'profSwitch', arg: a.pid }) : ''}${btn('Done', { k: 'ghost', act: 'nxcDone', arg: '' })}</div></div>`;
   const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Download by hand' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
-  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : stt('warn', a.state === 'hand' ? 'Waiting for you' : 'Paused')}</span></div>`).join('');
-  const acts = a.state === 'hand' ? btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) + btn('The files are downloaded', { k: 'primary', act: 'nxcContinue', arg: '' }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
+  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', `${nxcHere(L)[0]} of ${nxcHere(L)[1]} here`) : stt('warn', 'Paused')}</span></div>`).join('');
+  const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
   return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Adding ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }
 function nxcDlg(d, wrap) {
@@ -224,11 +227,12 @@ function nxcHooks(A, IN) {
         if (S.profiles.some(x => x.name.toLowerCase() === v.toLowerCase())) { d.nerr = 'A profile with that name exists.'; return render(); }
         const np = emptyProfile(v); np.ttwOn = !!L.ttw; ensureVersions(np); S.profiles.push(np); pid = np.id;
       }
+      if (d.mode === 'new') L.mods.forEach(m => { m.on = true; m.why = ''; });
       M.mine.push(L); U.dlg = null; U.focus = null; nxcBegin(L, pid, d.mode === 'new', false);
       toast(`Adding ${L.name} to ${prof(pid).name}`); commit();
     },
     nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); toast(`Updating ${L.name} to revision ${L.nexus.latest}`); commit(); },
-    nxcContinue: () => { const a = MLS().add; if (!a) return; if (a.state === 'hand') a.p = 1; a.state = 'running'; nxcKick(); commit(); },
+    nxcContinue: () => { const a = MLS().add; if (!a) return; a.state = 'running'; nxcKick(); commit(); },
     nxcCancel: () => { MLS().add = null; nxcStop(); toast('Stopped. What was installed stays.'); commit(); },
     nxcDone: () => { MLS().add = null; commit(); }
   });

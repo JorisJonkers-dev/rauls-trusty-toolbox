@@ -27,9 +27,10 @@ function menuHTML() {
   }
   if (m.id === 'pt') {
     const p = P(), r = p.bench[m.run], v = p.versions.find(x => x.id === r.vid), cur = v && v.id === p.cur;
-    items.push({ head: v ? `Version · ${esc(vName(v))}` : fdate(r.t) });
+    items.push({ head: v ? `${esc(p.name)} · ${esc(vName(v))}` : `${esc(p.name)} · ${fdate(r.t)}` });
     if (v) items.push({ label: v.summary, icon: 'info', act: 'noop', arg: '', dis: 1 });
-    items.push({ label: `${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
+    items.push({ label: `${fdate(r.t)} · ${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
+    if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
   return `<div class="menu" role="menu" aria-label="${m.id === 'prof' ? 'Profiles' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;

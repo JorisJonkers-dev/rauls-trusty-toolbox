@@ -115,6 +115,7 @@ function mlAfterLoad() {
   Object.entries(M.cat || {}).forEach(([id, [name, ver, size, ln]]) => { CAT[id] = { name, ver, kind: 'assets', size, plugins: [], what: `From the collection “${esc(ln)}”.` }; });
   if (M.run && M.run.state === 'running') { M.run.state = 'stopped'; M.run.reason = 'The Toolbox was closed'; }
   if (M.add && M.add.state === 'running') M.add.state = 'paused';
+  if (M.add && M.add.state === 'hand') setTimeout(nxcKick, 0);
   if (M.nx && M.nx.run && M.nx.run.state === 'running') { M.nx.run.state = 'stopped'; M.nx.run.reason = 'The Toolbox was closed'; }
 }
 

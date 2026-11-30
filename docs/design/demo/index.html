@@ -910,7 +910,7 @@ function benchChart(p) {
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" points="${runs.map((r, i) => `${x(i)},${y(r.avg)}`).join(' ')}"/>`;
   const off = p.bench.length - runs.length;
   runs.forEach((r, i) => { const v = (p.versions || []).find(vv => vv.id === r.vid), lab = v ? vName(v) : fdate(r.t), cur = v && v.id === p.cur;
-    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
+    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><title>${esc(p.name)} · ${esc(lab)} · ${fdate(r.t)} · ${r.avg} fps average, ${r.low} fps 1 % low</title><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
   return s + '</svg>';
 }
 
@@ -1488,9 +1488,10 @@ function menuHTML() {
   }
   if (m.id === 'pt') {
     const p = P(), r = p.bench[m.run], v = p.versions.find(x => x.id === r.vid), cur = v && v.id === p.cur;
-    items.push({ head: v ? `Version · ${esc(vName(v))}` : fdate(r.t) });
+    items.push({ head: v ? `${esc(p.name)} · ${esc(vName(v))}` : `${esc(p.name)} · ${fdate(r.t)}` });
     if (v) items.push({ label: v.summary, icon: 'info', act: 'noop', arg: '', dis: 1 });
-    items.push({ label: `${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
+    items.push({ label: `${fdate(r.t)} · ${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
+    if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
   return `<div class="menu" role="menu" aria-label="${m.id === 'prof' ? 'Profiles' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;
@@ -1693,6 +1694,7 @@ function mlAfterLoad() {
   Object.entries(M.cat || {}).forEach(([id, [name, ver, size, ln]]) => { CAT[id] = { name, ver, kind: 'assets', size, plugins: [], what: `From the collection “${esc(ln)}”.` }; });
   if (M.run && M.run.state === 'running') { M.run.state = 'stopped'; M.run.reason = 'The Toolbox was closed'; }
   if (M.add && M.add.state === 'running') M.add.state = 'paused';
+  if (M.add && M.add.state === 'hand') setTimeout(nxcKick, 0);
   if (M.nx && M.nx.run && M.nx.run.state === 'running') { M.nx.run.state = 'stopped'; M.nx.run.reason = 'The Toolbox was closed'; }
 }
 
@@ -2006,14 +2008,17 @@ function nxcList(slug) {
   return { id: slug, name: nxcName(slug), desc: 'From Nexus Mods.', ttw: B.ttw, bundled: false, groups: clone(B.groups).filter(g => gids.has(g.id)), mods, at: Date.now(), nexus: { rev: 12, latest: sum % 2 ? 12 : 13, curator: 'Example curator', pid: null } };
 }
 function nxcStop() { delete J.nxc; if (NXCT) { clearInterval(NXCT); NXCT = null; } }
+/* by hand: the files of the whole collection are watched for in Downloads; it goes on by itself when the last one is here */
+const nxcHere = L => { const need = L.mods.filter(m => m.on && (m.src === 'nexus' || m.src === 'url')); return [need.filter(m => MLS().dl[L.id + ':' + m.id] === 'ready').length, need.length]; };
 function nxcKick() {
-  const a = MLS().add; if (!a || a.state !== 'running') return;
+  const a = MLS().add; if (!a || (a.state !== 'running' && a.state !== 'hand')) return;
   if (!J.nxc) job('nxc', 1e9, null, { label: `Adding ${mlGet(a.list).name}` });
   if (!NXCT) NXCT = setInterval(nxcStep, 380);
 }
 function nxcStep() {
-  const M = MLS(), a = M.add; if (!a || a.state !== 'running') return nxcStop();
+  const M = MLS(), a = M.add; if (!a || (a.state !== 'running' && a.state !== 'hand')) return nxcStop();
   const L = mlGet(a.list), p = prof(a.pid); if (!L || !p) { M.add = null; return nxcStop(); }
+  if (a.state === 'hand') { const [here, all] = nxcHere(L); if (here < all) return; a.state = 'running'; a.p = 1; toast('All the files are in your downloads'); }
   a.p = Math.min(1, a.p + (a.stage === 'dl' ? 0.07 : 0.2));
   if (a.p >= 1) {
     if (a.stage === 'install') L.mods.forEach(m => mlAdd(L, { ...m, on: a.all ? true : m.on }, a.pid));
@@ -2030,15 +2035,15 @@ function nxcStep() {
 function nxcBegin(L, pid, all, update) {
   const M = MLS(); L.nexus.pid = pid;
   M.add = { list: L.id, pid, all, update, stage: 'dl', p: 0, hand: !nxPremium(), state: nxPremium() ? 'running' : 'hand' };
-  if (M.add.state === 'running') nxcKick();
+  nxcKick();
 }
 const nxcRowEnd = L => tag(`Revision ${L.nexus.rev}`) + (L.nexus.latest > L.nexus.rev ? btn(`Update to ${L.nexus.latest}`, { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nxcUpdate', arg: L.id }) : '');
 function nxcCard() {
   const a = MLS().add, L = a && mlGet(a.list), p = a && prof(a.pid); if (!L || !p) return '';
   if (a.state === 'done') return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(L.name)} is in ${esc(p.name)}</div><div class="bs">Installed, sorted, and the LOD is built with the default settings.</div></div><div class="ba">${S.active !== a.pid ? btn(`Switch to ${esc(p.name)}`, { k: 'primary', act: 'profSwitch', arg: a.pid }) : ''}${btn('Done', { k: 'ghost', act: 'nxcDone', arg: '' })}</div></div>`;
   const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Download by hand' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
-  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : stt('warn', a.state === 'hand' ? 'Waiting for you' : 'Paused')}</span></div>`).join('');
-  const acts = a.state === 'hand' ? btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) + btn('The files are downloaded', { k: 'primary', act: 'nxcContinue', arg: '' }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
+  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', `${nxcHere(L)[0]} of ${nxcHere(L)[1]} here`) : stt('warn', 'Paused')}</span></div>`).join('');
+  const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
   return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Adding ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }
 function nxcDlg(d, wrap) {
@@ -2076,11 +2081,12 @@ function nxcHooks(A, IN) {
         if (S.profiles.some(x => x.name.toLowerCase() === v.toLowerCase())) { d.nerr = 'A profile with that name exists.'; return render(); }
         const np = emptyProfile(v); np.ttwOn = !!L.ttw; ensureVersions(np); S.profiles.push(np); pid = np.id;
       }
+      if (d.mode === 'new') L.mods.forEach(m => { m.on = true; m.why = ''; });
       M.mine.push(L); U.dlg = null; U.focus = null; nxcBegin(L, pid, d.mode === 'new', false);
       toast(`Adding ${L.name} to ${prof(pid).name}`); commit();
     },
     nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); toast(`Updating ${L.name} to revision ${L.nexus.latest}`); commit(); },
-    nxcContinue: () => { const a = MLS().add; if (!a) return; if (a.state === 'hand') a.p = 1; a.state = 'running'; nxcKick(); commit(); },
+    nxcContinue: () => { const a = MLS().add; if (!a) return; a.state = 'running'; nxcKick(); commit(); },
     nxcCancel: () => { MLS().add = null; nxcStop(); toast('Stopped. What was installed stays.'); commit(); },
     nxcDone: () => { MLS().add = null; commit(); }
   });
@@ -2937,6 +2943,7 @@ A.doRevert = a => {
 /* a version is made only when the player saves */
 A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); toast(`Updated ${vName(v)}`); commit(); };
 A.vNew = () => nameDlg('Save as new version', '', 'Save version', 'verNew', '<p>The current mods, order and game settings are kept under this name. The version you were on stays as it was.</p>');
+A.ptInspect = a => { U.menu = null; U.vexp = a; U.focus = 'vexp:' + a; nav('vers'); };
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
 
 /* the Mod lists, the Nexus key, the import and the extras add their own handlers */

@@ -424,6 +424,7 @@ A.doRevert = a => {
 /* a version is made only when the player saves */
 A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); toast(`Updated ${vName(v)}`); commit(); };
 A.vNew = () => nameDlg('Save as new version', '', 'Save version', 'verNew', '<p>The current mods, order and game settings are kept under this name. The version you were on stays as it was.</p>');
+A.ptInspect = a => { U.menu = null; U.vexp = a; U.focus = 'vexp:' + a; nav('vers'); };
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
 
 /* the Mod lists, the Nexus key, the import and the extras add their own handlers */
