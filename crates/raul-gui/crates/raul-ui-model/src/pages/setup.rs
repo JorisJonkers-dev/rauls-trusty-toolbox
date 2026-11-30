@@ -962,6 +962,13 @@ mod tests {
         s.step = Step::Mods;
         assert_eq!(s.next_step(), Some(Step::Lod));
         assert_eq!(s.previous_step(), Some(Step::Profile));
+        s.starting = Starting::Empty;
+        s.step = Step::Lod;
+        assert_eq!(
+            s.previous_step(),
+            Some(Step::Profile),
+            "Back skips a Mods step there is none of"
+        );
     }
 
     #[test]

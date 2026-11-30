@@ -3176,6 +3176,51 @@ mod tests {
     }
 
     #[test]
+    fn the_mods_page_says_why_the_list_could_not_be_read() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_plan: Fetch::Failed("the list is not in this Instance".to_owned()),
+            ..made(Step::Mods)
+        };
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        assert!(
+            h.query_by_label_contains("the list is not in this Instance")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn the_mods_page_reads_the_list_and_says_so_until_it_has_it() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_plan: Fetch::Loading,
+            ..made(Step::Mods)
+        };
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        assert!(h.query_by_label_contains("Reading the list").is_some());
+    }
+
+    #[test]
+    fn the_mods_page_says_the_mods_are_being_put_in_while_the_install_runs() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_install: Fetch::Loading,
+            ..made(Step::Mods)
+        };
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        assert!(
+            h.query_by_label_contains("The Mods are being put in")
+                .is_some()
+        );
+    }
+
+    #[test]
     fn the_wizard_walks_its_steps_names_the_profile_and_opens_home() {
         let storage = std::env::temp_dir().join("raul-setup-test-does-not-exist");
         let storage = storage.to_string_lossy().into_owned();
