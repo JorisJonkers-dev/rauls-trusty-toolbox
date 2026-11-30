@@ -42,6 +42,10 @@ pub const PROGRAM: &str = "nv-rs-engine";
 /// The pointer file in the engine store.
 pub const POINTER_FILE: &str = "active.json";
 
+/// The version of the engine linked into this build (nv-rs, read from its release manifest by `build.rs`). It runs
+/// when no engine package is active.
+pub const BUILT_IN_VERSION: &str = env!("NV_RS_VERSION");
+
 /// The largest archive accepted, in bytes.
 pub const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -199,6 +203,17 @@ pub fn manifest_notes(text: &str) -> Result<Vec<String>, String> {
     Ok(m.release_notes)
 }
 
+/// The release archive for `system`: a `.tar.gz` when there is one, else a `.zip` (Windows).
+fn archive_of<'a>(assets: &'a [GithubAsset], system: &str) -> Option<&'a GithubAsset> {
+    let named = |ext: &str| {
+        assets.iter().find(|a| {
+            let n = a.name.to_ascii_lowercase();
+            n.contains(system) && n.ends_with(ext)
+        })
+    };
+    named(".tar.gz").or_else(|| named(".zip"))
+}
+
 #[derive(Deserialize)]
 struct GithubRelease {
     tag_name: String,
@@ -229,10 +244,7 @@ pub fn candidates(releases_json: &str, system: &str) -> Result<Vec<Candidate>, S
         let Ok(version) = Version::parse(r.tag_name.trim_start_matches('v')) else {
             continue;
         };
-        let archive = r.assets.iter().find(|a| {
-            let n = a.name.to_ascii_lowercase();
-            n.contains(system) && n.ends_with(".tar.gz")
-        });
+        let archive = archive_of(&r.assets, system);
         let sums = r
             .assets
             .iter()
@@ -355,6 +367,8 @@ pub struct Status {
     pub previous: Option<String>,
     /// The engines kept in the store, newest first.
     pub installed: Vec<String>,
+    /// The version of the engine built into this Toolbox.
+    pub built_in: String,
 }
 
 /// The status of the store `root`.
@@ -368,6 +382,7 @@ pub fn status(root: &Path) -> Result<Status, String> {
         active: p.active,
         previous: p.previous,
         installed: installed(root),
+        built_in: BUILT_IN_VERSION.to_owned(),
     })
 }
 
@@ -437,6 +452,12 @@ pub trait Probe {
     /// # Errors
     /// The plain words of why the program could not answer.
     fn describe(&self, binary: &Path) -> Result<Describe, String>;
+
+    /// `<binary> check --instance <instance> --json`: the engine's own install check against the Instance.
+    ///
+    /// # Errors
+    /// The plain words of why the check failed or could not run.
+    fn check(&self, binary: &Path, instance: &Path) -> Result<(), String>;
 }
 
 /// `curl` as a [`Net`], through the Runner (HTTPS only, nothing that identifies the person).
@@ -485,6 +506,25 @@ impl Probe for Program {
         serde_json::from_slice(&out.stdout)
             .map_err(|e| format!("the engine did not describe itself: {e}"))
     }
+
+    fn check(&self, binary: &Path, instance: &Path) -> Result<(), String> {
+        let args = [
+            std::ffi::OsString::from("check"),
+            "--instance".into(),
+            instance.as_os_str().to_owned(),
+            "--json".into(),
+        ];
+        let out = Runner::default()
+            .run(&Call::new(PROGRAM, binary, &args))
+            .map_err(|e| format!("the engine check did not run: {e}"))?;
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .map_err(|e| format!("the engine check did not answer: {e}"))?;
+        if doc.get("ok") == Some(&serde_json::Value::Bool(false)) {
+            let why = doc["error"].as_str().unwrap_or("no reason was given");
+            return Err(format!("the engine check failed: {why}"));
+        }
+        Ok(())
+    }
 }
 
 /// A step of an update, for the person's progress line.
@@ -509,19 +549,28 @@ pub struct Installed {
 
 /// Installs the newest engine the channel offers (or the one named by `to`) next to the active one and makes it
 /// active. The archive is checked against its `SHA256SUMS` line, unpacked into a staging folder, asked to describe
-/// itself, and refused (and removed) if it fails. The switch takes effect at the next play.
+/// itself and to run its own install check against `instance`, and refused (and removed) if either fails. Only then
+/// does the pointer switch, and the switch takes effect at the next play. The previous engine stays active on any
+/// failure.
 ///
 /// # Errors
-/// The plain words of why nothing was installed. The store is left as it was.
+/// The plain words of why nothing was installed. The store is left as it was. Without an `instance` nothing is
+/// checked, so nothing is installed.
+#[allow(clippy::too_many_arguments)]
 pub fn update(
     root: &Path,
     net: &dyn Net,
     probe: &dyn Probe,
     system: &str,
     tested: &[&str],
+    instance: Option<&Path>,
     to: Option<&str>,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Installed, String> {
+    let instance = instance.ok_or_else(|| {
+        "the engine check runs against an Instance, and none is configured (raul config sets one)"
+            .to_owned()
+    })?;
     let mut pointer = read_pointer(root)?;
     progress(Progress {
         phase: "download",
@@ -558,10 +607,18 @@ pub fn update(
         });
     }
     let reused = installed(root).contains(&chosen.version);
-    if !reused {
+    if reused {
+        progress(Progress {
+            phase: "check",
+            message: format!("Checking engine {} before it runs", chosen.version),
+        });
+        let binary = find_program(&root.join(&chosen.version))
+            .ok_or_else(|| format!("engine {} has no {PROGRAM} program", chosen.version))?;
+        probe.check(&binary, instance)?;
+    } else {
         let stage = root.join(format!(".staging-{}", chosen.version));
         let _ = fs::remove_dir_all(&stage);
-        let result = install_into(&stage, root, &chosen, net, probe, progress);
+        let result = install_into(&stage, root, &chosen, net, probe, instance, progress);
         let _ = fs::remove_dir_all(&stage);
         result?;
     }
@@ -584,6 +641,7 @@ fn install_into(
     chosen: &Candidate,
     net: &dyn Net,
     probe: &dyn Probe,
+    instance: &Path,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<(), String> {
     fs::create_dir_all(stage)
@@ -620,8 +678,12 @@ fn install_into(
         message: "Unpacking the engine".to_owned(),
     });
     let unpacked = stage.join("unpacked");
-    extract::extract_tar_gz(&archive, &unpacked, 0, Limits::default())
-        .map_err(|e| e.to_string())?;
+    if chosen.archive_name.to_ascii_lowercase().ends_with(".zip") {
+        extract::extract_zip(&archive, &unpacked, 0, Limits::default())
+    } else {
+        extract::extract_tar_gz(&archive, &unpacked, 0, Limits::default())
+    }
+    .map_err(|e| e.to_string())?;
     let binary = find_program(&unpacked)
         .ok_or_else(|| format!("engine {} has no {PROGRAM} program", chosen.version))?;
     progress(Progress {
@@ -636,6 +698,11 @@ fn install_into(
             chosen.version, described.engine.version
         ));
     }
+    progress(Progress {
+        phase: "check",
+        message: "Running the engine's own check on the Instance".to_owned(),
+    });
+    probe.check(&binary, instance)?;
     fs::create_dir_all(root)
         .map_err(|e| format!("{} cannot be made ({})", root.display(), e.kind()))?;
     let dest = root.join(&chosen.version);
@@ -644,10 +711,12 @@ fn install_into(
 }
 
 /// The program in an unpacked archive. It sits at the top of the archive, so the engine runs from
-/// `<store>/<version>/nv-rs-engine`.
+/// `<store>/<version>/nv-rs-engine` (`nv-rs-engine.exe` in a Windows archive).
 fn find_program(unpacked: &Path) -> Option<PathBuf> {
-    let top = unpacked.join(PROGRAM);
-    top.is_file().then_some(top)
+    [PROGRAM, "nv-rs-engine.exe"]
+        .iter()
+        .map(|name| unpacked.join(name))
+        .find(|p| p.is_file())
 }
 
 #[cfg(test)]
@@ -881,11 +950,14 @@ mod tests {
         }
     }
 
-    struct FakeProbe(Result<Describe, String>);
+    struct FakeProbe(Result<Describe, String>, Result<(), String>);
 
     impl Probe for FakeProbe {
         fn describe(&self, _: &Path) -> Result<Describe, String> {
             self.0.clone()
+        }
+        fn check(&self, _: &Path, _: &Path) -> Result<(), String> {
+            self.1.clone()
         }
     }
 
@@ -940,7 +1012,7 @@ mod tests {
         to: Option<&str>,
     ) -> Result<Installed, String> {
         let mut seen = Vec::new();
-        let r = update(root, net, probe, SYSTEM, tested, to, &mut |p| {
+        let r = update(root, net, probe, SYSTEM, tested, Some(root), to, &mut |p| {
             seen.push(p.phase);
         });
         assert!(seen.contains(&"download"));
@@ -953,7 +1025,7 @@ mod tests {
         let bytes = archive(b"#!/bin/sh\n");
         let sums = format!("{}  nv-rs-linux-x86_64.tar.gz\n", sha(&bytes));
         let net = net_with(bytes, sums);
-        let probe = FakeProbe(Ok(good_describe("0.27.0")));
+        let probe = FakeProbe(Ok(good_describe("0.27.0")), Ok(()));
         // No pointer file: Stable, and the tested 0.27.0 release is the one offered.
         let got = run_update(dir.path(), &net, &probe, &["0.27.0"], None).unwrap();
         assert_eq!(got.active, "0.27.0");
@@ -984,7 +1056,7 @@ mod tests {
             bytes,
             format!("{}  nv-rs-linux-x86_64.tar.gz\n", "0".repeat(64)),
         );
-        let probe = FakeProbe(Ok(good_describe("0.27.0")));
+        let probe = FakeProbe(Ok(good_describe("0.27.0")), Ok(()));
         let err = run_update(dir.path(), &net, &probe, &["0.27.0"], None).unwrap_err();
         assert!(err.contains("does not match its checksum"), "{err}");
         assert_eq!(installed(dir.path()), Vec::<String>::new());
@@ -998,7 +1070,7 @@ mod tests {
         let bytes = archive(b"program");
         let sums = format!("{}  nv-rs-linux-x86_64.tar.gz\n", sha(&bytes));
         let net = net_with(bytes, sums);
-        let probe = FakeProbe(Ok(good_describe("0.99.0")));
+        let probe = FakeProbe(Ok(good_describe("0.99.0")), Ok(()));
         let err = run_update(dir.path(), &net, &probe, &["0.27.0"], None).unwrap_err();
         assert!(err.contains("says 0.99.0"), "{err}");
         assert_eq!(installed(dir.path()), Vec::<String>::new());
@@ -1008,7 +1080,7 @@ mod tests {
     fn update_refuses_an_untested_release_on_stable_when_named_and_an_unknown_one() {
         let dir = TempDir::new("engine");
         let net = net_with(Vec::new(), String::new());
-        let probe = FakeProbe(Err("unused".into()));
+        let probe = FakeProbe(Err("unused".into()), Ok(()));
         assert!(
             run_update(dir.path(), &net, &probe, &[], Some("0.27.0"))
                 .unwrap_err()
@@ -1032,7 +1104,10 @@ mod tests {
         let bytes = archive(b"program");
         let sums = format!("{}  nv-rs-linux-x86_64.tar.gz\n", sha(&bytes));
         let net = net_with(bytes, sums);
-        let probe = FakeProbe(Err("the engine did not describe itself: eof".into()));
+        let probe = FakeProbe(
+            Err("the engine did not describe itself: eof".into()),
+            Ok(()),
+        );
         assert!(
             run_update(dir.path(), &net, &probe, &["0.27.0"], None)
                 .unwrap_err()
@@ -1062,5 +1137,234 @@ mod tests {
         );
         fs::write(dir.path().join(PROGRAM), "x").unwrap();
         assert_eq!(find_program(dir.path()), Some(dir.path().join(PROGRAM)));
+    }
+
+    const LIST_WINDOWS: &str = r#"[
+      {"tag_name":"v0.28.0","draft":false,"html_url":"https://example.invalid/r/w28","assets":[
+        {"name":"nv-rs-windows-x86_64-preview.zip","browser_download_url":"https://example.invalid/w28.zip"},
+        {"name":"nv-rs-windows-x64-setup.exe","browser_download_url":"https://example.invalid/w28.exe"},
+        {"name":"SHA256SUMS-windows","browser_download_url":"https://example.invalid/sw28"}]}
+    ]"#;
+
+    /// A zip that holds `entries` (name and body) as they are, so a test can give it a path that leaves the folder.
+    fn zip_archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, body) in entries {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(body).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn windows_net(archive_bytes: Vec<u8>, sums_text: String) -> FakeNet {
+        FakeNet {
+            text: BTreeMap::from([(RELEASES_URL.to_owned(), LIST_WINDOWS.to_owned())]),
+            files: BTreeMap::from([
+                ("https://example.invalid/w28.zip".to_owned(), archive_bytes),
+                (
+                    "https://example.invalid/sw28".to_owned(),
+                    sums_text.into_bytes(),
+                ),
+            ]),
+            asked: RefCell::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn a_windows_system_is_offered_its_zip_archive_with_its_kind() {
+        let all = candidates(LIST_WINDOWS, "windows").unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].archive_name, "nv-rs-windows-x86_64-preview.zip");
+        assert_eq!(all[0].kind, Kind::Preview);
+        assert_eq!(all[0].sums_url, "https://example.invalid/sw28");
+        assert_eq!(
+            offered(&all, Channel::Stable, &["0.28.0"]),
+            None,
+            "a preview is Rolling only"
+        );
+    }
+
+    #[test]
+    fn update_unpacks_a_windows_zip_and_the_program_runs_from_it() {
+        let dir = TempDir::new("engine");
+        let bytes = zip_archive(&[("nv-rs-engine.exe", b"exe body")]);
+        let sums = format!("{}  nv-rs-windows-x86_64-preview.zip\n", sha(&bytes));
+        let net = windows_net(bytes, sums);
+        let probe = FakeProbe(Ok(good_describe("0.28.0")), Ok(()));
+        let got = update(
+            dir.path(),
+            &net,
+            &probe,
+            "windows",
+            &["0.28.0"],
+            Some(dir.path()),
+            Some("0.28.0"),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(got.active, "0.28.0");
+        assert!(dir.path().join("0.28.0").join("nv-rs-engine.exe").is_file());
+        assert!(!dir.path().join(".staging-0.28.0").exists());
+    }
+
+    #[test]
+    fn a_zip_with_a_path_that_leaves_the_folder_is_refused_and_nothing_is_kept() {
+        let dir = TempDir::new("engine");
+        let bytes = zip_archive(&[("../escape.exe", b"x")]);
+        let sums = format!("{}  nv-rs-windows-x86_64-preview.zip\n", sha(&bytes));
+        let net = windows_net(bytes, sums);
+        let probe = FakeProbe(Ok(good_describe("0.28.0")), Ok(()));
+        let err = update(
+            dir.path(),
+            &net,
+            &probe,
+            "windows",
+            &["0.28.0"],
+            Some(dir.path()),
+            Some("0.28.0"),
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(err.contains("not allowed"), "{err}");
+        assert_eq!(installed(dir.path()), Vec::<String>::new());
+        assert!(!dir.path().join("escape.exe").exists());
+        assert_eq!(read_pointer(dir.path()).unwrap(), Pointer::default());
+    }
+
+    #[test]
+    fn a_failed_engine_check_keeps_the_previous_engine_and_says_why() {
+        let dir = TempDir::new("engine");
+        let previous = Pointer {
+            channel: Channel::Rolling,
+            active: Some("0.26.0".into()),
+            previous: None,
+        };
+        write_pointer(dir.path(), &previous).unwrap();
+        let bytes = archive(b"program");
+        let sums = format!("{}  nv-rs-linux-x86_64.tar.gz\n", sha(&bytes));
+        let net = net_with(bytes, sums);
+        let probe = FakeProbe(
+            Ok(good_describe("0.27.0")),
+            Err("the engine check failed: the Instance has no game data".into()),
+        );
+        let err = run_update(dir.path(), &net, &probe, &["0.27.0"], Some("0.27.0")).unwrap_err();
+        assert!(err.contains("has no game data"), "{err}");
+        assert_eq!(read_pointer(dir.path()).unwrap(), previous);
+        assert_eq!(installed(dir.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_engine_already_installed_is_checked_before_it_becomes_the_active_one() {
+        let dir = TempDir::new("engine");
+        fs::create_dir_all(dir.path().join("0.27.0")).unwrap();
+        fs::write(dir.path().join("0.27.0").join(PROGRAM), "x").unwrap();
+        let net = net_with(Vec::new(), String::new());
+        let probe = FakeProbe(
+            Ok(good_describe("0.27.0")),
+            Err("the engine check failed: lod stale".into()),
+        );
+        let err = run_update(dir.path(), &net, &probe, &["0.27.0"], Some("0.27.0")).unwrap_err();
+        assert!(err.contains("lod stale"), "{err}");
+        assert_eq!(read_pointer(dir.path()).unwrap(), Pointer::default());
+        let ok = FakeProbe(Ok(good_describe("0.27.0")), Ok(()));
+        let got = run_update(dir.path(), &net, &ok, &["0.27.0"], Some("0.27.0")).unwrap();
+        assert!(got.reused);
+        assert_eq!(got.active, "0.27.0");
+    }
+
+    #[test]
+    fn an_update_needs_an_instance_to_check_against_and_downloads_nothing_without_one() {
+        let dir = TempDir::new("engine");
+        let net = net_with(Vec::new(), String::new());
+        let probe = FakeProbe(Ok(good_describe("0.27.0")), Ok(()));
+        let err = update(
+            dir.path(),
+            &net,
+            &probe,
+            SYSTEM,
+            &["0.27.0"],
+            None,
+            None,
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert!(err.contains("raul config"), "{err}");
+        assert!(net.asked.borrow().is_empty(), "nothing is fetched");
+    }
+
+    #[test]
+    fn the_status_names_the_engine_built_in_with_its_real_version() {
+        let dir = TempDir::new("engine");
+        let built_in = status(dir.path()).unwrap().built_in;
+        assert_eq!(built_in, BUILT_IN_VERSION);
+        assert!(
+            Version::parse(&built_in).is_ok(),
+            "{built_in} is a version, not a label"
+        );
+    }
+
+    #[test]
+    fn find_program_takes_the_windows_program_name_too() {
+        let dir = TempDir::new("engine");
+        fs::write(dir.path().join("nv-rs-engine.exe"), "x").unwrap();
+        assert_eq!(
+            find_program(dir.path()),
+            Some(dir.path().join("nv-rs-engine.exe"))
+        );
+    }
+
+    #[cfg(unix)]
+    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = dir.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(PROGRAM);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_program_check_passes_an_engine_that_says_ok_and_names_the_reason_of_one_that_does_not() {
+        let dir = TempDir::new("engine");
+        let good = script(dir.path(), "good", "echo '{\"ok\":true}'");
+        assert!(Program.check(&good, dir.path()).is_ok());
+        let bad = script(
+            dir.path(),
+            "bad",
+            "echo '{\"ok\":false,\"error\":\"lod is stale\"}'",
+        );
+        assert_eq!(
+            Program.check(&bad, dir.path()).unwrap_err(),
+            "the engine check failed: lod is stale"
+        );
+        let silent = script(dir.path(), "silent", "echo 'not json'");
+        assert!(
+            Program
+                .check(&silent, dir.path())
+                .unwrap_err()
+                .contains("did not answer")
+        );
+        let exits = script(dir.path(), "exits", "exit 3");
+        assert!(
+            Program
+                .check(&exits, dir.path())
+                .unwrap_err()
+                .contains("did not run")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_program_describes_itself_through_the_same_call_shape() {
+        let dir = TempDir::new("engine");
+        let json = describe_json("0.27.0", r#"["describe","check","play"]"#);
+        let path = script(dir.path(), "describe", &format!("echo '{json}'"));
+        let described = Program.describe(&path).unwrap();
+        assert_eq!(described.engine.version, "0.27.0");
+        assert!(compatible(&described).is_ok());
     }
 }

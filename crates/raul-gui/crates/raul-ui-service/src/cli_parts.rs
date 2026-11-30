@@ -9,9 +9,6 @@ use crate::parts::{
     Channel, EnginePart, LootRules, NoteLine, Parts, PartsReport, ReleaseNote, UNAVAILABLE,
 };
 
-/// The name the engine built into the Toolbox has while no engine package is active.
-const BUILT_IN: &str = "built in";
-
 /// The parts read and changed through the `raul` command line.
 #[derive(Debug)]
 pub struct CliParts<E: Exec> {
@@ -66,33 +63,44 @@ fn document(stdout: &str) -> Option<Value> {
     })
 }
 
-/// The newer Toolbox release of an `update check` document, as the list shows it.
+/// The Toolbox releases newer than the running one, newest first, from an `update check` document: every release
+/// between the running one and the newest (`releases`), or only the newest (`newer`) for a document without the list.
+/// The newest is the one an update installs.
 fn notes_of(check: &Value) -> Vec<ReleaseNote> {
-    let Some(newer) = check.get("newer").filter(|v| !v.is_null()) else {
-        return Vec::new();
+    let releases: Vec<&Value> = match check.get("releases").and_then(Value::as_array) {
+        Some(list) => list.iter().collect(),
+        None => check
+            .get("newer")
+            .filter(|v| !v.is_null())
+            .into_iter()
+            .collect(),
     };
-    let Some(version) = newer["version"].as_str() else {
-        return Vec::new();
-    };
-    let lines = newer["notes"]
-        .as_array()
+    releases
         .into_iter()
-        .flatten()
-        .filter(|p| p["part"].as_str() == Some(raul_core::update::TOOLBOX))
-        .flat_map(|p| p["lines"].as_array().into_iter().flatten())
-        .filter_map(|l| l.as_str())
-        .map(|text| NoteLine {
-            feature: true,
-            text: text.to_owned(),
+        .enumerate()
+        .filter_map(|(i, release)| {
+            let version = release["version"].as_str()?;
+            let lines = release["notes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p["part"].as_str() == Some(raul_core::update::TOOLBOX))
+                .flat_map(|p| p["lines"].as_array().into_iter().flatten())
+                .filter_map(|l| l.as_str())
+                .map(|text| NoteLine {
+                    feature: true,
+                    text: text.to_owned(),
+                })
+                .collect();
+            Some(ReleaseNote {
+                version: version.to_owned(),
+                date: short_date(release["published"].as_str().unwrap_or_default()),
+                with_update: i == 0,
+                installed: false,
+                lines,
+            })
         })
-        .collect();
-    vec![ReleaseNote {
-        version: version.to_owned(),
-        date: short_date(newer["published"].as_str().unwrap_or_default()),
-        with_update: true,
-        installed: false,
-        lines,
-    }]
+        .collect()
 }
 
 /// `2026-11-21` as the list writes it: `21 Nov`. Anything else is left as it is.
@@ -156,7 +164,9 @@ impl<E: Exec> Parts for CliParts<E> {
             .collect();
         Ok(PartsReport {
             engine: EnginePart {
-                version: active.unwrap_or_else(|| BUILT_IN.to_owned()),
+                // The engine built into the Toolbox names its real version (`raul engine status`, built_in).
+                version: active
+                    .unwrap_or_else(|| status["built_in"].as_str().unwrap_or_default().to_owned()),
                 update_to,
                 dev_build,
                 notes: engine_notes,
@@ -199,7 +209,7 @@ mod tests {
     fn read_builds_the_report_from_the_engine_and_loot_documents() {
         let exec = ScriptedExec::new();
         exec.on_run(
-            &[r#"{"ok":true,"result":{"channel":"stable","active":null,"previous":null,"installed":["0.24.0","0.23.0"],"offered":{"version":"0.25.0","kind":"release","notes":["Tells when the LOD is out of date"]}}}"#],
+            &[r#"{"ok":true,"result":{"channel":"stable","active":null,"previous":null,"installed":["0.24.0","0.23.0"],"built_in":"0.24.0","offered":{"version":"0.25.0","kind":"release","notes":["Tells when the LOD is out of date"]}}}"#],
             0,
             "",
         );
@@ -208,9 +218,13 @@ mod tests {
             0,
             "",
         );
-        exec.on_run(&[r#"{"current":"0.24.0","newer":null}"#], 0, "");
+        exec.on_run(
+            &[r#"{"current":"0.24.0","newer":null,"releases":[]}"#],
+            0,
+            "",
+        );
         let report = CliParts::new(exec).read().unwrap();
-        assert_eq!(report.engine.version, "built in");
+        assert_eq!(report.engine.version, "0.24.0");
         assert_eq!(report.engine.update_to.as_deref(), Some("0.25.0"));
         assert!(!report.engine.dev_build);
         assert_eq!(report.builds, ["0.24.0", "0.23.0"]);
@@ -236,7 +250,11 @@ mod tests {
             0,
             "",
         );
-        exec.on_run(&[r#"{"current":"0.25.0","newer":null}"#], 0, "");
+        exec.on_run(
+            &[r#"{"current":"0.25.0","newer":null,"releases":[]}"#],
+            0,
+            "",
+        );
         let report = CliParts::new(exec).read().unwrap();
         assert_eq!(report.engine.version, "0.25.0");
         assert_eq!(report.engine.update_to.as_deref(), Some("0.26.0"));
@@ -305,19 +323,29 @@ mod tests {
             "",
         );
         exec.on_run(
-            &[r#"{"current":"0.5.0","newer":{"version":"0.6.0","url":"u","published":"2026-11-21","notes":[{"part":"Toolbox","lines":["Profiles: switch the whole setup at once"]},{"part":"Engine","lines":["Not shown here"]}]}}"#],
+            &[r#"{"current":"0.5.0","newer":{"version":"0.6.0","url":"u","published":"2026-11-21","notes":[{"part":"Toolbox","lines":["Profiles: switch the whole setup at once"]},{"part":"Engine","lines":["Not shown here"]}]},"releases":[{"version":"0.6.0","url":"u","published":"2026-11-21","notes":[{"part":"Toolbox","lines":["Profiles: switch the whole setup at once"]},{"part":"Engine","lines":["Not shown here"]}]},{"version":"0.5.1","url":"v","published":"2026-11-10","notes":[{"part":"Toolbox","lines":["Mod lists keep their order"]}]}]}"#],
             0,
             "",
         );
         let report = CliParts::new(exec).read().unwrap();
-        assert_eq!(report.notes.len(), 1);
+        assert_eq!(
+            report.notes.len(),
+            2,
+            "every release between the running one and the newest"
+        );
         assert_eq!(report.notes[0].version, "0.6.0");
         assert_eq!(report.notes[0].date, "21 Nov");
-        assert!(report.notes[0].with_update);
+        assert!(
+            report.notes[0].with_update,
+            "the newest is the one an update installs"
+        );
         assert_eq!(
             report.notes[0].lines[0].text,
             "Profiles: switch the whole setup at once"
         );
+        assert_eq!(report.notes[1].version, "0.5.1");
+        assert!(!report.notes[1].with_update);
+        assert_eq!(report.notes[1].lines[0].text, "Mod lists keep their order");
     }
 
     #[test]
@@ -338,6 +366,19 @@ mod tests {
         assert!(report.notes.is_empty());
         assert_eq!(short_date("sometime"), "sometime");
         assert_eq!(short_date("2026-13-01"), "2026-13-01");
+    }
+
+    #[test]
+    fn a_document_with_only_the_newest_release_still_shows_it_as_the_update() {
+        let newer = serde_json::json!({
+            "current": "0.5.0",
+            "newer": {"version": "0.6.0", "published": "2026-11-21", "notes": []}
+        });
+        let notes = notes_of(&newer);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].version, "0.6.0");
+        assert!(notes[0].with_update);
+        assert!(notes_of(&serde_json::json!({"newer": null})).is_empty());
     }
 
     #[test]

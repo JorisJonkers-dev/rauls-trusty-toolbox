@@ -152,7 +152,8 @@ fn parse(version: &str) -> Option<Version> {
     Version::parse(version.strip_prefix('v').unwrap_or(version)).ok()
 }
 
-/// The newest published release in `releases_json` (the GitHub Releases API list) that is newer than `current`.
+/// Every published release in `releases_json` (the GitHub Releases API list) that is newer than `current`, newest
+/// first, so the person sees what each release between the running one and the newest one changed.
 ///
 /// Versions compare by semver precedence: a pre-release comes before its release (`0.2.0-dev.7` is older than
 /// `0.2.0`), and build metadata is ignored (`0.2.0+linux.5` is the same release as `0.2.0`). A release whose tag
@@ -162,17 +163,20 @@ fn parse(version: &str) -> Option<Version> {
 /// # Errors
 ///
 /// When `releases_json` is not that list, or `current` is not a semver version.
-pub fn newer_release(current: &str, releases_json: &str) -> Result<Option<Release>, String> {
+pub fn newer_releases(current: &str, releases_json: &str) -> Result<Vec<Release>, String> {
     let releases: Vec<GithubRelease> =
         serde_json::from_str(releases_json).map_err(|e| format!("release list: {e}"))?;
     let running = parse(current).ok_or_else(|| format!("{current} is not a version"))?;
-    Ok(releases
+    let mut newer: Vec<(Version, GithubRelease)> = releases
         .into_iter()
         .filter(|r| !r.draft && !r.prerelease)
         .filter_map(|r| parse(&r.tag_name).map(|v| (v, r)))
         .filter(|(v, _)| v.pre.is_empty())
         .filter(|(v, _)| v.cmp_precedence(&running).is_gt())
-        .max_by(|a, b| a.0.cmp_precedence(&b.0))
+        .collect();
+    newer.sort_by(|a, b| b.0.cmp_precedence(&a.0));
+    Ok(newer
+        .into_iter()
         .map(|(_, r)| Release {
             version: r.tag_name.trim_start_matches('v').to_string(),
             url: r.html_url,
@@ -183,7 +187,17 @@ pub fn newer_release(current: &str, releases_json: &str) -> Result<Option<Releas
                 .unwrap_or_default()
                 .to_owned(),
             notes: notes_of(&r.body),
-        }))
+        })
+        .collect())
+}
+
+/// The newest published release newer than `current`, if any: the first of [`newer_releases`].
+///
+/// # Errors
+///
+/// As [`newer_releases`].
+pub fn newer_release(current: &str, releases_json: &str) -> Result<Option<Release>, String> {
+    Ok(newer_releases(current, releases_json)?.into_iter().next())
 }
 
 /// The `curl` arguments that fetch `url`: HTTPS only (redirects too), no `.curlrc`, a time and size limit, and
@@ -225,12 +239,12 @@ pub fn runner() -> Runner {
     .inherit(NETWORK_ENV)
 }
 
-/// Fetch the release list with `curl` through `runner` and return the newest release newer than `current`.
+/// Fetch the release list with `curl` through `runner` and return every release newer than `current`, newest first.
 ///
 /// # Errors
 ///
 /// When `curl` cannot be started, fails, runs too long or writes too much, or its answer is not a release list.
-pub fn check(runner: &Runner, curl: &Path, current: &str) -> Result<Option<Release>, String> {
+pub fn check(runner: &Runner, curl: &Path, current: &str) -> Result<Vec<Release>, String> {
     let args: Vec<std::ffi::OsString> = curl_args(RELEASES_URL)
         .into_iter()
         .map(Into::into)
@@ -238,7 +252,7 @@ pub fn check(runner: &Runner, curl: &Path, current: &str) -> Result<Option<Relea
     let out = runner
         .run(&Call::new("curl", curl, &args))
         .map_err(|e| e.to_string())?;
-    newer_release(current, &String::from_utf8_lossy(&out.stdout))
+    newer_releases(current, &String::from_utf8_lossy(&out.stdout))
 }
 
 #[cfg(test)]
@@ -266,6 +280,26 @@ mod release_notes_tests {
     fn a_body_with_no_bullets_has_no_notes() {
         assert_eq!(notes_of(""), Vec::new());
         assert_eq!(notes_of("### Engine\nthanks!\n"), Vec::new());
+    }
+
+    #[test]
+    fn every_release_between_the_running_one_and_the_newest_is_listed_newest_first() {
+        let list = r#"[
+          {"tag_name":"v0.6.0","html_url":"u6","published_at":"2026-11-21T10:00:00Z","body":"- Six\n"},
+          {"tag_name":"v0.7.0","html_url":"u7","published_at":"2026-11-25T10:00:00Z","body":"- Seven\n"},
+          {"tag_name":"v0.5.0","html_url":"u5","published_at":"2026-11-01T10:00:00Z","body":"- Five\n"},
+          {"tag_name":"v0.7.1-rc.1","html_url":"urc","published_at":"2026-11-26T10:00:00Z","body":""},
+          {"tag_name":"v0.6.5","html_url":"udraft","draft":true,"published_at":"2026-11-27T10:00:00Z","body":"- Draft\n"}
+        ]"#;
+        let all = newer_releases("0.5.0", list).unwrap();
+        let versions: Vec<&str> = all.iter().map(|r| r.version.as_str()).collect();
+        assert_eq!(versions, ["0.7.0", "0.6.0"]);
+        assert_eq!(all[1].notes[0].lines, ["Six"]);
+        assert_eq!(
+            newer_release("0.7.0", list).unwrap(),
+            None,
+            "the newest of the list is not newer than itself"
+        );
     }
 
     #[test]

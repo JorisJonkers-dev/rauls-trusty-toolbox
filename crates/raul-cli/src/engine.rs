@@ -4,19 +4,22 @@
 //! reports its steps as `raul-events` lines with `--json`, and the result as a `Result` event.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use raul_core::context::Context;
 use raul_core::data;
 use raul_core::engine::{self, Channel, Curl, Net, Probe, Program};
+use raul_core::instance_lock::InstanceGuard;
 use raul_drivers::events::Event;
 use serde_json::{Value, json};
 
+use crate::lod::configured_instance;
 use crate::printer::Printer;
 
-const USAGE_LINE: &str = "engine takes `status`, `channel <stable|latest>`, `update [--to <version>]` or `rollback`, each with [--json]";
+const USAGE_LINE: &str = "engine takes `status`, `channel <stable|latest>`, `update [--to <version>]`, `rollback` or `remove <version>`, each with [--instance <dir>] [--json] (the Instance is the one `raul config` sets)";
 
 /// Runs `raul engine ...` against the person's engine store, with the network and the engine program.
-pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let Some(root) = data::folder().map(|d| d.join("engine")) else {
         let _ = writeln!(err, "raul: the data folder cannot be found");
         return crate::FAILED;
@@ -24,20 +27,23 @@ pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     let net = Curl {
         program: "curl".into(),
     };
+    let instance = configured_instance(ctx);
     run_with(
         &root,
         &net,
         &Program,
         engine::system_marker(),
         engine::TESTED,
+        instance.as_deref(),
         args,
         out,
         err,
     )
 }
 
-/// [`run`] with the store folder, the network, the program and the list of tested engines given: how the tests run
-/// it without the network and without a program.
+/// [`run`] with the store folder, the network, the program, the list of tested engines and the configured Instance
+/// given: how the tests run it without the network and without a program. `--instance <dir>` overrides the configured
+/// Instance.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_with(
     root: &Path,
@@ -45,16 +51,26 @@ pub(crate) fn run_with(
     probe: &dyn Probe,
     system: &str,
     tested: &[&str],
+    configured: Option<&Path>,
     args: &[String],
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
     let json = args.iter().any(|a| a == "--json");
-    let words: Vec<&str> = args
-        .iter()
-        .map(String::as_str)
-        .filter(|a| *a != "--json")
-        .collect();
+    let mut instance: Option<PathBuf> = configured.map(Path::to_path_buf);
+    let mut words: Vec<&str> = Vec::new();
+    let mut rest = args.iter();
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--json" => {}
+            "--instance" => match rest.next() {
+                Some(dir) => instance = Some(PathBuf::from(dir)),
+                None => return crate::usage(err, "--instance needs a folder"),
+            },
+            other => words.push(other),
+        }
+    }
+    let instance = instance.as_deref();
     let result = match words.as_slice() {
         ["status"] => {
             engine::status(root).map(|s| (json!(s), format!("engine: {}", describe_status(&s))))
@@ -63,7 +79,7 @@ pub(crate) fn run_with(
             let text = describe_status(&s);
             (doc, format!("engine: {text}"))
         }),
-        ["remove", version] => engine::remove(root, version)
+        ["remove", version] => locked(instance, || engine::remove(root, version))
             .map(|s| (json!(s), format!("engine {version} is removed"))),
         ["channel", word] => match Channel::parse(word) {
             Some(channel) => engine::set_channel(root, channel).map(|s| {
@@ -74,11 +90,12 @@ pub(crate) fn run_with(
             }),
             None => return crate::usage(err, &format!("{word} is not a channel\n{USAGE_LINE}")),
         },
-        ["rollback"] => {
-            engine::rollback(root).map(|s| (json!(s), format!("engine: {}", describe_status(&s))))
-        }
+        ["rollback"] => locked(instance, || engine::rollback(root))
+            .map(|s| (json!(s), format!("engine: {}", describe_status(&s)))),
         ["update"] => {
-            return update(root, net, probe, system, tested, None, json, out, err);
+            return update(
+                root, net, probe, system, tested, instance, None, json, out, err,
+            );
         }
         ["update", "--to", version] => {
             return update(
@@ -87,6 +104,7 @@ pub(crate) fn run_with(
                 probe,
                 system,
                 tested,
+                instance,
                 Some(version),
                 json,
                 out,
@@ -98,6 +116,21 @@ pub(crate) fn run_with(
     finish(json, result, out, err)
 }
 
+/// Runs `change` while the Instance is locked. A game that runs holds the Instance lock (ADR-0016), so the engine
+/// does not change under it: the change is refused with the reason. With no Instance there is no game to keep, so
+/// nothing is locked.
+fn locked<T>(
+    instance: Option<&Path>,
+    change: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let Some(dir) = instance else {
+        return change();
+    };
+    let _guard = InstanceGuard::acquire(dir, "engine")
+        .map_err(|why| format!("stop the game first: {why}"))?;
+    change()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn update(
     root: &Path,
@@ -105,6 +138,7 @@ fn update(
     probe: &dyn Probe,
     system: &str,
     tested: &[&str],
+    instance: Option<&Path>,
     to: Option<&str>,
     json: bool,
     out: &mut dyn Write,
@@ -118,14 +152,25 @@ fn update(
         seq: 0,
         last_percent: None,
     };
-    let result = engine::update(root, net, probe, system, tested, to, &mut |step| {
-        if json {
-            printer.emit(Event::Phase {
-                phase: step.phase.to_owned(),
-            });
-        } else {
-            let _ = writeln!(printer.err, "{}", step.message);
-        }
+    let result = locked(instance, || {
+        engine::update(
+            root,
+            net,
+            probe,
+            system,
+            tested,
+            instance,
+            to,
+            &mut |step| {
+                if json {
+                    printer.emit(Event::Phase {
+                        phase: step.phase.to_owned(),
+                    });
+                } else {
+                    let _ = writeln!(printer.err, "{}", step.message);
+                }
+            },
+        )
     });
     match result {
         Ok(installed) => {
@@ -213,7 +258,11 @@ fn status_checked(
 fn describe_status(s: &engine::Status) -> String {
     match &s.active {
         Some(v) => format!("engine {v} runs ({} channel)", s.channel.name()),
-        None => format!("the built-in engine runs ({} channel)", s.channel.name()),
+        None => format!(
+            "the built-in engine {} runs ({} channel)",
+            s.built_in,
+            s.channel.name()
+        ),
     }
 }
 
@@ -239,6 +288,9 @@ mod tests {
         fn describe(&self, _: &Path) -> Result<engine::Describe, String> {
             Err("no program in tests".into())
         }
+        fn check(&self, _: &Path, _: &Path) -> Result<(), String> {
+            Err("no program in tests".into())
+        }
     }
 
     fn call(root: &Path, args: &[&str]) -> (u8, String, String) {
@@ -250,6 +302,7 @@ mod tests {
             &NoProgram,
             "linux",
             &[],
+            None,
             &args,
             &mut out,
             &mut err,
@@ -266,7 +319,13 @@ mod tests {
         let dir = TempDir::new("engine-cli");
         let (code, out, _) = call(dir.path(), &["status"]);
         assert_eq!(code, 0);
-        assert_eq!(out, "engine: the built-in engine runs (stable channel)\n");
+        assert_eq!(
+            out,
+            format!(
+                "engine: the built-in engine {} runs (stable channel)\n",
+                engine::BUILT_IN_VERSION
+            )
+        );
     }
 
     #[test]
@@ -278,6 +337,7 @@ mod tests {
         assert_eq!(doc["ok"], true);
         assert_eq!(doc["result"]["channel"], "stable");
         assert!(doc["result"]["active"].is_null());
+        assert_eq!(doc["result"]["built_in"], engine::BUILT_IN_VERSION);
     }
 
     #[test]
@@ -305,9 +365,42 @@ mod tests {
     #[test]
     fn update_without_a_release_list_fails_and_says_why() {
         let dir = TempDir::new("engine-cli");
-        let (code, _, err) = call(dir.path(), &["update"]);
+        let (code, _, err) = call(
+            dir.path(),
+            &["update", "--instance", dir.path().to_str().unwrap()],
+        );
         assert_eq!(code, crate::FAILED);
         assert!(err.contains("offline in tests"));
+    }
+
+    #[test]
+    fn update_needs_an_instance_to_check_the_engine_against() {
+        let dir = TempDir::new("engine-cli");
+        let (code, _, err) = call(dir.path(), &["update"]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("raul config"), "{err}");
+    }
+
+    #[test]
+    fn rollback_and_remove_are_refused_while_the_instance_is_in_use() {
+        let dir = TempDir::new("engine-cli");
+        let instance = TempDir::new("engine-cli-instance");
+        std::fs::write(instance.path().join(nvmod_instance::INSTANCE_FILE), "{}\n").unwrap();
+        let held = InstanceGuard::acquire(instance.path(), "test").unwrap();
+        let dir_str = instance.path().to_str().unwrap();
+        let (code, _, err) = call(dir.path(), &["rollback", "--instance", dir_str]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("stop the game first"), "{err}");
+        let (code, _, err) = call(dir.path(), &["remove", "0.27.0", "--instance", dir_str]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("stop the game first"), "{err}");
+        let (code, _, err) = call(dir.path(), &["update", "--instance", dir_str]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("stop the game first"), "{err}");
+        drop(held);
+        let (code, _, err) = call(dir.path(), &["rollback", "--instance", dir_str]);
+        assert_eq!(code, crate::FAILED);
+        assert!(err.contains("no earlier engine"), "{err}");
     }
 
     #[test]
@@ -315,12 +408,14 @@ mod tests {
         let dir = TempDir::new("engine-cli");
         let args: Vec<String> = vec!["update".into(), "--json".into()];
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let instance = dir.path().join("instance");
         let code = run_with(
             dir.path(),
             &NoNet,
             &NoProgram,
             "linux",
             &[],
+            Some(&instance),
             &args,
             &mut out,
             &mut err,
@@ -359,6 +454,7 @@ mod tests {
             &NoProgram,
             "linux",
             &[],
+            None,
             &args,
             &mut Broken,
             &mut err,
