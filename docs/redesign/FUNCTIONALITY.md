@@ -830,7 +830,7 @@ Six parts (Raul's Toolbox, Engine, lodwright, nvmod, loot-rs, ttwright), each wi
 
 - Demo handlers: `A.nav`
 - Stories: US-PAGES-22
-- Screenshots: `../design/screenshots/73-system.png`, `../design/screenshots/74-system-changes.png`, `../design/screenshots/155-system-parts-versions.png`
+- Screenshots: `../design/screenshots/73-system.png`, `../design/screenshots/74-system-changes.png`, `../design/screenshots/160-system-parts-versions.png`
 
 ### F-SYSTEM-03 Update
 
@@ -846,7 +846,7 @@ One Update button; progress with stages (Downloading, Checking the download, Ins
 
 - Demo handlers: `A.engUpdate`, `A.engBack`, `A.doEngBack`
 - Stories: US-PAGES-33
-- Screenshots: `../design/screenshots/156-system-engine-updating.png`, `../design/screenshots/157-system-engine-updated.png`
+- Screenshots: `../design/screenshots/161-system-engine-updating.png`, `../design/screenshots/162-system-engine-updated.png`
 
 ### F-SYSTEM-04 Engine builds
 
