@@ -6,7 +6,7 @@
  "run": {
   "id": "raul-bench",
   "date": "2026-11-30",
-  "commit": "667ebfa",
+  "commit": "e7d8a52",
   "version": null,
   "machine": "GitHub-hosted ubuntu-latest runner (shared, so noisy)",
   "method": "raul bench on synthetic fixtures (no game data), median wall time of the timed runs. Read from the history that github-action-benchmark keeps on the gh-pages branch; the raw chart page is kept at bench/raw/.",
@@ -30,31 +30,31 @@
     {
      "name": "sort/small",
      "values": {
-      "ours": 2.799337
+      "ours": 2.2603139999999997
      }
     },
     {
      "name": "sort/medium",
      "values": {
-      "ours": 13.234686
+      "ours": 10.575882
      }
     },
     {
      "name": "sort/ttw-sized",
      "values": {
-      "ours": 55.79674
+      "ours": 43.067171
      }
     },
     {
      "name": "plugin-headers/ttw-sized",
      "values": {
-      "ours": 5.201359
+      "ours": 5.110734
      }
     },
     {
      "name": "install/zip",
      "values": {
-      "ours": 9.596477
+      "ours": 7.41315
      }
     }
    ],
@@ -7511,6 +7511,69 @@
       },
       "install/zip": {
        "ours": 9.596477
+      }
+     }
+    },
+    {
+     "date": "2026-11-30",
+     "commit": "3ed45f9",
+     "values": {
+      "sort/small": {
+       "ours": 1.569107
+      },
+      "sort/medium": {
+       "ours": 7.125224
+      },
+      "sort/ttw-sized": {
+       "ours": 31.774743
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 2.076701
+      },
+      "install/zip": {
+       "ours": 7.161055
+      }
+     }
+    },
+    {
+     "date": "2026-11-30",
+     "commit": "d5e724e",
+     "values": {
+      "sort/small": {
+       "ours": 1.177483
+      },
+      "sort/medium": {
+       "ours": 5.313509
+      },
+      "sort/ttw-sized": {
+       "ours": 24.226135
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 1.490359
+      },
+      "install/zip": {
+       "ours": 5.046842
+      }
+     }
+    },
+    {
+     "date": "2026-11-30",
+     "commit": "e7d8a52",
+     "values": {
+      "sort/small": {
+       "ours": 2.2603139999999997
+      },
+      "sort/medium": {
+       "ours": 10.575882
+      },
+      "sort/ttw-sized": {
+       "ours": 43.067171
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 5.110734
+      },
+      "install/zip": {
+       "ours": 7.41315
       }
      }
     }
