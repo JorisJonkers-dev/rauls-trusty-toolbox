@@ -13,8 +13,8 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::{
     DELETE, DELETE_ACTION, DISABLED_STATUS, ENABLE_HOVER, ENABLED_STATUS, GENERATED_NOTE, MOVE_UP,
-    MOVED_STATUS, REGENERATE, REMOVE, REMOVE_ACTION, REMOVED_STATUS, REMOVED_WITH_LOD_STATUS,
-    TAG_GENERATED, UNDO, UNDONE_STATUS,
+    MOVED_STATUS, REGENERATE, REMOVE, REMOVE_ACTION, REMOVE_PROFILES, REMOVED_STATUS,
+    REMOVED_WITH_LOD_STATUS, TAG_GENERATED, UNDO, UNDONE_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -161,13 +161,36 @@ fn status(h: &mut Harness<'static, App>) -> Option<String> {
 }
 
 #[test]
+fn the_generated_lod_is_a_card_of_its_own_that_a_search_hides_and_the_counts_leave_out() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    assert!(h.query_by_label(LOD).is_some(), "its own card shows it");
+    assert!(
+        h.query_by_label("All 2").is_some(),
+        "the filter counts leave it out"
+    );
+    h.get_by_role(egui::Role::TextInput).click();
+    h.run_steps(2);
+    h.get_by_role(egui::Role::TextInput).type_text("Alpha");
+    h.run_steps(8);
+    assert!(
+        h.query_by_label("Alpha").is_some(),
+        "the search found the Mod it names"
+    );
+    assert!(
+        h.query_by_label(LOD).is_none(),
+        "a search hides the generated LOD"
+    );
+}
+
+#[test]
 fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_the_lod_page() {
     covers(&[ids::gui::pages::MODS_PAGE]);
     let f = Fixture::new();
     let mut h = f.app();
     assert!(
-        h.query_by_label("3 of 3 on").is_some(),
-        "the header counts them"
+        h.query_by_label("2 of 2 on").is_some(),
+        "the header counts the Mods, not the generated LOD"
     );
     assert_eq!(
         h.query_all_by_label(TAG_GENERATED).count(),
@@ -209,7 +232,7 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
         ["+Alpha".to_owned(), "+Beta".to_owned(), format!("+{LOD}")]
     );
 
-    // The generated LOD Mod: no Remove, one line why, and Regenerate opens the LOD page.
+    // The generated LOD Mod has its own card: no Remove, one line why, and Regenerate opens the LOD page.
     h.get_by_label(LOD).click();
     h.run_steps(4);
     assert!(
@@ -229,6 +252,14 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     h.get_by_label(REMOVE).click();
     h.run_steps(4);
     assert!(h.state().dialogs().is_open(), "Remove asks first");
+    assert!(
+        h.query_by_label(REMOVE_PROFILES).is_some(),
+        "it names the profiles that lose the Mod"
+    );
+    assert!(
+        h.query_by_label("Default").is_some(),
+        "the profile that lists it"
+    );
     h.get_by_label(msg::CANCEL).click();
     settle(&mut h);
     assert!(
@@ -243,7 +274,7 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     assert!(!f.path("storage/instance/mods/Alpha").exists());
     assert_eq!(f.modlist(), ["+Beta".to_owned(), format!("+{LOD}")]);
     assert!(
-        h.query_by_label("2 of 2 on").is_some(),
+        h.query_by_label("1 of 1 on").is_some(),
         "the list is read again"
     );
 

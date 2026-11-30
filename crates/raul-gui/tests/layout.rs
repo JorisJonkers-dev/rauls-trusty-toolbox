@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// The pages (slugs of their fixtures) whose layout does not follow the constants yet. Remove a page from this list
 /// when it is converted; do not add one.
-const NOT_CONVERTED: &[&str] = &["doctor", "home", "load-order", "mods", "settings", "ttw"];
+const NOT_CONVERTED: &[&str] = &["doctor", "home", "load-order", "settings", "ttw"];
 
 const WINDOW: [f32; 2] = [1280.0, 800.0];
 const SIDEBAR: f32 = 216.0;
@@ -69,6 +69,25 @@ fn measure(
     for clipped in &h.output().shapes {
         flatten(&clipped.shape, &mut rects);
     }
+    // A dialog (radius 20, a `raise` panel taller than a pill) is not the page: what it holds is left out.
+    let dialogs: Vec<egui::Rect> = rects
+        .iter()
+        .filter(|r| {
+            r.fill == t.raise.color()
+                && r.corner_radius.nw == 20
+                && r.rect.height() > 2.0 * layout::SEARCH_HEIGHT
+                && r.rect.width() >= 300.0
+        })
+        .map(|r| r.rect)
+        .collect();
+    let rects: Vec<_> = rects
+        .into_iter()
+        .filter(|r| {
+            !dialogs
+                .iter()
+                .any(|d| d.contains_rect(r.rect) && *d != r.rect)
+        })
+        .collect();
     let mut blocks = Vec::new();
     let mut tile = None;
     let mut steps = None;
@@ -96,7 +115,11 @@ fn measure(
                 card: true,
                 bar: false,
             });
-        } else if r.fill == t.raise2.color() && radius == layout::ROW_RADIUS && wide {
+        } else if (r.fill == t.raise2.color() || r.fill == t.sel.color())
+            && radius == layout::ROW_RADIUS
+            && wide
+        {
+            // An open row (`.mrow.open`) is a row filled `sel`.
             blocks.push(Block {
                 rect: r.rect,
                 card: false,
@@ -140,6 +163,9 @@ fn measure(
         card: true,
         bar: true,
     }));
+    // Below the window nothing is drawn or measured: the background of a card there is not painted at all, so its
+    // rows would look like loose rows.
+    blocks.retain(|b| b.rect.top() < WINDOW[1]);
     blocks.sort_by(|a, b| a.rect.top().total_cmp(&b.rect.top()));
     (blocks, tile, steps)
 }

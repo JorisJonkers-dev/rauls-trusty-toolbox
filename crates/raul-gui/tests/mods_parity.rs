@@ -2061,6 +2061,33 @@ fn the_keyboard_picks_an_option_and_its_picture_follows_the_focus() {
     assert_eq!(mod_files(&f, "Pictured"), ["vr.txt"]);
 }
 
+#[test]
+fn a_click_on_the_picture_opens_it_full_size_and_escape_closes_only_the_picture() {
+    let f = Instance::new();
+    f.zip("Pictured.zip", &vanity_pictures());
+    let mut h = f.app(f.exec());
+    open_archive(&mut h, "Pictured.zip");
+    until(&mut h, "the pictures", |h| {
+        h.query_by_label("Picture of Special Edition").is_some()
+    });
+    assert!(!has(&h, "Full size picture of Special Edition"));
+    h.get_by_label("Picture of Special Edition").click();
+    until(&mut h, "the full size picture", |h| {
+        has(h, "Full size picture of Special Edition")
+    });
+    // Escape closes the picture and leaves the dialog where it was.
+    h.key_press(egui::Key::Escape);
+    until(&mut h, "the picture closed", |h| {
+        !has(h, "Full size picture of Special Edition")
+    });
+    assert!(has(&h, "Page 1 · Game Version"), "the dialog stays open");
+    // A second Escape closes the dialog.
+    h.key_press(egui::Key::Escape);
+    until(&mut h, "the dialog closed", |h| {
+        !has(h, "Page 1 · Game Version")
+    });
+}
+
 // ---- a block that appears above a row does not lose a press, a release or the focus ----
 
 /// An exec that holds `lod mods` until it is opened, and then answers with something that is not a list: the Mods

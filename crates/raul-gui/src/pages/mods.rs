@@ -6,7 +6,6 @@
 //! Regenerate (on the LOD page) instead of Remove and Update, it is never checked for updates and its file conflicts
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
-use super::home::{Mark, icon};
 use super::mods_install::{self as install_panel, Panel};
 use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
@@ -26,8 +25,8 @@ use raul_ui_model::mods::ModRow;
 use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::load_order::list_command as plugins_command;
 use raul_ui_model::pages::mods::{
-    Anchor, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp, StaleRow,
-    Staleness, State, Unlisted, addons_command, adopt_command, disable_command, dry_run,
+    Anchor, Generated, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp,
+    StaleRow, Staleness, State, Unlisted, addons_command, adopt_command, disable_command, dry_run,
     enable_command, generated_command, in_profile, list_command, move_command, parse_addons,
     parse_generated, parse_list, parse_report, parse_unlisted, remove_command, reorder_command,
     separator_command, undo_command, unlisted_command,
@@ -64,11 +63,14 @@ crate::texts!(TEXTS {
     GROUP_MENU = "Group options";
     GROUP_SWITCH = "All Mods in {name}";
     GROUP_DRAG = "Drag to move to another group.";
-    SHOWING = "Showing {n} of {m}";
     CLEAR = "Clear";
     NO_MATCH = "No Mod matches the search and the filter.";
     ENABLE_HOVER = "Turns the Mod on or off.";
     TAG_GENERATED = "Generated";
+    TAG_OFF = "Off";
+    DETAIL_WHAT_IT_IS = "What it is";
+    DETAIL_MADE = "Made";
+    DETAIL_STATUS = "Status";
     TAG_ADDON = "Made by raul";
     TAG_SEPARATOR = "Separator";
     TAG_MISSING = "Folder missing";
@@ -114,6 +116,7 @@ crate::texts!(TEXTS {
     MOVE_HOVER = "A higher place wins file conflicts with the Mods below it.";
     REMOVE = "Remove…";
     REMOVE_TITLE = "Remove this Mod?";
+    REMOVE_PROFILES = "The mod will be removed from the following profiles:";
     REMOVE_COST = "{name} leaves your mod list: its files move to the Instance's trash and its plugins leave the Load order. Getting it back means installing it again.";
     REMOVE_ACTION = "Remove";
     GENERATED_NOTE = "Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its place and whether it is on.";
@@ -1003,8 +1006,19 @@ impl Mods {
         } else {
             (REMOVE_TITLE, REMOVE_COST, REMOVE_ACTION)
         };
+        let mut dialog =
+            Dialog::confirm(REMOVE_DIALOG, title, cost.replace("{name}", name), action);
+        // A Mod is shared by every profile that lists it: say which ones lose it. The Instance keeps no versions of
+        // a profile yet, so no count of them is given.
+        if !generated {
+            let profiles = mod_facts::profiles_listing(std::path::Path::new(instance), name);
+            if !profiles.is_empty() {
+                dialog.body.push(REMOVE_PROFILES.to_owned());
+                dialog.body.extend(profiles);
+            }
+        }
         cx.dialogs.open(
-            Dialog::confirm(REMOVE_DIALOG, title, cost.replace("{name}", name), action)
+            dialog
                 .with_command(remove_command(instance, name).shown())
                 .danger(),
         );
@@ -1041,7 +1055,7 @@ impl Mods {
             .mods
             .iter()
             .filter(|m| (!changeable || m.changeable()) && !m.boundary())
-            .filter(|m| m.name != TTW_MOD)
+            .filter(|m| m.name != TTW_MOD && m.generated.is_none())
             .map(|m| ModRow {
                 name: m.name.clone(),
                 enabled: m.enabled,
@@ -1210,55 +1224,41 @@ impl Mods {
         self.undo_row(ui, cx, t, &instance);
     }
 
+    /// The toolbar row: the search field and the filter (`blocks::search_bar`).
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens) {
-        ui.horizontal_wrapped(|ui| {
-            egui::Frame::new()
-                .fill(t.raise2.color())
-                .corner_radius(widgets::sizes::BUTTON_HEIGHT / 2.0)
-                .inner_margin(egui::Margin::symmetric(16, 0))
-                .show(ui, |ui| {
-                    ui.set_height(widgets::sizes::BUTTON_HEIGHT);
-                    ui.set_width(240.0);
-                    ui.horizontal_centered(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        magnifier(ui, rect.center(), t);
-                        let width = ui.available_width();
-                        ui.add_sized(
-                            [width, 24.0],
-                            egui::TextEdit::singleline(&mut self.state.query)
-                                .hint_text(SEARCH_HINT)
-                                .frame(egui::Frame::NONE)
-                                .align(egui::Align2::LEFT_CENTER),
-                        );
-                    });
-                });
-            let all = self.state.mod_count();
-            let on = self.state.enabled_count();
-            let attention = self
-                .state
-                .mods
-                .iter()
-                .filter(|m| self.attention().contains(&m.name))
-                .count();
-            let filters = [
-                (GroupFilter::All, format!("{FILTER_ALL} {all}")),
-                (GroupFilter::On, format!("{FILTER_ENABLED} {on}")),
-                (GroupFilter::Off, format!("{FILTER_DISABLED} {}", all - on)),
-                (
-                    GroupFilter::Attention,
-                    format!("{FILTER_ATTENTION} {attention}"),
-                ),
-            ];
-            let labels: Vec<String> = filters.iter().map(|(_, l)| l.clone()).collect();
-            let at = filters
-                .iter()
-                .position(|(f, _)| *f == self.filter)
-                .unwrap_or(0);
-            if let Some(i) = segmented(ui, &labels, at) {
-                self.filter = filters[i].0;
-            }
-        });
+        let all = self.state.mod_count();
+        let on = self.state.enabled_count();
+        let attention = self
+            .state
+            .mods
+            .iter()
+            .filter(|m| m.generated.is_none() && self.attention().contains(&m.name))
+            .count();
+        let filters = [
+            (GroupFilter::All, format!("{FILTER_ALL} {all}")),
+            (GroupFilter::On, format!("{FILTER_ENABLED} {on}")),
+            (GroupFilter::Off, format!("{FILTER_DISABLED} {}", all - on)),
+            (
+                GroupFilter::Attention,
+                format!("{FILTER_ATTENTION} {attention}"),
+            ),
+        ];
+        let labels: Vec<String> = filters.iter().map(|(_, l)| l.clone()).collect();
+        let at = filters
+            .iter()
+            .position(|(f, _)| *f == self.filter)
+            .unwrap_or(0);
+        let picked = crate::blocks::search_bar(
+            ui,
+            t,
+            &mut self.state.query,
+            SEARCH_HINT,
+            SEARCH_WIDTH,
+            |ui| segmented(ui, &labels, at),
+        );
+        if let Some(i) = picked {
+            self.filter = filters[i].0;
+        }
     }
 
     /// The name field of a new group (above the cards) or of the group being renamed (inside its card).
@@ -1316,36 +1316,42 @@ impl Mods {
         let sections = self.sections();
         let query = self.state.query.trim().to_lowercase();
         let extras = self.filter == GroupFilter::All;
-        let shown_builtin =
-            extras && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query)).inner;
+        // A block that has nothing to show is not given a scope: an empty one still adds the item spacing.
+        if extras && query.is_empty() && self.state.mods.iter().any(|m| m.generated.is_some()) {
+            stable(ui, "mods-generated-card", |ui| {
+                self.generated_card(ui, cx, t, instance)
+            });
+        }
+        let builtin_here = self
+            .builtin
+            .iter()
+            .any(|b| query.is_empty() || b.name.to_lowercase().contains(&query));
+        let shown_builtin = extras
+            && builtin_here
+            && stable(ui, "mods-builtin", |ui| self.builtin_card(ui, t, &query)).inner;
         let shown_ttw = extras
+            && (query.is_empty() || TTW_NAME.to_lowercase().contains(&query))
             && stable(ui, "mods-ttw", |ui| {
                 self.ttw_card(ui, cx, t, instance, &query)
             })
             .inner;
         if sections.is_empty() && !shown_builtin && !shown_ttw {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(grouping::no_match_text(self.state.query.trim()))
-                        .color(t.muted.color()),
-                );
-                if small_button(ui, ButtonKind::Ghost, grouping::CLEAR_FILTERS).clicked() {
-                    self.state.clear_filter();
-                    self.filter = GroupFilter::All;
-                }
+            widgets::card(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(grouping::no_match_text(self.state.query.trim()))
+                            .color(t.muted.color()),
+                    );
+                    if small_button(ui, ButtonKind::Ghost, grouping::CLEAR_FILTERS).clicked() {
+                        self.state.clear_filter();
+                        self.filter = GroupFilter::All;
+                    }
+                });
             });
             return;
         }
         if sections.is_empty() {
             return;
-        }
-        if self.filtering() {
-            let shown: usize = sections.iter().map(|s| s.rows.len()).sum();
-            let line = SHOWING
-                .replace("{n}", &shown.to_string())
-                .replace("{m}", &self.state.mods.len().to_string());
-            ui.label(RichText::new(line).color(t.muted.color()));
-            ui.add_space(4.0);
         }
         for s in &sections {
             // The frame is nearly clear: a drop zone with no styling of its own would paint over the card.
@@ -1832,7 +1838,6 @@ impl Mods {
                 self.install.open(instance, cx.shell.home.as_deref());
             }
         });
-        ui.add_space(8.0);
         self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
         self.ttw_card(ui, cx, t, instance, "");
@@ -2060,8 +2065,100 @@ impl Mods {
         ui.add_space(6.0);
     }
 
-    /// What can be done with the open Mod: its facts, its changes, and the generated treatment.
-    #[allow(clippy::too_many_lines)] // one panel: the Mod's facts, its changes, and the generated treatment
+    /// The generated LOD Mods (`div.sec` with one `.mrow` each): their own card above the groups, not counted among
+    /// the Mods. Returns whether it was drawn.
+    fn generated_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut PageCx<'_>,
+        t: &Tokens,
+        instance: &str,
+    ) -> bool {
+        let rows: Vec<ModEntry> = self
+            .state
+            .mods
+            .iter()
+            .filter(|m| m.generated.is_some())
+            .cloned()
+            .collect();
+        if rows.is_empty() {
+            return false;
+        }
+        let busy = self.state.busy();
+        let (mut toggled, mut clicked, mut ask, mut regenerate) = (None, None, None, false);
+        widgets::card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = widgets::sizes::ROWS_GAP;
+            for m in &rows {
+                let Some(g) = m.generated.clone() else {
+                    continue;
+                };
+                let open = self.state.selected.as_deref() == Some(m.name.as_str());
+                let response = stable(ui, ("mods-generated", &m.name), |ui| {
+                    widgets::fold_row(
+                        ui,
+                        &m.name,
+                        open,
+                        |ui| generated_header(ui, t, m, &g, open, busy, &mut toggled),
+                        |ui| {
+                            generated_facts(ui, t, m, &g);
+                            let width = ui.available_width();
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(width, widgets::sizes::SMALL_BUTTON_HEIGHT),
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let go = widgets::small_button_icon(
+                                        ui,
+                                        ButtonKind::Ghost,
+                                        Some(Icon::Refresh),
+                                        REGENERATE,
+                                    )
+                                    .on_hover_text(REGENERATE_HOVER);
+                                    regenerate |= go.clicked();
+                                    let del = ui
+                                        .add_enabled_ui(!busy, |ui| {
+                                            widgets::small_button_icon(
+                                                ui,
+                                                ButtonKind::Quiet,
+                                                Some(Icon::Trash),
+                                                DELETE,
+                                            )
+                                        })
+                                        .inner;
+                                    if del.clicked() {
+                                        ask = Some(m.name.clone());
+                                    }
+                                },
+                            );
+                        },
+                    )
+                })
+                .inner;
+                if response.clicked() {
+                    clicked = Some(m.name.clone());
+                }
+            }
+        });
+        if let Some(name) = clicked {
+            if self.state.selected.as_deref() == Some(name.as_str()) {
+                self.state.selected = None;
+            } else {
+                self.state.select(&name);
+            }
+        }
+        if let Some((name, on)) = toggled {
+            let job = if on { Job::Enable } else { Job::Disable };
+            self.change(cx, job, name, 0);
+        }
+        if let Some(name) = ask {
+            self.ask_remove(cx, instance, &name, true);
+        }
+        if regenerate {
+            cx.shell.go_to = Some(View::Page(PageId::Lod));
+        }
+        true
+    }
+
+    /// What can be done with the open Mod: its facts and its changes.
     fn detail(
         &mut self,
         ui: &mut egui::Ui,
@@ -2104,66 +2201,97 @@ impl Mods {
         if let Some(to) = to_place {
             self.place_at(cx, &m.name, to);
         }
-        if let Some(g) = &m.generated {
-            {
-                ui.add_space(8.0);
-                if let Some(stale) = g.stale {
-                    ui.horizontal_wrapped(|ui| {
-                        let (tone, word) = match stale {
-                            Staleness::Must => (Tone::Err, STALE_MUST),
-                            Staleness::May => (Tone::Warn, STALE_MAY),
-                        };
-                        tag(ui, tone, word);
-                        if let Some(why) = &g.stale_reason {
-                            ui.label(RichText::new(why).color(t.muted.color()));
-                        }
-                    });
-                    ui.label(RichText::new(STALE_ADVICE).color(t.muted.color()));
-                    ui.add_space(4.0);
-                }
-                ui.horizontal_wrapped(|ui| {
-                    icon(ui, t, Mark::Info);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(if g.legacy {
-                                GENERATED_LEGACY
-                            } else {
-                                GENERATED_NOTE
-                            })
-                            .color(t.muted.color()),
-                        )
-                        .wrap(),
-                    );
-                });
-                if !m.enabled {
-                    ui.label(RichText::new(GENERATED_OFF).color(t.muted.color()));
-                }
-                if let Some(v) = &g.version {
-                    ui.label(
-                        RichText::new(GENERATED_VERSION.replace("{v}", v)).color(t.muted.color()),
-                    );
-                }
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    let regenerate = small_button(ui, ButtonKind::Ghost, REGENERATE)
-                        .on_hover_text(REGENERATE_HOVER)
-                        .clicked();
-                    let link = ui.link(OPEN_LOD).clicked();
-                    if regenerate || link {
-                        cx.shell.go_to = Some(View::Page(PageId::Lod));
-                    }
-                });
-                // On its own line: a disabled button is a scope of its own, which does not wrap with the others.
-                if ui
-                    .add_enabled_ui(!busy, |ui| remove_button(ui, t, DELETE))
-                    .inner
-                    .clicked()
-                {
-                    self.ask_remove(cx, instance, &m.name, true);
-                }
-            }
-        }
     }
+}
+
+/// The header of a generated LOD row: the LOD icon, the box, the name, its tags, the day it was made and the chevron.
+fn generated_header(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    m: &ModEntry,
+    g: &Generated,
+    open: bool,
+    busy: bool,
+    toggled: &mut Option<(String, bool)>,
+) {
+    icons::show(ui, Icon::Lod, 16.0, t.muted.color());
+    let mut on = m.enabled;
+    let r = ui
+        .add_enabled_ui(!busy, |ui| {
+            widgets::checkbox(ui, &mut on, &format!("{ENABLE_HOVER} {}", m.name))
+        })
+        .inner
+        .on_hover_text(ENABLE_HOVER);
+    if r.changed() {
+        *toggled = Some((m.name.clone(), on));
+    }
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        chevron(ui, rect.center(), open, t);
+        if let Some(at) = g.generated_at {
+            ui.label(
+                RichText::new(raul_ui_model::pages::mods::date_text(
+                    at.saturating_mul(1000),
+                ))
+                .color(t.muted.color()),
+            );
+        }
+        if !m.enabled {
+            tag(ui, Tone::Neutral, TAG_OFF);
+        }
+        match g.stale {
+            Some(Staleness::Must) => {
+                tag(ui, Tone::Warn, STALE_MUST);
+            }
+            Some(Staleness::May) => {
+                tag(ui, Tone::Warn, STALE_MAY);
+            }
+            None => {}
+        }
+        tag(ui, Tone::Accent, TAG_GENERATED);
+        painted_name(ui, &m.name, if m.enabled { t.text } else { t.muted });
+    });
+}
+
+/// The facts of an open generated LOD row (`dl.kv`): what it is, when it was made, its status and whether it is off.
+fn generated_facts(ui: &mut egui::Ui, t: &Tokens, m: &ModEntry, g: &Generated) {
+    let mut rows: Vec<(&str, String)> = vec![(
+        DETAIL_WHAT_IT_IS,
+        (if g.legacy {
+            GENERATED_LEGACY
+        } else {
+            GENERATED_NOTE
+        })
+        .to_owned(),
+    )];
+    if let Some(at) = g.generated_at {
+        rows.push((
+            DETAIL_MADE,
+            raul_ui_model::pages::mods::date_text(at.saturating_mul(1000)),
+        ));
+    }
+    if let Some(stale) = g.stale {
+        let word = match stale {
+            Staleness::Must => STALE_MUST,
+            Staleness::May => STALE_MAY,
+        };
+        rows.push((DETAIL_STATUS, format!("{word}. {STALE_ADVICE}")));
+    }
+    if !m.enabled {
+        rows.push((DETAIL_OFF, GENERATED_OFF.to_owned()));
+    }
+    egui::Grid::new(("generated-facts", &m.name))
+        .num_columns(2)
+        .min_col_width(DETAIL_LABEL_WIDTH)
+        .spacing([12.0, 6.0])
+        .show(ui, |ui| {
+            for (label, text) in rows {
+                ui.label(RichText::new(label).color(t.muted.color()));
+                ui.add(egui::Label::new(text).wrap());
+                ui.end_row();
+            }
+        });
+    ui.add_space(6.0);
 }
 
 /// A small button with the error colour on its label and the trash icon (`.btn.sm.danger`): a destructive choice
@@ -2299,6 +2427,9 @@ fn mod_header(
         );
     });
 }
+
+/// The search field's width (`.srch` in the Mods toolbar).
+const SEARCH_WIDTH: f32 = 272.0;
 
 /// `.mdet .kv` first column: the label column of an open row's facts.
 const DETAIL_LABEL_WIDTH: f32 = 110.0;
@@ -2684,10 +2815,14 @@ impl Page for Mods {
         if !self.queue.is_empty() {
             ui.ctx().request_repaint();
         }
-        if let Some(tab) = self.test.strip(ui) {
-            self.test.state.tab = tab;
+        let labels: Vec<String> = Tab::ALL.iter().map(|t| t.label().to_owned()).collect();
+        let at = Tab::ALL
+            .iter()
+            .position(|t| *t == self.test.state.tab)
+            .unwrap_or(0);
+        if let Some(i) = crate::blocks::tab_strip(ui, &labels, at) {
+            self.test.state.tab = Tab::ALL[i];
         }
-        ui.add_space(12.0);
         if self.test.state.tab == Tab::TestSetup {
             let setup = self.setup();
             let profile = self.state.profile.clone();
@@ -2725,12 +2860,10 @@ impl Page for Mods {
             stable(ui, "mods-problem", |ui| {
                 error_block(ui, &t, &e, Some(&p.cause));
             });
-            ui.add_space(12.0);
         }
         let groups = self.groups();
         self.install.follow_profile(self.wanted.clone());
         self.install.ui(ui.ctx(), cx, &t, &instance, &groups);
-        ui.add_space(12.0);
         if self.state.phase == Phase::Loading && self.state.mods.is_empty() {
             waiting(ui, &t, READING, &list_command(&instance));
             return;
@@ -2739,8 +2872,8 @@ impl Page for Mods {
             self.empty(ui, cx, &t, &instance);
             return;
         }
-        stable(ui, "mods-search", |ui| self.search(ui, &t));
-        ui.add_space(12.0);
+        // Not in a scope of its own: a scope adds the item spacing under the bar, over the gap the bar leaves.
+        self.search(ui, &t);
         self.list(ui, cx, &t, &instance);
         ui.add_space(8.0);
         self.unlisted_card(ui, cx, &t);

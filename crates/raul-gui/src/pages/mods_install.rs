@@ -28,8 +28,21 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-/// Width of the label column of the review (`dl.kv`, 150 px in the demo; Version, Plugins and Group stay on one line).
+/// Width of the label column of the review (`dl.kv`, 150 px in the demo; a little less for the dialog's padding).
 const REVIEW_LABEL_WIDTH: f32 = 110.0;
+/// The tallest the picture above the choices is drawn (`.prev`).
+const PICTURE_HEIGHT: f32 = 290.0;
+/// How tall the list of choices may grow before it scrolls, with and without the picture above it.
+const OPTIONS_HEIGHT_WITH_PICTURE: f32 = 160.0;
+const OPTIONS_HEIGHT: f32 = 380.0;
+
+/// `size` scaled to fit `width` by `height`, keeping its proportions; larger than it is only when `grow`.
+fn fit(size: egui::Vec2, width: f32, height: f32, grow: bool) -> (f32, f32) {
+    let scale = (width / size.x.max(1.0)).min(height / size.y.max(1.0));
+    let scale = if grow { scale } else { scale.min(1.0) };
+    (size.x * scale, size.y * scale)
+}
+
 /// Height of the group select (`select.inp` with `height:34px`).
 const REVIEW_SELECT_HEIGHT: f32 = 34.0;
 
@@ -46,6 +59,7 @@ crate::texts!(TEXTS {
     HINT = "Path of the archive";
     NEXT = "Next";
     BACK = "Back";
+    FULL_SIZE = "Full size";
     CANCEL = "Cancel";
     CLOSE = "Close";
     PICK_ANOTHER = "Pick another";
@@ -172,6 +186,8 @@ pub struct Panel {
     pictures: Pics,
     /// The option whose picture shows, when the person pointed at or chose one.
     shown: Option<(String, String)>,
+    /// The picture shows at full size over the dialog.
+    zoomed: bool,
     /// When the job that runs began.
     started: Option<Instant>,
     /// A stop was asked while the job ran.
@@ -294,6 +310,7 @@ impl Panel {
         self.reading_pictures = None;
         self.pictures.0.clear();
         self.shown = None;
+        self.zoomed = false;
         self.drop_answers();
         self.refocus_frames = 3;
     }
@@ -734,8 +751,17 @@ impl Panel {
                 ui.set_width(width);
                 self.content(ui, cx, t, instance);
             });
+        // The full-size picture is over the dialog: Escape and a click outside close only the picture.
+        let zoom_was_open = self.zoomed;
+        if self.zoomed {
+            self.zoom_ui(ctx, t);
+        }
         // Escape and a click outside close it, as Cancel does, except while a job runs: Cancel stops that.
-        if response.should_close() && !self.state.busy() && self.state.phase != Phase::Closed {
+        if response.should_close()
+            && !zoom_was_open
+            && !self.state.busy()
+            && self.state.phase != Phase::Closed
+        {
             self.close();
         }
     }
@@ -923,23 +949,26 @@ impl Panel {
                     .contains_key(&(q.id.clone(), o.name.clone()))
             })
         });
+        // The picture spans the dialog above the choices (`.prev`); the choices scroll below it.
+        if pictures_here {
+            self.picture_ui(ui, t, &questions);
+            ui.add_space(8.0);
+        }
         let mut touched = None;
-        let columns = if pictures_here { 2 } else { 1 };
-        ui.columns(columns, |cols| {
-            egui::ScrollArea::vertical()
-                .max_height(380.0)
-                .id_salt("install-options")
-                .show(&mut cols[0], |ui| {
-                    for q in &questions {
-                        if let Some(o) = self.group_ui(ui, t, q) {
-                            touched = Some(o);
-                        }
+        egui::ScrollArea::vertical()
+            .max_height(if pictures_here {
+                OPTIONS_HEIGHT_WITH_PICTURE
+            } else {
+                OPTIONS_HEIGHT
+            })
+            .id_salt("install-options")
+            .show(ui, |ui| {
+                for q in &questions {
+                    if let Some(o) = self.group_ui(ui, t, q) {
+                        touched = Some(o);
                     }
-                });
-            if pictures_here {
-                self.picture_ui(&mut cols[1], t, &questions);
-            }
-        });
+                }
+            });
         if let Some(o) = touched {
             self.shown = Some(o);
         }
@@ -1006,40 +1035,107 @@ impl Panel {
         touched
     }
 
-    /// The picture of the option pointed at or chosen last, else of the first option that has one.
-    fn picture_ui(&self, ui: &mut egui::Ui, t: &Tokens, questions: &[FomodQuestion]) {
+    /// The option whose picture shows: the one pointed at or chosen last, else the first that has one.
+    fn picture_key(&self, questions: &[FomodQuestion]) -> Option<(String, String)> {
         let first = questions.iter().find_map(|q| {
             q.options.iter().find_map(|o| {
                 let key = (q.id.clone(), o.name.clone());
                 self.pictures.0.contains_key(&key).then_some(key)
             })
         });
-        let key = self
-            .shown
+        self.shown
             .clone()
             .filter(|k| self.pictures.0.contains_key(k))
-            .or(first);
-        let Some(key) = key else { return };
-        let texture = &self.pictures.0[&key];
+            .or(first)
+    }
+
+    /// The picture of the option pointed at or chosen last (`.prev`): as wide as the dialog, its name below it and
+    /// "Full size" at the right. A click on it opens it at full size.
+    fn picture_ui(&mut self, ui: &mut egui::Ui, t: &Tokens, questions: &[FomodQuestion]) {
+        let Some(key) = self.picture_key(questions) else {
+            return;
+        };
+        let texture = self.pictures.0[&key].clone();
+        let mut open = false;
         egui::Frame::new()
             .fill(t.raise2.color())
             .corner_radius(widgets::sizes::ROW_RADIUS)
-            .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 let width = ui.available_width();
                 let size = texture.size_vec2();
-                let height = width * size.y / size.x.max(1.0);
-                ui.add(
-                    egui::Image::new((texture.id(), egui::vec2(width, height)))
-                        .corner_radius(8)
-                        .alt_text(format!("Picture of {}", key.1)),
+                let (w, h) = fit(size, width, PICTURE_HEIGHT, true);
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(width, h), egui::Sense::hover());
+                let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h));
+                let response = ui.put(
+                    image,
+                    egui::Image::new((texture.id(), image.size()))
+                        .corner_radius(egui::CornerRadius {
+                            nw: widgets::sizes::ROW_RADIUS,
+                            ne: widgets::sizes::ROW_RADIUS,
+                            sw: 0,
+                            se: 0,
+                        })
+                        .alt_text(format!("Picture of {}", key.1))
+                        .sense(egui::Sense::click()),
                 );
-                ui.add_space(4.0);
-                ui.label(RichText::new(&key.1).color(t.muted.color()));
+                open |= response.clicked();
+                ui.horizontal(|ui| {
+                    ui.add_space(widgets::sizes::ROW_PADDING_X);
+                    ui.label(RichText::new(&key.1).color(t.text.color()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(widgets::sizes::ROW_PADDING_X);
+                        let link = ui.add(
+                            egui::Label::new(RichText::new(FULL_SIZE).color(t.muted.color()))
+                                .sense(egui::Sense::click()),
+                        );
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                        crate::icons::paint(ui.painter(), rect, Icon::Ext, t.muted.color());
+                        open |= link.clicked();
+                    });
+                });
+                ui.add_space(6.0);
             });
+        if open {
+            self.zoomed = true;
+        }
     }
 
-    /// `.kv` first column in the demo's dialog (`dl.kv`: 150 px, here a little less for the dialog's own padding).
+    /// The picture at full size over the dialog: as large as the window allows, with its name. Escape or a click
+    /// outside closes it.
+    fn zoom_ui(&mut self, ctx: &egui::Context, t: &Tokens) {
+        let Some(key) = self
+            .shown
+            .clone()
+            .filter(|k| self.pictures.0.contains_key(k))
+        else {
+            self.zoomed = false;
+            return;
+        };
+        let texture = self.pictures.0[&key].clone();
+        let room = ctx.content_rect().size() - egui::vec2(120.0, 160.0);
+        let (w, h) = fit(texture.size_vec2(), room.x, room.y, false);
+        let frame = egui::Frame::new()
+            .fill(t.raise.color())
+            .corner_radius(20)
+            .inner_margin(egui::Margin::same(14));
+        let response = egui::Modal::new(egui::Id::unique("mods-install-zoom"))
+            .frame(frame)
+            .backdrop_color(egui::Color32::from_black_alpha(190))
+            .show(ctx, |ui| {
+                ui.add(
+                    egui::Image::new((texture.id(), egui::vec2(w, h)))
+                        .corner_radius(10)
+                        .alt_text(format!("Full size picture of {}", key.1)),
+                );
+                ui.add_space(6.0);
+                ui.label(RichText::new(&key.1).color(t.text.color()));
+            });
+        if response.should_close() {
+            self.zoomed = false;
+        }
+    }
+
     fn reviewing(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let plan = self.state.plan.clone().unwrap_or_default();
         Self::title(ui, &REVIEW_TITLE.replace("{name}", &plan.name));
