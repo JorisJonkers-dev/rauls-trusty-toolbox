@@ -188,7 +188,7 @@ Opened by "?" (not while typing, not with a dialog open) or the Shortcuts button
 
 ### F-OVERLAY-10 Quit confirm
 
-Close opens "Quit Raul's Toolbox?" with "Running jobs stop. Your setup is saved." The demo's Quit only closes the dialog; the app must quit and stop jobs.
+Close opens "Quit Raul's Toolbox?" with "Running jobs stop. Your profiles are saved." The demo's Quit only closes the dialog; the app must quit and stop jobs.
 
 - Demo handlers: `A.quitAsk`
 - Stories: US-SHELL-04
@@ -637,7 +637,7 @@ Page Versions, under MODS. A version is a saved point of a profile: its enabled 
 Heading "Versions of <profile>" with "N versions · size" and the version list, newest first, with a "Current" tag, fps tag, status chip (Stable, Not tested, Crashed) and the version's size ("0.3 GB"). Each row shows its date and what it started from ("Started with 9 mods enabled" for the first version). Expand for the mods, plugins, stability and benchmark. The page has the standard stability banner (F-HOME-02) when the setup is untested.
 
 - Demo handlers: `A.vexp`, `A.vopen`
-- Stories: US-TESTS-11
+- Stories: US-VERS-06
 - Screenshots: `../design/screenshots/NN-versions.png`
 
 ### F-VERS-02 Revert
@@ -645,7 +645,7 @@ Heading "Versions of <profile>" with "N versions · size" and the version list, 
 "Revert…" for earlier, "Use this version…" for later versions, with confirm; newer versions are kept; clears the undo stack.
 
 - Demo handlers: `A.vRevert`, `A.doRevert`
-- Stories: US-TESTS-11
+- Stories: US-VERS-07, US-VERS-08
 - Screenshots: none
 
 ### F-VERS-03 Revert to last stable
@@ -653,7 +653,7 @@ Heading "Versions of <profile>" with "N versions · size" and the version list, 
 One function, four entry points: Home banner, Play warnings card, Installed and Load order banners, Versions.
 
 - Demo handlers: `A.vRevertStable`
-- Stories: US-TESTS-12, US-TESTS-13
+- Stories: US-VERS-09, US-TESTS-13
 - Screenshots: `../design/screenshots/NN-play-result-beautiful.png`
 
 ### F-VERS-04 Changes bar
@@ -674,7 +674,7 @@ When the profile has changes that are not in a version, a floating bar appears o
 
 ### F-VERS-06 Create new version dialog
 
-From View changes, "Create new version…" asks for a name ("Create new version", "The current mods, order and game settings are kept under this name" in the demo text, with the current version left as it was). Back returns to the changes; Create (disabled while the name is empty) makes the version and clears the changes bar. A name in use is refused inline. Name max 40 characters.
+From View changes, "Create new version…" asks for a name ("Create new version", "The current mods and order are kept under this name" in the demo text, with the current version left as it was). Back returns to the changes; Create (disabled while the name is empty) makes the version and clears the changes bar. A name in use is refused inline. Name max 40 characters.
 
 - Demo handlers: `A.vCreateStart`, `A.vCreateBack`, `A.vCreateOk`, `IN.vcName`
 - Stories: US-TESTS-13
@@ -685,7 +685,7 @@ From View changes, "Create new version…" asks for a name ("Create new version"
 "Delete version…" on a version that is not current. The dialog "Delete “<name>”?" says what it frees ("Frees 0.3 GB") and lists what goes and what stays in rows, as for a profile (F-PROF-02). Buttons Cancel and Delete. The current version cannot be deleted.
 
 - Demo handlers: `A.vDelete`, `A.doVDelete`
-- Stories: US-TESTS-11
+- Stories: US-VERS-10, US-VERS-11
 - Screenshots: `../design/screenshots/NN-version-delete.png`
 
 
@@ -696,7 +696,7 @@ From View changes, "Create new version…" asks for a name ("Create new version"
 Lists profiles with a "not tested" note and a check on the current; New, Duplicate, Rename, Delete. Switching and Delete are disabled while a job runs; Delete disabled with one profile. Reachable from the top bar only.
 
 - Demo handlers: `A.profMenu`
-- Stories: US-TESTS-18, US-PAGES-08
+- Stories: US-PAGES-08
 - Screenshots: `../design/screenshots/NN-profile-menu.png`
 
 ### F-PROF-02 Create, duplicate, rename, delete
@@ -704,7 +704,7 @@ Lists profiles with a "not tested" note and a check on the current; New, Duplica
 New copies the shared library with the mods disabled; Duplicate copies mods, groups, order, settings, LOD and known stable but not test history ("Copied from X"); delete confirms and switches to the first profile. The delete dialog "Delete “<profile>”?" says "Frees N GB" and lists what goes (Versions, Picture sets, Benchmarks and stability tests, each with its count and size and "Deleted") and that installed mods stay and other profiles can use them.
 
 - Demo handlers: `A.profNew`, `A.profDup`, `A.profRename`, `A.profDelete`, `A.doDeleteProfile`
-- Stories: US-TESTS-14, US-TESTS-15, US-TESTS-16, US-TESTS-17
+- Stories: US-TESTS-14, US-TESTS-15, US-TESTS-16, US-VERS-12, US-VERS-13
 - Screenshots: `../design/screenshots/NN-profile-duplicate.png`, `../design/screenshots/NN-profile-delete.png`
 
 ### F-PROF-03 Switch
@@ -712,7 +712,7 @@ New copies the shared library with the mods disabled; Duplicate copies mods, gro
 Toast says what changes; resets sort preview, open rows, picture selections; builds and tests are keyed per profile.
 
 - Demo handlers: `A.profSwitch`
-- Stories: US-TESTS-18
+- Stories: US-PAGES-08
 - Screenshots: `../design/screenshots/NN-profile-menu.png`
 
 ### F-PROF-04 Shared and per profile
@@ -1017,7 +1017,7 @@ Sidebar PLAY > Game settings. The page is global: one set of game settings for e
 Header "17 options" (the number of controls). Tabs "Options" (the controls, grouped in cards) and "INI files" (the game's files as text). The tab stays until changed.
 
 - Demo handlers: `A.gsTab`, `A.nav`
-- Stories: US-PAGES-29
+- Stories: US-GAME-01, US-GAME-10
 - Screenshots: `../design/screenshots/NN-game-options.png`
 
 ### F-GAME-02 Options cards
@@ -1025,7 +1025,7 @@ Header "17 options" (the number of controls). Tabs "Options" (the controls, grou
 Five cards: Display (Display, Resolution, Window mode, Frame rate limit, V-sync), Graphics (Upscaling, Look, Shadow distance, Texture filtering), Gameplay (Field of view, Subtitles), Audio (Master volume, Music), Controls (Mouse sensitivity, Mouse acceleration, Vertical = horizontal, Invert mouse Y, Match sensitivity from). Each row is a whole-row target: the name with its help line, the control at the right, and a details fold with "Edit in the INI file instead" (a switch). Controls: select lists, segmented buttons, sliders with values, switches.
 
 - Demo handlers: `A.gsOpen`, `A.gfxTog`, `A.gsHand`, `IN.gsRaw`, `A.gsSave`
-- Stories: US-PAGES-29
+- Stories: US-GAME-08, US-GAME-09
 - Screenshots: `../design/screenshots/NN-game-options.png`
 
 ### F-GAME-03 Display and window mode
@@ -1033,7 +1033,7 @@ Five cards: Display (Display, Resolution, Window mode, Frame rate limit, V-sync)
 Display lists the primary display and the connected displays ("DELL U2720Q · 3840×2160", "LG 27GL850 · 2560×1440"). Resolution lists the sizes the chosen display supports; it reads "Uses the display's resolution" in Borderless. Window mode has three choices: Fullscreen, Borderless and Windowed. Each choice writes its INI keys (F-GAME-06).
 
 - Demo handlers: `A.gsOpen`, `A.gfxSeg`, `IN.gfx`
-- Stories: US-EXTRA-03, US-PAGES-29
+- Stories: US-EXTRA-03, US-GAME-05, US-GAME-06
 - Screenshots: `../design/screenshots/NN-game-window-mode.png`
 
 ### F-GAME-04 Frame rate limit and custom value
@@ -1041,7 +1041,7 @@ Display lists the primary display and the connected displays ("DELL U2720Q · 38
 Frame rate limit lists 60, 90, 120, 144 and Off, and Custom…. Custom opens a field that takes whole numbers from 20 to 500; any other value is refused inline ("Use 20 to 500") and nothing is changed.
 
 - Demo handlers: `IN.gfx` (the Custom… choice), `IN.gsCap`
-- Stories: US-PAGES-29
+- Stories: US-GAME-07
 - Screenshots: `../design/screenshots/NN-game-frame-cap.png`
 
 ### F-GAME-05 Match mouse sensitivity from another shooter
@@ -1049,7 +1049,7 @@ Frame rate limit lists 60, 90, 120, 144 and Off, and Custom…. Custom opens a f
 In Controls, "Match sensitivity from" (help "Same mouse feel as your shooter") opens a fold with the game to copy from (a list of shooters), that game's sensitivity and DPI, and the result in this game's sensitivity. "Use this sensitivity" sets Mouse sensitivity to the match and turns off Mouse acceleration and sets Vertical = horizontal on.
 
 - Demo handlers: `A.gsSensGame`, `A.gsSensUse`, `IN.gsSensIn`, `A.gsOpen`
-- Stories: US-PAGES-29
+- Stories: US-GAME-14, US-GAME-15, US-GAME-16
 - Screenshots: `../design/screenshots/NN-game-match-sensitivity.png`
 
 ### F-GAME-06 INI files tab: lines and their owners
@@ -1057,7 +1057,7 @@ In Controls, "Match sensitivity from" (help "Same mouse feel as your shooter") o
 The INI files tab lists the lines of the game files (Fallout.ini, FalloutPrefs.ini, FalloutCustom.ini) in three groups: "Edited in INI" (editable text fields with the value), "Set in Options" (locked, with the tag "Set in Options" and "Open option" to jump to the control) and "Other lines" (no option; editable). A line edited by hand shows the tag "Edited in INI" on its option row, with "Open in INI" to jump there. Choosing an option again asks first: "Go back to the slider?" (or switch, list, buttons) with the INI value that is replaced, and "Keep INI value" or "Use slider".
 
 - Demo handlers: `A.gsLine`, `A.gsGo`, `A.gsHand`, `A.gsHandOff`, `A.iniFile`, `IN.gsRaw`
-- Stories: US-PAGES-29
+- Stories: US-GAME-10, US-GAME-11, US-GAME-12
 - Screenshots: `../design/screenshots/NN-game-ini-files.png`, `../design/screenshots/NN-game-go-back-confirm.png`
 
 ### F-GAME-07 Mod INI files
@@ -1065,7 +1065,7 @@ The INI files tab lists the lines of the game files (Fallout.ini, FalloutPrefs.i
 The segmented control "Mod files" lists the INI files of enabled mods (nvtf.ini, NVAC.ini, NMCSky.ini in the demo); with none it says "No enabled mod ships an INI.". A mod file is read only; its lines show "Overridden by <option>" with "Show" where a game option sets the same key. The mod's file follows the enabled mods.
 
 - Demo handlers: `A.iniFile`, `A.gsGo`
-- Stories: US-PAGES-29
+- Stories: US-GAME-13
 - Screenshots: `../design/screenshots/NN-game-mod-ini.png`
 
 ### F-GAME-08 Unsaved settings bar
@@ -1073,7 +1073,7 @@ The segmented control "Mod files" lists the INI files of enabled mods (nvtf.ini,
 After any change the floating bar reads "Unsaved settings" with Discard and "Save changes" (primary). It sits bottom right. Discard restores the saved values. Save changes keeps the new values for every profile. The demo raises a toast "Game settings saved" on save (DEMO-BUGS games 1).
 
 - Demo handlers: `A.gsSave`, `A.gsDiscard`
-- Stories: US-PAGES-29
+- Stories: US-GAME-02, US-GAME-03, US-GAME-04
 - Screenshots: `../design/screenshots/NN-game-unsaved.png`
 
 
@@ -1409,14 +1409,14 @@ Installed shows a group "Generated LOD" once LOD is built: its count, and the ro
 | F-MODS-03 | Was "Built-in engine section"; now a group with the same behaviour. |
 | F-MODS-05 | Was "TTW row"; now the Tale of Two Wastelands group with its parts. |
 | F-VERS-04 | Was "Save a version" with the bar "Changed since <name>"; now the changes bar (F-VERS-04) and the save dialogs (F-VERS-05, F-VERS-06). |
-| F-LISTS-* | The Mod lists tab is the Collections page. "Planned" notes are removed; what the demo shows is described. |
-| F-IMPORT-* | "Mod list" is "collection" and "My lists" is "My collections". |
-| F-NEXUS-07, F-NEXUS-08 | Shown in the demo as working on a collection; the "Planned" notes are removed. |
+| F-LISTS-* | Collections is a page of its own. The notes on work not done yet are removed; what the demo shows is described. |
+| F-IMPORT-* | The old name is now "collection" and "My lists" is "My collections". |
+| F-NEXUS-07, F-NEXUS-08 | Shown in the demo as working on a collection; the notes on work not done yet are removed. |
 | F-SYSTEM-02 | Six part rows are not shown any more; the Toolbox row stands for the Toolbox and its parts. |
 | F-SYSTEM-03 | The Toolbox is updated from its own row; "Update all" (F-SYSTEM-06) runs the Toolbox and engine updates. |
 | F-DOCTOR-02 | The fourth group is "This profile" (LOD, This version, Tale of Two Wastelands); "Mod setup" is gone. |
 | F-HOME-02 | Shown on Installed, Load order and Versions (was Mods and Load order). |
-| F-OVERLAY-08 | Palette lists the thirteen pages and the collection actions; mod list is "collection". |
+| F-OVERLAY-08 | Palette lists the thirteen pages and the collection actions; the old name of a collection is gone. |
 | F-SETUP-07 | Cards are the three examples, Empty, Beautiful list and Import a collection. |
 
 New in this revision: F-SETUP-11, F-TEST-07, F-VERS-05, F-VERS-06, F-VERS-07, F-LOD-07, F-SYSTEM-06, F-GAME-01 to F-GAME-08, F-LISTS-13, F-LISTS-14.

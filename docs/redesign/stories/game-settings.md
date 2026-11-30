@@ -29,7 +29,7 @@ Demo handlers: gsSaved (S.g.gs), gsDone
 As a player, I want to try several settings and keep them only when I say so.
 Acceptance:
 - A change shows the bar at the bottom right with "Unsaved settings", "Discard" and "Save changes". It replaces the changes bar of the other pages.
-- "Save changes" saves the values and removes the bar; the toast "Game settings saved" appears.
+- "Save changes" saves the values and removes the bar. No toast says it was saved.
 - "Discard" drops the pending values; the saved ones come back.
 - Setting a value back to the saved value removes the bar.
 Screens: 122-unsaved-bar (new), 123-game-settings-saved (new)

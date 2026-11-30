@@ -116,7 +116,7 @@ Demo handlers: A.profNew, nameOk
 ### US-TESTS-15 Duplicate a profile
 As a player, I want to copy a profile to try a change without touching the first.
 Acceptance:
-- "Duplicate “<name>”…" opens the dialog with the text "Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh."
+- "Duplicate “<name>”…" opens the dialog with the text "Copies mods, groups, load order, LOD and known stable versions. Test history starts fresh."
 - "Duplicate" creates the copy and makes it active; its version summary reads "Copied from <name>".
 - The copy's Benchmarks and Stability tests pages are empty.
 Screens: 80-profile-duplicate (new)

@@ -122,7 +122,7 @@ Feature: Stability tests, benchmarks, side by side and profiles (raul demo)
   @US-TESTS-15
   Scenario: Duplicate a profile
     When I open the Profile menu and click "Duplicate “Beautiful”…"
-    Then I see "Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh."
+    Then I see "Copies mods, groups, load order, LOD and known stable versions. Test history starts fresh."
     When I type "Beautiful copy" in "Name" and click "Duplicate"
     Then "Beautiful copy" is the active profile
     And its mods, groups and load order are the same as "Beautiful"

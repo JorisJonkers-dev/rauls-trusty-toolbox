@@ -2,7 +2,7 @@
 
 Source of truth: `../design/demo/src/lists.js`, `nexus.js`, `import.js`, `extras.js`, `wizard.js` and the Collections, Settings and Installed parts of `pages.js`. Checked by `../design/demo/test/lists.js`. Screens are named by their state in `../design/demo/test/run.js`; the references below are `screenshots/NN-<state>.png`.
 
-In the demo a "collection" is what was called a Mod list: the page is Collections, the import is "Import collection…", and the words "Mod list" do not appear. A collection that comes from a Nexus link is a "Nexus collection"; the others are "My collections" or the bundled "Beautiful".
+In the demo the list of mods that comes with a setup is a "collection": the page is Collections and the import is "Import collection…". A collection that comes from a Nexus link is a "Nexus collection"; the others are "My collections" or the bundled "Beautiful".
 
 Shared setup: the demo is set up, TTW added and enabled for the profile unless a story says otherwise, profile with its mods off. Test situations are toggled with Ctrl+Shift+D.
 
@@ -269,7 +269,7 @@ Demo handlers: confRows
 As a player, I want to choose fullscreen, borderless or windowed with the other display settings.
 Acceptance:
 - Game settings > Display has `Window mode` with `Fullscreen`, `Borderless` and `Windowed`, after `Resolution` and before `Frame rate limit`.
-- The change is a draft until `Save changes` in the bar `Unsaved settings` (`Discard` or `Save changes`); saving shows the toast `Game settings saved`.
+- The change is a draft until `Save changes` in the bar `Unsaved settings` (`Discard` or `Save changes`); saving removes the bar and shows no toast.
 - With `Borderless`, Resolution reads `Uses the display’s resolution`.
 Screens: screenshots/135-settings-window-mode.png
 Demo handlers: A.gfxSeg, gsSave, gsDiscard

@@ -110,7 +110,7 @@ Acceptance:
 - Shown when the current version has no stability test. Title "This version hasn't been tested yet."; sub "A 20-minute test checks these mods in this order."
 - Three buttons when a passed earlier version exists: "Not now" (ghost), "Revert to last stable version" (secondary), "Run stability test" (primary). Without an earlier passing version, two buttons.
 - "Not now" hides it for this version; it stays hidden after reload until the version changes.
-- "Revert to last stable version" opens "Revert to <version name>?" with the body "Mods, order and game settings become “…” again. Other versions stay in the list." and buttons Cancel and Revert.
+- "Revert to last stable version" opens "Revert to <version name>?" with the body "Mods and order become “…” again. Other versions stay in the list." and buttons Cancel and Revert.
 - "Run stability test" opens Stability tests and starts a 9 s job; banner text on Home becomes "Stability test running · NN %" with "Show test". On pass, toast "Stability test passed. This setup is now Tested stable" and the banner goes.
 - Vanilla+ shows no banner on a fresh setup. Beautiful shows the banner on a fresh setup although its card says "Tested stable" (demo inconsistency, see the report); it goes once a stability test passes.
 Screens: screenshots/18-home-after-setup.png (banner, Hardcore), screenshots/NN-stability-running.png, screenshots/NN-stability-passed.png

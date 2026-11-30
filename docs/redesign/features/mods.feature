@@ -188,10 +188,10 @@ Feature: Installed mods
   @US-MODS-20
   Scenario: A patch whose plugin needs a mod that is off
     When I start installing "Living Desert" and go to its review step
-    Then I see the warning "B42 Optics - WRP.esp needs WeaponRetexture.esp"
+    Then I see the warning "B42 Optics - WRP.esp requires WeaponRetexture.esp"
     And I see "It won’t load until that mod is enabled."
     When I press "Install" and wait for the install to finish
-    Then the "B42 Optics" row shows the red tag "Needs WeaponRetexture.esp"
+    Then the "B42 Optics" row shows the red tag "Requires WeaponRetexture.esp"
     When I switch "Weapon Retexture Project" on
     Then the red tag on "B42 Optics" is gone
 
@@ -300,7 +300,7 @@ Feature: Installed mods
 
   @US-MODS-31
   Scenario: Installed has no tabs; the other mod pages are in the MODS group
-    Then I do not see the tabs "Mod list", "Test your setup" or "Versions" on the Installed page
+    Then the Installed page has no tabs
     And the MODS group of the sidebar lists "Installed", "Collections", "Versions", "Load order", "LOD" and "Side by side" in that order
     When I open "Collections" from the sidebar
     Then the page "Collections" is shown

@@ -16,10 +16,10 @@ Everything needed to make the egui app work and look like the clickable demo. Th
 | `DEMO-BUGS.md` | Things that look like demo bugs, each with a decision to take. |
 | `../design/demo/` | The clickable demo (not copied here). `index.html` is built from `src/` by `build.sh`. `test/` holds the demo's own checks. |
 | `../design/screenshots/` | The design pictures, numbered: 1 to 89 for the first demo and 90 to 137 for the collections work (not copied here). |
-| `stories/` | 143 user stories in six areas (start, mods, tests, pages, shell, lists). |
-| `features/` | One Gherkin feature per area, one scenario per story, tagged with the story id. |
+| `stories/` | 189 user stories in eight areas (start, mods, tests, versions, pages, game settings, shell, lists). Lists also holds the Nexus, import and extras stories. |
+| `features/` | One Gherkin feature per area; each story has one or more scenarios, tagged with the story id. |
 | `screens/` | 232 pictures taken while walking each story. |
-| `notes/` | Observed details per area: texts, rules, timings, measurements. |
+| `notes/` | `shell.md`: measurements of the window, dialogs, menus and toasts. |
 | `scripts/` | One Playwright walk per area and `run-all.sh`. |
 
 ## Run the demo
@@ -42,7 +42,7 @@ check. Run a single area with `node scripts/<area>.js`.
 
 ## From Gherkin to app tests
 
-Each story in `stories/<area>.md` has one scenario in `features/<area>.feature` with the tag `@US-<AREA>-NN`. The
+Each story in `stories/<area>.md` has one or more scenarios in `features/<area>.feature` with the tag `@US-<AREA>-NN`. The
 steps use the exact UI text of the demo. For the app:
 
 1. A ticket in `TICKETS.md` lists the story ids it covers.

@@ -319,7 +319,7 @@ Feature: The extras
     When I open "Game settings" and the Display card
     Then "Window mode" offers "Fullscreen", "Borderless" and "Windowed"
     When I click "Windowed" and click "Save changes"
-    Then the toast reads "Game settings saved"
+    Then the bar "Unsaved settings" is gone
 
   @US-EXTRA-04
   Scenario: Copy details on an error

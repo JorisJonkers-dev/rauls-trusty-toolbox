@@ -29,8 +29,7 @@ Feature: Game settings
     Then the bar at the bottom right reads "Unsaved settings" with "Discard" and "Save changes"
     And the changes bar "You have unsaved changes" is not shown
     When I click "Save changes"
-    Then I see the toast "Game settings saved"
-    And the bar is gone
+    Then the bar is gone
     When I choose "Frame rate limit" "60" and then "Discard"
     Then "Frame rate limit" still reads "144"
 

@@ -62,7 +62,7 @@ Feature: Shell keyboard, focus, dialogs, toasts and window behaviour
     Given the app is open with setup finished
     When I click the window button "Close"
     Then a dialog titled "Quit Raul’s Toolbox?" is open
-    And it says "Running jobs stop. Your setup is saved."
+    And it says "Running jobs stop. Your profiles are saved."
     And the buttons are "Cancel" and "Quit"
     And the focused button is "Quit"
     When I press Escape

@@ -149,7 +149,7 @@ Treat file references as starting points, not proof of every word.
 | F-MODS-09 | Drag and drop | missing | No pointer drag, Moving ghost, drop line, auto-scroll, Escape cancel or group drops. | `crates/raul-gui/src/pages/mods.rs:Mods::list` |
 | F-MODS-10 | Remove mod | differs | Dialog asks "Remove this Mod?" per Instance, not all profiles; no archive/Undo wording. | `crates/raul-gui/src/pages/mods.rs:Mods::ask_remove` |
 | F-MODS-11 | Missing master | differs | Sidebar chips and Doctor command exist; no "Needs X" tag, shared badge rule or Doctor page. | `crates/raul-gui/src/shell.rs:nav_entry`<br>`crates/raul-gui/src/pages/load_order.rs:LoadOrder::attention` |
-| F-MODS-12 | Empty and shared library | differs | Empty says "Your mod list has no Mods yet."; no profile-named banner or shared-library copy. | `crates/raul-gui/src/pages/mods.rs:Mods::ui`<br>`crates/raul-gui/src/pages/mods_install.rs:Panel::ui` |
+| F-MODS-12 | Empty and shared library | differs | Empty uses the old "has no Mods yet" sentence; no profile-named banner or shared-library copy. | `crates/raul-gui/src/pages/mods.rs:Mods::ui`<br>`crates/raul-gui/src/pages/mods_install.rs:Panel::ui` |
 
 ## Install dialog
 

@@ -49,7 +49,7 @@ Feature: Versions of a profile
   Scenario: Create a new version with a name
     Given I have switched a mod on
     When I open "View changes" and press "Create new version…"
-    Then the dialog "Create new version" reads "The current mods, order and game settings are kept under this name. Wasteland Flora Overhaul enabled stays as it was."
+    Then the dialog "Create new version" reads "The current mods and order are kept under this name. Wasteland Flora Overhaul enabled stays as it was."
     And "Create" is disabled while the name is empty
     When I type "Wasteland Flora Overhaul enabled" in "Name" and click "Create"
     Then I see "A version with that name exists."
@@ -73,7 +73,7 @@ Feature: Versions of a profile
   Scenario: Revert to an older version
     Given I am on the "Versions" page
     When I click "Revert…" on "First version"
-    Then the dialog "Revert to First version?" reads "Mods, order and game settings become “Started with 9 mods enabled” again. Other versions stay in the list."
+    Then the dialog "Revert to First version?" reads "Mods and order become “Started with 9 mods enabled” again. Other versions stay in the list."
     When I press Escape
     Then no version changes
     When I click "Revert…" and then "Revert"

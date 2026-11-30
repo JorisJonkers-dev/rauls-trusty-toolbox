@@ -1,13 +1,13 @@
 # Mods: user stories (area `mods`)
 
-Source: the clickable demo (index.html built from src/). Exact texts and rules are in `redesign/notes/mods.md`;
+Source: the clickable demo (index.html built from src/). Exact texts and rules are in the acceptance lists below;
 Gherkin is in `redesign/features/mods.feature`. The Installed page has no tabs: Collections, Versions, Stability tests,
 Benchmarks and Side by side are pages of their own (versions, tests and lists areas).
 
 Profile used: Hardcore (7 of 344 enabled, TTW added). Where a story needs a mod that is off or on, it says so.
 Screens marked (new) are not captured yet; `scripts/mods.js` still walks the old tabs and must be rewritten.
 
-### US-MODS-01 Search the mod list
+### US-MODS-01 Search the installed mods
 As a player, I want to type part of a mod's name or plugin file, so that I find it fast in a long list.
 Acceptance:
 - Typing in "Search mods" narrows the list at once; the match is on the mod name or any plugin file name, ignoring case.
@@ -16,7 +16,7 @@ Acceptance:
 Screens: 01-search-no-match, 02-search-match-by-name, 03-search-match-by-plugin
 Demo handlers: IN.q, A.clearFilt
 
-### US-MODS-02 Filter the mod list
+### US-MODS-02 Filter the installed mods
 As a player, I want to show only the enabled, disabled or attention mods, so that I can check one kind at a time.
 Acceptance:
 - Chips read "All 344", "Enabled 7", "Disabled 337", "Attention 0" (counts are the whole library and update with the profile).
@@ -176,8 +176,8 @@ Demo handlers: A.modRemove, A.doRemoveMod, A.undo
 ### US-MODS-20 See a missing master
 As a player, I want to see that a patch needs a mod that is off, so that I enable the right one.
 Acceptance:
-- The install review of a patch warns "B42 Optics - WRP.esp needs WeaponRetexture.esp" and "It won’t load until that mod is enabled."
-- After install the row shows the red tag "Needs WeaponRetexture.esp"; enabling the needed mod removes the tag.
+- The install review of a patch warns "B42 Optics - WRP.esp requires WeaponRetexture.esp" and "It won’t load until that mod is enabled."
+- After install the row shows the red tag "Requires WeaponRetexture.esp"; enabling the needed mod removes the tag.
 Screens: 30-install-warning (new), 31-missing-master-tag (new)
 Demo handlers: A.install, A.modToggle
 

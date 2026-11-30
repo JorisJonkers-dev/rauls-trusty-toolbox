@@ -33,8 +33,8 @@ Feature: Load order
 
   @US-PAGES-04
   Scenario: Turn a plugin off and undo it from the page header
-    When I click the checkbox "Tougher Traders.esp active"
-    Then the checkbox reads "Tougher Traders.esp inactive"
+    When I click the checkbox "Tougher Traders.esp enabled"
+    Then the checkbox reads "Tougher Traders.esp disabled"
     And no toast is shown
     When I click "Undo" in the action bar
     Then "Tougher Traders.esp" is active again

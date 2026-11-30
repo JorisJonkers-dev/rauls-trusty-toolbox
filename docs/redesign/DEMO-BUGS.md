@@ -44,7 +44,7 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
 2. Deleting a profile switches to the first profile in the list, not a neighbour.
    Decision needed: Specify app: after delete switch to the neighbouring profile (fix demo).
    DECISION: owner choice (see Q2).
-3. Not yet exercised: "Show in log" chip, "Not now", Forget of the current set (banner should return), Home "Revert to last stable" after a pass, Capital Wasteland picture set (gaps in notes/tests.md).
+3. Not yet exercised: "Show in log" chip, "Not now", Forget of the current set (banner should return), Home "Revert to last stable" after a pass, Capital Wasteland picture set (not covered by the walks).
    Decision needed: Specify app: cover these in the Gherkin when written; no demo change.
    DECISION: app spec only. No demo change.
 
@@ -131,10 +131,10 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
 
 1. Save changes raises the toast "Game settings saved". The toast policy (F-OVERLAY-01) allows toasts only for background work, errors, effects off screen and undoable removals.
    Decision needed: Fix demo: no toast for Save changes (the bar closes and the page shows the saved values), or the owner adds saves to the toast policy (F-GAME-08, F-OVERLAY-01).
-   DECISION: open. Checked in `game.js` (`gsSave` calls `toast('Game settings saved')`).
-2. Versions do not capture game settings, but the revert confirm and the Create new version dialog say they do: "Mods, order and game settings become … again" and "The current mods, order and game settings are kept under this name".
+   DECISION: fix demo. Done: Save changes shows no toast; the bar closing is the answer.
+2. Versions do not capture game settings, but the revert confirm and the Create new version dialog said they do.
    Decision needed: Fix demo texts: a version holds mods, order, LOD and groups, and game settings are global (F-VERS intro, F-GAME-01); or the owner decides that game settings join versions, and the snapshot changes.
-   DECISION: open. Checked in `core.js` (`vsnap` stores mods, plugins, TTW, LOD and groups, not game settings), `actions.js` (`A.vRevert` confirm) and `pages.js` (Create new version dialog).
+   DECISION: fix demo texts. Done: the dialogs say "Mods and order become … again" and "The current mods and order are kept under this name".
 
 ## Owner decisions (2026-11-27)
 

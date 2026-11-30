@@ -1,7 +1,7 @@
 # User stories: pages (Load order, LOD, Add TTW, System, Doctor, Settings)
 
 Source of truth: `../design/demo/src/pages.js`, `actions.js`, `core.js` (checks, farState, jobs), `extras.js` (LOD settings
-advanced part), `overlays.js` (dialogs). Gherkin: `redesign/features/pages.feature`. Notes: `redesign/notes/pages.md`.
+advanced part), `overlays.js` (dialogs). Gherkin: `redesign/features/pages.feature`.
 Game settings (US-GAME-…) are in `game-settings.md`; Versions and profiles (US-VERS-…) in `versions.md`.
 
 Shared setup used by every story: the demo's first-run wizard is run once, so the state is the profile Hardcore
@@ -42,7 +42,7 @@ Demo handlers: A.lfilt (seg "Filter plugins")
 ### US-PAGES-04 Turn a plugin off and undo it from the page header
 As a modder, I want to switch a plugin off and take the change back, so that I can test a plugin without losing the order.
 Acceptance:
-- Clicking a plugin's checkbox changes it between "<file> active" and "<file> inactive" in the checkbox label.
+- Clicking a plugin's checkbox changes it between "<file> enabled" and "<file> disabled" in the checkbox label.
 - No toast is shown. The header action bar shows "Undo" and the plugin is back when it is pressed.
 Screens: 04-plugin-off (new), 05-undo-header (new)
 Demo handlers: A.plugToggle, A.undo
@@ -146,7 +146,7 @@ Screens: 22-lod-details (new)
 Demo handlers: sec details
 
 ### US-PAGES-35 LOD is managed from Installed
-As a player, I want to open the generated LOD in the mod list.
+As a player, I want to open the generated LOD on Installed.
 Acceptance:
 - The LOD page button "Manage in Installed" opens the Installed page, with the "GENERATED LOD" group open and the generated LOD row open.
 Screens: 23-lod-manage (new)

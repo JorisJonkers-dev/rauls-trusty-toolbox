@@ -48,7 +48,7 @@ Demo handlers: A.vSaveCur, saveVersion(null)
 ### US-VERS-05 Create a new version with a name
 As a modder, I want to name a version when I keep a state.
 Acceptance:
-- "Create new version…" opens "Create new version" with the text "The current mods, order and game settings are kept under this name. <current> stays as it was." and the field "Name" (max 40 characters).
+- "Create new version…" opens "Create new version" with the text "The current mods and order are kept under this name. <current> stays as it was." and the field "Name" (max 40 characters).
 - "Create" is disabled while the name is empty. A name already used (any case) shows "A version with that name exists." and does not create.
 - A new name creates the version as current; "Back" returns to the list of changes.
 Screens: 97-create-version (new), 98-create-version-duplicate (new)
@@ -68,7 +68,7 @@ Demo handlers: PAGES.vers, versionsTab, A.vexp
 ### US-VERS-07 Revert to an older version
 As a modder, I want to go back to an earlier state, with a warning and a way out.
 Acceptance:
-- "Revert…" on an older version opens "Revert to <name>?" with "Mods, order and game settings become “<summary>” again. Other versions stay in the list." and "Changes you have not saved are dropped." when there are unsaved changes.
+- "Revert…" on an older version opens "Revert to <name>?" with "Mods and order become “<summary>” again. Other versions stay in the list." and "Changes you have not saved are dropped." when there are unsaved changes.
 - Escape or "Cancel" changes nothing. "Revert" makes that version current; every version stays listed.
 Screens: 101-revert-ask (new), 102-reverted (new)
 Demo handlers: A.vRevert, A.doRevert

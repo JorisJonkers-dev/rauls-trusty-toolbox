@@ -39,7 +39,7 @@ Demo handlers: A.shortcuts, A.dlgClose
 ### US-SHELL-04 Quit confirm from the window close button
 As a player, I want the window close button to ask before quitting, so that a running job is not stopped by accident.
 Acceptance:
-- Close (top-right of the window) opens a dialog `Quit Raul’s Toolbox?` with text `Running jobs stop. Your setup is saved.`, buttons `Cancel` and `Quit`.
+- Close (top-right of the window) opens a dialog `Quit Raul’s Toolbox?` with text `Running jobs stop. Your profiles are saved.`, buttons `Cancel` and `Quit`.
 - Focus lands on `Quit`. Escape, `Cancel`, and a scrim click close it.
 - Enter and clicking `Quit` both close the dialog. The window stays open (the demo cannot quit; the Quit button only closes the dialog).
 Screens: `screens/shell/10-quit-confirm.png`
