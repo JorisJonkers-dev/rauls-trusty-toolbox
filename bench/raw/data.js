@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796060353169,
+  "lastUpdate": 1796062837134,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17933,6 +17933,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.088361999999998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "251bff29f90d8ce5a472b9118803369944d58ae7",
+          "message": "feat(gui): stability test wording and cells as in the demo (#838)\n\n* feat(gui): stability test wording and cells as in the demo\n\nStage line reads \"Loading cells · N of M\", a passed result reads \"N cells, N min, N hitches\",\nthe known stable list is \"Known stable versions\" and the card says \"This version passed a\nstability test.\" / \"This version has no passed test yet.\", as in the demo (F-TEST-01, F-TEST-02).\nPlaces stay at the engine's count; the demo's 40 places is open for the owner.\n\n* style(gui): format the stability fixtures",
+          "timestamp": "2026-11-30T18:18:22Z",
+          "tree_id": "ec13867b95a61b03f0a6f08aef2598747d3e3905",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/251bff29f90d8ce5a472b9118803369944d58ae7"
+        },
+        "date": 1796062835881,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.254414,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.504833,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.415166,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.074096,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.590454,
             "unit": "ms"
           }
         ]
