@@ -13,7 +13,7 @@ use raul_core::stability::{Setup, signature};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods_test::{
-    CANCEL_RUN, CRASHED, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW,
+    CANCEL_RUN, CRASHED, FORGET, KNOWN_STABLE, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW,
 };
 use raul_gui::shell::App;
 use raul_ui_service::benchmark::BenchRunner;
@@ -243,6 +243,26 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
 }
 
 #[test]
+fn forgetting_a_known_stable_setup_takes_it_off_the_record_and_the_chip_follows() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::Pass);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(record.is_known_stable(&signature(&setup())));
+    h.get_by_label_contains(KNOWN_STABLE).click();
+    settle(&mut h);
+    h.get_by_label(FORGET).click();
+    settle(&mut h);
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(
+        !record.is_known_stable(&signature(&setup())),
+        "the forgotten setup left the record"
+    );
+    assert!(h.query_by_label(NOT_STABLE).is_some());
+}
+
+#[test]
 fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::StopAt(3));
@@ -313,6 +333,11 @@ fn the_benchmark_shows_its_numbers_and_the_next_run_is_compared_with_the_one_bef
         fps: Mutex::new(vec![50.0, 55.0]),
     });
     let (mut h, _) = f.app_with(Script::Pass, Some(bench));
+    // The benchmark is on the Test tab of the Mods page; the stability tests are on their own page.
+    h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
+    settle(&mut h);
+    h.get_by_label("Test your setup").click();
+    settle(&mut h);
     assert!(h.query_by_label("No benchmark yet.").is_some());
     h.get_by_label("Run benchmark").click();
     settle(&mut h);

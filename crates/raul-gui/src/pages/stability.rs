@@ -11,7 +11,7 @@
 //! elsewhere is recorded then.
 
 use super::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED, KNOWN_NONE, KNOWN_PASSED,
+    CANCEL_RUN, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED,
     KNOWN_STABLE, MATCHES_NOW, NOT_STABLE, NO_INSTANCE_HOVER, PASSED, RUN_STABILITY, SHOW_IN_LOG,
     STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN,
     STOPPING_TEST, TEXTS, card_header, fold_title, now_secs, run_panel,
@@ -50,6 +50,8 @@ pub struct StabilityPage {
     pub autostart: bool,
     /// Whether the list of known stable setups is open.
     pub stable_open: bool,
+    /// The setups the person forgot as known stable, handed to the owner of the record at the end of the frame.
+    forgotten: Vec<String>,
     /// The lines of the full log that show.
     shown: super::mods_test::log::Shown,
 }
@@ -381,6 +383,7 @@ impl StabilityPage {
         known.sort_by_key(|k| std::cmp::Reverse(k.at_secs));
         let title = format!("{KNOWN_STABLE} · {}", known.len());
         let open = self.stable_open;
+        let mut forget = None;
         let response = widgets::fold_row(
             ui,
             &title,
@@ -401,6 +404,9 @@ impl StabilityPage {
                         if k.signature == now {
                             tag(ui, Tone::Ok, MATCHES_NOW);
                         }
+                        if widgets::small_button(ui, ButtonKind::Ghost, FORGET).clicked() {
+                            forget = Some(k.signature.clone());
+                        }
                     });
                     ui.add_space(widgets::sizes::ROWS_GAP);
                 }
@@ -409,6 +415,7 @@ impl StabilityPage {
         if response.clicked() {
             self.stable_open = !open;
         }
+        self.forgotten.extend(forget);
     }
 }
 
@@ -449,6 +456,7 @@ impl Page for StabilityPage {
             ttw: setup.ttw,
         });
         let mut run = self.stability_card(ui, cx, &t, &setup, request.is_some());
+        cx.shell.stability_forgets.append(&mut self.forgotten);
         if std::mem::take(&mut self.autostart) && request.is_some() {
             run = Click::Run;
         }

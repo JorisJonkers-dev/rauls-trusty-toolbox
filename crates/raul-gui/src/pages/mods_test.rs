@@ -55,7 +55,8 @@ crate::texts!(TEXTS {
     NO_INSTANCE_HOVER = "There is no Instance to test.";
     STABILITY_BUSY_HOVER = "Another test is running.";
     KNOWN_STABLE = "Known stable versions";
-    KNOWN_NONE = "None yet. A passed test adds the version here.";
+    KNOWN_NONE = "None yet. A passed test adds the setup here.";
+    FORGET = "Forget";
     KNOWN_PASSED = "Passed {date}";
     MATCHES_NOW = "Matches now";
     STARTED = "Stability test started";
