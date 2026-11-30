@@ -3031,11 +3031,9 @@ fn grouped_entries(groups: &[(&str, &[&str])], loose: &[&str]) -> Vec<ModEntry> 
 fn demo_list_tested() -> Mods {
     let mut page = demo_list();
     let sig = raul_core::stability::signature(&page.setup());
-    page.test.stability.record_pass(
-        sig,
-        "80 cells, 40 min, 0 hitches".to_owned(),
-        1_700_000_000,
-    );
+    page.test
+        .stability
+        .record_pass(sig, "80 cells, 40 min, 0 hitches".to_owned(), 1_700_000_000);
     page
 }
 
