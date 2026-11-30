@@ -43,6 +43,20 @@ module.exports = async function run({ browser, origin, ok, bad, shots, wikiPages
     errs.forEach((e) => bad("download (live): " + e));
     await ctx.close();
   }
+  /* 1b. a published release without installers is never offered: the newest release that has them is */
+  {
+    const empty = REL("v9.9.9", { assets: [] });
+    const older = REL("v9.9.8", { assets: REL("v9.9.8").assets.map((a) => Object.assign({}, a, { name: a.name.replace("9.9.9", "9.9.8"), browser_download_url: a.browser_download_url.replace(/9\.9\.9/g, "9.9.8") })) });
+    const { ctx, page, errs } = await open({}, (r) => {
+      const u = r.request().url();
+      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(u.includes("/latest") ? empty : [empty, older]) });
+    });
+    await page.waitForSelector('#dl[data-source="api"]', { timeout: 8000 }).catch(() => bad("download: live data was not used without installers on the latest"));
+    ok((await page.locator("#ver").innerText()) === "v9.9.8", "download: a release without installers was offered");
+    ok((await page.locator("#bigdl").getAttribute("href")).endsWith("/v9.9.8/raul-9.9.8-linux-x64.AppImage"), "download: big button is not the newest complete release");
+    errs.forEach((e) => bad("download (no installers): " + e));
+    await ctx.close();
+  }
   /* 2. API blocked: the build's data is shown, with its checksums, a note, and every file linked */
   {
     const { ctx, page, errs } = await open({}, (r) => r.abort());
