@@ -154,7 +154,7 @@ select.inp{padding-right:8px}
 .abar .btn{height:36px;padding:0 16px;margin:0;border-radius:999px;align-self:center;transform:none;box-shadow:none;line-height:1}
 .abar .btn:not(.primary){background:transparent}.abar .btn:not(.primary):hover:not(:disabled){background:var(--hover)}
 .abar .btn.sec{background:var(--sel)}
-.abar .note{color:var(--muted);margin-right:6px;font-size:.9rem}
+.abar .note{color:var(--muted);padding:0 16px;font-size:.9rem}
 .cca{display:flex;justify-content:flex-end;gap:10px;margin-top:12px;align-items:center}
 .cca .note{margin-right:auto;color:var(--muted);font-size:.9rem}
 
