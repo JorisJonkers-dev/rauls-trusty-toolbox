@@ -200,3 +200,15 @@ fn a_fill_that_installs_runs_the_install_after_the_fetch() {
     assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
     assert!(stdout.contains("Gamma"), "{stdout}");
 }
+
+#[test]
+fn a_fill_with_json_prints_one_document_and_no_text_lines() {
+    let f = Fixture::new("fill-json");
+    let out = fill(&f, &["--json", "--no-install"], Some("bad\"key"));
+    let stdout = text(&out.stdout);
+    let doc: serde_json::Value = serde_json::from_str(stdout.trim()).expect("one JSON document");
+    assert_eq!(doc["profile"], "Default");
+    assert_eq!(doc["by_hand"].as_array().map(Vec::len), Some(2));
+    assert!(doc["install"].is_null());
+    assert!(!stdout.contains("to fetch"), "{stdout}");
+}

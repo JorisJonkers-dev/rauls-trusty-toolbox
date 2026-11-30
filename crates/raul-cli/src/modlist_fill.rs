@@ -23,7 +23,7 @@ use raul_modlist::plan::{self, Acquire, NoResolver};
 use raul_modlist::{ModList, Source};
 
 const USAGE_LINE: &str = "modlist fill takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--no-install]`";
+     [--no-install] [--json]`";
 
 #[derive(Default)]
 struct Flags {
@@ -32,6 +32,7 @@ struct Flags {
     profile: Option<String>,
     downloads: Option<PathBuf>,
     no_install: bool,
+    json: bool,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -48,6 +49,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--profile" => f.profile = Some(value()?),
             "--downloads" => f.downloads = Some(PathBuf::from(value()?)),
             "--no-install" => f.no_install = true,
+            "--json" => f.json = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other if f.list.is_none() => f.list = Some(other.to_owned()),
             other => return Err(format!("unexpected {other}")),
@@ -132,6 +134,26 @@ fn stored_key(ctx: &Context) -> Option<key::Secret> {
         .map(|(secret, _)| secret)
 }
 
+/// A list of `(mod name, value)` pairs.
+type Named<T> = Vec<(String, T)>;
+
+/// Sorts what the Profile lacks: the files Nexus can give (with their address), and the rest, which a person gets
+/// by hand (with the page to get it from).
+fn split_missing(list: &ModList, plan: &plan::Plan) -> (Named<Wanted>, Named<String>) {
+    let mut wanted = Vec::new();
+    let mut pages = Vec::new();
+    for item in plan.missing() {
+        match (wanted_of(list, &item.id), &item.acquire) {
+            (Some(w), _) => wanted.push((item.name.clone(), w)),
+            (None, Some(Acquire::Nexus { page, .. })) => {
+                pages.push((item.name.clone(), page.clone()));
+            }
+            _ => pages.push((item.name.clone(), "no Nexus file is named for it".into())),
+        }
+    }
+    (wanted, pages)
+}
+
 /// Runs `raul modlist fill`.
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let flags = match parse(args) {
@@ -167,18 +189,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let plan = plan::plan(&list, &present, &NoResolver);
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
 
-    // Pages are the files a person downloads by hand; wanted files are the ones Nexus can give.
-    let mut pages: Vec<(String, String)> = Vec::new();
-    let mut wanted: Vec<(String, Wanted)> = Vec::new();
-    for item in plan.missing() {
-        match (wanted_of(&list, &item.id), &item.acquire) {
-            (Some(w), _) => wanted.push((item.name.clone(), w)),
-            (None, Some(Acquire::Nexus { page, .. })) => {
-                pages.push((item.name.clone(), page.clone()));
-            }
-            _ => pages.push((item.name.clone(), "no Nexus file is named for it".into())),
-        }
-    }
+    let (wanted, mut pages) = split_missing(&list, &plan);
     let secret = stored_key(ctx);
     let files: Vec<Wanted> = wanted.iter().map(|(_, w)| w.clone()).collect();
     let fetching = secret.is_some() && !files.is_empty();
@@ -187,28 +198,33 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     } else {
         (0, pages.len() + files.len())
     };
+    // With --json the text lines are not written: one document is printed at the end.
+    let mut silent = std::io::sink();
+    let text: &mut dyn Write = if flags.json { &mut silent } else { &mut *out };
     let _ = writeln!(
-        out,
+        text,
         "{}: {to_fetch} to fetch, {by_hand} to fill by hand, into {profile}",
         plan.name,
     );
 
+    let mut outcome: Option<Summary> = None;
     match secret {
         Some(secret) if fetching => {
             let client =
                 NexusClient::new(CurlTransport::default(), secret, env!("CARGO_PKG_VERSION"));
-            let fetcher = CurlFetcher {
+            let curl = CurlFetcher {
                 curl: PathBuf::from("curl"),
             };
-            let summary = fetch_all(&client, &fetcher, &files, &dir, out);
-            report_stop(out, &summary);
-            for (i, page) in summary.by_hand {
-                pages.push((wanted[i].0.clone(), page));
+            let summary = fetch_all(&client, &curl, &files, &dir, text);
+            report_stop(text, &summary);
+            for (i, page) in &summary.by_hand {
+                pages.push((wanted[*i].0.clone(), page.clone()));
             }
+            outcome = Some(summary);
         }
         _ => {
             if !files.is_empty() {
-                let _ = writeln!(out, "no Nexus key: the files are downloaded by hand");
+                let _ = writeln!(text, "no Nexus key: the files are downloaded by hand");
                 for (name, file) in &wanted {
                     let page = plan::nexus_page(&file.game, file.mod_id, Some(file.file_id));
                     pages.push((name.clone(), page));
@@ -217,21 +233,79 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         }
     }
     for (name, page) in &pages {
-        let _ = writeln!(out, "  {name}: {page}");
+        let _ = writeln!(text, "  {name}: {page}");
+    }
+    let mut install_args = vec![
+        name.clone(),
+        "--instance".into(),
+        root.display().to_string(),
+        "--profile".into(),
+        profile.clone(),
+        "--downloads".into(),
+        dir.display().to_string(),
+    ];
+    if flags.json {
+        let doc = fill_document(&name, &profile, &files, outcome.as_ref(), &pages);
+        return finish_json(ctx, doc, &mut install_args, flags.no_install, out, err);
     }
     if flags.no_install {
         return crate::FOUND;
     }
-    let install = [
-        name,
-        "--instance".into(),
-        root.display().to_string(),
-        "--profile".into(),
-        profile,
-        "--downloads".into(),
-        dir.display().to_string(),
-    ];
-    crate::modlist_install::run(ctx, &install, out, err)
+    crate::modlist_install::run(ctx, &install_args, out, err)
+}
+
+/// Runs the install for a `--json` fill (unless asked not to) and prints the document with the install's own
+/// document in it.
+fn finish_json(
+    ctx: &Context,
+    mut doc: serde_json::Value,
+    install_args: &mut Vec<String>,
+    no_install: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    if no_install {
+        let _ = writeln!(out, "{doc}");
+        return crate::FOUND;
+    }
+    install_args.push("--json".into());
+    let mut install_out = Vec::new();
+    let code = crate::modlist_install::run(ctx, install_args, &mut install_out, err);
+    doc["install"] = serde_json::from_slice(&install_out).unwrap_or(serde_json::Value::Null);
+    let _ = writeln!(out, "{doc}");
+    code
+}
+
+/// The `--json` document of a fill: what was fetched, what a person fetches by hand, what failed and why the run
+/// stopped. `install` is set by the caller once the install has run.
+fn fill_document(
+    list: &str,
+    profile: &str,
+    files: &[Wanted],
+    outcome: Option<&Summary>,
+    pages: &[(String, String)],
+) -> serde_json::Value {
+    let in_place: Vec<&str> = outcome.map_or_else(Vec::new, |s| {
+        s.done.iter().map(|i| files[*i].name.as_str()).collect()
+    });
+    let failed: Vec<serde_json::Value> = outcome.map_or_else(Vec::new, |s| {
+        s.failed
+            .iter()
+            .map(|(i, why)| serde_json::json!({ "name": files[*i].name, "reason": why }))
+            .collect()
+    });
+    serde_json::json!({
+        "list": list,
+        "profile": profile,
+        "in_place": in_place,
+        "by_hand": pages
+            .iter()
+            .map(|(name, page)| serde_json::json!({ "name": name, "page": page }))
+            .collect::<Vec<_>>(),
+        "failed": failed,
+        "stopped": outcome.and_then(|s| s.stopped.as_ref()).map(ToString::to_string),
+        "install": serde_json::Value::Null,
+    })
 }
 
 #[cfg(test)]
@@ -362,6 +436,33 @@ mod tests {
         assert_eq!(f.profile.as_deref(), Some("P"));
         assert_eq!(f.downloads, Some(PathBuf::from("/d")));
         assert!(f.no_install);
+    }
+
+    #[test]
+    fn json_is_a_flag_of_its_own() {
+        let args = vec!["tiny".to_owned(), "--json".to_owned()];
+        assert!(parse(&args).expect("parses").json);
+    }
+
+    #[test]
+    fn the_document_names_each_file_by_its_state() {
+        let files = vec![file("one.7z", 1), file("two.7z", 2)];
+        let summary = Summary {
+            done: vec![0],
+            by_hand: Vec::new(),
+            failed: vec![(1, "the file is damaged".into())],
+            stopped: Some(Stop::PremiumEnded),
+        };
+        let pages = vec![("Gamma".to_owned(), "https://example/page".to_owned())];
+        let doc = fill_document("tiny", "Default", &files, Some(&summary), &pages);
+        assert_eq!(doc["in_place"], serde_json::json!(["one.7z"]));
+        assert_eq!(doc["failed"][0]["name"], "two.7z");
+        assert_eq!(doc["by_hand"][0]["name"], "Gamma");
+        assert_eq!(
+            doc["stopped"],
+            "Nexus no longer gives downloads to this account"
+        );
+        assert!(doc["install"].is_null());
     }
 
     #[test]
