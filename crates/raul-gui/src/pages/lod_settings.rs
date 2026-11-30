@@ -2,7 +2,7 @@
 //! The LOD settings view: how distant land is built for the Instance's Profile, reached from the LOD page (own
 //! route, no sidebar entry).
 //!
-//! An amber warning sits at the top when a setting beyond the Fine-tune cards is changed. The settings that only choose what is built show at once; the
+//! The Fine-tune card holds the settings the quality presets stand for; the
 //! per-level terrain settings and the git folder switch sit behind an "Advanced settings" disclosure that is closed
 //! on every visit, repeats the warning, and unlocks only after a one-time "I understand" (kept in the app's own
 //! preferences, not in the LOD settings). Each field saves when it is left (UI-RULES T6) through
@@ -74,7 +74,6 @@ crate::texts!(TEXTS {
     RESTORE_CHANGES = "These change:";
     RESTORED = "Default LOD settings restored.";
     UNDO = "Undo restore";
-    UNDO_NOTE = "Puts back the settings as they were before the last restore, until you change one.";
     UNDONE = "LOD settings put back.";
     BACK_TO_LOD = "Back to LOD";
     RETRY = "Try again";
@@ -448,6 +447,14 @@ impl Page for LodSettings {
         {
             self.ask_restore(cx);
         }
+        // Undo restore puts back the settings the last restore kept; it is the only undo the generator offers.
+        if self.state.can_undo()
+            && widgets::bar_button(ui, idle, ButtonKind::Quiet, Some(Icon::Undo), UNDO).clicked()
+            && let Some(instance) = self.state.instance.clone()
+            && self.run(cx, Job::Undo, &undo_command(&instance))
+        {
+            self.state.busy = Busy::Undoing;
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -521,10 +528,8 @@ impl LodSettings {
         doc: &Doc,
     ) {
         self.fine_tune(ui, cx, t, instance, doc);
-        // Undo restore sits near the top, where it is seen.
-        self.restore_row(ui, cx, t);
-        if needs_banner(doc) {
-            crate::blocks::notice_card(ui, t, Mark::Warning, WARNING_WORD, BANNER, |_| ());
+        if let Some(why) = &self.state.problem {
+            error_block(ui, t, &NOT_RESTORED, Some(why));
         }
         if let Some(i) = self.advanced(ui, cx, t, doc) {
             self.save(cx, i, instance);
@@ -719,42 +724,6 @@ impl LodSettings {
     fn index(&self, key: &str) -> Option<usize> {
         self.state.fields.iter().position(|f| f.row.key == key)
     }
-
-    /// After a restore: what Undo restore puts back, with its button (a notice card), and why a restore failed.
-    fn restore_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let idle = !self.state.saving();
-        if self.state.can_undo() {
-            let undo = crate::blocks::notice_card(ui, t, Mark::Info, RESTORED, UNDO_NOTE, |ui| {
-                ui.add_enabled_ui(idle, |ui| {
-                    widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
-                })
-                .inner
-                .clicked()
-            });
-            if undo
-                && let Some(instance) = self.state.instance.clone()
-                && self.run(cx, Job::Undo, &undo_command(&instance))
-            {
-                self.state.busy = Busy::Undoing;
-            }
-        }
-        if let Some(why) = &self.state.problem {
-            error_block(ui, t, &NOT_RESTORED, Some(why));
-        }
-    }
-}
-
-/// Whether the amber warning at the top applies: some setting the Fine-tune cards do not offer (the texture size
-/// and the tree density) is not at its default. At the defaults, or with only those two changed, the cards say all
-/// there is to say; the warning is repeated inside Advanced settings in any case.
-fn needs_banner(doc: &Doc) -> bool {
-    let offered = |key: &str| {
-        key == TREE_DENSITY_KEY
-            || raul_ui_model::pages::lod_quality::texture_keys()
-                .iter()
-                .any(|k| k == key)
-    };
-    doc.options.iter().any(|o| o.overridden && !offered(&o.key))
 }
 
 fn warning_line(ui: &mut egui::Ui, t: &Tokens, w: &Warning) {
@@ -1097,20 +1066,6 @@ mod tests {
             Kind::Records => "records",
             Kind::Scales => "scales",
         }
-    }
-
-    #[test]
-    fn the_warning_at_the_top_shows_only_for_a_setting_the_cards_do_not_offer() {
-        assert!(!needs_banner(&doc(&[])), "the defaults need no warning");
-        assert!(
-            !needs_banner(&doc(&[
-                ("levels.4.diffuse_size", json!(512)),
-                (TREE_DENSITY_KEY, json!(0.5)),
-            ])),
-            "the texture size and the tree density are the cards' own"
-        );
-        assert!(needs_banner(&doc(&[("threads", json!(2))])));
-        assert!(needs_banner(&doc(&[("allow_in_repo", json!(true))])));
     }
 
     #[test]

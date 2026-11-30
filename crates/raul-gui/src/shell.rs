@@ -1186,7 +1186,12 @@ impl App {
                         ui,
                         &widgets::PageHeader {
                             page: icon,
-                            icon: (view == View::Flow(Flow::Ttw)).then_some(Icon::Ttw),
+                            icon: match view {
+                                View::Flow(Flow::Ttw) => Some(Icon::Ttw),
+                                // The fine-tune page wears the sliders, the demo's `farset` header.
+                                View::Flow(Flow::LodSettings) => Some(Icon::Sliders),
+                                _ => None,
+                            },
                             parts: &parts,
                             title: page.title(),
                             sub: &shown_line,
