@@ -55,6 +55,8 @@ function mlStat(L, m, have) {
   if (MLS().dl[L.id + ':' + m.id] === 'ready') return 'ready';
   return m.on ? 'missing' : 'off'; /* the list switches it off and the archive is not here: nothing is needed */
 }
+/* the profile's own mod that a present collection mod is */
+const mlProfMod = (p, m) => p.mods.find(x => CAT[x.id] && CAT[x.id].name.toLowerCase() === m.name.toLowerCase());
 function mlCounts(L, p) {
   const have = mlHave(p), c = { present: 0, ready: 0, missing: 0, built: 0, off: 0, failed: 0, asks: 0, all: L.mods.length, st: new Map() };
   L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else if (s !== 'off') c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
@@ -151,6 +153,7 @@ function mlChoose(p) {
 function mlRowHTML(L, m, st, p) {
   const q = UM.q, k = L.id + ':' + m.id, w = UM.wait[k], o = UM.row[k], r = mlRun(), W = mlWhere(m);
   const stat = st === 'present' ? stt('ok', r && r.list === L.id && r.done[m.id] === 'ok' ? 'Installed' : 'Present') : st === 'ready' ? tag('In downloads', 'acc', 'archive') : st === 'failed' ? stt('fail', 'Failed') : st === 'asks' ? tag('Asks questions', 'info', 'info') : st === 'built' ? (m.src === 'tool' ? tag('Needs TTW', 'warn', 'ttw') : '') : st === 'off' ? tag('Off') : '';
+  const pm = st === 'present' ? mlProfMod(p, m) : null;
   let act = '', sub = '';
   if (st === 'failed') { act = btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: m.id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mlSkip', arg: m.id }); sub = esc(r.fail && r.fail[m.id] || 'The archive is damaged: it ends too early.'); }
   else if (st === 'asks') act = btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: m.id });
@@ -164,7 +167,7 @@ function mlRowHTML(L, m, st, p) {
     else act = btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id });
   }
   if (!m.on && st !== 'present') sub = sub || `Switched off: ${esc(m.why)}`;
-  return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Off', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+  return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${cbx(pm.on, 'mlModToggle', m.id, `${m.name} ${pm.on ? 'enabled' : 'disabled'} in ${p.name}`)}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Off', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
 function mlDetail(L, m, st) {
   const W = mlWhere(m);
@@ -195,11 +198,12 @@ function mlPlanParts(p, L) {
   const waiting = Object.entries(UM.wait).filter(([k, v]) => k.startsWith(L.id + ':') && v === 'waiting').length;
   if (waiting) top += `<div class="banner info" role="status"><span class="bi">${ic('refresh', 22, 'spin')}</span><div><div class="bt">Watching your Downloads folder</div><div class="bs">A file is used when its name, size and checksum match the collection. Other files are left alone.</div></div><div class="ba">${btn('Stop watching', { k: 'ghost', act: 'mlUnwatch', arg: '' })}</div></div>`;
   const tiles = `<div class="stiles" style="margin-bottom:12px"><div class="stile"><div class="sl">Present</div><div class="sv okc">${c.present}</div></div><div class="stile"><div class="sl">Ready to install</div><div class="sv">${c.ready}</div></div><div class="stile"><div class="sl">To download</div><div class="sv ${c.missing ? 'warnc' : ''}">${c.missing}</div></div><div class="stile"><div class="sl">Switched off</div><div class="sv">${c.off}</div></div></div>`;
-  const head = `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<div style="flex:1;min-width:240px"><div style="font-size:1.35rem;font-weight:700">${esc(L.name)}</div><div class="muted">${esc(L.desc || '')}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">${tag(plural(L.mods.length, 'mod'))}${mlTotal(L) ? tag(mlSz(mlTotal(L))) : ''}${L.ttw ? tag('Needs TTW', need ? 'warn' : 'ok', 'ttw') : ''}${L.bundled ? '' : tag('My collection', 'acc')}</div></div>`;
+  const inst = L.mods.map(m => c.st.get(m.id) === 'present' ? mlProfMod(p, m) : null).filter(Boolean), nOn = inst.length ? inst.filter(x => x.on).length : null;
+  const head = `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<div style="flex:1;min-width:240px"><div style="font-size:1.35rem;font-weight:700">${esc(L.name)}</div><div class="muted">${esc(L.desc || '')}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">${tag(plural(L.mods.length, 'mod'))}${mlTotal(L) ? tag(mlSz(mlTotal(L))) : ''}${nOn !== null ? tag(`${nOn} enabled in ${p.name}`, nOn ? 'ok' : '') : ''}${L.ttw ? tag('Needs TTW', need ? 'warn' : 'ok', 'ttw') : ''}${L.bundled ? '' : tag('My collection', 'acc')}</div></div>`;
   const bar = `<div class="bar">${srch('Search the collection', 'Search the collection', q, 'mlq', 'in:mlq')}${seg([['all', `All ${c.all}`], ['ready', `Ready ${c.ready}`], ['missing', `To download ${c.missing}`], ['present', `Present ${c.present}`], ['off', `Off ${c.off}`]], filt, 'mlFilt', 'Filter the collection')}</div>`;
   const openN = Math.min(10, L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).length);
   const nxb = typeof nxPlanActions === 'function' ? nxPlanActions(L, c, mine, need) : '';
-  const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Add Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
+  const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(`Enable all for ${p.name}`, { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Add Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
   return { head, top, tiles, bar, secs, none, actsH, openN, nxb, canGo, ready, running, c };
 }
 function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + x.tiles + x.bar + x.secs + x.none); }
@@ -242,6 +246,8 @@ function mlHooks(A, IN) {
     mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a); UM.g[a] = UM.g[a] === undefined ? i !== 0 : !UM.g[a]; R(); },
     mlMore: a => { UM.more[a] = true; R(); },
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
+    mlModToggle: a => { const p = P(), L = mlGet(UM.open), m = L.mods.find(x => x.id === a), pm = m && mlProfMod(p, m); if (pm) A.modToggle(pm.id); },
+    mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },
     mlInstall: () => { if (mlRun() && mlRun().state === 'running') return; openDlg({ t: 'ml', k: 'install', list: UM.open }); },
