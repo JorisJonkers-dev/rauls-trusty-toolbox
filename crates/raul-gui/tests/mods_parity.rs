@@ -239,6 +239,14 @@ fn has(h: &Harness<'static, App>, label: &str) -> bool {
     h.query_by_label(label).is_some()
 }
 
+/// How many labels read `word`. The sidebar's entry for the Mods page and the page heading both read "Installed", so
+/// a test compares the count before and after the detail opens rather than looking for the word.
+fn labels_reading(h: &Harness<'static, App>, word: &str) -> usize {
+    h.query_all_by_label(word)
+        .filter(|n| n.accesskit_node().role() == egui::Role::Label)
+        .count()
+}
+
 fn has_archive(h: &Harness<'static, App>, name: &str) -> bool {
     h.query_all_by_label_contains(name).next().is_some()
 }
@@ -320,6 +328,7 @@ fn a_row_shows_its_real_version_tags_and_facts_and_the_header_counts_the_mods_on
     assert!(has(&h, "Engine plugin"), "Gamma holds an NVSE plugin");
     until(&mut h, "the master check", |h| has(h, "Needs Missing.esm"));
     // Alpha has a plugin, so it has neither of the file tags; opening it shows what its folder says.
+    let installed_labels = labels_reading(&h, "Installed");
     click(&mut h, "Alpha");
     assert!(has(&h, "Does a thing."), "the note of its meta.ini");
     assert!(has(&h, "Alpha.esp"), "its plugin");
@@ -327,8 +336,9 @@ fn a_row_shows_its_real_version_tags_and_facts_and_the_header_counts_the_mods_on
         h.query_all_by_label_contains(" B").next().is_some(),
         "its size from the folder"
     );
-    assert!(
-        h.query_all_by_label("Installed").next().is_none(),
+    assert_eq!(
+        labels_reading(&h, "Installed"),
+        installed_labels,
         "it was not installed by this app, so the journal has no day for it"
     );
 }
@@ -342,8 +352,11 @@ fn the_install_day_comes_from_the_journal_and_a_mod_with_a_missing_master_is_cou
     let mut h = f.app(f.exec());
     until(&mut h, "the rows", |h| has(h, "5 of 5 on"));
     until(&mut h, "the master check", |h| has(h, "Needs Missing.esm"));
+    let installed_labels = labels_reading(&h, "Installed");
     click(&mut h, "Fresh");
-    until(&mut h, "its facts", |h| has(h, "Installed"));
+    until(&mut h, "its facts", |h| {
+        labels_reading(h, "Installed") > installed_labels
+    });
     assert!(
         has(&h, "Attention 1"),
         "Delta needs a master that is not there"
@@ -424,12 +437,12 @@ fn the_ttw_row_is_pinned_with_its_real_state_and_its_switch_changes_the_mod_list
     // The switch turns it off in the real list, and on again.
     h.get_by_role_and_label(
         egui::Role::Switch,
-        "Tale of Two Wastelands is on. Off: plain New Vegas, and TTW stays installed.",
+        "Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.",
     )
     .click();
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "-Tale of Two Wastelands"]);
-    h.get_by_role_and_label(egui::Role::Switch, "Tale of Two Wastelands is off")
+    h.get_by_role_and_label(egui::Role::Switch, "Tale of Two Wastelands disabled")
         .click();
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "+Tale of Two Wastelands"]);

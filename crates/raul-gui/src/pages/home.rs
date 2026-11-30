@@ -2798,7 +2798,12 @@ mod tests {
                 .accesskit_node()
                 .is_disabled()
         );
-        assert_eq!(h.query_all_by_label(ROW_MODS).count(), 2, "sidebar and row");
+        assert_eq!(h.query_all_by_label(ROW_MODS).count(), 1, "the row");
+        assert_eq!(
+            h.query_all_by_label(msg::PAGE_MODS).count(),
+            1,
+            "the sidebar entry for the Mods page"
+        );
         h.get_by_label(NOT_NOW).click();
         h.run_steps(3);
         assert!(h.query_by_label(BANNER_TITLE).is_none());

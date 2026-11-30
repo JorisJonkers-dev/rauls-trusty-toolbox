@@ -54,10 +54,10 @@ crate::texts!(TEXTS {
     OPEN_SETTINGS = "Settings";
     EMPTY = "Your mod list has no Mods yet.";
     READING = "Reading the mod list";
-    SEARCH_HINT = "Search Mods";
+    SEARCH_HINT = "Search mods";
     FILTER_ALL = "All";
-    FILTER_ENABLED = "On";
-    FILTER_DISABLED = "Off";
+    FILTER_ENABLED = "Enabled";
+    FILTER_DISABLED = "Disabled";
     FILTER_ATTENTION = "Attention";
     GROUP_NAME_HINT = "Group name";
     GROUP_CANCEL = "Cancel";
@@ -68,7 +68,7 @@ crate::texts!(TEXTS {
     NO_MATCH = "No Mod matches the search and the filter.";
     ENABLE_HOVER = "Turns the Mod on or off.";
     TAG_GENERATED = "Generated";
-    TAG_OFF = "Off";
+    TAG_OFF = "Disabled";
     DETAIL_WHAT_IT_IS = "What it is";
     DETAIL_MADE = "Made";
     DETAIL_STATUS = "Status";
@@ -91,8 +91,8 @@ crate::texts!(TEXTS {
     TTW_BUNDLE = "Bundle";
     TTW_NOT_ADDED = "Not added";
     TTW_ADD = "Add…";
-    TTW_SWITCH_ON = "Tale of Two Wastelands is on. Off: plain New Vegas, and TTW stays installed.";
-    TTW_SWITCH_OFF = "Tale of Two Wastelands is off";
+    TTW_SWITCH_ON = "Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.";
+    TTW_SWITCH_OFF = "Tale of Two Wastelands disabled";
     TTW_WHAT = "Fallout 3 and its DLC inside New Vegas";
     TTW_OFF_WORDS = "Plain New Vegas. TTW stays installed.";
     DETAIL_WHAT = "What it does";
@@ -101,7 +101,7 @@ crate::texts!(TEXTS {
     DETAIL_PLUGIN_COUNT = "{n} · always load first";
     DETAIL_SIZE = "Size";
     DETAIL_INSTALLED = "Installed";
-    DETAIL_OFF = "Off";
+    DETAIL_OFF = "Disabled";
     EMPTY_TITLE = "No mods in {profile} yet";
     EMPTY_LIBRARY = "Mods an earlier profile installed are not listed here: a profile lists only the mods it was given.";
     UNDO_INSTALLED = "Undo takes back installing {name}.";
@@ -129,7 +129,7 @@ crate::texts!(TEXTS {
     STALE_MUST = "LOD out of date";
     STALE_MAY = "LOD may be out of date";
     STALE_ADVICE = "Regenerate it to bring it up to date.";
-    GENERATED_OFF = "It is off. A new run keeps it off.";
+    GENERATED_OFF = "It is disabled. A new run keeps it disabled.";
     DELETE = "Delete…";
     DELETE_TITLE = "Delete the generated LOD?";
     DELETE_COST = "{name} leaves your mod list: its files move to the Instance's trash. The next LOD run makes it again, on top of the list and on.";
@@ -3031,11 +3031,9 @@ fn grouped_entries(groups: &[(&str, &[&str])], loose: &[&str]) -> Vec<ModEntry> 
 fn demo_list_tested() -> Mods {
     let mut page = demo_list();
     let sig = raul_core::stability::signature(&page.setup());
-    page.test.stability.record_pass(
-        sig,
-        "80 places, 40 min, 0 hitches".to_owned(),
-        1_700_000_000,
-    );
+    page.test
+        .stability
+        .record_pass(sig, "80 cells, 40 min, 0 hitches".to_owned(), 1_700_000_000);
     page
 }
 

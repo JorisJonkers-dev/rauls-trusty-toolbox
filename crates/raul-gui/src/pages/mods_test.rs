@@ -56,13 +56,13 @@ crate::texts!(TEXTS {
     STABILITY = "Stability test";
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
-    STABLE_NOW = "This exact mod set and order passed a stability test.";
-    NOT_STABLE = "This exact mod set and order has no passed test yet.";
+    STABLE_NOW = "This version passed a stability test.";
+    NOT_STABLE = "This version has no passed test yet.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_INSTANCE_HOVER = "There is no Instance to test.";
     STABILITY_BUSY_HOVER = "Another test is running.";
-    KNOWN_STABLE = "Known stable setups";
-    KNOWN_NONE = "None yet. A passed test adds the setup here.";
+    KNOWN_STABLE = "Known stable versions";
+    KNOWN_NONE = "None yet. A passed test adds the version here.";
     KNOWN_PASSED = "Passed {date}";
     MATCHES_NOW = "Matches now";
     STARTED = "Stability test started";

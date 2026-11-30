@@ -149,7 +149,7 @@ Acceptance:
 - The top bar shows `Profile <name>` (opens the profile menu) and `Play`.
 - No page header shows a profile button or a profile pill.
 - Home does not repeat the profile name in a label.
-Screens: `screens/shell/22-top-bar.png` (new)
+Screens: `screens/shell/01-walk-home.png`
 Demo handlers: topHTML, PAGES (phdr)
 
 ### US-SHELL-17 Sidebar groups PLAY, MODS and SYSTEM
@@ -159,7 +159,7 @@ Acceptance:
   - PLAY: `Home`, `Benchmarks`, `Stability tests`, `Game settings`.
   - MODS: `Installed`, `Collections`, `Versions`, `Load order`, `LOD`, `Side by side`.
   - SYSTEM: `System`, `Doctor`, `Settings`.
-Screens: `screens/shell/23-sidebar-groups.png` (new)
+Screens: `screens/shell/01-walk-home.png`
 Demo handlers: NAV
 
 ### US-SHELL-18 Words used in the interface

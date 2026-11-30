@@ -139,6 +139,7 @@ jobs:
         run: |
           scripts/release-contents.sh --self-test
           scripts/check-release-assets.sh --self-test
+          scripts/component-packages.sh --self-test
           scripts/installed-files.sh --self-test
           scripts/ci/changes.sh --self-test
 
