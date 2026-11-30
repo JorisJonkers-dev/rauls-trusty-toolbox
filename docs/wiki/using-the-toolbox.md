@@ -64,7 +64,7 @@ and disable mods, move them up and down, remove them, and undo the last change.
 reminds you when this exact setup has not been tested. Installed has no tabs: collections are on Collections, versions
 on Versions, and the tests are pages of their own (see below).
 
-![The Mods page in the demo](../design/screenshots/32-mods-list.png)
+![The Installed page in the demo](../design/screenshots/32-installed-list.png)
 
 ### Collections
 
