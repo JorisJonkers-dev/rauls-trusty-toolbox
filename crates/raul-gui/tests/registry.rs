@@ -200,6 +200,9 @@ fn expected(command: &Command) -> i32 {
         // The fixture's Instance has its default profile already: a second one is refused.
         // `run --stop` only asks for a stop, so it succeeds with nothing running.
         Action::Run if command.words.first() == Some(&"--stop") => 0,
+        // The Beautiful list needs Tale of Two Wastelands, which the fixture does not have: the fill is refused (2)
+        // before anything is made, as the install is. A dry run would only preview it.
+        Action::Modlist if command.id == "modlist-fill" => 2,
         // A sweep over a place file that is not there is refused before a game starts. No stability test passed on the
         // fixture, so there is no stable point to go back to: refused in plain words.
         Action::Ttw

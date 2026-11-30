@@ -194,7 +194,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
 }
 
 /// The refusal of a collection that needs Tale of Two Wastelands when the Instance does not have it.
-const NEEDS_TTW: &str = "This collection requires Tale of Two Wastelands. Add TTW first.";
+const NEEDS_TTW: &str = "This collection requires Tale of Two Wastelands. Install TTW first.";
 
 /// Whether the collection has a Mod that is built from the person's own files, which only Tale of Two Wastelands is.
 fn needs_ttw(list: &ModList) -> bool {
