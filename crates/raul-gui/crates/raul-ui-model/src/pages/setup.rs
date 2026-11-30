@@ -83,6 +83,7 @@ pub enum Choice {
 /// What the wizard remembers between runs, in the state file, so it resumes where it was left (CORE-06).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Progress {
     /// The step it was left on.
     pub step: Step,
@@ -499,6 +500,7 @@ pub const FIRST_PROFILE: &str = "My profile";
 
 /// The state of the wizard.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct State {
     /// The step shown.
     pub step: Step,
@@ -966,7 +968,11 @@ mod tests {
     fn next_on_the_mods_step_waits_until_the_list_is_read_and_in_or_skipped() {
         let mut s = at(Step::Mods);
         s.starting = Starting::Beautiful;
-        assert_eq!(s.missing(), Some(Missing::ModsLeft), "unread counts as left");
+        assert_eq!(
+            s.missing(),
+            Some(Missing::ModsLeft),
+            "unread counts as left"
+        );
         s.list_plan = Fetch::Ready(ListPlan {
             installable: 2,
             to_download: 3,
@@ -1002,7 +1008,11 @@ mod tests {
             held: 0,
         });
         assert!(s.mods_waiting());
-        assert_eq!(s.missing(), None, "LOD needs no decision while the Mods wait");
+        assert_eq!(
+            s.missing(),
+            None,
+            "LOD needs no decision while the Mods wait"
+        );
     }
 
     #[test]

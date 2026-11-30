@@ -29,7 +29,6 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
-use raul_ui_model::pages::nexus::{self, KeyStatus};
 use raul_ui_model::pages::lod::{
     Estimate, Progress as LodProgress, estimate_command, generate_command, parse_estimate,
     read_result, size_words,
@@ -37,13 +36,13 @@ use raul_ui_model::pages::lod::{
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
 use raul_ui_model::pages::mods::{list_command, parse_list};
+use raul_ui_model::pages::nexus::{self, KeyStatus};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
 use raul_ui_model::pages::setup::{
     Choice, Existing, FIRST_PROFILE, Far, GB, GameInfo, InstanceStep, ListPlan, Missing, NEEDED_GB,
     PackageSearch, Progress, Starting, State, Step, TtwRun, detect_command, detect_folder_command,
-    init_and_profile_command, init_and_profile_commands,
-    list_preview_command, parse_detect, parse_game_info, parse_list_plan, suggest_storage,
-    target_command,
+    init_and_profile_command, init_and_profile_commands, list_preview_command, parse_detect,
+    parse_game_info, parse_list_plan, suggest_storage, target_command,
 };
 use raul_ui_model::pages::ttw::{
     DEFAULT_NEEDED_BYTES, Progress as TtwProgress, free_bytes_of, install_command, space_command,
@@ -765,10 +764,7 @@ impl Setup {
             return;
         };
         let profile = self.state.target_profile().map(str::to_owned);
-        match start(
-            cx,
-            &install_missing(list, &instance, profile.as_deref()),
-        ) {
+        match start(cx, &install_missing(list, &instance, profile.as_deref())) {
             Ok(id) => {
                 self.pending.add(Job::ListInstall, id);
                 self.state.list_install = Fetch::Loading;
@@ -1113,7 +1109,11 @@ impl Page for Setup {
 
     fn state_line(&self) -> String {
         let steps = rail_steps(&self.state);
-        let n = steps.iter().position(|s| *s == self.state.step).unwrap_or(0) + 1;
+        let n = steps
+            .iter()
+            .position(|s| *s == self.state.step)
+            .unwrap_or(0)
+            + 1;
         STATE_STEP
             .replace("{n}", &n.to_string())
             .replace("{total}", &steps.len().to_string())
@@ -1136,7 +1136,10 @@ impl Page for Setup {
         if self.state.config.ready().is_some() {
             let steps = rail_steps(&self.state);
             let names: Vec<&str> = steps.iter().map(|s| rail_name(*s)).collect();
-            let at = steps.iter().position(|s| *s == self.state.step).unwrap_or(0);
+            let at = steps
+                .iter()
+                .position(|s| *s == self.state.step)
+                .unwrap_or(0);
             stepper::stepper(ui, cx.tokens, &names, at, false);
         }
     }
@@ -1891,7 +1894,11 @@ impl Setup {
             nexus::Op::Clearing => NexusOp::Clear,
             nexus::Op::Checking => NexusOp::Check,
             nexus::Op::Saving => {
-                let to_file = self.nexus.status.ready().is_some_and(KeyStatus::saves_to_file);
+                let to_file = self
+                    .nexus
+                    .status
+                    .ready()
+                    .is_some_and(KeyStatus::saves_to_file);
                 match raul_core::nexus::Secret::new(&self.nexus.draft.0) {
                     Ok(secret) => {
                         self.nexus.draft.take();
