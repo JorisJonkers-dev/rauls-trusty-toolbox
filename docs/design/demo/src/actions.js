@@ -268,14 +268,19 @@ A.doReset = () => { U.gsDraft = null; store.clear(); for (const k of Object.keys
 
 /* wizard */
 const W = () => S.wiz;
-A.wizNext = () => { const w = W(); w.step = Math.min(WSTEPS.length - 1, w.step + 1); wizEnter(); U.focus = null; commit(); };
-A.wizBack = () => { W().step = Math.max(0, W().step - 1); commit(); };
+A.wizNext = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.min(v.length - 1, v.indexOf(w.step) + 1)]; wizEnter(); U.focus = null; commit(); };
+A.wizBack = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.max(0, v.indexOf(w.step) - 1)]; wizEnter(); commit(); };
+A.wizModsLater = () => { W().modsLater = true; A.wizNext(); };
 function wizEnter() {
   const w = W();
   if (w.step === 1 && !w.game && !J['find:wfnv']) A.findFolder('wfnv');
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
-  if (w.step === 6 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
+  if (w.step === 6) { /* Mods: the collection's profile is made now, so the mods can go into it */
+    if (!w.mlPid) { const np = emptyProfile('Beautiful list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
+    S.active = w.mlPid; UM.open = 'beautiful'; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true; NX.hide = true;
+  }
+  if (w.step === 7 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
 A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
@@ -288,8 +293,8 @@ A.wizFinish = () => {
   if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.prof;
   const p = P(); p.far.q = w.q;
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
-  w.done = true; U.page = 'home'; U.scrollTop = true;
-  
+  w.done = true; U.page = 'home'; U.scrollTop = true; UM.open = null; NX.hide = false;
+  if (!g.modsLater) seedBeautiful();
   commit();
 };
 

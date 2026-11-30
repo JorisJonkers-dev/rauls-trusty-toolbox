@@ -284,6 +284,7 @@ function checks(p = P()) {
   if (fs === 'ok') L.push({ id: 'far', n: 'LOD', st: 'ok', t: 'Up to date' });
   else if (fs === 'building') L.push({ id: 'far', n: 'LOD', st: 'info', t: 'Building' });
   else L.push({ id: 'far', n: 'LOD', st: 'warn', t: fs === 'never' ? 'Not built' : 'Out of date', why: fs === 'never' ? 'Far away looks flat' : fs === 'stale-q' ? 'Quality changed' : 'Mods changed since the build', fix: [fs === 'never' ? 'Build LOD' : 'Rebuild LOD', 'farBuild', 'go'] });
+  if (S.g.modsLater) { const c = mlCounts(mlBeautiful(), prof(S.wiz.mlPid) || p), n = [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; if (n) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: `${plural(n, 'mod')} to go`, why: 'Setup was left before the mods were done', fix: ['Finish the mods', 'mlOpen', 'beautiful'] }); else S.g.modsLater = false; }
   if (stableNow(p)) L.push({ id: 'stab', n: 'This version', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
   else L.push({ id: 'stab', n: 'This version', st: 'warn', t: 'Not tested yet', why: 'This version has no stability test', fix: ['Run stability test', 'stabGo', ''] });
   return L;

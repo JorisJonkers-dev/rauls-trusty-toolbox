@@ -106,7 +106,7 @@ const homeRows = p => {
   return L.filter(c => want.includes(c.id) || c.st !== 'ok').filter(c => c.id !== 'stab').map(c => shortRow(c, p));
 };
 const shortRow = (c, p) => c.id === 'ttw' && c.st === 'ok' ? { ...c, st: p.ttwOn ? 'ok' : 'off', t: p.ttwOn ? 'Installed' : S.g.ttwInstalled ? 'Installed, off here' : 'Not added' } : { ...c, n: c.id === 'far' ? 'LOD' : c.n, t: c.st === 'ok' ? 'OK' : c.t };
-const ROWNAV = { game: 'settings', store: 'settings', engine: 'system', ttw: 'mods', mods: 'mods', load: 'load', far: 'far', stab: 'stab' };
+const ROWNAV = { game: 'settings', store: 'settings', engine: 'system', ttw: 'mods', mods: 'mods', load: 'load', far: 'far', stab: 'stab', modslater: 'colls' };
 PAGES.home = () => {
   const p = P(), pl = U.play;
   let rows = homeRows(p), card = '', status, big;

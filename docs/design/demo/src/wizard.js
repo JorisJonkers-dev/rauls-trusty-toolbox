@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== setup wizard: runs on first open; its stage is stored, so a reload resumes ===== */
-const WSTEPS = ['Welcome', 'Game', 'Storage', 'Engine', 'TTW', 'Profile', 'LOD', 'Done'];
+const WSTEPS = ['Welcome', 'Game', 'Storage', 'Engine', 'TTW', 'Profile', 'Mods', 'LOD', 'Done'];
+/* the Mods step is only there when the profile comes from a collection */
+const wizSteps = () => WSTEPS.map((t, i) => [t, i]).filter(([t, i]) => i !== 6 || S.wiz.prof === 'mlist');
+const wizModsLeft = () => { if (S.wiz.prof !== 'mlist' || !S.wiz.mlPid) return 0; const c = mlCounts(mlBeautiful(), prof(S.wiz.mlPid)); return [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; };
 function wizHTML() {
   ABAR = '';
   const W = S.wiz, s = W.step;
-  const stepper = `<div class="stp" aria-label="Setup steps" style="gap:8px;padding:12px 14px">${WSTEPS.map((t, i) => `${i ? `<span class="ln ${i <= s ? 'on' : ''}"></span>` : ''}<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''}" ${i === s ? 'aria-current="step"' : ''}><span class="n" style="width:28px;height:28px;font-size:.85rem">${i < s ? ic('check', 14) : i + 1}</span><span class="lb"><b style="font-size:.86rem">${t}</b></span></div>`).join('')}</div>`;
+  const vis = wizSteps(), pos = vis.findIndex(x => x[1] === s);
+  const stepper = `<div class="stp" aria-label="Setup steps" style="gap:8px;padding:12px 14px">${vis.map(([t, i], k) => `${k ? `<span class="ln ${i <= s ? 'on' : ''}"></span>` : ''}<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''}" ${i === s ? 'aria-current="step"' : ''}><span class="n" style="width:28px;height:28px;font-size:.85rem">${i < s ? ic('check', 14) : k + 1}</span><span class="lb"><b style="font-size:.86rem">${t}</b></span></div>`).join('')}</div>`;
   const body = WIZ[s]();
-  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">Setup · step ${s + 1} of ${WSTEPS.length}</span><span class="tsp"></span></header>
+  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">Setup · step ${pos + 1} of ${vis.length}</span><span class="tsp"></span></header>
   <main class="main wizm" id="main" aria-label="Setup"><div class="wiz"><div class="inner">${stepper}<div class="pg" data-key="wiz${s}">${body}</div></div></div>${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
   <footer class="foot"><span class="dot ${Object.keys(J).length ? 'busy' : ''}"></span><span role="status">${Object.keys(J).length ? 'Working…' : 'Setup'}</span><span class="sp"></span></footer>${overlays()}`;
 }
@@ -62,7 +66,13 @@ const WIZ = [
       ${W.prof === 'mo2' && W.mo2 ? `<div class="banner ok" role="status" style="margin-top:12px"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(W.mo2.profile)}, from Mod Organizer 2</div><div class="bs">${plural(W.mo2.mods, 'mod folder')}, ${W.mo2.enabled} on. Setup starts with this profile.</div></div><div class="ba">${btn('Change', { k: 'ghost', act: 'mo2Open', arg: '', key: 'wizMo2' })}</div></div>` : `<div class="banner info" style="margin-top:12px"><span class="bi">${ic('archive', 22)}</span><div><div class="bt">Coming from Mod Organizer 2?</div><div class="bs">Import one of its profiles. MO2 is only read.</div></div><div class="ba">${btn('Import a profile…', { k: 'sec', icon: 'archive', act: 'mo2Open', arg: '', key: 'wizMo2' })}</div></div>`}`;
   },
   () => {
+    const W = S.wiz, L = mlBeautiful(), p = prof(W.mlPid) || P(), x = mlPlanParts(p, L), left = wizModsLeft();
+    wbar(btn(left ? `Next: ${left} to go` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running }), { busy: x.running, extra: btn('Finish later', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
+    return `<h2 style="margin:4px 0 4px">Mods</h2><p class="muted" style="margin:0 0 12px">Raul gets the mods of ${esc(L.name)} and installs them in order. With a Premium Nexus key it downloads for you.</p>${nxSettings()}${x.top}${x.tiles}${x.bar}${x.secs}${x.none}`;
+  },
+  () => {
     const W = S.wiz, j = J.wfar;
+    if (wizModsLeft() > 0) { wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '' })); return `<h2 style="margin:4px 0 4px">First LOD</h2><div class="banner info" role="note" style="margin-top:12px"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Later: finish the mods first</div><div class="bs">LOD is built from your mods. ${plural(wizModsLeft(), 'mod')} still to install. You can build it from the LOD page.</div></div></div>`; }
     const decided = W.far === 'built' || W.far === 'later';
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { busy: !!j, extra: !decided && !j ? btn('Later', { k: 'ghost', act: 'wizFar', arg: 'later' }) + btn('Build now', { k: 'sec', icon: 'play', act: 'wizFar', arg: 'build' }) : W.far === 'later' ? btn('Build now instead', { k: 'ghost', act: 'wizFar', arg: 'undo' }) : '' });
     const pseudo = { far: { q: W.q }, mods: [] };
