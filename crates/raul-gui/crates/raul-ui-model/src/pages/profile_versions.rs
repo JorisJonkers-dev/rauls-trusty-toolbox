@@ -9,7 +9,9 @@ use serde::Deserialize;
 
 use super::mods::{date_text, size_text};
 use super::settings::Command;
+use crate::changes::{Changes, Group, Snapshot, between};
 use crate::dialog::{NameError, validate_name};
+use crate::mods::ModRow;
 
 /// A version smaller than this is shown as `< 0.1 GB`, the demo's wording.
 const SMALL_BYTES: u64 = 100_000_000;
@@ -28,6 +30,88 @@ pub struct Saved {
     /// Bytes its snapshot takes on disk.
     #[serde(default)]
     pub bytes: u64,
+    /// Whether the setup it holds passed a stability test and has not changed since.
+    #[serde(default)]
+    pub stable: bool,
+    /// How many mods the version lists.
+    #[serde(default)]
+    pub mods: usize,
+    /// How many of them are enabled.
+    #[serde(default)]
+    pub enabled: usize,
+    /// How many plugins are active.
+    #[serde(default)]
+    pub plugins: usize,
+    /// Whether it enables Tale of Two Wastelands.
+    #[serde(default)]
+    pub tale: bool,
+}
+
+/// What a profile holds, as `raul versions list --json` prints it: the mods in priority order, the groups and which
+/// group each mod is in, the active plugins in load order and whether Tale of Two Wastelands is on.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct ContentsDoc {
+    /// The mods, highest priority first.
+    #[serde(default)]
+    pub mods: Vec<ModDoc>,
+    /// The groups in order.
+    #[serde(default)]
+    pub groups: Vec<GroupDoc>,
+    /// `(mod, group id)` for each mod in a group.
+    #[serde(default)]
+    pub membership: Vec<(String, String)>,
+    /// `(plugin, active)` in load order.
+    #[serde(default)]
+    pub plugins: Vec<(String, bool)>,
+    /// Whether Tale of Two Wastelands is on.
+    #[serde(default)]
+    pub tale: bool,
+}
+
+/// One mod of a [`ContentsDoc`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ModDoc {
+    /// The mod's folder name.
+    pub name: String,
+    /// Whether it is enabled.
+    pub enabled: bool,
+}
+
+/// One group of a [`ContentsDoc`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct GroupDoc {
+    /// The group's id.
+    pub id: String,
+    /// The name it shows.
+    pub name: String,
+}
+
+impl ContentsDoc {
+    /// The document as the change model reads a snapshot.
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            mods: self
+                .mods
+                .iter()
+                .map(|m| ModRow {
+                    name: m.name.clone(),
+                    enabled: m.enabled,
+                })
+                .collect(),
+            groups: self
+                .groups
+                .iter()
+                .map(|g| Group {
+                    id: g.id.clone(),
+                    name: g.name.clone(),
+                })
+                .collect(),
+            membership: self.membership.clone(),
+            plugins: self.plugins.clone(),
+            tale: self.tale,
+            lod: Vec::new(),
+        }
+    }
 }
 
 /// One file of the Profile that differs from its current version.
@@ -55,6 +139,12 @@ pub struct Listed {
     /// The versions, oldest first.
     #[serde(default)]
     pub versions: Vec<Saved>,
+    /// What the Profile holds now.
+    #[serde(default)]
+    pub live: Option<ContentsDoc>,
+    /// What the current version holds.
+    #[serde(default)]
+    pub current_contents: Option<ContentsDoc>,
 }
 
 impl Listed {
@@ -68,6 +158,17 @@ impl Listed {
     /// The bytes all versions take, each snapshot counted once.
     pub fn total_bytes(&self) -> u64 {
         self.versions.iter().map(|v| v.bytes).sum()
+    }
+
+    /// What changed since the current version, mod by mod: `None` when the Profile's contents were not read. Before
+    /// the first save the current version holds nothing, so every mod then counts as installed.
+    pub fn changes(&self) -> Option<Changes> {
+        let live = self.live.as_ref()?.snapshot();
+        let current = self
+            .current_contents
+            .as_ref()
+            .map_or_else(Snapshot::default, ContentsDoc::snapshot);
+        Some(between(&current, &live))
     }
 
     /// Whether the version with `id` is the one the Profile is on.
@@ -193,6 +294,22 @@ pub fn revert_body(name: &str, changed: bool) -> String {
     }
 }
 
+/// The line a version's details give for its mods: `6 of 15 enabled · TTW`.
+pub fn mods_line(v: &Saved) -> String {
+    let ttw = if v.tale { " · TTW" } else { "" };
+    format!("{} of {} enabled{ttw}", v.enabled, v.mods)
+}
+
+/// The line a version's details give for its plugins: `14 active`.
+pub fn plugins_line(v: &Saved) -> String {
+    format!("{} active", v.plugins)
+}
+
+/// The stability tag of a version: `Stable` for a setup that passed a test and has not changed, else `Not tested`.
+pub fn stability_tag(v: &Saved) -> &'static str {
+    if v.stable { "Stable" } else { "Not tested" }
+}
+
 /// The line under "Delete “name”?": what the delete frees.
 pub fn delete_cost(bytes: u64) -> String {
     format!("Frees {}", version_size(bytes))
@@ -201,6 +318,7 @@ pub fn delete_cost(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::changes::Kind;
 
     const LISTED: &str = r#"{"ok":true,"profile":"Beautiful",
         "current":{"id":"b","name":"Second","saved_at":1794657700,"signature":"s2","bytes":300000000},
@@ -231,6 +349,37 @@ mod tests {
         assert_eq!(version_size(1_200_000_000), "1.2 GB");
         assert_eq!(header_line(2, 300_005_000), "2 versions · 0.3 GB");
         assert_eq!(header_line(1, 0), "1 version · < 0.1 GB");
+    }
+
+    #[test]
+    fn a_version_says_what_it_holds_and_its_stability() {
+        let mut v = parse_list(LISTED).unwrap().versions.remove(1);
+        v.mods = 15;
+        v.enabled = 6;
+        v.plugins = 14;
+        v.tale = true;
+        assert_eq!(mods_line(&v), "6 of 15 enabled · TTW");
+        assert_eq!(plugins_line(&v), "14 active");
+        assert_eq!(stability_tag(&v), "Not tested");
+        v.stable = true;
+        assert_eq!(stability_tag(&v), "Stable");
+        v.tale = false;
+        assert_eq!(mods_line(&v), "6 of 15 enabled");
+    }
+
+    #[test]
+    fn the_changes_are_read_mod_by_mod_against_the_current_version() {
+        let listed = parse_list(&format!(
+            r#"{{"ok":true,"profile":"Mine","current":null,"changed":true,"differences":[],"versions":[],
+            "current_contents":{{"mods":[{{"name":"Flora","enabled":false}}],"groups":[],"membership":[],"plugins":[],"tale":false}},
+            "live":{{"mods":[{{"name":"Flora","enabled":true}}],"groups":[],"membership":[],"plugins":[],"tale":true}}}}"#
+        ))
+        .unwrap();
+        let changes = listed.changes().unwrap();
+        let kinds: Vec<_> = changes.sections().iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [Kind::Enabled, Kind::Tale]);
+        let none = parse_list(LISTED).unwrap();
+        assert!(none.changes().is_none());
     }
 
     #[test]

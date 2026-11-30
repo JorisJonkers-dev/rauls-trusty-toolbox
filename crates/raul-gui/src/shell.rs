@@ -633,6 +633,7 @@ impl App {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -642,6 +643,7 @@ impl App {
             egui::Key::Num6,
             egui::Key::Num7,
             egui::Key::Num8,
+            egui::Key::Num9,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Versions of the Profile: the saved points of the active Profile, the one it is on and what has changed since
-//! (ADR-0025). A version is made only when the person saves it; a change only marks the Profile as changed.
+//! Versions of the Profile: the saved points of the active Profile on a timeline, the one it is on, its stability,
+//! and what has changed since (ADR-0025). A version is made only when the person saves it; a change only marks the
+//! Profile as changed.
 //!
 //! The page reads `raul versions list` and makes each change with its own `raul versions` command, as a job.
-//! Revert and Delete ask first, in a dialog that says what goes.
+//! Revert, Use and Delete ask first, in a dialog that says what goes.
 
 use super::settings::{Pending, error_block, failure_of, start};
 use super::{Fixture, Page, PageCx};
@@ -12,11 +13,12 @@ use crate::dialog::{Answer, Dialog, NameField};
 use crate::icons::Icon;
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
+use raul_ui_model::changes::Line;
 use raul_ui_model::dialog::Named;
 use raul_ui_model::pages::profile_versions::{
     Listed, Saved, create_body, delete_command, delete_cost, discard_command, header_line,
-    list_command, parse_list, revert_body, revert_command, save_command, saved_on, update_command,
-    version_size,
+    list_command, mods_line, parse_list, plugins_line, revert_body, revert_command, save_command,
+    saved_on, stability_tag, update_command, version_size,
 };
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::Output;
@@ -48,12 +50,13 @@ crate::texts!(TEXTS {
     DELETE_OK = "Delete version";
     THIS_VERSION = "This version";
     DELETED = "Deleted";
-    UNSAVED_DONE = "Saved";
-    NO_CHANGES = "Nothing has changed since the current version.";
-    FILE_MODS = "Mods and order";
-    FILE_PLUGINS = "Plugins";
-    FILE_LOAD = "Load order";
-    FILE_PROFILE = "Profile settings";
+    MODS = "Mods";
+    PLUGINS = "Plugins";
+    STABILITY = "Stability";
+    PASSED = "Passed a stability test";
+    NO_TEST = "No test";
+    STABLE = "Stable";
+    NOT_TESTED = "Not tested";
     FILE_OTHER = "Other files";
     FILE_ADDED = "added";
     FILE_CHANGED = "changed";
@@ -70,6 +73,14 @@ crate::errors!(ERRORS {
         "The Profile and its versions are unchanged."
     );
 });
+
+/// The timeline's gutter: the dot and the line that join the versions (the demo's `.tl`), and the space the details
+/// are indented by.
+const GUTTER: f32 = 30.0;
+/// The dot's radius.
+const DOT_RADIUS: f32 = 7.0;
+/// The space between two versions on the timeline.
+const ITEM_GAP: f32 = 6.0;
 
 /// The change a job makes, so its answer is read the right way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +114,8 @@ enum Load {
 pub struct ProfileVersions {
     load: Load,
     pending: Pending<Job>,
+    /// The version whose details are open.
+    expanded: Option<String>,
     /// The version a dialog names: the id it changes.
     target: Option<String>,
     /// What the last change said, or why it failed.
@@ -215,13 +228,16 @@ impl ProfileVersions {
         self.read(cx);
     }
 
-    /// The row of one version: its name and date, the Current tag or its buttons, and its size.
-    fn version_row(
+    /// One version on the timeline: its dot, its row (name, date and what it holds; its stability, its size and its
+    /// buttons) and, when opened, its details.
+    fn version_item(
         &mut self,
         ui: &mut egui::Ui,
         cx: &mut PageCx<'_>,
         listed: &Listed,
         version: &Saved,
+        first: bool,
+        last: bool,
     ) {
         let t = *cx.tokens;
         let current = listed.is_current(&version.id);
@@ -229,42 +245,106 @@ impl ProfileVersions {
             .current
             .as_ref()
             .is_some_and(|c| version.saved_at > c.saved_at);
-        let sub = saved_on(version.saved_at);
+        let open = self.expanded.as_deref() == Some(version.id.as_str());
+        let sub = format!("{} · {}", saved_on(version.saved_at), mods_line(version));
         let title = version.name.clone();
         let busy = self.pending.is_empty();
         let mut ask: Option<&str> = None;
-        Row {
-            title: &title,
-            sub: Some(&sub),
-            selected: current,
-        }
-        .show(ui, |ui| {
-            ui.label(RichText::new(version_size(version.bytes)).color(t.muted.color()));
-            if current {
-                widgets::tag(ui, Tone::Accent, CURRENT);
-            } else {
-                ui.add_enabled_ui(busy, |ui| {
-                    if widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Ghost,
-                        Some(Icon::Trash),
-                        DELETE_VERSION,
-                    )
-                    .clicked()
-                    {
-                        ask = Some(DELETE_DIALOG);
+        let row = ui
+            .horizontal(|ui| {
+                ui.add_space(GUTTER);
+                Row {
+                    title: &title,
+                    sub: Some(&sub),
+                    selected: open,
+                }
+                .show(ui, |ui| {
+                    ui.label(RichText::new(version_size(version.bytes)).color(t.muted.color()));
+                    if !current {
+                        ui.add_enabled_ui(busy, |ui| {
+                            if widgets::small_button_icon(
+                                ui,
+                                ButtonKind::Ghost,
+                                Some(Icon::Trash),
+                                DELETE_VERSION,
+                            )
+                            .clicked()
+                            {
+                                ask = Some(DELETE_DIALOG);
+                            }
+                            let (label, id) = if later {
+                                (USE, USE_DIALOG)
+                            } else {
+                                (REVERT, REVERT_DIALOG)
+                            };
+                            if widgets::small_button_icon(ui, ButtonKind::Ghost, None, label)
+                                .clicked()
+                            {
+                                ask = Some(id);
+                            }
+                        });
                     }
-                    let (label, id) = if later {
-                        (USE, USE_DIALOG)
+                    if version.stable {
+                        widgets::tag_icon(ui, Tone::Ok, Some(Icon::Shield), STABLE);
                     } else {
-                        (REVERT, REVERT_DIALOG)
-                    };
-                    if widgets::small_button_icon(ui, ButtonKind::Ghost, None, label).clicked() {
-                        ask = Some(id);
+                        widgets::tag(ui, Tone::Neutral, NOT_TESTED);
                     }
-                });
-            }
-        });
+                    if current {
+                        widgets::tag(ui, Tone::Accent, CURRENT);
+                    }
+                })
+            })
+            .inner;
+        if row.clicked() {
+            self.expanded = if open { None } else { Some(version.id.clone()) };
+        }
+        let rect = row.rect;
+        if current {
+            ui.painter().rect_stroke(
+                rect,
+                widgets::sizes::ROW_RADIUS,
+                egui::Stroke::new(2.0, t.accent.color()),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if open {
+            ui.horizontal(|ui| {
+                ui.add_space(GUTTER + 16.0);
+                egui::Grid::new(("version-details", version.id.as_str()))
+                    .num_columns(2)
+                    .spacing([28.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(MODS).color(t.muted.color()));
+                        ui.label(mods_line(version));
+                        ui.end_row();
+                        ui.label(RichText::new(PLUGINS).color(t.muted.color()));
+                        ui.label(plugins_line(version));
+                        ui.end_row();
+                        ui.label(RichText::new(STABILITY).color(t.muted.color()));
+                        ui.label(if version.stable { PASSED } else { NO_TEST });
+                        ui.end_row();
+                    });
+            });
+        }
+        // The timeline: a line that joins this version to its neighbours, and the dot of its stability.
+        let line_x = rect.left() - GUTTER + 10.0;
+        let end = ui.cursor().top();
+        let from = if first { rect.center().y } else { rect.top() - ITEM_GAP };
+        let to = if last { rect.center().y } else { end + ITEM_GAP };
+        let painter = ui.painter();
+        painter.line_segment(
+            [egui::pos2(line_x, from), egui::pos2(line_x, to)],
+            egui::Stroke::new(2.0, t.line.color()),
+        );
+        let dot = egui::pos2(line_x, rect.center().y);
+        let (fill, ring) = if version.stable {
+            (t.ok.color(), t.raise.color())
+        } else {
+            (t.ctl.color(), t.raise.color())
+        };
+        painter.circle_filled(dot, DOT_RADIUS, fill);
+        painter.circle_stroke(dot, DOT_RADIUS - 2.0, egui::Stroke::new(1.0, ring));
+        ui.add_space(ITEM_GAP);
         if let Some(id) = ask {
             self.target = Some(version.id.clone());
             let dialog = match id {
@@ -274,7 +354,8 @@ impl ProfileVersions {
                     delete_cost(version.bytes),
                     DELETE_OK,
                 )
-                .danger(),
+                .danger()
+                .with_tag_row(THIS_VERSION, DELETED),
                 USE_DIALOG => Dialog::confirm(
                     USE_DIALOG,
                     USE_TITLE.replace("{name}", &version.name),
@@ -290,24 +371,49 @@ impl ProfileVersions {
             };
             cx.dialogs.open(dialog);
         }
-        ui.add_space(6.0);
     }
 
-    /// The changes since the current version, in plain words, with what to do about them.
+    /// The changes since the current version, mod by mod, in the sections the demo's View changes list uses, with
+    /// what to do about them. A file the mod model does not read is listed by its file.
     fn changes(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, listed: &Listed) {
         let t = *cx.tokens;
         let current = listed.current.as_ref().map(|c| c.name.clone());
+        let changes = listed.changes();
         widgets::card(ui, |ui| {
             ui.label(RichText::new(CHANGED).strong());
             ui.label(RichText::new(CHANGED_NOTE).color(t.muted.color()));
-            for d in &listed.differences {
-                let what = file_label(&d.path);
-                let how = match d.kind.as_str() {
-                    "added" => FILE_ADDED,
-                    "removed" => FILE_REMOVED,
-                    _ => FILE_CHANGED,
-                };
-                ui.label(format!("{what}: {how}"));
+            match &changes {
+                Some(changes) if !changes.is_empty() => {
+                    for section in changes.sections() {
+                        ui.add_space(8.0);
+                        widgets::section_header(
+                            ui,
+                            &format!("{} ({})", section.kind.title(), section.lines.len()),
+                        );
+                        for line in &section.lines {
+                            Row {
+                                title: &line.name,
+                                sub: None,
+                                selected: false,
+                            }
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(line_value(line)).color(t.muted.color()),
+                                );
+                            });
+                        }
+                    }
+                }
+                _ => {
+                    for d in &listed.differences {
+                        let how = match d.kind.as_str() {
+                            "added" => FILE_ADDED,
+                            "removed" => FILE_REMOVED,
+                            _ => FILE_CHANGED,
+                        };
+                        ui.label(format!("{}: {how}", file_label(&d.path)));
+                    }
+                }
             }
             ui.add_space(6.0);
             let busy = self.pending.is_empty();
@@ -339,6 +445,14 @@ impl ProfileVersions {
     }
 }
 
+/// What a line of the changes list says: `from → to`, or just `to` when there is no value before.
+fn line_value(line: &Line) -> String {
+    match &line.from {
+        Some(from) => format!("{from} → {}", line.to),
+        None => line.to.clone(),
+    }
+}
+
 /// The name dialog that makes a new version.
 fn create_dialog(listed: &Listed) -> Dialog {
     let current = listed
@@ -360,15 +474,12 @@ fn create_dialog(listed: &Listed) -> Dialog {
     )
 }
 
-/// What a changed file is, in the words of the Profile page.
+/// What a changed file is called when the mod model does not read it: an INI file by its name, the rest as other files.
 fn file_label(path: &str) -> &str {
-    match path {
-        "modlist.txt" => FILE_MODS,
-        "plugins.txt" => FILE_PLUGINS,
-        "loadorder.txt" => FILE_LOAD,
-        "profile.json" => FILE_PROFILE,
-        other if other.to_ascii_lowercase().ends_with(".ini") => other,
-        _ => FILE_OTHER,
+    if path.to_ascii_lowercase().ends_with(".ini") {
+        path
+    } else {
+        FILE_OTHER
     }
 }
 
@@ -416,10 +527,11 @@ impl Page for ProfileVersions {
                 if listed.changed == Some(true) {
                     self.changes(ui, cx, &listed);
                 }
-                widgets::section_header(ui, LIST_HEAD);
-                let mut rows = listed.newest_first();
-                for version in rows.drain(..) {
-                    self.version_row(ui, cx, &listed, version);
+                widgets::section_header(ui, &format!("{LIST_HEAD} · {NEWEST_FIRST}"));
+                let rows = listed.newest_first();
+                let count = rows.len();
+                for (index, version) in rows.into_iter().enumerate() {
+                    self.version_item(ui, cx, &listed, version, index == 0, index + 1 == count);
                 }
             }
         }
@@ -428,13 +540,22 @@ impl Page for ProfileVersions {
 
 /// A Profile of two saved versions, the second one current, as `raul versions list` reports it.
 fn sample(changed: bool) -> Listed {
+    let contents = r#"{"mods":[{"name":"Wasteland Flora Overhaul","enabled":true},{"name":"Tougher Traders","enabled":false}],
+        "groups":[{"id":"ug","name":"Ungrouped"}],"membership":[],"plugins":[["Fallout3.esm",true]],"tale":false}"#;
+    let live = if changed {
+        r#"{"mods":[{"name":"Wasteland Flora Overhaul","enabled":false},{"name":"Tougher Traders","enabled":true}],
+        "groups":[{"id":"ug","name":"Ungrouped"}],"membership":[],"plugins":[["Fallout3.esm",true]],"tale":true}"#
+    } else {
+        contents
+    };
     let text = format!(
         r#"{{"ok":true,"profile":"Beautiful",
-        "current":{{"id":"b","name":"Wasteland Flora Overhaul enabled","saved_at":1794657700,"signature":"s2","bytes":300000000}},
+        "current":{{"id":"b","name":"Wasteland Flora Overhaul enabled","saved_at":1794657700,"signature":"s2","bytes":300000000,"stable":true,"mods":2,"enabled":1,"plugins":14,"tale":false}},
         "changed":{changed},"differences":[{{"path":"modlist.txt","kind":"changed"}}],
         "versions":[
-          {{"id":"a","name":"First version","saved_at":1794657600,"signature":"s1","bytes":5000}},
-          {{"id":"b","name":"Wasteland Flora Overhaul enabled","saved_at":1794657700,"signature":"s2","bytes":300000000}}],
+          {{"id":"a","name":"First version","saved_at":1794657600,"signature":"s1","bytes":5000,"stable":false,"mods":2,"enabled":2,"plugins":14,"tale":false}},
+          {{"id":"b","name":"Wasteland Flora Overhaul enabled","saved_at":1794657700,"signature":"s2","bytes":300000000,"stable":true,"mods":2,"enabled":1,"plugins":14,"tale":false}}],
+        "current_contents":{contents},"live":{live},
         "summary":"x"}}"#
     );
     parse_list(&text).unwrap_or_else(|e| panic!("the sample is a list: {e}"))

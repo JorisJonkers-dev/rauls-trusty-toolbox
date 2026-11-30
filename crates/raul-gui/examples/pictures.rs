@@ -140,7 +140,46 @@ fn main() -> Result<(), String> {
         h.run_steps(4);
         save(&mut h, &out.join("shell"), &format!("shell-{name}"))?;
     }
+    version_pictures(&out)?;
     brand_mark_pictures(&out)?;
+    Ok(())
+}
+
+/// The Versions page at 1280 by 720 points, as the demo's pictures are drawn: the changed Profile and its dialogs
+/// (Revert, Delete, Create new version). The pictures are compared by eye with `docs/design/screenshots`.
+fn version_pictures(out: &Path) -> Result<(), String> {
+    let changed = || {
+        pages::fixtures()
+            .into_iter()
+            .find(|f| f.name == "changed" && f.page.view().slug() == "profile-versions")
+            .ok_or("the Versions page has a changed fixture")
+    };
+    for (name, open) in [
+        ("versions-changed-720", None),
+        ("versions-revert-720", Some("Revert…")),
+        ("versions-delete-720", Some("Delete version…")),
+        ("versions-create-720", Some("Create new version…")),
+    ] {
+        let mut fixture = changed()?;
+        fixture.shell.instance = Some("/synthetic/instance".to_owned());
+        let mut h = Harness::builder()
+            .with_size([1280.0, 720.0])
+            .build_eframe(|cc| {
+                raul_gui::set_up(&cc.egui_ctx);
+                App::fixture(fixture, jobs())
+            });
+        h.run();
+        if let Some(label) = open {
+            h.get_by_label(label).click();
+            h.run_steps(4);
+            if name == "versions-create-720" {
+                h.get_by_role(egui::accesskit::Role::TextInput)
+                    .type_text("Without flora");
+                h.run_steps(4);
+            }
+        }
+        save(&mut h, &out.join("profile-versions"), name)?;
+    }
     Ok(())
 }
 

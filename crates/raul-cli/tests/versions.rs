@@ -201,3 +201,29 @@ fn a_version_the_profile_is_not_on_can_be_deleted_and_list_counts_each_snapshot(
     let (code, _) = f.versions("delete", Some("One"));
     assert_eq!(code, Some(2));
 }
+
+#[test]
+fn list_says_what_the_profile_and_each_version_hold_mod_by_mod() {
+    let f = Fixture::new("ver-contents");
+    f.create("Alpha");
+    f.versions("save", Some("One"));
+    f.create("Beta");
+    let list = f.versions("list", None).1;
+    let names = |doc: &Value| -> Vec<String> {
+        doc["mods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let live = names(&list["live"]);
+    assert!(live.contains(&"Alpha".to_owned()) && live.contains(&"Beta".to_owned()), "{list}");
+    let current = names(&list["current_contents"]);
+    assert!(current.contains(&"Alpha".to_owned()) && !current.contains(&"Beta".to_owned()), "{list}");
+    let version = &list["versions"][0];
+    assert_eq!(version["stable"], Value::Bool(false));
+    assert_eq!(version["mods"].as_u64(), Some(current.len() as u64));
+    assert!(version["enabled"].as_u64().is_some() && version["plugins"].as_u64().is_some());
+    assert_eq!(version["tale"], Value::Bool(false));
+}

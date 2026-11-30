@@ -82,19 +82,11 @@ impl PageId {
         }
     }
 
-    /// The number key that opens it, 1 to 9.
+    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order,
+    /// so a page added to the list takes the next number and the others do not move.
     pub fn key(self) -> u8 {
-        match self {
-            PageId::Home => 1,
-            PageId::Stability => 2,
-            PageId::Mods => 3,
-            PageId::ProfileVersions => 4,
-            PageId::LoadOrder => 5,
-            PageId::Lod => 6,
-            PageId::Versions => 7,
-            PageId::Doctor => 8,
-            PageId::Settings => 9,
-        }
+        let index = PageId::ALL.iter().position(|p| *p == self).unwrap_or(0);
+        u8::try_from(index + 1).unwrap_or(u8::MAX)
     }
 
     /// The page a number key opens.

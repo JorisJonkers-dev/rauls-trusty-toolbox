@@ -233,17 +233,69 @@ fn list(instance: &NvmodInstance, profile: &str) -> (Value, u8) {
                     "current": s.current.as_ref().map(version_json),
                     "changed": s.changed,
                     "differences": s.differences,
-                    "versions": s.versions.iter().map(|v| {
-                        let mut doc = version_json(v);
-                        doc["bytes"] = json!(versions::snapshot_bytes(instance, profile, &v.snapshot));
-                        doc
-                    }).collect::<Vec<_>>(),
+                    "versions": s.versions.iter().map(|v| version_listed(instance, profile, &s, v)).collect::<Vec<_>>(),
+                    "live": contents_json(&versions::contents_of(&instance.profile_dir(profile))),
+                    "current_contents": s.current.as_ref().map(|v| contents_json(&snapshot_contents(instance, profile, v))),
                     "summary": summary}),
                 crate::OK,
             )
         }
         Err(r) => refused(&r),
     }
+}
+
+/// A version as `list` prints it: its id, name, date, size, what its files hold and whether it is the stable one.
+fn version_listed(
+    instance: &NvmodInstance,
+    profile: &str,
+    status: &versions::Status,
+    v: &versions::Version,
+) -> Value {
+    let mut doc = version_json(v);
+    doc["bytes"] = json!(versions::snapshot_bytes(instance, profile, &v.snapshot));
+    let held = snapshot_contents(instance, profile, v);
+    doc["mods"] = json!(held.mods.len());
+    doc["enabled"] = json!(held.enabled_mods());
+    doc["plugins"] = json!(held.active_plugins());
+    doc["tale"] = json!(held.tale);
+    // The stable point says whether the setup in force passed a test: only the current version can be known stable.
+    let stable = status.current.as_ref().is_some_and(|c| c.id == v.id) && stable_now(instance, profile);
+    doc["stable"] = json!(stable);
+    doc
+}
+
+/// Whether the setup in force passed a stability test and has not changed since.
+fn stable_now(instance: &NvmodInstance, profile: &str) -> bool {
+    raul_core::stable_point::get(&instance.root, profile)
+        .ok()
+        .flatten()
+        .is_some_and(|point| point.journal == raul_core::stable_point::current_position(&instance.root))
+}
+
+/// The contents of a version's snapshot, read from its folder.
+fn snapshot_contents(
+    instance: &NvmodInstance,
+    profile: &str,
+    v: &versions::Version,
+) -> versions::Contents {
+    versions::contents_of(
+        &instance
+            .root
+            .join(".nvmod/backups")
+            .join(profile)
+            .join(&v.snapshot),
+    )
+}
+
+/// The contents as the page reads them: mods with their state, groups, membership, plugins and Tale of Two Wastelands.
+fn contents_json(c: &versions::Contents) -> Value {
+    json!({
+        "mods": c.mods.iter().map(|(name, on)| json!({"name": name, "enabled": on})).collect::<Vec<_>>(),
+        "groups": c.groups.iter().map(|(id, name)| json!({"id": id, "name": name})).collect::<Vec<_>>(),
+        "membership": c.membership,
+        "plugins": c.plugins,
+        "tale": c.tale,
+    })
 }
 
 fn back(
