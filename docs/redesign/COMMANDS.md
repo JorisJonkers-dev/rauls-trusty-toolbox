@@ -91,7 +91,7 @@ Each id of `crates/raul-gui/crates/raul-ui-service/src/registry.rs` and the demo
 | `update-rollback` | System | new in this change |
 | `detect`, `space` | Setup, Settings, TTW | shown |
 | `modlist-preview` | The plan (what a list would put in; nothing is written) | new in this change |
-| `modlist-install` | Plan > Install, and the setup wizard's "Beautiful list" starting profile | new in this change |
+| `modlist-install` | Plan > Install, and the setup wizard's Mods step (Beautiful, Vanilla+, Hardcore and an imported collection) | new in this change |
 | `config-list`, `config-get`, `config-set`, `config-unset` | Settings folders | shown |
 | `init`, `install`, `profile-create` | Setup, Install mod, Profile menu | shown |
 | `mods-list`, `mods-enable`, `mods-disable`, `mods-reorder`, `mods-remove` | Installed | shown |

@@ -490,7 +490,7 @@ Gap now is exists / differs / missing across the ticket's functions.
 - Size: L. Milestone: M2. Depends on: GUI-23, GUI-02, GUI-04.
 - Functions: F-LISTS-01 to F-LISTS-12, F-LISTS-14
 - Stories: US-LISTS-01 to US-LISTS-12
-- Acceptance: The window matches the demo's collection page, plan, confirmation, progress, questions, by-hand downloads, summary, resume and errors, and the profile step's "Beautiful list" card. The plan reads `raul modlist plan`, the run is `raul modlist install`, the downloads are `raul modlist fetch` and `watch`. A list of 332 mods stays fast.
+- Acceptance: The window matches the demo's collection page, plan, confirmation, progress, questions, by-hand downloads, summary, resume and errors, and the Mods step of setup for a starting profile (Beautiful, Vanilla+, Hardcore or an imported collection). The plan reads `raul modlist plan`, the run is `raul modlist install`, the downloads are `raul modlist fetch` and `watch`. A list of 332 mods stays fast.
 - Gherkin: `features/lists.feature`, scenarios `@US-LISTS-01` to `@US-LISTS-12`
 - Check: the scenarios above against the app, snapshot against the design pictures 90 to 104.
 

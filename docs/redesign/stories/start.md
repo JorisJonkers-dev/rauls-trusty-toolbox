@@ -66,7 +66,7 @@ Acceptance:
   - Beautiful "Tested stable", "Textures, light and weather turned up.", "10 mods enabled" (default).
   - Hardcore "Both wastelands, tougher rules, fewer caps.", "7 mods enabled · uses TTW" (plus ", add it later" when TTW is not added), not tested.
   - Empty "Every mod disabled. Build your own setup.", "0 mods enabled".
-  - Beautiful list "A collection: 332 mods, installed in order from your downloads.", "Requires TTW". Choosing it adds the Mods step (US-LISTS-13).
+  - Beautiful is the Beautiful collection ("332 mods enabled · requires TTW"): the Mods step installs it (US-LISTS-13). Vanilla+ and Hardcore get the same Mods step with their own mods.
   - Import a collection "Start from a TOML file. You see it before anything changes.", "From a file". Choosing it opens the import after setup (US-IMPORT-01).
 - Choosing a card sets aria-checked on it. Next is always enabled.
 - Below the cards, banner "Coming from Mod Organizer 2?" with "Import a profile…" (MO2 import: US-EXTRA-09). After an MO2 import the banner reads "<profile>, from Mod Organizer 2" with "Change".
@@ -184,7 +184,7 @@ Demo handlers: A.resetAll, A.doReset, A.secS (adv)
 As a player who chose a collection profile, I want to finish setup before its mods are in, so that I can get them later from Collections.
 Acceptance:
 - On the Mods step, "Skip for now" (ghost) moves on to LOD while the header keeps counting the Mods step. The LOD step says "Later: finish the mods first" with "LOD is built from your mods. N mods still to install. You can build it from the LOD page." and "Next" is enabled; no build decision is asked.
-- The Done summary shows Profile "Beautiful list" and LOD "Not built".
+- The Done summary shows Profile "Beautiful" and LOD "Not built".
 - Home is "Ready, with warnings"; the Checks row "Mods not complete" reads "N mods to go" and opens Collections with the profile's plan (US-LISTS-02). Play checks it as one more item.
 Screens: screenshots/NN-wizard-7-lod.png, screenshots/62-home-missing-master.png
 Demo handlers: A.wizModsLater, wizModsLeft, modslater check

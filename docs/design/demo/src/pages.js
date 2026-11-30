@@ -26,16 +26,16 @@ function vchanges(p) {
   const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], a = cur.snap, b = vsnap(p), G = {}, nm = id => (CAT[id] ? CAT[id].name : id);
   const add = (kind, name, from, to, undo) => { (G[kind] = G[kind] || []).push({ name, from, to, undo }); };
   const A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m])), oa = modsInOrder(a).map(m => m.id), ob = modsInOrder(b).map(m => m.id);
-  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added'); else { if (o.on !== m.on) add('Enabled or disabled', nm(m.id), o.on ? 'enabled' : 'disabled', m.on ? 'enabled' : 'disabled', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name); } });
-  a.mods.forEach(m => { if (!B.has(m.id)) add('Mods removed', nm(m.id), '', 'removed'); });
-  lcsMoves(oa, ob).forEach(([id]) => add('Load order', nm(id), `#${oa.indexOf(id) + 1}`, `#${ob.indexOf(id) + 1}`));
-  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} group`, '', 'added'); else if (o.name !== g.name) add('Groups', `${g.name} group`, '', `renamed ${o.name} → ${g.name}`); });
-  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} group`, '', 'deleted'); });
+  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added', `add:${m.id}`); else { if (o.on !== m.on) add('Enabled or disabled', nm(m.id), o.on ? 'enabled' : 'disabled', m.on ? 'enabled' : 'disabled', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name, `mem:${m.id}`); } });
+  a.mods.forEach(m => { if (!B.has(m.id)) { const back = archiveKept(m.id); add('Mods removed', nm(m.id), '', back ? 'removed' : 'removed, not in the library any more', back ? `rem:${m.id}` : undefined); } });
+  lcsMoves(oa, ob).forEach(([id]) => add('Load order', nm(id), `#${oa.indexOf(id) + 1}`, `#${ob.indexOf(id) + 1}`, `ord:${id}`));
+  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} group`, '', 'added', `grp:${g.id}`); else if (o.name !== g.name) add('Groups', `${g.name} group`, '', `renamed ${o.name} → ${g.name}`, `grp:${g.id}`); });
+  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} group`, '', 'deleted', `grp:${g.id}`); });
   const ga = a.groups.map(g => g.id), gb = b.groups.map(g => g.id);
-  lcsMoves(ga, gb).forEach(([id]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} group`, `#${ga.indexOf(id) + 1}`, `#${gb.indexOf(id) + 1}`));
+  lcsMoves(ga, gb).forEach(([id]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} group`, `#${ga.indexOf(id) + 1}`, `#${gb.indexOf(id) + 1}`, 'grpord:'));
   const PA = new Map(a.plugins.map(x => [x.f, x])), pa = a.plugins.map(x => x.f), pb = b.plugins.map(x => x.f);
   b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'enabled' : 'disabled', x.on ? 'enabled' : 'disabled', `plug:${x.f}`); });
-  lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`));
+  lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`, 'pord:'));
   if (a.far) {
     const qn = q => (QUAL[q] ? QUAL[q][0] : q), DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
     if (a.far.q !== b.far.q) add('LOD settings', 'Quality', qn(a.far.q), qn(b.far.q), 'farq:');

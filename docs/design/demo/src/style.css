@@ -231,6 +231,18 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .stp .lb span{font-size:.82rem;color:var(--muted)}
 .stp .ln{flex:1;height:4px;border-radius:2px;background:var(--raise2);min-width:10px}
 .stp .ln.on{background:var(--accent)}
+/* the setup stepper never wraps or crowds: connectors shrink first, labels only on the current step */
+/* the setup stepper: equal columns, each node with its name centred under it; a connector runs between node centres at node height */
+.stp.wstp{display:flex;align-items:flex-start;gap:0;padding:14px 18px;width:100%;box-sizing:border-box}
+.wstp .s{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.wstp .s::after{content:"";position:absolute;top:13px;left:50%;width:100%;height:4px;border-radius:2px;background:var(--raise2)}
+.wstp .s.on::after{background:var(--accent)}
+.wstp .s:last-child::after{display:none}
+.wstp .n{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--raise2);color:var(--muted);font-weight:700;font-size:.85rem;flex:none}
+.wstp .s.done .n{background:var(--accent);color:var(--on-accent)}
+.wstp .s.cur .n{border:2px solid var(--accent);color:var(--accent);background:var(--raise)}
+.wstp .lb{max-width:100%;font-size:.8rem;line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.wstp .s.cur .lb{color:var(--text);font-weight:700}
 
 /* LOD page */
 .farhero{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:center}

@@ -140,11 +140,11 @@ Feature: Start: setup wizard, Home and Play
   @US-START-06
   Scenario: Starting profile cards with Beautiful selected by default
     Given I am on the Profile step
-    Then the profile cards are "Vanilla+", "Beautiful", "Hardcore", "Empty", "Beautiful list" and "Import a collection"
+    Then the profile cards are "Vanilla+", "Beautiful", "Hardcore", "Empty" and "Import a collection"
     And the text reads "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar."
     And "Beautiful" has aria-checked "true"
     And "Hardcore" shows "uses TTW"
-    And "Beautiful list" shows "Requires TTW"
+    And "Beautiful" shows "requires TTW"
     And "Import a collection" shows "From a file"
 
   @US-START-06
@@ -332,7 +332,7 @@ Feature: Start: setup wizard, Home and Play
 
   @US-START-18
   Scenario: Finish setup with the collection's mods still to install
-    Given I chose the profile "Beautiful list" and skipped TTW
+    Given I chose the profile "Beautiful" and skipped TTW
     When I go to the Mods step and press "Skip for now"
     And I go to the LOD step
     Then the banner reads "Later: finish the mods first"
@@ -342,7 +342,7 @@ Feature: Start: setup wizard, Home and Play
     Then the status reads "Ready, with warnings"
     And the Checks row "Mods not complete" reads "N mods to go"
     When I press the row "Mods not complete"
-    Then the Collections page is shown with the profile "Beautiful list"
+    Then the Collections page is shown with the profile "Beautiful"
 
   @US-START-19
   Scenario: The Beautiful profile holds the whole collection after a default setup

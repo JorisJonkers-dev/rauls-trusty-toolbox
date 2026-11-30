@@ -121,7 +121,8 @@ function mlSave(d, open) {
   if (d.dup === 'replace') M.mine = M.mine.filter(x => x.id !== L.id && x.name.toLowerCase() !== L.name.toLowerCase());
   else if (d.dup === 'both') { let n = 2; const ids = new Set(mlAll().map(x => x.id)), names = new Set(mlAll().map(x => x.name.toLowerCase())); while (ids.has(`${L.id}-${n}`) || names.has(`${L.name} ${n}`.toLowerCase())) n++; L.id = `${L.id}-${n}`; L.name = `${L.name} ${n}`; }
   M.mine.push(L); U.dlg = null; U.focus = null;
-  
+  /* imported from the Mods step of setup: the step takes the collection and stays in setup */
+  if (!S.wiz.done && S.wiz.step === 6) { S.wiz.mlList = L.id; UM.open = L.id; UM.q = ''; UM.filt = 'all'; commit(); return; }
   if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
   commit();
 }

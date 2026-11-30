@@ -106,10 +106,10 @@ Demo handlers: A.mlResume, A.mlRetry, A.mlSkip, scenarios mlDisk and mlFail
 ### US-LISTS-12 Start from a collection in setup
 As a new player, I want the profile step to offer a collection, so that I can start from it.
 Acceptance:
-- The profile step shows six cards: the three examples, `Empty`, `Beautiful list` (`Requires TTW`) and `Import a collection` (`From a file`).
-- Choosing `Beautiful list` makes a profile of that name for the Mods step (US-LISTS-13). `Import a collection` opens the import after setup (US-IMPORT-01).
+- The profile step shows five cards: the three examples, `Empty` and `Import a collection` (`From a file`). `Beautiful` is the card for the Beautiful collection (`requires TTW`); there is no separate `Beautiful list` card.
+- Every card with mods except `Empty` makes the Mods step (US-LISTS-13). `Import a collection` takes its file on that step (US-IMPORT-01).
 Screens: screenshots/90-wizard-6-profile-with-lists.png
-Demo handlers: A.wizProf('mlist'), A.wizFinish
+Demo handlers: A.wizProf('beaut'), A.wizFinish
 
 ### US-LISTS-13 Mods step of a collection profile in setup
 As a new player who chose a collection, I want to install its mods during setup, or finish later, so that setup does not wait on a long download.

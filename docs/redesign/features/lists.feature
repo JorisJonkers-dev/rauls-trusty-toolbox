@@ -103,14 +103,14 @@ Feature: Collections
   @US-LISTS-12
   Scenario: Start from a collection in setup
     Given I am on step 6 of setup
-    Then there are 6 profile cards of the same size
-    When I choose "Beautiful list" and finish setup
-    Then the profile "Beautiful list" is active and the Home page is shown
+    Then there are 5 profile cards of the same size
+    When I choose "Beautiful" and finish setup
+    Then the profile "Beautiful" is active and the Home page is shown
 
   @US-LISTS-13
   Scenario: Install a collection's mods on the Mods step of setup
-    Given I chose "Beautiful list" and I am on the Mods step of setup
-    Then the header shows "Setup · step 7 of 9"
+    Given I chose "Beautiful" and I am on the Mods step of setup
+    Then the header shows "Setup · step 6 of 8"
     And the page reads "Raul gets the mods of Beautiful and installs them in order."
     And the Nexus Mods section is open and no key prompt is shown
     And the tiles read "Ready to install" 28 and "To download" 289

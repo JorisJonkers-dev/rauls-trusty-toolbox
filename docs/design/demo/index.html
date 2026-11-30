@@ -238,6 +238,18 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .stp .lb span{font-size:.82rem;color:var(--muted)}
 .stp .ln{flex:1;height:4px;border-radius:2px;background:var(--raise2);min-width:10px}
 .stp .ln.on{background:var(--accent)}
+/* the setup stepper never wraps or crowds: connectors shrink first, labels only on the current step */
+/* the setup stepper: equal columns, each node with its name centred under it; a connector runs between node centres at node height */
+.stp.wstp{display:flex;align-items:flex-start;gap:0;padding:14px 18px;width:100%;box-sizing:border-box}
+.wstp .s{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.wstp .s::after{content:"";position:absolute;top:13px;left:50%;width:100%;height:4px;border-radius:2px;background:var(--raise2)}
+.wstp .s.on::after{background:var(--accent)}
+.wstp .s:last-child::after{display:none}
+.wstp .n{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--raise2);color:var(--muted);font-weight:700;font-size:.85rem;flex:none}
+.wstp .s.done .n{background:var(--accent);color:var(--on-accent)}
+.wstp .s.cur .n{border:2px solid var(--accent);color:var(--accent);background:var(--raise)}
+.wstp .lb{max-width:100%;font-size:.8rem;line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.wstp .s.cur .lb{color:var(--text);font-weight:700}
 
 /* LOD page */
 .farhero{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:center}
@@ -611,13 +623,43 @@ function seedProfile(sd) {
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
 const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, far: { q: p.far.q, fine: p.far.fine }, groups: p.groups });
-/* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
+/* a version is the whole profile: its mods, which are on and which group they are in, the group names and order, the plugins, TTW and LOD.
+   Restoring one aspect is the same code the whole restore uses, so a line in "Changes" undoes exactly that line. */
+const snIdx = (list, id) => { const i = list.findIndex(x => x.id === id); return i < 0 ? 1e6 : i; };
+/* a mod removed since the version comes back from its archive, which stays in the downloads after a delete; a mod with no archive stays out */
+function restoreMod(p, sn, id) {
+  const sm = sn.mods.find(x => x.id === id); if (!sm || p.mods.some(m => m.id === id) || !archiveKept(id)) return false;
+  p.mods.push({ id, on: sm.on, g: sm.g, at: Date.now(), opts: [] });
+  sn.plugins.forEach(sx => { if (pinfo(sx.f).mod === id && !p.plugins.some(y => y.f === sx.f)) p.plugins.push({ f: sx.f, on: sx.on }); });
+  return true;
+}
+const archiveKept = id => !!CAT[id];
+/* a mod added since the version goes out of the profile with its plugins */
+function takeOutMod(p, id) { p.mods = p.mods.filter(m => m.id !== id); p.plugins = p.plugins.filter(x => pinfo(x.f).mod !== id); }
+/* one group as the version has it: a name, or it comes back where it was, or it goes and its mods go to Ungrouped */
+function restoreGroup(p, sn, id) {
+  const sg = sn.groups.find(g => g.id === id), i = p.groups.findIndex(g => g.id === id);
+  if (sg && i < 0) p.groups.splice(Math.min(sn.groups.indexOf(sg), p.groups.length), 0, { ...clone(sg), open: !!sg.open });
+  else if (sg) p.groups[i].name = sg.name;
+  else if (i >= 0) { const to = p.groups.find(g => g.id === 'ug') || p.groups.find(g => g.id !== id); p.groups.splice(i, 1); if (to) p.mods.forEach(m => { if (m.g === id) m.g = to.id; }); }
+}
+const restoreGroupOrder = (p, sn) => p.groups.sort((a, b) => snIdx(sn.groups, a.id) - snIdx(sn.groups, b.id));
+/* the enabled state and group of each mod that is in the profile */
+function restoreMembers(p, sn, only) {
+  const ids = new Set(p.groups.map(g => g.id));
+  p.mods.forEach(m => { if (only && m.id !== only) return; const sm = sn.mods.find(x => x.id === m.id); if (!sm) return; m.on = sm.on; if (ids.has(sm.g)) m.g = sm.g; });
+}
+function restoreModOrder(p, sn) { p.mods.sort((a, b) => snIdx(sn.mods, a.id) - snIdx(sn.mods, b.id)); }
+function restorePluginOrder(p, sn) { const pIdx = f => { const i = sn.plugins.findIndex(y => y.f === f); return i < 0 ? 1e6 : i; }; p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; }); p.plugins.sort((a, b) => pIdx(a.f) - pIdx(b.f)); }
+/* the whole profile back to a version */
 function applySnap(p, sn) {
-  const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
-  p.mods.forEach(m => { const sm = sn.mods.find(x => x.id === m.id); m.on = sm ? sm.on : false; if (sm && p.groups.some(g => g.id === sm.g)) m.g = sm.g; });
-  p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
-  p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
-  p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
+  p.mods.filter(m => !sn.mods.some(x => x.id === m.id)).map(m => m.id).forEach(id => takeOutMod(p, id));
+  sn.mods.forEach(sm => restoreMod(p, sn, sm.id));
+  [...new Set([...sn.groups.map(g => g.id), ...p.groups.map(g => g.id)])].forEach(id => restoreGroup(p, sn, id));
+  restoreGroupOrder(p, sn);
+  restoreMembers(p, sn);
+  restoreModOrder(p, sn);
+  restorePluginOrder(p, sn);
   p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {});
   if (sn.far) { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
 }
@@ -804,7 +846,7 @@ function checks(p = P()) {
   if (fs === 'ok') L.push({ id: 'far', n: 'LOD', st: 'ok', t: 'Up to date' });
   else if (fs === 'building') L.push({ id: 'far', n: 'LOD', st: 'info', t: 'Building' });
   else L.push({ id: 'far', n: 'LOD', st: 'warn', t: fs === 'never' ? 'Not built' : 'Out of date', why: fs === 'never' ? 'Far away looks flat' : fs === 'stale-q' ? 'Quality changed' : 'Mods changed since the build', fix: [fs === 'never' ? 'Build LOD' : 'Rebuild LOD', 'farBuild', 'go'] });
-  if (S.g.modsLater) { const c = mlCounts(mlBeautiful(), prof(S.wiz.mlPid) || p), n = [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; if (n) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: `${plural(n, 'mod')} to go`, why: 'Setup was left before the mods were done', fix: ['Finish the mods', 'mlOpen', 'beautiful'] }); else S.g.modsLater = false; }
+  if (S.g.modsLater) { const WL = wizListOf(S.wiz), n = WL ? wizModsLeft() : 0; if (!WL) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: 'No collection yet', why: 'Setup was left before the collection was imported', fix: ['Import a collection', 'mlImport', ''] }); else if (n) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: `${plural(n, 'mod')} to go`, why: 'Setup was left before the mods were done', fix: ['Finish the mods', 'mlOpen', WL.id] }); else S.g.modsLater = false; }
   if (stableNow(p)) L.push({ id: 'stab', n: 'This version', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
   else L.push({ id: 'stab', n: 'This version', st: 'warn', t: 'Not tested yet', why: 'This version has no stability test', fix: ['Run stability test', 'stabGo', ''] });
   return L;
@@ -1068,16 +1110,16 @@ function vchanges(p) {
   const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], a = cur.snap, b = vsnap(p), G = {}, nm = id => (CAT[id] ? CAT[id].name : id);
   const add = (kind, name, from, to, undo) => { (G[kind] = G[kind] || []).push({ name, from, to, undo }); };
   const A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m])), oa = modsInOrder(a).map(m => m.id), ob = modsInOrder(b).map(m => m.id);
-  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added'); else { if (o.on !== m.on) add('Enabled or disabled', nm(m.id), o.on ? 'enabled' : 'disabled', m.on ? 'enabled' : 'disabled', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name); } });
-  a.mods.forEach(m => { if (!B.has(m.id)) add('Mods removed', nm(m.id), '', 'removed'); });
-  lcsMoves(oa, ob).forEach(([id]) => add('Load order', nm(id), `#${oa.indexOf(id) + 1}`, `#${ob.indexOf(id) + 1}`));
-  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} group`, '', 'added'); else if (o.name !== g.name) add('Groups', `${g.name} group`, '', `renamed ${o.name} → ${g.name}`); });
-  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} group`, '', 'deleted'); });
+  b.mods.forEach(m => { const o = A.get(m.id); if (!o) add('Mods added', nm(m.id), '', 'added', `add:${m.id}`); else { if (o.on !== m.on) add('Enabled or disabled', nm(m.id), o.on ? 'enabled' : 'disabled', m.on ? 'enabled' : 'disabled', `mod:${m.id}`); if (o.g !== m.g) add('Groups', nm(m.id), (a.groups.find(g => g.id === o.g) || {}).name, (b.groups.find(g => g.id === m.g) || {}).name, `mem:${m.id}`); } });
+  a.mods.forEach(m => { if (!B.has(m.id)) { const back = archiveKept(m.id); add('Mods removed', nm(m.id), '', back ? 'removed' : 'removed, not in the library any more', back ? `rem:${m.id}` : undefined); } });
+  lcsMoves(oa, ob).forEach(([id]) => add('Load order', nm(id), `#${oa.indexOf(id) + 1}`, `#${ob.indexOf(id) + 1}`, `ord:${id}`));
+  b.groups.forEach(g => { const o = a.groups.find(x => x.id === g.id); if (!o) add('Groups', `${g.name} group`, '', 'added', `grp:${g.id}`); else if (o.name !== g.name) add('Groups', `${g.name} group`, '', `renamed ${o.name} → ${g.name}`, `grp:${g.id}`); });
+  a.groups.forEach(g => { if (!b.groups.some(x => x.id === g.id)) add('Groups', `${g.name} group`, '', 'deleted', `grp:${g.id}`); });
   const ga = a.groups.map(g => g.id), gb = b.groups.map(g => g.id);
-  lcsMoves(ga, gb).forEach(([id]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} group`, `#${ga.indexOf(id) + 1}`, `#${gb.indexOf(id) + 1}`));
+  lcsMoves(ga, gb).forEach(([id]) => add('Groups', `${(b.groups.find(g => g.id === id) || {}).name} group`, `#${ga.indexOf(id) + 1}`, `#${gb.indexOf(id) + 1}`, 'grpord:'));
   const PA = new Map(a.plugins.map(x => [x.f, x])), pa = a.plugins.map(x => x.f), pb = b.plugins.map(x => x.f);
   b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'enabled' : 'disabled', x.on ? 'enabled' : 'disabled', `plug:${x.f}`); });
-  lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`));
+  lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`, 'pord:'));
   if (a.far) {
     const qn = q => (QUAL[q] ? QUAL[q][0] : q), DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
     if (a.far.q !== b.far.q) add('LOD settings', 'Quality', qn(a.far.q), qn(b.far.q), 'farq:');
@@ -1519,16 +1561,20 @@ function versionsTab(p) {
 /* ===== setup wizard: runs on first open; its stage is stored, so a reload resumes ===== */
 const WSTEPS = ['Welcome', 'Game', 'Storage', 'Engine', 'TTW', 'Profile', 'Mods', 'LOD', 'Done'];
 /* the Mods step is only there when the profile comes from a collection */
-const wizSteps = () => WSTEPS.map((t, i) => [t, i]).filter(([t, i]) => i !== 6 || S.wiz.prof === 'mlist');
-const wizModsLeft = () => { if (S.wiz.prof !== 'mlist' || !S.wiz.mlPid) return 0; const c = mlCounts(mlBeautiful(), prof(S.wiz.mlPid)); return [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; };
+/* the Mods step is there for every starting profile that has mods: not Empty, not an MO2 import (its mods are already local) */
+const wizSteps = () => WSTEPS.map((t, i) => [t, i]).filter(([t, i]) => i !== 6 || wizHasMods(S.wiz));
+const wizModsLeft = (w = S.wiz) => { const L = wizListOf(w), T = wizTargetOf(w); if (!L || !T) return 0; const c = mlCounts(L, T); return [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; };
+/* the mods are not all in yet: the collection is still to be imported, or some of its mods are still to install */
+const wizModsOpen = (w = S.wiz) => wizHasMods(w) && (!wizListOf(w) || wizModsLeft(w) > 0);
 function wizHTML() {
   ABAR = '';
   const W = S.wiz, s = W.step;
-  const vis = wizSteps(), pos = vis.findIndex(x => x[1] === s);
-  const stepper = `<div class="stp" aria-label="Setup steps" style="gap:6px;padding:12px 10px">${vis.map(([t, i], k) => `${k ? `<span class="ln ${i <= s ? 'on' : ''}"></span>` : ''}<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''}" ${i === s ? 'aria-current="step"' : ''}><span class="n" style="width:28px;height:28px;font-size:.85rem">${i < s ? ic('check', 14) : k + 1}</span><span class="lb"><b style="font-size:.86rem">${t}</b></span></div>`).join('')}</div>`;
+  const vis = wizSteps(), steps = vis.filter(([t, i]) => i > 0), pos = steps.findIndex(x => x[1] === s);
+  /* the stepper lists the steps after Welcome: a check for a finished step, the number otherwise; every step has its name under it, the current one in bold. Numbers count the visible steps only */
+  const stepper = `<div class="stp wstp" aria-label="Setup steps">${steps.map(([t, i], k) => `<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''} ${i < s ? 'on' : ''}" ${i === s ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < s ? ', done' : i === s ? ', current' : ''}"><span class="n">${i < s ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
   const body = WIZ[s]();
-  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">Setup · step ${pos + 1} of ${vis.length}</span><span class="tsp"></span></header>
-  <main class="main wizm" id="main" aria-label="Setup"><div class="wiz"><div class="inner">${stepper}<div class="pg" data-key="wiz${s}">${body}</div></div></div>${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
+  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">${s === 0 || pos < 0 ? 'Setup' : `Setup · step ${pos + 1} of ${steps.length}`}</span><span class="tsp"></span></header>
+  <main class="main wizm" id="main" aria-label="Setup"><div class="wiz"><div class="inner">${s === 0 ? '' : stepper}<div class="pg" data-key="wiz${s}">${body}</div></div></div>${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
   <footer class="foot"><span class="dot ${Object.keys(J).length ? 'busy' : ''}"></span><span role="status">${Object.keys(J).length ? 'Working…' : 'Setup'}</span><span class="sp"></span></footer>${overlays()}`;
 }
 const wbar = (next, o = {}) => abar((S.wiz.step > 0 && !o.noBack ? btn('Back', { k: 'ghost', act: 'wizBack', arg: '', dis: o.busy }) : '') + (o.extra || '') + next);
@@ -1577,19 +1623,24 @@ const WIZ = [
   () => {
     const W = S.wiz;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '' }));
-    const cards = [...SEED.map(sd => [sd.id, sd.name, sd.blurb, `${sd.id === 'beaut' ? mlBeautiful().mods.filter(m => ML_ADDED.includes(m.src)).length : sd.on.length} mods enabled${sd.ttw ? ' · uses TTW' + (W.ttw !== 'added' ? ', add it later' : '') : ''}`, sd.stable && sd.id !== 'beaut']), ['empty', 'Empty', 'Every mod disabled. Build your own setup.', '0 mods enabled', false], ['mlist', 'Beautiful list', 'A collection: 332 mods, installed in order from your downloads.', 'Requires TTW', false], ['mimport', 'Import a collection', 'Start from a TOML file. You see it before anything changes.', 'From a file', false]];
+    const cards = [...SEED.map(sd => [sd.id, sd.name, sd.blurb, sd.id === 'beaut' ? `${mlBeautiful().mods.filter(m => m.on).length} mods enabled · requires TTW${W.ttw !== 'added' ? ', add it later' : ''}` : `${sd.on.length} mods enabled${sd.ttw ? ' · uses TTW' + (W.ttw !== 'added' ? ', add it later' : '') : ''}`, sd.stable && sd.id !== 'beaut']), ['empty', 'Empty', 'Every mod disabled. Build your own setup.', '0 mods enabled', false], ['mimport', 'Import a collection', 'Start from a TOML file. You see it before anything changes.', 'From a file', false]];
     return `<h2 style="margin:4px 0 4px">Pick a starting profile</h2><p class="muted" style="margin:0 0 12px">A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.</p>
-      <div class="pcards" role="radiogroup" aria-label="Starting profile">${cards.map(c => `<button type="button" class="pcard" role="radio" aria-checked="${W.prof === c[0]}" data-act="wizProf" data-arg="${c[0]}" data-k="wizProf:${c[0]}"><span class="pt">${ic(c[0] === 'empty' ? 'plus' : c[0] === 'mlist' ? 'mods' : c[0] === 'mimport' ? 'archive' : 'user', 18)}${c[1]}${c[4] ? `<span style="margin-left:auto">${tag('Tested stable', 'ok', 'shield')}</span>` : ''}</span><span class="pd">${c[2]}</span><span class="tag" style="align-self:flex-start">${c[3]}</span></button>`).join('')}</div>
+      <div class="pcards" role="radiogroup" aria-label="Starting profile">${cards.map(c => `<button type="button" class="pcard" role="radio" aria-checked="${W.prof === c[0]}" data-act="wizProf" data-arg="${c[0]}" data-k="wizProf:${c[0]}"><span class="pt">${ic(c[0] === 'empty' ? 'plus' : c[0] === 'mimport' ? 'archive' : 'user', 18)}${c[1]}${c[4] ? `<span style="margin-left:auto">${tag('Tested stable', 'ok', 'shield')}</span>` : ''}</span><span class="pd">${c[2]}</span><span class="tag" style="align-self:flex-start">${c[3]}</span></button>`).join('')}</div>
       ${W.prof === 'mo2' && W.mo2 ? `<div class="banner ok" role="status" style="margin-top:12px"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(W.mo2.profile)}, from Mod Organizer 2</div><div class="bs">${plural(W.mo2.mods, 'mod folder')}, ${W.mo2.enabled} enabled. Setup starts with this profile.</div></div><div class="ba">${btn('Change', { k: 'ghost', act: 'mo2Open', arg: '', key: 'wizMo2' })}</div></div>` : `<div class="banner info" style="margin-top:12px"><span class="bi">${ic('archive', 22)}</span><div><div class="bt">Coming from Mod Organizer 2?</div><div class="bs">Import one of its profiles. MO2 is only read.</div></div><div class="ba">${btn('Import a profile…', { k: 'sec', icon: 'archive', act: 'mo2Open', arg: '', key: 'wizMo2' })}</div></div>`}`;
   },
   () => {
-    const W = S.wiz, L = mlBeautiful(), p = prof(W.mlPid) || P(), x = mlPlanParts(p, L), left = wizModsLeft();
+    const W = S.wiz, L = wizListOf(W), p = wizTargetOf(W) || P();
+    if (!L) { /* an imported collection: nothing to plan until the file is in */
+      wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: true }), { extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '' }) });
+      return `<h2 style="margin:4px 0 4px">Mods</h2><p class="muted" style="margin:0 0 12px">Pick the collection this profile starts from. Raul gets its mods and installs them in order.</p>${nxSettings()}<div class="banner info" style="margin-top:12px"><span class="bi">${ic('archive', 22)}</span><div><div class="bt">No collection yet</div><div class="bs">Import a TOML file. Nothing changes until you choose.</div></div><div class="ba">${btn('Import a collection…', { k: 'primary', icon: 'plus', act: 'wizImport', arg: '' })}</div></div>`;
+    }
+    const x = mlPlanParts(p, L), left = wizModsLeft();
     wbar(btn(left ? `Next: ${left} to go` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running }), { busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
     return `<h2 style="margin:4px 0 4px">Mods</h2><p class="muted" style="margin:0 0 12px">Raul gets the mods of ${esc(L.name)} and installs them in order. With a Premium Nexus key it downloads for you.</p>${nxSettings()}${x.top}${x.tiles}${x.bar}${x.secs}${x.none}`;
   },
   () => {
     const W = S.wiz, j = J.wfar;
-    if (wizModsLeft() > 0) { wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '' })); return `<h2 style="margin:4px 0 4px">First LOD</h2><div class="banner info" role="note" style="margin-top:12px"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Later: finish the mods first</div><div class="bs">LOD is built from your mods. ${plural(wizModsLeft(), 'mod')} still to install. You can build it from the LOD page.</div></div></div>`; }
+    if (wizModsOpen()) { const left = wizModsLeft(); wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '' })); return `<h2 style="margin:4px 0 4px">First LOD</h2><div class="banner info" role="note" style="margin-top:12px"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Later: finish the mods first</div><div class="bs">LOD is built from your mods. ${left ? `${plural(left, 'mod')} still to install` : 'The collection is not in yet'}. You can build it from the LOD page.</div></div></div>`; }
     const decided = W.far === 'built' || W.far === 'later';
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { busy: !!j, extra: !decided && !j ? btn('Later', { k: 'ghost', act: 'wizFar', arg: 'later' }) + btn('Build now', { k: 'sec', icon: 'play', act: 'wizFar', arg: 'build' }) : W.far === 'later' ? btn('Build now instead', { k: 'ghost', act: 'wizFar', arg: 'undo' }) : '' });
     const pseudo = { far: { q: W.q }, mods: [] };
@@ -1600,7 +1651,7 @@ const WIZ = [
   () => {
     const W = S.wiz;
     wbar(btn('Go to Home', { k: 'primary', act: 'wizFinish', arg: '' }));
-    const pn = W.prof === 'empty' ? 'My profile' : W.prof === 'mlist' ? 'Beautiful list' : W.prof === 'mimport' ? 'My list' : W.prof === 'mo2' ? W.mo2.profile : SEED.find(x => x.id === W.prof).name;
+    const pn = W.prof === 'empty' ? 'My profile' : W.prof === 'mo2' ? W.mo2.profile : (wizTargetOf(W) || { name: 'My list' }).name;
     const rows = [['Fallout: New Vegas', stt('ok', 'Found')], ['Toolbox storage', W.store.free < 20 ? stt('warn', `${W.store.free} GB free`) : stt('ok', `${W.store.free} GB free`)], ['Engine', stt('ok', '0.24.0')], ['Tale of Two Wastelands', W.ttw === 'added' ? stt('ok', 'Added') : stt('wait', 'Not added')], ['Profile', `<span class="tag">${ic('user', 14)}${esc(pn)}</span>`], ['LOD', W.far === 'built' ? stt('ok', 'Built') : stt('wait', 'Not built')]];
     return `<div class="hero" style="margin-bottom:12px"><span class="okc">${ic('ok', 56)}</span><div><h1>You're set.</h1><p class="lead" style="margin:0">Press Play any time. Raul checks your setup first.</p></div></div><div class="rows">${rows.map(r => `<div class="r"><span class="nm">${r[0]}</span><span class="end">${r[1]}</span></div>`).join('')}</div>`;
   }
@@ -1772,10 +1823,50 @@ function mlBeautiful() {
 }
 
 /* ---- state: one object in the saved state, made when first needed, so an older saved state still loads ---- */
-const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); } return g.ml; };
+/* ---- the Mods step of setup: the list a starting profile installs, and the profile it goes into ----
+   A starting profile with mods gets the step. Beautiful installs the Beautiful collection; Vanilla+ and Hardcore install
+   their own mods (seedList, with the profile's real mod ids); an imported collection installs the file it came from.
+   A starting profile is built from nothing: its mods are taken out while setup runs and put back if another start is picked. */
+function seedList(sd) {
+  if (SEEDL[sd.id]) return SEEDL[sd.id];
+  const groups = LIB.map(([title]) => ({ id: title, title }));
+  const mods = LIB.flatMap(([title, ids]) => ids.filter(id => sd.on.includes(id)).map(id => ({ id, name: CAT[id].name, g: title, on: true, why: '', src: 'nexus', ver: CAT[id].ver, size: CAT[id].size, file: `${id}-${CAT[id].ver}.7z`, note: '', q: 0 })));
+  mods.forEach((m, i) => { m.pos = i + 1; });
+  return (SEEDL[sd.id] = { id: sd.id, name: sd.name, desc: sd.blurb, ttw: !!sd.ttw, bundled: true, seed: true, groups, mods });
+}
+let SEEDL = {};
+const wizHasMods = w => w.prof === 'mimport' || SEED.some(x => x.id === w.prof);
+function wizListOf(w) {
+  if (w.prof === 'beaut') return mlBeautiful();
+  if (w.prof === 'mimport') return w.mlList ? mlGet(w.mlList) || null : null;
+  const sd = SEED.find(x => x.id === w.prof); return sd ? seedList(sd) : null;
+}
+function wizTargetOf(w) {
+  if (w.prof === 'mimport') return w.mlPid ? prof(w.mlPid) : null;
+  return SEED.some(x => x.id === w.prof) ? prof(w.prof) : null;
+}
+/* entering the Mods step: a starting profile's mods are taken out and kept aside, and its TTW follows the setup choice */
+function wizSetupEnter(w) {
+  const p = wizTargetOf(w), L = wizListOf(w); if (!p || !L) return;
+  if (w.prof !== 'mimport') {
+    if (!w.snap) w.snap = {};
+    if (!w.snap[p.id]) { w.snap[p.id] = clone({ mods: p.mods, plugins: p.plugins, groups: p.groups, ttwOn: p.ttwOn }); p.mods = []; p.plugins = []; p.groups = [{ id: 'ug', name: 'Ungrouped', open: true }]; }
+  }
+  if (L.ttw) p.ttwOn = w.ttw === 'added';
+}
+/* a starting profile that was left for another one gets its own mods back */
+function wizSetupRestore(w, id) { if (w.snap && w.snap[id]) { Object.assign(prof(id), w.snap[id]); delete w.snap[id]; } }
+function seedAdd(L, m, pid) {
+  const p = prof(pid) || P(); if (p.mods.some(x => x.id === m.id)) return;
+  let g = p.groups.find(x => x.name === m.g); if (!g) { g = { id: uid(), name: m.g, open: false }; const ui = p.groups.findIndex(x => x.id === 'ug'); p.groups.splice(ui < 0 ? p.groups.length : ui, 0, g); }
+  p.mods.push({ id: m.id, on: !!m.on, g: g.id, at: Date.now(), opts: m.id === 'b42' ? ['3D scopes', 'Weapon Mods Expanded patch'] : [] });
+  CAT[m.id].plugins.forEach(pl => { if (!p.plugins.some(x => x.f === pl[0])) p.plugins.push({ f: pl[0], on: true }); });
+  p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
+}
+const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
 const UM = { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
-const mlGet = id => mlAll().find(l => l.id === id);
+const mlGet = id => mlAll().find(l => l.id === id) || SEED.map(seedList).find(l => l.id === id);
 const mlSz = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
 const mlTotal = L => L.mods.reduce((a, m) => a + (m.size || 0), 0);
 const plain = s => String(s == null ? '' : s).replace(/[<>&"]/g, '').slice(0, 80);
@@ -1821,6 +1912,10 @@ function mlStop() { delete J.mlrun; if (MLT) { clearInterval(MLT); MLT = null; }
 const ML_RANK = { fixes: 30, guns: 55, world: 56, light: 60, interiors: 64, people: 66 };
 const mlCat = (id, [name, ver, size, ln, pf, rk]) => { PIDX = null; CAT[id] = { name, ver, kind: pf ? 'plugin' : 'assets', size, plugins: pf ? [[pf, rk, [], '']] : [], what: `From the collection “${esc(ln)}”.` }; };
 function mlAdd(L, m, pid, noSync) {
+  if (L.seed) { seedAdd(L, m, pid); if (!noSync) syncShared(prof(pid) || P()); return; }
+  /* a collection's mod that is one of the Toolbox's own mods (same name) is installed as that mod, so the profile holds the same one */
+  const own = L.bundled ? Object.keys(CAT).find(k => CAT[k].name === m.name && !k.startsWith('ml-')) : null;
+  if (own) { seedAdd(L, { id: own, g: plain((L.groups.find(g => g.id === m.g) || {}).title || 'Ungrouped'), on: m.on }, pid); if (!noSync) syncShared(prof(pid) || P()); return; }
   const p = prof(pid) || P(), M = MLS(), id = `ml-${L.id}-${m.id}`;
   if (p.mods.some(x => x.id === id)) return;
   const ver = /^[\w.\- ]{1,16}$/.test(m.ver || '') ? m.ver : '1.0';
@@ -2011,8 +2106,7 @@ function mlHooks(A, IN) {
     mlGoLists: () => { UM.open = null; nav('colls'); }
   });
   IN.mlq = v => { UM.q = v; R(); };
-  /* wrappers: wizard, reset, install hook */
-  const wf = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof, pid = S.wiz.mlPid; S.g.modsLater = m === 'mlist' && wizModsLeft() > 0; if (m === 'mlist' && pid) S.wiz.prof = pid; else if (m === 'mlist' || m === 'mimport') S.wiz.prof = 'empty'; wf(); if (m === 'mlist' || m === 'mimport') { const p = P(); p.name = m === 'mlist' ? 'Beautiful list' : 'My list'; if (m === 'mimport') { U.page = 'colls'; UM.open = null; U.scrollTop = true; setTimeout(() => A.mlImport(), 50); } commit(); } };
+  /* wrappers: reset */
   const rs = A.doReset; A.doReset = () => { mlStop(); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
 }
 function mlAnswered(d, L, m, ok) {
@@ -2395,7 +2489,8 @@ function mlSave(d, open) {
   if (d.dup === 'replace') M.mine = M.mine.filter(x => x.id !== L.id && x.name.toLowerCase() !== L.name.toLowerCase());
   else if (d.dup === 'both') { let n = 2; const ids = new Set(mlAll().map(x => x.id)), names = new Set(mlAll().map(x => x.name.toLowerCase())); while (ids.has(`${L.id}-${n}`) || names.has(`${L.name} ${n}`.toLowerCase())) n++; L.id = `${L.id}-${n}`; L.name = `${L.name} ${n}`; }
   M.mine.push(L); U.dlg = null; U.focus = null;
-  
+  /* imported from the Mods step of setup: the step takes the collection and stays in setup */
+  if (!S.wiz.done && S.wiz.step === 6) { S.wiz.mlList = L.id; UM.open = L.id; UM.q = ''; UM.filt = 'all'; commit(); return; }
   if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
   commit();
 }
@@ -3100,26 +3195,31 @@ const W = () => S.wiz;
 A.wizNext = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.min(v.length - 1, v.indexOf(w.step) + 1)]; wizEnter(); U.focus = null; U.scrollTop = true; commit(); };
 A.wizBack = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.max(0, v.indexOf(w.step) - 1)]; wizEnter(); U.scrollTop = true; commit(); };
 A.wizModsLater = () => { W().modsLater = true; A.wizNext(); };
+A.wizImport = () => openDlg({ t: 'ml', k: 'import', step: 'pick', sel: null });
 function wizEnter() {
   const w = W();
   if (w.step === 1 && !w.game && !J['find:wfnv']) A.findFolder('wfnv');
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
-  if (w.step === 6) { /* Mods: the collection's profile is made now, so the mods can go into it */
-    if (!w.mlPid) { const np = emptyProfile('Beautiful list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
-    S.active = w.mlPid; UM.open = 'beautiful'; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true; NX.hide = true;
+  if (w.step === 6 && wizHasMods(w)) { /* Mods: an imported collection's profile is made now, so its mods can go into it */
+    if (w.prof === 'mimport' && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
+    wizSetupEnter(w); const p = wizTargetOf(w), L = wizListOf(w); if (p) S.active = p.id;
+    UM.open = L ? L.id : null; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true; NX.hide = true;
   }
-  if (w.step === 7 && !['empty', 'mlist', 'mimport', 'mo2'].includes(w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
+  if (w.step === 7 && SEED.some(x => x.id === w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
 A.wizEngine = () => { U.wEngErr = false; job('wengine', 4200, () => { W().engine = true; commit(); }, { label: 'Installing the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.wEngErr = true; render(); } }); };
 A.wizTtw = a => { const w = W(); if (a === 'skip') w.ttw = 'skipped'; if (a === 'undo') w.ttw = null; if (a === 'add') { if (!ttwRoom(W().store ? W().store.free : 0)) return; job('wttw', 6000, () => { W().ttw = 'added'; S.g.ttwInstalled = true; commit(); }, { label: 'Installing TTW' }); return; } commit(); };
-A.wizProf = a => { W().prof = a; W().qSet = false; U.focus = 'wizProf:' + a; commit(); };
+A.wizProf = a => { const w = W(); if (a !== w.prof) wizSetupRestore(w, w.prof); w.prof = a; w.qSet = false; U.focus = 'wizProf:' + a; commit(); };
 A.wizQ = a => { W().q = a; W().qSet = true; commit(); };
 A.wizFar = a => { const w = W(); if (a === 'later') w.far = 'later'; if (a === 'undo') w.far = null; if (a === 'build') { job('wfar', 6000, () => { W().far = 'built'; commit(); }, { label: 'Building LOD' }); return; } commit(); };
 A.wizFinish = () => {
   const w = W(), g = S.g;
   g.gamePath = w.game.path; g.gameOk = true; g.storePath = w.store.path; g.storeFree = w.store.free; g.ttwInstalled = w.ttw === 'added'; g.fo3Path = w.fo3 && w.fo3.ok ? w.fo3.path : null;
-  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.prof;
+  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.mlPid && w.prof === 'mimport' ? w.mlPid : w.prof;
+  /* the mods left for later are what the LOD step said were still to install; a start that was left for another one gets its own mods back */
+  g.modsLater = wizHasMods(w) && wizModsOpen(w);
+  Object.keys(w.snap || {}).forEach(id => { if (id !== S.active) wizSetupRestore(w, id); }); w.snap = {};
   if (!g.modsLater && w.prof === 'beaut') seedBeautiful(); /* before the first LOD is recorded, so it matches the mods */
   const p = P(); p.far.q = w.q; const cv = p.versions.find(v => v.id === p.cur); if (cv) cv.snap.far.q = w.q; /* the quality picked in setup is part of the first version */
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
@@ -3265,6 +3365,13 @@ A.vChanges = () => openDlg({ t: 'changes', step: 'list', name: '', err: '' });
 A.vlineUndo = a => {
   const p = P(), { cur } = vchanges(p), sn = cur.snap, [k, id] = [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)];
   if (k === 'mod') p.mods.find(m => m.id === id).on = sn.mods.find(m => m.id === id).on;
+  else if (k === 'add') takeOutMod(p, id);
+  else if (k === 'rem') restoreMod(p, sn, id);
+  else if (k === 'mem') restoreMembers(p, sn, id);
+  else if (k === 'grp') restoreGroup(p, sn, id);
+  else if (k === 'grpord') restoreGroupOrder(p, sn);
+  else if (k === 'ord') restoreModOrder(p, sn);
+  else if (k === 'pord') restorePluginOrder(p, sn);
   else if (k === 'plug') p.plugins.find(x => x.f === id).on = sn.plugins.find(x => x.f === id).on;
   else if (k === 'ttw') p.ttwOn = sn.ttwOn;
   else if (k === 'farq') { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
@@ -3273,7 +3380,8 @@ A.vlineUndo = a => {
   syncShared(p); recordVersion(p); U.dlgFresh = false; commit();
 };
 A.vcFold = a => { const d = U.dlg; d.open[a] = !(d.open[a] !== false); render(); };
-A.vDiscard = () => { const p = P(), v = vchanges(p).cur; applySnap(p, v.snap); p.pending = null; U.undo[p.id] = []; U.sortPrev = null; U.dlg = null; commit(); };
+/* Discard all puts the whole profile back to the version. What the library no longer has stays listed, and the dialog says why. */
+A.vDiscard = () => { const p = P(), v = vchanges(p).cur; applySnap(p, v.snap); syncShared(p); recordVersion(p); U.undo[p.id] = []; U.sortPrev = null; if (vchanges(p).groups.length) U.dlgFresh = true; else U.dlg = null; commit(); };
 A.vSaveCur = () => { U.dlg = null; saveVersion(P(), null); commit(); };
 A.vCreateStart = () => { U.dlg.step = 'name'; U.dlgFresh = true; render(); };
 A.vCreateBack = () => { U.dlg.step = 'list'; U.dlgFresh = true; render(); };

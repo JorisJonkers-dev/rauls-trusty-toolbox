@@ -37,10 +37,50 @@ function mlBeautiful() {
 }
 
 /* ---- state: one object in the saved state, made when first needed, so an older saved state still loads ---- */
-const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); } return g.ml; };
+/* ---- the Mods step of setup: the list a starting profile installs, and the profile it goes into ----
+   A starting profile with mods gets the step. Beautiful installs the Beautiful collection; Vanilla+ and Hardcore install
+   their own mods (seedList, with the profile's real mod ids); an imported collection installs the file it came from.
+   A starting profile is built from nothing: its mods are taken out while setup runs and put back if another start is picked. */
+function seedList(sd) {
+  if (SEEDL[sd.id]) return SEEDL[sd.id];
+  const groups = LIB.map(([title]) => ({ id: title, title }));
+  const mods = LIB.flatMap(([title, ids]) => ids.filter(id => sd.on.includes(id)).map(id => ({ id, name: CAT[id].name, g: title, on: true, why: '', src: 'nexus', ver: CAT[id].ver, size: CAT[id].size, file: `${id}-${CAT[id].ver}.7z`, note: '', q: 0 })));
+  mods.forEach((m, i) => { m.pos = i + 1; });
+  return (SEEDL[sd.id] = { id: sd.id, name: sd.name, desc: sd.blurb, ttw: !!sd.ttw, bundled: true, seed: true, groups, mods });
+}
+let SEEDL = {};
+const wizHasMods = w => w.prof === 'mimport' || SEED.some(x => x.id === w.prof);
+function wizListOf(w) {
+  if (w.prof === 'beaut') return mlBeautiful();
+  if (w.prof === 'mimport') return w.mlList ? mlGet(w.mlList) || null : null;
+  const sd = SEED.find(x => x.id === w.prof); return sd ? seedList(sd) : null;
+}
+function wizTargetOf(w) {
+  if (w.prof === 'mimport') return w.mlPid ? prof(w.mlPid) : null;
+  return SEED.some(x => x.id === w.prof) ? prof(w.prof) : null;
+}
+/* entering the Mods step: a starting profile's mods are taken out and kept aside, and its TTW follows the setup choice */
+function wizSetupEnter(w) {
+  const p = wizTargetOf(w), L = wizListOf(w); if (!p || !L) return;
+  if (w.prof !== 'mimport') {
+    if (!w.snap) w.snap = {};
+    if (!w.snap[p.id]) { w.snap[p.id] = clone({ mods: p.mods, plugins: p.plugins, groups: p.groups, ttwOn: p.ttwOn }); p.mods = []; p.plugins = []; p.groups = [{ id: 'ug', name: 'Ungrouped', open: true }]; }
+  }
+  if (L.ttw) p.ttwOn = w.ttw === 'added';
+}
+/* a starting profile that was left for another one gets its own mods back */
+function wizSetupRestore(w, id) { if (w.snap && w.snap[id]) { Object.assign(prof(id), w.snap[id]); delete w.snap[id]; } }
+function seedAdd(L, m, pid) {
+  const p = prof(pid) || P(); if (p.mods.some(x => x.id === m.id)) return;
+  let g = p.groups.find(x => x.name === m.g); if (!g) { g = { id: uid(), name: m.g, open: false }; const ui = p.groups.findIndex(x => x.id === 'ug'); p.groups.splice(ui < 0 ? p.groups.length : ui, 0, g); }
+  p.mods.push({ id: m.id, on: !!m.on, g: g.id, at: Date.now(), opts: m.id === 'b42' ? ['3D scopes', 'Weapon Mods Expanded patch'] : [] });
+  CAT[m.id].plugins.forEach(pl => { if (!p.plugins.some(x => x.f === pl[0])) p.plugins.push({ f: pl[0], on: true }); });
+  p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
+}
+const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
 const UM = { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
-const mlGet = id => mlAll().find(l => l.id === id);
+const mlGet = id => mlAll().find(l => l.id === id) || SEED.map(seedList).find(l => l.id === id);
 const mlSz = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
 const mlTotal = L => L.mods.reduce((a, m) => a + (m.size || 0), 0);
 const plain = s => String(s == null ? '' : s).replace(/[<>&"]/g, '').slice(0, 80);
@@ -86,6 +126,10 @@ function mlStop() { delete J.mlrun; if (MLT) { clearInterval(MLT); MLT = null; }
 const ML_RANK = { fixes: 30, guns: 55, world: 56, light: 60, interiors: 64, people: 66 };
 const mlCat = (id, [name, ver, size, ln, pf, rk]) => { PIDX = null; CAT[id] = { name, ver, kind: pf ? 'plugin' : 'assets', size, plugins: pf ? [[pf, rk, [], '']] : [], what: `From the collection “${esc(ln)}”.` }; };
 function mlAdd(L, m, pid, noSync) {
+  if (L.seed) { seedAdd(L, m, pid); if (!noSync) syncShared(prof(pid) || P()); return; }
+  /* a collection's mod that is one of the Toolbox's own mods (same name) is installed as that mod, so the profile holds the same one */
+  const own = L.bundled ? Object.keys(CAT).find(k => CAT[k].name === m.name && !k.startsWith('ml-')) : null;
+  if (own) { seedAdd(L, { id: own, g: plain((L.groups.find(g => g.id === m.g) || {}).title || 'Ungrouped'), on: m.on }, pid); if (!noSync) syncShared(prof(pid) || P()); return; }
   const p = prof(pid) || P(), M = MLS(), id = `ml-${L.id}-${m.id}`;
   if (p.mods.some(x => x.id === id)) return;
   const ver = /^[\w.\- ]{1,16}$/.test(m.ver || '') ? m.ver : '1.0';
@@ -276,8 +320,7 @@ function mlHooks(A, IN) {
     mlGoLists: () => { UM.open = null; nav('colls'); }
   });
   IN.mlq = v => { UM.q = v; R(); };
-  /* wrappers: wizard, reset, install hook */
-  const wf = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof, pid = S.wiz.mlPid; S.g.modsLater = m === 'mlist' && wizModsLeft() > 0; if (m === 'mlist' && pid) S.wiz.prof = pid; else if (m === 'mlist' || m === 'mimport') S.wiz.prof = 'empty'; wf(); if (m === 'mlist' || m === 'mimport') { const p = P(); p.name = m === 'mlist' ? 'Beautiful list' : 'My list'; if (m === 'mimport') { U.page = 'colls'; UM.open = null; U.scrollTop = true; setTimeout(() => A.mlImport(), 50); } commit(); } };
+  /* wrappers: reset */
   const rs = A.doReset; A.doReset = () => { mlStop(); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
 }
 function mlAnswered(d, L, m, ok) {

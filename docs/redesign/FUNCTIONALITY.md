@@ -103,7 +103,7 @@ The last row of every list scrolls clear of the action bar.
 
 ### F-SHELL-10 Sidebar, top bar and wizard chrome
 
-In the wizard the top bar is brand plus "Setup · step N of M" only, where M counts the steps shown (eight, or nine when a collection profile adds the Mods step); no sidebar, search or Play. Ctrl K and ? work only after setup is finished.
+In the wizard the top bar is brand plus "Setup · step N of M" only, where N and M count the steps after Welcome (seven, or eight when the profile has mods: Vanilla+, Beautiful, Hardcore or an imported collection). Welcome shows "Setup" alone and no stepper; the stepper labels every step under its node (a check when finished, the number otherwise, the current step in a ring with a bold name) and its connectors run between node centres. No sidebar, search or Play. Ctrl K and ? work only after setup is finished.
 
 - Demo handlers: `A.wizNext`
 - Stories: US-START-01
@@ -314,7 +314,7 @@ Optional. Find Fallout 3 on entry, a "TTW installer file" row (F-TTW-03) with Br
 
 ### F-SETUP-07 Profile step
 
-Cards: the three examples Vanilla+, Beautiful and Hardcore, then Empty (every mod disabled), Beautiful list ("A collection: 332 mods, installed in order from your downloads", tag "Requires TTW") and Import a collection ("From a file"). The example cards show "N mods enabled", "· uses TTW" and a "Tested stable" tag. The choice sets the profile's default LOD quality. Beautiful list makes the Mods step (F-SETUP-11) appear. Import a collection opens the import of F-IMPORT-01.
+Cards: the three examples Vanilla+, Beautiful and Hardcore, then Empty (every mod disabled) and Import a collection ("From a file"). Beautiful is the one card for the Beautiful collection (332 mods, installed in order from your downloads, tag "requires TTW"); the separate "Beautiful list" card is gone. The example cards show "N mods enabled", "· uses TTW" and a "Tested stable" tag. The choice sets the profile's default LOD quality. Every card with mods except Empty makes the Mods step (F-SETUP-11) appear. Import a collection takes its file on that step (F-IMPORT-01).
 
 - Demo handlers: `A.wizProf`, `A.wizFinish`
 - Stories: US-START-06, US-LISTS-12
@@ -344,9 +344,9 @@ System or Settings > Advanced, confirm "forgets every choice, profile change and
 - Stories: US-START-17
 - Screenshots: `../design/screenshots/NN-reset-to-wizard.png`
 
-### F-SETUP-11 Mods step for a collection profile
+### F-SETUP-11 Mods step for a profile with mods
 
-Shown after the Profile step when the profile is a collection. Heading "Mods" with the text "Raul gets the mods of <collection> and installs them in order. With a Premium Nexus key it downloads for you.", the Nexus key field, the collection's tiles and list (as on the collection page, F-LISTS-02), and the action bar: Back, "Skip for now" (skips the rest of this step and goes on to LOD; the collection keeps what is left on its page), "Open next N pages" and Cancel while a run is going, and Next. Next waits until nothing is left to do ("Next: N to go" while mods are missing).
+Shown after the Profile step for Vanilla+, Beautiful, Hardcore and an imported collection; not for Empty or an MO2 import, whose mods are already local. Vanilla+ and Hardcore install their own mods (the same plan and install as a collection, with the profile's own mod ids); Beautiful installs the Beautiful collection into the Beautiful profile; an imported collection shows "Import a collection…" until its file is in. The mods of a starting profile are taken out while setup runs and come back if another start is picked. Heading "Mods" with the text "Raul gets the mods of <collection> and installs them in order. With a Premium Nexus key it downloads for you.", the Nexus key field, the collection's tiles and list (as on the collection page, F-LISTS-02), and the action bar: Back, "Skip for now" (skips the rest of this step and goes on to LOD; the collection keeps what is left on its page), "Open next N pages" and Cancel while a run is going, and Next. Next waits until nothing is left to do ("Next: N to go" while mods are missing).
 
 - Demo handlers: `A.wizModsLater`, `A.mlOpenTen`, `A.mlCancel`, `A.wizNext`
 - Stories: US-LISTS-12, US-LISTS-06
@@ -1171,7 +1171,7 @@ A mod whose installer asks questions stays staged: its row shows "Asks questions
 
 ### F-LISTS-12 A collection in setup
 
-The profile step has the cards of F-SETUP-07: the three examples, Empty, Beautiful list and Import a collection. Beautiful list makes a profile of that name, and the Mods step (F-SETUP-11) follows.
+The profile step has the cards of F-SETUP-07: the three examples, Empty and Import a collection. Beautiful and the other examples with mods are followed by the Mods step (F-SETUP-11); Import a collection imports its file there.
 
 - Demo handlers: `A.wizProf`, `A.wizFinish`
 - Stories: US-LISTS-12
@@ -1417,7 +1417,7 @@ Installed shows a group "Generated LOD" once LOD is built: its count, and the ro
 | F-DOCTOR-02 | The fourth group is "This profile" (LOD, This version, Tale of Two Wastelands); "Mod setup" is gone. |
 | F-HOME-02 | Shown on Installed, Load order and Versions (was Mods and Load order). |
 | F-OVERLAY-08 | Palette lists the thirteen pages and the collection actions; the old name of a collection is gone. |
-| F-SETUP-07 | Cards are the three examples, Empty, Beautiful list and Import a collection. |
+| F-SETUP-07 | Cards are the three examples, Empty and Import a collection. |
 
 New in this revision: F-SETUP-11, F-TEST-07, F-VERS-05, F-VERS-06, F-VERS-07, F-LOD-07, F-SYSTEM-06, F-GAME-01 to F-GAME-08, F-LISTS-13, F-LISTS-14.
 
