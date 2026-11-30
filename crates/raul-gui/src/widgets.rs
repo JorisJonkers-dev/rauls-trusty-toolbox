@@ -1589,6 +1589,14 @@ pub struct FieldGeometry {
     pub text: egui::Rect,
 }
 
+/// How a [`TextField`] sets its text: the body font, the monospace font, or the monospace font aligned to its end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Face {
+    Text,
+    Monospace,
+    Path,
+}
+
 /// The one single-line text field of the app, drawn as the demo's `.inp`: a [`FIELD_HEIGHT`] box on the `sunk` fill,
 /// [`FIELD_RADIUS`] corners, [`FIELD_PADDING_X`] of padding, and no border or focus ring (the caret is the only focus
 /// sign). The text and the hint are centred vertically in the box, so every field in the app sits the same way.
@@ -1596,8 +1604,7 @@ pub struct TextField<'a> {
     text: &'a mut String,
     hint: &'a str,
     width: Option<f32>,
-    monospace: bool,
-    end_aligned: bool,
+    face: Face,
     password: bool,
     char_limit: usize,
     enabled: bool,
@@ -1612,8 +1619,7 @@ impl<'a> TextField<'a> {
             text,
             hint,
             width: None,
-            monospace: false,
-            end_aligned: false,
+            face: Face::Text,
             password: false,
             char_limit: usize::MAX,
             enabled: true,
@@ -1631,15 +1637,14 @@ impl<'a> TextField<'a> {
     /// The text in the monospace font (paths, keys).
     #[must_use]
     pub fn monospace(mut self) -> Self {
-        self.monospace = true;
+        self.face = Face::Monospace;
         self
     }
 
     /// A path: monospace, and aligned to its end, so the end of a long path stays visible (the demo's path fields).
     #[must_use]
     pub fn path(mut self) -> Self {
-        self.monospace = true;
-        self.end_aligned = true;
+        self.face = Face::Path;
         self
     }
 
@@ -1682,10 +1687,10 @@ impl<'a> TextField<'a> {
         if let Some(id) = self.id {
             edit = edit.id(id);
         }
-        if self.monospace {
+        if self.face != Face::Text {
             edit = edit.font(egui::TextStyle::Monospace);
         }
-        let align = if self.end_aligned {
+        let align = if self.face == Face::Path {
             egui::Align2::RIGHT_CENTER
         } else {
             egui::Align2::LEFT_CENTER
