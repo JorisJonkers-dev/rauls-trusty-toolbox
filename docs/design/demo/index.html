@@ -706,7 +706,10 @@ const groupOrder = p => p.groups;
 /* mods in display order (group by group); row numbers follow this order */
 const modsInOrder = p => { const out = []; p.groups.forEach(g => p.mods.forEach(m => { if (m.g === g.id) out.push(m); })); return out; };
 const visPlugins = p => p.plugins.filter(x => { const i = pinfo(x.f); const m = p.mods.find(mm => mm.id === i.mod); return m ? m.on : true; });
-const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? TTWP : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
+/* the TTW DLCs can be switched off one by one; their plugins follow */
+const TTWPM = { 'Anchorage.esm': 'anchorage', 'ThePitt.esm': 'pitt', 'BrokenSteel.esm': 'steel', 'PointLookout.esm': 'lookout', 'Zeta.esm': 'zeta' };
+const ttwFiles = p => TTWP.filter(f => !TTWPM[f] || (p.ttwParts || {})[TTWPM[f]] !== false);
+const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? ttwFiles(p) : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
 function sig(p, ttw = ttwActive(p)) { return (ttw ? 'T;' : ';') + modsInOrder(p).filter(m => m.on).map(m => m.id).join(',') + '|' + visPlugins(p).filter(x => x.on).map(x => x.f).join(','); }
 const farSig = p => (ttwActive(p) ? 'T;' : ';') + p.mods.filter(m => m.on && CAT[m.id].kind !== 'dll').map(m => m.id).sort().join(',');
 const stableNow = p => !p.mods.some(m => m.on) || p.stable.some(s => s.sig === sig(p));
@@ -1098,7 +1101,7 @@ function modList(p) {
   let ttw;
   if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, 1, '', sysRow({ n: 1, ctl: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not added')}${btn('Add…', { k: 'primary', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
   else {
-    const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${TTWP.length} · always load first</dd><dt>Off</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
+    const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Off</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
     const lockRow = (n, name, file) => sysRow({ n, ctl: lockCtl, name, dim: !p.ttwOn, end: `${tag('Always on with TTW', '', 'lock')}`, ver: file });
     const trows = sysRow({ n: 1, ctl: cbx(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'on' : 'off'}`), hit: 'data-act="ttwToggle" data-arg=""', name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
       + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, ctl: cbx(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'on' : 'off'}`), hit: `data-act="ttwPart" data-arg="${id}"`, name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
@@ -1175,14 +1178,18 @@ function testParts(p) {
   const showAll = U.picAll || !!q;
   if (!allPlaces.find(x => x[0] === U.picPlace)) U.picPlace = allPlaces[0][0];
   const curPlace = allPlaces.find(x => x[0] === U.picPlace);
-  const runs = p.pics; const A = runs.find(r => r.id === U.picA) || runs[runs.length - 2] || runs[0], B = runs.find(r => r.id === U.picB) || runs[runs.length - 1];
-  const opts = (sel, which) => `<select class="inp" style="height:32px" data-in="pic${which}" data-val="${sel ? sel.id : ''}" data-k="pic${which}" aria-label="Picture ${which}">${runs.map(r => `<option value="${r.id}">${fdate(r.t)} · ${QUAL[r.q] ? QUAL[r.q][0] : 'Custom'}${r.ex ? ' · example' : ''}</option>`).join('')}</select>`;
-  const pic = (r, which) => r ? `<div class="pic"><div class="vp">${scene(U.picPlace, { q: r.q, trees: r.trees ?? p.mods.some(m => m.id === 'wfo' && m.on), look: r.look ?? (p.mods.some(m => m.id === 'nsk' && m.on) ? 1 : 0), seed: r.id, label: `${curPlace[1]}, ${fdate(r.t)}` }).replace('<svg ', `<svg style="transform:translate(${(U.pan.x * 100).toFixed(3)}%,${(U.pan.y * 100).toFixed(3)}%) scale(${U.zoom.toFixed(3)})" `)}</div><div class="cap"><b>${which}</b>${opts(r, which)}</div></div>` : '';
+  /* A and B each pick a profile and one of its versions: the current one against the one before it, until chosen */
+  const runs = p.pics, vcur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], vprev = p.versions.filter(v => v.t < vcur.t).sort((a, b) => b.t - a.t)[0] || vcur;
+  const pick = which => { const s = U['pic' + which], pr = s && prof(s.pid), v = pr && pr.versions.find(x => x.id === s.vid); return pr && v ? { pr, v } : { pr: p, v: which === 'A' ? vcur : vprev }; };
+  const A = pick('A'), B = pick('B');
+  const opts = (sel, which) => `<span style="display:flex;gap:6px;min-width:0"><select class="inp" style="height:32px" data-in="picP${which}" data-val="${sel.pr.id}" data-k="picP${which}" aria-label="Profile ${which}">${S.profiles.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><select class="inp" style="height:32px" data-in="picV${which}" data-val="${sel.v.id}" data-k="picV${which}" aria-label="Version ${which}">${sel.pr.versions.slice().sort((a, b) => b.t - a.t).map(x => `<option value="${x.id}">${esc(vName(x))}${x.id === sel.pr.cur ? ' · current' : ''}</option>`).join('')}</select></span>`;
+  const vmods = (sel, id) => { const m = sel.v.snap.mods.find(x => x.id === id); return !!(m && m.on); };
+  const pic = (sel, which) => `<div class="pic"><div class="vp">${scene(U.picPlace, { q: sel.pr.far.q, trees: vmods(sel, 'wfo'), look: vmods(sel, 'nsk') ? 1 : 0, seed: sel.v.id, label: `${curPlace[1]}, ${sel.pr.name} · ${vName(sel.v)}` }).replace('<svg ', `<svg style="transform:translate(${(U.pan.x * 100).toFixed(3)}%,${(U.pan.y * 100).toFixed(3)}%) scale(${U.zoom.toFixed(3)})" `)}</div><div class="cap"><b>${which}</b><span class="muted" style="margin:0 8px;white-space:nowrap">${esc(sel.pr.name)} · ${esc(vName(sel.v))}</span>${opts(sel, which)}</div></div>`;
   const pics = `<div class="sec">${sech(`${ic('camera', 16)} Location pictures`, `<span class="muted">${runs.length} sets</span>`)}
     <div class="bar">${ttwActive(p) ? seg([['nv', 'New Vegas'], ['cw', 'Capital Wasteland']], q ? '' : U.picWorld, 'picWorld', 'World') : '<b class="muted">New Vegas</b>'}<label class="srch" style="min-width:200px">${ic('search', 16)}<span class="sr-only">Search places</span><input type="search" placeholder="Search places" value="${esc(U.picQ)}" data-val="${esc(U.picQ)}" data-in="picQ" data-k="in:picQ"></label></div>
     <div class="plrow"><div class="places${showAll ? '' : ' strip'}" role="group" aria-label="Place">${places.map(([id, n]) => `<button type="button" class="btn sm ${U.picPlace === id ? 'primary' : ''}" aria-pressed="${U.picPlace === id}" data-act="picPlace" data-arg="${id}" data-k="picPlace:${id}">${n}</button>`).join('') || '<span class="muted">No place matches.</span>'}</div>${q ? `<span class="muted nowrap">${plural(places.length, 'match', 'matches')}</span>` : btn(U.picAll ? 'Fewer' : `All ${places.length}`, { k: 'ghost', cls: 'sm', act: 'picAll' })}</div>
     <div class="bar"><b>${esc(curPlace[1])}</b><span class="muted">${esc(curPlace[2])}</span><span style="margin-left:auto" class="muted">Wheel zooms, drag pans, double-click resets</span>${seg([['two', 'Side by side'], ['one', 'Single']], U.picMode, 'picMode', 'Compare')}${seg([[1, '1x'], [2, '2x'], [4, '4x'], [8, '8x']].map(([v, t]) => [String(v), t]), [1, 2, 4, 8].includes(U.zoom) ? String(U.zoom) : '', 'zoom', 'Zoom')}</div>
-    ${jpix ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Taking pictures · ${Math.min(allPlaces.length, Math.floor(jpix.p * allPlaces.length) + 1)} of ${allPlaces.length} places</b></div>${pbar(jpix.p)}</div>` : runs.length ? (U.picMode === 'one' ? `<div class="pics one">${pic(B, 'Latest')}</div>` : `<div class="pics">${pic(A, 'A')}${pic(B, 'B')}</div>`) : `<div class="empty">No pictures yet.</div>`}
+    ${jpix ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Taking pictures · ${Math.min(allPlaces.length, Math.floor(jpix.p * allPlaces.length) + 1)} of ${allPlaces.length} places</b></div>${pbar(jpix.p)}</div>` : (U.picMode === 'one' ? `<div class="pics one">${pic(B, 'B')}</div>` : `<div class="pics">${pic(A, 'A')}${pic(B, 'B')}</div>`)}
     <div class="cca"><span class="note">Same spot, same time of day, side by side</span>${jpix ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '' })}</div></div>`;
   /* log */
   const log = testLog(p), nw = log.filter(l => l.k === 'warn').length, ne = log.filter(l => l.k === 'err').length;
@@ -1212,13 +1219,13 @@ const logLine = (l, full) => { const k = l.k + l.tm; const o = U.logOpen[k]; ret
 PAGES.load = () => {
   const p = P(), prev = U.sortPrev && U.sortPrev.pid === p.id ? U.sortPrev : null;
   const vis = visPlugins(p), act = allActiveFiles(p), mm = missingMasters(p), ooo = outOfOrder(p);
-  const status = `${plural(BASE.length + (ttwActive(p) ? TTWP.length : 0) + vis.length, 'plugin')} · ${act.length} active · ${prev ? `preview, ${plural(prev.moves.length, 'move')}` : mm.length ? `<span class="errc">${plural(mm.length, 'missing master')}</span>` : ooo ? `<span class="warnc">${ooo} out of order</span>` : '<span class="okc">sorted</span>'}${stableNow(p) ? '' : ' · <span class="warnc">untested change</span>'}`;
+  const status = `${plural(BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0) + vis.length, 'plugin')} · ${act.length} active · ${prev ? `preview, ${plural(prev.moves.length, 'move')}` : mm.length ? `<span class="errc">${plural(mm.length, 'missing master')}</span>` : ooo ? `<span class="warnc">${ooo} out of order</span>` : '<span class="okc">sorted</span>'}${stableNow(p) ? '' : ' · <span class="warnc">untested change</span>'}`;
   const q = U.lq, filt = U.lfilt;
   const order = prev ? prev.sorted.map(f => p.plugins.find(x => x.f === f)) : vis;
   const movedSet = new Set(prev ? prev.moves.map(m => m[0]) : []);
   const oooSet = new Set(sortMoves(p).moves.map(m => m[0]));
   const D = U.drag;
-  let n = BASE.length + (ttwActive(p) ? TTWP.length : 0);
+  let n = BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0);
   const rowsH = order.map((x, i) => {
     const num = ++n, inf = pinfo(x.f), modName = inf.mod ? CAT[inf.mod].name : '';
     if (q && !(x.f.toLowerCase().includes(q.toLowerCase()) || modName.toLowerCase().includes(q.toLowerCase()))) return '';
@@ -1239,7 +1246,7 @@ PAGES.load = () => {
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where the masterlist wants it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
   return pageWrap('load', hdr('load', 'Load order', status, stableChip(p) + pillP()) + movesCard + recCard(p, 'load') +
     `<div class="bar"><label class="srch">${ic('search', 16)}<span class="sr-only">Search plugins</span><input type="search" placeholder="Search plugins" value="${esc(q)}" data-val="${esc(q)}" data-in="lq" data-k="in:lq"></label>${seg(prev ? [['all', `All ${order.length}`], ['moved', `Moved ${prev.moves.length}`]] : [['all', `All ${vis.length}`], ['ooo', `Out of order ${ooo}`]], filt, 'lfilt', 'Filter plugins')}</div>` +
-    lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', TTWP) : '') +
+    lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '') +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
     (D && D.moved && D.kind === 'plugin' ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b class="mono">${esc(D.id)}</b>${tag('Moving', 'acc')}</div>` : ''));
 };
@@ -2717,8 +2724,11 @@ A.benchGo = a => {
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
 A.picsGo = () => { const p = P(), pid = p.id; if (J['pics:' + pid]) return; job('pics:' + pid, 5000, () => { const pp = prof(pid); const prevLast = pp.pics[pp.pics.length - 1]; const r = { id: uid(), t: Date.now(), q: pp.far.q, trees: pp.mods.some(m => m.id === 'wfo' && m.on), look: pp.mods.some(m => m.id === 'nsk' && m.on) ? 1 : 0 }; pp.pics.push(r); U.picA = prevLast ? prevLast.id : null; U.picB = r.id; toast('New pictures taken'); commit(); }, { label: 'Taking pictures' }); };
-IN.picA = v => { U.picA = v; render(); };
-IN.picB = v => { U.picB = v; render(); };
+const picSel = w => { const s = U['pic' + w]; return s && prof(s.pid) ? s : null; };
+['A', 'B'].forEach(w => {
+  IN['picP' + w] = v => { const pr = prof(v); if (!pr) return; const cur = pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]; U['pic' + w] = { pid: pr.id, vid: cur.id }; render(); };
+  IN['picV' + w] = v => { const s = picSel(w) || { pid: P().id }; U['pic' + w] = { pid: s.pid, vid: v }; render(); };
+});
 IN.logQ = v => { U.logQ = v; render(); };
 A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); toast('Forgotten'); commit(); };
 

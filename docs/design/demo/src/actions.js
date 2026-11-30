@@ -182,8 +182,11 @@ A.benchGo = a => {
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
 A.picsGo = () => { const p = P(), pid = p.id; if (J['pics:' + pid]) return; job('pics:' + pid, 5000, () => { const pp = prof(pid); const prevLast = pp.pics[pp.pics.length - 1]; const r = { id: uid(), t: Date.now(), q: pp.far.q, trees: pp.mods.some(m => m.id === 'wfo' && m.on), look: pp.mods.some(m => m.id === 'nsk' && m.on) ? 1 : 0 }; pp.pics.push(r); U.picA = prevLast ? prevLast.id : null; U.picB = r.id; toast('New pictures taken'); commit(); }, { label: 'Taking pictures' }); };
-IN.picA = v => { U.picA = v; render(); };
-IN.picB = v => { U.picB = v; render(); };
+const picSel = w => { const s = U['pic' + w]; return s && prof(s.pid) ? s : null; };
+['A', 'B'].forEach(w => {
+  IN['picP' + w] = v => { const pr = prof(v); if (!pr) return; const cur = pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]; U['pic' + w] = { pid: pr.id, vid: cur.id }; render(); };
+  IN['picV' + w] = v => { const s = picSel(w) || { pid: P().id }; U['pic' + w] = { pid: s.pid, vid: v }; render(); };
+});
 IN.logQ = v => { U.logQ = v; render(); };
 A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); toast('Forgotten'); commit(); };
 

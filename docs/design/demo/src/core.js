@@ -192,7 +192,10 @@ const groupOrder = p => p.groups;
 /* mods in display order (group by group); row numbers follow this order */
 const modsInOrder = p => { const out = []; p.groups.forEach(g => p.mods.forEach(m => { if (m.g === g.id) out.push(m); })); return out; };
 const visPlugins = p => p.plugins.filter(x => { const i = pinfo(x.f); const m = p.mods.find(mm => mm.id === i.mod); return m ? m.on : true; });
-const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? TTWP : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
+/* the TTW DLCs can be switched off one by one; their plugins follow */
+const TTWPM = { 'Anchorage.esm': 'anchorage', 'ThePitt.esm': 'pitt', 'BrokenSteel.esm': 'steel', 'PointLookout.esm': 'lookout', 'Zeta.esm': 'zeta' };
+const ttwFiles = p => TTWP.filter(f => !TTWPM[f] || (p.ttwParts || {})[TTWPM[f]] !== false);
+const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? ttwFiles(p) : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
 function sig(p, ttw = ttwActive(p)) { return (ttw ? 'T;' : ';') + modsInOrder(p).filter(m => m.on).map(m => m.id).join(',') + '|' + visPlugins(p).filter(x => x.on).map(x => x.f).join(','); }
 const farSig = p => (ttwActive(p) ? 'T;' : ';') + p.mods.filter(m => m.on && CAT[m.id].kind !== 'dll').map(m => m.id).sort().join(',');
 const stableNow = p => !p.mods.some(m => m.on) || p.stable.some(s => s.sig === sig(p));
