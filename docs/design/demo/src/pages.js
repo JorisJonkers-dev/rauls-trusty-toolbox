@@ -37,10 +37,10 @@ function vchanges(p) {
   b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'on' : 'off', x.on ? 'on' : 'off', `plug:${x.f}`); });
   lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`));
   if (a.far) {
-    const qn = q => (QUAL[q] ? QUAL[q][0] : q), fa = a.far.fine, fb = b.far.fine, DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
+    const qn = q => (QUAL[q] ? QUAL[q][0] : q), DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
     if (a.far.q !== b.far.q) add('LOD settings', 'Quality', qn(a.far.q), qn(b.far.q), 'farq:');
-    if (!fa !== !fb) add('LOD settings', 'Fine-tune', fa ? 'custom' : 'defaults', fb ? 'custom' : 'defaults');
-    else if (fa && fb) [['tex', 'Texture size', x => x], ['dist', 'Distance', x => DN[x] || x], ['trees', 'Tree density', x => x], ['plants', 'Far desert plants', x => (x ? 'on' : 'off')]].forEach(([k, l, f]) => { if (fa[k] !== fb[k]) add('LOD settings', l, f(fa[k]), f(fb[k]), `fine:${k}`); });
+    const ea = farEff(a.far), eb = farEff(b.far), cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+    [['tex', 'Texture size', x => x], ['dist', 'Distance', x => DN[x] || x], ['trees', 'Tree density', cap], ['plants', 'Far desert plants', x => (x ? 'on' : 'off')]].forEach(([k, l, f]) => { if (ea[k] !== eb[k]) add('LOD settings', l, f(ea[k]), f(eb[k]), `fine:${k}`); });
   }
   if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', 'Tale of Two Wastelands', a.ttwOn ? 'on' : 'off', b.ttwOn ? 'on' : 'off', 'ttw:');
   [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', n, o ? 'on' : 'off', w ? 'on' : 'off', `ttwp:${id}`); });

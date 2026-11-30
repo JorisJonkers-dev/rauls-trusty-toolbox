@@ -774,6 +774,9 @@ function farState(p) {
   if (b.q !== p.far.q || JSON.stringify(b.fine) !== JSON.stringify(p.far.fine)) return 'stale-q';
   return 'ok';
 }
+/* the LOD fine-tune values a quality stands for, and the ones in force */
+const farBase = q => ({ tex: { performance: 256, balanced: 512, high: 1024 }[q], dist: { performance: 2, balanced: 3, high: 5 }[q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[q], plants: q === 'high' });
+const farEff = f => f.fine || farBase(f.q);
 const qLabel = p => p.far.fine ? 'Custom' : QUAL[p.far.q][0];
 const farSize = p => { let s = QUAL[p.far.q][1]; if (p.far.fine) s = +(s * (0.6 + p.far.fine.tex / 1024 * 0.4 + p.far.fine.dist * 0.08)).toFixed(1); return s + (p.mods.some(m => m.on && m.id === 'wfo') ? 0.3 : 0) + (ttwActive(p) ? 0.8 : 0); };
 const storeLow = () => S.g.storeFree < 20;
@@ -1072,10 +1075,10 @@ function vchanges(p) {
   b.plugins.forEach(x => { const o = PA.get(x.f); if (o && o.on !== x.on) add('Plugins', x.f, o.on ? 'on' : 'off', x.on ? 'on' : 'off', `plug:${x.f}`); });
   lcsMoves(pa, pb).forEach(([f]) => add('Plugins', f, `#${pa.indexOf(f) + 1}`, `#${pb.indexOf(f) + 1}`));
   if (a.far) {
-    const qn = q => (QUAL[q] ? QUAL[q][0] : q), fa = a.far.fine, fb = b.far.fine, DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
+    const qn = q => (QUAL[q] ? QUAL[q][0] : q), DN = ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'];
     if (a.far.q !== b.far.q) add('LOD settings', 'Quality', qn(a.far.q), qn(b.far.q), 'farq:');
-    if (!fa !== !fb) add('LOD settings', 'Fine-tune', fa ? 'custom' : 'defaults', fb ? 'custom' : 'defaults');
-    else if (fa && fb) [['tex', 'Texture size', x => x], ['dist', 'Distance', x => DN[x] || x], ['trees', 'Tree density', x => x], ['plants', 'Far desert plants', x => (x ? 'on' : 'off')]].forEach(([k, l, f]) => { if (fa[k] !== fb[k]) add('LOD settings', l, f(fa[k]), f(fb[k]), `fine:${k}`); });
+    const ea = farEff(a.far), eb = farEff(b.far), cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+    [['tex', 'Texture size', x => x], ['dist', 'Distance', x => DN[x] || x], ['trees', 'Tree density', cap], ['plants', 'Far desert plants', x => (x ? 'on' : 'off')]].forEach(([k, l, f]) => { if (ea[k] !== eb[k]) add('LOD settings', l, f(ea[k]), f(eb[k]), `fine:${k}`); });
   }
   if (a.ttwOn !== b.ttwOn) add('Tale of Two Wastelands', 'Tale of Two Wastelands', a.ttwOn ? 'on' : 'off', b.ttwOn ? 'on' : 'off', 'ttw:');
   [['anchorage', 'Operation Anchorage'], ['pitt', 'The Pitt'], ['steel', 'Broken Steel'], ['lookout', 'Point Lookout'], ['zeta', 'Mothership Zeta']].forEach(([id, n]) => { const o = (a.ttwParts || {})[id] !== false, w = (b.ttwParts || {})[id] !== false; if (o !== w) add('Tale of Two Wastelands', n, o ? 'on' : 'off', w ? 'on' : 'off', `ttwp:${id}`); });
@@ -3223,8 +3226,8 @@ A.vlineUndo = a => {
   if (k === 'mod') p.mods.find(m => m.id === id).on = sn.mods.find(m => m.id === id).on;
   else if (k === 'plug') p.plugins.find(x => x.f === id).on = sn.plugins.find(x => x.f === id).on;
   else if (k === 'ttw') p.ttwOn = sn.ttwOn;
-  else if (k === 'farq') p.far.q = sn.far.q;
-  else if (k === 'fine') { p.far.fine = { ...(p.far.fine || sn.far.fine), [id]: sn.far.fine[id] }; if (JSON.stringify(p.far.fine) === JSON.stringify(sn.far.fine)) p.far.fine = clone(sn.far.fine); }
+  else if (k === 'farq') { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
+  else if (k === 'fine') { const e = { ...farEff(p.far), [id]: farEff(sn.far)[id] }; p.far.fine = JSON.stringify(e) === JSON.stringify(farEff(sn.far)) ? clone(sn.far.fine) : e; }
   else if (k === 'ttwp') p.ttwParts = { ...(p.ttwParts || {}), [id]: (sn.ttwParts || {})[id] };
   syncShared(p); recordVersion(p); U.dlgFresh = false; commit();
 };

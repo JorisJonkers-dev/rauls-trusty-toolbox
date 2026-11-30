@@ -432,8 +432,8 @@ A.vlineUndo = a => {
   if (k === 'mod') p.mods.find(m => m.id === id).on = sn.mods.find(m => m.id === id).on;
   else if (k === 'plug') p.plugins.find(x => x.f === id).on = sn.plugins.find(x => x.f === id).on;
   else if (k === 'ttw') p.ttwOn = sn.ttwOn;
-  else if (k === 'farq') p.far.q = sn.far.q;
-  else if (k === 'fine') { p.far.fine = { ...(p.far.fine || sn.far.fine), [id]: sn.far.fine[id] }; if (JSON.stringify(p.far.fine) === JSON.stringify(sn.far.fine)) p.far.fine = clone(sn.far.fine); }
+  else if (k === 'farq') { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
+  else if (k === 'fine') { const e = { ...farEff(p.far), [id]: farEff(sn.far)[id] }; p.far.fine = JSON.stringify(e) === JSON.stringify(farEff(sn.far)) ? clone(sn.far.fine) : e; }
   else if (k === 'ttwp') p.ttwParts = { ...(p.ttwParts || {}), [id]: (sn.ttwParts || {})[id] };
   syncShared(p); recordVersion(p); U.dlgFresh = false; commit();
 };

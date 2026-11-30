@@ -257,6 +257,9 @@ function farState(p) {
   if (b.q !== p.far.q || JSON.stringify(b.fine) !== JSON.stringify(p.far.fine)) return 'stale-q';
   return 'ok';
 }
+/* the LOD fine-tune values a quality stands for, and the ones in force */
+const farBase = q => ({ tex: { performance: 256, balanced: 512, high: 1024 }[q], dist: { performance: 2, balanced: 3, high: 5 }[q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[q], plants: q === 'high' });
+const farEff = f => f.fine || farBase(f.q);
 const qLabel = p => p.far.fine ? 'Custom' : QUAL[p.far.q][0];
 const farSize = p => { let s = QUAL[p.far.q][1]; if (p.far.fine) s = +(s * (0.6 + p.far.fine.tex / 1024 * 0.4 + p.far.fine.dist * 0.08)).toFixed(1); return s + (p.mods.some(m => m.on && m.id === 'wfo') ? 0.3 : 0) + (ttwActive(p) ? 0.8 : 0); };
 const storeLow = () => S.g.storeFree < 20;
