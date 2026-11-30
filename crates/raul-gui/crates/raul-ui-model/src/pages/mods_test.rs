@@ -36,6 +36,8 @@ pub enum Tab {
     /// The Mods of the Profile.
     #[default]
     ModList,
+    /// Mod lists: choose a list, see its plan and install it.
+    ModLists,
     /// Test your setup: the stability test and the log.
     TestSetup,
     /// Versions: what the Mods page can tell about the versions of the setup.
@@ -44,12 +46,13 @@ pub enum Tab {
 
 impl Tab {
     /// Every tab, left to right.
-    pub const ALL: [Tab; 3] = [Tab::ModList, Tab::TestSetup, Tab::Versions];
+    pub const ALL: [Tab; 4] = [Tab::ModList, Tab::ModLists, Tab::TestSetup, Tab::Versions];
 
     /// Its label.
     pub fn label(self) -> &'static str {
         match self {
             Tab::ModList => "Mod list",
+            Tab::ModLists => "Mod lists",
             Tab::TestSetup => "Test your setup",
             Tab::Versions => "Versions",
         }
@@ -442,9 +445,12 @@ impl State {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_tabs_are_the_demos_three_in_order() {
+    fn the_tabs_are_the_demos_four_in_order() {
         let labels: Vec<_> = super::Tab::ALL.iter().map(|t| t.label()).collect();
-        assert_eq!(labels, ["Mod list", "Test your setup", "Versions"]);
+        assert_eq!(
+            labels,
+            ["Mod list", "Mod lists", "Test your setup", "Versions"]
+        );
     }
 
     use super::*;
