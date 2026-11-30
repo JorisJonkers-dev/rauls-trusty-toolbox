@@ -36,6 +36,6 @@ The first releases are out for Linux, Windows and macOS. They are early versions
 test on real computers, and your computer may warn that the download comes from an unknown maker, because it is not
 signed yet.
 
-![The Home page of the demo](../design/screenshots/18-home-after-setup.png)
+![The Home page of the demo](../design/screenshots/19-home-after-setup.png)
 
 *The Home page as designed in the demo. The current release has a Home page too, with a similar check list.*
