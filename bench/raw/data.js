@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795998844111,
+  "lastUpdate": 1795999017019,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16708,6 +16708,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.412162,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "13e8776b846ad0beb11a60f2063cc09ff957d95a",
+          "message": "feat(gui): Home, Doctor and Settings follow the demo (#801)\n\n* feat(gui): Home, Doctor and Settings follow the demo\n\nHome: Play checks show on the page (warnings with Play anyway, failed checks with Check again and a fix), Play and Stop live in the top bar only, rows and wording as in the demo, a failed launch says Play stopped. Doctor: no intro text, the demo's group names, no loose progress bar. Settings: Changes save as you go, icon buttons, long paths elided instead of overlapping their label.\n\n* feat(gui): Doctor header shows its summary in its own tone\n\n* feat(gui): Home keeps the Toolbox storage row and shows the Engine row\n\n* test(gui): the shell and Home tests accept the Engine row beside the top bar's",
+          "timestamp": "2026-11-30T01:34:43+01:00",
+          "tree_id": "38c5139a2771a1b35e0a82ec842c6b12cbcec916",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/13e8776b846ad0beb11a60f2063cc09ff957d95a"
+        },
+        "date": 1795999016105,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.268758,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.319336,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 45.273683000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.036177,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.387767,
             "unit": "ms"
           }
         ]
