@@ -36,7 +36,8 @@ render() {
   echo
   echo "Every installer holds raul with the linked Components built in (ADR-0016) and the engine (nv-rs) too."
   echo "No separate engine program is included; the game starts as raul's own play mode."
-  echo "Nothing of ours is downloaded on first run."
+  echo "Nothing of ours is downloaded on first run. \`PARTS.json\` names each Component's standalone package on ghcr.io"
+  echo "for every system, by digest."
   echo
   echo "| Part | Version | How it is in the installer |"
   echo "| --- | --- | --- |"
