@@ -280,7 +280,8 @@ async function wizardGameAndStorage(r, storeIdx) {
     await pg.keyboard.press('Escape');
     await r.click(act('nav', 'home'));
 
-    // Play flow: warnings path first
+    // Play flow: warnings path first. Beautiful is tested stable, so one change makes the setup untested.
+    await pg.evaluate(() => A.modToggle('wfo')); await pg.waitForTimeout(200);
     await r.click(act('play'));
     await pg.waitForTimeout(400);
     await r.shot('play-checking');
