@@ -242,6 +242,9 @@ A.checkUpdates = a => { if (a === 'go') { U.page = 'system'; U.scrollTop = true;
 A.tbBack = () => confirmDlg(`Go back to Raul’s Toolbox ${S.g.tbPrev}?`, 'The version you had before the update is put back. Your profiles, mods and settings stay. The update is offered again.', 'Go back', 'doTbBack');
 A.doTbBack = () => { U.dlg = null; S.g.tbVer = S.g.tbPrev; S.g.tbPrev = null; U.justUpdated = false; toast(`Back on Raul’s Toolbox ${S.g.tbVer}`); commit(); };
 A.update = () => { U.updErr = false; job('update', 7000, () => { S.g.tbPrev = S.g.tbVer; S.g.tbVer = TB().nw; U.justUpdated = true; U.vopen = 'toolbox'; toast(`Updated to Raul's Toolbox ${TB().nw}`); commit(); }, { label: 'Updating', failAt: S.g.scen.dl ? 0.35 : null, fail: () => { U.updErr = true; toast('The download stopped'); render(); } }); };
+A.engUpdate = () => { if (J.engup) return; U.engErr = false; const nw = engNw(); job('engup', 5000, () => { S.g.engPrev = S.g.engine; if (!S.g.builds.includes(nw)) S.g.builds.unshift(nw); S.g.engine = nw; U.vopen = 'engine'; toast(`Engine ${nw} will run the game from the next start. ${S.g.engPrev} is kept`); commit(); }, { label: 'Updating the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.engErr = true; render(); } }); };
+A.engBack = () => confirmDlg(`Go back to engine ${S.g.engPrev}?`, `The game runs on ${S.g.engPrev} from the next start. The engine update is offered again. Your profiles, mods and settings stay.`, 'Go back', 'doEngBack');
+A.doEngBack = () => { U.dlg = null; S.g.engine = S.g.engPrev; S.g.engPrev = null; toast(`Back on engine ${S.g.engine}`); commit(); };
 A.useBuild = a => confirmDlg(`Use engine ${a}?`, `The game runs on ${a} from the next start. You can switch back here.`, `Use ${a}`, 'doUseBuild', a);
 A.doUseBuild = a => { U.dlg = null; S.g.engine = a; toast(`Engine ${a} in use`); commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
@@ -253,6 +256,7 @@ A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { comm
 IN.gfx = (v, el) => { P().gfx[el.dataset.id] = v; recordVersion(P()); toast(`Saved for ${P().name}`); commit(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); P().gfx[k] = v; recordVersion(P()); commit(); };
 A.gfxVsync = () => { P().gfx.vsync = !P().gfx.vsync; recordVersion(P()); commit(); };
+A.engChan = a => { S.g.engChan = a; toast(a === 'rolling' ? 'Engine channel: Rolling' : 'Engine channel: Stable'); commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
 A.doReset = () => { store.clear(); for (const k of Object.keys(J)) delete J[k]; S = fresh(); Object.assign(U, { page: 'home', dlg: null, menu: null, play: null, run: null, undo: {}, sortPrev: null, ttwFlow: null, open: {}, justUpdated: false, updErr: false }); commit(); };

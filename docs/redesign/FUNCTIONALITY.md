@@ -826,11 +826,11 @@ Runs when System opens (setting can turn it off; throttled to once per 5 min), s
 
 ### F-SYSTEM-02 Parts list
 
-Six parts (Raul's Toolbox, Engine, lodwright, nvmod, loot-rs, ttwright) with role, version, "will be updated" text and a fold with changes (Feature or Fix lines, tags "With the update" and "Installed").
+Six parts (Raul's Toolbox, Engine, lodwright, nvmod, loot-rs, ttwright), each with role, version, a tag for how it updates (`Updates with the Toolbox` for the linked parts, `Updates on its own` for the Engine; ADR-0026, proposed) and a fold with what an update changes (Feature or Fix lines, tags "With the update", "In the engine update" and "Installed"). A linked part says "will be updated with the Toolbox" and never offers its own update; the Engine has its own `Update to <version>` button.
 
 - Demo handlers: `A.nav`
 - Stories: US-PAGES-22
-- Screenshots: `../design/screenshots/73-system.png`, `../design/screenshots/74-system-changes.png`
+- Screenshots: `../design/screenshots/73-system.png`, `../design/screenshots/74-system-changes.png`, `../design/screenshots/160-system-parts-versions.png`
 
 ### F-SYSTEM-03 Update
 
@@ -839,6 +839,14 @@ One Update button; progress with stages (Downloading, Checking the download, Ins
 - Demo handlers: `A.update`
 - Stories: US-PAGES-23, US-PAGES-24
 - Screenshots: `../design/screenshots/75-system-update-failed.png`, `../design/screenshots/76-system-updating.png`, `../design/screenshots/77-system-updated.png`
+
+### F-SYSTEM-05b Update the engine on its own
+
+`Update to <version>` on the Engine row (ADR-0026). Progress with stages (Downloading, Checking the download, Installing next to the current engine, Checking that it starts), the text that the game keeps running on the current engine until the next start; failure banner `The engine update stopped` with the current engine untouched and Try again; success toast and the new engine in Engine builds. `Go back to engine <version>…` asks first and puts the previous engine back. The Toolbox does not move with it.
+
+- Demo handlers: `A.engUpdate`, `A.engBack`, `A.doEngBack`
+- Stories: US-PAGES-34
+- Screenshots: `../design/screenshots/161-system-engine-updating.png`, `../design/screenshots/162-system-engine-updated.png`
 
 ### F-SYSTEM-04 Engine builds
 

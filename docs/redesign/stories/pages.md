@@ -336,3 +336,12 @@ Acceptance:
 Screens: lod-settings-advanced-locked, lod-settings-advanced-open, lod-settings-restore-confirm, lod-settings-undo-restore
 Demo handlers: A.advUnderstand, A.advSw, A.fineReset, A.doFineReset, A.fineUndo
 
+### US-PAGES-34 Update the engine on its own (ADR-0026)
+As a modder, I want a new engine without waiting for a new Toolbox, and to see which parts update with the Toolbox.
+Acceptance:
+- Every part row on System has a version and a tag: `Updates with the Toolbox` (the linked parts) or `Updates on its own` (the Engine). A linked part that changes says `will be updated with the Toolbox`.
+- The Engine row has `Update to <version>` when a newer engine exists; progress names the stages and says the game keeps running on the current engine until the next start. A failure leaves the current engine untouched.
+- After the update the previous engine is kept: `Go back to engine <version>…` asks first. The Toolbox version does not change.
+Screens: system-parts-versions, system-engine-updating, system-engine-updated
+Demo handlers: A.engUpdate, A.engBack, A.doEngBack
+

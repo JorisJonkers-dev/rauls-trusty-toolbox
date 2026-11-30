@@ -53,21 +53,34 @@ pub fn read(instance: &Path, profile: &str, names: &[String]) -> BTreeMap<String
         .collect()
 }
 
-/// The profiles of the Instance whose `modlist.txt` lists the Mod `name`, in the Instance's own order: where a delete
-/// of the Mod takes it out of. An Instance that cannot be opened gives none.
+/// A profile that loses a Mod when it is removed, and how many of its saved versions hold the Mod.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Holder {
+    /// The profile.
+    pub profile: String,
+    /// How many of its saved versions list the Mod (read from their snapshots).
+    pub versions: usize,
+}
+
+/// The profiles that a removal of the Mod `name` takes it out of, in the Instance's own order, each with the number
+/// of its saved versions that hold it: a profile is named when its `modlist.txt` lists the Mod or a saved version
+/// of it does. An Instance that cannot be opened gives none.
 #[must_use]
-pub fn profiles_listing(instance: &Path, name: &str) -> Vec<String> {
+pub fn removal_holders(instance: &Path, name: &str) -> Vec<Holder> {
     let Ok(open) = NvmodInstance::open_read_only(instance) else {
         return Vec::new();
     };
     open.profiles()
         .into_iter()
-        .filter(|p| {
-            let bytes = std::fs::read(open.profile_dir(p).join("modlist.txt")).unwrap_or_default();
-            nvmod_formats::Modlist::parse(&nvmod_formats::text::decode(&bytes))
+        .filter_map(|profile| {
+            let bytes =
+                std::fs::read(open.profile_dir(&profile).join("modlist.txt")).unwrap_or_default();
+            let listed = nvmod_formats::Modlist::parse(&nvmod_formats::text::decode(&bytes))
                 .entries
                 .iter()
-                .any(|e| e.name.eq_ignore_ascii_case(name))
+                .any(|e| e.name.eq_ignore_ascii_case(name));
+            let versions = raul_core::versions::versions_holding(&open, &profile, name);
+            (listed || versions > 0).then_some(Holder { profile, versions })
         })
         .collect()
 }
@@ -241,6 +254,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_removal_names_the_profiles_that_list_the_mod_or_hold_it_in_a_version_with_the_counts() {
+        use nvmod_testkit::{BaseBuilder, TempDir};
+        let base = TempDir::new("holders-base");
+        BaseBuilder::steam().write(base.path());
+        let inst = TempDir::new("holders-inst");
+        let root = inst.path().join("fnv");
+        let instance = NvmodInstance::create(&root, base.path()).unwrap();
+        for p in ["Default", "Hardcore", "Empty"] {
+            if !instance.profile_dir(p).is_dir() {
+                instance.create_profile(p).unwrap();
+            }
+        }
+        write(&root, "mods/Alpha/a.esp", b"x");
+        write(&root, "profiles/Default/modlist.txt", b"+Alpha\n");
+        write(&root, "profiles/Hardcore/modlist.txt", b"+Alpha\n");
+        write(&root, "profiles/Empty/modlist.txt", b"");
+        let open = NvmodInstance::open(&root).unwrap();
+        raul_core::versions::save(&open, "Default", "One", 1_794_657_600).unwrap();
+        raul_core::versions::save(&open, "Default", "Two", 1_794_657_700).unwrap();
+        // Hardcore lists it but has no version; Empty has neither; a later edit leaves Default's versions as saved.
+        write(&root, "profiles/Default/modlist.txt", b"");
+        assert_eq!(
+            removal_holders(&root, "alpha"),
+            [
+                Holder {
+                    profile: "Default".into(),
+                    versions: 2
+                },
+                Holder {
+                    profile: "Hardcore".into(),
+                    versions: 0
+                },
+            ]
+        );
+        assert!(removal_holders(&root, "Nobody").is_empty());
+        assert!(removal_holders(&inst.path().join("not-an-instance"), "Alpha").is_empty());
     }
 
     #[test]

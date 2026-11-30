@@ -816,6 +816,17 @@ pub fn date_text(ms: u64) -> String {
     format!("{day} {name} {year}")
 }
 
+/// What the delete dialog says of a profile that loses the Mod: `Beautiful · 2 versions`, `Mine · 1 version`,
+/// `Hardcore · No version uses it`.
+pub fn removal_line(profile: &str, versions: usize) -> String {
+    let counted = match versions {
+        0 => "No version uses it".to_owned(),
+        1 => "1 version".to_owned(),
+        n => format!("{n} versions"),
+    };
+    format!("{profile} · {counted}")
+}
+
 /// The header's state line: how many of the Mods are on, as `10 of 15 on`.
 pub fn on_of_text(on: usize, all: usize) -> String {
     format!("{on} of {all} on")
@@ -824,6 +835,13 @@ pub fn on_of_text(on: usize, all: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_delete_dialog_says_how_many_versions_of_a_profile_hold_the_mod() {
+        assert_eq!(removal_line("Hardcore", 0), "Hardcore · No version uses it");
+        assert_eq!(removal_line("Mine", 1), "Mine · 1 version");
+        assert_eq!(removal_line("Beautiful", 12), "Beautiful · 12 versions");
+    }
 
     #[test]
     fn add_on_mods_are_marked_by_name_whether_the_list_comes_first_or_last() {
