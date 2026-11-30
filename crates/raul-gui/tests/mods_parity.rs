@@ -391,8 +391,8 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
     assert!(has(&h, "Done Extender"));
     assert!(has(&h, "Built in"));
     assert!(has(&h, "In progress"));
-    // Tale of Two Wastelands is not added: its row says so and Add… opens the TTW flow.
-    assert!(has(&h, "Not added"));
+    // Tale of Two Wastelands is not installed: its row says so and Add… opens the TTW flow.
+    assert!(has(&h, "Not installed"));
     click(&mut h, "Add…");
     settle(&mut h);
     assert!(
@@ -430,7 +430,7 @@ fn the_ttw_row_is_pinned_with_its_real_state_and_its_switch_changes_the_mod_list
     let mut h = f.app(f.exec());
     until(&mut h, "the facts", |h| has(h, "3.4"));
     assert!(has(&h, "Bundle"));
-    assert!(!has(&h, "Not added"));
+    assert!(!has(&h, "Not installed"));
     click(&mut h, "Tale of Two Wastelands");
     assert!(has(&h, "Fallout 3 and its DLC inside New Vegas"));
     assert!(has(&h, "Plain New Vegas. TTW stays installed."));

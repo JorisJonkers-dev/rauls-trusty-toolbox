@@ -79,7 +79,7 @@ crate::texts!(TEXTS {
     ROW_NEW_VEGAS = "Fallout: New Vegas";
     ROW_STORAGE = "Toolbox storage";
     ROW_TTW = "Tale of Two Wastelands";
-    MARK_NOT_ADDED = "Not added";
+    MARK_NOT_ADDED = "Not installed";
     ROW_LOAD_ORDER = "Load order";
     ROW_LOD = "LOD";
     DETAIL_GAME_NOT_SET = "Not set. Point the Toolbox at your game.";

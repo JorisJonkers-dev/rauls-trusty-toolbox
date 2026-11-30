@@ -280,7 +280,7 @@ impl Fixture {
 
 /// Leaves the first-run wizard, which has no sidebar, with the number key of the first page.
 fn leave_setup(h: &mut Harness<'static, App>) {
-    if h.query_by_label_contains("Setup · step").is_some() {
+    if h.query_by_label("Leave setup").is_some() {
         h.key_press(egui::Key::Num1);
         settle(h);
     }

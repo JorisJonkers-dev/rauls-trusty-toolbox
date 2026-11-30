@@ -181,7 +181,7 @@ fn settle(h: &mut Harness<'static, App>) {
     h.run_steps(8);
     // The first-run wizard fills the window without the sidebar and has no Skip button (the demo has none): leave it
     // as a player can, with the number key of the first page, to reach the pages.
-    if h.query_by_label_contains("Setup · step").is_some() {
+    if h.query_by_label("Leave setup").is_some() {
         h.key_press(eframe::egui::Key::Num1);
         h.run_steps(8);
     }

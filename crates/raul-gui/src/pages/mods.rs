@@ -89,7 +89,7 @@ crate::texts!(TEXTS {
     TTW_NAME = "Tale of Two Wastelands";
     TTW_SUB = "Fallout 3 inside New Vegas";
     TTW_BUNDLE = "Bundle";
-    TTW_NOT_ADDED = "Not added";
+    TTW_NOT_ADDED = "Not installed";
     TTW_ADD = "Add…";
     TTW_SWITCH_ON = "Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.";
     TTW_SWITCH_OFF = "Tale of Two Wastelands disabled";

@@ -36,7 +36,7 @@ crate::texts!(TEXTS {
     BROWSE = "Browse…";
     NO_DIALOG = "No file dialog can open here. Type the path in the field instead.";
     LABEL_TTW_MOD = "Tale of Two Wastelands";
-    MARK_ADDED = "Added";
+    MARK_ADDED = "Installed";
     SHOW_IN_MODS = "Show in Mods";
     NOT_FOUND = "No {game} folder found.";
     SECTION_GAMES = "Game installations";
@@ -1820,7 +1820,7 @@ mod tests {
     fn once_ttw_is_a_mod_the_games_list_shows_it_added_and_the_installer_stays_reachable() {
         let h = window("ttw-added");
         assert!(h.query_by_label(LABEL_TTW_MOD).is_some());
-        assert!(h.query_by_label(MARK_ADDED).is_some());
+        assert!(h.query_all_by_label(MARK_ADDED).next().is_some());
         assert!(h.query_by_label(SHOW_IN_MODS).is_some());
         assert!(h.query_all_by_label(LABEL_TTW_PACKAGE).count() > 0);
     }

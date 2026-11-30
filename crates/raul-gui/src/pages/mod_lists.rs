@@ -73,8 +73,8 @@ crate::texts!(TEXTS {
     ML_D_NOTE = "Note";
     ML_D_OFF = "Switched off";
     ML_TTW_TITLE = "{list} needs Tale of Two Wastelands";
-    ML_TTW_BODY = "Add it first, then install the list.";
-    ML_ADD_TTW = "Add TTW…";
+    ML_TTW_BODY = "Install it first, then install the list.";
+    ML_ADD_TTW = "Install TTW…";
     ML_WATCH_TITLE = "Watching your Downloads folder";
     ML_WATCH_BODY = "A file is used when its name, size and checksum match the list. Other files are left alone.";
     ML_STOP_WATCHING = "Stop watching";
