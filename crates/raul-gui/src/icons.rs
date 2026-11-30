@@ -663,27 +663,28 @@ pub fn paint_styled(
                 p.circle_filled(*end, width / 2.0, colour);
             }
         }
-        // The demo's joins are round: egui's are mitred, which draws a sharp turn as a spike, so a disc of the
-        // stroke's width goes on every vertex that turns sharply.
-        let n = points.len();
-        for i in 0..n {
-            let (prev, next) = match (i, piece.closed) {
-                (0, true) => (points[n - 1], points[1 % n]),
-                (_, true) => (points[i - 1], points[(i + 1) % n]),
-                (i, false) if i > 0 && i + 1 < n => (points[i - 1], points[i + 1]),
-                _ => continue,
-            };
-            let (a, b) = (points[i] - prev, next - points[i]);
-            if a.length() > 0.01 && b.length() > 0.01 && a.normalized().dot(b.normalized()) < 0.8 {
-                p.circle_filled(points[i], width / 2.0, colour);
-            }
+        // The demo's joins are round, egui's are mitred and draw a sharp turn as a spike. So the line is cut at every
+        // vertex that turns sharply, each piece is stroked on its own and a disc of the stroke's width joins them.
+        let mut line = points.clone();
+        if piece.closed
+            && let Some(first) = points.first()
+        {
+            line.push(*first);
         }
         let stroke = Stroke::new(width, colour);
-        p.add(if piece.closed {
-            Shape::closed_line(points, stroke)
-        } else {
-            Shape::line(points, stroke)
-        });
+        let mut start = 0;
+        for i in 1..line.len().saturating_sub(1) {
+            let (a, b) = (line[i] - line[i - 1], line[i + 1] - line[i]);
+            if a.length() > 0.01 && b.length() > 0.01 && a.normalized().dot(b.normalized()) < 0.8 {
+                p.add(Shape::line(line[start..=i].to_vec(), stroke));
+                p.circle_filled(line[i], width / 2.0, colour);
+                start = i;
+            }
+        }
+        p.add(Shape::line(line[start..].to_vec(), stroke));
+        if piece.closed {
+            p.circle_filled(line[0], width / 2.0, colour);
+        }
     }
 }
 

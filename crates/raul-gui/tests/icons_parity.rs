@@ -308,7 +308,7 @@ fn an_icon_keeps_the_demos_stroke_on_its_grid_at_every_size_and_keeps_its_curves
     );
     let wrench = path_widths(24.0, Icon::Settings);
     assert!(
-        wrench.iter().any(|(n, _)| *n >= 40),
+        wrench.iter().map(|(n, _)| *n).sum::<usize>() >= 40,
         "the wrench's arcs: {wrench:?}"
     );
 }
