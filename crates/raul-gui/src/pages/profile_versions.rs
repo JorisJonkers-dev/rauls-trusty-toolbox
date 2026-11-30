@@ -9,16 +9,15 @@
 use super::settings::{Pending, error_block, failure_of, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
-use crate::dialog::{Answer, Dialog, NameField};
+use crate::changes::Unsaved;
+use crate::dialog::{Answer, Dialog};
 use crate::icons::Icon;
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
-use raul_ui_model::changes::Line;
-use raul_ui_model::dialog::Named;
+use raul_ui_model::changes::Snapshot;
 use raul_ui_model::pages::profile_versions::{
-    Listed, Saved, create_body, delete_command, delete_cost, discard_command, header_line,
-    list_command, mods_line, parse_list, plugins_line, revert_body, revert_command, save_command,
-    saved_on, stability_tag, update_command, version_size,
+    ContentsDoc, Listed, Saved, delete_command, delete_cost, header_line, list_command, mods_line,
+    parse_list, plugins_line, revert_body, revert_command, saved_on, version_size,
 };
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::Output;
@@ -34,14 +33,6 @@ crate::texts!(TEXTS {
     REVERT = "Revert…";
     USE = "Use this version…";
     DELETE_VERSION = "Delete version…";
-    CHANGED = "You have unsaved changes";
-    CHANGED_NOTE = "Nothing is a version until you save it.";
-    DISCARD_ALL = "Discard all";
-    CREATE_NEW = "Create new version…";
-    SAVE_TO = "Save to {name}";
-    CREATE_TITLE = "Create new version";
-    CREATE_OK = "Create";
-    NAME_LABEL = "Name";
     REVERT_TITLE = "Revert to {name}?";
     REVERT_OK = "Revert";
     USE_TITLE = "Go to {name}?";
@@ -57,10 +48,6 @@ crate::texts!(TEXTS {
     NO_TEST = "No test";
     STABLE = "Stable";
     NOT_TESTED = "Not tested";
-    FILE_OTHER = "Other files";
-    FILE_ADDED = "added";
-    FILE_CHANGED = "changed";
-    FILE_REMOVED = "removed";
 });
 
 crate::errors!(ERRORS {
@@ -93,7 +80,6 @@ enum Job {
 const REVERT_DIALOG: &str = "versions-revert";
 const USE_DIALOG: &str = "versions-use";
 const DELETE_DIALOG: &str = "versions-delete";
-const CREATE_DIALOG: &str = "versions-create";
 
 /// Where the page is: nothing read yet, the versions, or why they could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -164,7 +150,10 @@ impl ProfileVersions {
         for (job, result) in self.pending.finished(cx.jobs) {
             match (job, result) {
                 (Job::List, Ok(out)) => match parse_list(&out.stdout) {
-                    Ok(listed) => self.load = Load::Read(Box::new(listed)),
+                    Ok(listed) => {
+                        set_bar(cx, &listed);
+                        self.load = Load::Read(Box::new(listed));
+                    }
                     Err(why) => self.load = Load::Failed(why),
                 },
                 (Job::List, Err(why)) => self.load = Load::Failed(why),
@@ -192,11 +181,6 @@ impl ProfileVersions {
                 self.change_target(cx, delete_command);
             }
             self.target = None;
-        }
-        if let Some(name) = cx.dialogs.take_name(CREATE_DIALOG)
-            && let Some(instance) = cx.shell.instance.clone()
-        {
-            self.run(cx, Job::Change, &save_command(&instance, &name));
         }
     }
 
@@ -308,42 +292,9 @@ impl ProfileVersions {
             );
         }
         if open {
-            ui.horizontal(|ui| {
-                ui.add_space(GUTTER + 16.0);
-                egui::Grid::new(("version-details", version.id.as_str()))
-                    .num_columns(2)
-                    .spacing([28.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new(MODS).color(t.muted.color()));
-                        ui.label(mods_line(version));
-                        ui.end_row();
-                        ui.label(RichText::new(PLUGINS).color(t.muted.color()));
-                        ui.label(plugins_line(version));
-                        ui.end_row();
-                        ui.label(RichText::new(STABILITY).color(t.muted.color()));
-                        ui.label(if version.stable { PASSED } else { NO_TEST });
-                        ui.end_row();
-                    });
-            });
+            details(ui, &t, version);
         }
-        // The timeline: a line that joins this version to its neighbours, and the dot of its stability.
-        let line_x = rect.left() - GUTTER + 10.0;
-        let end = ui.cursor().top();
-        let from = if first { rect.center().y } else { rect.top() - ITEM_GAP };
-        let to = if last { rect.center().y } else { end + ITEM_GAP };
-        let painter = ui.painter();
-        painter.line_segment(
-            [egui::pos2(line_x, from), egui::pos2(line_x, to)],
-            egui::Stroke::new(2.0, t.line.color()),
-        );
-        let dot = egui::pos2(line_x, rect.center().y);
-        let (fill, ring) = if version.stable {
-            (t.ok.color(), t.raise.color())
-        } else {
-            (t.ctl.color(), t.raise.color())
-        };
-        painter.circle_filled(dot, DOT_RADIUS, fill);
-        painter.circle_stroke(dot, DOT_RADIUS - 2.0, egui::Stroke::new(1.0, ring));
+        paint_timeline(ui, &t, rect, first, last, version.stable);
         ui.add_space(ITEM_GAP);
         if let Some(id) = ask {
             self.target = Some(version.id.clone());
@@ -372,115 +323,93 @@ impl ProfileVersions {
             cx.dialogs.open(dialog);
         }
     }
-
-    /// The changes since the current version, mod by mod, in the sections the demo's View changes list uses, with
-    /// what to do about them. A file the mod model does not read is listed by its file.
-    fn changes(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, listed: &Listed) {
-        let t = *cx.tokens;
-        let current = listed.current.as_ref().map(|c| c.name.clone());
-        let changes = listed.changes();
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(CHANGED).strong());
-            ui.label(RichText::new(CHANGED_NOTE).color(t.muted.color()));
-            match &changes {
-                Some(changes) if !changes.is_empty() => {
-                    for section in changes.sections() {
-                        ui.add_space(8.0);
-                        widgets::section_header(
-                            ui,
-                            &format!("{} ({})", section.kind.title(), section.lines.len()),
-                        );
-                        for line in &section.lines {
-                            Row {
-                                title: &line.name,
-                                sub: None,
-                                selected: false,
-                            }
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(line_value(line)).color(t.muted.color()),
-                                );
-                            });
-                        }
-                    }
-                }
-                _ => {
-                    for d in &listed.differences {
-                        let how = match d.kind.as_str() {
-                            "added" => FILE_ADDED,
-                            "removed" => FILE_REMOVED,
-                            _ => FILE_CHANGED,
-                        };
-                        ui.label(format!("{}: {how}", file_label(&d.path)));
-                    }
-                }
-            }
-            ui.add_space(6.0);
-            let busy = self.pending.is_empty();
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(busy, |ui| {
-                    if widgets::small_button(ui, ButtonKind::Quiet, DISCARD_ALL).clicked()
-                        && let Some(instance) = cx.shell.instance.clone()
-                    {
-                        self.run(cx, Job::Change, &discard_command(&instance));
-                    }
-                    if widgets::small_button(ui, ButtonKind::Ghost, CREATE_NEW).clicked() {
-                        cx.dialogs.open(create_dialog(listed));
-                    }
-                    if let Some(name) = &current
-                        && widgets::small_button(
-                            ui,
-                            ButtonKind::Primary,
-                            &SAVE_TO.replace("{name}", name),
-                        )
-                        .clicked()
-                        && let Some(instance) = cx.shell.instance.clone()
-                    {
-                        self.run(cx, Job::Change, &update_command(&instance));
-                    }
-                });
-            });
-        });
-        ui.add_space(12.0);
-    }
 }
 
-/// What a line of the changes list says: `from → to`, or just `to` when there is no value before.
-fn line_value(line: &Line) -> String {
-    match &line.from {
-        Some(from) => format!("{from} → {}", line.to),
-        None => line.to.clone(),
-    }
+/// Sets the changes bar and its dialog from what the Profile holds against its current version.
+fn set_bar(cx: &mut PageCx<'_>, listed: &Listed) {
+    cx.shell.unsaved = bar_of(listed);
 }
 
-/// The name dialog that makes a new version.
-fn create_dialog(listed: &Listed) -> Dialog {
-    let current = listed
-        .current
+/// The changes bar's state for a Profile read from `raul versions`: the changes against the current version, mod by
+/// mod. No bar when there is no version to compare with or nothing has changed.
+pub fn bar_of(listed: &Listed) -> Option<Unsaved> {
+    let (Some(current), Some(live)) = (listed.current.as_ref(), listed.live.as_ref()) else {
+        return None;
+    };
+    if listed.changed != Some(true) || listed.changes().is_none_or(|c| c.is_empty()) {
+        return None;
+    }
+    let current_snapshot = listed
+        .current_contents
         .as_ref()
-        .map_or_else(String::new, |c| c.name.clone());
-    Dialog::name(
-        CREATE_DIALOG,
-        CREATE_TITLE,
-        Some(&create_body(&current)),
-        CREATE_OK,
-        NameField {
-            label: NAME_LABEL.to_owned(),
-            value: String::new(),
-            existing: listed.versions.iter().map(|v| v.name.clone()).collect(),
-            current: None,
-            named: Named::Version,
-        },
-    )
+        .map_or_else(Snapshot::default, ContentsDoc::snapshot);
+    let mut unsaved = Unsaved::new(
+        listed.profile.clone(),
+        current.name.clone(),
+        listed.versions.iter().map(|v| v.name.clone()).collect(),
+        current_snapshot,
+        live.snapshot(),
+    );
+    unsaved.real = true;
+    Some(unsaved)
 }
 
-/// What a changed file is called when the mod model does not read it: an INI file by its name, the rest as other files.
-fn file_label(path: &str) -> &str {
-    if path.to_ascii_lowercase().ends_with(".ini") {
-        path
+/// The details of an opened version: what it lists and whether it passed a test (the demo's `.mdet`).
+fn details(ui: &mut egui::Ui, t: &crate::theme::Tokens, version: &Saved) {
+    ui.horizontal(|ui| {
+        ui.add_space(GUTTER + 16.0);
+        egui::Grid::new(("version-details", version.id.as_str()))
+            .num_columns(2)
+            .spacing([28.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new(MODS).color(t.muted.color()));
+                ui.label(mods_line(version));
+                ui.end_row();
+                ui.label(RichText::new(PLUGINS).color(t.muted.color()));
+                ui.label(plugins_line(version));
+                ui.end_row();
+                ui.label(RichText::new(STABILITY).color(t.muted.color()));
+                ui.label(if version.stable { PASSED } else { NO_TEST });
+                ui.end_row();
+            });
+    });
+}
+
+/// The timeline beside a version: the line that joins it to its neighbours, and its dot, filled when it passed a
+/// test (the demo's `.tl`).
+fn paint_timeline(
+    ui: &mut egui::Ui,
+    t: &crate::theme::Tokens,
+    rect: egui::Rect,
+    first: bool,
+    last: bool,
+    stable: bool,
+) {
+    let line_x = rect.left() - GUTTER + 10.0;
+    let end = ui.cursor().top();
+    let from = if first {
+        rect.center().y
     } else {
-        FILE_OTHER
-    }
+        rect.top() - ITEM_GAP
+    };
+    let to = if last {
+        rect.center().y
+    } else {
+        end + ITEM_GAP
+    };
+    let painter = ui.painter();
+    painter.line_segment(
+        [egui::pos2(line_x, from), egui::pos2(line_x, to)],
+        egui::Stroke::new(2.0, t.line.color()),
+    );
+    let dot = egui::pos2(line_x, rect.center().y);
+    let fill = if stable { t.ok.color() } else { t.ctl.color() };
+    painter.circle_filled(dot, DOT_RADIUS, fill);
+    painter.circle_stroke(
+        dot,
+        DOT_RADIUS - 2.0,
+        egui::Stroke::new(1.0, t.raise.color()),
+    );
 }
 
 impl Page for ProfileVersions {
@@ -503,6 +432,10 @@ impl Page for ProfileVersions {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        if cx.shell.versions_due {
+            cx.shell.versions_due = false;
+            self.read(cx);
+        }
         if !self.asked {
             self.read(cx);
         }
@@ -524,9 +457,6 @@ impl Page for ProfileVersions {
                 error_block(ui, &t, &LIST_FAILED, Some(&why));
             }
             Load::Read(listed) => {
-                if listed.changed == Some(true) {
-                    self.changes(ui, cx, &listed);
-                }
                 widgets::section_header(ui, &format!("{LIST_HEAD} · {NEWEST_FIRST}"));
                 let rows = listed.newest_first();
                 let count = rows.len();
@@ -563,8 +493,10 @@ fn sample(changed: bool) -> Listed {
 
 /// The page of the Profile in its states, for the window's pictures.
 pub fn fixtures() -> Vec<Fixture> {
+    let mut changed = Fixture::new("changed", ProfileVersions::with(sample(true)));
+    changed.shell.unsaved = bar_of(&sample(true));
     vec![
         Fixture::new("versions", ProfileVersions::with(sample(false))),
-        Fixture::new("changed", ProfileVersions::with(sample(true))),
+        changed,
     ]
 }

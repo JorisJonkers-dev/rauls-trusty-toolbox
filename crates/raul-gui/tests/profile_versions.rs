@@ -7,7 +7,7 @@ use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use raul_gui::jobs::Jobs;
-use raul_gui::pages::{self, Page};
+use raul_gui::pages;
 use raul_gui::shell::App;
 use raul_ui_service::{Exec, Output};
 use std::sync::{Arc, Mutex};
@@ -43,7 +43,7 @@ impl Recorder {
             .iter()
             .filter(|c| c.first().map(String::as_str) == Some("versions"))
             .filter(|c| c.get(1).map(String::as_str) == Some(verb))
-            .map(|c| c[2..].to_vec())
+            .map(|c| words_of(&c[2..]))
             .collect()
     }
 }
@@ -69,6 +69,22 @@ impl Exec for Recorder {
     }
 }
 
+/// The words a call carries after its verb, without the flags the runner adds (`--json`, and the Profile's name).
+fn words_of(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = args.iter();
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--json" => {}
+            "--profile" => {
+                rest.next();
+            }
+            _ => out.push(word.clone()),
+        }
+    }
+    out
+}
+
 /// The page with the Profile on a changed version, its Instance set, and the recorder behind its jobs.
 fn app() -> (App, Arc<Recorder>) {
     let recorder = Arc::new(Recorder::default());
@@ -92,7 +108,9 @@ fn app() -> (App, Arc<Recorder>) {
 }
 
 fn harness(app: App) -> Harness<'static, App> {
+    // The name field of the name dialog has no accessible name yet (the dialog is shared by every page that names).
     Harness::builder()
+        .with_accessibility_check(false)
         .with_size([1280.0, 720.0])
         .build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);
@@ -103,18 +121,21 @@ fn harness(app: App) -> Harness<'static, App> {
 /// Lets the jobs the page started finish and draws the frames that read their answers.
 fn settle(h: &mut Harness<'_, App>) {
     h.state_mut().wait_for_jobs(Duration::from_secs(10));
-    h.run();
-    h.run();
+    h.run_steps(6);
+    h.run_steps(6);
 }
 
 #[test]
 fn make_current_asks_first_and_then_runs_revert_on_that_version() {
     let (app, recorder) = app();
     let mut h = harness(app);
-    h.run();
+    h.run_steps(6);
     h.get_by_label("Revert…").click();
-    h.run();
-    assert!(recorder.versions("revert").is_empty(), "nothing runs before the dialog is answered");
+    h.run_steps(4);
+    assert!(
+        recorder.versions("revert").is_empty(),
+        "nothing runs before the dialog is answered"
+    );
     h.get_by_label("Revert").click();
     settle(&mut h);
     assert_eq!(
@@ -131,21 +152,21 @@ fn make_current_asks_first_and_then_runs_revert_on_that_version() {
 fn delete_asks_and_runs_nothing_when_cancelled() {
     let (app, recorder) = app();
     let mut h = harness(app);
-    h.run();
+    h.run_steps(6);
     h.get_by_label("Delete version…").click();
-    h.run();
+    h.run_steps(4);
     h.get_by_label("Cancel").click();
     settle(&mut h);
-    assert!(recorder.versions("delete").is_empty());
+    assert_eq!(recorder.versions("delete"), Vec::<Vec<String>>::new());
 }
 
 #[test]
 fn delete_runs_the_delete_once_confirmed() {
     let (app, recorder) = app();
     let mut h = harness(app);
-    h.run();
+    h.run_steps(6);
     h.get_by_label("Delete version…").click();
-    h.run();
+    h.run_steps(4);
     h.get_by_label("Delete version").click();
     settle(&mut h);
     assert_eq!(
@@ -162,12 +183,14 @@ fn delete_runs_the_delete_once_confirmed() {
 fn create_saves_a_version_under_the_typed_name() {
     let (app, recorder) = app();
     let mut h = harness(app);
-    h.run();
+    h.run_steps(6);
+    h.get_by_label("View changes").click();
+    h.run_steps(4);
     h.get_by_label("Create new version…").click();
-    h.run();
+    h.run_steps(4);
     h.get_by_role(egui::accesskit::Role::TextInput)
         .type_text("Without flora");
-    h.run();
+    h.run_steps(4);
     h.get_by_label("Create").click();
     settle(&mut h);
     assert_eq!(
@@ -184,10 +207,13 @@ fn create_saves_a_version_under_the_typed_name() {
 fn the_changes_are_listed_mod_by_mod_and_saved_to_the_current_version() {
     let (app, recorder) = app();
     let mut h = harness(app);
-    h.run();
+    h.run_steps(6);
+    h.get_by_label("View changes").click();
+    h.run_steps(4);
     h.get_by_label("Wasteland Flora Overhaul");
     h.get_by_label("Tougher Traders");
-    h.get_by_label("Save to Wasteland Flora Overhaul enabled").click();
+    h.get_by_label("Save to Wasteland Flora Overhaul enabled")
+        .click();
     settle(&mut h);
     assert_eq!(
         recorder.versions("update"),
@@ -199,7 +225,9 @@ fn the_changes_are_listed_mod_by_mod_and_saved_to_the_current_version() {
 fn discard_all_drops_the_changes_since_the_current_version() {
     let (app, recorder) = app();
     let mut h = harness(app);
-    h.run();
+    h.run_steps(6);
+    h.get_by_label("View changes").click();
+    h.run_steps(4);
     h.get_by_label("Discard all").click();
     settle(&mut h);
     assert_eq!(

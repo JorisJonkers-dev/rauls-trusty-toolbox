@@ -157,11 +157,16 @@ fn version_pictures(out: &Path) -> Result<(), String> {
             .find(|f| f.name == "changed" && f.page.view().slug() == "profile-versions")
             .ok_or("the Versions page has a changed fixture")
     };
-    for (name, open) in [
-        ("versions-changed-720", None),
-        ("versions-revert-720", Some("Revert…")),
-        ("versions-delete-720", Some("Delete version…")),
-        ("versions-create-720", Some("Create new version…")),
+    // Each state: the labels to press in turn, then the picture.
+    for (name, presses) in [
+        ("versions-changed-720", &[][..]),
+        ("versions-changes-720", &["View changes"][..]),
+        ("versions-revert-720", &["Revert…"][..]),
+        ("versions-delete-720", &["Delete version…"][..]),
+        (
+            "versions-create-720",
+            &["View changes", "Create new version…"][..],
+        ),
     ] {
         let mut fixture = changed()?;
         fixture.shell.instance = Some("/synthetic/instance".to_owned());
@@ -172,14 +177,14 @@ fn version_pictures(out: &Path) -> Result<(), String> {
                 App::fixture(fixture, jobs())
             });
         h.run();
-        if let Some(label) = open {
+        for label in presses {
             h.get_by_label(label).click();
             h.run_steps(4);
-            if name == "versions-create-720" {
-                h.get_by_role(egui::accesskit::Role::TextInput)
-                    .type_text("Without flora");
-                h.run_steps(4);
-            }
+        }
+        if name == "versions-create-720" {
+            h.get_by_role(egui::accesskit::Role::TextInput)
+                .type_text("Without flora");
+            h.run_steps(4);
         }
         save(&mut h, &out.join("profile-versions"), name)?;
     }

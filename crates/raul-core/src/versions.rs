@@ -712,11 +712,9 @@ pub fn contents_of(dir: &Path) -> Contents {
                     .strip_suffix("_separator")
                     .unwrap_or(&entry.name)
                     .to_owned();
-                contents.membership.extend(
-                    pending
-                        .drain(..)
-                        .map(|mod_name| (mod_name, id.clone())),
-                );
+                contents
+                    .membership
+                    .extend(pending.drain(..).map(|mod_name| (mod_name, id.clone())));
                 contents.groups.push((id, name));
             }
         }
@@ -803,7 +801,6 @@ mod tests {
         BTreeSet::new()
     }
 
-
     #[test]
     fn contents_read_the_mods_groups_membership_plugins_and_tale_of_a_folder() {
         let dir = TempDir::new("contents");
@@ -840,7 +837,10 @@ mod tests {
             [
                 ("Alpha".to_owned(), "Gameplay_separator".to_owned()),
                 ("Beta".to_owned(), "Gameplay_separator".to_owned()),
-                ("Tale of Two Wastelands".to_owned(), "Fixes_separator".to_owned()),
+                (
+                    "Tale of Two Wastelands".to_owned(),
+                    "Fixes_separator".to_owned()
+                ),
             ]
         );
         assert_eq!(

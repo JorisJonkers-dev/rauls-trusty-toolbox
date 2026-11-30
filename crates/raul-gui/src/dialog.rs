@@ -181,6 +181,20 @@ pub struct Dialogs {
     focus_pending: bool,
 }
 
+/// The rows of a dialog that carry a red tag at their end, such as "This version" with "Deleted".
+fn tag_rows(ui: &mut egui::Ui, rows: &[(String, String)]) {
+    for (label, tag) in rows {
+        crate::widgets::Row {
+            title: label,
+            sub: None,
+            selected: false,
+        }
+        .show(ui, |ui| {
+            crate::widgets::tag(ui, crate::widgets::Tone::Err, tag);
+        });
+    }
+}
+
 impl Dialogs {
     /// Opens `dialog`. A dialog that is already open is replaced and counts as closed, unless it is busy: then the
     /// new one is not opened and counts as closed itself.
@@ -295,16 +309,7 @@ impl Dialogs {
                         );
                     }
                 }
-                for (label, tag) in &dialog.tag_rows {
-                    crate::widgets::Row {
-                        title: label,
-                        sub: None,
-                        selected: false,
-                    }
-                    .show(ui, |ui| {
-                        crate::widgets::tag(ui, crate::widgets::Tone::Err, tag);
-                    });
-                }
+                tag_rows(ui, &dialog.tag_rows);
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(action) = &dialog.action {

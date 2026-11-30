@@ -199,6 +199,7 @@ mod tests {
                 Group::Mods,
                 Group::Mods,
                 Group::Mods,
+                Group::Mods,
                 Group::System,
                 Group::System,
                 Group::System

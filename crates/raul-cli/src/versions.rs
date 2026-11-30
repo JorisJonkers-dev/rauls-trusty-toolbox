@@ -259,7 +259,8 @@ fn version_listed(
     doc["plugins"] = json!(held.active_plugins());
     doc["tale"] = json!(held.tale);
     // The stable point says whether the setup in force passed a test: only the current version can be known stable.
-    let stable = status.current.as_ref().is_some_and(|c| c.id == v.id) && stable_now(instance, profile);
+    let stable =
+        status.current.as_ref().is_some_and(|c| c.id == v.id) && stable_now(instance, profile);
     doc["stable"] = json!(stable);
     doc
 }
@@ -269,7 +270,9 @@ fn stable_now(instance: &NvmodInstance, profile: &str) -> bool {
     raul_core::stable_point::get(&instance.root, profile)
         .ok()
         .flatten()
-        .is_some_and(|point| point.journal == raul_core::stable_point::current_position(&instance.root))
+        .is_some_and(|point| {
+            point.journal == raul_core::stable_point::current_position(&instance.root)
+        })
 }
 
 /// The contents of a version's snapshot, read from its folder.

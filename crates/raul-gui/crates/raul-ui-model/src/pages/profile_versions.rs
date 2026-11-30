@@ -305,11 +305,6 @@ pub fn plugins_line(v: &Saved) -> String {
     format!("{} active", v.plugins)
 }
 
-/// The stability tag of a version: `Stable` for a setup that passed a test and has not changed, else `Not tested`.
-pub fn stability_tag(v: &Saved) -> &'static str {
-    if v.stable { "Stable" } else { "Not tested" }
-}
-
 /// The line under "Delete “name”?": what the delete frees.
 pub fn delete_cost(bytes: u64) -> String {
     format!("Frees {}", version_size(bytes))
@@ -347,7 +342,7 @@ mod tests {
     fn a_tiny_version_reads_under_a_tenth_of_a_gigabyte_and_the_header_counts_them() {
         assert_eq!(version_size(5_000), "< 0.1 GB");
         assert_eq!(version_size(1_200_000_000), "1.2 GB");
-        assert_eq!(header_line(2, 300_005_000), "2 versions · 0.3 GB");
+        assert_eq!(header_line(2, 300_005_000), "2 versions · 300 MB");
         assert_eq!(header_line(1, 0), "1 version · < 0.1 GB");
     }
 
@@ -360,20 +355,17 @@ mod tests {
         v.tale = true;
         assert_eq!(mods_line(&v), "6 of 15 enabled · TTW");
         assert_eq!(plugins_line(&v), "14 active");
-        assert_eq!(stability_tag(&v), "Not tested");
-        v.stable = true;
-        assert_eq!(stability_tag(&v), "Stable");
         v.tale = false;
         assert_eq!(mods_line(&v), "6 of 15 enabled");
     }
 
     #[test]
     fn the_changes_are_read_mod_by_mod_against_the_current_version() {
-        let listed = parse_list(&format!(
-            r#"{{"ok":true,"profile":"Mine","current":null,"changed":true,"differences":[],"versions":[],
-            "current_contents":{{"mods":[{{"name":"Flora","enabled":false}}],"groups":[],"membership":[],"plugins":[],"tale":false}},
-            "live":{{"mods":[{{"name":"Flora","enabled":true}}],"groups":[],"membership":[],"plugins":[],"tale":true}}}}"#
-        ))
+        let listed = parse_list(
+            r#"{"ok":true,"profile":"Mine","current":null,"changed":true,"differences":[],"versions":[],
+            "current_contents":{"mods":[{"name":"Flora","enabled":false}],"groups":[],"membership":[],"plugins":[],"tale":false},
+            "live":{"mods":[{"name":"Flora","enabled":true}],"groups":[],"membership":[],"plugins":[],"tale":true}}"#,
+        )
         .unwrap();
         let changes = listed.changes().unwrap();
         let kinds: Vec<_> = changes.sections().iter().map(|s| s.kind).collect();

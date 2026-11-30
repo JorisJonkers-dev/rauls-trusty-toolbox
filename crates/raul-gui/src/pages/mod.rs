@@ -140,6 +140,8 @@ pub struct ShellState {
     /// What changed since the current version of the active profile: the changes bar and its dialog (ADR-0025).
     /// `None` while the profile has no version to compare with.
     pub unsaved: Option<crate::changes::Unsaved>,
+    /// Set when a change ran from the changes dialog, so the Versions page reads the Profile again when it is shown.
+    pub versions_due: bool,
 }
 
 impl ShellState {

@@ -218,9 +218,15 @@ fn list_says_what_the_profile_and_each_version_hold_mod_by_mod() {
             .collect()
     };
     let live = names(&list["live"]);
-    assert!(live.contains(&"Alpha".to_owned()) && live.contains(&"Beta".to_owned()), "{list}");
+    assert!(
+        live.contains(&"Alpha".to_owned()) && live.contains(&"Beta".to_owned()),
+        "{list}"
+    );
     let current = names(&list["current_contents"]);
-    assert!(current.contains(&"Alpha".to_owned()) && !current.contains(&"Beta".to_owned()), "{list}");
+    assert!(
+        current.contains(&"Alpha".to_owned()) && !current.contains(&"Beta".to_owned()),
+        "{list}"
+    );
     let version = &list["versions"][0];
     assert_eq!(version["stable"], Value::Bool(false));
     assert_eq!(version["mods"].as_u64(), Some(current.len() as u64));
