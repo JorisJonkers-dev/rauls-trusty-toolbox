@@ -36,6 +36,12 @@ impl ModList {
         }
     }
 
+    /// The list as TOML text, the form [`ModList::parse`] reads back.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        toml::to_string_pretty(self).unwrap_or_default()
+    }
+
     /// Every rule of the format that this list breaks, one sentence each.
     #[must_use]
     pub fn problems(&self) -> Vec<String> {

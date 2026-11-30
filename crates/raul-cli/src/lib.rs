@@ -13,6 +13,7 @@ mod modlist;
 mod modlist_export;
 mod modlist_fill;
 mod modlist_install;
+mod modlist_nexus;
 mod modlist_watch;
 mod stable;
 mod versions;
@@ -252,6 +253,11 @@ usage:
                               with modlist install. Finished files are not fetched again, so a run is safe to repeat.
                               --json prints one document at the end: what is in place, what is by hand, what failed, and
                               the install's own document. --dry-run fetches nothing and plans the install (install --dry-run)
+  raul modlist nexus <link> [--json] [--save] [--all-enabled]
+                              read a Nexus collection (a link to a New Vegas collection, with an optional /revisions/<n>)
+                              and say what it holds: its name, revision, mods, size and whether it needs Tale of Two
+                              Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
+                              collections folder, where modlist list and install find it; --all-enabled saves every Mod on
   raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).

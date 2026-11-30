@@ -62,6 +62,25 @@ pub fn disable_command(instance: &str, name: &str) -> Command {
     )
 }
 
+/// `raul mods enable|disable <mod>... --instance <dir>`: switches several Mods of the Profile as one change, so one
+/// journal entry takes all of them back. Used by the Collections page's "Enable all".
+pub fn switch_many_command(instance: &str, names: &[String], on: bool) -> Command {
+    let (id, verb) = if on {
+        ("mods-enable", "enable")
+    } else {
+        ("mods-disable", "disable")
+    };
+    let mut words = vec!["mods".to_owned(), verb.to_owned()];
+    words.extend(names.iter().cloned());
+    words.extend(["--instance".to_owned(), instance.to_owned()]);
+    Command {
+        id,
+        words,
+        head: 2,
+        writes: true,
+    }
+}
+
 /// `raul mods reorder <mod> --position <n> --instance <dir>`: the Mod ends at place `position` (1 is the highest
 /// priority).
 pub fn move_command(instance: &str, name: &str, position: usize) -> Command {
@@ -835,6 +854,18 @@ pub fn on_of_text(on: usize, all: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_several_mods_is_one_command_that_names_each_of_them() {
+        let names = ["A".to_owned(), "B".to_owned()];
+        let on = switch_many_command("/i", &names, true);
+        assert_eq!(on.id, "mods-enable");
+        assert_eq!(on.words, ["mods", "enable", "A", "B", "--instance", "/i"]);
+        assert!(on.writes);
+        let off = switch_many_command("/i", &names, false);
+        assert_eq!(off.id, "mods-disable");
+        assert_eq!(off.words[1], "disable");
+    }
 
     #[test]
     fn the_delete_dialog_says_how_many_versions_of_a_profile_hold_the_mod() {

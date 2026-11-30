@@ -5,6 +5,7 @@
 //!   never prints itself.
 //! * [`client`]: the [`NexusApi`] trait (validate, mod info, file list, md5 lookup, download link) and its
 //!   implementation over a [`Transport`], so tests use a fake transport and no network.
+//! * [`collection`]: Nexus collections, read through the GraphQL endpoint (ADR-0027) into a Mod list.
 //! * [`curl`]: the real [`Transport`]: `curl` through the Runner, with the key handed over on standard input.
 //! * [`redact`]: removes the key and `apikey` headers from any text before it is shown or logged.
 //!
@@ -12,6 +13,7 @@
 //! command line, and never shown.
 
 pub mod client;
+pub mod collection;
 pub mod curl;
 pub mod download;
 pub mod identity;

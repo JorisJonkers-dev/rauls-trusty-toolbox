@@ -420,6 +420,30 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        id: "modlist-export",
+        action: Action::Modlist,
+        words: &["export"],
+        flags: &["--instance", "--profile", "--name", "--id", "-o"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "modlist-nexus-check",
+        action: Action::Modlist,
+        words: &["nexus"],
+        flags: &["--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "modlist-nexus-save",
+        action: Action::Modlist,
+        words: &["nexus"],
+        flags: &["--save", "--all-enabled", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         // Takes in the archives a person downloaded by hand: they are copied into the Instance's downloads folder, never
         // into the Instance itself, so it does not hold the writer slot.
         id: "modlist-watch",

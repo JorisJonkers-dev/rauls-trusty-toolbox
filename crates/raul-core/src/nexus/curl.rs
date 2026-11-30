@@ -59,6 +59,10 @@ pub fn config_for(request: &Request) -> Result<String, TransportError> {
         ))
     };
     let mut config = format!("url = {}\n", quote(&request.url)?);
+    if let Some(body) = &request.body {
+        config.push_str("request = \"POST\"\n");
+        config.push_str(&format!("data = {}\n", quote(body)?));
+    }
     for header in &request.headers {
         config.push_str("header = ");
         config.push_str(&quote(&format!("{}: {}", header.name, header.value))?);
@@ -161,6 +165,7 @@ mod tests {
 
     fn request() -> Request {
         Request {
+            body: None,
             url: "https://api.nexusmods.com/v1/users/validate.json".into(),
             headers: vec![Header {
                 name: "apikey".into(),

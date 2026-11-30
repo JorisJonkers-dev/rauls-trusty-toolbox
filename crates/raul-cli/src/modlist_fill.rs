@@ -70,7 +70,7 @@ fn wanted_of(list: &ModList, id: &str) -> Option<Wanted> {
             file: Some(file_id),
             file_name: Some(name),
             size: Some(size),
-            md5: Some(md5),
+            md5,
             ..
         } => Some(Wanted {
             game: game.clone(),
@@ -84,45 +84,160 @@ fn wanted_of(list: &ModList, id: &str) -> Option<Wanted> {
     }
 }
 
-/// One report line for a queue event.
-fn event_line(event: &Event, files: &[Wanted]) -> String {
-    match event {
+/// One report line for a queue event, in text.
+fn event_line(event: &Event, files: &[Wanted]) -> Option<String> {
+    Some(match event {
         Event::Started(i) => format!("  fetching {}", files[*i].name),
+        Event::Verified(_) => return None,
+        Event::Retry(i, attempt, why) => {
+            format!("  retry {attempt}: {}: {why}", files[*i].name)
+        }
         Event::Done(i) => format!("  in place: {}", files[*i].name),
         Event::ByHand(i, _) => format!("  by hand: {}", files[*i].name),
         Event::Failed(i, why) => format!("  failed: {}: {why}", files[*i].name),
+    })
+}
+
+/// Writes the fill's report: text lines, or with `--json` one JSON object per line as each event happens (ADR-0027):
+/// `start` once, then `progress`, `verified`, `retry`, `by_hand`, `failed`, `paused` or `stopped`, and `done` last.
+struct Report<'a> {
+    out: &'a mut dyn Write,
+    json: bool,
+    files: Vec<Wanted>,
+    seq: u64,
+    finished: usize,
+}
+
+impl<'a> Report<'a> {
+    fn new(out: &'a mut dyn Write, json: bool, files: Vec<Wanted>) -> Report<'a> {
+        Report {
+            out,
+            json,
+            files,
+            seq: 0,
+            finished: 0,
+        }
+    }
+
+    /// One line of the stream: the event's name, its fields, and the order it came in.
+    fn json_line(&mut self, event: &str, fields: serde_json::Value) {
+        self.seq += 1;
+        let mut doc = fields;
+        doc["stream"] = "modlist-fill".into();
+        doc["seq"] = self.seq.into();
+        doc["event"] = event.into();
+        let _ = writeln!(self.out, "{doc}");
+    }
+
+    /// A text line; nothing for `--json`, which prints only events.
+    fn text(&mut self, line: &str) {
+        if !self.json {
+            let _ = writeln!(self.out, "{line}");
+        }
+    }
+
+    fn start(&mut self, list: &str, profile: &str, to_fetch: usize, by_hand: usize) {
+        if self.json {
+            self.json_line(
+                "start",
+                serde_json::json!({ "list": list, "profile": profile, "to_fetch": to_fetch, "by_hand": by_hand }),
+            );
+        } else {
+            self.text(&format!(
+                "{list}: {to_fetch} to fetch, {by_hand} to fill by hand, into {profile}"
+            ));
+        }
+    }
+
+    fn progress(&mut self, index: usize, phase: &str) {
+        let of = self.files.len();
+        if self.json {
+            let name = self.files[index].name.clone();
+            let finished = self.finished;
+            self.json_line(
+                "progress",
+                serde_json::json!({ "phase": phase, "file": name, "index": index + 1, "finished": finished, "of": of }),
+            );
+        }
+    }
+
+    /// One queue event, in the order the queue reports it.
+    fn event(&mut self, event: &Event) {
+        let index = match event {
+            Event::Started(i) | Event::Done(i) | Event::Verified(i) | Event::Retry(i, _, _) => *i,
+            Event::ByHand(i, _) | Event::Failed(i, _) => *i,
+        };
+        if !self.json {
+            if let Some(line) = event_line(event, &self.files) {
+                self.text(&line);
+            }
+            return;
+        }
+        let name = self.files[index].name.clone();
+        match event {
+            Event::Started(_) => self.progress(index, "fetching"),
+            Event::Verified(_) => self.json_line("verified", serde_json::json!({ "file": name })),
+            Event::Retry(_, attempt, why) => self.json_line(
+                "retry",
+                serde_json::json!({ "file": name, "attempt": attempt, "why": why }),
+            ),
+            Event::Done(_) => {
+                self.finished += 1;
+                self.progress(index, "finished");
+            }
+            Event::ByHand(_, page) => {
+                self.finished += 1;
+                self.json_line("by_hand", serde_json::json!({ "file": name, "page": page }));
+                self.progress(index, "finished");
+            }
+            Event::Failed(_, why) => {
+                self.finished += 1;
+                self.json_line("failed", serde_json::json!({ "file": name, "why": why }));
+                self.progress(index, "finished");
+            }
+        }
+    }
+
+    /// Why a fetch stopped early: `paused` for Nexus's rate limit (run again later), `stopped` for the rest.
+    fn stopped(&mut self, summary: &Summary) {
+        let Some(stop) = &summary.stopped else {
+            return;
+        };
+        if self.json {
+            match stop {
+                Stop::RateLimited(limit) => {
+                    self.json_line(
+                        "paused",
+                        serde_json::json!({ "why": format!("Nexus asked to slow down ({limit})") }),
+                    );
+                }
+                _ => self.json_line("stopped", serde_json::json!({ "why": stop.to_string() })),
+            }
+        } else {
+            self.text(&format!("stopped: {stop}"));
+            if *stop == Stop::PremiumEnded {
+                self.text("the Nexus key no longer gets downloads; the rest is by hand");
+            }
+        }
     }
 }
 
-/// Fetches `files` into `dir` through `api` and `fetcher`, one report line per event.
+/// Fetches `files` into `dir` through `api` and `fetcher`, reporting each event as it happens.
 fn fetch_all(
     api: &dyn NexusApi,
     fetcher: &dyn Fetcher,
     files: &[Wanted],
     dir: &Path,
-    out: &mut dyn Write,
+    report: &mut Report<'_>,
 ) -> Summary {
     let stop = AtomicBool::new(false);
     download::run(api, fetcher, files, dir, &stop, |event| {
-        let _ = writeln!(out, "{}", event_line(&event, files));
+        report.event(&event)
     })
 }
 
-/// The lines after a fetch that stopped early.
-fn report_stop(out: &mut dyn Write, summary: &Summary) {
-    if let Some(stop) = &summary.stopped {
-        let _ = writeln!(out, "stopped: {stop}");
-        if *stop == Stop::PremiumEnded {
-            let _ = writeln!(
-                out,
-                "the Nexus key no longer gets downloads; the rest is by hand"
-            );
-        }
-    }
-}
-
 /// The Nexus key: the environment variable when it is set, else the keyring, else the key file.
-fn stored_key(ctx: &Context) -> Option<key::Secret> {
+pub(crate) fn stored_key(ctx: &Context) -> Option<key::Secret> {
     ctx.config_folder()
         .and_then(|folder| {
             key::resolve(
@@ -217,14 +332,8 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     } else {
         (0, pages.len() + files.len())
     };
-    // With --json the text lines are not written: one document is printed at the end.
-    let mut silent = std::io::sink();
-    let text: &mut dyn Write = if flags.json { &mut silent } else { &mut *out };
-    let _ = writeln!(
-        text,
-        "{}: {to_fetch} to fetch, {by_hand} to fill by hand, into {profile}",
-        plan.name,
-    );
+    let mut report = Report::new(out, flags.json, files.clone());
+    report.start(&plan.name, &profile, to_fetch, by_hand);
 
     let mut outcome: Option<Summary> = None;
     match secret {
@@ -234,8 +343,8 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             let curl = CurlFetcher {
                 curl: PathBuf::from("curl"),
             };
-            let summary = fetch_all(&client, &curl, &files, &dir, text);
-            report_stop(text, &summary);
+            let summary = fetch_all(&client, &curl, &files, &dir, &mut report);
+            report.stopped(&summary);
             for (i, page) in &summary.by_hand {
                 pages.push((wanted[*i].0.clone(), page.clone()));
             }
@@ -248,7 +357,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
                 } else {
                     "no Nexus key: the files are downloaded by hand"
                 };
-                let _ = writeln!(text, "{why}");
+                report.text(why);
                 for (name, file) in &wanted {
                     let page = plan::nexus_page(&file.game, file.mod_id, Some(file.file_id));
                     pages.push((name.clone(), page));
@@ -257,12 +366,19 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         }
     }
     for (name, page) in &pages {
-        let _ = writeln!(text, "  {name}: {page}");
+        report.text(&format!("  {name}: {page}"));
     }
     let mut install_args = install_words(&name, &root, &profile, &dir, flags.dry_run);
     if flags.json {
         let doc = fill_document(&name, &profile, &files, outcome.as_ref(), &pages);
-        return finish_json(ctx, doc, &mut install_args, flags.no_install, out, err);
+        return finish_json(
+            ctx,
+            doc,
+            &mut install_args,
+            flags.no_install,
+            &mut report,
+            err,
+        );
     }
     if flags.no_install {
         return crate::FOUND;
@@ -270,25 +386,26 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     crate::modlist_install::run(ctx, &install_args, out, err)
 }
 
-/// Runs the install for a `--json` fill (unless asked not to) and prints the document with the install's own
-/// document in it.
+/// Runs the install for a `--json` fill (unless asked not to) and ends the stream with the `done` line, which has the
+/// install's own document in it.
 fn finish_json(
     ctx: &Context,
     mut doc: serde_json::Value,
     install_args: &mut Vec<String>,
     no_install: bool,
-    out: &mut dyn Write,
+    report: &mut Report<'_>,
     err: &mut dyn Write,
 ) -> u8 {
-    if no_install {
-        let _ = writeln!(out, "{doc}");
-        return crate::FOUND;
-    }
-    install_args.push("--json".into());
-    let mut install_out = Vec::new();
-    let code = crate::modlist_install::run(ctx, install_args, &mut install_out, err);
-    doc["install"] = serde_json::from_slice(&install_out).unwrap_or(serde_json::Value::Null);
-    let _ = writeln!(out, "{doc}");
+    let code = if no_install {
+        crate::FOUND
+    } else {
+        install_args.push("--json".into());
+        let mut install_out = Vec::new();
+        let code = crate::modlist_install::run(ctx, install_args, &mut install_out, err);
+        doc["install"] = serde_json::from_slice(&install_out).unwrap_or(serde_json::Value::Null);
+        code
+    };
+    report.json_line("done", doc);
     code
 }
 
@@ -343,7 +460,7 @@ mod tests {
             file_id: id,
             name: name.into(),
             size: 3,
-            md5: GOOD_MD5.into(),
+            md5: Some(GOOD_MD5.into()),
         }
     }
 
@@ -509,10 +626,23 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_without_its_md5_is_not_wanted_and_a_missing_id_is_not_either() {
+    fn an_entry_without_its_md5_is_wanted_by_its_size_and_a_missing_id_is_not() {
         let list = list_of(&nexus_entry("alpha", None));
-        assert!(wanted_of(&list, "alpha").is_none());
+        let w = wanted_of(&list, "alpha").expect("wanted by size");
+        assert_eq!(w.md5, None);
         assert!(wanted_of(&list, "nope").is_none());
+    }
+
+    #[test]
+    fn a_file_with_only_its_size_is_intact_when_the_size_is_right() {
+        let dir = fill_dir("fill-size-only");
+        let path = dir.path().join("x.7z");
+        std::fs::write(&path, "abc").unwrap();
+        let mut w = file("x.7z", 1);
+        w.md5 = None;
+        assert!(download::is_intact(&path, &w).unwrap());
+        w.size = 9;
+        assert!(!download::is_intact(&path, &w).unwrap());
     }
 
     #[test]
@@ -536,7 +666,7 @@ mod tests {
             },
             &files,
             &dir.path().join("dl"),
-            &mut out,
+            &mut Report::new(&mut out, false, files.clone()),
         );
         assert_eq!(summary.done, vec![0]);
         assert_eq!(
@@ -561,7 +691,7 @@ mod tests {
             },
             &files,
             &dir.path().join("dl"),
-            &mut out,
+            &mut Report::new(&mut out, false, files.clone()),
         );
         assert_eq!(summary.by_hand.len(), 1);
         assert!(
@@ -584,7 +714,7 @@ mod tests {
             },
             &files,
             &dir.path().join("dl"),
-            &mut out,
+            &mut Report::new(&mut out, false, files.clone()),
         );
         assert_eq!(summary.failed.len(), 1);
         let text = String::from_utf8(out).unwrap();
@@ -599,6 +729,7 @@ mod tests {
         let dir = fill_dir("fill-stop");
         let files = vec![file("one.7z", 1)];
         let mut out = Vec::new();
+        let mut report = Report::new(&mut out, false, files.clone());
         let summary = fetch_all(
             &Api::new(vec![Err(NexusError::Unauthorized)]),
             &Cdn {
@@ -607,9 +738,9 @@ mod tests {
             },
             &files,
             &dir.path().join("dl"),
-            &mut out,
+            &mut report,
         );
-        report_stop(&mut out, &summary);
+        report.stopped(&summary);
         let text = String::from_utf8(out).unwrap();
         assert!(
             text.contains("stopped: Nexus no longer gives downloads to this account"),
@@ -630,7 +761,7 @@ mod tests {
             stopped: Some(Stop::RateLimited("0 this hour".into())),
         };
         let mut out = Vec::new();
-        report_stop(&mut out, &summary);
+        Report::new(&mut out, false, Vec::new()).stopped(&summary);
         let text = String::from_utf8(out).unwrap();
         assert_eq!(text, "stopped: Nexus asked to slow down (0 this hour)\n");
     }
@@ -638,16 +769,141 @@ mod tests {
     #[test]
     fn an_event_names_its_file_in_every_state() {
         let files = vec![file("one.7z", 1)];
-        assert_eq!(event_line(&Event::Started(0), &files), "  fetching one.7z");
-        assert_eq!(event_line(&Event::Done(0), &files), "  in place: one.7z");
         assert_eq!(
-            event_line(&Event::ByHand(0, "page".into()), &files),
-            "  by hand: one.7z"
+            event_line(&Event::Started(0), &files).as_deref(),
+            Some("  fetching one.7z")
         );
         assert_eq!(
-            event_line(&Event::Failed(0, "why".into()), &files),
-            "  failed: one.7z: why"
+            event_line(&Event::Done(0), &files).as_deref(),
+            Some("  in place: one.7z")
         );
+        assert_eq!(
+            event_line(&Event::ByHand(0, "page".into()), &files).as_deref(),
+            Some("  by hand: one.7z")
+        );
+        assert_eq!(
+            event_line(&Event::Failed(0, "why".into()), &files).as_deref(),
+            Some("  failed: one.7z: why")
+        );
+        assert_eq!(event_line(&Event::Verified(0), &files), None);
+        assert_eq!(
+            event_line(&Event::Retry(0, 1, "reset".into()), &files).as_deref(),
+            Some("  retry 1: one.7z: reset")
+        );
+    }
+
+    /// The JSON lines a report wrote, parsed.
+    fn lines_of(out: &[u8]) -> Vec<serde_json::Value> {
+        String::from_utf8(out.to_vec())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("each line is one JSON object"))
+            .collect()
+    }
+
+    #[test]
+    fn a_json_run_streams_one_event_per_line_with_its_file_and_order() {
+        let dir = fill_dir("fill-stream");
+        let files = vec![file("one.7z", 1), file("two.7z", 2)];
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, true, files.clone());
+        report.start("tiny", "Default", 2, 0);
+        let summary = fetch_all(
+            &Api::new(vec![Ok(link()), Err(NexusError::Unauthorized)]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut report,
+        );
+        report.stopped(&summary);
+        let lines = lines_of(&out);
+        let names: Vec<&str> = lines.iter().map(|l| l["event"].as_str().unwrap()).collect();
+        assert_eq!(names[0], "start");
+        assert!(names.contains(&"progress"), "{names:?}");
+        assert!(names.contains(&"verified"), "{names:?}");
+        assert!(names.contains(&"stopped"), "{names:?}");
+        assert!(lines.iter().all(|l| l["stream"] == "modlist-fill"));
+        let seqs: Vec<u64> = lines.iter().map(|l| l["seq"].as_u64().unwrap()).collect();
+        assert!(seqs.windows(2).all(|w| w[0] < w[1]), "{seqs:?}");
+        let fetching = lines
+            .iter()
+            .find(|l| l["event"] == "progress" && l["phase"] == "fetching")
+            .expect("a fetching progress line");
+        assert_eq!(fetching["file"], "one.7z");
+        assert_eq!(fetching["of"], 2);
+    }
+
+    #[test]
+    fn a_rate_limit_is_a_paused_line_and_a_failed_file_names_its_reason() {
+        let dir = fill_dir("fill-paused");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, true, files.clone());
+        let summary = fetch_all(
+            &Api::new(vec![Err(NexusError::RateLimited(RateLimit {
+                hourly_remaining: Some(0),
+                daily_remaining: Some(5),
+            }))]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut report,
+        );
+        report.stopped(&summary);
+        let lines = lines_of(&out);
+        assert!(lines.iter().any(|l| l["event"] == "paused"), "{lines:?}");
+    }
+
+    #[test]
+    fn a_failed_file_streams_its_reason_and_a_retry_before_it() {
+        let dir = fill_dir("fill-retry");
+        let files = vec![file("one.7z", 1)];
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, true, files.clone());
+        fetch_all(
+            &Api::new(vec![Ok(link()), Ok(link()), Ok(link())]),
+            &Cdn {
+                silent: true,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut report,
+        );
+        let lines = lines_of(&out);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l["event"] == "retry" && l["attempt"] == 1)
+        );
+        let failed = lines
+            .iter()
+            .find(|l| l["event"] == "failed")
+            .expect("a failed line");
+        assert_eq!(failed["file"], "one.7z");
+        assert!(
+            failed["why"]
+                .as_str()
+                .unwrap()
+                .contains("could not be checked")
+        );
+    }
+
+    #[test]
+    fn the_done_line_ends_the_stream_with_the_install() {
+        let mut out = Vec::new();
+        let files = vec![file("one.7z", 1)];
+        let mut report = Report::new(&mut out, true, files.clone());
+        let mut doc = fill_document("tiny", "Default", &files, None, &[]);
+        report.json_line("done", std::mem::take(&mut doc));
+        let lines = lines_of(&out);
+        assert_eq!(lines.last().unwrap()["event"], "done");
     }
 
     #[test]
@@ -667,7 +923,7 @@ mod tests {
             },
             &files,
             &dir.path().join("dl"),
-            &mut out,
+            &mut Report::new(&mut out, false, files.clone()),
         );
         assert!(matches!(summary.stopped, Some(Stop::RateLimited(_))));
     }

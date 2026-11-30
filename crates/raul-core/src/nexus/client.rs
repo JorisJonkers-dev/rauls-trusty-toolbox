@@ -41,13 +41,15 @@ impl fmt::Debug for Header {
     }
 }
 
-/// A GET request.
+/// A request: a GET, or a POST when it has a `body` (the GraphQL endpoint of collections, ADR-0027).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     /// The address, HTTPS.
     pub url: String,
     /// The headers.
     pub headers: Vec<Header>,
+    /// The body of a POST, one line of JSON; `None` for a GET.
+    pub body: Option<String>,
 }
 
 impl Request {
@@ -155,7 +157,8 @@ pub struct RateLimit {
 }
 
 impl RateLimit {
-    fn from_headers(headers: &[(String, String)]) -> RateLimit {
+    /// The limits the answer's headers give, when it gives any.
+    pub fn from_headers(headers: &[(String, String)]) -> RateLimit {
         let find = |name: &str| {
             headers
                 .iter()
@@ -372,6 +375,7 @@ impl<T: Transport> NexusClient<T> {
                 header("Application-Version", &self.app_version, false),
                 header("Accept", "application/json", false),
             ],
+            body: None,
         };
         let response = self
             .transport

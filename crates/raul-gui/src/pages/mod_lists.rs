@@ -15,15 +15,19 @@ use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
 use crate::icons::{self, Icon};
 use crate::layout;
+use crate::picker::{Ask, Reply};
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
+use raul_ui_model::dialog::{NameError, validate_name};
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mod_lists::{
     self as model, Counts, Filter, Install, ListDoc, Overlay, Plan, PlanRow, Row, Summary, Where,
 };
+use raul_ui_model::pages::mods::{self, in_profile};
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
+use raul_ui_service::collection_install::install_missing;
 
 crate::texts!(TEXTS {
     ML_IMPORT = "Import collection…";
@@ -56,6 +60,11 @@ crate::texts!(TEXTS {
     ML_GROUP_FILTERED = "{n} of {m}";
     ML_UNGROUPED = "Mods";
     ML_OFF = "Disabled";
+    ML_ENABLE_ALL = "Enable all for {profile}";
+    ML_ENABLE_NONE_INSTALLED = "No mod of this collection is installed yet";
+    ML_ENABLE_ALL_ON = "Every installed mod is already enabled in {profile}";
+    ML_ENABLED_IN = "{n} enabled in {profile}";
+    ML_SWITCH = "Enabled in the profile";
     ML_PRESENT = "Present";
     ML_IN_DOWNLOADS = "In downloads";
     ML_FAILED = "Failed";
@@ -121,6 +130,32 @@ crate::texts!(TEXTS {
     ML_CONFIRM_LEFT = "{n} are still to download.";
     ML_CONFIRM_LEFT_ONE = "1 is still to download.";
     ML_CONFIRM_ACTION = "Install";
+    ML_IMPORT_TITLE = "Import a collection";
+    ML_EXPORT_TITLE = "Where to save the Mod list";
+    ML_NO_DIALOG = "No file dialog opens on this machine.";
+    ML_EXPORTED = "The profile is exported as a Mod list";
+    ML_NEXUS_ADD = "Add from Nexus";
+    ML_NEXUS_ASK = "Paste the link of a collection from Nexus Mods.";
+    ML_LINK = "Collection link";
+    ML_LINK_HINT = "nexusmods.com/games/newvegas/collections/…";
+    ML_CHECK = "Check";
+    ML_CHECKING = "Checking the link";
+    ML_CHECKING_SUB = "Asking Nexus Mods. Nothing changes until you choose.";
+    ML_REVISION = "Revision {n}";
+    ML_MODS_SIZE = "{n} mods · {size}";
+    ML_ADD_AS = "Add it as";
+    ML_ADD_TO = "Add to {profile}";
+    ML_NEW_PROFILE = "New profile with everything enabled";
+    ML_PROFILE_NAME = "Profile name";
+    ML_NAME_EMPTY = "Give the new profile a name.";
+    ML_NAME_TAKEN = "A profile with this name already exists.";
+    ML_ADD_COLLECTION = "Add collection";
+    ML_ADD_NEEDS_TTW = "Enable Tale of Two Wastelands for this profile to add it.";
+    ML_ADD_NOTE = "It downloads, installs, sorts the load order and builds the LOD with the default settings.";
+    ML_EXPORT_NAME = "Name";
+    ML_EXPORT_SAVE = "Save…";
+    ML_IMPORT_EMPTY = "Import a collection…";
+    ML_IMPORT_FROM_NEXUS = "Import from Nexus…";
 });
 
 crate::errors!(ERRORS {
@@ -139,6 +174,30 @@ crate::errors!(ERRORS {
     ML_WATCH_FAILED = (
         "The Downloads folder could not be watched",
         "Nothing was taken in. The line below says why."
+    );
+    ML_SWITCH_FAILED = (
+        "The mods could not be switched",
+        "Nothing changed. The line below says why."
+    );
+    ML_IMPORT_FAILED = (
+        "This is not a collection Raul can read",
+        "Nothing was added. The line below says why."
+    );
+    ML_EXPORT_FAILED = (
+        "The profile could not be exported",
+        "Nothing was written. The line below says why."
+    );
+    ML_NEXUS_CHECK_FAILED = (
+        "The link could not be checked",
+        "Nothing changed. The line below says why."
+    );
+    ML_NEXUS_ADD_FAILED = (
+        "The collection was not added",
+        "Nothing was installed. The line below says why."
+    );
+    ML_LOD_FAILED = (
+        "The LOD was not built",
+        "The collection is installed. The line below says why."
     );
 });
 
@@ -162,7 +221,71 @@ enum Job {
     Preview,
     Install,
     Watch,
+    /// `raul mods list`: which of the Mods the Profile has are enabled.
+    Mods,
+    /// `raul mods enable|disable`: switches of Mods of the Profile.
+    Switch,
+    /// `raul modlist nexus --json`: what a collection link holds.
+    NexusCheck,
+    /// `raul modlist nexus --save`: the collection saved as a Mod list.
+    NexusSave,
+    /// `raul profile create`, for a collection added as everything on.
+    Create,
+    /// `raul lod generate`, after a collection was installed.
+    Lod,
+    /// `raul modlist export`: the Profile written as a Mod list file.
+    Export,
 }
+
+/// The Add from Nexus dialog: the link, what Nexus says about it, and how it is added.
+#[derive(Debug, Default)]
+struct NexusAdd {
+    link: String,
+    check: Option<model::NexusCheck>,
+    checking: bool,
+    saving: bool,
+    new_profile: bool,
+    profile_name: String,
+    failure: Option<String>,
+}
+
+/// A file name for a profile's name: lower case letters, digits and dashes.
+fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() {
+        "profile".to_owned()
+    } else {
+        out
+    }
+}
+
+/// What the Add from Nexus dialog was asked to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NexusAct {
+    Cancel,
+    Check,
+    Add,
+}
+
+/// The Export dialog: the name the Mod list carries, and whether the folder dialog is open.
+#[derive(Debug, Default)]
+struct ExportForm {
+    name: String,
+    picking: bool,
+}
+
+/// The picker tag of the Import collection… file dialog.
+const IMPORT_PICK: &str = "mod-lists-import";
+/// The picker tag of the Export profile… folder dialog.
+const EXPORT_PICK: &str = "mod-lists-export";
 
 /// Where the install of a list stands.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -231,6 +354,8 @@ pub struct State {
     pub wrong: Vec<(String, String)>,
     /// Whether "Add your Nexus key" was put away.
     pub nexus_dismissed: bool,
+    /// The Mods of the Profile that are installed, by folder name, with whether the Profile enables each.
+    pub enabled: Vec<(String, bool)>,
 }
 
 /// The Collections page.
@@ -257,6 +382,16 @@ pub struct ModLists {
     asked: bool,
     /// The fixture's state is the page's: it reads nothing by itself.
     fixed: bool,
+    /// The Add from Nexus dialog, while it is open.
+    nexus: Option<NexusAdd>,
+    /// The Export dialog, while it is open.
+    export: Option<ExportForm>,
+    /// A collection that was saved: its list, and the profile it is installed into when that is a new one.
+    after_add: Option<(String, Option<String>)>,
+    /// Whether the LOD is built once the install of an added collection ends.
+    lod_after: bool,
+    /// Whether the file opened last could not be read as a Mod list.
+    import_failed: bool,
 }
 
 impl ModLists {
@@ -361,6 +496,8 @@ impl ModLists {
             Job::Preview,
             &model::preview_command(&id, &instance, profile.as_deref()),
         );
+        let mods = in_profile(mods::list_command(&instance), profile.as_deref());
+        self.run_read(cx, Job::Mods, &mods);
     }
 
     fn start_show(&mut self, cx: &mut PageCx<'_>) {
@@ -387,10 +524,26 @@ impl ModLists {
                 },
                 Job::Show => {
                     let id = self.showing.take();
+                    // A file is opened by its path: it is not one of the lists the Toolbox carries.
+                    let file = id
+                        .as_ref()
+                        .is_some_and(|i| !self.state.lists.iter().any(|l| l.id == *i));
                     match read(&result, model::parse_list) {
-                        Ok(doc) => {
+                        Ok(mut doc) => {
+                            if let Some(id) = id {
+                                doc.id = id;
+                            }
+                            let id = doc.id.clone();
                             self.state.docs.push(doc);
                             self.rebuild();
+                            if file {
+                                self.import_failed = false;
+                                self.open_list(cx, &id);
+                            }
+                        }
+                        Err(why) if file => {
+                            self.import_failed = true;
+                            self.problem = Some((ML_IMPORT_FAILED, why));
                         }
                         Err(why) => {
                             self.problem = Some((
@@ -417,6 +570,73 @@ impl ModLists {
                 },
                 Job::Install => self.installed(cx, &result),
                 Job::Watch => self.watched(cx, &result),
+                Job::Mods => match read(&result, mods::parse_list) {
+                    Ok((_, mods)) => {
+                        self.state.enabled = mods
+                            .into_iter()
+                            .filter(|m| !m.separator && !m.foreign)
+                            .map(|m| (m.name, m.enabled))
+                            .collect();
+                        self.rebuild();
+                    }
+                    Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
+                },
+                Job::Switch => match read(&result, |_| Ok(())) {
+                    Ok(()) => self.reload(cx),
+                    Err(why) => {
+                        self.problem = Some((ML_SWITCH_FAILED, why));
+                        self.reload(cx);
+                    }
+                },
+                Job::NexusCheck => match read(&result, model::parse_nexus) {
+                    Ok(check) => {
+                        if let Some(add) = self.nexus.as_mut() {
+                            add.check = Some(check);
+                            add.checking = false;
+                            add.failure = None;
+                        }
+                    }
+                    Err(why) => {
+                        if let Some(add) = self.nexus.as_mut() {
+                            add.checking = false;
+                            add.failure = Some(why);
+                        }
+                    }
+                },
+                Job::NexusSave => match read(&result, model::parse_nexus) {
+                    Ok(check) => {
+                        let add = self.nexus.take().unwrap_or_default();
+                        let path = check.saved.unwrap_or_default();
+                        let new = add.new_profile.then(|| add.profile_name.trim().to_owned());
+                        self.added(cx, &path, new);
+                    }
+                    Err(why) => {
+                        if let Some(add) = self.nexus.as_mut() {
+                            add.saving = false;
+                            add.failure = Some(why);
+                        }
+                    }
+                },
+                Job::Create => match read(&result, |_| Ok(())) {
+                    Ok(()) => {
+                        if let Some((path, Some(name))) = self.after_add.take() {
+                            self.install_added(cx, &path, Some(&name));
+                        }
+                    }
+                    Err(why) => {
+                        self.after_add = None;
+                        self.lod_after = false;
+                        self.problem = Some((ML_NEXUS_ADD_FAILED, why));
+                    }
+                },
+                Job::Lod => match read(&result, |_| Ok(())) {
+                    Ok(()) => self.reload(cx),
+                    Err(why) => self.problem = Some((ML_LOD_FAILED, why)),
+                },
+                Job::Export => match read(&result, |_| Ok(())) {
+                    Ok(()) => cx.shell.status = Some(ML_EXPORTED.to_owned()),
+                    Err(why) => self.problem = Some((ML_EXPORT_FAILED, why)),
+                },
             }
         }
         self.start_show(cx);
@@ -468,6 +688,13 @@ impl ModLists {
                 };
             }
             Err(why) => self.state.run = Run::Failed { list, why },
+        }
+        if !matches!(self.state.run, Run::Done { .. }) {
+            self.lod_after = false;
+        } else if std::mem::take(&mut self.lod_after)
+            && let Some(instance) = cx.shell.instance.clone()
+        {
+            self.run_read(cx, Job::Lod, &model::lod_command(&instance));
         }
         self.reload(cx);
     }
@@ -614,6 +841,7 @@ impl ModLists {
             self.start_install(cx);
         }
         self.tick_watch(cx);
+        self.take_picks(cx);
         if cx.shell.instance.is_none() {
             blocks::notice_card(ui, &t, Mark::Info, ML_MINE, ML_NO_INSTANCE, |ui| {
                 if widgets::button(ui, ButtonKind::Ghost, ML_OPEN_SETTINGS).clicked() {
@@ -634,18 +862,35 @@ impl ModLists {
         } else {
             self.choose(ui, cx, &t);
         }
+        self.nexus_window(ui, cx, &t);
+        self.export_window(ui, cx);
     }
 
     /// The buttons of the floating bar, right to left: the collection's own when one is open, else the page's.
     fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if self.open_doc().is_none() {
             // The page's own bar, right to left: Import collection…, Add from Nexus…, Export profile….
-            let _ =
-                widgets::bar_button(ui, false, ButtonKind::Primary, Some(Icon::Plus), ML_IMPORT);
-            let _ =
-                widgets::bar_button(ui, false, ButtonKind::Ghost, Some(Icon::Link), ML_ADD_NEXUS);
-            let _ = widgets::bar_button(ui, false, ButtonKind::Quiet, Some(Icon::Up), ML_EXPORT);
-            let _ = cx;
+            let import =
+                widgets::bar_button(ui, true, ButtonKind::Primary, Some(Icon::Plus), ML_IMPORT)
+                    .clicked();
+            let nexus =
+                widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Link), ML_ADD_NEXUS)
+                    .clicked();
+            let export =
+                widgets::bar_button(ui, true, ButtonKind::Quiet, Some(Icon::Up), ML_EXPORT)
+                    .clicked();
+            if import {
+                self.pick_import(cx);
+            }
+            if nexus {
+                self.nexus = Some(NexusAdd::default());
+            }
+            if export {
+                self.export = Some(ExportForm {
+                    name: Self::profile(cx).unwrap_or_default(),
+                    picking: false,
+                });
+            }
             return;
         }
         let counts = Counts::of(&self.rows);
@@ -676,6 +921,19 @@ impl ModLists {
         if go.clicked() {
             self.ask_install(cx, &counts);
         }
+        let off = self.switched_off();
+        let profile = Self::profile(cx).unwrap_or_default();
+        let enable_all = widgets::bar_button(
+            ui,
+            !off.is_empty(),
+            ButtonKind::Ghost,
+            Some(Icon::Check),
+            &ML_ENABLE_ALL.replace("{profile}", &profile),
+        )
+        .clicked();
+        if enable_all {
+            self.switch_names(cx, &off, true);
+        }
         let next = model::next_pages(&self.rows, &self.state.waiting);
         if !next.is_empty()
             && widgets::bar_button(
@@ -702,6 +960,283 @@ impl ModLists {
 
     /// Whether the open list needs Tale of Two Wastelands and the profile does not have it: the list's own
     /// Tale of Two Wastelands entry is not present.
+    /// Opens the file dialog for a Mod list to import.
+    fn pick_import(&mut self, cx: &mut PageCx<'_>) {
+        if !cx.shell.picker.available() {
+            self.problem = Some((ML_IMPORT_FAILED, ML_NO_DIALOG.to_owned()));
+            return;
+        }
+        let ask = Ask::file(ML_IMPORT_TITLE, &["toml"], None);
+        cx.shell.picker.ask(IMPORT_PICK, ask, cx.repaint.clone());
+    }
+
+    /// Takes in what the file and folder dialogs answered, whichever page is open.
+    fn take_picks(&mut self, cx: &mut PageCx<'_>) {
+        match cx.shell.picker.take(IMPORT_PICK) {
+            Some(Reply::Chosen(path)) => self.open_file(cx, path.display().to_string()),
+            Some(Reply::Unavailable) => {
+                self.problem = Some((ML_IMPORT_FAILED, ML_NO_DIALOG.to_owned()));
+            }
+            _ => {}
+        }
+        match cx.shell.picker.take(EXPORT_PICK) {
+            Some(Reply::Chosen(dir)) => self.export_to(cx, &dir),
+            // A cancelled or unavailable folder dialog leaves the form as it was and writes nothing.
+            Some(Reply::Unavailable) => {
+                self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
+                self.unpick_export();
+            }
+            Some(Reply::Cancelled) => self.unpick_export(),
+            None => {}
+        }
+    }
+
+    fn unpick_export(&mut self) {
+        if let Some(form) = self.export.as_mut() {
+            form.picking = false;
+        }
+    }
+
+    /// Reads a Mod list file: it is opened once its text is read, so a file that is not one shows why.
+    fn open_file(&mut self, cx: &mut PageCx<'_>, path: String) {
+        self.problem = None;
+        self.show_queue.push(path);
+        self.start_show(cx);
+    }
+
+    /// A collection that was saved: its plan is opened, and it is installed, into the new profile when one was asked
+    /// for, then the LOD is built.
+    fn added(&mut self, cx: &mut PageCx<'_>, path: &str, new: Option<String>) {
+        self.open_file(cx, path.to_owned());
+        self.lod_after = true;
+        match new {
+            Some(name) => {
+                let Some(instance) = cx.shell.instance.clone() else {
+                    return;
+                };
+                self.after_add = Some((path.to_owned(), Some(name.clone())));
+                let command = model::profile_create_command(&instance, &name);
+                self.run_read(cx, Job::Create, &command);
+            }
+            None => self.install_added(cx, path, None),
+        }
+    }
+
+    /// Starts the install of a saved collection into `profile` (the active one when `None`).
+    fn install_added(&mut self, cx: &mut PageCx<'_>, path: &str, profile: Option<&str>) {
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        let active = Self::profile(cx).unwrap_or_default();
+        let command = install_missing(path, &instance, profile.unwrap_or(active.as_str()));
+        match start(cx, &command) {
+            Ok(job) => {
+                self.install_job = Some(job);
+                self.pending.add(Job::Install, job);
+                self.state.overlay = Overlay::default();
+                self.state.run = Run::Running {
+                    list: path.to_owned(),
+                    total: 0,
+                };
+                self.problem = None;
+            }
+            Err(e) => {
+                self.lod_after = false;
+                self.problem = Some((ML_NEXUS_ADD_FAILED, e.what.to_owned()));
+            }
+        }
+    }
+
+    /// Writes the active Profile (or the one named) as a Mod list into `dir`.
+    fn export_to(&mut self, cx: &mut PageCx<'_>, dir: &std::path::Path) {
+        let Some(form) = self.export.take() else {
+            return;
+        };
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        let id = slug(&form.name);
+        let file = dir.join(format!("{id}.toml")).display().to_string();
+        let profile = Self::profile(cx);
+        let command = model::export_command(&instance, profile.as_deref(), &form.name, &id, &file);
+        self.run_read(cx, Job::Export, &command);
+    }
+
+    /// The Add from Nexus dialog: the link, Check, and what the check says before anything is added.
+    fn nexus_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        let Some(mut add) = self.nexus.take() else {
+            return;
+        };
+        let profile = Self::profile(cx).unwrap_or_default();
+        let ttw_ready = self
+            .state
+            .enabled
+            .iter()
+            .any(|(n, on)| *on && n.to_ascii_lowercase().contains("tale of two wastelands"));
+        let names: Vec<String> = cx.shell.profile_names.clone();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut action: Option<NexusAct> = None;
+        egui::Window::new(ML_NEXUS_ADD)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ui.ctx(), |ui| {
+                ui.label(ML_NEXUS_ASK);
+                match add.check.clone() {
+                    None => {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(ML_LINK).strong());
+                        ui.add(
+                            egui::TextEdit::singleline(&mut add.link)
+                                .hint_text(ML_LINK_HINT)
+                                .desired_width(f32::INFINITY),
+                        );
+                        if add.checking {
+                            ui.label(RichText::new(ML_CHECKING).strong());
+                            ui.label(RichText::new(ML_CHECKING_SUB).color(t.muted.color()));
+                        }
+                    }
+                    Some(c) => {
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new(&c.name)
+                                .strong()
+                                .size(crate::theme::base(ui.ctx()) * 1.1),
+                        );
+                        let size = model::size_words(c.bytes);
+                        ui.label(
+                            RichText::new(format!(
+                                "{} · {}",
+                                ML_REVISION.replace("{n}", &c.revision.to_string()),
+                                ML_MODS_SIZE
+                                    .replace("{n}", &c.mods.to_string())
+                                    .replace("{size}", &size)
+                            ))
+                            .color(t.muted.color()),
+                        );
+                        if c.needs_ttw && !ttw_ready {
+                            ui.label(RichText::new(ML_ADD_NEEDS_TTW).color(t.warn.color()));
+                        }
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(ML_ADD_AS).strong());
+                        ui.radio_value(
+                            &mut add.new_profile,
+                            false,
+                            ML_ADD_TO.replace("{profile}", &profile),
+                        );
+                        ui.radio_value(&mut add.new_profile, true, ML_NEW_PROFILE);
+                        if add.new_profile {
+                            ui.label(ML_PROFILE_NAME);
+                            ui.add(
+                                egui::TextEdit::singleline(&mut add.profile_name)
+                                    .desired_width(f32::INFINITY),
+                            );
+                            if let Err(why) = validate_name(&add.profile_name, &names, None) {
+                                let text = match why {
+                                    NameError::Empty => ML_NAME_EMPTY,
+                                    _ => ML_NAME_TAKEN,
+                                };
+                                ui.label(RichText::new(text).color(t.warn.color()));
+                            }
+                        }
+                        ui.label(RichText::new(ML_ADD_NOTE).color(t.muted.color()));
+                    }
+                }
+                if let Some(why) = add.failure.clone() {
+                    error_block(ui, t, &ML_NEXUS_CHECK_FAILED, Some(&why));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                        action = Some(NexusAct::Cancel);
+                    }
+                    match add.check.clone() {
+                        None => {
+                            let ready = !add.link.trim().is_empty() && !add.checking;
+                            ui.add_enabled_ui(ready, |ui| {
+                                if widgets::button(ui, ButtonKind::Primary, ML_CHECK).clicked() {
+                                    action = Some(NexusAct::Check);
+                                }
+                            });
+                        }
+                        Some(c) => {
+                            let name_ok = !add.new_profile
+                                || validate_name(&add.profile_name, &names, None).is_ok();
+                            let ready = name_ok && !add.saving && (!c.needs_ttw || ttw_ready);
+                            ui.add_enabled_ui(ready, |ui| {
+                                if widgets::button(ui, ButtonKind::Primary, ML_ADD_COLLECTION)
+                                    .clicked()
+                                {
+                                    action = Some(NexusAct::Add);
+                                }
+                            });
+                        }
+                    }
+                });
+            });
+        match action {
+            Some(NexusAct::Cancel) => {}
+            Some(NexusAct::Check) => {
+                add.checking = true;
+                add.failure = None;
+                let link = add.link.trim().to_owned();
+                self.nexus = Some(add);
+                self.run_read(cx, Job::NexusCheck, &model::nexus_check_command(&link));
+            }
+            Some(NexusAct::Add) => {
+                add.saving = true;
+                let all = add.new_profile;
+                let link = add.link.trim().to_owned();
+                self.nexus = Some(add);
+                self.run_read(cx, Job::NexusSave, &model::nexus_save_command(&link, all));
+            }
+            None => self.nexus = Some(add),
+        }
+    }
+
+    /// The Export profile… dialog: the name the Mod list carries, then the folder it is saved in.
+    fn export_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let Some(mut form) = self.export.take() else {
+            return;
+        };
+        let mut save = false;
+        let mut cancel = false;
+        egui::Window::new(ML_EXPORT)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ui.ctx(), |ui| {
+                ui.label(RichText::new(ML_EXPORT_NAME).strong());
+                ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                        cancel = true;
+                    }
+                    let ready = !form.name.trim().is_empty() && !form.picking;
+                    ui.add_enabled_ui(ready, |ui| {
+                        if widgets::button(ui, ButtonKind::Primary, ML_EXPORT_SAVE).clicked() {
+                            save = true;
+                        }
+                    });
+                });
+            });
+        if cancel {
+            return;
+        }
+        if save {
+            form.picking = true;
+            if cx.shell.picker.available() {
+                let ask = Ask::folder(ML_EXPORT_TITLE, None);
+                cx.shell.picker.ask(EXPORT_PICK, ask, cx.repaint.clone());
+            } else {
+                self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
+                form.picking = false;
+            }
+        }
+        self.export = Some(form);
+    }
+
     fn needs_ttw(&self) -> bool {
         let Some(doc) = self.open_doc() else {
             return false;
@@ -720,10 +1255,11 @@ impl ModLists {
         }
         self.run_banner(ui, cx, t);
         let mut opened = None;
+        let bundled = self.state.lists.iter().filter(|l| l.bundled).count();
         widgets::card(ui, |ui| {
             let head = widgets::section_header(ui, ML_BUNDLED);
-            count_at(ui, t, &head.rect, &self.state.lists.len().to_string());
-            for list in &self.state.lists {
+            count_at(ui, t, &head.rect, &bundled.to_string());
+            for list in self.state.lists.iter().filter(|l| l.bundled) {
                 let doc = self.doc(&list.id);
                 let need = doc.is_some_and(ListDoc::needs_ttw);
                 let size = doc.and_then(ListDoc::total_bytes).map(model::size_words);
@@ -742,11 +1278,39 @@ impl ModLists {
                 }
             }
         });
+        let mine: Vec<model::Summary> = self
+            .state
+            .lists
+            .iter()
+            .filter(|l| !l.bundled)
+            .cloned()
+            .collect();
+        let (mut import, mut nexus) = (false, false);
         widgets::card(ui, |ui| {
             let head = widgets::section_header(ui, ML_MINE);
-            count_at(ui, t, &head.rect, "0");
-            blocks::empty_state(ui, t, ML_NONE_OF_YOUR_OWN);
+            count_at(ui, t, &head.rect, &mine.len().to_string());
+            if mine.is_empty() {
+                blocks::empty_state(ui, t, ML_NONE_OF_YOUR_OWN);
+                ui.horizontal(|ui| {
+                    import = widgets::button(ui, ButtonKind::Ghost, ML_IMPORT_EMPTY).clicked();
+                    nexus = widgets::button(ui, ButtonKind::Ghost, ML_IMPORT_FROM_NEXUS).clicked();
+                });
+            }
+            for list in &mine {
+                let click = tall_click_row(ui, t, &list.name, "", |ui| {
+                    widgets::tag(ui, Tone::Neutral, &mods_words(list.mods));
+                });
+                if click {
+                    opened = Some(list.id.clone());
+                }
+            }
         });
+        if import {
+            self.pick_import(cx);
+        }
+        if nexus {
+            self.nexus = Some(NexusAdd::default());
+        }
         if let Some(id) = opened {
             self.open_list(cx, &id);
         }
@@ -795,6 +1359,17 @@ impl ModLists {
                     if doc.needs_ttw() {
                         let tone = if need { Tone::Warn } else { Tone::Ok };
                         widgets::tag_icon(ui, tone, Some(Icon::Ttw), ML_NEEDS_TTW);
+                    }
+                    if self.state.plan.is_some() && !self.state.enabled.is_empty() {
+                        let on = self
+                            .rows
+                            .iter()
+                            .filter(|r| self.profile_on(r) == Some(true))
+                            .count();
+                        let line = ML_ENABLED_IN
+                            .replace("{n}", &on.to_string())
+                            .replace("{profile}", &Self::profile(cx).unwrap_or_default());
+                        widgets::tag(ui, Tone::Neutral, &line);
                     }
                     if let Some(size) = doc.total_bytes() {
                         widgets::tag(ui, Tone::Neutral, &model::size_words(size));
@@ -874,17 +1449,29 @@ impl ModLists {
         let counts = Counts::of(&self.rows);
         match self.state.run.clone() {
             Run::Running { list, total } if list == doc.id => {
+                // The job's own count of files and its last line, as the install reports them.
+                let job = self
+                    .install_job
+                    .and_then(|id| cx.jobs.table().get(id))
+                    .cloned();
+                let (sub, fraction) = match job.as_ref().and_then(|j| j.total.map(|t| (j, t))) {
+                    Some((j, of)) => {
+                        let last = j.log_tail.last().cloned().unwrap_or_default();
+                        let text = format!("{} · {last}", j.progress_text());
+                        #[allow(clippy::cast_precision_loss)] // counts of files, far below 2^24
+                        let fraction = j.done as f32 / of.max(1) as f32;
+                        (text, Some(fraction.min(1.0)))
+                    }
+                    None => (ML_INSTALLING_SUB.replace("{n}", &total.to_string()), None),
+                };
                 widgets::card(ui, |ui| {
                     ui.horizontal(|ui| {
                         icon(ui, t, Mark::Working);
                         ui.label(RichText::new(ML_INSTALLING).strong());
-                        ui.label(
-                            RichText::new(ML_INSTALLING_SUB.replace("{n}", &total.to_string()))
-                                .color(t.muted.color()),
-                        );
+                        ui.label(RichText::new(sub).color(t.muted.color()));
                     });
                     ui.add_space(8.0);
-                    widgets::progress(ui, None);
+                    widgets::progress(ui, fraction);
                 });
             }
             Run::Stopped { list, total, done } if list == doc.id => {
@@ -1107,6 +1694,36 @@ impl ModLists {
     }
 
     #[allow(clippy::too_many_lines)] // the groups, each a card with its rows
+    /// Whether the Profile enables the Mod of a present row, when the Profile's Mods are known.
+    fn profile_on(&self, row: &PlanRow) -> Option<bool> {
+        if row.row != Row::Present {
+            return None;
+        }
+        self.state
+            .enabled
+            .iter()
+            .find(|(name, _)| *name == row.item.name)
+            .map(|(_, on)| *on)
+    }
+
+    /// The installed Mods of the open list that the Profile has switched off.
+    fn switched_off(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter(|r| self.profile_on(r) == Some(false))
+            .map(|r| r.item.name.clone())
+            .collect()
+    }
+
+    /// Enables or disables `names` in the active Profile as one change.
+    fn switch_names(&mut self, cx: &mut PageCx<'_>, names: &[String], on: bool) {
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        let command = mods::switch_many_command(&instance, names, on);
+        self.run_read(cx, Job::Switch, &command);
+    }
+
     fn groups(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, doc: &ListDoc) {
         let filtered = !self.query.is_empty() || self.filter != Filter::All;
         let groups: Vec<(String, String)> = if doc.groups.is_empty() {
@@ -1191,6 +1808,7 @@ impl ModLists {
                     let key = row.item.id.clone();
                     let open_row = self.expanded.contains(&key);
                     let state = RowView {
+                        on: self.profile_on(row),
                         waiting: self.state.waiting.contains(&key),
                         found: self.found.iter().any(|(f, _)| *f == key),
                         wrong: self
@@ -1247,6 +1865,7 @@ impl ModLists {
                     cx.shell.go_to = Some(View::Page(PageId::Mods));
                 }
                 Event::More(g) => self.more.push(g),
+                Event::Switch(on) => self.switch_names(cx, &[row.item.name.clone()], on),
             }
         }
     }
@@ -1257,9 +1876,13 @@ enum Event {
     Open,
     Answer,
     More(String),
+    /// The row's switch: enable (true) or disable (false) this Mod in the Profile.
+    Switch(bool),
 }
 
 struct RowView {
+    /// Whether the Profile enables the Mod, when it has it.
+    on: Option<bool>,
     waiting: bool,
     found: bool,
     wrong: Option<String>,
@@ -1292,7 +1915,7 @@ fn read<T>(
 /// The answer of an install: a run that had failed mods still prints its document, so it is read whatever the exit code.
 fn read_install(result: &Result<Output, String>) -> Result<Install, String> {
     let out = result.as_ref().map_err(Clone::clone)?;
-    model::parse_install(&out.stdout).map_err(|_| failure_of(out))
+    model::parse_install(&model::install_text(&out.stdout)).map_err(|_| failure_of(out))
 }
 
 /// The filter chips as separate buttons that wrap; the chosen one is the primary one. Returns the one clicked.
@@ -1543,6 +2166,12 @@ fn plan_row(ui: &mut egui::Ui, t: &Tokens, row: &PlanRow, view: &RowView) -> Opt
     match &row.row {
         Row::Present => {
             widgets::status_text(&mut trailing, Tone::Ok, ML_PRESENT);
+            if let Some(on) = view.on {
+                let mut switched = on;
+                if widgets::switch(&mut trailing, &mut switched, ML_SWITCH).clicked() {
+                    event = Some(Event::Switch(!on));
+                }
+            }
         }
         Row::Ready => {
             widgets::tag_icon(
@@ -1761,8 +2390,8 @@ impl Page for ModLists {
     }
 
     fn background(&mut self, cx: &mut PageCx<'_>) {
-        // An install that ends while another page shows is taken in here, so its result is not lost.
-        self.follow(cx);
+        // An install that ends while another page shows is taken in here, so its result is not lost. The lists are
+        // read again only when the page opens, so another page's flow issues no list read of its own.
         self.take_answers(cx);
     }
 
@@ -1956,6 +2585,7 @@ fn fixture_state(present: &[&str], ready: &[&str]) -> State {
             id: doc.id.clone(),
             name: doc.name.clone(),
             mods: doc.mods.len(),
+            bundled: true,
         }],
         open: Some(doc.id.clone()),
         plan: Some(Plan { items }),
@@ -2069,6 +2699,12 @@ mod tests {
           {"position":2,"id":"beta","name":"Beta","group":"g","state":"missing","acquire":{"how":"nexus","page":"https://www.nexusmods.com/newvegas/mods/3?tab=files"}},
           {"position":3,"id":"gamma","name":"Gamma","group":"g","state":"skipped","acquire":null}]}"#;
 
+    /// The Mods the Profile has: Alpha is on, Beta is off.
+    const MODS_IN_PROFILE: &str = r#"{"profile":"Default","mods":[
+        {"position":1,"name":"Alpha","state":"enabled","kind":"mod","installed":true},
+        {"position":2,"name":"Beta","state":"disabled","kind":"mod","installed":true}]}"#;
+    const NEXUS_CHECK: &str = r#"{"slug":"tiny-one","name":"Tiny","revision":3,"mods":2,"total_size":3072,"target":"vanilla","files":[]}"#;
+
     /// Answers the `raul modlist` commands the tab runs with canned documents; the file is found by the watch once,
     /// and what the install prints is set by the test.
     struct Canned {
@@ -2101,8 +2737,19 @@ mod tests {
         fn run(&self, args: &[String]) -> Result<Output, String> {
             self.calls.lock().unwrap().push(args.join(" "));
             let found = self.found.load(Ordering::SeqCst);
+            if args.first().map(String::as_str) == Some("mods") {
+                return Ok(match args.get(1).map(String::as_str) {
+                    Some("list") => ok(MODS_IN_PROFILE),
+                    _ => ok(""),
+                });
+            }
+            if args.first().map(String::as_str) == Some("profile") {
+                return Ok(ok(""));
+            }
             Ok(match args.get(1).map(String::as_str) {
                 Some("list") => ok(r#"{"lists":[{"id":"tiny","name":"Tiny","mods":3}]}"#),
+                Some("export") => ok(""),
+                Some("nexus") => ok(NEXUS_CHECK),
                 Some("show") => ok(LIST),
                 Some("plan") => ok(PLAN),
                 Some("watch") if self.refuse.load(Ordering::SeqCst) => ok(
@@ -2393,6 +3040,7 @@ mod tests {
             &Overlay::default(),
         );
         let view = RowView {
+            on: None,
             waiting: false,
             found: false,
             wrong: None,
@@ -2416,5 +3064,99 @@ mod tests {
         assert!(facts.iter().any(|(l, v)| l == ML_D_SIZE && v == "90 MB"));
         let off = rows.iter().find(|r| r.item.id == "old-lod").unwrap();
         assert!(fact_lines(off, &view).iter().any(|(l, _)| l == ML_D_OFF));
+    }
+
+    #[test]
+    fn a_slug_names_the_file_of_a_profile_in_plain_letters() {
+        assert_eq!(slug("My Profile!"), "my-profile");
+        assert_eq!(slug("  Beautiful 2  "), "beautiful-2");
+        assert_eq!(slug("  "), "profile");
+    }
+
+    #[test]
+    fn enable_all_names_only_the_installed_mods_the_profile_has_switched_off() {
+        let mut state = fixture_state(&["delta-signs"], &[]);
+        let name = |id: &str| {
+            fixture_doc()
+                .mods
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.name.clone())
+                .unwrap_or_default()
+        };
+        state.enabled = vec![
+            (name("delta-signs"), false),
+            ("Not in this list".into(), false),
+        ];
+        let page = ModLists::with(state.clone());
+        assert_eq!(page.switched_off(), vec![name("delta-signs")]);
+        state.enabled = vec![(name("delta-signs"), true)];
+        assert!(ModLists::with(state).switched_off().is_empty());
+    }
+
+    #[test]
+    fn a_row_says_enabled_only_for_a_present_mod_the_profile_has() {
+        let mut state = fixture_state(&["delta-signs"], &[]);
+        let name = fixture_doc()
+            .mods
+            .iter()
+            .find(|m| m.id == "delta-signs")
+            .map(|m| m.name.clone())
+            .unwrap_or_default();
+        state.enabled = vec![(name, true)];
+        let page = ModLists::with(state);
+        let present = page.rows.iter().find(|r| r.item.id == "delta-signs");
+        assert_eq!(present.and_then(|r| page.profile_on(r)), Some(true));
+        let other = page.rows.iter().find(|r| r.item.id != "delta-signs");
+        assert_eq!(other.and_then(|r| page.profile_on(r)), None);
+    }
+
+    #[test]
+    fn import_collection_opens_the_chosen_file_as_a_list() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        let picker = crate::picker::fake::Answers::new(crate::picker::Reply::Chosen(
+            std::path::PathBuf::from("/d/my-list.toml"),
+        ));
+        h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
+        h.get_by_label(ML_IMPORT).click();
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("modlist show /d/my-list.toml"), "{calls}");
+    }
+
+    #[test]
+    fn add_from_nexus_opens_the_link_dialog_and_checks_the_link() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.get_by_label(ML_ADD_NEXUS).click();
+        h.run_steps(4);
+        assert!(h.query_by_label(ML_NEXUS_ASK).is_some());
+        assert!(h.query_by_label(ML_CHECK).is_some());
+    }
+
+    #[test]
+    fn export_profile_asks_for_a_folder_and_writes_the_list_there() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        let picker = crate::picker::fake::Answers::new(crate::picker::Reply::Chosen(
+            std::path::PathBuf::from("/d/out"),
+        ));
+        h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
+        h.get_by_label(ML_EXPORT).click();
+        h.run_steps(4);
+        h.get_by_label(ML_EXPORT_SAVE).click();
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("modlist export --instance"), "{calls}");
+        assert!(calls.contains("-o /d/out/default.toml"), "{calls}");
     }
 }
