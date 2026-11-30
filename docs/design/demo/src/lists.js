@@ -84,7 +84,7 @@ function mlKick() {
 function mlStop() { delete J.mlrun; if (MLT) { clearInterval(MLT); MLT = null; } }
 /* the collection's mods that bring a plugin, and where LOOT's rules put it */
 const ML_RANK = { fixes: 30, guns: 55, world: 56, light: 60, interiors: 64, people: 66 };
-const mlCat = (id, [name, ver, size, ln, pf, rk]) => { CAT[id] = { name, ver, kind: pf ? 'plugin' : 'assets', size, plugins: pf ? [[pf, rk, [], '']] : [], what: `From the collection “${esc(ln)}”.` }; };
+const mlCat = (id, [name, ver, size, ln, pf, rk]) => { PIDX = null; CAT[id] = { name, ver, kind: pf ? 'plugin' : 'assets', size, plugins: pf ? [[pf, rk, [], '']] : [], what: `From the collection “${esc(ln)}”.` }; };
 function mlAdd(L, m, pid, noSync) {
   const p = prof(pid) || P(), M = MLS(), id = `ml-${L.id}-${m.id}`;
   if (p.mods.some(x => x.id === id)) return;

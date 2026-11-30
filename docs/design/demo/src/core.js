@@ -48,8 +48,10 @@ const rnd = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483646 + 1; };
 
 /* ===== plugin facts ===== */
+let PIDX = null; /* plugin file -> [mod id, entry]; rebuilt when a mod joins CAT */
 const pinfo = f => {
-  for (const [id, m] of Object.entries(CAT)) { const p = m.plugins.find(x => x[0] === f); if (p) return { f, mod: id, rank: p[1], masters: p[2], note: p[3] }; }
+  if (!PIDX) { PIDX = new Map(); for (const [id, m] of Object.entries(CAT)) m.plugins.forEach(p => { if (!PIDX.has(p[0])) PIDX.set(p[0], [id, p]); }); }
+  const hit = PIDX.get(f); if (hit) { const p = hit[1]; return { f, mod: hit[0], rank: p[1], masters: p[2], note: p[3] }; }
   if (EXTRA_PLUGINS[f]) { const e = EXTRA_PLUGINS[f]; return { f, mod: e[3], rank: e[0], masters: e[1], note: e[2] }; }
   return { f, mod: null, rank: 99, masters: [], note: '' };
 };
