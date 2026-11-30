@@ -207,7 +207,6 @@ fn rows(ui: &mut egui::Ui, t: &Tokens, s: &Settings, busy: bool) -> Option<Job> 
                 .response
                 .accessible_name(LABEL_RESOLUTION);
         });
-        ui.add_space(widgets::sizes::ROWS_GAP);
 
         let mut on = s.vsync.unwrap_or(false);
         let before = on;
@@ -234,7 +233,6 @@ fn rows(ui: &mut egui::Ui, t: &Tokens, s: &Settings, busy: bool) -> Option<Job> 
                 change = Some(Job::FrameRate(choices[i]));
             }
         });
-        ui.add_space(widgets::sizes::ROWS_GAP);
     });
     let _ = t;
     change

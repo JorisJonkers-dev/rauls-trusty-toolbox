@@ -222,7 +222,11 @@ fn a_sidebar_entry_opens_its_page() {
 #[test]
 fn the_setup_strip_opens_the_home_of_the_game_folder() {
     let mut h = harness(1280.0, app());
-    h.get_by_label_contains(msg::NEW_VEGAS).click();
+    // The top bar's chip comes first; Home's own row names the game too.
+    h.get_all_by_label_contains(msg::NEW_VEGAS)
+        .next()
+        .unwrap()
+        .click();
     h.run_steps(8);
     assert_eq!(h.state().view(), View::Page(PageId::Settings));
 }
@@ -354,15 +358,10 @@ fn play_with_a_game_asks_home_to_start_it() {
     h.get_by_label(msg::PLAY).click();
     h.run();
     assert_eq!(h.state().view(), View::Page(PageId::Home));
-    // Home has the press now. The game folder is known, but in this fixture the setup is not complete, so Play
-    // explains what is missing instead of doing nothing, and that is not the game folder.
-    let d = h
-        .state()
-        .dialogs()
-        .current()
-        .expect("Play explains the missing step");
-    assert_eq!(d.title, msg::PLAY_BLOCKED_TITLE);
-    assert!(!d.body.join(" ").contains("game folder"), "{:?}", d.body);
+    // Home has the press now. The game folder is known, but in this fixture the setup is not complete, so Home
+    // says on the page what is missing instead of opening a dialog, and that is not the game folder.
+    assert!(h.state().dialogs().current().is_none());
+    assert!(h.query_by_label("Play stopped: 1 check failed").is_some());
 }
 
 /// About is no longer in the status bar: the palette opens it.
@@ -765,7 +764,7 @@ fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_n
     let h = harness(1280.0, app());
     for name in [msg::SEARCH, msg::PLAY, msg::NEW_VEGAS, msg::ENGINE] {
         assert!(
-            h.query_by_label(name).is_some(),
+            h.query_all_by_label(name).next().is_some(),
             "{name} has an accessible name"
         );
     }
