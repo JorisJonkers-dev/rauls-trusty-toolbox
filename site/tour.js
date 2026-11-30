@@ -4,7 +4,7 @@
 "use strict";
 (function () {
   const TOUR_KEY = "rauls-toolbox-tour-1";
-  const DEMO_KEY = "rauls-toolbox-state-1";
+  const DEMO_KEY = "rauls-toolbox-state-2";
   const frame = document.getElementById("demo");
   const ring = document.getElementById("ring");
 
@@ -14,7 +14,7 @@
     const p = P();
     const sum = f => S.profiles.reduce((n, x) => n + f(x), 0);
     return {
-      wiz: !!S.wiz.done, page: U.page, tab: U.tab, active: S.active, pid: p.id, menu: !!U.menu, dlg: U.dlg ? U.dlg.t : null,
+      wiz: !!S.wiz.done, page: U.page, active: S.active, pid: p.id, menu: !!U.menu, dlg: U.dlg ? U.dlg.t : null,
       groups: p.groups.map(g => g.id), on: p.mods.filter(m => m.on).map(m => m.id).join(","),
       sorted: sum(x => x.events.filter(e => e.label === "Load order sorted").length),
       builtAt: Math.max(0, ...S.profiles.map(x => (x.far.built && x.far.built.t) || 0)),
@@ -27,8 +27,7 @@
      that need a sequence. target(s): selectors to try in the demo, first visible one wins, with a label. */
   const nav = (page, label) => ({ sel: `.side [data-act="nav"][data-arg="${page}"]`, label });
   const onPage = (s, page, label) => (s.page === page ? null : nav(page, label || "Open this page"));
-  const modsTab = (s, tab) => onPage(s, "mods", "Open Mods") || (s.tab === tab ? null : { sel: `[data-act="tab"][data-arg="${tab}"]`, label: "Switch to this view" });
-
+  
   const STEPS = [
     {
       id: "setup", title: "Finish setup",
@@ -44,16 +43,16 @@
     },
     {
       id: "group", title: "Add a mod group",
-      text: "Groups keep a long mod list tidy. On Mods, press New group, type a name and press Create group.",
+      text: "Groups keep a long list of mods tidy. On Installed, press New group, type a name and press Create group.",
       done: (s, b) => s.wiz && s.groups.some((g) => !b.groups.includes(g)),
       target: (s) => {
         if (s.dlg === "name") return { sel: '[data-act="nameOk"]', label: "Create group" };
-        return modsTab(s, "list") || { sel: '[data-act="newGroup"]', label: "New group" };
+        return onPage(s, "mods", "Open Installed") || { sel: '[data-act="newGroup"]', label: "New group" };
       },
     },
     {
       id: "undo", title: "Turn a mod off, then undo",
-      text: "On Mods, switch a mod off with its tick box. Then press Undo (bottom right) to bring it back.",
+      text: "On Installed, switch a mod off with its tick box. Then press Undo (bottom right) to bring it back.",
       done: (s, b, m) => m.undoDone === true,
       track: (s, b, m) => {
         if (!s.wiz) return;
@@ -65,7 +64,7 @@
       },
       target: (s, b, m) => {
         if (m.phase === 1) return { sel: '[data-act="undo"]', label: "Undo" };
-        return modsTab(s, "list") || { sel: 'button.cb[data-act="modToggle"][aria-checked="true"], [data-act="grpFold"]', label: "Turn off" };
+        return onPage(s, "mods", "Open Installed") || { sel: 'button.cb[data-act="modToggle"][aria-checked="true"], [data-act="grpFold"]', label: "Turn off" };
       },
     },
     {
@@ -76,22 +75,22 @@
     },
     {
       id: "lod", title: "Build LOD",
-      text: "LOD is the far view. Open the LOD page and press Build LOD (or Rebuild). The demo takes about nine seconds.",
+      text: "LOD is what you see in the distance. Open the LOD page and press Build LOD (or Rebuild). The demo takes about nine seconds.",
       done: (s, b) => s.wiz && s.builtAt > b.builtAt,
       target: (s) => onPage(s, "far", "Open LOD") || { sel: '[data-act="farBuild"]', label: "Build LOD" },
     },
     {
       id: "stability", title: "Run a stability test",
-      text: "On Mods, open Test your setup and press Run stability test. It loads 40 places in the real app; the demo fakes it in nine seconds.",
+      text: "Open Stability tests and press Run stability test. It loads 40 places in the real app; the demo fakes it in nine seconds.",
       done: (s, b) => s.wiz && s.stab > b.stab,
-      target: (s) => modsTab(s, "test") || { sel: '[data-act="stabGo"]', label: "Run stability test" },
+      target: (s) => onPage(s, "stab", "Open Stability tests") || { sel: '[data-act="stabGo"]', label: "Run stability test" },
     },
     {
       id: "pictures", title: "Compare location pictures, with zoom",
-      text: "On Test your setup, scroll to the location pictures. They show the same spot before and after a change. Press a zoom button, or scroll the wheel over a picture.",
+      text: "Open Side by side. The location pictures show the same spot in two versions. Press a zoom button, or scroll the wheel over a picture.",
       done: (s, b, m) => m.zoomed === true,
-      track: (s, b, m) => { if (s.wiz && s.page === "mods" && s.tab === "test" && s.zoom > 1) m.zoomed = true; },
-      target: (s) => modsTab(s, "test") || { sel: '[data-act="zoom"][data-arg="4"]', label: "Zoom" },
+      track: (s, b, m) => { if (s.wiz && s.page === "pics" && s.zoom > 1) m.zoomed = true; },
+      target: (s) => onPage(s, "pics", "Open Side by side") || { sel: '[data-act="zoom"][data-arg="4"]', label: "Zoom" },
     },
     {
       id: "updates", title: "Check for updates",

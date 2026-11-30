@@ -15,9 +15,10 @@ scanline, Pip-Boy look was tried and rejected because it read like a 1990s websi
 
 ## 1. Pages and where data lives
 
-- **P1 MUST:** the sidebar has two groups and seven pages: **Play** (Home, Mods, Load order, LOD) and **System**
-  (Versions, Doctor, Settings). Home is the start page. Keys 1 to 7 open them in this order. Below 860 px the
-  sidebar becomes a wrapping top bar. *Check: navigation test over the page registry.*
+- **P1 MUST:** the sidebar has three groups and thirteen pages: **PLAY** (Home, Benchmarks, Stability tests, Game
+  settings), **MODS** (Installed, Collections, Versions, Load order, LOD, Side by side) and **SYSTEM** (System, Doctor,
+  Settings). Home is the start page. Below 860 px the sidebar becomes a wrapping top bar. *Check: navigation test over
+  the page registry.*
 - **P2 MUST:** first run is a wizard on the same shell as the app (top bar, step rail, page header, Back and Next in the
   action bar) with the demo's eight steps: Welcome, Game (found, not found, wrong folder), Storage (free space and the
   low-space warning), Engine (the engine that ships with raul is put in place and checked; nothing is downloaded),
@@ -30,17 +31,17 @@ scanline, Pip-Boy look was tried and rejected because it read like a 1990s websi
   | --- | --- | --- |
   | Game installations (New Vegas, Fallout 3, TTW output) | Settings, Game installations | top bar (New Vegas), Home |
   | Toolbox storage (mods, downloads, engine builds, LOD output, logs) | Settings, Toolbox storage | LOD (output path) |
-  | The Toolbox version and the update check | System (the Versions page) | top bar |
-  | The masterlist | Load order | LOD (generator) |
-  | Mods, mod updates, conflicts, profiles | Mods | Home chips |
-  | TTW bundle: status, enable, set up, reinstall, remove | Mods, TTW band and pinned row | Home, Doctor |
+  | The Toolbox version and the update check | System | top bar |
+  | The LOOT sorting rules | System | Load order, LOD (generator) |
+  | Mods, mod updates, conflicts, profiles | Installed | Home chips |
+  | TTW bundle: status, enable, set up, reinstall, remove | Installed, TTW group | Home, Doctor |
   | Plugin order | Load order | Doctor |
   | Health checks | Doctor | Home chips |
   | App behaviour, appearance, notices | Settings | none |
 
-- **P4 MUST:** TTW is set up in a four-step flow started from Mods: Sources (Fallout 3 folder, New Vegas folder,
+- **P4 MUST:** TTW is set up in a four-step flow started from Installed: Sources (Fallout 3 folder, New Vegas folder,
   TTW installer), Output (target folder, space), Review (checks, time, outcome) and Install (stages; can be hidden
-  and keeps running). Afterwards TTW is a pinned bundle row in Mods that can be enabled or disabled. Both source
+  and keeps running). Afterwards TTW is a group row on Installed that can be enabled or disabled. Both source
   games stay untouched.
 - **P5 MUST:** Settings never holds versions and Versions never holds paths. Doctor fixes nothing in place except
   trivial configuration; every other fix opens the owning page with the right control focused.

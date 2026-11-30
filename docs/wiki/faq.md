@@ -17,7 +17,7 @@ Linux, Windows and macOS. Windows and macOS still need a full test on real compu
 ## My computer warns me about the download.
 
 The packages are not signed yet, so Windows SmartScreen and macOS may warn about an unknown maker. Check the download
-against `SHA256SUMS` as described in [Getting started](getting-started.md). Signing is planned.
+against `SHA256SUMS` as described in [Getting started](getting-started.md). Signing is not done yet.
 
 ## Is Tale of Two Wastelands required?
 
@@ -25,7 +25,7 @@ No. It is optional, and you can add it later.
 
 ## What is LOD?
 
-The land, objects and trees you see far away. With mods, the game's own far view no longer matches the world, so
+The land, objects and trees you see far away. With mods, the game's own distant view no longer matches the world, so
 raul builds a new one for your mods. If you change your mods, build it again.
 
 ## What is the demo? Is it the real app?

@@ -63,7 +63,7 @@ function benchChart(p) {
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" points="${runs.map((r, i) => `${x(i)},${y(r.avg)}`).join(' ')}"/>`;
   const off = p.bench.length - runs.length;
   runs.forEach((r, i) => { const v = (p.versions || []).find(vv => vv.id === r.vid), lab = v ? vName(v) : fdate(r.t), cur = v && v.id === p.cur;
-    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
+    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><title>${esc(p.name)} · ${esc(lab)} · ${fdate(r.t)} · ${r.avg} fps average, ${r.low} fps 1 % low</title><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
   return s + '</svg>';
 }
 

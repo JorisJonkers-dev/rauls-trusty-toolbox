@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Features
 
-What raul does, in one list. Items marked *planned* are in the [demo](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/demo/) but not in the current release; see
+What raul does, in one list. Items marked *demo only* are in the [demo](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/demo/) but not in the current release; see
 [Using the Toolbox](using-the-toolbox.md) for the difference.
 
 ## Setup
@@ -13,25 +13,25 @@ What raul does, in one list. Items marked *planned* are in the [demo](https://jo
 ## Mods
 
 - Installs mods from archives, including mods with an installer that asks questions.
-- Turns mods on and off, moves them, removes them, and undoes the last change.
-- *Planned:* a list of what is built into the engine, so you do not install it twice.
-- *Planned:* groups, drag and drop, search, and versions you can go back to.
+- Enables and disables mods, moves them, removes them, and undoes the last change.
+- *Demo only:* a list of what is built into the engine, so you do not install it twice.
+- *Demo only:* groups, drag and drop, search, collections, and versions you can go back to.
 
 ## Load order
 
-- Sorts with the LOOT masterlist and shows every move before it changes anything.
-- *Planned:* warns about a missing master on Home and in the sidebar.
+- Sorts with the LOOT sorting rules and shows every move before it changes anything.
+- *Demo only:* warns about a missing master on Home and in the sidebar.
 
 ## LOD
 
 - Builds the distant land, objects and trees for exactly your mods.
-- Replaces the game's own far view with one that matches the world you walk through.
-- *Planned:* quality choices and fine-tuning.
+- Replaces the game's own distant view with one that matches the world you walk through.
+- *Demo only:* quality choices and fine-tuning.
 
 ## Tale of Two Wastelands
 
 - Builds TTW from your own game copies and the installer file. Both games stay untouched.
-- Adds TTW as one mod you can turn on and off.
+- Adds TTW as one mod you can enable and disable.
 
 ## Playing
 
@@ -40,9 +40,9 @@ What raul does, in one list. Items marked *planned* are in the [demo](https://jo
 - Add-ons: small fixes raul makes on your computer for mods you installed, for example a smaller lamp glow. Turn one
   off and it stays off.
 
-## Testing (planned)
+## Testing (demo only)
 
-- Stability test, benchmark, and location pictures with zoom.
+- Stability tests, benchmarks, and side by side pictures with zoom.
 - Profiles, so you can try a change without losing a setup that works.
 - Doctor, which runs every check at once.
 

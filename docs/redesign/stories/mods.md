@@ -1,13 +1,13 @@
 # Mods: user stories (area `mods`)
 
-Source: the clickable demo (index.html built from src/). Every story was walked by `scripts/mods.js`
-(162 checks, all passing on the last run). Screens are in `redesign/screens/mods/`. Exact texts and
-rules are in `redesign/notes/mods.md`; Gherkin is in `redesign/features/mods.feature`.
+Source: the clickable demo (index.html built from src/). Exact texts and rules are in the acceptance lists below;
+Gherkin is in `redesign/features/mods.feature`. The Installed page has no tabs: Collections, Versions, Stability tests,
+Benchmarks and Side by side are pages of their own (versions, tests and lists areas).
 
-Profile used: Hardcore (7 of 15 mods on, untested, TTW on). Where a story needs a mod that is off or on,
-it says so.
+Profile used: Hardcore (7 of 344 enabled, TTW added). Where a story needs a mod that is off or on, it says so.
+Screens marked (new) are not captured yet; `scripts/mods.js` still walks the old tabs and must be rewritten.
 
-### US-MODS-01 Search the mod list
+### US-MODS-01 Search the installed mods
 As a player, I want to type part of a mod's name or plugin file, so that I find it fast in a long list.
 Acceptance:
 - Typing in "Search mods" narrows the list at once; the match is on the mod name or any plugin file name, ignoring case.
@@ -16,22 +16,22 @@ Acceptance:
 Screens: 01-search-no-match, 02-search-match-by-name, 03-search-match-by-plugin
 Demo handlers: IN.q, A.clearFilt
 
-### US-MODS-02 Filter the mod list
-As a player, I want to show only the on, off or attention mods, so that I can check one kind at a time.
+### US-MODS-02 Filter the installed mods
+As a player, I want to show only the enabled, disabled or attention mods, so that I can check one kind at a time.
 Acceptance:
-- Chips read "All 15", "On 7", "Off 8", "Attention 0" (counts update with the profile).
-- "Off" shows only off mods; "Attention" with zero hits shows "No mods match." (no quoted search text).
+- Chips read "All 344", "Enabled 7", "Disabled 337", "Attention 0" (counts are the whole library and update with the profile).
+- "Disabled" shows only disabled mods; "Attention" with zero hits shows "No mods match." (no quoted search text).
 - "Clear filters" resets the filter to All and clears the search.
-- Search and filter combine (Nevada + On shows "No mods match “Nevada”.").
-Screens: 04-filter-off, 05-filter-attention-empty
+- Search and filter combine (Nevada + Enabled shows "No mods match “Nevada”.").
+Screens: 04-filter-disabled (new), 05-filter-attention-empty
 Demo handlers: A.filt, A.clearFilt
 
 ### US-MODS-03 See the built-in engine group
 As a player, I want to see which script extenders and fixes ship inside the engine, so that I do not install them twice.
 Acceptance:
-- "Built into the engine" group is closed at first, with the count 9 and an info icon ("These ship inside the engine. Nothing to install.").
+- "Built into the engine" group is closed at first, with the count 9 and the tag "Always enabled" (lock icon).
 - Opening it lists 9 rows with tags "Built in" (green) or "In progress" (blue).
-- Each row has two icon links: "Original mod: <name>" and "Our version of <name>". They show toasts "<name>: the original mod’s page opened in your browser" and "<name>: our version’s source opened in your browser".
+- Each row has two icon buttons: "Original mod: <name>" and "Our version of <name>". They show toasts "<name>: the original mod’s page opened in your browser" and "<name>: our version’s source opened in your browser".
 - The search box filters these rows too.
 Screens: 06-builtin-open
 Demo handlers: A.sec (builtin), A.openLink
@@ -41,26 +41,26 @@ As a player, I want to see which plugin files a mod brings, so that I know what 
 Acceptance:
 - Opening a mod's details lists its plugin files in monospace; a mod with no plugins says "None · files only" (asset mods) or "None · an engine plugin" (DLL mods).
 - A mod with two plugins lists both.
-- The plugin note stored in the data (e.g. "Loads after LonesomeRoad.esm, as the masterlist asks.") is not shown anywhere on this page (see notes).
+- The plugin note stored in the data is not shown on this page.
 Screens: 07-bundled-plugins-details
 Demo handlers: A.rowOpen
 
-### US-MODS-05 Switch Tale of Two Wastelands on or off and check for an update
-As a player, I want to turn TTW on or off for this profile and check for a new TTW, so that I keep the Fallout 3 content under control.
+### US-MODS-05 Turn Tale of Two Wastelands off and check for an update
+As a player, I want to turn TTW off for this profile and check for a new TTW, so that I keep the Fallout 3 content under control.
 Acceptance:
-- The TTW row shows a switch, the tag "Bundle", and the version "3.4".
-- Switching off gives toast "TTW off" with Undo; details say "Off: Plain New Vegas. TTW stays installed."
+- The TTW group (heading "TALE OF TWO WASTELANDS") has a switch; its first row "Tale of Two Wastelands" has a switch, the tag "Bundle" and the version "3.4".
+- Switching TTW off shows no toast (the change is in the header Undo and the changes bar). Its details say "Disabled" with "Plain New Vegas. TTW stays installed."
 - "Check for TTW update" shows a spinner for about 1.5 s, then the toast "TTW 3.4 is the newest" (or "TTW 3.4.1 is ready" when an update exists).
-- With an update available (scenario panel "TTW update") the row shows the tag "Update available" and the button becomes "Update TTW…".
+- With an update available (scenario panel "TTW update") the row shows the tag "Update available" and the details button becomes "Update TTW…", which opens the TTW flow at its Install step.
 Screens: 08-ttw-off, 09-ttw-checked, 10-ttw-update-available
-Demo handlers: A.ttwToggle, A.ttwCheck, A.scenTtwUpd
+Demo handlers: A.ttwToggle, A.ttwCheck, scenario panel (TTW update)
 
 ### US-MODS-06 Add Tale of Two Wastelands when it is not added yet
-As a player who skipped TTW in setup, I want to add it from the Mods list, so that I can use it later.
+As a player who skipped TTW in setup, I want to add it from the Installed page, so that I can use it later.
 Acceptance:
-- Row shows the name, subtitle "Fallout 3 inside New Vegas", tag "Not added", and "Add…" (primary).
+- The TTW group shows one row: the name "Tale of Two Wastelands", subtitle "Fallout 3 inside New Vegas", tag "Not added", and "Add…" (primary). The group count is 1.
 - There is no switch while TTW is not added.
-- "Add…" opens the Add Tale of Two Wastelands flow.
+- "Add…" opens the Add Tale of Two Wastelands flow (US-PAGES-16).
 Screens: 47-ttw-not-added
 Demo handlers: A.ttwStart
 
@@ -70,212 +70,225 @@ Acceptance:
 - "New group" opens the dialog "New group" with field "Name" (max 40 characters). "Create group" is disabled while empty.
 - A name already used (any case) shows "A group with that name exists." under the field and does not create.
 - A valid name creates the group above Ungrouped and opens it.
-- Cancel closes without creating.
+- Cancel closes without creating; Enter submits.
 Screens: 11-new-group-empty, 12-new-group-duplicate, 13-new-group-created
 Demo handlers: A.newGroup, A.nameOk, IN.dlgName
 
 ### US-MODS-08 Rename a group
 As a player, I want to rename a group, so that its name says what it holds.
 Acceptance:
-- Group options menu item "Rename…" opens "Rename group" with the current name; button "Rename".
-- A taken name is refused with the same duplicate message.
-- Done: toast "Renamed group to Core fixes" and the header shows the new name.
-- Ungrouped has no Rename.
-Screens: 14-group-menu, 15-group-renamed
-Demo handlers: A.grpMenu, A.grpRename, A.nameOk
+- The group options menu item "Rename…" (not offered for Ungrouped) opens "Rename group" with the current name and the button "Rename".
+- A name used by another group shows "A group with that name exists."
+- A valid name renames the group. No toast is shown.
+Screens: 14-rename-group (new)
+Demo handlers: A.grpRename, A.nameOk
 
-### US-MODS-09 Delete a group
-As a player, I want to delete a group I no longer need, without losing any mod.
+### US-MODS-09 Delete a group keeps its mods
+As a player, I want to delete a group without losing its mods, so that I can tidy the list.
 Acceptance:
-- Menu item "Delete group…" (danger) opens the confirm "Delete the group “Gameplay”?" with "Its mods move to Ungrouped. Nothing is uninstalled." and buttons Cancel and "Delete group".
-- Cancel keeps the group.
-- Delete removes the group card; its mods move to Ungrouped (checked in the profile); toast "Deleted group Gameplay" with Undo.
-- Ungrouped has no Delete.
-Screens: 16-group-delete-confirm, 17-group-deleted
-Demo handlers: A.grpDelete, A.doDeleteGroup
+- "Delete group…" opens "Delete the group “<name>”?". The text names where the mods go: "Its mods move to Ungrouped. Nothing is uninstalled." for the group above Ungrouped, otherwise "Its mods join <group below>, the group below, and keep their priority. Nothing is uninstalled."
+- Cancel keeps the group. "Delete group" removes it and its mods are listed under the group that took them.
+- Ungrouped cannot be renamed or deleted.
+Screens: 15-delete-group-ask (new), 16-delete-group-done (new)
+Demo handlers: A.grpDelete, doDeleteGroup
 
-### US-MODS-10 Fold a group and switch all its mods
-As a player, I want to fold a group away and turn all its mods on or off at once.
+### US-MODS-10 Fold a group and switch all of its mods
+As a player, I want to fold a group and switch all its mods at once, so that I manage a group as one thing.
 Acceptance:
-- Clicking the group header (or the chevron) unfolds or folds the group; folded groups show no rows.
-- The group switch reads on when all its mods are on, mixed (aria-checked="mixed") when some are on, off when none are on. Toast "Textures: all on" / "Textures: all off".
-- Only the Gameplay group is open by default in the Hardcore profile.
-Screens: 18-group-unfolded, 19-group-all-on
+- Clicking the group heading folds or opens it; a folded group lists no mod rows.
+- The group switch is on when all its mods are enabled, mixed when some are, and off when none are. Switching it changes every mod of the group. No toast is shown.
+Screens: 17-group-folded (new), 18-group-switched (new)
 Demo handlers: A.grpFold, A.grpToggle
 
 ### US-MODS-11 Move a group up and down
-As a player, I want to move a group up or down the list, from the menu or the keyboard.
+As a player, I want to move a group up or down, so that the list follows my order.
 Acceptance:
-- Menu "Move up" is disabled on the first group; "Move down" is disabled on the last group.
-- Move down reorders immediately; toast "Moved group …" with Undo.
-- Focus on a group name and Alt+Down moves that group one place down (checked: Fixes moved below Textures).
-Screens: 20-group-moved-down
-Demo handlers: A.grpMenu, A.grpMove
+- The group options menu offers "Move up" and "Move down"; "Move up" is disabled for the first group, "Move down" for the last.
+- Alt+Down on the focused group heading moves it one place down.
+Screens: 19-group-menu-move (new)
+Demo handlers: A.grpMove, A.grpMenu
 
 ### US-MODS-12 Reorder groups by dragging
-As a player, I want to drag a group header to a new place.
+As a player, I want to drag a group by its grip, so that I can reorder it by sight.
 Acceptance:
-- Pressing and moving a group grip more than 5 px lifts a ghost labelled "Moving group" and shows a drop line.
-- Releasing below another group places it after that group.
-Screens: 21-group-drag-ghost
-Demo handlers: pointer drag (data-grip="group")
+- Dragging the grip shows a ghost labelled "Moving group" and a drop line.
+- Releasing places the group at the drop line.
+Screens: 20-group-drag (new)
+Demo handlers: drag state U.drag, moveGroup
 
 ### US-MODS-13 Close the group options menu
-As a player, I want the group options menu to close when I change my mind.
+As a player, I want Escape to close a menu I opened by mistake.
 Acceptance:
-- The menu opens from the "…" button of a group.
-- Escape closes it and returns focus to the button.
-- A click outside closes it too (from code; not clicked in the walk).
-Demo handlers: A.grpMenu, Escape handler
+- Escape closes the group options menu and returns focus to its button.
+Screens: 21-menu-closed (new)
+Demo handlers: menu key handling
 
-### US-MODS-14 Switch a mod on or off
-As a player, I want to switch a mod on or off from its row, and to undo that at once.
+### US-MODS-14 Switch a mod off and undo it from the page header
+As a player, I want to switch a mod off and take it back, so that I can try a change safely.
 Acceptance:
-- The row switch is a checkbox labelled "<name> on" or "<name> off".
-- Toggling shows toast "<name> off" (or on) with an Undo button for about 5 s.
-- Undo shows "Undone: <label>" and restores the state.
-- A switched-off mod's name is grey (from code and style).
-Screens: 22-mod-off-toast
+- Switching a mod shows the row as "disabled" (checkbox label "<name> disabled"). No toast is shown.
+- The header action bar shows "Undo" (title "Undo: <name> disabled") and the bar "You have unsaved changes" with "View changes" appears.
+- "Undo" puts the mod back; when nothing is left to undo the "Undo" button is gone.
+Screens: 22-switched-off-undo-header (new), 23-undo-done (new)
 Demo handlers: A.modToggle, A.undo
 
-### US-MODS-15 Open a mod's details
-As a player, I want to open one mod to see what it does, its files, options, size and install date.
+### US-MODS-15 Open and close a mod's details
+As a player, I want to open a mod's details with a click on its name, so that I see what it does.
 Acceptance:
-- Clicking the name or the row opens the details; the chevron turns and the name button says aria-expanded.
-- Details: "What it does", "Plugins", "Options" (only when installed with options), "Size", "Installed", "Group", and buttons "Up", "Down", "Remove…".
-- Clicking the name again folds the details.
-Screens: 23-mod-details-open
-Demo handlers: A.rowOpen, A.modMove, A.modRemove
+- Details show "What it does", "Plugins", "Installed", "Size" and "Group".
+- A second click on the name closes them.
+Screens: 24-details-open (new)
+Demo handlers: A.rowOpen
 
 ### US-MODS-16 Move a mod up or down
-As a player, I want to move a mod up or down in the load order of the list, so that I can sort it without dragging.
+As a player, I want to move a mod with buttons or the keyboard, so that the load order is mine.
 Acceptance:
-- "Up" and "Down" in details move the mod one row (it can change group to the neighbour's group).
-- Alt+Up / Alt+Down on the focused name does the same, and focus stays on the mod.
-Screens: 24-mod-moved-up
-Demo handlers: A.modMove, Alt+arrow handler
+- The details have the buttons "Up", "Down" and "Remove…"; "Up" moves the mod one row higher (tooltip "Move up (Alt+Up)").
+- Alt+Down on the focused name moves it one row lower and keeps the focus.
+Screens: 25-mod-moved-up (new)
+Demo handlers: A.modMove, moveModBy
 
 ### US-MODS-17 Drag a mod into another group
-As a player, I want to drag a mod onto a group header to move it there.
+As a player, I want to drag a mod onto another group header, so that I can file it there.
 Acceptance:
-- Dragging the grip of a mod lifts a ghost "Moving" and shows a drop line over the target group.
-- Dropping on the target group puts the mod in that group (checked: Light and sky).
-Screens: 25-mod-drag-ghost, 26-mod-dropped-in-group
-Demo handlers: pointer drag (data-grip="mod"), dropMod
+- Dragging the grip shows a ghost "Moving" and a drop line in the target group.
+- Releasing puts the mod into that group.
+Screens: 26-mod-dragged (new)
+Demo handlers: dropMod, U.drag
 
 ### US-MODS-18 Choose a mod's group in its details
-As a player, I want to pick a mod's group from a list in its details.
+As a player, I want to pick a mod's group from a list, so that I do not need to drag.
 Acceptance:
-- The "Group" select lists all groups in profile order.
-- Choosing one moves the mod to the end of that group; toast "Moved Fallout Character Overhaul to Gameplay" with Undo.
-Screens: 27-mod-group-select
+- The "Group" list in the details lists all 12 groups (Ungrouped included).
+- Choosing a group moves the mod into it; the row moves to that group. No toast is shown.
+Screens: 27-group-list (new)
 Demo handlers: IN.modGroup
 
 ### US-MODS-19 Remove a mod from all profiles
-As a player, I want to remove a mod for good, with a clear warning and a way back.
+As a player, I want to delete a mod for good, and see which profiles it leaves, so that I do not lose a profile by accident.
 Acceptance:
-- "Remove…" opens "Delete <name>?": it is deleted from this device (the archive stays in your downloads and Undo brings it back), then "The mod will be removed from the following profiles:" with each profile and its count of versions, and buttons Cancel and "Delete mod".
-- Cancel keeps the mod.
-- Delete takes the row out; toast "Deleted Tougher Traders" with Undo brings it back.
-Screens: 28-remove-confirm, 29-mod-removed, 142-mod-delete-profiles
-Demo handlers: A.modRemove, A.doRemoveMod
+- "Remove…" in the details opens "Delete <name>?" with "It is deleted from this device: its files and plugins go. The archive stays in your downloads, and Undo brings it back."
+- The text "The mod will be removed from the following profiles:" lists each profile with "No version uses it" or the number of versions that use it.
+- Cancel keeps the mod. "Delete mod" removes it; the toast "Deleted <name>" with "Undo" appears. "Undo" brings it back.
+Screens: 28-remove-ask (new), 29-removed-toast (new)
+Demo handlers: A.modRemove, A.doRemoveMod, A.undo
 
 ### US-MODS-20 See a missing master
-As a player, I want to know when a mod's plugin needs another mod that is off, before I install it and while I play.
+As a player, I want to see that a patch needs a mod that is off, so that I enable the right one.
 Acceptance:
-- Install review shows a warning banner "<plugin> needs <master>" and "It won’t load until that mod is on."
-- After install the mod row shows a red tag "Needs <master>".
-- Turning the master mod on removes the tag.
-Screens: 30-install-review-missing-master, 31-installed-with-missing-master, 32-missing-master
-Demo handlers: A.instNext, A.instGo, A.modToggle
+- The install review of a patch warns "B42 Optics - WRP.esp requires WeaponRetexture.esp" and "It won’t load until that mod is enabled."
+- After install the row shows the red tag "Requires WeaponRetexture.esp"; enabling the needed mod removes the tag.
+Screens: 30-install-warning (new), 31-missing-master-tag (new)
+Demo handlers: A.install, A.modToggle
 
-### US-MODS-21 See the Mods badge appear and clear
-As a player, I want the sidebar to tell me how many mods need attention, and stop telling me once they are fixed.
+### US-MODS-21 See the Installed badge appear and clear
+As a player, I want the sidebar to tell me that mods need attention, so that I do not have to look.
 Acceptance:
-- With no attention needed, the Mods sidebar item has no badge.
-- After the missing master case above, a badge appears on Mods with the count "1" (tooltip "1 mod need attention").
-- Turning the master on removes the badge.
-Screens: 45-badge-appears, 46-badge-cleared
-Demo handlers: A.modToggle, nav badges
+- The "Installed" sidebar item shows a badge with the count and the tooltip "1 mod needs attention" (plural for more).
+- The badge clears when the attention is solved.
+Screens: 32-badge-mods (new), 33-badge-cleared (new)
+Demo handlers: sideHTML (bdg.mods)
 
 ### US-MODS-22 Respond to an untested change
-As a player, I want to be told when the mod setup has not been tested, and to act on that or hide the message.
+As a player, I want to be told when the setup has not been tested, and to hide that for now, so that I can work.
 Acceptance:
-- Card title "This mod setup hasn't been tested yet." with "A 20-minute test checks this exact set and order." and buttons "Not now", "Revert to last stable" (when a stable setup exists), and "Run stability test".
-- "Not now" hides it with toast "Hidden until the mod setup changes".
-- Changing a mod brings the card back.
-Screens: 33-untested-card
-Demo handlers: A.recDismiss, A.stabGo
+- The card reads "This version hasn't been tested yet." with "A 20-minute test checks these mods in this order." and the buttons "Not now", "Revert to last stable version" (only when a passed test exists for an earlier version) and "Run stability test".
+- "Not now" hides the card for this exact setup without a toast. Switching a mod changes the setup, so the card returns.
+- While a test runs the card reads "Stability test running · <n> %" with "Show test".
+Screens: 34-untested-card (new), 35-untested-hidden (new)
+Demo handlers: recCard, A.recDismiss, A.stabGo
 
-### US-MODS-23 Undo a change
-As a player, I want to undo my last change from the list header or from the toast.
+### US-MODS-23 A removal says so with an Undo toast, a switch does not
+As a player, I want removals to be undoable from a toast, and simple switches to stay quiet.
 Acceptance:
-- The "Undo" button appears in the list header after the first change, with title "Undo: <label>". It reverts the last change with toast "Undone: <label>".
-- The toast's Undo lasts about 5 s; the toast X dismisses it.
-- Before any change there is no Undo button.
-Screens: 22-mod-off-toast
-Demo handlers: A.undo, A.toastX
+- A switch of a mod, group or plugin shows no toast.
+- A removal (Deleted …) and an install (Installed …) show a toast with "Undo". The toast closes with its X.
+- The header "Undo" stays for the last change of the page until it is used.
+Screens: 36-removal-toast (new)
+Demo handlers: change(), toast(), A.undo
 
-### US-MODS-24 Empty profile
-As a player with no mods in a profile, I want a clear starting point.
+### US-MODS-24 An empty profile tells me to install a mod
+As a player, I want an empty profile to point me at the install button.
 Acceptance:
-- With every mod removed, the list shows "No mods in Hardcore yet", "Install one from an archive. The engine already has the script extenders built in." and an "Install mod…" button.
-- That button opens the install picker.
-Screens: 34-empty-profile
-Demo handlers: A.modRemove, A.install
+- With no mods in the profile the page shows the banner "No mods in <profile> yet" with "Install one from an archive. The engine already has the script extenders built in." and "Install mod…".
+Screens: 37-empty-profile (new)
+Demo handlers: modList (empty banner)
 
-### US-MODS-25 New profile contents
-As a player, I want a new profile to start empty, as the dialog says.
+### US-MODS-25 A new profile starts with every mod disabled
+As a player, I want a new profile to start clean while the installed mods stay shared.
 Acceptance:
-- The New profile dialog says "Starts empty. Use Duplicate to start from this one."
-- Observed: the new profile lists the 15 library mods (header "x of 15 on"), not an empty list. See notes; this is a demo bug.
-Screens: 48-new-profile-not-empty
-Demo handlers: A.profNew
+- "New profile…" in the Profile menu opens "New profile" with the text "Starts with every mod disabled. Your installed mods are shared."
+- After "Create" the Installed page shows "0 of 344 enabled", "Enabled 0" and "Disabled 344"; every mod is listed and disabled. The empty banner is not shown.
+Screens: 38-new-profile-disabled (new)
+Demo handlers: A.profNew, nameOk (profNew)
 
-### US-MODS-26 Install a mod with install options
-As a player, I want to step through a mod's install options and review them before installing.
+### US-MODS-26 Install a mod with install options and review it
+As a player, I want to install an archive with options, so that I pick what I need.
 Acceptance:
-- Picker: "Archives in your download folder. Pick one." Next is disabled until a pick. Installed archives cannot be picked (aria-disabled, tag "Installed").
-- Options pages show "Page 1 of 2 · <group>", radio choices for one-of groups and checkboxes for many-of groups, and a preview with a caption.
-- Back and Next move between pages; Back on page 1 returns to the picker.
-- Review: "Install <name>", Version, Plugins, Options, Group select (default first group), then "Install".
-- Progress: "Installing <name>", phases "Unpacking", "Checking files", "Adding plugins", a bar, and Cancel.
-- Done: toast "Installed <name>" with Undo; the new row opens.
-Screens: 35-install-pick, 36-install-options-1, 37-install-options-2, 38-install-review, 39-install-progress, 40-install-done
-Demo handlers: A.install, A.archSel, A.instNext, A.instBack, A.optPick, A.instGo
+- "Install mod…" shows "Archives in your download folder. Pick one." and "Next" is disabled until an archive is picked.
+- An archive with options shows "Page 1 of 2" and "Back" / "Next" through each page.
+- The review shows "Install <name>" with the options chosen.
+- "Install" shows "Installing <name>" with "Cancel" and then the toast "Installed <name>" with "Undo".
+Screens: 39-install-pick (new), 40-install-options (new), 41-install-review (new), 42-install-done (new)
+Demo handlers: A.install, A.instNext, A.instBack, A.instGo
 
-### US-MODS-27 Install a plain archive, browse, or cancel the picker
-As a player, I want an archive without options to go straight to review, and to close the picker.
+### US-MODS-27 A plain archive skips the options and Browse explains itself
+As a player, I want a plain archive to go straight to review, and Browse to say what happens.
 Acceptance:
-- An archive with no options goes straight to review ("Plugins go to the end of the load order. Sort puts them in place.").
-- Back on review of a plain archive returns to the picker.
-- "Browse…" shows toast "Your file browser opened"; the toast is queued while the picker is open and appears after it closes.
-- Cancel closes the picker (tested); Escape does too (from code).
-Demo handlers: A.install, A.instNext, A.openLink, A.dlgClose
+- A plain archive shows "Plugins go to the end of the load order. Sort puts them in place." on review.
+- "Browse…" shows the toast "Your file browser opened" and the picker closes after the system dialog.
+Screens: 43-install-plain (new), 44-browse-toast (new)
+Demo handlers: A.openLink (archive browse)
 
 ### US-MODS-28 See a broken archive
-As a player with a split download, I want a clear message and a way to pick another file.
+As a player who downloaded a split archive, I want to be told what to do.
 Acceptance:
-- Title "This archive is damaged"; banner "<file> can’t be opened" and "It looks like part of a split download. Download the whole file again, then install it."
-- "Pick another" returns to the picker; "Close" closes.
-Screens: 41-broken-archive
-Demo handlers: A.instNext (broken), A.instBack ('pick')
+- A part of a split download shows "This archive is damaged" with "It looks like part of a split download. Download the whole file again, then install it."
+- "Pick another" returns to the picker.
+Screens: 45-install-damaged (new)
+Demo handlers: ARCH damaged entries
 
 ### US-MODS-29 Cancel an install in progress
-As a player, I want to stop an install I changed my mind about.
+As a player, I want to stop an install and keep the review.
 Acceptance:
-- While "Installing …" runs, the scrim click and Escape do not close the dialog.
-- Cancel stops the job and returns to the review step; the mod is not added.
-- Escape then closes the review step.
-Screens: 42-install-cancelled-review
-Demo handlers: A.instCancel, A.scrim
+- While installing, a click outside or Escape does not close the dialog.
+- "Cancel" returns to the review step "Install <name>"; Escape then closes it.
+Screens: 46-install-busy (new)
+Demo handlers: A.instCancel
 
 ### US-MODS-30 Find a mod with Ctrl K and jump to it
-As a player, I want to press Ctrl K, type a mod's name, and land on that mod.
+As a player, I want to find a mod from anywhere and open its details.
 Acceptance:
-- Ctrl K opens "Search or go to…" (placeholder "Pages, actions, profiles, mods").
-- Typing "wasteland" lists "Wasteland Flora Overhaul" with the kind label "Mod".
-- Enter opens the Mods list with search and filters cleared, the mod's row open.
-- "Nothing found." for no match. Note: matching is on the name, not the file id (see notes).
-Screens: 43-palette-mod, 44-palette-jumped
-Demo handlers: A.palette, A.palGo, A.findMod
+- Ctrl K opens "Search" with the field "Pages, actions, profiles, mods".
+- Typing a mod name lists it labelled "Mod"; Enter opens the Installed page with the row's details open.
+- No hit shows "Nothing found."
+Screens: 48-palette-mod (new)
+Demo handlers: A.palette, palItems, A.palGo
+
+### US-MODS-31 Installed has no tabs; the other mod pages are in the MODS group
+As a player, I want each mod page on its own, so that I do not hunt through tabs.
+Acceptance:
+- The Installed page has no tabs.
+- The MODS group of the sidebar lists "Installed", "Collections", "Versions", "Load order", "LOD" and "Side by side", in that order.
+- Each item opens its own page with its own title.
+Screens: 49-sidebar-mods-group (new)
+Demo handlers: NAV
+
+### US-MODS-32 The generated LOD is a group row in Installed
+As a player, I want the LOD I built to show as a mod, so that I can switch it off or regenerate it.
+Acceptance:
+- After a LOD build the group "GENERATED LOD" has the row "Generated LOD (<profile>)" with the tag "Generated".
+- A stale LOD shows the tag "LOD out of date"; a reused LOD shows "Up to date · reused from <profile · version>".
+- Its switch disables it; the tag "Disabled" shows and the LOD is not deleted.
+- Its details say what it is and offer "Delete…" (confirm "Delete the generated LOD?") and "Regenerate…", which opens the LOD page.
+Screens: 50-generated-lod-row (new)
+Demo handlers: genRow, genToggle, genDelete (extra hooks)
+
+### US-MODS-33 The Tale of Two Wastelands group lists its DLC switches
+As a player, I want to switch the TTW parts one by one, so that I pick the DLC I play.
+Acceptance:
+- The group lists "Operation Anchorage", "The Pitt", "Broken Steel", "Point Lookout" and "Mothership Zeta", each tagged "Fallout 3 DLC" with its own switch.
+- "Fallout 3" and "TTW core files" show "Always enabled with TTW" and a lock.
+- The group switch reads mixed when some DLC is off and off when TTW is off.
+Screens: 51-ttw-group-parts (new)
+Demo handlers: A.ttwPart, A.ttwToggle

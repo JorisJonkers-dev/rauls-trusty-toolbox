@@ -7,28 +7,29 @@ Open `demo/index.html` in a browser. It starts with the setup wizard and keeps i
 
 ## Rules
 
-- A 1280x720 desktop window. Sidebar: Play (Home, Mods, Load order, LOD) and System (System, Doctor, Settings), with badges on Load order, LOD, Mods and System when something needs doing.
+- A 1280x720 desktop window. Sidebar in three groups: PLAY (Home, Benchmarks, Stability tests, Game settings), MODS (Installed, Collections, Versions, Load order, LOD, Side by side) and SYSTEM (System, Doctor, Settings), with badges on Installed, Load order, LOD and System when something needs doing, and on Doctor after a run. The profile switcher and Play live only in the top bar.
 - Cool blue-grey dark with a teal accent; warnings orange, errors red; Raul's amber only for the brand. High contrast mode; no light theme.
 - Rounded blocks instead of lines. A card's header and its rows share the same insets and padding.
 - Page actions sit bottom-right in a compact floating bar with equal-height buttons, the primary one rightmost. Headers hold title and status only.
 - Show little text. No command lines or "Show command" in the UI. Say "LOD" (tooltip "Render distance"), never "Far view".
-- A version is made only when the player saves: after a change a floating bar names the version and offers "Update <name>" or "Save as new version…". Install-option pictures are large and open full size on a click. Deleting a mod names the profiles it leaves and their versions.
+- A version is made only when the player saves: after a change a floating bar, "You have unsaved changes", offers "View changes"; the dialog saves the change to the current version or creates a new one ("Create new version…"). Game settings are global: they are kept as a draft until "Save changes" and are not part of a version. Install-option pictures are large and open full size on a click. Deleting a mod names the profiles it leaves and their versions.
 - Whole rows are click targets: a click folds a row open or flips its switch; nested buttons keep their own action.
 - Enter submits forms and dialogs, Escape cancels. Text fields show only the caret when focused; other controls show one subtle indicator for keyboard focus only.
 - Toasts have a fixed width with the close X on the right.
-- Check again and Update live only on the System page; elsewhere a badge on the System nav.
-- The demo shows what `raul` does, or says clearly that it is planned (`docs/redesign/COMMANDS.md`). Text that comes from a file or a field is shown as plain text, and a key is never shown again after it is saved.
-- Location pictures: filter by world (New Vegas, plus Capital Wasteland when TTW is on), one side-scrolling row with "All N" to expand, search across both worlds; wheel zooms, drag pans.
+- Check again and "Update all" live only on the System page; elsewhere a badge on the System nav.
+- Words: "enabled" and "disabled" (never on and off), "requires", "LOOT sorting rules" (never masterlist), "LOD" (never Far view), and "collection" for what was a mod list.
+- The demo shows what `raul` does; `docs/redesign/COMMANDS.md` lists the command behind each screen. Text that comes from a file or a field is shown as plain text, and a key is never shown again after it is saved.
+- Location pictures (Side by side): each side picks a profile and a version; filter by world (New Vegas, plus Capital Wasteland when TTW is on), one side-scrolling row with "All N" to expand, search across both worlds; wheel zooms, drag pans.
 
 ## Checking the demo
 
-`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the Mod lists, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
+`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the collections, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
 
 ## The flows
 
 ### First start: the setup wizard
 
-The toolbox opens on an eight-step wizard: find the game, choose storage, install the engine, add Tale of Two Wastelands, pick a profile, build LOD, done. Each step shows what was found, what went wrong (game not found, wrong folder, low space) and a busy state.
+The toolbox opens on an eight-step wizard: find the game, choose storage, install the engine, add Tale of Two Wastelands, pick a profile, build LOD, done. Choosing the Beautiful collection as the profile adds a Mods step (nine steps), which installs the collection and can be finished later. Each step shows what was found, what went wrong (game not found, wrong folder, low space) and a busy state.
 
 **1. Wizard 1 welcome**
 
@@ -86,13 +87,13 @@ The toolbox opens on an eight-step wizard: find the game, choose storage, instal
 
 ![wizard 6 profile](screenshots/14-wizard-6-profile.png)
 
-**15. Wizard 7 farview**
+**15. Wizard 7 lod**
 
-![wizard 7 farview](screenshots/15-wizard-7-farview.png)
+![wizard 7 lod](screenshots/15-wizard-7-lod.png)
 
-**16. Wizard 7 farview building**
+**16. Wizard 7 lod building**
 
-![wizard 7 farview building](screenshots/16-wizard-7-farview-building.png)
+![wizard 7 lod building](screenshots/16-wizard-7-lod-building.png)
 
 **17. Wizard 8 done**
 
@@ -100,7 +101,7 @@ The toolbox opens on an eight-step wizard: find the game, choose storage, instal
 
 ### Home and playing
 
-Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Load order OK, LOD OK; Engine only when it can be updated), the live profile, one playtime total and Last played. Play always rechecks the setup first.
+Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Load order OK, LOD OK; storage and engine rows only when they need attention), the live profile, one playtime total and Last played. Play always rechecks the setup first. The stability banner shows here when the setup is untested.
 
 **18. Home after setup**
 
@@ -118,9 +119,9 @@ Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Lo
 
 ![play checking](screenshots/21-play-checking.png)
 
-**22. Play result beautiful**
+**22. Play result hardcore**
 
-![play result beautiful](screenshots/22-play-result-beautiful.png)
+![play result hardcore](screenshots/22-play-result-hardcore.png)
 
 **23. Play running**
 
@@ -136,608 +137,690 @@ Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Lo
 
 ### LOD (render distance)
 
-Build, rebuild after changes, quality, fine-tuning and details.
+Build, rebuild after changes, quality presets, the LOD settings page and details. A built LOD is reused: it remembers the mods, order, quality and settings it was built from, and Installed shows it as the generated LOD group.
 
-**26. Far never**
+**26. Lod never**
 
-![far never](screenshots/26-far-never.png)
+![lod never](screenshots/26-lod-never.png)
 
-**27. Far building**
+**27. Lod building**
 
-![far building](screenshots/27-far-building.png)
+![lod building](screenshots/27-lod-building.png)
 
-**28. Far done**
+**28. Lod done**
 
-![far done](screenshots/28-far-done.png)
+![lod done](screenshots/28-lod-done.png)
 
-**29. Far stale quality**
+**29. Lod stale quality**
 
-![far stale quality](screenshots/29-far-stale-quality.png)
+![lod stale quality](screenshots/29-lod-stale-quality.png)
 
-**30. Far finetune**
+**30. Lod finetune**
 
-![far finetune](screenshots/30-far-finetune.png)
+![lod finetune](screenshots/30-lod-finetune.png)
 
-**31. Far details**
+**31. Lod details**
 
-![far details](screenshots/31-far-details.png)
+![lod details](screenshots/31-lod-details.png)
 
-### Mods
+### Installed
 
-Shared mod library with custom groups that fold and drag, rows that fold open on click, the built-in engine group (Built in or In progress, with links), install with options and review, and remove with confirm.
+Installed has no tabs. It holds the shared mod library with custom groups that fold and drag, rows that fold open on click, the built-in engine group (Built in or In progress, with links), the Tale of Two Wastelands group, install with options and review, and remove with confirm. Benchmarks, stability tests, versions and collections are pages of their own.
 
-**32. Mods list**
+**32. Installed list**
 
-![mods list](screenshots/32-mods-list.png)
+![installed list](screenshots/32-installed-list.png)
 
-**33. Mods builtin**
+**33. Installed builtin**
 
-![mods builtin](screenshots/33-mods-builtin.png)
+![installed builtin](screenshots/33-installed-builtin.png)
 
-**34. Mods row open**
+**34. Installed row open**
 
-![mods row open](screenshots/34-mods-row-open.png)
+![installed row open](screenshots/34-installed-row-open.png)
 
-**35. Mods untested card**
+**35. Installed changes bar**
 
-![mods untested card](screenshots/35-mods-untested-card.png)
+![installed changes bar](screenshots/35-installed-changes-bar.png)
 
-**36. Mods search**
+**36. Installed search**
 
-![mods search](screenshots/36-mods-search.png)
+![installed search](screenshots/36-installed-search.png)
 
-**37. Mods group menu**
+**37. Installed disabled filter**
 
-![mods group menu](screenshots/37-mods-group-menu.png)
+![installed disabled filter](screenshots/37-installed-disabled-filter.png)
 
-**38. Mods new group**
+**38. Installed group menu**
 
-![mods new group](screenshots/38-mods-new-group.png)
+![installed group menu](screenshots/38-installed-group-menu.png)
 
-**39. Mods drag**
+**39. Installed new group**
 
-![mods drag](screenshots/39-mods-drag.png)
+![installed new group](screenshots/39-installed-new-group.png)
 
-**40. Mods after drag**
+**40. Installed drag**
 
-![mods after drag](screenshots/40-mods-after-drag.png)
+![installed drag](screenshots/40-installed-drag.png)
 
-**41. Install pick**
+**41. Installed after drag**
 
-![install pick](screenshots/41-install-pick.png)
+![installed after drag](screenshots/41-installed-after-drag.png)
 
-**42. Install options 1**
+**42. Install pick**
 
-![install options 1](screenshots/42-install-options-1.png)
+![install pick](screenshots/42-install-pick.png)
 
-**43. Install options 2**
+**43. Install options 1**
 
-![install options 2](screenshots/43-install-options-2.png)
+![install options 1](screenshots/43-install-options-1.png)
 
-**44. Install review**
+**44. Install options 2**
 
-![install review](screenshots/44-install-review.png)
+![install options 2](screenshots/44-install-options-2.png)
 
-**45. Install busy**
+**45. Install review**
 
-![install busy](screenshots/45-install-busy.png)
+![install review](screenshots/45-install-review.png)
 
-**46. Install done**
+**46. Install busy**
 
-![install done](screenshots/46-install-done.png)
+![install busy](screenshots/46-install-busy.png)
 
-**47. Install broken**
+**47. Install done**
 
-![install broken](screenshots/47-install-broken.png)
+![install done](screenshots/47-install-done.png)
 
-**48. Mods remove confirm**
+**48. Install broken**
 
-![mods remove confirm](screenshots/48-mods-remove-confirm.png)
+![install broken](screenshots/48-install-broken.png)
 
-### Test your setup
+**49. Installed remove confirm**
 
-On the Mods page: stability test, benchmark with history, location pictures with zoom and pan, and a filtered log with warnings and errors. A stability test is recommended whenever the exact mod set and order has not passed before.
+![installed remove confirm](screenshots/49-installed-remove-confirm.png)
 
-**49. Test tab**
+### Stability tests, benchmarks and side by side
 
-![test tab](screenshots/49-test-tab.png)
+**50. Stability page**
 
-**50. Test stability running**
+![stability page](screenshots/50-stability-page.png)
 
-![test stability running](screenshots/50-test-stability-running.png)
+**51. Stability running**
 
-**51. Test stability passed**
+![stability running](screenshots/51-stability-running.png)
 
-![test stability passed](screenshots/51-test-stability-passed.png)
+**52. Stability passed**
 
-**52. Test bench running**
+![stability passed](screenshots/52-stability-passed.png)
 
-![test bench running](screenshots/52-test-bench-running.png)
+**53. Benchmarks page**
 
-**53. Test bench done**
+![benchmarks page](screenshots/53-benchmarks-page.png)
 
-![test bench done](screenshots/53-test-bench-done.png)
+**54. Benchmark running**
 
-**54. Test pictures zoom**
+![benchmark running](screenshots/54-benchmark-running.png)
 
-![test pictures zoom](screenshots/54-test-pictures-zoom.png)
+**55. Benchmark done**
 
-**55. Test log**
+![benchmark done](screenshots/55-benchmark-done.png)
 
-![test log](screenshots/55-test-log.png)
+**56. Side by side**
 
-**56. Test stability crashed**
+![side by side](screenshots/56-side-by-side.png)
 
-![test stability crashed](screenshots/56-test-stability-crashed.png)
+**57. Side by side version menu**
+
+![side by side version menu](screenshots/57-side-by-side-version-menu.png)
+
+**58. Side by side zoom**
+
+![side by side zoom](screenshots/58-side-by-side-zoom.png)
+
+**59. Stability log**
+
+![stability log](screenshots/59-stability-log.png)
+
+**60. Stability crashed**
+
+![stability crashed](screenshots/60-stability-crashed.png)
 
 ### Profiles and load order
 
-Profiles share installed mods and groups; each has its own enabled set, order, settings, LOD, tests and versions. Load order sorts with a preview and flags missing masters, also on Home and in sidebar badges.
+Profiles share installed mods and groups; each has its own enabled set, order, LOD, test history, versions, pictures and benchmarks. Game settings are one set for every profile. The profile switcher and Play are in the top bar only. Load order sorts with a preview and flags missing masters, also on Home and in sidebar badges.
 
-**57. Mods hardcore shared library**
+**61. Installed hardcore shared library**
 
-![mods hardcore shared library](screenshots/57-mods-hardcore-shared-library.png)
+![installed hardcore shared library](screenshots/61-installed-hardcore-shared-library.png)
 
-**58. Load hardcore**
+**62. Load hardcore**
 
-![load hardcore](screenshots/58-load-hardcore.png)
+![load hardcore](screenshots/62-load-hardcore.png)
 
-**59. Load sort preview**
+**63. Load sort preview**
 
-![load sort preview](screenshots/59-load-sort-preview.png)
+![load sort preview](screenshots/63-load-sort-preview.png)
 
-**60. Load sorted**
+**64. Load sorted**
 
-![load sorted](screenshots/60-load-sorted.png)
+![load sorted](screenshots/64-load-sorted.png)
 
-**61. Load missing master**
+**65. Load missing master**
 
-![load missing master](screenshots/61-load-missing-master.png)
+![load missing master](screenshots/65-load-missing-master.png)
 
-**62. Home missing master**
+**66. Home missing master**
 
-![home missing master](screenshots/62-home-missing-master.png)
+![home missing master](screenshots/66-home-missing-master.png)
 
-**63. Profile duplicate**
+**67. Profile duplicate**
 
-![profile duplicate](screenshots/63-profile-duplicate.png)
+![profile duplicate](screenshots/67-profile-duplicate.png)
 
-**64. Mods empty profile**
+**68. Profile delete confirm**
 
-![mods empty profile](screenshots/64-mods-empty-profile.png)
+![profile delete confirm](screenshots/68-profile-delete-confirm.png)
 
-**65. Mods ttw not added**
+**69. Installed empty profile**
 
-![mods ttw not added](screenshots/65-mods-ttw-not-added.png)
+![installed empty profile](screenshots/69-installed-empty-profile.png)
 
 ### Tale of Two Wastelands
 
-TTW is a mod: added from Mods in four steps, and it can be turned on or off per profile.
+TTW is a mod: added from Installed in four steps (from the TTW group, Home or Settings), with a TTW installer file row with Browse and Find in step 2, and it can be enabled or disabled per profile.
 
-**66. Ttw 1 notfound**
+**70. Installed ttw not added**
 
-![ttw 1 notfound](screenshots/66-ttw-1-notfound.png)
+![installed ttw not added](screenshots/70-installed-ttw-not-added.png)
 
-**67. Ttw 1 found**
+**71. Ttw 1 notfound**
 
-![ttw 1 found](screenshots/67-ttw-1-found.png)
+![ttw 1 notfound](screenshots/71-ttw-1-notfound.png)
 
-**68. Ttw 2**
+**72. Ttw 1 found**
 
-![ttw 2](screenshots/68-ttw-2.png)
+![ttw 1 found](screenshots/72-ttw-1-found.png)
 
-**69. Ttw 3**
+**73. Ttw 2**
 
-![ttw 3](screenshots/69-ttw-3.png)
+![ttw 2](screenshots/73-ttw-2.png)
 
-**70. Ttw 3 installing**
+**74. Ttw 3**
 
-![ttw 3 installing](screenshots/70-ttw-3-installing.png)
+![ttw 3](screenshots/74-ttw-3.png)
 
-**71. Ttw 4 done**
+**75. Ttw 3 installing**
 
-![ttw 4 done](screenshots/71-ttw-4-done.png)
+![ttw 3 installing](screenshots/75-ttw-3-installing.png)
+
+**76. Ttw 4 done**
+
+![ttw 4 done](screenshots/76-ttw-4-done.png)
 
 ### System
 
-Checks for updates on open. One Update button for the Toolbox; every part says how it updates (`Updates with the Toolbox` or `Updates on its own`), a linked part that changes says "will be updated with the Toolbox", and the Engine has its own update and Go back (ADR-0026). Each part has a change list.
+Checks for updates on open. The section "Toolbox and engine" has two rows: Raul's Toolbox, with its own update button and the versions and changes of the Toolbox, and Engine, with its own update and Go back (ADR-0026). "Update all" in the header runs the updates that are available, and "Check again" sits beside it when nothing is. Engine builds are listed with "Use this build…" and "Remove…". LOOT sorting rules have their own section with an update button.
 
-**72. System checking**
+**77. System checking**
 
-![system checking](screenshots/72-system-checking.png)
+![system checking](screenshots/77-system-checking.png)
 
-**73. System**
+**78. System**
 
-![system](screenshots/73-system.png)
+![system](screenshots/78-system.png)
 
-**74. System changes**
+**79. System changes**
 
-![system changes](screenshots/74-system-changes.png)
+![system changes](screenshots/79-system-changes.png)
 
-**75. System update failed**
+**80. System update failed**
 
-![system update failed](screenshots/75-system-update-failed.png)
+![system update failed](screenshots/80-system-update-failed.png)
 
-**76. System updating**
+**81. System updating**
 
-![system updating](screenshots/76-system-updating.png)
+![system updating](screenshots/81-system-updating.png)
 
-**77. System updated**
+**82. System updated**
 
-![system updated](screenshots/77-system-updated.png)
+![system updated](screenshots/82-system-updated.png)
 
-**78. System engines**
+**83. System engines**
 
-![system engines](screenshots/78-system-engines.png)
+![system engines](screenshots/83-system-engines.png)
 
 ### Doctor, settings and the rest
 
 Doctor checks, settings, high contrast, command palette, shortcuts, reset to the wizard, a skipped-setup home and reduced motion.
 
-**79. Doctor not run**
+**84. Doctor not run**
 
-![doctor not run](screenshots/79-doctor-not-run.png)
+![doctor not run](screenshots/84-doctor-not-run.png)
 
-**80. Doctor running**
+**85. Doctor running**
 
-![doctor running](screenshots/80-doctor-running.png)
+![doctor running](screenshots/85-doctor-running.png)
 
-**81. Doctor results**
+**86. Doctor results**
 
-![doctor results](screenshots/81-doctor-results.png)
+![doctor results](screenshots/86-doctor-results.png)
 
-**82. Settings**
+**87. Settings**
 
-![settings](screenshots/82-settings.png)
+![settings](screenshots/87-settings.png)
 
-**83. Settings storage profile**
+**88. Settings storage nexus**
 
-![settings storage profile](screenshots/83-settings-storage-profile.png)
+![settings storage nexus](screenshots/88-settings-storage-nexus.png)
 
-**84. Settings high contrast**
+**89. Settings high contrast**
 
-![settings high contrast](screenshots/84-settings-high-contrast.png)
+![settings high contrast](screenshots/89-settings-high-contrast.png)
 
-**85. Palette**
+**90. Palette**
 
-![palette](screenshots/85-palette.png)
+![palette](screenshots/90-palette.png)
 
-**86. Shortcuts**
+**91. Shortcuts**
 
-![shortcuts](screenshots/86-shortcuts.png)
+![shortcuts](screenshots/91-shortcuts.png)
 
-**87. Reset to wizard**
+**92. Reset to wizard**
 
-![reset to wizard](screenshots/87-reset-to-wizard.png)
+![reset to wizard](screenshots/92-reset-to-wizard.png)
 
-**88. Home skipped ttw later far**
+**93. Home skipped ttw later lod**
 
-![home skipped ttw later far](screenshots/88-home-skipped-ttw-later-far.png)
+![home skipped ttw later lod](screenshots/93-home-skipped-ttw-later-lod.png)
 
-**89. Far building reduced motion**
+**94. Lod building reduced motion**
 
-![far building reduced motion](screenshots/89-far-building-reduced-motion.png)
+![lod building reduced motion](screenshots/94-lod-building-reduced-motion.png)
 
-### Mod lists
+### Collections
 
-Mods has a tab `Mod lists`. It shows the lists the Toolbox has and the ones you keep, and the plan of one list against your profile: what you have, what you can install from your downloads, what you still have to get and where, and what the list switches off. A list of 332 mods stays usable: groups fold, search and filters count, and long groups show 40 rows at a time. The confirmation says what changes (mods are added in list order, nothing is removed, plugins are sorted afterwards). The install shows its stage, `n of N`, the mod now installing and the minutes left, and the player can leave and come back. Mods whose installer asks questions wait, then the install options dialog asks them one after another with `n more mods after this`. Downloads by hand: `Open page`, `Waiting for the file`, `Found the file`, and a wrong file refused with its reason. A stopped run resumes; errors say what to do. The profile step of setup offers `Beautiful list` and `Import a Mod list` on cards of the same size.
+Collections is a page of its own under MODS. It shows the bundled Beautiful collection, the collections from Nexus and My collections, and the plan of one collection against your profile: what you have, what you can install from your downloads, what you still have to get and where, and what the collection disables. `Add from Nexus…`, `Import collection…` and `Export profile…` are on the page, and `Enable all for <profile>` enables a collection's mods for the current profile. A collection of 332 mods stays usable: groups fold, search and filters count, and long groups show 40 rows at a time. The confirmation says what changes (mods are added in list order, nothing is removed, plugins are sorted afterwards). The install shows its stage, `n of N`, the mod now installing and the minutes left, and the player can leave and come back. Mods whose installer asks questions wait, then the install options dialog asks them one after another with `n more mods after this`. Downloads by hand: `Open page`, `Waiting for the file`, `Found the file`, and a wrong file refused with its reason. A stopped run resumes; errors say what to do. The profile step of setup offers `Empty`, `Beautiful list` and `Import a collection` on cards of the same size.
 
-**90. Wizard 6 profile with lists**
+**95. Wizard 6 profile with lists**
 
-![wizard 6 profile with lists](screenshots/90-wizard-6-profile-with-lists.png)
+![wizard 6 profile with lists](screenshots/95-wizard-6-profile-with-lists.png)
 
-**91. Mod lists choose**
+**96. Collection needs ttw**
 
-![mod lists choose](screenshots/91-mod-lists-choose.png)
+![collection needs ttw](screenshots/96-collection-needs-ttw.png)
 
-**92. Mod list plan**
+**97. Collections choose**
 
-![mod list plan](screenshots/92-mod-list-plan.png)
+![collections choose](screenshots/97-collections-choose.png)
 
-**93. Mod list plan to download**
+**98. Collection plan**
 
-![mod list plan to download](screenshots/93-mod-list-plan-to-download.png)
+![collection plan](screenshots/98-collection-plan.png)
 
-**94. Mod list needs ttw**
+**99. Collection plan to download**
 
-![mod list needs ttw](screenshots/94-mod-list-needs-ttw.png)
+![collection plan to download](screenshots/99-collection-plan-to-download.png)
 
-**95. Mod list install confirm**
+**100. Collection install confirm**
 
-![mod list install confirm](screenshots/95-mod-list-install-confirm.png)
+![collection install confirm](screenshots/100-collection-install-confirm.png)
 
-**96. Mod list installing**
+**101. Collection installing**
 
-![mod list installing](screenshots/96-mod-list-installing.png)
+![collection installing](screenshots/101-collection-installing.png)
 
-**97. Mod list done**
+**102. Collection done**
 
-![mod list done](screenshots/97-mod-list-done.png)
+![collection done](screenshots/102-collection-done.png)
 
-**98. Mod list questions**
+**103. Collection questions**
 
-![mod list questions](screenshots/98-mod-list-questions.png)
+![collection questions](screenshots/103-collection-questions.png)
 
-**99. Mod list waiting for file**
+**104. Collection waiting for file**
 
-![mod list waiting for file](screenshots/99-mod-list-waiting-for-file.png)
+![collection waiting for file](screenshots/104-collection-waiting-for-file.png)
 
-**100. Mod list wrong file**
+**105. Collection wrong file**
 
-![mod list wrong file](screenshots/100-mod-list-wrong-file.png)
+![collection wrong file](screenshots/105-collection-wrong-file.png)
 
-**101. Mod list stopped**
+**106. Collection stopped**
 
-![mod list stopped](screenshots/101-mod-list-stopped.png)
+![collection stopped](screenshots/106-collection-stopped.png)
 
-**102. Mod list error disk**
+**107. Collection error disk**
 
-![mod list error disk](screenshots/102-mod-list-error-disk.png)
+![collection error disk](screenshots/107-collection-error-disk.png)
 
-**103. Mod list failed mod**
+**108. Collection failed mod**
 
-![mod list failed mod](screenshots/103-mod-list-failed-mod.png)
+![collection failed mod](screenshots/108-collection-failed-mod.png)
 
-**104. Mod list instance in use**
+**109. Collection instance in use**
 
-![mod list instance in use](screenshots/104-mod-list-instance-in-use.png)
+![collection instance in use](screenshots/109-collection-instance-in-use.png)
 
 ### The Nexus key and automatic downloads
 
-Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows only dots and is never shown again, and the check says whether the account is Premium or Free, or that Nexus refused the key, or that there was no connection (the key is kept). It says where the key is kept: the system keyring, a private file when there is no keyring, or the `NEXUS_API_KEY` setting, which cannot be changed here. A short prompt on a plan that needs the key opens the same dialog. With Premium the Toolbox can download for you: the queue, speed, size, time left, pause, and what happens when a file is damaged, when Nexus's request limit is reached, and when Premium ends or the key is removed during a run. **Automatic downloads are planned, not in `raul` yet (#685).** A Free account has one path: open the page, download by hand, and the Toolbox picks the file up. Nexus allows personal keys for personal use; a public release needs an app registration or written permission (#692), and the demo has no registration or sign-in flow.
+Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows only dots and is never shown again, and the check says whether the account is Premium or Free, or that Nexus refused the key, or that there was no connection (the key is kept). It says where the key is kept: the system keyring, a private file when there is no keyring, or the `NEXUS_API_KEY` setting, which cannot be changed here. A short prompt on a collection that needs the key opens the same dialog. With Premium the Toolbox can download for you: the queue, speed, size, time left, pause, and what happens when a file is damaged, when Nexus's request limit is reached, and when Premium ends or the key is removed during a run. **Automatic downloads are planned, not in `raul` yet (#685).** A Free account has one path: open the page, download by hand, and the Toolbox picks the file up. Nexus allows personal keys for personal use; a public release needs an app registration or written permission (#692), and the demo has no registration or sign-in flow.
 
-**105. Nexus no key**
+**110. Nexus no key**
 
-![nexus no key](screenshots/105-nexus-no-key.png)
+![nexus no key](screenshots/110-nexus-no-key.png)
 
-**106. Nexus premium**
+**111. Nexus premium**
 
-![nexus premium](screenshots/106-nexus-premium.png)
-
-**107. Nexus free**
-
-![nexus free](screenshots/107-nexus-free.png)
-
-**108. Nexus refused**
-
-![nexus refused](screenshots/108-nexus-refused.png)
-
-**109. Nexus offline**
-
-![nexus offline](screenshots/109-nexus-offline.png)
-
-**110. Nexus private file**
-
-![nexus private file](screenshots/110-nexus-private-file.png)
-
-**111. Nexus environment**
-
-![nexus environment](screenshots/111-nexus-environment.png)
+![nexus premium](screenshots/111-nexus-premium.png)
 
 **112. Nexus remove confirm**
 
 ![nexus remove confirm](screenshots/112-nexus-remove-confirm.png)
 
-**113. Mod list key prompt**
+**113. Nexus free**
 
-![mod list key prompt](screenshots/113-mod-list-key-prompt.png)
+![nexus free](screenshots/113-nexus-free.png)
 
-**114. Mod list download running**
+**114. Nexus refused**
 
-![mod list download running](screenshots/114-mod-list-download-running.png)
+![nexus refused](screenshots/114-nexus-refused.png)
 
-**115. Mod list download damaged**
+**115. Nexus offline**
 
-![mod list download damaged](screenshots/115-mod-list-download-damaged.png)
+![nexus offline](screenshots/115-nexus-offline.png)
 
-**116. Mod list download limit**
+**116. Nexus private file**
 
-![mod list download limit](screenshots/116-mod-list-download-limit.png)
+![nexus private file](screenshots/116-nexus-private-file.png)
 
-**117. Mod list download premium ended**
+**117. Nexus environment**
 
-![mod list download premium ended](screenshots/117-mod-list-download-premium-ended.png)
+![nexus environment](screenshots/117-nexus-environment.png)
 
-### Import and export of Mod lists
+**118. Collection key prompt**
 
-`Import list…` takes a TOML file by picking, Browse or drop, checks it, and shows a preview before anything changes. Then `Install now…` or `Keep in My lists`. Errors are plain: not a TOML file (the line), another format, another game, an empty file, a file that is too big, and broken rules, all of them listed with their mods. A list with the same name can replace the old one or be kept beside it. Text from the file is always shown as plain text. `Export profile…` writes the profile as a Mod list: what goes in, what stays out, and the mods without a Nexus id that become `by hand`. **Keeping imported lists ("My lists") is planned, not in `raul` yet: `raul modlist` takes a path to a file.**
+![collection key prompt](screenshots/118-collection-key-prompt.png)
 
-**118. Import pick**
+**119. Collection download running**
 
-![import pick](screenshots/118-import-pick.png)
+![collection download running](screenshots/119-collection-download-running.png)
 
-**119. Import preview**
+**120. Collection download damaged**
 
-![import preview](screenshots/119-import-preview.png)
+![collection download damaged](screenshots/120-collection-download-damaged.png)
 
-**120. Import duplicate**
+**121. Collection download limit**
 
-![import duplicate](screenshots/120-import-duplicate.png)
+![collection download limit](screenshots/121-collection-download-limit.png)
 
-**121. Import error not toml**
+**122. Collection download premium ended**
 
-![import error not toml](screenshots/121-import-error-not-toml.png)
+![collection download premium ended](screenshots/122-collection-download-premium-ended.png)
 
-**122. Import error schema**
+### Import and export of collections
 
-![import error schema](screenshots/122-import-error-schema.png)
+`Import collection…` takes a TOML file by picking, Browse or drop, checks it, and shows a preview before anything changes. Then `Install now…` or `Keep in My collections`. Errors are plain: not a TOML file (the line), another format, another game, an empty file, a file that is too big, and broken rules, all of them listed with their mods. A list with the same name can replace the old one or be kept beside it. Text from the file is always shown as plain text. `Export profile…` writes the profile as a collection: what goes in, what stays out, and the mods without a Nexus id that become `by hand`. **Keeping imported collections ("My collections") is planned, not in `raul` yet: `raul modlist` takes a path to a file.**
 
-**123. Import error game**
+**123. Import pick**
 
-![import error game](screenshots/123-import-error-game.png)
+![import pick](screenshots/123-import-pick.png)
 
-**124. Import error rules**
+**124. Import error not toml**
 
-![import error rules](screenshots/124-import-error-rules.png)
+![import error not toml](screenshots/124-import-error-not-toml.png)
 
-**125. Import error empty**
+**125. Import error schema**
 
-![import error empty](screenshots/125-import-error-empty.png)
+![import error schema](screenshots/125-import-error-schema.png)
 
-**126. Import error big**
+**126. Import error game**
 
-![import error big](screenshots/126-import-error-big.png)
+![import error game](screenshots/126-import-error-game.png)
 
-**127. Import html name**
+**127. Import error rules**
 
-![import html name](screenshots/127-import-html-name.png)
+![import error rules](screenshots/127-import-error-rules.png)
 
-**128. Import needs ttw**
+**128. Import error empty**
 
-![import needs ttw](screenshots/128-import-needs-ttw.png)
+![import error empty](screenshots/128-import-error-empty.png)
 
-**129. Mod lists my lists**
+**129. Import error big**
 
-![mod lists my lists](screenshots/129-mod-lists-my-lists.png)
+![import error big](screenshots/129-import-error-big.png)
 
-**130. Mod list empty**
+**130. Import html name**
 
-![mod list empty](screenshots/130-mod-list-empty.png)
+![import html name](screenshots/130-import-html-name.png)
 
-**131. Export form**
+**131. Import preview**
 
-![export form](screenshots/131-export-form.png)
+![import preview](screenshots/131-import-preview.png)
 
-**132. Export done**
+**132. Import duplicate**
 
-![export done](screenshots/132-export-done.png)
+![import duplicate](screenshots/132-import-duplicate.png)
+
+**133. Collections mine**
+
+![collections mine](screenshots/133-collections-mine.png)
+
+**134. Import needs ttw**
+
+![import needs ttw](screenshots/134-import-needs-ttw.png)
+
+**135. Collection empty**
+
+![collection empty](screenshots/135-collection-empty.png)
+
+**136. Export form**
+
+![export form](screenshots/136-export-form.png)
+
+**137. Export done**
+
+![export done](screenshots/137-export-done.png)
 
 ### Other things raul does
 
-`Made by raul` add-ons that stay off when switched off and are not added back when removed; the file conflicts of a mod in its details; the window mode with the other display settings; and the bug report. The TTW file can be found in, or waited for in, the Downloads folder. `docs/redesign/COMMANDS.md` lists every command and the demo screen that shows it.
+`Made by raul` add-ons that stay off when switched off and are not added back when removed; the file conflicts of a mod in its details; the window mode with the other display settings on Game settings; and the bug report. The TTW file can be found in, or waited for in, the Downloads folder. `docs/redesign/COMMANDS.md` lists every command and the demo screen that shows it.
 
-**133. Addon made by raul**
+**138. Installed addon made by raul**
 
-![addon made by raul](screenshots/133-addon-made-by-raul.png)
+![installed addon made by raul](screenshots/138-installed-addon-made-by-raul.png)
 
-**134. Mod conflicts**
+**139. Installed mod conflicts**
 
-![mod conflicts](screenshots/134-mod-conflicts.png)
+![installed mod conflicts](screenshots/139-installed-mod-conflicts.png)
 
-**135. Settings window mode**
+**140. Game settings options**
 
-![settings window mode](screenshots/135-settings-window-mode.png)
+![game settings options](screenshots/140-game-settings-options.png)
 
-**136. Bug report**
+**141. Game settings option open**
 
-![bug report](screenshots/136-bug-report.png)
+![game settings option open](screenshots/141-game-settings-option-open.png)
 
-**137. Ttw watch**
+**142. Game settings unsaved bar**
 
-![ttw watch](screenshots/137-ttw-watch.png)
+![game settings unsaved bar](screenshots/142-game-settings-unsaved-bar.png)
 
-Also: the install options have a large picture that opens full size on a click, a change is saved as a version only when the player says so, deleting a mod names the profiles, a plugin can be locked for Sort, and the LOD settings and System page got Undo last change and Go back (`raul lod settings undo`, `raul update rollback`).
+**143. Game settings custom frame cap**
 
-**138. Install options picture**
+![game settings custom frame cap](screenshots/143-game-settings-custom-frame-cap.png)
 
-![install options picture](screenshots/138-install-options-picture.png)
+**144. Game settings match sensitivity**
 
-**139. Install options picture full**
+![game settings match sensitivity](screenshots/144-game-settings-match-sensitivity.png)
 
-![install options picture full](screenshots/139-install-options-picture-full.png)
+**145. Game settings ini files**
 
-**140. Version bar**
+![game settings ini files](screenshots/145-game-settings-ini-files.png)
 
-![version bar](screenshots/140-version-bar.png)
+**146. Game settings edit in ini**
 
-**141. Version save dialog**
+![game settings edit in ini](screenshots/146-game-settings-edit-in-ini.png)
 
-![version save dialog](screenshots/141-version-save-dialog.png)
+**147. Game settings ini line**
 
-**142. Mod delete profiles**
+![game settings ini line](screenshots/147-game-settings-ini-line.png)
 
-![mod delete profiles](screenshots/142-mod-delete-profiles.png)
+**148. Bug report**
 
-**143. Plugin locked**
+![bug report](screenshots/148-bug-report.png)
 
-![plugin locked](screenshots/143-plugin-locked.png)
+**149. Ttw watch**
 
-Mods shows the LOD that raul made as a row (`raul lod mods`), and the setup's profile step can import a Mod Organizer 2 profile (`raul setup --import-mo2`).
+![ttw watch](screenshots/149-ttw-watch.png)
 
-**144. Mods generated lod**
+**150. Install options picture**
 
-![mods generated lod](screenshots/144-mods-generated-lod.png)
+![install options picture](screenshots/150-install-options-picture.png)
 
-**145. Mods generated lod stale**
+**151. Install options picture full**
 
-![mods generated lod stale](screenshots/145-mods-generated-lod-stale.png)
+![install options picture full](screenshots/151-install-options-picture-full.png)
 
-**146. Mods generated lod off**
+**152. Changes bar**
 
-![mods generated lod off](screenshots/146-mods-generated-lod-off.png)
+![changes bar](screenshots/152-changes-bar.png)
 
-**147. Wizard 6 mo2 link**
+**153. Changes dialog**
 
-![wizard 6 mo2 link](screenshots/147-wizard-6-mo2-link.png)
+![changes dialog](screenshots/153-changes-dialog.png)
 
-**148. Mo2 pick**
+**154. Create version dialog**
 
-![mo2 pick](screenshots/148-mo2-pick.png)
+![create version dialog](screenshots/154-create-version-dialog.png)
 
-**149. Mo2 importing**
+**155. Mod delete profiles**
 
-![mo2 importing](screenshots/149-mo2-importing.png)
+![mod delete profiles](screenshots/155-mod-delete-profiles.png)
 
-**150. Mo2 done**
+**156. Load plugin locked**
 
-![mo2 done](screenshots/150-mo2-done.png)
+![load plugin locked](screenshots/156-load-plugin-locked.png)
 
-**151. Mo2 disagree**
+**157. Installed generated lod**
 
-![mo2 disagree](screenshots/151-mo2-disagree.png)
+![installed generated lod](screenshots/157-installed-generated-lod.png)
 
-**152. Mo2 error**
+**158. Installed generated lod stale**
 
-![mo2 error](screenshots/152-mo2-error.png)
+![installed generated lod stale](screenshots/158-installed-generated-lod-stale.png)
 
-**153. Mo2 failed**
+**159. Installed generated lod off**
 
-![mo2 failed](screenshots/153-mo2-failed.png)
+![installed generated lod off](screenshots/159-installed-generated-lod-off.png)
 
-**154. Wizard 6 mo2 imported**
+**160. Wizard 6 mo2 link**
 
-![wizard 6 mo2 imported](screenshots/154-wizard-6-mo2-imported.png)
+![wizard 6 mo2 link](screenshots/160-wizard-6-mo2-link.png)
 
-LOD settings has a folded Advanced settings card with its warning and the one-time lock (the per-level terrain settings and the git folder switch), and Undo restore brings back what the last Restore defaults changed (`raul lod settings undo`).
+**161. Mo2 pick**
 
-**155. Lod settings advanced locked**
+![mo2 pick](screenshots/161-mo2-pick.png)
 
-![lod settings advanced locked](screenshots/155-lod-settings-advanced-locked.png)
+**162. Mo2 importing**
 
-**156. Lod settings advanced open**
+![mo2 importing](screenshots/162-mo2-importing.png)
 
-![lod settings advanced open](screenshots/156-lod-settings-advanced-open.png)
+**163. Mo2 done**
 
-**157. Lod settings restore confirm**
+![mo2 done](screenshots/163-mo2-done.png)
 
-![lod settings restore confirm](screenshots/157-lod-settings-restore-confirm.png)
+**164. Wizard 6 mo2 imported**
 
-**158. Lod settings undo restore**
+![wizard 6 mo2 imported](screenshots/164-wizard-6-mo2-imported.png)
 
-![lod settings undo restore](screenshots/158-lod-settings-undo-restore.png)
+**165. Mo2 disagree**
 
-**159. Mod list plan counts**
+![mo2 disagree](screenshots/165-mo2-disagree.png)
 
-![mod list plan counts](screenshots/159-mod-list-plan-counts.png)
+**166. Mo2 error**
 
-System shows every part's version and how it updates, the Engine updates on its own with Go back, and Settings has the engine channel (ADR-0026).
+![mo2 error](screenshots/166-mo2-error.png)
 
-**160. System parts versions**
+**167. Mo2 failed**
 
-![system parts versions](screenshots/160-system-parts-versions.png)
+![mo2 failed](screenshots/167-mo2-failed.png)
 
-**161. System engine updating**
+**168. Lod settings advanced locked**
 
-![system engine updating](screenshots/161-system-engine-updating.png)
+![lod settings advanced locked](screenshots/168-lod-settings-advanced-locked.png)
 
-**162. System engine updated**
+**169. Lod settings advanced open**
 
-![system engine updated](screenshots/162-system-engine-updated.png)
+![lod settings advanced open](screenshots/169-lod-settings-advanced-open.png)
 
-**163. Settings engine channel**
+**170. Lod settings restore confirm**
 
-![settings engine channel](screenshots/163-settings-engine-channel.png)
+![lod settings restore confirm](screenshots/170-lod-settings-restore-confirm.png)
 
-**164. System engine rolling**
+**171. Lod settings undo restore**
 
-![system engine rolling](screenshots/164-system-engine-rolling.png)
+![lod settings undo restore](screenshots/171-lod-settings-undo-restore.png)
+
+**172. Collection plan counts**
+
+![collection plan counts](screenshots/172-collection-plan-counts.png)
+
+**173. System parts versions**
+
+![system parts versions](screenshots/173-system-parts-versions.png)
+
+**174. System engine updating**
+
+![system engine updating](screenshots/174-system-engine-updating.png)
+
+**175. System engine updated**
+
+![system engine updated](screenshots/175-system-engine-updated.png)
+
+**176. Settings engine channel**
+
+![settings engine channel](screenshots/176-settings-engine-channel.png)
+
+**177. System engine rolling**
+
+![system engine rolling](screenshots/177-system-engine-rolling.png)
+
+**178. Wizard 7 mods step**
+
+![wizard 7 mods step](screenshots/178-wizard-7-mods-step.png)
+
+**179. Wizard 8 lod after mods later**
+
+![wizard 8 lod after mods later](screenshots/179-wizard-8-lod-after-mods-later.png)
+
+**180. Collection enable from list**
+
+![collection enable from list](screenshots/180-collection-enable-from-list.png)
+
+**181. Collection enable all**
+
+![collection enable all](screenshots/181-collection-enable-all.png)
+
+**182. Add from nexus link**
+
+![add from nexus link](screenshots/182-add-from-nexus-link.png)
+
+**183. Add from nexus check**
+
+![add from nexus check](screenshots/183-add-from-nexus-check.png)
+
+**184. Add from nexus running**
+
+![add from nexus running](screenshots/184-add-from-nexus-running.png)
+
+**185. Add from nexus done**
+
+![add from nexus done](screenshots/185-add-from-nexus-done.png)
+
+**186. Version delete confirm**
+
+![version delete confirm](screenshots/186-version-delete-confirm.png)
+
+**187. System update all**
+
+![system update all](screenshots/187-system-update-all.png)

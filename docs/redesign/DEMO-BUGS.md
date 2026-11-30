@@ -8,7 +8,7 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
 
 1. Place search: should searching a place also move the shown picture to the first match, or only filter the row?
 2. Deleting a profile: switch to the neighbouring profile, or to the first one in the list?
-3. Home "Run stability test": jump to Mods > Test your setup, or run in place on Home?
+3. Home "Run stability test": jump to Stability tests, or run in place on Home?
 4. Picking a LOD quality preset: ask before dropping fine-tune values, silently drop them, or keep them as Custom?
 5. Settings (and its Appearance section): which sections start open on the first visit?
 6. Stopping a running job: always ask, ask only when work is lost, or never ask?
@@ -44,7 +44,7 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
 2. Deleting a profile switches to the first profile in the list, not a neighbour.
    Decision needed: Specify app: after delete switch to the neighbouring profile (fix demo).
    DECISION: owner choice (see Q2).
-3. Not yet exercised: "Show in log" chip, "Not now", Forget of the current set (banner should return), Home "Revert to last stable" after a pass, Capital Wasteland picture set (gaps in notes/tests.md).
+3. Not yet exercised: "Show in log" chip, "Not now", Forget of the current set (banner should return), Home "Revert to last stable" after a pass, Capital Wasteland picture set (not covered by the walks).
    Decision needed: Specify app: cover these in the Gherkin when written; no demo change.
    DECISION: app spec only. No demo change.
 
@@ -55,8 +55,8 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
 2. TTW install completes with 11 GB free while the low-space texts say it is blocked / may not fit.
    Decision needed: Fix demo: allow the install only when the space check passes (F-TTW-04).
    DECISION: fix demo. Done: TTW needs 25 GB; install and the wizard Add TTW are disabled below that, with a text in the wizard.
-3. Home "Run stability test" navigates to Mods > Test your setup; Home then shows only "Show test" while it runs. Decide if intended.
-   Decision needed: Intended: Run stability test goes to Mods > Test your setup; Home shows Show test while it runs (F-HOME-02).
+3. Home "Run stability test" navigates to Stability tests; Home then shows only "Show test" while it runs. Decide if intended.
+   Decision needed: Intended: Run stability test goes to Stability tests; Home shows Show test while it runs (F-HOME-02).
    DECISION: owner choice (see Q3).
 4. Wizard Done step: the floating action bar overlaps the end of the LOD summary row.
    Decision needed: Fix demo: pad the end of the wizard page so the bar never covers the last row (F-SHELL-08).
@@ -80,10 +80,10 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
    DECISION: owner choice (see Q6).
 4. System success says the old version "is kept, so you can go back", but there is no UI to go back.
    Decision needed: Specify app: either add a way back (engine builds list) or drop the sentence (F-SYSTEM-03).
-   DECISION: owner choice (see Q7).
-5. Hard-coded version and count strings (update line, "Updating to 0.6.0", Doctor "0.6.0 · newest", masterlist "4 new messages").
+   DECISION: owner choice (see Q7). Status: the demo offers "Go back to <old version>…" on System after a Toolbox update (F-EXTRA-07, `A.tbBack`).
+5. Hard-coded version and count strings (update line, "Updating to 0.6.0", Doctor "0.6.0 · newest", LOOT sorting rules "4 new messages").
    Decision needed: Fix demo: strings come from data; app computes them.
-   DECISION: fix demo. Done: versions come from the PARTS data; masterlist count from one constant, with plural.
+   DECISION: fix demo. Done: versions come from the PARTS data; LOOT sorting rules count from one constant, with plural.
 6. Storage folder status shows the same text in its warning and ok branches.
    Decision needed: Fix demo: the two branches say different things (F-SETTINGS-02).
    DECISION: fix demo. Done: the warning branch now says "N GB free, low on space".
@@ -94,6 +94,19 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
    Decision needed: Fix demo: an undone toast replaces the older toast for the same change (F-OVERLAY-01).
    DECISION: fix demo. Done: Undo removes the earlier toast of the same change before showing its own.
 
+9. System shows "Checking for updates…" twice while a check runs: in the header status and in the banner below it.
+   Decision needed: Fix demo: show it once (the banner or the status text) (F-SYSTEM-01).
+   DECISION: open. Checked in `pages.js` (`PAGES.system`): the `status` text and the `chk` banner use the same words.
+10. `PARTS` in `data.js` lists six parts (Raul's Toolbox, Engine, lodwright, nvmod, loot-rs, ttwright). System shows only the Toolbox and Engine rows (`rowsH` in `pages.js`). Appendix C says the data is kept but not shown.
+   Decision needed: owner decides: show the other four parts on System, or drop their data from the demo (F-SYSTEM-02, Appendix C).
+   DECISION: open. Checked in `data.js` and `pages.js`.
+11. The Settings header says "Changes save as you go". Game settings is a draft until Save changes (its own "Unsaved settings" bar), so the words hold only for Settings' own rows.
+   Decision needed: owner decides the wording; the Settings header or the Game settings page should say which rule applies (F-SETTINGS-01, F-GAME-08).
+   DECISION: open. Checked in `pages.js` (Settings header) and `game.js` (`gsDraft`, `gsSave`).
+12. Update the engine on its own (F-SYSTEM-05b, `A.engUpdate`) changes the engine without the Toolbox. CORE-07 says the engine ships inside the Toolbox and builds are kept Toolbox versions (owner decision 2026-11-28, NV-05).
+   Decision needed: owner decides whether the separate engine update stays in the demo (then CORE-07 changes) or goes.
+   DECISION: open. Checked in `actions.js` (`A.engUpdate`, `A.engBack`) and FUNCTIONALITY F-SYSTEM-05b.
+
 ## mods
 1. Install review for The Living Desert's JSawyer patch lists "B42 Optics - WRP.esp" (hard-coded plugin name).
    Decision needed: Fix demo: derive the name from the archive data (F-INSTALL-03).
@@ -102,7 +115,7 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
    Decision needed: Specify app: a new profile starts with every mod off; text "Starts with every mod off. Your installed mods are shared." (F-PROF-02).
    DECISION: fix demo (text). Done: dialog says "Starts with every mod off. Your installed mods are shared." The behaviour already was that.
 3. Plugin notes (e.g. "Loads after LonesomeRoad.esm...") are stored but never shown.
-   Decision needed: Specify app: show the masterlist note in the load order and the row details (F-LOAD-01, F-MODS-08).
+   Decision needed: Specify app: show the LOOT sorting rules note in the load order and the row details (F-LOAD-01, F-MODS-08).
    DECISION: app spec only. No demo change.
 4. Badge tooltip grammar: "1 mod need attention".
    Decision needed: Fix demo: "1 mod needs attention" (plural rule).
@@ -114,9 +127,18 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
    Decision needed: Specify app: toasts stay hidden under dialogs but are queued and shown after (F-OVERLAY-01).
    DECISION: app spec only. No demo change.
 
+## games (Game settings, Versions)
+
+1. Save changes raises the toast "Game settings saved". The toast policy (F-OVERLAY-01) allows toasts only for background work, errors, effects off screen and undoable removals.
+   Decision needed: Fix demo: no toast for Save changes (the bar closes and the page shows the saved values), or the owner adds saves to the toast policy (F-GAME-08, F-OVERLAY-01).
+   DECISION: fix demo. Done: Save changes shows no toast; the bar closing is the answer.
+2. Versions do not capture game settings, but the revert confirm and the Create new version dialog said they do.
+   Decision needed: Fix demo texts: a version holds mods, order, LOD and groups, and game settings are global (F-VERS intro, F-GAME-01); or the owner decides that game settings join versions, and the snapshot changes.
+   DECISION: fix demo texts. Done: the dialogs say "Mods and order become … again" and "The current mods and order are kept under this name".
+
 ## Owner decisions (2026-11-27)
 
-- Home "Run stability test": opens Mods > Test your setup with the test running (as the demo does).
+- Home "Run stability test": opens Stability tests with the test running (as the demo does).
 - LOD quality preset over changed fine-tune values: ask first ("Replace your fine-tune settings with the <preset> preset?").
 - Stopping a running job: ask only when stopping throws work away (LOD build, TTW install); otherwise stop at once.
 - After an update, System offers "Go back to <old version>" for the kept version.
@@ -133,9 +155,9 @@ Decisions taken after checking the tickets against the code. The demo is changed
 - Stability run (F-TEST-01): the full sweeps, 80 Mojave places plus 42 Capital Wasteland places with TTW. The demo's counts and estimates change to match.
 - Location pictures (F-TEST-04): 44 places in 5 areas, curated from the sweep places and kept in nv-rs.
 - Old GUI rules: the redesign replaces `docs/UI-RULES.md` and `docs/design/mockup.html`. The test `no_screen_says_profile` goes in GUI-16.
-- Mod lists: their screens are designed in the demo first (GUI-23, #720); #690 waits for that.
+- Collections: their screens are designed in the demo first (GUI-23, #720); #690 waits for that.
 - Playtime (F-PLAY-04, F-HOME-03): Home's total is the Toolbox's session record per profile. New: a "Continue from" save picker on Home (GUI-24 / CORE-11, #719) that shows each save's in-game time and profile, offers "Switch to <profile>", and starts the game into the save.
 - Undo and versions (CORE-01): built on nvmod-journal, one store.
 - Checks (CORE-02): a typed in-process call, no parsing of text output.
-- Game settings (F-SETTINGS-03): Resolution, V-sync and Frame rate ship first; Upscaling with #569, Look with #586.
+- Game settings (F-GAME-01 to F-GAME-08): Resolution, V-sync and Frame rate ship first; Upscaling with #569, Look with #586.
 - Start order: GUI-01, GUI-02, CORE-01, CORE-02 and LOOT-01's structured missing masters start together.

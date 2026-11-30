@@ -12,23 +12,23 @@ raul ttw --instance ~/raul/fnv                 # Tale of Two Wastelands, if you 
 raul target nv-rs --instance ~/raul/fnv        # run on the engine built into raul; nothing to install
 raul lod generate --instance ~/raul/fnv
 raul addons list --instance ~/raul/fnv        # raul's add-ons for the mods you have, and where each stands
-raul modlist plan beautiful --instance ~/raul/fnv   # what a Mod list has and lacks, and where to get it
+raul modlist plan beautiful --instance ~/raul/fnv   # what a collection has and lacks, and where to get it
 raul run nv-rs --instance ~/raul/fnv
 ```
 
 `raul help` lists the Toolbox's own commands, `raul nvmod-help` every nvmod command; add `--json` for scripts.
 
-## Mod lists
+## Collections
 
-A Mod list names Mods, where to get each one and the order they go in (ADR-0023). It holds no mod file. raul carries one,
+A collection names mods, where to get each one and the order they go in (ADR-0023). It holds no mod file. raul carries one,
 **Beautiful** (Tale of Two Wastelands with the Wasteland Survival Guide set and the Beautiful 3c look); you can also point
-raul at a list file of your own.
+raul at a collection file of your own.
 
-- `raul modlist list` names the lists raul carries; `raul modlist show beautiful` shows what one holds.
+- `raul modlist list` names the collections raul carries; `raul modlist show beautiful` shows what one holds.
 - `raul modlist plan beautiful --instance <dir>` says which of its Mods the Profile has, and for each one it lacks gives
   the Nexus page or other link, or says what to do by hand, in the order the Mods are installed in. Nothing is written
   and nothing is fetched; you download the files yourself.
-- `raul modlist export --instance <dir> [--profile <name>] -o mine.toml` writes a Profile as a Mod list, so you can share
+- `raul modlist export --instance <dir> [--profile <name>] -o mine.toml` writes a Profile as a collection, so you can share
   your set-up. It takes the order, which Mods are on, their Plugins and, from each Mod's `meta.ini`, the Nexus mod id, file
   id, version and the archive name (whose upload time names the file when the id is missing). A Mod with no Nexus id is
   listed as "by hand" with a note. Only references are written, never a mod file, and the Instance is not changed.
@@ -92,9 +92,9 @@ the lamps' light and beams.
 - `raul setup` adds the add-ons at its end, and `raul run` and `raul scene` check them before the game starts. Each
   change prints one line, such as `raul add-on Raul Small Lamp Glow: added the Mod ...`. A check that goes wrong
   prints a warning, and the game starts anyway.
-- The add-on's Mod goes right above the mod it is for, and its plugin right after that mod's plugin. The Mods page
+- The add-on's Mod goes right above the mod it is for, and its plugin right after that mod's plugin. The Installed page
   tags it "Made by raul".
-- Turn it off on the Mods page (or `raul mods disable "Raul Small Lamp Glow"`) and raul leaves it off; remove it and
+- Disable it on the Installed page (or `raul mods disable "Raul Small Lamp Glow"`) and raul leaves it off; remove it and
   raul does not add it back. A Profile without the mod's plugin is never touched.
 - `raul addons apply` does the same by hand; `--dry-run` only says what it would change.
 

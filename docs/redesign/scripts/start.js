@@ -177,7 +177,7 @@ async function wizardGameAndStorage(r, storeIdx) {
     await r.wait('Found', 8000);
     await r.click(act('wizTtw', 'skip'));
     await r.shot('ttw-skipped');
-    ok((await r.text()).includes('Mods shows TTW as Not added'), 'B: skipped TTW banner text');
+    ok((await r.text()).includes('Installed shows TTW as Not added, with an Add button.'), 'B: skipped TTW banner text');
     await r.click(act('wizTtw', 'undo'));
     await r.click(act('wizTtw', 'skip'));
     await r.click(act('wizNext'));
@@ -249,7 +249,7 @@ async function wizardGameAndStorage(r, storeIdx) {
     await pg.waitForTimeout(300);
     say('C home while running banner', (await pg.locator('.banner.rec').innerText()).replace(/\n/g, ' | '));
     await r.shot('stability-running-banner');
-    await r.click(act('stabShow'));
+    await pg.locator(act('stabShow')).first().dispatchEvent('click'); await pg.waitForTimeout(150);  // the banner re-renders each tick, so a real click keeps detaching
     say('C Show test goes to', await r.main());
     await r.click(act('nav', 'home'));
     await r.gone("hasn't been tested", 20000);
@@ -280,7 +280,8 @@ async function wizardGameAndStorage(r, storeIdx) {
     await pg.keyboard.press('Escape');
     await r.click(act('nav', 'home'));
 
-    // Play flow: warnings path first
+    // Play flow: warnings path first. Beautiful is tested stable, so one change makes the setup untested.
+    await pg.evaluate(() => A.modToggle('wfo')); await pg.waitForTimeout(200);
     await r.click(act('play'));
     await pg.waitForTimeout(400);
     await r.shot('play-checking');

@@ -71,20 +71,20 @@ const note = (k, v) => { log.push([k, v]); console.log('NOTE', k, JSON.stringify
   // sort preview -> apply
   await click(act('sortGo')); await click(act('sortApply')); await pg.waitForTimeout(200);
   await shot('load-07-sorted');
-  ok(await has('Sorted: '), 'apply writes "Sorted: N moves"');
+  ok((await pg.evaluate(() => document.body.innerText)).includes('Sorted: '), 'apply writes "Sorted: N moves"');
   note('after apply status', await pg.locator('.phdr .st').first().innerText());
   note('after apply sidebar badge', await badge('load'));
   // profile switcher: menu, switch to Beautiful
-  await click('.ppill'); await shot('load-08-profile-menu');
+  await click('[data-act="profMenu"][data-arg="top"]'); await shot('load-08-profile-menu');
   await click('.menu [data-act="profSwitch"][data-arg="beaut"]'); await pg.waitForTimeout(150);
   await shot('load-09-beautiful');
-  await click('.ppill'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
+  await click('[data-act="profMenu"][data-arg="top"]'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
   ok(!(await pg.locator('.menu').count()), 'Escape closes profile menu');
   // keyboard move: focus a plugin grip-row and Alt+Down
   await go('load'); await pg.locator('button.mono[data-move="plugin"]').first().focus();
   await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
   await shot('load-10-alt-down');
-  await click('.ppill'); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
+  await click('[data-act="profMenu"][data-arg="top"]'); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
 
   // ================= LOD
   await go('far');
@@ -106,7 +106,7 @@ const note = (k, v) => { log.push([k, v]); console.log('NOTE', k, JSON.stringify
   await click(act('sec', 'details')); await shot('lod-06-details-open');
   await click(act('sec', 'details'));
   // build then cancel with confirm
-  await go('beaut');
+  await click('[data-act="profMenu"][data-arg="top"]'); await click('.menu [data-act="profSwitch"][data-arg="beaut"]'); await pg.waitForTimeout(150);
   await go('far'); await shot('lod-07-beautiful-not-built');
   await click(act('farBuild')); await pg.waitForTimeout(2000); await shot('lod-08-building');
   note('building right side', (await pg.locator('.farhero').innerText()).slice(0, 200));

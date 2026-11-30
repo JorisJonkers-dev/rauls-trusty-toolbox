@@ -16,16 +16,16 @@ Distilled from the owner's decisions. They apply to every ticket.
 4. No command lines, no "Show command", no other CLI pieces in the UI.
 5. Blocks grow to the page width. No maximum widths on cards, banners or bars. Only the wizard keeps a centred column (900 px).
 6. A card header and its rows share the same left and right inset (12 px from the card edge).
-7. Page actions (submit, update, install, rebuild, next, save, OK, Cancel) live in a floating bar at the bottom right, primary rightmost, equal height, compact. The header holds title and status only (plus the profile pill and stable chip, which are indicators with a menu).
+7. Page actions (submit, update, install, rebuild, next, save, OK, Cancel) live in a floating bar at the bottom right, primary rightmost, equal height, compact. The header holds the icon, title and one status phrase. The profile pill is in the top bar only.
 8. The action bar floats over the content; no strip is reserved. The content has bottom padding so its last row scrolls clear.
 9. Whole rows are click targets: a click folds the row open or flips its switch. Nested buttons keep their own action.
 10. Enter submits forms and dialogs (primary action). Escape cancels.
 11. Focus: text fields show only the caret. Other controls show one thin indicator on keyboard focus only. Never a double ring or outline on mouse focus.
-12. Mods page: a click on a row folds its details out downwards inside the list. No split pane. The only on/off control is the one in the row.
+12. Installed page: a click on a row folds its details out downwards inside the list. No split pane. The only enable or disable control is the checkbox in the row.
 13. Toasts have a fixed width, are centred at the bottom, and have the close X on the right.
 14. The UI says "LOD" with "Render distance" as a tooltip. Never "Far view".
 15. Check again and Update live on System only (plus the play-check's own "Check again" on Home). Elsewhere a badge on the System item.
-16. Profiles are full combinations (mods, order, settings, LOD). They share installed mods and custom groups. They are switchable from the top bar and the Mods, Load order and LOD pages.
+16. Profiles are full combinations (enabled mods, order, LOD, test history, versions). They share installed mods, group names and members, and game settings. They are switched from the top bar only.
 17. Recommend a stability test whenever the exact mod set and order is not a known-stable combination.
 18. Home is one single column. One playtime total. The live profile is an indicator only.
 19. The update button says "Update"; parts say "will be updated". Version text does not appear in the button.
@@ -47,7 +47,7 @@ Where: `style.css` `:root` and `[data-hc="1"]`. In egui: one `Palette` struct, s
 | `--sel` | `#2A3240` | `#111111` | selected or focused row tint, toast fill, open mod row |
 | `--hover` | `#29303B` | `#151515` | hover on rows and buttons |
 | `--line` | `#2F353F` | `#B8B8B8` | switch border, timeline, dashed empty box, menu separator |
-| `--ctl` | `#7A848F` | `#FFFFFF` | checkbox border, grip, switch off knob variants |
+| `--ctl` | `#7A848F` | `#FFFFFF` | checkbox border, grip, switch disabled knob variants |
 | `--text` | `#E6E8EB` | `#FFFFFF` | main text |
 | `--muted` | `#A3ACB7` | `#E0E0E0` | secondary text, ghost buttons, icons |
 | `--accent` | `#3DD6C6` | `#5CF2E2` | primary button, active icon, section bar, progress, selection ring |
@@ -119,7 +119,7 @@ Where: `style.css`. Insets are padding, gaps are between siblings.
 | Icon button | 36x36 | `.btn.icon` |
 | Segmented control | pill, padding 3, buttons 34 high, padding 0 16 | `.segc` |
 | Tag | 26 high, radius 13, padding 0 11 | `.tag` |
-| Switch | 42x24, knob 18, track radius 12, knob left 3 (off), 19 (on), 11 (mixed) | `.sw` |
+| Switch | 42x24, knob 18, track radius 12, knob left 3 (disabled), 19 (enabled), 11 (mixed) | `.sw` |
 | Checkbox | 22x22, radius 7, border 1.5 | `.cb` |
 | Input | 40 high, radius 12, fill `--sunk`, padding 0 12 | `.inp` |
 | Search field | 40 high, radius pill, fill `--raise`, min 240 | `.srch` |
@@ -142,7 +142,7 @@ Where: `style.css`. Insets are padding, gaps are between siblings.
 
 From `notes/shell.md` at 1366x768, scale 1.
 
-- Card header and rows: header left and right inset 12; each row left 12 and right 12 from the card edge. Verified on Home and Mods (`../design/demo/test/insets.js`).
+- Card header and rows: header left and right inset 12; each row left 12 and right 12 from the card edge. Verified on Home and Installed (`../design/demo/test/insets.js`).
 - Sidebar items are inset 8 from the sidebar edge and are 42 high (all seven).
 - Top bar: x 8, y 42 in the page (8 px margin), width 1264, chips 36 high, search 40 high.
 - Action bar: right gap 20, bottom gap 14; measured x 964.9 to 1260 (295 wide), y 626 to 674 (48 high). Buttons all 36 high (Mods, Load order, LOD, Doctor).
@@ -153,7 +153,7 @@ From `notes/shell.md` at 1366x768, scale 1.
 - Mod row order: grip, number, checkbox, name, tags and version right-aligned, chevron last. Group header: tri-state switch, options button and fold right-aligned in the chevron column.
 - Load order numbers are right-aligned in a fixed 26 px column; tags at the far right.
 - Settings rows: label left (min 200), controls in a fixed-width end column; path field 340.
-- Header: status chip next to the title; profile pill at the right of the header row on every page that has one.
+- Header: status chip next to the title. The profile pill is in the top bar only, not in page headers.
 - Cards on a page fill the full width of the content column (rule 5).
 
 ## 6. Animations and transitions
@@ -200,7 +200,7 @@ Where: `actions.js` `keydown` handler, `style.css` focus rules, `core.js` `U.ret
 
 - Toasts: at most 2; plain 3.5 s; with Undo 5 s; hidden while a dialog is open; X dismisses at once. Where: `core.js` `toast`, `overlays.js` `overlays`.
 - Undo: stack per profile, 30 deep, cleared by a revert. Where: `core.js` `change`, `undo`.
-- Versions: a new version per change; edits within 30 s join the latest. Where: `core.js` `recordVersion`.
+- Versions: made only when the player saves (View changes, then Create new version or Save to <current>); changes stay pending until then. Where: `core.js` `recordVersion`, `saveVersion`.
 - Badges are pure functions of state. Where: `pages.js` `sideHTML`, `docSummary`; `core.js` `checks`.
 - Window: the app uses the real window. `fitWin` (scale to fit) is demo only.
 - Dismissal of the untested-change banner is stored per setup signature. Where: `core.js` `sig`, `actions.js` `recDismiss`.

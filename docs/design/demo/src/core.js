@@ -27,6 +27,10 @@ const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role=
 const cbx = (on, act, arg, label) => `<button type="button" class="cb" role="checkbox" ${attrs({ 'aria-checked': String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
 const pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
+/* the one search field: the same shaded pill, icon and height wherever it is used */
+const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
+/* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
+const pth = s => `<span class="pth" title="${esc(s)}"><bdi>${esc(s)}</bdi></span>`;
 const fold = (on, act, arg, label) => `<button type="button" class="fold ${on ? 'on' : ''}" aria-expanded="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-arg="${arg}" data-k="${act}:${arg}">${ic('chev', 16)}</button>`;
 const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
@@ -44,14 +48,16 @@ const rnd = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483646 + 1; };
 
 /* ===== plugin facts ===== */
+let PIDX = null; /* plugin file -> [mod id, entry]; rebuilt when a mod joins CAT */
 const pinfo = f => {
-  for (const [id, m] of Object.entries(CAT)) { const p = m.plugins.find(x => x[0] === f); if (p) return { f, mod: id, rank: p[1], masters: p[2], note: p[3] }; }
+  if (!PIDX) { PIDX = new Map(); for (const [id, m] of Object.entries(CAT)) m.plugins.forEach(p => { if (!PIDX.has(p[0])) PIDX.set(p[0], [id, p]); }); }
+  const hit = PIDX.get(f); if (hit) { const p = hit[1]; return { f, mod: hit[0], rank: p[1], masters: p[2], note: p[3] }; }
   if (EXTRA_PLUGINS[f]) { const e = EXTRA_PLUGINS[f]; return { f, mod: e[3], rank: e[0], masters: e[1], note: e[2] }; }
   return { f, mod: null, rank: 99, masters: [], note: '' };
 };
 
 /* ===== stored state ===== */
-const KEY = 'rauls-toolbox-state-1';
+const KEY = 'rauls-toolbox-state-2';
 const store = {
   load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
   save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage blocked: state stays in memory */ } },
@@ -71,7 +77,7 @@ function seedProfile(sd) {
   plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
   const vis = plugins.filter(x => sd.on.includes(pinfo(x.f).mod));
   sd.swap.forEach(([a, b]) => { const ia = plugins.indexOf(vis[a]), ib = plugins.indexOf(vis[b]); [plugins[ia], plugins[ib]] = [plugins[ib], plugins[ia]]; });
-  const p = { id: sd.id, name: sd.name, blurb: sd.blurb, groups, mods, plugins, ttwOn: sd.ttw, gfx: { ...sd.gfx, vsync: true }, far: { q: sd.q, fine: null, built: null },
+  const p = { id: sd.id, name: sd.name, blurb: sd.blurb, groups, mods, plugins, ttwOn: sd.ttw, far: { q: sd.q, fine: null, built: null },
     stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: now - 12 * DAY, example: true };
   const n = sd.bench.length;
   sd.bench.forEach((avg, i) => p.bench.push({ t: now - (n - i) * 2 * DAY, avg, low: Math.round(avg * 0.64), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), ex: true }));
@@ -83,18 +89,20 @@ function seedProfile(sd) {
   seedVersions(p, sd);
   p.pics.push({ id: uid(), t: now - 4 * DAY, label: 'Earlier', q: sd.q === 'high' ? 'balanced' : sd.q, look: 0, ex: true });
   p.pics.push({ id: uid(), t: now - 1 * DAY, label: 'Latest', q: sd.q, look: 1, ex: true });
+  p.pics.forEach((r, i) => { r.vid = p.versions[i === 0 ? 0 : p.versions.length - 1].id; });
   return p;
 }
 /* versions: the player saves one after changing mods, order or game settings; reverting moves "current", newer ones stay */
-const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, gfx: p.gfx, groups: p.groups });
+const vsnap = p => clone({ mods: p.mods.map(m => ({ id: m.id, on: m.on, g: m.g })), plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {}, far: { q: p.far.q, fine: p.far.fine }, groups: p.groups });
 /* a version holds the enabled set and order; the library (installed mods, groups) is shared and stays */
 function applySnap(p, sn) {
   const mi = new Map(sn.mods.map((m, i) => [m.id, i])), pi = new Map(sn.plugins.map((x, i) => [x.f, i]));
-  p.mods.forEach(m => { const sm = sn.mods.find(x => x.id === m.id); m.on = sm ? sm.on : false; });
+  p.mods.forEach(m => { const sm = sn.mods.find(x => x.id === m.id); m.on = sm ? sm.on : false; if (sm && p.groups.some(g => g.id === sm.g)) m.g = sm.g; });
   p.mods.sort((a, b) => (mi.has(a.id) ? mi.get(a.id) : 1e6) - (mi.has(b.id) ? mi.get(b.id) : 1e6));
   p.plugins.forEach(x => { const sx = sn.plugins.find(y => y.f === x.f); if (sx) x.on = sx.on; });
   p.plugins.sort((a, b) => (pi.has(a.f) ? pi.get(a.f) : 1e6) - (pi.has(b.f) ? pi.get(b.f) : 1e6));
-  p.ttwOn = sn.ttwOn; p.gfx = clone(sn.gfx);
+  p.ttwOn = sn.ttwOn; p.ttwParts = clone(sn.ttwParts || {});
+  if (sn.far) { p.far.q = sn.far.q; p.far.fine = clone(sn.far.fine); }
 }
 /* shared library: installed mods, group names, membership and group order follow the profile that changed them */
 function syncShared(src) {
@@ -107,6 +115,7 @@ function syncShared(src) {
     q.mods = q.mods.filter(m => lib.has(m.id));
     q.mods.forEach(m => { const l = lib.get(m.id); m.g = l.g; m.opts = clone(l.opts); m.at = l.at; });
     src.mods.forEach(l => { if (!q.mods.some(m => m.id === l.id)) { q.mods.push({ id: l.id, on: false, g: l.g, at: l.at, opts: clone(l.opts) }); src.plugins.filter(x => pinfo(x.f).mod === l.id).forEach(x => { if (!q.plugins.some(y => y.f === x.f)) q.plugins.push({ f: x.f, on: true }); }); } });
+    (q.versions || []).forEach(v => { const have = new Set(v.snap.mods.map(m => m.id)); const add = src.mods.filter(l => !have.has(l.id)); if (add.length) { add.forEach(l => v.snap.mods.push({ id: l.id, on: false, g: l.g })); v.snap.groups = clone(q.groups); } });
     const keep = new Set(src.plugins.map(x => x.f));
     q.plugins = q.plugins.filter(x => keep.has(x.f) || !gone.includes(pinfo(x.f).mod));
   });
@@ -117,27 +126,28 @@ function seedVersions(p, sd) {
   const drop = { vplus: 'lrf', beaut: 'wfo', hard: 'tt' }[sd.id];
   const first = clone(full); first.mods.find(m => m.id === drop).on = false;
   const tAdd = { vplus: 6, beaut: 5, hard: 3 }[sd.id];
-  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First setup', summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
-  const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} on`, summary: `${CAT[drop].name} on`, snap: full };
+  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First version', summary: `Started with ${first.mods.filter(m => m.on).length} mods enabled`, snap: first };
+  const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} enabled`, summary: `${CAT[drop].name} enabled`, snap: full };
   p.versions = [v1, v2]; p.cur = v2.id;
   const vAt = t => (t >= v2.t ? v2 : v1).id;
   p.bench.forEach(r => { r.vid = vAt(r.t); }); p.stab.forEach(r => { r.vid = vAt(r.t); });
   if (sd.id === 'hard') { const sg1 = sig({ ...p, ...first }, true); p.stable.push({ sig: sg1, t: now - 8 * DAY }); p.stab.unshift({ t: now - 8 * DAY, ok: true, cells: 40, crashes: 0, hitches: 3, mins: 20, ex: true, vid: v1.id }); }
 }
-function ensureVersions(p) { if (!p.versions || !p.versions.length) { const v = { id: 'v' + uid(), t: Date.now(), name: 'First setup', summary: p.mods.length ? `${plural(p.mods.length, 'mod')}` : 'Empty profile', snap: vsnap(p) }; p.versions = [v]; p.cur = v.id; } }
+function ensureVersions(p) { if (!p.versions || !p.versions.length) { const v = { id: 'v' + uid(), t: Date.now(), name: 'First version', summary: p.mods.length ? `${plural(p.mods.length, 'mod')}` : 'Empty profile', snap: vsnap(p) }; p.versions = [v]; p.cur = v.id; } }
 function vdiff(a, b) {
   const out = [], A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m]));
   const add = b.mods.filter(m => !A.has(m.id)).length, rem = a.mods.filter(m => !B.has(m.id)).length;
   if (add) out.push(`+${plural(add, 'mod')}`); if (rem) out.push(`−${plural(rem, 'mod')}`);
   const on = b.mods.filter(m => A.has(m.id) && A.get(m.id).on !== m.on);
-  if (on.length) out.push(on.length === 1 ? `${CAT[on[0].id].name} ${on[0].on ? 'on' : 'off'}` : `${on.length} mods switched`);
+  if (on.length) out.push(on.length === 1 ? `${CAT[on[0].id].name} ${on[0].on ? 'enabled' : 'disabled'}` : `${on.length} mods enabled or disabled`);
   const common = x => x.filter(id => A.has(id) && B.has(id));
   const ord = p => modsInOrder(p).map(m => m.id), pl = p => p.plugins.map(x => x.f);
   const pa = new Set(a.plugins.map(x => x.f)), pb = new Set(b.plugins.map(x => x.f));
   if (common(ord(a)).join() !== common(ord(b)).join() || pl(a).filter(f => pb.has(f)).join() !== pl(b).filter(f => pa.has(f)).join()) out.push('order changed');
-  const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} switched`);
-  if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'on' : 'off'}`);
-  if (JSON.stringify(a.gfx) !== JSON.stringify(b.gfx)) out.push('settings changed');
+  const pOn = b.plugins.filter(x => pa.has(x.f) && a.plugins.find(y => y.f === x.f).on !== x.on).length; if (pOn) out.push(`${plural(pOn, 'plugin')} enabled or disabled`);
+  if (a.ttwOn !== b.ttwOn) out.push(`TTW ${b.ttwOn ? 'enabled' : 'disabled'}`);
+  else if (JSON.stringify(a.ttwParts || {}) !== JSON.stringify(b.ttwParts || {})) out.push('TTW parts enabled or disabled');
+  if (a.far && JSON.stringify(a.far) !== JSON.stringify(b.far)) out.push('LOD settings changed');
   return out.slice(0, 3).join(', ');
 }
 /* a version is made only when the player saves: a change just marks the profile as changed (p.pending holds what changed) */
@@ -145,6 +155,7 @@ function recordVersion(p) {
   ensureVersions(p);
   const cur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1];
   p.pending = vdiff(cur.snap, vsnap(p)) || null;
+  if (typeof lodReuse === 'function') lodReuse(p);
 }
 const vName = v => v.name || vLabel(v.t);
 function saveVersion(p, name) { /* name null: update the current version in place */
@@ -153,6 +164,7 @@ function saveVersion(p, name) { /* name null: update the current version in plac
   if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
   else { cur.snap = s; cur.t = Date.now(); cur.summary = p.pending || cur.summary; }
   p.pending = null;
+  lodReuse(p);
 }
 const vLabel = t => `${dayLabel(t)} ${ftime(t)}`;
 function vStatus(p, v) {
@@ -163,7 +175,7 @@ function vStatus(p, v) {
 const lastStable = p => (p.versions || []).slice().sort((a, b) => b.t - a.t).find(v => v.id !== p.cur && vStatus(p, v) === 'pass');
 function emptyProfile(name) {
   const L = S && S.profiles && S.profiles.length ? libraryCopy() : { groups: [{ id: 'ug', name: 'Ungrouped', open: true }], mods: [], plugins: [] };
-  return { id: 'p' + uid(), name, blurb: '', groups: L.groups, mods: L.mods, plugins: L.plugins, ttwOn: false, gfx: { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original', vsync: true },
+  return { id: 'p' + uid(), name, blurb: '', groups: L.groups, mods: L.mods, plugins: L.plugins, ttwOn: false,
     far: { q: 'balanced', fine: null, built: null }, stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: Date.now(), versions: null };
 }
 function fresh() {
@@ -179,7 +191,7 @@ function fresh() {
 let S = null;
 
 /* transient UI state */
-const U = { page: 'home', tab: 'list', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];
@@ -191,7 +203,10 @@ const groupOrder = p => p.groups;
 /* mods in display order (group by group); row numbers follow this order */
 const modsInOrder = p => { const out = []; p.groups.forEach(g => p.mods.forEach(m => { if (m.g === g.id) out.push(m); })); return out; };
 const visPlugins = p => p.plugins.filter(x => { const i = pinfo(x.f); const m = p.mods.find(mm => mm.id === i.mod); return m ? m.on : true; });
-const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? TTWP : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
+/* the TTW DLCs can be disabled one by one; their plugins follow */
+const TTWPM = { 'Anchorage.esm': 'anchorage', 'ThePitt.esm': 'pitt', 'BrokenSteel.esm': 'steel', 'PointLookout.esm': 'lookout', 'Zeta.esm': 'zeta' };
+const ttwFiles = p => TTWP.filter(f => !TTWPM[f] || (p.ttwParts || {})[TTWPM[f]] !== false);
+const allActiveFiles = p => [...BASE, ...(ttwActive(p) ? ttwFiles(p) : []), ...visPlugins(p).filter(x => x.on).map(x => x.f)];
 function sig(p, ttw = ttwActive(p)) { return (ttw ? 'T;' : ';') + modsInOrder(p).filter(m => m.on).map(m => m.id).join(',') + '|' + visPlugins(p).filter(x => x.on).map(x => x.f).join(','); }
 const farSig = p => (ttwActive(p) ? 'T;' : ';') + p.mods.filter(m => m.on && CAT[m.id].kind !== 'dll').map(m => m.id).sort().join(',');
 const stableNow = p => !p.mods.some(m => m.on) || p.stable.some(s => s.sig === sig(p));
@@ -199,13 +214,55 @@ const missingMasters = p => { const act = new Set(allActiveFiles(p)); const out 
 const sortedPlugins = p => { const arr = p.plugins.slice(); return arr.map((x, i) => [x, i]).sort((a, b) => (pinfo(a[0].f).rank - pinfo(b[0].f).rank) || (a[1] - b[1])).map(x => x[0]); };
 const sortMoves = p => { const vis = visPlugins(p).map(x => x.f); let sorted = sortedPlugins(p).map(x => x.f).filter(f => vis.includes(f)); const lock = new Set(p.plugins.filter(x => x.lock).map(x => x.f)); if (lock.size) { const free = sorted.filter(f => !lock.has(f)); sorted = vis.map(f => lock.has(f) ? f : free.shift()); } const moves = []; vis.forEach((f, i) => { const j = sorted.indexOf(f); if (j !== i) moves.push([f, i - j]); }); return { moves, sorted }; };
 const outOfOrder = p => sortMoves(p).moves.length;
+/* a built LOD is kept with what it was built from; a version with the same inputs reuses it */
+const LOD_GEN = () => PARTS.find(c => c.id === 'lodwright').cur;
+const lodKey = p => [allActiveFiles(p).join(','), p.far.q, JSON.stringify(p.far.fine), LOD_GEN()].join('|');
+/* the example profiles start with built LODs: Beautiful and Hardcore, and an older Hardcore version that shares Beautiful's */
+const lodPool = () => {
+  if (S.g.lods) return S.g.lods;
+  S.g.lods = [];
+  const bu = prof('beaut'), ha = prof('hard');
+  [[bu, 1.8], [ha, 1.1]].forEach(([p, size]) => { if (!p || p.far.built) return; ensureVersions(p); p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now() - 2 * DAY, size, n: p.mods.filter(m => m.on).length }; lodRecord(p, p.far.built); });
+  if (bu && ha && bu.far.built && bu.far.built.eid && ha.versions.length > 1) { const e = S.g.lods.find(x => x.id === bu.far.built.eid), old = ha.versions.slice().sort((a, b) => a.t - b.t)[0]; if (e && old.id !== ha.cur && !e.users.some(u => u.pid === ha.id && u.vid === old.id)) e.users.push({ pid: ha.id, vid: old.id }); }
+  return S.g.lods;
+};
+const lodUsers = (pid, vid) => lodPool().filter(e => e.users.some(u => u.pid === pid && u.vid === vid));
+function lodRecord(p, b) {
+  lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === p.cur)); }); S.g.lods = lodPool().filter(e => e.users.length);
+  b.key = lodKey(p); b.gen = LOD_GEN(); b.np = allActiveFiles(p).length; b.eid = 'l' + uid();
+  S.g.lods.push({ id: b.eid, key: b.key, size: b.size, q: b.q, fine: !!b.fine, gen: b.gen, np: b.np, users: [{ pid: p.id, vid: p.cur }] });
+}
+function lodReuse(p) {
+  if (J['far:' + p.id]) return; const key = lodKey(p), b = p.far.built, e = lodPool().find(x => x.key === key && (!b || x.id !== b.eid)) || (b && b.key === key ? lodPool().find(x => x.id === b.eid) : null);
+  if (!e) return;
+  if (!b || b.eid !== e.id) p.far.built = { sig: farSig(p), q: p.far.q, fine: clone(p.far.fine), t: Date.now(), size: e.size, n: p.mods.filter(m => m.on).length, key: e.key, gen: e.gen, np: e.np, eid: e.id };
+  if (p.cur && !e.users.some(u => u.pid === p.id && u.vid === p.cur)) e.users.push({ pid: p.id, vid: p.cur });
+}
+const lodSrc = p => { const b = p.far.built, e = b && lodPool().find(x => x.id === b.eid), f = e && e.users[0]; if (!f || (f.pid === p.id && f.vid === p.cur)) return ''; const pr = prof(f.pid), v = pr && pr.versions.find(x => x.id === f.vid); return pr && v ? `${pr.name} · ${vName(v)}` : 'an earlier version'; };
+const GB = x => x < 0.1 ? '< 0.1 GB' : x.toFixed(1) + ' GB';
+const vSize = (p, v) => lodUsers(p.id, v.id).reduce((a, e) => a + e.size, 0) + 0.2 * p.pics.filter(r => r.vid === v.id).length + 0.05;
+const vShare = (p, v) => { const sh = lodUsers(p.id, v.id).filter(e => e.users.length > 1).map(e => { const o = e.users.find(u => !(u.pid === p.id && u.vid === v.id)), pr = prof(o.pid), ov = pr && pr.versions.find(x => x.id === o.vid); return pr && ov ? `${pr.name} · ${vName(ov)}` : 'another version'; }); return sh.length ? `Shared: its LOD is also used by ${sh.join(', ')}. Shared data counts once in the total.` : 'Its own files'; };
+const profSize = p => { const es = new Set(); p.versions.forEach(v => lodUsers(p.id, v.id).forEach(e => es.add(e))); return [...es].reduce((a, e) => a + e.size, 0) + 0.2 * p.pics.length + 0.05 * p.versions.length; };
+/* what deleting versions of a profile removes: the LOD builds nobody else uses go, the others stay */
+function delInfo(p, vids) {
+  const vs = p.versions.filter(v => vids.includes(v.id)), gone = new Set(vids), es = [];
+  vs.forEach(v => lodUsers(p.id, v.id).forEach(e => { if (!es.includes(e)) es.push(e); }));
+  const rows = es.map(e => { const other = e.users.find(u => !(u.pid === p.id && gone.has(u.vid))), pr = other && prof(other.pid), ov = pr && pr.versions.find(x => x.id === other.vid); return { e, kept: other ? (pr && ov ? `${pr.name} · ${vName(ov)}` : 'another version') : '' }; });
+  const pics = p.pics.filter(r => gone.has(r.vid)), ben = p.bench.filter(r => gone.has(r.vid)), stab = p.stab.filter(r => gone.has(r.vid));
+  const frees = vs.length * 0.05 + 0.2 * pics.length + rows.filter(r => !r.kept).reduce((a, r) => a + r.e.size, 0);
+  return { vs, rows, pics, ben, stab, frees };
+}
 function farState(p) {
+  lodPool();
   if (J['far:' + p.id]) return 'building';
   const b = p.far.built; if (!b) return 'never';
-  if (b.sig !== farSig(p)) return 'stale-mods';
+  if (b.sig !== farSig(p) || (b.key && b.key !== lodKey(p))) return 'stale-mods';
   if (b.q !== p.far.q || JSON.stringify(b.fine) !== JSON.stringify(p.far.fine)) return 'stale-q';
   return 'ok';
 }
+/* the LOD fine-tune values a quality stands for, and the ones in force */
+const farBase = q => ({ tex: { performance: 256, balanced: 512, high: 1024 }[q], dist: { performance: 2, balanced: 3, high: 5 }[q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[q], plants: q === 'high' });
+const farEff = f => f.fine || farBase(f.q);
 const qLabel = p => p.far.fine ? 'Custom' : QUAL[p.far.q][0];
 const farSize = p => { let s = QUAL[p.far.q][1]; if (p.far.fine) s = +(s * (0.6 + p.far.fine.tex / 1024 * 0.4 + p.far.fine.dist * 0.08)).toFixed(1); return s + (p.mods.some(m => m.on && m.id === 'wfo') ? 0.3 : 0) + (ttwActive(p) ? 0.8 : 0); };
 const storeLow = () => S.g.storeFree < 20;
@@ -223,20 +280,21 @@ function checks(p = P()) {
   if (!p.ttwOn) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Not used' });
   else if (!S.g.ttwInstalled) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'warn', t: 'Not added', why: 'This profile uses TTW', fix: ['Add TTW…', 'ttwStart', ''] });
   else L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Added', chip: S.g.ttwVer });
-  L.push({ id: 'mods', n: 'Mods', st: 'ok', t: 'OK', chip: `${on} of ${p.mods.length} on` });
-  if (mm.length) L.push({ id: 'load', n: 'Load order', st: 'fail', t: 'Missing master', why: `${mm[0][0]} needs ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] });
+  L.push({ id: 'mods', n: 'Mods', st: 'ok', t: 'OK', chip: `${on} of ${p.mods.length} enabled` });
+  if (mm.length) L.push({ id: 'load', n: 'Load order', st: 'fail', t: 'Missing master', why: `${mm[0][0]} requires ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] });
   else if (ooo) L.push({ id: 'load', n: 'Load order', st: 'warn', t: `${ooo} out of order`, why: 'Not sorted', fix: ['Sort…', 'sortGo', ''] });
   else L.push({ id: 'load', n: 'Load order', st: 'ok', t: 'OK', chip: plural(allActiveFiles(p).length, 'plugin') });
   if (fs === 'ok') L.push({ id: 'far', n: 'LOD', st: 'ok', t: 'Up to date' });
   else if (fs === 'building') L.push({ id: 'far', n: 'LOD', st: 'info', t: 'Building' });
   else L.push({ id: 'far', n: 'LOD', st: 'warn', t: fs === 'never' ? 'Not built' : 'Out of date', why: fs === 'never' ? 'Far away looks flat' : fs === 'stale-q' ? 'Quality changed' : 'Mods changed since the build', fix: [fs === 'never' ? 'Build LOD' : 'Rebuild LOD', 'farBuild', 'go'] });
-  if (stableNow(p)) L.push({ id: 'stab', n: 'Mod setup', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
-  else L.push({ id: 'stab', n: 'Mod setup', st: 'warn', t: 'Not tested yet', why: 'This exact setup has no stability test', fix: ['Run stability test', 'stabGo', ''] });
+  if (S.g.modsLater) { const c = mlCounts(mlBeautiful(), prof(S.wiz.mlPid) || p), n = [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; if (n) L.push({ id: 'modslater', n: 'Mods not complete', st: 'warn', t: `${plural(n, 'mod')} to go`, why: 'Setup was left before the mods were done', fix: ['Finish the mods', 'mlOpen', 'beautiful'] }); else S.g.modsLater = false; }
+  if (stableNow(p)) L.push({ id: 'stab', n: 'This version', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
+  else L.push({ id: 'stab', n: 'This version', st: 'warn', t: 'Not tested yet', why: 'This version has no stability test', fix: ['Run stability test', 'stabGo', ''] });
   return L;
 }
 
 /* ===== undo, events ===== */
-const snap = p => clone({ groups: p.groups, mods: p.mods, plugins: p.plugins, ttwOn: p.ttwOn });
+const snap = p => clone({ groups: p.groups, mods: p.mods, plugins: p.plugins, ttwOn: p.ttwOn, ttwParts: p.ttwParts || {} });
 function change(label, fn, o = {}) {
   const p = P(); const s = snap(p);
   fn(p);
@@ -245,12 +303,12 @@ function change(label, fn, o = {}) {
   (U.undo[p.id] = U.undo[p.id] || []).push({ label, s });
   if (U.undo[p.id].length > 30) U.undo[p.id].shift();
   if (o.event) p.events.push({ t: Date.now(), label: o.event });
-  if (o.toast !== false) toast(o.toast || label, true);
+  if (/^(Deleted|Installed)\b/.test(label) && o.toast !== false) toast(o.toast || label, true); /* only removals and installs say so, with Undo */
   commit();
 }
 function undo() {
   const p = P(); const st = U.undo[p.id]; if (!st || !st.length) return;
-  const u = st.pop(); U.toasts = U.toasts.filter(t => t.text !== u.label); Object.assign(p, clone(u.s)); syncShared(p); recordVersion(p); toast(`Undone: ${u.label}`); commit();
+  const u = st.pop(); U.toasts = U.toasts.filter(t => t.text !== u.label); Object.assign(p, clone(u.s)); syncShared(p); recordVersion(p); commit();
 }
 
 /* ===== jobs: timed mock work with progress ===== */
@@ -301,7 +359,7 @@ function morph(a, b) {
 }
 let rq = false;
 function render() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; draw(); }); }
-function commit() { store.save(); render(); }
+function commit() { const p = P(); if (p && S.wiz.done) recordVersion(p); store.save(); render(); }
 function draw() {
   const root = document.getElementById('app');
   const html = U.quit ? `<div class="wiz"><div class="inner" style="text-align:center;padding-top:160px"><h1>Raul’s Toolbox has closed</h1><p class="lead" style="margin:0 auto 18px">Your setup is saved.</p><button type="button" class="btn primary" data-act="reopen" data-arg="" data-k="reopen:">Open again</button></div></div>` : S.wiz.done ? appHTML() : wizHTML();
@@ -311,10 +369,34 @@ function draw() {
   document.documentElement.dataset.motion = S.g.motion ? '1' : '0';
   document.documentElement.dataset.fs = S.g.big ? 'l' : 'm';
   document.querySelectorAll('[data-val]').forEach(el => { if (el !== document.activeElement && el.value !== el.dataset.val) el.value = el.dataset.val; });
-  placeMenu();
+  placeMenu(); placeBars();
   if (typeof afterDraw === 'function') afterDraw();
   if (U.focus) { const el = document.querySelector(`[data-k="${CSS.escape(U.focus)}"]`); U.focus = null; if (el) el.focus(); }
   if (U.scrollTop) { const m = document.querySelector('.mscroll,.wiz'); if (m) m.scrollTop = 0; U.scrollTop = false; }
+}
+/* the changes bar: alone it is centred in the content; with the action bar it sits to its left on the same line, or above it when there is no room; toasts move up if it would cover them */
+function placeBars() {
+  document.querySelectorAll('#win > .abar').forEach(e => e.remove());
+  const v = document.querySelector('.vbar'), a = document.querySelector('.abar:not(.vbar)'), t = document.querySelector('.toasts'), m = document.querySelector('.main');
+  if (t) t.style.bottom = '';
+  /* demo flag U.barsOnStatus: the bars sit on the status bar line, left of Shortcuts; default: 2px above it */
+  const on = !!U.barsOnStatus, w = winBox(), s = w.s, f = document.querySelector('.foot'), sb = f && f.querySelector('.btn'), bar = v || a;
+  if (!bar) return;
+  let bottom = 2, right = 20, base = m.clientWidth, minLeft = 20;
+  if (on && f && sb) {
+    const win = document.getElementById('win'); [a, v].forEach(e => e && win.appendChild(e));
+    const fr = f.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    bottom = Math.round(720 - ((fr.top - w.top) / s + fr.height / s / 2 + bar.offsetHeight / 2)); right = Math.round(1280 - (sb.getBoundingClientRect().left - w.left) / s + 10);
+    base = 1280 - (mr.left - w.left) / s; minLeft = 20;
+  }
+  if (a) { a.style.bottom = on ? bottom + 'px' : ''; a.style.right = on ? right + 'px' : ''; }
+  if (!v) return;
+  const vw = v.offsetWidth, aw = a ? a.offsetWidth : 0;
+  v.style.right = ''; v.style.left = ''; v.style.transform = '';
+  if (!a) { v.style.bottom = bottom + 'px'; if (on || v.classList.contains('gbar')) v.style.right = right + 'px'; else { v.style.left = '50%'; v.style.right = 'auto'; v.style.transform = 'translateX(-50%)'; } }
+  else if (base - right - aw - 10 - vw >= minLeft) { v.style.bottom = bottom + 'px'; v.style.right = (right + aw + 10) + 'px'; }
+  else { v.style.bottom = (bottom + 52) + 'px'; v.style.right = right + 'px'; }
+  if (t) { const tb = t.getBoundingClientRect(), vb = v.getBoundingClientRect(); if (tb.right > vb.left && tb.left < vb.right && tb.top < vb.bottom && tb.bottom > vb.top) t.style.bottom = '96px'; }
 }
 function placeMenu() {
   const m = document.querySelector('.menu'); if (!m || !U.menu) return;

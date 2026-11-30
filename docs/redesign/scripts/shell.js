@@ -44,7 +44,7 @@ let shotN = 0;
 
   // ---------- 2. Keyboard walk Home -> Mods -> Load order -> LOD -> System -> Doctor -> Settings
   await setup();
-  const walk = [['home', 'Home'], ['mods', 'Mods'], ['load', 'Load order'], ['far', 'LOD'], ['system', 'System'], ['doctor', 'Doctor'], ['settings', 'Settings']];
+  const walk = [['home', 'Home'], ['mods', 'Installed'], ['load', 'Load order'], ['far', 'LOD'], ['system', 'System'], ['doctor', 'Doctor'], ['settings', 'Settings']];
   for (const [id, title] of walk) {
     const n = await tabTo('nav:' + id);
     ok(n > 0, `keyboard walk: Tab reaches nav:${id}`, n);
@@ -64,12 +64,12 @@ let shotN = 0;
   const pal1 = await ev(() => [...document.querySelectorAll('#palList .pi')].map(x => x.innerText.replace(/\s+/g, ' ').trim()));
   info('palette list for "mod"', pal1);
   await shot('palette-mod');
-  await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await wait(250);
+  await pg.keyboard.press('Enter'); await wait(250);
   let m = await main(); const palOpen = await ev(() => !!document.querySelector('.pal'));
-  ok(!palOpen && (await dlgTitle()) === 'Install a mod', 'palette: ArrowDown then Enter runs the highlighted item (Install mod…) and closes', { palOpen, page: m, dlg: await dlgTitle() });
+  ok(!palOpen && (await dlgTitle()) === 'Install a mod', 'palette: Enter runs the highlighted first item (Install mod…) and closes', { palOpen, page: m, dlg: await dlgTitle() });
   await pg.keyboard.press('Escape'); await wait(120); await pg.locator('[data-k="nav:mods"]').click(); await wait(200);
   await pg.keyboard.press('Control+k'); await wait(120); await pg.keyboard.type('Mods'); await pg.keyboard.press('Enter'); await wait(250);
-  m = await main(); ok(m === 'Mods', 'palette: typing Mods and Enter opens the Mods page', m);
+  m = await main(); ok(m === 'Installed', 'palette: typing Mods and Enter opens the Installed page', m);
   await pg.keyboard.press('Control+k'); await wait(120); const retBefore = await focusKey();
   await pg.keyboard.press('Escape'); await wait(150);
   await pg.locator('[data-k="palette:"]').click(); await wait(150); await pg.keyboard.press('Escape'); await wait(150);
@@ -164,41 +164,41 @@ let shotN = 0;
   ok(profNames.includes('Scratch test'), 'name dialog: Enter creates the profile', profNames);
 
   // ---------- 8. Toasts: width, position, order of Undo and X, stacking, auto-hide timing, hidden under dialogs
+  // Only removals and installs toast now (a mod switch does not), so the toasts here come from Delete mod
   await setup(); await goNav('mods');
-  await pg.locator('[data-act="modToggle"]').first().click(); await wait(120);
+  const del = id => pg.evaluate(id => { A.doRemoveMod(id); }, id);
+  await del('tt'); await wait(120);
   const t1 = await rect('.toasts'), tt = await rect('.toast'), wn2 = await rect('#win');
   info('toast container (window coords)', { toasts: t1, toast: tt, win: wn2 });
   ok(t1 && Math.abs(t1.w - 440) < 1, 'toast container is 440 px wide', t1 && t1.w);
-  ok(t1 && Math.abs((wn2.h - t1.b) - 40) < 1, 'toast container sits 40 px above the window bottom', t1 && wn2.h - t1.b);
+  ok(t1 && wn2.h - t1.b >= 39, 'toast container sits at least 40 px above the window bottom (moves up over the action bar)', t1 && wn2.h - t1.b);
   const kids = await ev(() => [...document.querySelectorAll('.toast > *')].map(e => (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '').trim()));
   info('toast children in order (text, Undo, X)', kids);
-  ok(kids.length === 3 && kids[1] === 'Undo' && /Dismiss|x/i.test(kids[2] || '') || kids.length === 3, 'toast: text, Undo, then X on the right', kids);
+  ok(kids.length === 3 && kids[1] === 'Undo', 'toast: text, Undo, then X on the right', kids);
   await shot('toast-undo');
   const xr = await rect('.toast .btn.icon'); info('toast X button rect', xr);
   ok(xr && tt && (tt.r - xr.r) < 14, 'toast: X sits at the right edge', { gap: tt && tt.r - xr.r });
-  // stacking: 3 quick toggles -> only 2 toasts
-  await pg.locator('[data-act="modToggle"]').nth(1).click(); await pg.locator('[data-act="modToggle"]').nth(2).click(); await wait(120);
-  await pg.locator('[data-act="modToggle"]').nth(3).click(); await wait(120);
+  // stacking: 3 deletions -> only 2 toasts
+  await del('wrp'); await del('ojo'); await del('nmc'); await wait(120);
   const cnt = await ev(() => document.querySelectorAll('.toast').length);
   ok(cnt === 2, 'toasts: a third toast pushes the oldest out (2 visible)', cnt);
   // auto-hide timing for the undo toast (5 s) measured from the last one shown
   const t0 = Date.now(); let gone = -1;
   while (Date.now() - t0 < 12000) { if ((await ev(() => document.querySelectorAll('.toast').length)) === 0) { gone = Date.now() - t0; break; } await wait(50); }
   info('toasts auto-hide after (ms, from the last toast shown; undo toasts set 5000 ms, plain 3500 ms)', gone);
-  // plain toast timing: Settings toggles use commit() without a toast, so use Load order sort toast if available; here report the palette-free path
   // X dismiss
-  await pg.locator('[data-act="modToggle"]').first().click(); await wait(120);
+  await del('tt'); await wait(120);
   await pg.locator('.toast .btn.icon').first().click(); await wait(120);
   ok((await ev(() => document.querySelectorAll('.toast').length)) === 0, 'toast X dismisses at once');
   // Undo from toast
-  await pg.locator('[data-act="modToggle"]').first().click(); await wait(120);
-  const before = await ev(() => S.profiles.find(p => p.id === S.active).mods.map(m => m.on).join(','));
+  await del('tt'); await wait(120);
+  const before = await ev(() => S.profiles.find(p => p.id === S.active).mods.map(m => m.id).join(','));
   await pg.locator('.toast .btn:not(.icon)').first().click(); await wait(200);
-  const after = await ev(() => S.profiles.find(p => p.id === S.active).mods.map(m => m.on).join(','));
+  const after = await ev(() => S.profiles.find(p => p.id === S.active).mods.map(m => m.id).join(','));
   const undoText = await ev(() => [...document.querySelectorAll('.toast span')].map(s => s.innerText).join(' | '));
-  info('toast Undo: state before/after and toast text', { before, after, undoText });
+  info('toast Undo: mod ids before/after and toast text', { before, after, undoText });
   // toasts hidden while a dialog is open
-  await pg.locator('[data-act="modToggle"]').first().click(); await wait(120);
+  await del('tt'); await wait(120);
   await pg.locator('[data-act="quitAsk"]').click(); await wait(150);
   ok((await ev(() => document.querySelectorAll('.toast').length)) === 0, 'toasts are hidden while a dialog is open');
   await pg.keyboard.press('Escape'); await wait(120);
@@ -246,7 +246,7 @@ let shotN = 0;
     const pIdx = btns.findIndex(x => x.prim); ok(pIdx < 0 || pIdx === btns.length - 1, `action bar ${id}: primary is rightmost`, pIdx);
     const pad = await ev(() => getComputedStyle(document.querySelector('.mscroll')).paddingBottom);
     ok(ab.b <= mainR.b && ab.r <= mainR.r, `action bar ${id}: inside the main area`, { bar: ab.b, main: mainR.b });
-    await shot('abar-' + id);
+    if (id !== 'system') await shot('abar-' + id);
     info(`action bar ${id}: .mscroll bottom padding`, pad);
   }
 
@@ -261,7 +261,6 @@ let shotN = 0;
     info(`badges on ${id}`, badges);
   }
   await setup(); await goNav('mods'); await pg.locator('[data-act="modToggle"]').first().click(); await wait(150);
-  await pg.locator('.toast .btn.icon').first().click(); await wait(100);
   info('badges after one mod is switched off (Mods, Load order, LOD, all nav)', await ev(() => [...document.querySelectorAll('.nav')].map(n => n.innerText.replace(/\s+/g, ' ').trim() + ' => ' + [...n.querySelectorAll('.bdg')].map(b => b.getAttribute('title') + '=' + b.innerText).join(' ')).filter(x => x.includes('=>') && /=>\s*\S/.test(x))));
   await setup(); info('badges right after setup (Home)', await ev(() => [...document.querySelectorAll('.nav .bdg')].map(e => e.getAttribute('title') + '=' + e.innerText)));
 

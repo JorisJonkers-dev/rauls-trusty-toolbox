@@ -1,6 +1,6 @@
 # Shell notes (area `shell`)
 
-Run: `node scripts/shell.js`. Last run: 0 console errors, 0 failed checks. Pictures: `screens/shell/01`–`23`. Measurements are CSS px in window coordinates at 1366x768 (window scale 1) unless stated. Source read: `../design/demo/src/style.css`, `overlays.js`, `core.js` (toast, render, fitWin), `actions.js` (keydown, click delegation, quit), `pages.js` (top bar, sidebar, footer, action bars, settings rows).
+Run: `node scripts/shell.js`. Last run: 0 console errors, 0 failed checks. Pictures: `screens/shell/`. Measurements are CSS px in window coordinates at 1366x768 (window scale 1) unless stated. Source read: `../design/demo/src/style.css`, `overlays.js`, `core.js` (toast, render, fitWin), `actions.js` (keydown, click delegation, quit), `pages.js` (top bar, sidebar, footer, action bars, settings rows).
 
 ## Demo bugs found (ranked)
 1. **Quit does not quit.** The close button (`quitAsk`) opens `Quit Raul’s Toolbox?`, but its `Quit` button is wired to `dlgClose`, so it only closes the dialog. Enter does the same.
@@ -14,9 +14,9 @@ Run: `node scripts/shell.js`. Last run: 0 console errors, 0 failed checks. Pictu
 9. (code read) Install dialog: Escape and scrim are ignored while `busy`, by design; not exercised here.
 
 ## Keyboard
-- Tab order at the top of Home: `Minimise` (noop), `Maximise` (noop), `Close` (quit confirm), `New Vegas`, `Engine 0.24.0`, `Profile Beautiful`, `Search or go to… Ctrl K`, `Play`, then nav `Home`, `Mods`, `Load order`, `LOD`, `System`, `Doctor`, `Settings`, then Home content (`hrow:game` Fallout: New Vegas OK, `hrow:ttw`, `hrow:mods`, `hrow:load`, `hrow:far`, `Shortcuts` footer button).
+- Tab order at the top of Home: `Minimise` (noop), `Maximise` (noop), `Close` (quit confirm), `New Vegas`, `Engine 0.24.0`, `Profile Beautiful`, `Search or go to… Ctrl K`, `Play`, then nav `Home`, `Benchmarks`, `Stability tests`, `Game settings`, `Installed`, `Collections`, `Versions`, `Load order`, `LOD`, `Side by side`, `System`, `Doctor`, `Settings`, then Home content (`hrow:game` Fallout: New Vegas OK, `hrow:ttw`, `hrow:mods`, `hrow:load`, `hrow:far`, `Shortcuts` footer button).
 - Settings: after the nav, stops are `Fold Game installations`, `Browse…`, `Find`, `Browse…`, `Find`, `Show in Mods`, `Unfold Toolbox storage`, `Profile`, `Unfold Game settings…`, `Unfold Appearance`, `Unfold Updates`, `Unfold Advanced`.
-- Enter on a focused nav item opens the page; one Tab per nav item (verified for all 7 pages). Focus stays on the nav item.
+- Enter on a focused nav item opens the page; one Tab per nav item (verified for every page). Focus stays on the nav item.
 - Ctrl K opens the palette with `INPUT[palIn]` focused. Typing filters; ArrowDown/ArrowUp move (wrap); Enter runs. Ctrl K toggles it closed. Escape closes it. Scrim click closes it.
 - `?` opens the Shortcuts sheet only when no dialog is open, nothing is typed into, and setup is done. With the palette search open, `?` types `?` into the search field.
 - Shortcuts sheet: focus lands on `Close`; Enter and Escape both close it.
@@ -48,7 +48,7 @@ Run: `node scripts/shell.js`. Last run: 0 console errors, 0 failed checks. Pictu
 - Dismiss X removes the toast at once (verified).
 - Undo: `Undone: NMC's Texture Pack on` appears after Undo; the mod state reverts (verified).
 - Hidden while any dialog is open (`U.dlg ? [] : U.toasts`); back when it closes (verified: 2 toasts after closing).
-- Toast copy seen: `NMC's Texture Pack off`, `Undo`, `Undone: NMC's Texture Pack on`. Plain toasts elsewhere use the copy the action passes.
+- Toasts show only for background work, errors and a deletion with Undo (`Deleted <mod>`). A change shows in the unsaved-changes bar and its Undo is in the page header, not in a toast.
 
 ## Dialogs and menus
 - Dialog: `.dlg` 520 px wide (760 with `.wide`), radius 20, padding 20 px 22 px, `pop` 0.18 s on a `fade` 0.15 s scrim. Confirm dialog measured: x 380, y 287, w 520, h 146, right 900, bottom 433 (centred). Inside the window.
@@ -61,7 +61,7 @@ Run: `node scripts/shell.js`. Last run: 0 console errors, 0 failed checks. Pictu
 
 ## Sidebar, top bar, footer
 - Top bar `.top`: x 8, y 42 (8 px margin), w 1264, h 56 visible (grid row 64 px). Chips 36 px high: `New Vegas`, `Engine 0.24.0`, `Profile Beautiful` (menu), search pill `Search or go to…` (min 240 px wide, 40 px high, `Ctrl K` kbd), `Play` (primary).
-- Sidebar `.side`: 216 px wide, nav items 42 px high (all 7 measured 42), groups `PLAY` (Home, Mods, Load order, LOD) and `SYSTEM` (System, Doctor, Settings).
+- Sidebar `.side`: 216 px wide, nav items 42 px high, groups `PLAY` (Home, Benchmarks, Stability tests, Game settings), `MODS` (Installed, Collections, Versions, Load order, LOD, Side by side) and `SYSTEM` (System, Doctor, Settings).
 - Badges (`.bdg`, 22 px high, min 22 px wide, radius 11, text 0.75 rem bold; colours info blue, warn orange, err red):
   - At setup: `System` shows an icon-only badge `Update available` (blue, arrow icon). No other badge.
   - One mod switched off: `Load order` shows `1` (title `untested change`, orange), `LOD` shows `1` (title `LOD out of date`).

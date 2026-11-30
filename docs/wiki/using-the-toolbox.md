@@ -4,32 +4,43 @@
 This page goes through the pages of raul's window. It keeps two things apart:
 
 - **Current release:** what the latest release does today.
-- **Planned design:** what the [clickable demo](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/demo/) shows. The demo is the design standard for the next
+- **Demo:** what the [clickable demo](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/demo/) shows. The demo is the design standard for the next
   versions of the window. Its data is made up and it does not touch a game.
 
-Try the planned design yourself in the [guided tour](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/tour/).
+Try the demo yourself in the [guided tour](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/tour/).
 
 ## At a glance
 
-| Page | Current release | Planned design |
+| Page | Current release | Demo |
 | --- | --- | --- |
-| Setup | Five steps | Eight steps |
-| Home | Yes | Yes, with a profile switcher |
-| Mods | Yes | Yes, with groups, test tab and versions |
+| Setup | Five steps | Eight steps, nine when a collection adds a Mods step |
+| Home | Yes | Yes |
+| Installed | Yes | Yes, with groups and no tabs |
 | Load order | Yes | Yes, with missing master warnings |
-| LOD | Yes | Yes, with a quality choice and fine-tuning |
+| LOD | Yes | Yes, with quality presets and fine-tuning |
 | System | Engine and update page | Updates for all parts in one place |
 | Doctor | Not yet | Yes |
 | Settings | Yes | Yes |
 | Profiles | Not yet | Yes |
-| Test your setup | Not yet | Yes |
+| Stability tests, Benchmarks, Side by side | Not yet | Yes |
+
+## The sidebar
+
+The sidebar has three groups:
+
+- **PLAY:** Home, Benchmarks, Stability tests, Game settings.
+- **MODS:** Installed, Collections, Versions, Load order, LOD, Side by side.
+- **SYSTEM:** System, Doctor, Settings.
+
+The profile switcher and the Play button are in the top bar.
 
 ## Setup
 
 **Current release.** Five steps: find New Vegas, choose whether you want Tale of Two Wastelands, make the folder for
 your mods, run a quick check, done.
 
-**Planned design.** Eight steps: Welcome, Game, Storage, Engine, TTW, Profile, LOD and Done. Each step shows what was
+**Demo.** Eight steps: Welcome, Game, Storage, Engine, TTW, Profile, LOD and Done. Choosing the Beautiful collection as
+the profile adds a Mods step, which installs the collection in order; Finish later leaves the rest for its page. Each step shows what was
 found, what went wrong (game not found, wrong folder, low space) and a busy state. If you close the window, setup
 carries on where it stopped.
 
@@ -40,87 +51,99 @@ carries on where it stopped.
 **Current release.** A check list for the game folder, storage, Tale of Two Wastelands, load order and distant view,
 and a Play button. Play checks your setup first.
 
-**Planned design.** One column: the check list, the active profile, your play time and when you last played. A badge
+**Demo.** One column: the check list, the active profile, your play time and when you last played. A badge
 on the sidebar tells you when something needs doing. Play always rechecks the setup, and tells you what is wrong in
 plain words.
 
 ## Mods
 
-**Current release.** Install a mod from its archive. A mod with an installer asks its questions in the window. Turn
-mods on and off, move them up and down, remove them, and undo the last change.
+**Current release.** Install a mod from its archive. A mod with an installer asks its questions in the window. Enable
+and disable mods, move them up and down, remove them, and undo the last change.
 
-**Planned design.** Mods sit in groups you name. Drag a mod into another group, or move it with the keyboard. A banner
-reminds you when this exact setup has not been tested. The page has three views: Mod list, Test your setup and
-Versions.
+**Demo.** Installed holds the mods in groups you name. Drag a mod into another group, or move it with the keyboard. A banner
+reminds you when this exact setup has not been tested. Installed has no tabs: collections are on Collections, versions
+on Versions, and the tests are pages of their own (see below).
 
-![The Mods page in the demo](../design/screenshots/32-mods-list.png)
+![The Installed page in the demo](../design/screenshots/32-installed-list.png)
 
-### Test your setup (planned design)
+### Collections
 
-Three tools on the Mods page:
+A collection is a list of mods, with their groups, order and which are enabled, that raul installs in order from your
+downloads. Beautiful is bundled and needs Tale of Two Wastelands. You can add a collection from Nexus, import one from a
+file, export your profile as a collection, or enable all of a collection's mods for the current profile.
 
-- **Stability test:** loads 40 places and travels between them, about 20 minutes. If it passes, the setup is marked
-  as tested stable.
-- **Benchmark:** the frame rate, with a history over time.
-- **Location pictures:** the same spot at the same time of day, side by side, before and after a change. Scroll to zoom
-  and drag to look around.
+### Versions
 
-A filtered log shows warnings and errors.
+**Demo.** A version is a saved point of a profile: its enabled mods and their order, plugins, Tale of Two Wastelands
+choice, LOD settings and groups. Game settings are not part of a version. Nothing becomes a version until you save it:
+the bar "You have unsaved changes" opens "View changes", where you create a new version or save to the current one.
+You can go back to an earlier one, or forward again. The list stays.
 
-### Versions (planned design)
+## Stability tests, Benchmarks and Side by side
 
-Every change to your mods, order or game settings makes a version. You can go back to an earlier one, or forward again.
-The list stays.
+**Demo.** Three pages of their own. Stability tests and Benchmarks are in the PLAY group; Side by side is in MODS.
+
+- **Stability tests:** loads 40 places and travels between them, about 20 minutes. If it passes, the setup is marked
+  as tested stable and added to the known stable setups. A filtered log shows warnings and errors.
+- **Benchmarks:** the frame rate, with a history over time.
+- **Side by side:** location pictures, with zoom and pan. Each side picks a profile and a version, so you can compare
+  two versions or two profiles. Scroll to zoom and drag to look around.
 
 ## Load order
 
-**Current release.** Sorts your plugins with the LOOT masterlist. raul shows every move and the masterlist's messages
-first, and changes nothing until you press Apply.
+**Current release.** Sorts your plugins with the LOOT sorting rules. raul shows every move and the messages from the
+LOOT sorting rules first, and changes nothing until you press Apply.
 
-**Planned design.** The same preview, plus a warning when a plugin needs a master that is not on. The warning also shows
+**Demo.** The same preview, plus a warning when a plugin needs a master that is not on. The warning also shows
 on Home and in the sidebar.
 
 ## LOD
 
-LOD is what you see in the distance. Mods change the world, but the game's own far view stays the old one.
+LOD is what you see in the distance. Mods change the world, but the game's own distant view stays the old one.
 
 **Current release.** Generates the distant land, objects and trees for exactly your load order. The result is one mod,
 `Generated LOD (<profile>)`, and a new run replaces it. A settings page changes what is built.
 
-**Planned design.** A quality choice (for example Balanced or High), a state that says when the LOD is out of date
-because mods changed, and fine-tuning for texture size and distance.
+**Demo.** A quality choice (for example Balanced or High), a state that says when the LOD is out of date
+because mods changed, and fine-tuning for texture size and distance. A built LOD is reused: it remembers the mods,
+order, quality and settings it was built from.
 
-## Profiles (planned design)
+## Profiles
 
-A profile is a whole setup: mods on, order, settings, LOD and tests. Installed mods and groups are shared, so you
-install a mod once. Switch, duplicate, rename or delete a profile from the top bar.
+**Demo.** A profile is a whole setup: enabled mods, order, LOD, tests and versions. Installed mods and groups are shared,
+so you install a mod once. Game settings are one set for every profile. Switch, duplicate, rename or delete a profile
+from the profile menu in the top bar.
 
 ## Tale of Two Wastelands
 
 **Current release.** TTW is built from your own Fallout 3 and New Vegas copies and the installer file from the TTW site.
 raul checks the sources, shows where the output goes and how much space it needs, installs, and adds TTW as one mod.
 
-**Planned design.** The same four steps, started from the Mods page when TTW is shown as Not added.
+**Demo.** The same four steps, started from Installed (the TTW group, or "Add TTW…" when it is not added), from Home,
+or from Settings. Step 2 is a TTW installer file row with Browse and Find.
 
-## System (planned design)
+## System
 
-Checks for updates when you open it. One Update button; every part that changes says it will be updated, with a list of
-changes. Engine builds are listed here, and you can switch between them.
+**Demo.** Checks for updates when you open it. Raul's Toolbox and the Engine each have their own row with an update
+button, and "Update all" in the header runs the updates that are available. Each row lists its changes. Engine builds
+are listed here, and you can switch between them. LOOT sorting rules have their own section with an update button.
 
-## Doctor (planned design)
+## Doctor
 
-One button runs every check: game folder, storage, engine, TTW, mods, load order, LOD and whether the setup was tested.
-Each problem has a button that fixes it or takes you to the right page.
+**Demo.** One button runs every check, in four groups: game and storage, engine and Toolbox, mods and plugins, and this
+profile (LOD, this version, Tale of Two Wastelands). Each problem has a button that fixes it or takes you to the right page.
 
 ## Settings
 
-Game folders, the TTW installer file, raul's storage folder and the look of the window (including a high contrast mode).
-The planned design adds start-setup-again, reduced motion and larger text.
+**Current release.** Game folders, the TTW installer file, raul's storage folder and the look of the window (including a high contrast mode).
+
+**Demo.** Game installations, storage, the update check, the engine channel and appearance (high contrast, larger text,
+reduced motion), and start setup again. Game settings is a page of its own in the PLAY group, one set for every profile.
 
 ## Keyboard
 
-The planned design has a search box on Ctrl+K that jumps to any page, and a list of shortcuts on the question mark key.
-Enter confirms a dialog and Escape cancels it.
+**Demo.** Ctrl+K opens a command palette that jumps to any page, and the question mark key lists the shortcuts. Both
+work after setup is finished. Enter confirms a dialog and Escape cancels it.
 
 ## The same from the command line
 

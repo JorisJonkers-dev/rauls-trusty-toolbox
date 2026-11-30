@@ -19,7 +19,7 @@ Feature: Start: setup wizard, Home and Play
     Given I press "Start"
     Then the Game row shows "Looking…" while searching
     And then the Game row shows "Found"
-    And the footer line shows "Version 1.4.0.525 · all DLC found"
+    And the page shows "Version 1.4.0.525 · all DLC found"
     And the "Next" button is enabled
 
   @US-START-02
@@ -51,7 +51,7 @@ Feature: Start: setup wizard, Home and Play
   Scenario: Default storage folder has enough space
     Given I am on the Storage step
     Then the Storage row shows "D:\RaulsToolbox" and "142 GB free"
-    And the footer line shows "Mods live here, never in the game folder."
+    And the page shows "Mods live here, never in the game folder."
     And no "Low on space" banner is shown
 
   @US-START-03
@@ -88,13 +88,15 @@ Feature: Start: setup wizard, Home and Play
 
   @US-START-05
   Scenario: Add Tale of Two Wastelands during setup
-    Given I am on the TTW step with Fallout 3 found
-    Then "Next" is disabled
+    Given I am on the TTW step with Fallout 3 found and the TTW installer file found
+    Then the heading reads "Tale of Two Wastelands" with the tag "Optional"
+    And the text reads "Plays Fallout 3 inside New Vegas. You can add it later from Installed."
+    And "Next" is disabled
     When I press "Add TTW"
     Then the progress card shows "Checking the Fallout 3 files"
     When the install finishes
     Then the banner reads "TTW 3.4 added"
-    And the banner text reads "It shows in Mods, pinned at the top."
+    And the banner text reads "It shows in Installed, pinned at the top."
     And the "Next" button is enabled
 
   @US-START-05
@@ -102,7 +104,7 @@ Feature: Start: setup wizard, Home and Play
     Given I am on the TTW step with Fallout 3 found
     When I press "Skip for now"
     Then the banner reads "Skipped"
-    And the banner text reads "Mods shows TTW as Not added, with an Add button."
+    And the banner text reads "Installed shows TTW as Not added, with an Add button."
     When I press "Add TTW instead"
     Then the "Skip for now" button is shown again
 
@@ -113,12 +115,44 @@ Feature: Start: setup wizard, Home and Play
     Then the Fallout 3 row reads "Not found"
     And the "Add TTW" button is disabled
 
+  @US-START-05
+  Scenario: The TTW installer file is found in Downloads or watched for
+    Given I am on the TTW step
+    Then the "TTW installer file" row shows "C:\Users\Player\Downloads\TTW_3.4.0.mpi" and "Found"
+    Given the test situation "TTW file not in Downloads" is on
+    And I am on the TTW step
+    Then the "TTW installer file" row reads "Not found" with the buttons "Browse…" and "Find"
+    And "Add TTW" is disabled
+    When I press "Find"
+    Then the row reads "Watching Downloads" and "Waiting for the file"
+    And when the file arrives the toast reads "TTW_3.4.0.mpi arrived in your Downloads"
+    And the row reads "Found" and "Add TTW" is enabled
+
+  @US-START-05
+  Scenario: Low storage keeps TTW out of setup
+    Given the storage folder has less than 25 GB free
+    And I am on the TTW step with Fallout 3 found
+    Then the banner reads "Not enough space for TTW"
+    And the banner text says it "requires 25 GB" and names the free space
+    And "Add TTW" is disabled
+    And "Skip for now" is shown
+
   @US-START-06
-  Scenario: Four starting profiles with Beautiful selected by default
+  Scenario: Starting profile cards with Beautiful selected by default
     Given I am on the Profile step
-    Then the profile cards are "Vanilla+", "Beautiful", "Hardcore" and "Empty"
+    Then the profile cards are "Vanilla+", "Beautiful", "Hardcore", "Empty", "Beautiful list" and "Import a collection"
+    And the text reads "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar."
     And "Beautiful" has aria-checked "true"
     And "Hardcore" shows "uses TTW"
+    And "Beautiful list" shows "Requires TTW"
+    And "Import a collection" shows "From a file"
+
+  @US-START-06
+  Scenario: Coming from Mod Organizer 2 is offered on the profile step
+    Given I am on the Profile step
+    Then the banner reads "Coming from Mod Organizer 2?"
+    And the banner text reads "Import one of its profiles. MO2 is only read."
+    And the button "Import a profile…" is shown
 
   @US-START-07
   Scenario: Build the first LOD now
@@ -144,7 +178,7 @@ Feature: Start: setup wizard, Home and Play
     And the summary rows include "Profile" and "LOD"
     When I press "Go to Home"
     Then the Home page is shown
-    And the toast reads "Welcome in. Hardcore is your profile"
+    And no toast is shown
 
   @US-START-09
   Scenario: Reload keeps the wizard step
@@ -160,8 +194,8 @@ Feature: Start: setup wizard, Home and Play
     And the Engine row reads "Not installed"
 
   @US-START-10
-  Scenario: Not now hides the stability banner until the setup changes
-    Given Home shows "This mod setup hasn't been tested yet."
+  Scenario: Not now hides the stability banner until the version changes
+    Given Home shows "This version hasn't been tested yet."
     When I press "Not now"
     Then the banner is hidden
     When I reload the page
@@ -171,38 +205,45 @@ Feature: Start: setup wizard, Home and Play
   Scenario: Run stability test from the banner
     Given Home shows the banner with "Run stability test"
     When I press "Run stability test"
-    Then the Mods page is shown on the "Test your setup" view
+    Then the Stability tests page is shown
     When I go to Home
-    Then the banner reads "Stability test running · NN %"
+    Then the banner reads "Stability test running · NN %" with "Show test"
     When the test passes
     Then the toast reads "Stability test passed. This setup is now Tested stable"
     And the banner is hidden
 
   @US-START-10
-  Scenario: Revert to last stable asks first
-    Given Home shows the banner with "Revert to last stable"
-    When I press "Revert to last stable"
+  Scenario: Revert to last stable version asks first
+    Given Home shows the banner with "Revert to last stable version"
+    When I press "Revert to last stable version"
     Then the dialog starts with "Revert to"
     And the dialog has buttons "Cancel" and "Revert"
 
   @US-START-11
   Scenario: Setup rows open their pages
     Given Home is shown for profile "Hardcore"
-    Then the SETUP rows are "Fallout: New Vegas", "Tale of Two Wastelands", "Mods", "Load order" and "LOD"
+    Then the Checks rows are "Fallout: New Vegas", "Tale of Two Wastelands", "Mods", "Load order" and "LOD"
     When I press the row "Tale of Two Wastelands"
-    Then the Mods page is shown
+    Then the Installed page is shown
     When I press the row "Load order"
     Then the Load order page is shown
     When I press the row "LOD"
     Then the LOD page is shown
+
+  @US-START-11
+  Scenario: Home shows the version, last played and playtime
+    Given Home is shown for profile "Hardcore"
+    Then the status card shows the version name with its stable chip
+    And "Last played" reads "Not yet"
+    And "Playtime" reads "0 h"
 
   @US-START-12
   Scenario: Home after skipping TTW and LOD
     Given I skipped TTW, chose profile "Empty" and left LOD for later
     When I press "Go to Home"
     Then the status reads "Ready, with warnings"
-    And the SETUP row "Tale of Two Wastelands" reads "Not added"
-    And the SETUP row "LOD" reads "Not built"
+    And the Checks row "Tale of Two Wastelands" reads "Not added"
+    And the Checks row "LOD" reads "Not built"
     And Last played reads "Not yet"
 
   @US-START-13
@@ -210,17 +251,20 @@ Feature: Start: setup wizard, Home and Play
     Given Home is shown for profile "Hardcore"
     When I press "Play"
     Then the top button reads "Checking n/8" and is disabled
-    And the page reads "Checking your setup"
+    And the status reads "Checking before play"
+    And the page reads "Checking this profile" and "Check n of 8"
     When the checks finish
-    Then the card reads "Before you play: 4 warnings"
-    And the card has buttons "Cancel" and "Play anyway"
+    Then the card reads "Before you play: N warnings"
+    And each warning row has its tag and a fix button
+    And the card has the button "Cancel" only
+    And the top bar shows "Play anyway"
 
   @US-START-13
   Scenario: Cancel stops the checks
     Given Play is checking
     When I press "Cancel"
     Then Home is shown normally
-    And the page does not show "Checking your setup"
+    And the page does not show "Checking this profile"
 
   @US-START-14
   Scenario: A damaged engine stops Play with a repair button
@@ -228,6 +272,7 @@ Feature: Start: setup wizard, Home and Play
     When I press "Play"
     Then the card reads "Play stopped: 1 check failed"
     And the row "Engine" shows "3 engine files changed"
+    And the card has the buttons "Copy details" and "Repair engine"
     When I press "Repair engine"
     Then the toast reads "Engine repaired"
 
@@ -240,24 +285,25 @@ Feature: Start: setup wizard, Home and Play
     Then the dialog "Pick the game folder" is shown
 
   @US-START-15
-  Scenario: Play anyway, then Stop records playtime
+  Scenario: Play anyway, then Stop records playtime (N is the elapsed time shown in seconds)
     Given Play shows its warnings
     When I press "Play anyway"
-    Then the top button reads "Stop · m"
-    And the footer reads "Playing · Hardcore · m min"
-    When I press "Stop · m"
-    Then the toast starts with "Played"
-    And Last played reads "Today · …"
+    Then the top button reads "Stop · N s"
+    And the footer reads "Playing · Hardcore · N s"
+    When I press "Stop · N s"
+    Then the toast reads "Played N s. Added to your playtime"
+    And Last played reads "Today · N s"
+    And Playtime reads "N s"
 
   @US-START-16
   Scenario: Profile menu and switching from the top bar
     Given Home is shown
     When I press the "Profile" chip
     Then the menu has the heading "Profiles"
-    And the menu offers "New profile…", "Duplicate", "Rename" and "Delete"
-    When I press "Beautiful"
-    Then the toast starts with "Switched to Beautiful"
-    And Home shows "Tested stable"
+    And the menu offers "New profile…", "Duplicate “Hardcore”…", "Rename “Hardcore”…" and "Delete “Hardcore”…"
+    When I press "Beautiful" in the list of profiles
+    Then the top bar shows the profile "Beautiful"
+    And no toast is shown
 
   @US-START-16
   Scenario: Search field opens and closes
@@ -266,6 +312,12 @@ Feature: Start: setup wizard, Home and Play
     Then the search dialog is shown
     When I press Escape
     Then the search dialog is closed
+
+  @US-START-16
+  Scenario: Ctrl K opens search from Home
+    Given Home is shown
+    When I press Ctrl K
+    Then the search dialog is shown
 
   @US-START-17
   Scenario: Start setup again needs confirmation
@@ -277,3 +329,23 @@ Feature: Start: setup wizard, Home and Play
     Then the setup is unchanged
     When I press "Start setup again…" and confirm "Start setup again"
     Then the page shows "Let's get New Vegas ready."
+
+  @US-START-18
+  Scenario: Finish setup with the collection's mods still to install
+    Given I chose the profile "Beautiful list" and skipped TTW
+    When I go to the Mods step and press "Finish later"
+    And I go to the LOD step
+    Then the banner reads "Later: finish the mods first"
+    And the banner text reads "LOD is built from your mods. N mods still to install. You can build it from the LOD page."
+    And "Next" is enabled
+    When I press "Next" and "Go to Home"
+    Then the status reads "Ready, with warnings"
+    And the Checks row "Mods not complete" reads "N mods to go"
+    When I press the row "Mods not complete"
+    Then the Collections page is shown with the profile "Beautiful list"
+
+  @US-START-19
+  Scenario: The Beautiful profile holds the whole collection after a default setup
+    Given I finish setup with the profile "Beautiful" and the mods are not left
+    Then the profile "Beautiful" has the collection's mods on, except the ones built from your files or by the Toolbox
+    And its mods are grouped like the collection with only the first group open
