@@ -239,11 +239,12 @@ fn has(h: &Harness<'static, App>, label: &str) -> bool {
     h.query_by_label(label).is_some()
 }
 
-/// Whether a label reads `word`. The sidebar's entry for the Mods page reads "Installed" too, but it is a button, so
-/// only a label counts.
-fn has_word(h: &Harness<'static, App>, word: &str) -> bool {
+/// How many labels read `word`. The sidebar's entry for the Mods page and the page heading both read "Installed", so
+/// a test compares the count before and after the detail opens rather than looking for the word.
+fn labels_reading(h: &Harness<'static, App>, word: &str) -> usize {
     h.query_all_by_label(word)
-        .any(|n| n.accesskit_node().role() == egui::Role::Label)
+        .filter(|n| n.accesskit_node().role() == egui::Role::Label)
+        .count()
 }
 
 fn has_archive(h: &Harness<'static, App>, name: &str) -> bool {
@@ -327,6 +328,7 @@ fn a_row_shows_its_real_version_tags_and_facts_and_the_header_counts_the_mods_on
     assert!(has(&h, "Engine plugin"), "Gamma holds an NVSE plugin");
     until(&mut h, "the master check", |h| has(h, "Needs Missing.esm"));
     // Alpha has a plugin, so it has neither of the file tags; opening it shows what its folder says.
+    let installed_labels = labels_reading(&h, "Installed");
     click(&mut h, "Alpha");
     assert!(has(&h, "Does a thing."), "the note of its meta.ini");
     assert!(has(&h, "Alpha.esp"), "its plugin");
@@ -334,8 +336,9 @@ fn a_row_shows_its_real_version_tags_and_facts_and_the_header_counts_the_mods_on
         h.query_all_by_label_contains(" B").next().is_some(),
         "its size from the folder"
     );
-    assert!(
-        !has_word(&h, "Installed"),
+    assert_eq!(
+        labels_reading(&h, "Installed"),
+        installed_labels,
         "it was not installed by this app, so the journal has no day for it"
     );
 }
@@ -349,8 +352,11 @@ fn the_install_day_comes_from_the_journal_and_a_mod_with_a_missing_master_is_cou
     let mut h = f.app(f.exec());
     until(&mut h, "the rows", |h| has(h, "5 of 5 on"));
     until(&mut h, "the master check", |h| has(h, "Needs Missing.esm"));
+    let installed_labels = labels_reading(&h, "Installed");
     click(&mut h, "Fresh");
-    until(&mut h, "its facts", |h| has_word(h, "Installed"));
+    until(&mut h, "its facts", |h| {
+        labels_reading(h, "Installed") > installed_labels
+    });
     assert!(
         has(&h, "Attention 1"),
         "Delta needs a master that is not there"
