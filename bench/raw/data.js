@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796058184073,
+  "lastUpdate": 1796059425792,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17786,6 +17786,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.429653,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19ad798fe0b82a811656e57ed58ac28798548384",
+          "message": "ci(release): build every system in parallel, verify Component packages from ghcr.io, and publish the release only when complete (#839)\n\nThe release is now a draft until every installer, PARTS.json, SHA256SUMS, the SBOM and provenance are attached and\nchecked. Linux and Windows no longer wait for the macOS halves; macOS packages as soon as its halves are built. A new\ncomponents job pulls every Component's ghcr.io package for Linux, Windows and macOS by digest, checks the archive\nagainst its manifest and verifies its provenance attestation, and records the set in PARTS.json. The download page\nskips a published release without installers.",
+          "timestamp": "2026-11-30T18:21:29+01:00",
+          "tree_id": "1d454444e7ae2e4aa2f63502205a5879081dc85f",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/19ad798fe0b82a811656e57ed58ac28798548384"
+        },
+        "date": 1796059424307,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.370818,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.0990269999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 27.639509999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.765609,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.182502,
             "unit": "ms"
           }
         ]
