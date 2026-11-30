@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795995972260,
+  "lastUpdate": 1795997975672,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -16610,6 +16610,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.64982,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "04e64a0aca543f0ac35d0d218e2b82938d660d1e",
+          "message": "fix(gui): palette rows carry icons and list Doctor, the profile menu keeps an edge, the status bar says Ready (#802)",
+          "timestamp": "2026-11-30T01:17:49+01:00",
+          "tree_id": "b25304eadedb8fbc4c8cd9599ac4e881a2581389",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/04e64a0aca543f0ac35d0d218e2b82938d660d1e"
+        },
+        "date": 1795997974158,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.6612630000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.479548,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 29.898249,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.120054,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.825188000000001,
             "unit": "ms"
           }
         ]
