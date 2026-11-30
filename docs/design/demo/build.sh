@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
   printf '</style>\n</head>\n<body>\n'
   cat src/body.html
   printf '<script>\n"use strict";\n'
-  for f in icons data core art pages wizard overlays lists nexus import extras actions; do cat "src/$f.js"; printf '\n'; done
+  for f in icons data core art pages wizard overlays lists nexus import extras game actions; do cat "src/$f.js"; printf '\n'; done
   printf '</script>\n</body>\n</html>\n'
 } > index.html
 echo "built index.html ($(wc -c < index.html) bytes)"

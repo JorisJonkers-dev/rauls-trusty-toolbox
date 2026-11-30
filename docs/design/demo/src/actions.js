@@ -433,7 +433,7 @@ A.ptInspect = a => { U.menu = null; U.vexp = a; U.focus = 'vexp:' + a; nav('vers
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
 
 /* the Mod lists, the Nexus key, the import and the extras add their own handlers */
-mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
+mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); gameHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
 
 /* start */
 A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your setup is saved.', 'Quit', 'quitDo', '');
