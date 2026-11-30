@@ -506,7 +506,9 @@ impl LoadOrder {
                 let moved = pending.iter().find(|m| m.name == p.name);
                 let lifted = self.drag.as_deref() == Some(p.name.as_str());
                 let misordered = !preview && out_of_order.contains(&p.name);
-                let row = widgets::row_frame(ui, moved.is_some() || lifted, |ui| {
+                // While the sorted order is being written the rows rest: only a preview marks the moved ones.
+                let marked = (moved.is_some() && self.state.phase == Phase::Preview) || lifted;
+                let row = widgets::row_frame(ui, marked, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         if let Some(m) = moved {
                             let n = m.from.abs_diff(m.to).to_string();
