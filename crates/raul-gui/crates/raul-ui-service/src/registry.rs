@@ -425,6 +425,16 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // Gets the files a Mod list wants and the Profile lacks (Premium downloads them, Free names the pages), then
+        // installs the list in order. A writing command: it puts Mods into the Instance.
+        id: "modlist-fill",
+        action: Action::Modlist,
+        words: &["fill"],
+        flags: &["--instance", "--profile", "--downloads", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         id: "space",
         action: Action::Space,
         words: &[],
