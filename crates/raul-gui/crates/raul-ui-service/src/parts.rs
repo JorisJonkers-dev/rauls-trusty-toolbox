@@ -31,13 +31,15 @@ pub struct EnginePart {
     pub update_to: Option<String>,
     /// Whether the version an update installs is a dev build (Rolling only).
     pub dev_build: bool,
+    /// What the update adds, one line each (`What's new`); empty when no update is out or it says nothing.
+    pub notes: Vec<NoteLine>,
 }
 
 /// The LOOT sorting rules: when they were last updated, and the new messages the last update brought.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LootRules {
-    /// Days since the rules were updated.
-    pub updated_days_ago: u32,
+    /// Days since the rules were updated; `None` when they have never been updated (the page says "Never updated").
+    pub updated_days_ago: Option<u32>,
     /// New messages from the last update.
     pub new_messages: u32,
 }
@@ -177,11 +179,12 @@ pub fn demo_report() -> PartsReport {
             version: "0.24.0".into(),
             update_to: Some("0.25.0".into()),
             dev_build: false,
+            notes: Vec::new(),
         },
         builds: vec!["0.24.0".into(), "0.23.0".into()],
         channel: Channel::Stable,
         loot: LootRules {
-            updated_days_ago: 2,
+            updated_days_ago: Some(2),
             new_messages: 0,
         },
         notes: vec![

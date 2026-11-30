@@ -17,8 +17,6 @@ use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::settings::Fetch;
-use raul_ui_service::parts::{FakeParts, Parts, PartsReport, Unavailable};
-use std::sync::Arc;
 use raul_ui_model::pages::versions::{
     Apply, Release, Shipped, State, Step, Update, UpdateStatus, download_command,
     install_update_command, parse_applied, parse_status, parse_update, parse_version,
@@ -26,6 +24,8 @@ use raul_ui_model::pages::versions::{
 };
 use raul_ui_model::pages::{Attention, PageId, View};
 use raul_ui_service::Output;
+use raul_ui_service::parts::{FakeParts, Parts, PartsReport, Unavailable};
+use std::sync::Arc;
 
 crate::texts!(TEXTS {
     STATE_CHECKING = "Checking for updates…";
@@ -53,6 +53,7 @@ crate::texts!(TEXTS {
     LOOT_USED = "Used by Sort on Load order";
     LOOT_UPDATED_ONE = "Updated 1 day ago";
     LOOT_UPDATED = "Updated {days} days ago";
+    LOOT_NEVER = "Never updated";
     LOOT_MESSAGES = "{n} new messages";
     UPDATE_LOOT = "Update LOOT rules";
     ROLE_TOOLBOX = "This app";
@@ -458,7 +459,15 @@ impl Versions {
             return;
         }
         if let Some(reason) = self.state.not_updatable() {
-            banner(ui, &t, Mark::Info, TITLE_NOT_HERE, Some(reason), false, |_| ());
+            banner(
+                ui,
+                &t,
+                Mark::Info,
+                TITLE_NOT_HERE,
+                Some(reason),
+                false,
+                |_| (),
+            );
             return;
         }
         match &self.state.update {
@@ -466,11 +475,17 @@ impl Versions {
             Update::Checking => {
                 banner(ui, &t, Mark::Working, TITLE_CHECKING, None, true, |_| ());
             }
-            Update::Checked {
-                newer: Some(r), ..
-            } => {
+            Update::Checked { newer: Some(r), .. } => {
                 let note = AVAILABLE_NOTE.replace("{version}", &r.version);
-                banner(ui, &t, Mark::Info, TITLE_AVAILABLE, Some(&note), false, |_| ());
+                banner(
+                    ui,
+                    &t,
+                    Mark::Info,
+                    TITLE_AVAILABLE,
+                    Some(&note),
+                    false,
+                    |_| (),
+                );
             }
             Update::Failed(why) if why == WAITING.what => {
                 widgets::card(ui, |ui| note(ui, &t, WAITING_NOTE));
@@ -495,11 +510,27 @@ impl Versions {
             Apply::Idle => return false,
             Apply::Downloading => {
                 let title = UPDATING_TO.replace("{version}", &newer);
-                banner(ui, t, Mark::Info, &title, Some(SUB_DOWNLOADING), true, |_| ());
+                banner(
+                    ui,
+                    t,
+                    Mark::Info,
+                    &title,
+                    Some(SUB_DOWNLOADING),
+                    true,
+                    |_| (),
+                );
             }
             Apply::Installing => {
                 let title = UPDATING_TO.replace("{version}", &newer);
-                banner(ui, t, Mark::Info, &title, Some(SUB_INSTALLING), true, |_| ());
+                banner(
+                    ui,
+                    t,
+                    Mark::Info,
+                    &title,
+                    Some(SUB_INSTALLING),
+                    true,
+                    |_| (),
+                );
             }
             Apply::RollingBack => {
                 banner(ui, t, Mark::Working, ROLLING_BACK, None, true, |_| ());
@@ -577,8 +608,9 @@ impl Versions {
                     && !busy
                 {
                     let label = UPDATE_TO.replace("{version}", n);
-                    update = widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), &label)
-                        .clicked();
+                    update =
+                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), &label)
+                            .clicked();
                 }
                 if let Some(p) = &previous {
                     let label = GO_BACK.replace("{version}", p);
@@ -593,6 +625,9 @@ impl Versions {
             }
             if let Some(e) = &engine {
                 engine_update = engine_row(ui, &t, e, busy);
+                if !e.notes.is_empty() {
+                    note_lines(ui, &t, &e.notes);
+                }
             }
             if let Some(why) = &parts_error {
                 error_block(ui, &t, &PARTS_FAILED, Some(why));
@@ -634,12 +669,14 @@ impl Versions {
                 update_to: r.engine.update_to.clone(),
                 dev_build: r.engine.dev_build,
                 unavailable: false,
+                notes: r.engine.notes.clone(),
             }),
             Fetch::Failed(_) => Some(EngineLine {
                 version: String::new(),
                 update_to: None,
                 dev_build: false,
                 unavailable: true,
+                notes: Vec::new(),
             }),
             _ => None,
         }
@@ -694,11 +731,10 @@ impl Versions {
         let mut update_loot = false;
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_LOOT);
-            let days = report.loot.updated_days_ago;
-            let updated = if days == 1 {
-                LOOT_UPDATED_ONE.to_owned()
-            } else {
-                LOOT_UPDATED.replace("{days}", &days.to_string())
+            let updated = match report.loot.updated_days_ago {
+                None => LOOT_NEVER.to_owned(),
+                Some(1) => LOOT_UPDATED_ONE.to_owned(),
+                Some(days) => LOOT_UPDATED.replace("{days}", &days.to_string()),
             };
             let sub = if report.loot.new_messages > 0 {
                 LOOT_MESSAGES.replace("{n}", &report.loot.new_messages.to_string())
@@ -778,6 +814,7 @@ struct EngineLine {
     update_to: Option<String>,
     dev_build: bool,
     unavailable: bool,
+    notes: Vec<raul_ui_service::parts::NoteLine>,
 }
 
 /// The Toolbox's change list: each release with its version, date and chip, then its lines as features and fixes.
@@ -786,7 +823,12 @@ fn whats_new(ui: &mut egui::Ui, t: &Tokens, notes: &[raul_ui_service::parts::Rel
     ui.label(RichText::new(WHATS_NEW).color(t.muted.color()));
     for n in notes {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&n.version).monospace().strong().color(t.text.color()));
+            ui.label(
+                RichText::new(&n.version)
+                    .monospace()
+                    .strong()
+                    .color(t.text.color()),
+            );
             ui.label(RichText::new(&n.date).color(t.muted.color()));
             if n.with_update {
                 widgets::tag(ui, Tone::Info, WITH_UPDATE);
@@ -794,16 +836,21 @@ fn whats_new(ui: &mut egui::Ui, t: &Tokens, notes: &[raul_ui_service::parts::Rel
                 widgets::tag(ui, Tone::Ok, INSTALLED_TAG);
             }
         });
-        for line in &n.lines {
-            ui.horizontal(|ui| {
-                if line.feature {
-                    widgets::tag(ui, Tone::Accent, TAG_FEATURE);
-                } else {
-                    widgets::tag(ui, Tone::Neutral, TAG_FIX);
-                }
-                ui.label(RichText::new(&line.text).color(t.text.color()));
-            });
-        }
+        note_lines(ui, t, &n.lines);
+    }
+}
+
+/// The lines of a change list, each with its tag: a feature in accent, a fix in neutral.
+fn note_lines(ui: &mut egui::Ui, t: &Tokens, lines: &[raul_ui_service::parts::NoteLine]) {
+    for line in lines {
+        ui.horizontal(|ui| {
+            if line.feature {
+                widgets::tag(ui, Tone::Accent, TAG_FEATURE);
+            } else {
+                widgets::tag(ui, Tone::Neutral, TAG_FIX);
+            }
+            ui.label(RichText::new(&line.text).color(t.text.color()));
+        });
     }
 }
 
@@ -1440,7 +1487,10 @@ mod tests {
         let fake = Arc::new(FakeParts::demo());
         let mut h = page_harness(checked_page(fake.clone()));
         h.run_steps(4);
-        assert!(h.query_by_label("0.24.0 → 0.25.0").is_some(), "the engine's update is named");
+        assert!(
+            h.query_by_label("0.24.0 → 0.25.0").is_some(),
+            "the engine's update is named"
+        );
         h.get_by_label("Update to 0.25.0").click();
         h.run_steps(4);
         assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
@@ -1450,9 +1500,18 @@ mod tests {
     fn an_engine_or_loot_that_cannot_be_read_says_so_in_this_build() {
         let mut h = page_harness(checked_page(Arc::new(Unavailable)));
         h.run_steps(4);
-        assert!(h.query_by_label(ENGINE_UNAVAILABLE).is_some(), "the engine row says it");
-        assert!(h.query_by_label(SECTION_LOOT).is_some(), "the LOOT card is still there");
-        assert!(h.query_by_label(UPDATE_LOOT).is_none(), "nothing is offered");
+        assert!(
+            h.query_by_label(ENGINE_UNAVAILABLE).is_some(),
+            "the engine row says it"
+        );
+        assert!(
+            h.query_by_label(SECTION_LOOT).is_some(),
+            "the LOOT card is still there"
+        );
+        assert!(
+            h.query_by_label(UPDATE_LOOT).is_none(),
+            "nothing is offered"
+        );
     }
 
     #[test]
@@ -1475,6 +1534,9 @@ mod tests {
         h.get_all_by_label(TOOLBOX_LABEL).last().unwrap().click();
         h.run_steps(4);
         assert!(h.query_by_label(WHATS_NEW).is_some(), "the list opens");
-        assert!(h.query_by_label_contains("Install a mod from an archive").is_some());
+        assert!(
+            h.query_by_label_contains("Install a mod from an archive")
+                .is_some()
+        );
     }
 }
