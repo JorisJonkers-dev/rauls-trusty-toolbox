@@ -121,7 +121,7 @@ function mlSave(d, open) {
   if (d.dup === 'replace') M.mine = M.mine.filter(x => x.id !== L.id && x.name.toLowerCase() !== L.name.toLowerCase());
   else if (d.dup === 'both') { let n = 2; const ids = new Set(mlAll().map(x => x.id)), names = new Set(mlAll().map(x => x.name.toLowerCase())); while (ids.has(`${L.id}-${n}`) || names.has(`${L.name} ${n}`.toLowerCase())) n++; L.id = `${L.id}-${n}`; L.name = `${L.name} ${n}`; }
   M.mine.push(L); U.dlg = null; U.focus = null;
-  toast(`${L.name} is in My collections`);
+  
   if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
   commit();
 }
@@ -168,7 +168,7 @@ function importHooks(A, IN) {
     mlExport: () => { const p = P(); openDlg({ t: 'ml', k: 'export', step: 'form', name: `${plain(p.name)} list`, target: p.ttwOn ? 'ttw' : 'vanilla' }); },
     mlExpTarget: a => { U.dlg.target = a; render(); },
     mlExpGo: () => { const d = U.dlg, p = P(); d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.L = mlFromProfile(p, d.name.trim(), d.target); d.byhand = d.L.mods.filter(m => m.src === 'manual').length; d.step = 'done'; U.dlgFresh = true; render(); }, 800); },
-    mlExpKeep: () => { const d = U.dlg, M = MLS(); if (M.mine.some(l => l.id === d.L.id)) d.L.id += '-2'; M.mine.push(clone(d.L)); U.dlg = null; toast(`${d.L.name} is in My collections`); commit(); }
+    mlExpKeep: () => { const d = U.dlg, M = MLS(); if (M.mine.some(l => l.id === d.L.id)) d.L.id += '-2'; M.mine.push(clone(d.L)); U.dlg = null; commit(); }
   });
   IN.mlExpName = v => { U.dlg.name = v; render(); };
   /* a real file: Browse or drop. The demo reads it as text, up to the size limit, and shows it as plain text only. */

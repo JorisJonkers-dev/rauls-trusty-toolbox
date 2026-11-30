@@ -71,7 +71,7 @@ function extraHooks(A, IN) {
     ttwFind: () => { job('find:ttwfile', 1400, () => { toast('No TTW installer in your Downloads folder, or in the folders inside it'); }, { label: 'Looking for the TTW file' }); },
     ttwWatch: () => { if (UT.watch) { UT.watch = false; clearTimeout(UT.t); return render(); } UT.watch = true; UT.t = setTimeout(() => { if (!UT.watch) return; UT.found = true; UT.watch = false; toast(`Found ${S.g.ttwFile} in your Downloads folder`); render(); }, 2600); render(); }
   });
-  const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; toast(`Welcome in. ${p.name}, from Mod Organizer 2, is your profile`); commit(); } };
+  const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
   const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { find: false, watch: false, found: false }); rs(); };
 }
 
@@ -90,9 +90,9 @@ function genRow(p, q, filt) {
 }
 function lodRowHooks() {
   return {
-    genToggle: () => { const p = P(); p.far.genOff = !p.far.genOff; toast(p.far.genOff ? 'Generated LOD off. A new run keeps it off.' : 'Generated LOD on'); commit(); },
+    genToggle: () => { const p = P(); p.far.genOff = !p.far.genOff; commit(); },
     genDelete: () => confirmDlg('Delete the generated LOD?', `Generated LOD (${esc(P().name)}) leaves your mod list: its files move to the Instance’s trash. The next LOD run makes it again, on top of the list and on.`, 'Delete', 'doGenDelete', '', true),
-    doGenDelete: () => { const p = P(); U.dlg = null; p.far.built = null; p.far.genOff = false; delete U.open.gen; toast('Generated LOD deleted'); commit(); }
+    doGenDelete: () => { const p = P(); U.dlg = null; p.far.built = null; p.far.genOff = false; delete U.open.gen; commit(); }
   };
 }
 
@@ -227,14 +227,14 @@ function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;
   openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
 }
-function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; toast('LOD settings put back.'); commit(); }
+function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; commit(); }
 function lodAdvHooks() {
   const cl = o => JSON.parse(JSON.stringify(o === undefined ? null : o));
-  document.addEventListener('focusout', ev => { const el = ev.target; if (el && el.dataset && el.dataset.adv && el.dataset.dirty) { delete el.dataset.dirty; toast('Setting saved.'); render(); } });
+  document.addEventListener('focusout', ev => { const el = ev.target; if (el && el.dataset && el.dataset.adv && el.dataset.dirty) { delete el.dataset.dirty; render(); } });
   return {
     advUnderstand: () => { if (S.g.lodUnderstood) return; S.g.lodUnderstood = true; U.focus = 'advun'; commit(); },
-    advSw: a => { const p = P(), s = ADV_ALL.find(x => x[0] === a); (p.far.adv = p.far.adv || {})[a] = !advVal(p, s); p.far.rp = null; toast('Setting saved.'); U.focus = 'advSw:' + a; commit(); },
-    doFineReset: () => { const p = P(); U.dlg = null; p.far.rp = { fine: cl(p.far.fine), adv: cl(p.far.adv) }; p.far.fine = null; const keep = (p.far.adv || {}).allow_in_repo; p.far.adv = keep === undefined ? {} : { allow_in_repo: keep }; toast('Default LOD settings restored.'); commit(); },
+    advSw: a => { const p = P(), s = ADV_ALL.find(x => x[0] === a); (p.far.adv = p.far.adv || {})[a] = !advVal(p, s); p.far.rp = null; U.focus = 'advSw:' + a; commit(); },
+    doFineReset: () => { const p = P(); U.dlg = null; p.far.rp = { fine: cl(p.far.fine), adv: cl(p.far.adv) }; p.far.fine = null; const keep = (p.far.adv || {}).allow_in_repo; p.far.adv = keep === undefined ? {} : { allow_in_repo: keep }; commit(); },
     __in: (v, el) => { const p = P(); (p.far.adv = p.far.adv || {})[el.dataset.id] = v; p.far.rp = null; el.dataset.dirty = '1'; store.save(); }
   };
 }

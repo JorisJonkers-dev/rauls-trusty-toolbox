@@ -119,11 +119,11 @@ function nxHooks(A, IN) {
     nxCheck: () => { if (!NX.phase) nxCheck(); },
     nxReplace: a => { NX.replacing = a === 'yes'; if (a === 'yes') U.focus = 'nxkey'; else { nxClearField(); U.focus = 'nxreplace'; } render(); },
     nxRemove: () => confirmDlg('Remove the Nexus key?', 'The Toolbox forgets the key. Files you downloaded stay.', 'Remove key', 'nxRemoveOk', '', true),
-    nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; toast('Nexus key removed'); commit(); },
+    nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; commit(); },
     nxHide: () => { NX.hide = true; render(); }, nxHideFree: () => { NX.hideFree = true; render(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
     nxKeyDlg: () => openDlg({ t: 'ml', k: 'key' }),
-    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).slice(0, 20).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); toast(`Downloading ${plural(q.length, 'file')}`); commit(); },
+    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).slice(0, 20).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); commit(); },
     nxPause: () => { const r = nxState().run; if (r) { r.state = 'paused'; nxStop(); commit(); } },
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; nxKick(); commit(); },
     nxCancel: () => { nxState().run = null; nxStop(); U.focus = 'mlback'; commit(); }
@@ -229,11 +229,11 @@ function nxcHooks(A, IN) {
       }
       if (d.mode === 'new') L.mods.forEach(m => { m.on = true; m.why = ''; });
       M.mine.push(L); U.dlg = null; U.focus = null; nxcBegin(L, pid, d.mode === 'new', false);
-      toast(`Adding ${L.name} to ${prof(pid).name}`); commit();
+      commit();
     },
-    nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); toast(`Updating ${L.name} to revision ${L.nexus.latest}`); commit(); },
+    nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); commit(); },
     nxcContinue: () => { const a = MLS().add; if (!a) return; a.state = 'running'; nxcKick(); commit(); },
-    nxcCancel: () => { MLS().add = null; nxcStop(); toast('Stopped. What was installed stays.'); commit(); },
+    nxcCancel: () => { MLS().add = null; nxcStop(); commit(); },
     nxcDone: () => { MLS().add = null; commit(); }
   });
 }

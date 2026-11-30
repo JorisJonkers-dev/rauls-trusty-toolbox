@@ -294,12 +294,12 @@ function change(label, fn, o = {}) {
   (U.undo[p.id] = U.undo[p.id] || []).push({ label, s });
   if (U.undo[p.id].length > 30) U.undo[p.id].shift();
   if (o.event) p.events.push({ t: Date.now(), label: o.event });
-  if (o.toast !== false) toast(o.toast || label, true);
+  if (/^(Deleted|Installed)\b/.test(label) && o.toast !== false) toast(o.toast || label, true); /* only removals and installs say so, with Undo */
   commit();
 }
 function undo() {
   const p = P(); const st = U.undo[p.id]; if (!st || !st.length) return;
-  const u = st.pop(); U.toasts = U.toasts.filter(t => t.text !== u.label); Object.assign(p, clone(u.s)); syncShared(p); recordVersion(p); toast(`Undone: ${u.label}`); commit();
+  const u = st.pop(); U.toasts = U.toasts.filter(t => t.text !== u.label); Object.assign(p, clone(u.s)); syncShared(p); recordVersion(p); commit();
 }
 
 /* ===== jobs: timed mock work with progress ===== */

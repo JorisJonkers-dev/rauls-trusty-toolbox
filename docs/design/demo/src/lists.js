@@ -71,7 +71,7 @@ function mlStart(listId) {
   const queue = L.mods.filter(m => { const s = c.st.get(m.id); return s === 'ready'; }).map(m => m.id);
   M.run = { list: listId, pid: p.id, queue, i: 0, state: 'running', stage: 'install', done: {}, err: null, t0: Date.now(), reason: '', retried: {} };
   if (U.run) { M.run.state = 'error'; M.run.err = { kind: 'busy' }; return commit(); }
-  mlKick(); toast(`Installing ${plural(queue.length, 'mod')} into ${p.name}`); commit();
+  mlKick(); commit();
 }
 function mlKick() {
   const r = MLS().run; if (!r || r.state !== 'running') return;
@@ -234,11 +234,11 @@ function mlHooks(A, IN) {
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },
     mlInstall: () => { if (mlRun() && mlRun().state === 'running') return; openDlg({ t: 'ml', k: 'install', list: UM.open }); },
     mlGo: () => { U.dlg = null; U.focus = null; mlStart(UM.open); },
-    mlCancel: () => { const r = mlRun(); if (!r || r.state !== 'running') return; r.state = 'stopped'; r.reason = 'You cancelled it'; mlStop(); const p = prof(r.pid); if (p) recordVersion(p); toast(`Cancelled at ${r.i} of ${r.queue.length}`); commit(); },
+    mlCancel: () => { const r = mlRun(); if (!r || r.state !== 'running') return; r.state = 'stopped'; r.reason = 'You cancelled it'; mlStop(); const p = prof(r.pid); if (p) recordVersion(p); commit(); },
     mlResume: () => { const r = mlRun(); if (!r) return; if (U.run) { r.state = 'error'; r.err = { kind: 'busy' }; return commit(); } if (r.err && r.err.kind === 'disk' && S.g.scen.mlDisk) { r.state = 'error'; return commit(); } r.state = 'running'; r.err = null; mlKick(); commit(); },
     mlDiscard: () => { const r = mlRun(); if (r && r.state !== 'running') { S.g.ml.run = null; U.focus = 'mlback'; } commit(); },
     mlRetry: a => { const r = mlRun(); if (!r) return; const L = mlGet(r.list), ids = a ? [a] : Object.keys(r.done).filter(k => r.done[k] === 'failed'); ids.forEach(id => { const m = L.mods.find(x => x.id === id); mlAdd(L, m, r.pid); r.done[id] = 'ok'; r.retried[id] = 1; }); toast(`Installed ${plural(ids.length, 'mod')}`); commit(); },
-    mlSkip: a => { const r = mlRun(); if (!r) return; r.done[a] = 'skipped'; toast('Skipped. It stays in the collection as to download.'); commit(); },
+    mlSkip: a => { const r = mlRun(); if (!r) return; r.done[a] = 'skipped'; commit(); },
     mlAsk: a => { const r = mlRun(), L = mlGet(UM.open), c = mlCounts(L, P()); const ids = a ? [a] : L.mods.filter(m => c.st.get(m.id) === 'asks' || (c.st.get(m.id) === 'ready' && m.q)).map(m => m.id); if (!ids.length) return; openDlg({ t: 'ml', k: 'ask', list: UM.open, ids, page: 0, ch: { 'Texture size': '2k', Extras: [] } }); },
     mlOpt: arg => { const [g, o, kind] = arg.split(':'), d = U.dlg; if (kind === 'one') d.ch[g] = o; else { const s = new Set(d.ch[g] || []); s.has(o) ? s.delete(o) : s.add(o); d.ch[g] = [...s]; } U.focus = 'opt:' + o; R(); },
     mlAskBack: () => { U.dlg.page--; U.dlgFresh = true; R(); },
@@ -248,7 +248,7 @@ function mlHooks(A, IN) {
     mlOpenTen: () => { const L = mlGet(UM.open), c = mlCounts(L, P()); const ms = L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).slice(0, 10); toast(`${plural(ms.length, 'page')} opened in your browser`); ms.forEach(m => mlWatch(L, m)); },
     mlUnwatch: () => { Object.keys(UM.wait).forEach(k => { if (UM.wait[k] === 'waiting') delete UM.wait[k]; }); R(); },
     mlRemove: a => openDlg({ t: 'ml', k: 'remove', list: a, name: mlGet(a).name }),
-    mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; toast('Collection removed. Installed mods stay.'); commit(); },
+    mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; commit(); },
     mlGoLists: () => { UM.open = null; nav('colls'); }
   });
   IN.mlq = v => { UM.q = v; R(); };

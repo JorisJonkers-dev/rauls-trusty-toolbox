@@ -811,12 +811,12 @@ function change(label, fn, o = {}) {
   (U.undo[p.id] = U.undo[p.id] || []).push({ label, s });
   if (U.undo[p.id].length > 30) U.undo[p.id].shift();
   if (o.event) p.events.push({ t: Date.now(), label: o.event });
-  if (o.toast !== false) toast(o.toast || label, true);
+  if (/^(Deleted|Installed)\b/.test(label) && o.toast !== false) toast(o.toast || label, true); /* only removals and installs say so, with Undo */
   commit();
 }
 function undo() {
   const p = P(); const st = U.undo[p.id]; if (!st || !st.length) return;
-  const u = st.pop(); U.toasts = U.toasts.filter(t => t.text !== u.label); Object.assign(p, clone(u.s)); syncShared(p); recordVersion(p); toast(`Undone: ${u.label}`); commit();
+  const u = st.pop(); U.toasts = U.toasts.filter(t => t.text !== u.label); Object.assign(p, clone(u.s)); syncShared(p); recordVersion(p); commit();
 }
 
 /* ===== jobs: timed mock work with progress ===== */
@@ -1743,7 +1743,7 @@ function mlStart(listId) {
   const queue = L.mods.filter(m => { const s = c.st.get(m.id); return s === 'ready'; }).map(m => m.id);
   M.run = { list: listId, pid: p.id, queue, i: 0, state: 'running', stage: 'install', done: {}, err: null, t0: Date.now(), reason: '', retried: {} };
   if (U.run) { M.run.state = 'error'; M.run.err = { kind: 'busy' }; return commit(); }
-  mlKick(); toast(`Installing ${plural(queue.length, 'mod')} into ${p.name}`); commit();
+  mlKick(); commit();
 }
 function mlKick() {
   const r = MLS().run; if (!r || r.state !== 'running') return;
@@ -1906,11 +1906,11 @@ function mlHooks(A, IN) {
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },
     mlInstall: () => { if (mlRun() && mlRun().state === 'running') return; openDlg({ t: 'ml', k: 'install', list: UM.open }); },
     mlGo: () => { U.dlg = null; U.focus = null; mlStart(UM.open); },
-    mlCancel: () => { const r = mlRun(); if (!r || r.state !== 'running') return; r.state = 'stopped'; r.reason = 'You cancelled it'; mlStop(); const p = prof(r.pid); if (p) recordVersion(p); toast(`Cancelled at ${r.i} of ${r.queue.length}`); commit(); },
+    mlCancel: () => { const r = mlRun(); if (!r || r.state !== 'running') return; r.state = 'stopped'; r.reason = 'You cancelled it'; mlStop(); const p = prof(r.pid); if (p) recordVersion(p); commit(); },
     mlResume: () => { const r = mlRun(); if (!r) return; if (U.run) { r.state = 'error'; r.err = { kind: 'busy' }; return commit(); } if (r.err && r.err.kind === 'disk' && S.g.scen.mlDisk) { r.state = 'error'; return commit(); } r.state = 'running'; r.err = null; mlKick(); commit(); },
     mlDiscard: () => { const r = mlRun(); if (r && r.state !== 'running') { S.g.ml.run = null; U.focus = 'mlback'; } commit(); },
     mlRetry: a => { const r = mlRun(); if (!r) return; const L = mlGet(r.list), ids = a ? [a] : Object.keys(r.done).filter(k => r.done[k] === 'failed'); ids.forEach(id => { const m = L.mods.find(x => x.id === id); mlAdd(L, m, r.pid); r.done[id] = 'ok'; r.retried[id] = 1; }); toast(`Installed ${plural(ids.length, 'mod')}`); commit(); },
-    mlSkip: a => { const r = mlRun(); if (!r) return; r.done[a] = 'skipped'; toast('Skipped. It stays in the collection as to download.'); commit(); },
+    mlSkip: a => { const r = mlRun(); if (!r) return; r.done[a] = 'skipped'; commit(); },
     mlAsk: a => { const r = mlRun(), L = mlGet(UM.open), c = mlCounts(L, P()); const ids = a ? [a] : L.mods.filter(m => c.st.get(m.id) === 'asks' || (c.st.get(m.id) === 'ready' && m.q)).map(m => m.id); if (!ids.length) return; openDlg({ t: 'ml', k: 'ask', list: UM.open, ids, page: 0, ch: { 'Texture size': '2k', Extras: [] } }); },
     mlOpt: arg => { const [g, o, kind] = arg.split(':'), d = U.dlg; if (kind === 'one') d.ch[g] = o; else { const s = new Set(d.ch[g] || []); s.has(o) ? s.delete(o) : s.add(o); d.ch[g] = [...s]; } U.focus = 'opt:' + o; R(); },
     mlAskBack: () => { U.dlg.page--; U.dlgFresh = true; R(); },
@@ -1920,7 +1920,7 @@ function mlHooks(A, IN) {
     mlOpenTen: () => { const L = mlGet(UM.open), c = mlCounts(L, P()); const ms = L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).slice(0, 10); toast(`${plural(ms.length, 'page')} opened in your browser`); ms.forEach(m => mlWatch(L, m)); },
     mlUnwatch: () => { Object.keys(UM.wait).forEach(k => { if (UM.wait[k] === 'waiting') delete UM.wait[k]; }); R(); },
     mlRemove: a => openDlg({ t: 'ml', k: 'remove', list: a, name: mlGet(a).name }),
-    mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; toast('Collection removed. Installed mods stay.'); commit(); },
+    mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; commit(); },
     mlGoLists: () => { UM.open = null; nav('colls'); }
   });
   IN.mlq = v => { UM.q = v; R(); };
@@ -2066,11 +2066,11 @@ function nxHooks(A, IN) {
     nxCheck: () => { if (!NX.phase) nxCheck(); },
     nxReplace: a => { NX.replacing = a === 'yes'; if (a === 'yes') U.focus = 'nxkey'; else { nxClearField(); U.focus = 'nxreplace'; } render(); },
     nxRemove: () => confirmDlg('Remove the Nexus key?', 'The Toolbox forgets the key. Files you downloaded stay.', 'Remove key', 'nxRemoveOk', '', true),
-    nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; toast('Nexus key removed'); commit(); },
+    nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; commit(); },
     nxHide: () => { NX.hide = true; render(); }, nxHideFree: () => { NX.hideFree = true; render(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
     nxKeyDlg: () => openDlg({ t: 'ml', k: 'key' }),
-    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).slice(0, 20).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); toast(`Downloading ${plural(q.length, 'file')}`); commit(); },
+    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).slice(0, 20).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); commit(); },
     nxPause: () => { const r = nxState().run; if (r) { r.state = 'paused'; nxStop(); commit(); } },
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; nxKick(); commit(); },
     nxCancel: () => { nxState().run = null; nxStop(); U.focus = 'mlback'; commit(); }
@@ -2176,11 +2176,11 @@ function nxcHooks(A, IN) {
       }
       if (d.mode === 'new') L.mods.forEach(m => { m.on = true; m.why = ''; });
       M.mine.push(L); U.dlg = null; U.focus = null; nxcBegin(L, pid, d.mode === 'new', false);
-      toast(`Adding ${L.name} to ${prof(pid).name}`); commit();
+      commit();
     },
-    nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); toast(`Updating ${L.name} to revision ${L.nexus.latest}`); commit(); },
+    nxcUpdate: a => { const L = mlGet(a), M = MLS(); if (!L || (M.add && M.add.state !== 'done')) return; nxcBegin(L, prof(L.nexus.pid) ? L.nexus.pid : S.active, false, true); commit(); },
     nxcContinue: () => { const a = MLS().add; if (!a) return; a.state = 'running'; nxcKick(); commit(); },
-    nxcCancel: () => { MLS().add = null; nxcStop(); toast('Stopped. What was installed stays.'); commit(); },
+    nxcCancel: () => { MLS().add = null; nxcStop(); commit(); },
     nxcDone: () => { MLS().add = null; commit(); }
   });
 }
@@ -2308,7 +2308,7 @@ function mlSave(d, open) {
   if (d.dup === 'replace') M.mine = M.mine.filter(x => x.id !== L.id && x.name.toLowerCase() !== L.name.toLowerCase());
   else if (d.dup === 'both') { let n = 2; const ids = new Set(mlAll().map(x => x.id)), names = new Set(mlAll().map(x => x.name.toLowerCase())); while (ids.has(`${L.id}-${n}`) || names.has(`${L.name} ${n}`.toLowerCase())) n++; L.id = `${L.id}-${n}`; L.name = `${L.name} ${n}`; }
   M.mine.push(L); U.dlg = null; U.focus = null;
-  toast(`${L.name} is in My collections`);
+  
   if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
   commit();
 }
@@ -2355,7 +2355,7 @@ function importHooks(A, IN) {
     mlExport: () => { const p = P(); openDlg({ t: 'ml', k: 'export', step: 'form', name: `${plain(p.name)} list`, target: p.ttwOn ? 'ttw' : 'vanilla' }); },
     mlExpTarget: a => { U.dlg.target = a; render(); },
     mlExpGo: () => { const d = U.dlg, p = P(); d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.L = mlFromProfile(p, d.name.trim(), d.target); d.byhand = d.L.mods.filter(m => m.src === 'manual').length; d.step = 'done'; U.dlgFresh = true; render(); }, 800); },
-    mlExpKeep: () => { const d = U.dlg, M = MLS(); if (M.mine.some(l => l.id === d.L.id)) d.L.id += '-2'; M.mine.push(clone(d.L)); U.dlg = null; toast(`${d.L.name} is in My collections`); commit(); }
+    mlExpKeep: () => { const d = U.dlg, M = MLS(); if (M.mine.some(l => l.id === d.L.id)) d.L.id += '-2'; M.mine.push(clone(d.L)); U.dlg = null; commit(); }
   });
   IN.mlExpName = v => { U.dlg.name = v; render(); };
   /* a real file: Browse or drop. The demo reads it as text, up to the size limit, and shows it as plain text only. */
@@ -2444,7 +2444,7 @@ function extraHooks(A, IN) {
     ttwFind: () => { job('find:ttwfile', 1400, () => { toast('No TTW installer in your Downloads folder, or in the folders inside it'); }, { label: 'Looking for the TTW file' }); },
     ttwWatch: () => { if (UT.watch) { UT.watch = false; clearTimeout(UT.t); return render(); } UT.watch = true; UT.t = setTimeout(() => { if (!UT.watch) return; UT.found = true; UT.watch = false; toast(`Found ${S.g.ttwFile} in your Downloads folder`); render(); }, 2600); render(); }
   });
-  const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; toast(`Welcome in. ${p.name}, from Mod Organizer 2, is your profile`); commit(); } };
+  const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
   const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { find: false, watch: false, found: false }); rs(); };
 }
 
@@ -2463,9 +2463,9 @@ function genRow(p, q, filt) {
 }
 function lodRowHooks() {
   return {
-    genToggle: () => { const p = P(); p.far.genOff = !p.far.genOff; toast(p.far.genOff ? 'Generated LOD off. A new run keeps it off.' : 'Generated LOD on'); commit(); },
+    genToggle: () => { const p = P(); p.far.genOff = !p.far.genOff; commit(); },
     genDelete: () => confirmDlg('Delete the generated LOD?', `Generated LOD (${esc(P().name)}) leaves your mod list: its files move to the Instance’s trash. The next LOD run makes it again, on top of the list and on.`, 'Delete', 'doGenDelete', '', true),
-    doGenDelete: () => { const p = P(); U.dlg = null; p.far.built = null; p.far.genOff = false; delete U.open.gen; toast('Generated LOD deleted'); commit(); }
+    doGenDelete: () => { const p = P(); U.dlg = null; p.far.built = null; p.far.genOff = false; delete U.open.gen; commit(); }
   };
 }
 
@@ -2600,14 +2600,14 @@ function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;
   openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. Allow output in a git folder stays as it is. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
 }
-function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; toast('LOD settings put back.'); commit(); }
+function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; commit(); }
 function lodAdvHooks() {
   const cl = o => JSON.parse(JSON.stringify(o === undefined ? null : o));
-  document.addEventListener('focusout', ev => { const el = ev.target; if (el && el.dataset && el.dataset.adv && el.dataset.dirty) { delete el.dataset.dirty; toast('Setting saved.'); render(); } });
+  document.addEventListener('focusout', ev => { const el = ev.target; if (el && el.dataset && el.dataset.adv && el.dataset.dirty) { delete el.dataset.dirty; render(); } });
   return {
     advUnderstand: () => { if (S.g.lodUnderstood) return; S.g.lodUnderstood = true; U.focus = 'advun'; commit(); },
-    advSw: a => { const p = P(), s = ADV_ALL.find(x => x[0] === a); (p.far.adv = p.far.adv || {})[a] = !advVal(p, s); p.far.rp = null; toast('Setting saved.'); U.focus = 'advSw:' + a; commit(); },
-    doFineReset: () => { const p = P(); U.dlg = null; p.far.rp = { fine: cl(p.far.fine), adv: cl(p.far.adv) }; p.far.fine = null; const keep = (p.far.adv || {}).allow_in_repo; p.far.adv = keep === undefined ? {} : { allow_in_repo: keep }; toast('Default LOD settings restored.'); commit(); },
+    advSw: a => { const p = P(), s = ADV_ALL.find(x => x[0] === a); (p.far.adv = p.far.adv || {})[a] = !advVal(p, s); p.far.rp = null; U.focus = 'advSw:' + a; commit(); },
+    doFineReset: () => { const p = P(); U.dlg = null; p.far.rp = { fine: cl(p.far.fine), adv: cl(p.far.adv) }; p.far.fine = null; const keep = (p.far.adv || {}).allow_in_repo; p.far.adv = keep === undefined ? {} : { allow_in_repo: keep }; commit(); },
     __in: (v, el) => { const p = P(); (p.far.adv = p.far.adv || {})[el.dataset.id] = v; p.far.rp = null; el.dataset.dirty = '1'; store.save(); }
   };
 }
@@ -2801,7 +2801,7 @@ A.findMod = a => { U.q = ''; U.filt = 'all'; U.open[a] = true; U.focus = 'mod:' 
 
 /* profiles */
 A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'prof', anchor, fresh: true, alignLeft: a === 'top' }; render(); };
-A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; toast(`Switched to ${P().name}: mods, load order, settings, LOD and tests`); commit(); };
+A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod off. Your installed mods are shared.</p>');
 A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
@@ -2809,8 +2809,8 @@ A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename')
 const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
 A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, true) + '<p class="muted" style="margin:0">Installed mods stay. Other profiles can use them.</p>', ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
 A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v || v.id === p.cur) return; const d = delInfo(p, [a]); openDlg({ t: 'confirm', title: `Delete “${esc(vName(v))}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, false), ok: 'Delete version', act: 'doVDelete', arg: a, danger: true }); };
-A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; toast('Version deleted'); commit(); };
-A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; toast(`Deleted ${n}. Now on ${P().name}`); commit(); };
+A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; commit(); };
+A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; commit(); };
 A.newGroup = () => nameDlg('New group', '', 'Create group', 'grpNew');
 A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); nameDlg('Rename group', g.name, 'Rename', 'grpRename:' + a); };
 A.nameOk = () => {
@@ -2819,10 +2819,10 @@ A.nameOk = () => {
   if (d.kind === 'verNew' && p.versions.some(x => vName(x).toLowerCase() === v.toLowerCase())) { d.err = 'A version with that name exists.'; return render(); }
   if (d.kind.startsWith('grp') && p.groups.some(x => x.name.toLowerCase() === v.toLowerCase() && !d.kind.endsWith(':' + x.id))) { d.err = 'A group with that name exists.'; return render(); }
   U.dlg = null;
-  if (d.kind === 'profNew') { const np = emptyProfile(v); ensureVersions(np); S.profiles.push(np); S.active = np.id; toast(`Created ${v}`); U.open = {}; return commit(); }
-  if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, pending: null, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; toast(`Duplicated as ${v}`); return commit(); }
-  if (d.kind === 'verNew') { saveVersion(p, v); toast(`Created version ${v}`); return commit(); }
-  if (d.kind === 'profRename') { p.name = v; toast('Renamed'); return commit(); }
+  if (d.kind === 'profNew') { const np = emptyProfile(v); ensureVersions(np); S.profiles.push(np); S.active = np.id; U.open = {}; return commit(); }
+  if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, pending: null, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; return commit(); }
+  if (d.kind === 'verNew') { saveVersion(p, v); return commit(); }
+  if (d.kind === 'profRename') { p.name = v; return commit(); }
   if (d.kind === 'grpNew') { const id = uid(); change(`New group ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); }); U.focus = 'grp:' + id; return; }
   if (d.kind.startsWith('grpRename')) { const id = d.kind.split(':')[1]; change(`Renamed group to ${v}`, pp => { pp.groups.find(g => g.id === id).name = v; }); }
 };
@@ -2869,7 +2869,7 @@ A.lodManage = () => { const p = P(), b = p.far.built, ids = s => new Set(s.slice
 A.ttwPart = a => { const p = P(), on = (p.ttwParts || {})[a] === false, nm = { anchorage: 'Operation Anchorage', pitt: 'The Pitt', steel: 'Broken Steel', lookout: 'Point Lookout', zeta: 'Mothership Zeta' }[a]; if (!p.ttwOn) return toast('Switch TTW on first'); change(`${nm} ${on ? 'on' : 'off'}`, pp => { pp.ttwParts = { ...(pp.ttwParts || {}), [a]: on }; }, { event: `${nm} turned ${on ? 'on' : 'off'}` }); };
 A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
-A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); toast('Hidden until this profile changes'); commit(); };
+A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); commit(); };
 A.stabShow = () => nav('stab');
 
 /* install a mod */
@@ -2913,15 +2913,15 @@ A.fine = a => { const p = P(), [k, v] = a.split(':'); p.far.rp = null; const bas
 IN.fineDist = v => { const p = P(); A.fine('dist:' + v); p.far.fine.dist = +v; commit(); };
 A.fineReset = () => lodRestoreAsk();
 A.fineUndo = () => lodUndoRestore();
-A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock; toast(x.lock ? `${a} is locked: Sort leaves it where it is` : `${a} is unlocked`); commit(); };
+A.plugLock = a => { const x = P().plugins.find(y => y.f === a); x.lock = !x.lock; commit(); };
 A.farBuild = a => {
   const p = P(); if (a === 'go') nav('far'); if (J['far:' + p.id]) return;
   const pid = p.id;
   job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
-A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; toast('Build stopped'); render(); };
-A.cancelJob = a => { delete J[a]; toast('Stopped'); render(); };
+A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
+A.cancelJob = a => { delete J[a]; render(); };
 
 /* tests */
 A.stabGo = a => {
@@ -2936,7 +2936,7 @@ A.benchGo = a => {
 };
 A.picsGo = a => { const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) return; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); commit(); }, { label: 'Taking pictures' }); };
 IN.logQ = v => { U.logQ = v; render(); };
-A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); toast('Forgotten'); commit(); };
+A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); commit(); };
 
 /* play */
 let playT = null;
@@ -2955,7 +2955,7 @@ A.play = () => {
 };
 A.playCancel = () => { clearInterval(playT); U.play = null; render(); };
 A.playAnyway = () => startGame();
-function startGame() { U.play = { state: 'starting' }; render(); setTimeout(() => { if (!U.play || U.play.state !== 'starting') return; U.play = null; U.run = { pid: S.active, start: Date.now() }; ensureTick(); toast('New Vegas is running'); render(); }, 1500); }
+function startGame() { U.play = { state: 'starting' }; render(); setTimeout(() => { if (!U.play || U.play.state !== 'starting') return; U.play = null; U.run = { pid: S.active, start: Date.now() }; ensureTick(); render(); }, 1500); }
 A.stopGame = () => { const r = U.run; if (!r) return; const mins = Math.max(1, Math.floor((Date.now() - r.start) / 1000)) / 60; S.g.sessions.push({ t: Date.now(), mins, pid: r.pid }); U.run = null; toast(`Played ${hm(mins)}. Added to your playtime`); commit(); };
 
 /* TTW flow */
@@ -2970,39 +2970,39 @@ A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
 A.folderSel = a => { U.dlg.sel = +a; U.focus = 'folder:' + a; render(); };
 A.folderOk = () => {
   const d = U.dlg, k = d.kind, f = FOLDERS[k.replace(/^w/, '')][d.sel]; U.dlg = null; U.focus = U.ret;
-  if (k === 'fnv') { S.g.gamePath = f[1]; S.g.gameOk = f[2]; if (f[2]) { S.g.scen.game = false; toast('Game folder saved'); } else toast('No FalloutNV.exe in that folder'); }
-  if (k === 'fo3') { if (f[2]) { S.g.fo3Path = f[1]; S.g.scen.fo3 = false; toast('Fallout 3 folder saved'); } else toast('No Fallout 3 in that folder'); }
-  if (k === 'store') { S.g.storePath = f[1]; S.g.storeFree = f[3]; S.g.scen.disk = f[3] < 20; toast(`Storage moved. ${f[3]} GB free`); }
+  if (k === 'fnv') { S.g.gamePath = f[1]; S.g.gameOk = f[2]; if (f[2]) { S.g.scen.game = false; } else toast('No FalloutNV.exe in that folder'); }
+  if (k === 'fo3') { if (f[2]) { S.g.fo3Path = f[1]; S.g.scen.fo3 = false; } else toast('No Fallout 3 in that folder'); }
+  if (k === 'store') { S.g.storePath = f[1]; S.g.storeFree = f[3]; S.g.scen.disk = f[3] < 20; }
   if (k === 'wfnv') { S.wiz.game = { path: f[1], ok: f[2] }; if (f[2]) S.g.scen.game = false; }
   if (k === 'wfo3') { S.wiz.fo3 = { path: f[1], ok: f[2] }; if (f[2]) S.g.scen.fo3 = false; }
   if (k === 'wstore') S.wiz.store = { path: f[1], free: f[3] };
   commit();
 };
 A.findFolder = a => job('find:' + a, 1500, () => {
-  if (a === 'fnv') { if (S.g.scen.game) toast('Not found in your Steam or GOG libraries. Try Browse'); else { S.g.gamePath = FOLDERS.fnv[0][1]; S.g.gameOk = true; toast('Found Fallout: New Vegas'); } }
+  if (a === 'fnv') { if (S.g.scen.game) toast('Not found in your Steam or GOG libraries. Try Browse'); else { S.g.gamePath = FOLDERS.fnv[0][1]; S.g.gameOk = true; } }
   if (a === 'fo3') { if (S.g.scen.fo3) toast('Fallout 3 not found. Try Browse'); else { S.g.fo3Path = FOLDERS.fo3[0][1]; } }
   if (a === 'wfnv') S.wiz.game = S.g.scen.game ? { path: null, ok: false } : { path: FOLDERS.fnv[0][1], ok: true };
   if (a === 'wfo3') S.wiz.fo3 = S.g.scen.fo3 ? { path: null, ok: false } : { path: FOLDERS.fo3[0][1], ok: true };
   commit();
 }, { label: 'Looking for the folder' });
 A.cleanCache = () => { if (S.g.cache < 0.1) { toast('The download cache is already empty'); return render(); } confirmDlg('Clean up the download cache?', `Frees ${S.g.cache.toFixed(1)} GB. These are archives of mods you already installed; you can download them again.`, 'Clean up', 'doClean'); };
-A.doClean = () => { U.dlg = null; const c = S.g.cache; S.g.cache = 0; S.g.storeFree = Math.round(S.g.storeFree + c); toast(`Freed ${c.toFixed(1)} GB`); commit(); };
+A.doClean = () => { U.dlg = null; const c = S.g.cache; S.g.cache = 0; S.g.storeFree = Math.round(S.g.storeFree + c); commit(); };
 A.repairEngine = () => job('repair', 3000, () => { S.g.scen.engine = false; toast('Engine repaired'); commit(); }, { label: 'Repairing the engine' });
 
 /* system */
 function autoCheck() { if (S.g.autoCheck && Date.now() - S.g.lastCheck > 5 * 60000 && !J.check) A.checkUpdates(); }
 A.checkUpdates = a => { if (a === 'go') { U.page = 'system'; U.scrollTop = true; } job('check', 1800, () => { S.g.lastCheck = Date.now(); commit(); }, { label: 'Checking for updates' }); };
 A.tbBack = () => confirmDlg(`Go back to Raul’s Toolbox ${S.g.tbPrev}?`, 'The version you had before the update is put back. Your profiles, mods and settings stay. The update is offered again.', 'Go back', 'doTbBack');
-A.doTbBack = () => { U.dlg = null; S.g.tbVer = S.g.tbPrev; S.g.tbPrev = null; U.justUpdated = false; toast(`Back on Raul’s Toolbox ${S.g.tbVer}`); commit(); };
+A.doTbBack = () => { U.dlg = null; S.g.tbVer = S.g.tbPrev; S.g.tbPrev = null; U.justUpdated = false; commit(); };
 A.update = () => { U.updErr = false; job('update', 7000, () => { S.g.tbPrev = S.g.tbVer; S.g.tbVer = TB().nw; U.justUpdated = true; U.vopen = 'toolbox'; toast(`Updated to Raul's Toolbox ${TB().nw}`); commit(); }, { label: 'Updating', failAt: S.g.scen.dl ? 0.35 : null, fail: () => { U.updErr = true; toast('The download stopped'); render(); } }); };
 A.engUpdate = () => { if (J.engup) return; U.engErr = false; const nw = engNw(); job('engup', 5000, () => { S.g.engPrev = S.g.engine; if (!S.g.builds.includes(nw)) S.g.builds.unshift(nw); S.g.engine = nw; U.vopen = 'engine'; toast(`Engine ${nw} will run the game from the next start. ${S.g.engPrev} is kept`); commit(); }, { label: 'Updating the engine', failAt: S.g.scen.dl ? 0.4 : null, fail: () => { U.engErr = true; render(); } }); };
 A.updateAll = () => { if (J.update || J.engup) return; if (updAvail()) A.update(); if (engUpd()) A.engUpdate(); };
 A.engBack = () => confirmDlg(`Go back to engine ${S.g.engPrev}?`, `The game runs on ${S.g.engPrev} from the next start. The engine update is offered again. Your profiles, mods and settings stay.`, 'Go back', 'doEngBack');
-A.doEngBack = () => { U.dlg = null; S.g.engine = S.g.engPrev; S.g.engPrev = null; toast(`Back on engine ${S.g.engine}`); commit(); };
+A.doEngBack = () => { U.dlg = null; S.g.engine = S.g.engPrev; S.g.engPrev = null; commit(); };
 A.useBuild = a => confirmDlg(`Use engine ${a}?`, `The game runs on ${a} from the next start. You can switch back here.`, `Use ${a}`, 'doUseBuild', a);
-A.doUseBuild = a => { U.dlg = null; S.g.engine = a; toast(`Engine ${a} in use`); commit(); };
+A.doUseBuild = a => { U.dlg = null; S.g.engine = a; commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
-A.doRemoveBuild = a => { U.dlg = null; S.g.builds = S.g.builds.filter(b => b !== a); toast(`Engine ${a} removed`); commit(); };
+A.doRemoveBuild = a => { U.dlg = null; S.g.builds = S.g.builds.filter(b => b !== a); commit(); };
 A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML_NEW; toast(`LOOT rules updated: ${plural(ML_NEW, 'new message')}`); commit(); }, { label: 'Updating the LOOT rules' });
 A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { commit(); }, { label: 'Doctor' }); };
 
@@ -3010,7 +3010,7 @@ A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { comm
 IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +gsG().cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } const g = gsW(); g[el.dataset.id] = v; if (el.dataset.id === 'display' && !gsSizes().includes(g.res)) g.res = gsSizes()[gsSizes().length - 1]; gsDone(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); gsW()[k] = v; gsDone(); };
 A.gfxVsync = () => { const g = gsW(); g.vsync = !gsVal(null, { id: 'vsync', def: true }); gsDone(); };
-A.engChan = a => { S.g.engChan = a; toast(a === 'rolling' ? 'Engine channel: Rolling' : 'Engine channel: Stable'); commit(); };
+A.engChan = a => { S.g.engChan = a; commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
 A.doReset = () => { U.gsDraft = null; store.clear(); for (const k of Object.keys(J)) delete J[k]; S = fresh(); Object.assign(U, { page: 'home', dlg: null, menu: null, play: null, run: null, undo: {}, sortPrev: null, ttwFlow: null, open: {}, justUpdated: false, updErr: false }); commit(); };
@@ -3038,7 +3038,7 @@ A.wizFinish = () => {
   const p = P(); p.far.q = w.q;
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
   w.done = true; U.page = 'home'; U.scrollTop = true;
-  toast(`Welcome in. ${p.name} is your profile`);
+  
   commit();
 };
 
@@ -3173,10 +3173,10 @@ A.vRevertStable = () => { const v = lastStable(P()); if (v) A.vRevert(v.id); };
 A.doRevert = a => {
   U.dlg = null; const p = P(), v = p.versions.find(x => x.id === a);
   applySnap(p, v.snap); p.cur = v.id; p.pending = null; U.undo[p.id] = []; U.sortPrev = null;
-  toast(`Now on ${vName(v)}`); commit();
+  commit();
 };
 /* a version is made only when the player saves */
-A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); toast('Saved'); commit(); };
+A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); commit(); };
 A.vNew = () => nameDlg('Create new version', '', 'Create', 'verNew', '<p>The current mods, order and game settings are kept under this name. The version you were on stays as it was.</p>');
 A.ptInspect = a => { U.menu = null; U.vexp = a; U.focus = 'vexp:' + a; nav('vers'); };
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
