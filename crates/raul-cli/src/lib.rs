@@ -12,6 +12,7 @@ mod lod_settings;
 mod modlist;
 mod modlist_export;
 mod modlist_install;
+mod modlist_manage;
 mod modlist_watch;
 mod stable;
 
@@ -207,8 +208,8 @@ usage:
                               add or update them: a Profile with the add-on's plugin active gets its Mod, above
                               that mod; one without it is not touched; one you turned off stays off. `raul setup`
                               does this at its end, and `raul run` and `raul scene` check it before the game starts
-  raul modlist list [--json]
-                              the Mod lists raul carries
+  raul modlist list [--instance <dir>] [--json]
+                              the Mod lists raul carries and, with an Instance, the ones you imported (My lists)
   raul modlist show <list> [--json]
                               what a Mod list holds, in the order the Mods go in; <list> is a bundled id (such as
                               beautiful) or a file; nothing is written
@@ -216,7 +217,16 @@ usage:
                               what the Profile has of the list and what it lacks, where to download each missing Mod
                               (a Nexus page or another link, or what to do by hand) and the install order; nothing
                               is read from Nexus and nothing is written
-  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>]
+  raul modlist check <file> [--json]
+                              read a file as a Mod list and check it against the rules: at most 2 MB and 2000 Mods; a
+                              syntax problem names its line and every broken rule is listed; nothing is written
+  raul modlist import <file> --instance <dir> [--replace|--keep-both] [--json]
+                              check a file and keep it as a list of the Instance (its `lists` folder, My lists). A list
+                              with the name or id of one already there is refused unless --replace (not for a list raul
+                              carries) or --keep-both (saved as <id>-2 with the name followed by 2)
+  raul modlist remove <id> --instance <dir> [--json]
+                              take a list you imported out of My lists; the Mods it installed stay
+  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>] [--json]
                               write a Profile as a Mod list: the Mods in the order they go in, whether each is on, the
                               Plugins it brings and, from its meta.ini, the Nexus mod and file; a Mod with no Nexus id is
                               listed as by hand with a note. Without -o the list goes to standard output; the Instance

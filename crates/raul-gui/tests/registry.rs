@@ -24,6 +24,12 @@ impl Fixture {
         std::fs::create_dir_all(root.path().join("config")).unwrap();
         std::fs::create_dir_all(root.path().join("state")).unwrap();
         std::fs::write(root.path().join("masterlist.yaml"), "plugins: []\n").unwrap();
+        std::fs::write(
+            root.path().join("registry-list.toml"),
+            "schema = \"raul-modlist/1\"\nid = \"registry-list\"\nname = \"Registry list\"\ngame = \"fnv\"\n\
+             target = \"vanilla\"\nplugins = \"loot\"\n\n[[mods]]\nid = \"a\"\nname = \"A\"\nsource = { type = \"manual\" }\n",
+        )
+        .unwrap();
         let f = Fixture { root };
         let out = f.raul(&[
             "init",
@@ -142,7 +148,14 @@ impl Fixture {
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
             (Action::Detect | Action::Space, _) => vec!["--folder", "BASE"],
             // A dry run of the bundled list: the fixture has no archive for any Mod, so nothing is written.
-            (Action::Modlist, ["list"]) => vec![],
+            (Action::Modlist, ["list"]) => vec!["--instance", &instance],
+            // A list file the fixture holds: checked, kept in My lists, taken out again, and the Profile exported.
+            (Action::Modlist, ["check"]) => vec!["LISTFILE"],
+            (Action::Modlist, ["import"]) => vec!["LISTFILE", "--instance", &instance],
+            (Action::Modlist, ["remove"]) => vec!["registry-list", "--instance", &instance],
+            (Action::Modlist, ["export"]) => {
+                vec!["--instance", &instance, "--name", "Exported"]
+            }
             (Action::Modlist, ["show"]) => vec!["beautiful"],
             // The plan and the watch read the fixture's Profile; the watch scans once and stops.
             (Action::Modlist, ["plan"]) => vec!["beautiful", "--instance", &instance],
@@ -167,6 +180,7 @@ impl Fixture {
                 "BASE" => self.path("base"),
                 "NEW" => self.path("second"),
                 "MASTERLIST" => self.path("masterlist.yaml"),
+                "LISTFILE" => self.path("registry-list.toml"),
                 other => other.to_owned(),
             })
             .collect();

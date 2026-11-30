@@ -28,6 +28,12 @@ raul at a list file of your own.
 - `raul modlist plan beautiful --instance <dir>` says which of its Mods the Profile has, and for each one it lacks gives
   the Nexus page or other link, or says what to do by hand, in the order the Mods are installed in. Nothing is written
   and nothing is fetched; you download the files yourself.
+- `raul modlist check <file>` reads a file as a Mod list: at most 2 MB and 2000 Mods, a syntax problem names its line,
+  every broken rule is listed, nothing is written. `raul modlist import <file> --instance <dir>` checks it and keeps it
+  in `<Instance>/lists` (My lists); a list with the name or id of one already there is refused unless `--replace`, or
+  `--keep-both` saves it as `<id>-2`. `raul modlist list --instance <dir>` shows those lists with their files, a list
+  of them can be given to the other commands by its file, and `raul modlist remove <id> --instance <dir>` takes one out.
+  All of them take `--json`.
 - `raul modlist export --instance <dir> [--profile <name>] -o mine.toml` writes a Profile as a Mod list, so you can share
   your set-up. It takes the order, which Mods are on, their Plugins and, from each Mod's `meta.ini`, the Nexus mod id, file
   id, version and the archive name (whose upload time names the file when the id is missing). A Mod with no Nexus id is

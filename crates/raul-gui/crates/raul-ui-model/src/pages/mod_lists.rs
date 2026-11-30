@@ -17,9 +17,112 @@ pub const FILTER_CAP: usize = 120;
 /// The pages "Open next N pages" opens at once.
 pub const OPEN_AT_ONCE: usize = 10;
 
-/// `raul modlist list`: the lists raul carries.
-pub fn list_command() -> Command {
-    Command::read("modlist-list", 2, &["modlist", "list"])
+/// `raul modlist list --instance <dir>`: the lists raul carries and the ones imported into the Instance.
+pub fn list_command(instance: &str) -> Command {
+    Command::read(
+        "modlist-list",
+        2,
+        &["modlist", "list", "--instance", instance],
+    )
+}
+
+/// `raul modlist check <file>`: reads a file as a Mod list; nothing is written.
+pub fn check_command(file: &str) -> Command {
+    Command::read("modlist-check", 2, &["modlist", "check", file])
+}
+
+/// How a list that is imported meets one of the same name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Dup {
+    /// Nothing of that name is there, or the person has not chosen.
+    #[default]
+    None,
+    /// The new one takes the place of the one in My lists.
+    Replace,
+    /// Both are kept: the new one gets a number after its id and name.
+    Both,
+}
+
+/// `raul modlist import <file> --instance <dir> [--replace|--keep-both]`: keeps a checked file in My lists.
+pub fn import_command(file: &str, instance: &str, dup: Dup) -> Command {
+    let mut words = vec!["modlist", "import", file, "--instance", instance];
+    match dup {
+        Dup::None => {}
+        Dup::Replace => words.push("--replace"),
+        Dup::Both => words.push("--keep-both"),
+    }
+    Command::write("modlist-import", 2, &words)
+}
+
+/// `raul modlist remove <id> --instance <dir>`: takes a list out of My lists.
+pub fn remove_command(id: &str, instance: &str) -> Command {
+    Command::write(
+        "modlist-remove",
+        2,
+        &["modlist", "remove", id, "--instance", instance],
+    )
+}
+
+/// What an export is made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Made {
+    /// New Vegas alone.
+    #[default]
+    Vanilla,
+    /// With Tale of Two Wastelands.
+    Ttw,
+}
+
+impl Made {
+    /// The word of `--target`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Made::Vanilla => "vanilla",
+            Made::Ttw => "ttw",
+        }
+    }
+}
+
+/// `raul modlist export --instance <dir> [--profile <name>] --id <slug> --name <text> --target <word> -o <file>`.
+pub fn export_command(
+    instance: &str,
+    profile: Option<&str>,
+    name: &str,
+    target: Made,
+    file: &str,
+) -> Command {
+    let slug = slug_of(name);
+    let mut words = vec!["modlist", "export", "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    words.extend([
+        "--id",
+        &slug,
+        "--name",
+        name,
+        "--target",
+        target.word(),
+        "-o",
+        file,
+    ]);
+    Command::read("modlist-export", 2, &words)
+}
+
+/// The id a list name makes: a to z, 0 to 9 and `-`, never empty.
+pub fn slug_of(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() {
+        "my-list".to_owned()
+    } else {
+        out
+    }
 }
 
 /// `raul modlist show <list>`: what is in a list.
@@ -56,33 +159,234 @@ pub fn watch_command(list: &str, instance: &str, profile: Option<&str>) -> Comma
 /// One list of `raul modlist list`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
-    /// The id the other commands take.
+    /// The id.
     pub id: String,
     /// What a person reads.
     pub name: String,
     /// How many Mods it has.
     pub mods: usize,
+    /// The file of a list from My lists; `None` for a list raul carries.
+    pub path: Option<String>,
 }
 
-/// Reads what `raul modlist list --json` printed.
+impl Summary {
+    /// What the other commands are given for this list: its file for one of My lists, its id for a bundled one.
+    pub fn arg(&self) -> &str {
+        self.path.as_deref().unwrap_or(&self.id)
+    }
+}
+
+/// Reads what `raul modlist list --json` printed: the lists raul carries, then the ones of My lists.
 ///
 /// # Errors
 /// When it is not that document.
 pub fn parse_lists(stdout: &str) -> Result<Vec<Summary>, String> {
     let v = json(stdout)?;
-    let rows = v
-        .get("lists")
-        .and_then(Value::as_array)
-        .ok_or("the answer has no lists")?;
-    rows.iter()
-        .map(|r| {
-            Ok(Summary {
-                id: text(r, "id").ok_or("a list has no id")?,
-                name: text(r, "name").ok_or("a list has no name")?,
-                mods: count(r, "mods"),
+    let read = |key: &str, own: bool| -> Result<Vec<Summary>, String> {
+        let rows = v.get(key).and_then(Value::as_array);
+        if rows.is_none() && !own {
+            return Err("the answer has no lists".to_owned());
+        }
+        rows.map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|r| {
+                Ok(Summary {
+                    id: text(r, "id").ok_or("a list has no id")?,
+                    name: text(r, "name").ok_or("a list has no name")?,
+                    mods: count(r, "mods"),
+                    path: own.then(|| text(r, "path")).flatten(),
+                })
             })
-        })
-        .collect()
+            .collect()
+    };
+    let mut all = read("lists", false)?;
+    all.extend(read("own", true)?);
+    Ok(all)
+}
+
+/// Why a file is not a Mod list, as `raul modlist check` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// The file could not be read at all.
+    Unreadable,
+    /// Nothing is in it.
+    Empty,
+    /// It is over the size or line limit.
+    TooBig,
+    /// It has more Mods than a list may.
+    TooManyMods,
+    /// It is not TOML, or a setting is of the wrong kind.
+    Syntax,
+    /// No `schema` line, or another version.
+    Schema,
+    /// Another game.
+    Game,
+    /// It reads, but breaks rules of the format.
+    Rules,
+}
+
+/// A file that was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    /// The kind of problem.
+    pub why: Why,
+    /// The line of a syntax problem.
+    pub line: Option<usize>,
+    /// The command's sentence.
+    pub message: String,
+    /// Every broken rule.
+    pub problems: Vec<String>,
+}
+
+impl Refusal {
+    /// What the title says.
+    pub fn title(&self) -> String {
+        match self.why {
+            Why::Syntax => "This is not a Mod list file".to_owned(),
+            Why::Schema => "This list uses another format".to_owned(),
+            Why::Game => "This list is for another game".to_owned(),
+            Why::Empty => "This file is empty".to_owned(),
+            Why::TooBig | Why::TooManyMods => "This file is too big".to_owned(),
+            Why::Unreadable => "This file could not be read".to_owned(),
+            Why::Rules => {
+                let n = self.problems.len();
+                format!("This list breaks {n} rule{}", if n == 1 { "" } else { "s" })
+            }
+        }
+    }
+
+    /// The detail under the title: the line of a syntax problem, else the command's sentence.
+    pub fn detail(&self) -> String {
+        match (self.why, self.line) {
+            (Why::Syntax, Some(line)) => format!("Line {line}: {}", capital(&self.message)),
+            (Why::Rules, _) => {
+                "Fix them in the file, then pick it again. All of them are listed.".to_owned()
+            }
+            _ => capital(&self.message),
+        }
+    }
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_else(String::new, |f| {
+        let mut out: String = f.to_uppercase().collect();
+        out.push_str(c.as_str());
+        if !out.ends_with('.') {
+            out.push('.');
+        }
+        out
+    })
+}
+
+/// Reads what `raul modlist check --json` printed: the list, or why the file is not one.
+///
+/// # Errors
+/// The outer error is for an answer that is not that document; the inner one is the refusal.
+pub fn parse_check(stdout: &str) -> Result<Result<ListDoc, Refusal>, String> {
+    let v = json(stdout)?;
+    if v.get("ok").and_then(Value::as_bool) == Some(true) {
+        let list = v.get("list").ok_or("the answer has no list")?;
+        return parse_list(&list.to_string()).map(Ok);
+    }
+    let why = match text(&v, "kind").as_deref() {
+        Some("unreadable") => Why::Unreadable,
+        Some("empty") => Why::Empty,
+        Some("too-big") => Why::TooBig,
+        Some("too-many-mods") => Why::TooManyMods,
+        Some("syntax") => Why::Syntax,
+        Some("schema") => Why::Schema,
+        Some("game") => Why::Game,
+        Some("rules") => Why::Rules,
+        other => {
+            return Err(format!(
+                "a kind of refusal this Toolbox does not know: {other:?}"
+            ));
+        }
+    };
+    Ok(Err(Refusal {
+        why,
+        line: v
+            .get("line")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok()),
+        message: text(&v, "message").unwrap_or_default(),
+        problems: v
+            .get("problems")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |a| {
+                a.iter()
+                    .filter_map(|p| p.as_str().map(str::to_owned))
+                    .collect()
+            }),
+    }))
+}
+
+/// What `raul modlist import --json` kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Imported {
+    /// Its id in My lists.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Whether it took the place of one.
+    pub replaced: bool,
+}
+
+/// Reads what `raul modlist import --json` printed.
+///
+/// # Errors
+/// When it is not that document, or says the import did not happen (its message).
+pub fn parse_import(stdout: &str) -> Result<Imported, String> {
+    let v = json(stdout)?;
+    if v.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(text(&v, "message").unwrap_or_else(|| "the list was not kept".to_owned()));
+    }
+    Ok(Imported {
+        id: text(&v, "id").ok_or("the answer has no id")?,
+        name: text(&v, "name").ok_or("the answer has no name")?,
+        replaced: v.get("replaced").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+/// What `raul modlist export --json` wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exported {
+    /// The list's name.
+    pub name: String,
+    /// How many Mods are in it.
+    pub mods: usize,
+    /// How many are listed as by hand, with no Nexus id.
+    pub by_hand: usize,
+    /// The file.
+    pub path: String,
+}
+
+/// Reads what `raul modlist export --json -o <file>` printed.
+///
+/// # Errors
+/// When it is not that document.
+pub fn parse_export(stdout: &str) -> Result<Exported, String> {
+    let v = json(stdout)?;
+    Ok(Exported {
+        name: text(&v, "name").ok_or("the answer has no name")?,
+        mods: count(&v, "mods"),
+        by_hand: count(&v, "by_hand"),
+        path: text(&v, "path").ok_or("the answer names no file")?,
+    })
+}
+
+/// Reads what `raul modlist remove --json` printed.
+///
+/// # Errors
+/// The command's message when it did not remove, or when the answer is not that document.
+pub fn parse_removed(stdout: &str) -> Result<String, String> {
+    let v = json(stdout)?;
+    if v.get("ok").and_then(Value::as_bool) == Some(true) {
+        text(&v, "id").ok_or_else(|| "the answer has no id".to_owned())
+    } else {
+        Err(text(&v, "message").unwrap_or_else(|| "the list was not removed".to_owned()))
+    }
 }
 
 /// Where a Mod comes from.
@@ -820,7 +1124,8 @@ mod tests {
             vec![Summary {
                 id: "beautiful".into(),
                 name: "Beautiful".into(),
-                mods: 332
+                mods: 332,
+                path: None
             }]
         );
         assert!(parse_lists("nothing").is_err());
@@ -1007,7 +1312,10 @@ mod tests {
 
     #[test]
     fn the_commands_carry_the_list_the_instance_and_the_profile() {
-        assert_eq!(list_command().shown(), "raul modlist list");
+        assert_eq!(
+            list_command("/i").shown(),
+            "raul modlist list --instance /i"
+        );
         assert_eq!(
             show_command("beautiful").shown(),
             "raul modlist show beautiful"
@@ -1022,5 +1330,131 @@ mod tests {
         );
         assert!(install_command("beautiful", "/i", None).writes);
         assert!(!preview_command("beautiful", "/i", None).writes);
+    }
+
+    #[test]
+    fn my_lists_are_read_after_the_bundled_ones_and_are_named_by_their_file() {
+        let all = parse_lists(
+            r#"{"lists":[{"id":"beautiful","name":"Beautiful","mods":3}],
+                "own":[{"id":"mine","name":"Mine","mods":1,"path":"/i/lists/mine.toml"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].arg(), "beautiful");
+        assert_eq!(all[1].arg(), "/i/lists/mine.toml");
+        assert_eq!(
+            parse_lists(r#"{"lists":[]}"#).unwrap().len(),
+            0,
+            "an answer without My lists is fine"
+        );
+    }
+
+    #[test]
+    fn a_refused_file_is_read_with_its_kind_line_and_rules() {
+        let syntax = parse_check(
+            r#"{"ok":false,"kind":"syntax","line":7,"message":"expected `=`","problems":[]}"#,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!((syntax.why, syntax.line), (Why::Syntax, Some(7)));
+        assert_eq!(syntax.title(), "This is not a Mod list file");
+        assert_eq!(syntax.detail(), "Line 7: Expected `=`.");
+        let rules = parse_check(
+            r#"{"ok":false,"kind":"rules","line":null,"message":"x","problems":["one","two"]}"#,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(rules.title(), "This list breaks 2 rules");
+        assert_eq!(rules.problems, ["one", "two"]);
+        for (kind, title) in [
+            ("empty", "This file is empty"),
+            ("too-big", "This file is too big"),
+            ("too-many-mods", "This file is too big"),
+            ("schema", "This list uses another format"),
+            ("game", "This list is for another game"),
+            ("unreadable", "This file could not be read"),
+        ] {
+            let r = parse_check(&format!(
+                r#"{{"ok":false,"kind":"{kind}","message":"it is so","problems":[]}}"#
+            ))
+            .unwrap()
+            .unwrap_err();
+            assert_eq!(r.title(), title, "{kind}");
+            assert_eq!(r.detail(), "It is so.");
+        }
+        assert!(parse_check(r#"{"ok":false,"kind":"odd"}"#).is_err());
+        assert!(parse_check("nothing").is_err());
+    }
+
+    #[test]
+    fn a_checked_file_is_read_as_the_list_it_holds() {
+        let doc = format!(r#"{{"ok":true,"list":{LIST}}}"#);
+        let list = parse_check(&doc).unwrap().unwrap();
+        assert_eq!(list.name, "Synthetic");
+    }
+
+    #[test]
+    fn the_answers_of_import_remove_and_export_are_read() {
+        let ok = parse_import(
+            r#"{"ok":true,"id":"mine-2","name":"Mine 2","mods":1,"path":"/p","replaced":false}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (ok.id.as_str(), ok.name.as_str(), ok.replaced),
+            ("mine-2", "Mine 2", false)
+        );
+        assert_eq!(
+            parse_import(r#"{"ok":false,"message":"already there"}"#).unwrap_err(),
+            "already there"
+        );
+        assert_eq!(parse_removed(r#"{"ok":true,"id":"mine"}"#).unwrap(), "mine");
+        assert_eq!(
+            parse_removed(r#"{"ok":false,"message":"not yours"}"#).unwrap_err(),
+            "not yours"
+        );
+        let e = parse_export(
+            r#"{"id":"x","name":"X","mods":4,"by_hand":1,"path":"/o/x.toml","toml":null}"#,
+        )
+        .unwrap();
+        assert_eq!((e.mods, e.by_hand, e.path.as_str()), (4, 1, "/o/x.toml"));
+        assert!(parse_export(r#"{"name":"X","mods":4}"#).is_err());
+    }
+
+    #[test]
+    fn the_new_commands_carry_what_they_need() {
+        assert_eq!(
+            check_command("/f.toml").shown(),
+            "raul modlist check /f.toml"
+        );
+        assert_eq!(
+            import_command("/f.toml", "/i", Dup::Replace).shown(),
+            "raul modlist import /f.toml --instance /i --replace"
+        );
+        assert!(
+            import_command("/f.toml", "/i", Dup::Both)
+                .shown()
+                .ends_with("--keep-both")
+        );
+        let plain = import_command("/f.toml", "/i", Dup::None).shown();
+        assert!(!plain.contains("--replace") && !plain.contains("--keep-both"));
+        assert!(import_command("/f.toml", "/i", Dup::None).writes);
+        assert_eq!(
+            remove_command("mine", "/i").shown(),
+            "raul modlist remove mine --instance /i"
+        );
+        assert_eq!(
+            export_command(
+                "/i",
+                Some("Default"),
+                "My list",
+                Made::Ttw,
+                "/o/my-list.toml"
+            )
+            .shown(),
+            "raul modlist export --instance /i --profile Default --id my-list --name 'My list' --target ttw -o /o/my-list.toml"
+        );
+        assert_eq!(slug_of("Mine & Yours!"), "mine-yours");
+        assert_eq!(slug_of("???"), "my-list");
+        assert_eq!(Made::Vanilla.word(), "vanilla");
     }
 }

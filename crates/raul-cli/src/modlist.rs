@@ -14,7 +14,7 @@ use raul_modlist::plan::{self, Acquire, NoResolver, Plan, State};
 use raul_modlist::{BUNDLED_IDS, ModList, Source, bundled};
 use serde_json::json;
 
-const USAGE_LINE: &str = "modlist takes `list [--json]`, `show <list> [--json]` or \
+const USAGE_LINE: &str = "modlist takes `list [--instance <dir>] [--json]`, `show <list> [--json]` or \
      `plan <list> [--instance <dir>] [--profile <name>] [--json]`, \
      `fetch <list> [--open] [--all] [--limit <n>] [--instance <dir>] [--profile <name>]`, \
      `watch <list> [--downloads <dir>] [--install] [--once] [--scan-existing] [--instance <dir>] [--profile <name>]` \
@@ -43,7 +43,7 @@ pub(crate) struct Flags {
     pub(crate) scan_existing: bool,
 }
 
-fn parse(args: &[String]) -> Result<Flags, String> {
+pub(crate) fn parse_flags(args: &[String]) -> Result<Flags, String> {
     let mut f = Flags::default();
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
@@ -86,10 +86,13 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     if verb == "export" {
         return crate::modlist_export::run(ctx, &args[1..], out, err);
     }
+    if matches!(verb, "check" | "import" | "remove") {
+        return crate::modlist_manage::run(ctx, verb, &args[1..], out, err);
+    }
     let flags = match verb {
-        "list" | "show" | "plan" | "fetch" | "watch" => parse(&args[1..]),
+        "list" | "show" | "plan" | "fetch" | "watch" => parse_flags(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export` or `install`"
+            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export`, `check`, `import`, `remove` or `install`"
                 .to_owned(),
         ),
     };
@@ -102,7 +105,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         crate::REFUSED
     };
     if verb == "list" {
-        return list(flags.json, out, err);
+        return list(ctx, &flags, out, err);
     }
     let Some(name) = flags.list.as_deref() else {
         return crate::usage(err, &format!("modlist {verb} needs a list\n{USAGE_LINE}"));
@@ -150,26 +153,45 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     crate::write_or_fail(out, err, &text)
 }
 
-fn list(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+fn list(ctx: &Context, flags: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let rows: Vec<(String, String, usize)> = BUNDLED_IDS
         .iter()
         .filter_map(|id| bundled(id)?.ok())
         .map(|l| (l.id, l.name, l.mods.len()))
         .collect();
-    let text = if json {
+    // The lists a person imported, when the Instance is known; with none known there are none to show.
+    let own: Vec<(String, String, usize, PathBuf)> = instance_root(ctx, flags).map_or_else(
+        |_| Vec::new(),
+        |root| {
+            crate::modlist_manage::own_lists(&root)
+                .into_iter()
+                .map(|(l, p)| (l.id, l.name, l.mods.len(), p))
+                .collect()
+        },
+    );
+    let text = if flags.json {
         let lists: Vec<_> = rows
             .iter()
             .map(|(id, name, mods)| json!({ "id": id, "name": name, "mods": mods }))
             .collect();
+        let mine: Vec<_> = own
+            .iter()
+            .map(|(id, name, mods, path)| json!({ "id": id, "name": name, "mods": mods, "path": path }))
+            .collect();
         format!(
             "{}\n",
-            serde_json::to_string_pretty(&json!({ "lists": lists })).unwrap_or_default()
+            serde_json::to_string_pretty(&json!({ "lists": lists, "own": mine }))
+                .unwrap_or_default()
         )
     } else {
-        rows.iter().fold(String::new(), |mut s, (id, name, mods)| {
+        let mut s = rows.iter().fold(String::new(), |mut s, (id, name, mods)| {
             let _ = writeln!(s, "{id}: {name}, {mods} Mods");
             s
-        })
+        });
+        for (id, name, mods, path) in &own {
+            let _ = writeln!(s, "{id}: {name}, {mods} Mods (yours, {})", path.display());
+        }
+        s
     };
     crate::write_or_fail(out, err, &text)
 }

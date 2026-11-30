@@ -119,9 +119,9 @@ Each is marked "planned, not in raul yet" in `FUNCTIONALITY.md` and `TICKETS.md`
 |---|---|---|
 | Automatic downloads with a Premium key: queue, speed, pause, resume after a restart, a damaged file downloaded again, the request limit with a time to continue, Premium ending or the key being removed during a run | The Nexus client can ask for a download link; nothing downloads with it. | #685 |
 | `nxm://` links for Free accounts (the demo's Free path stays "open the page, download by hand, the Toolbox picks the file up") | No handler. | #686 |
-| "My lists": a library of imported lists, Keep, Replace, Keep both, Remove | `raul modlist` takes a path to a file. | none yet; no issue exists |
+| "My lists": a library of imported lists, Keep, Replace, Keep both, Remove | Built: `raul modlist import` keeps a checked file in the Instance's `lists` folder (`--replace`, `--keep-both`), `modlist list --instance` shows them and `modlist remove` takes one out. A list is not tied to a Profile or a machine; the folder is the library. | #690 |
 | Answering a list's install questions in the window, one mod after another | A mod whose installer asks questions stays staged; the answers are given with `raul install --interactive`. Recording answers per mod is #682. | #690 (the window), #682 |
 | An install run you can cancel and resume, with "n of N", the mod now installing and the minutes left; the errors "disk full" and "Instance in use" | `raul modlist install` is safe to run again, it leaves what is in the Profile alone, and it reports a failed mod without stopping. It has no cancel, no minutes left, and no named errors for a full disk or a busy Instance. | #690 |
 | `url` mods downloaded with their sha256 as part of a run | The plan gives the link; nothing downloads it. | #687 |
-| Limits on an imported file (2 MB, 2000 mods) | `ModList::parse` has none. | #690 |
+| Limits on an imported file (2 MB, 2000 mods) | Built in `raul modlist check` and `import` (`raul_modlist::check`); `ModList::parse` itself has none. | #690 |
 | Nexus allows personal keys for personal use; a public release needs an app registration or written permission. The demo has no registration or sign-in flow, and invents none. | not built | #692 |

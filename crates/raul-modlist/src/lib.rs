@@ -5,6 +5,7 @@
 //! mod data, so it builds and tests on its own.
 
 mod bundled;
+pub mod check;
 mod error;
 mod export;
 pub mod install;

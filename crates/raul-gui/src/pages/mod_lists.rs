@@ -8,6 +8,7 @@
 //! size and page are the list's own, and a mod the list gives no size for shows none.
 
 use super::home::{Mark, icon};
+use super::mod_lists_import::{self as import, Done, Io, Panel};
 use super::settings::{Pending, error_block, failure_of, start, waiting};
 use super::{PageCx, Task};
 use crate::blocks;
@@ -250,6 +251,10 @@ pub struct ModLists {
     next_watch: f64,
     install_job: Option<JobId>,
     asked: bool,
+    /// Import, export and removal.
+    io: Io,
+    /// The list to open once My lists is read again (one that was just imported).
+    open_after: Option<String>,
     /// The fixture's state is the page's: it reads nothing by itself.
     fixed: bool,
 }
@@ -264,6 +269,22 @@ impl ModLists {
         };
         tab.rebuild();
         tab
+    }
+
+    /// The tab with an import or export card open, as a fixture shows it.
+    #[must_use]
+    pub fn with_io(mut self, panel: Panel) -> ModLists {
+        self.io = Io::with(panel);
+        self
+    }
+
+    /// What the commands are given for the list `id`: its file for one of My lists, its id for a bundled one.
+    fn arg_of(&self, id: &str) -> String {
+        self.state
+            .lists
+            .iter()
+            .find(|l| l.id == id)
+            .map_or_else(|| id.to_owned(), |l| l.arg().to_owned())
     }
 
     fn doc(&self, id: &str) -> Option<&ListDoc> {
@@ -320,10 +341,20 @@ impl ModLists {
         self.show_queue.clear();
         self.showing = None;
         if key.is_some() {
-            self.run_read(cx, Job::Lists, &model::list_command());
-            if let Some(id) = had_open {
-                self.open_list(cx, &id);
+            if let Some(instance) = key.as_ref().map(|(i, _)| i.clone()) {
+                self.run_read(cx, Job::Lists, &model::list_command(&instance));
             }
+            self.open_after = had_open;
+        }
+    }
+
+    /// Reads the lists again (after one was kept, replaced or removed).
+    fn reread_lists(&mut self, cx: &mut PageCx<'_>) {
+        if self.fixed {
+            return;
+        }
+        if let Some(instance) = cx.shell.instance.clone() {
+            self.run_read(cx, Job::Lists, &model::list_command(&instance));
         }
     }
 
@@ -346,15 +377,16 @@ impl ModLists {
         if self.fixed {
             return;
         }
+        let arg = self.arg_of(&id);
         self.run_read(
             cx,
             Job::Plan,
-            &model::plan_command(&id, &instance, profile.as_deref()),
+            &model::plan_command(&arg, &instance, profile.as_deref()),
         );
         self.run_read(
             cx,
             Job::Preview,
-            &model::preview_command(&id, &instance, profile.as_deref()),
+            &model::preview_command(&arg, &instance, profile.as_deref()),
         );
     }
 
@@ -364,7 +396,8 @@ impl ModLists {
         }
         if let Some(id) = self.show_queue.pop() {
             self.showing = Some(id.clone());
-            self.run_read(cx, Job::Show, &model::show_command(&id));
+            let arg = self.arg_of(&id);
+            self.run_read(cx, Job::Show, &model::show_command(&arg));
         }
     }
 
@@ -373,8 +406,20 @@ impl ModLists {
             match job {
                 Job::Lists => match read(&result, model::parse_lists) {
                     Ok(lists) => {
-                        self.show_queue = lists.iter().rev().map(|l| l.id.clone()).collect();
+                        // The texts of the lists that are still there are kept; the others are read.
+                        self.state
+                            .docs
+                            .retain(|d| lists.iter().any(|l| l.id == d.id));
+                        self.show_queue = lists
+                            .iter()
+                            .rev()
+                            .filter(|l| !self.state.docs.iter().any(|d| d.id == l.id))
+                            .map(|l| l.id.clone())
+                            .collect();
                         self.state.lists = lists;
+                        if let Some(id) = self.open_after.take() {
+                            self.open_list(cx, &id);
+                        }
                     }
                     Err(why) => {
                         self.problem = Some((ML_LISTS_FAILED, why));
@@ -519,7 +564,8 @@ impl ModLists {
         else {
             return;
         };
-        let command = model::watch_command(&id, &instance, Self::profile(cx).as_deref());
+        let command =
+            model::watch_command(&self.arg_of(&id), &instance, Self::profile(cx).as_deref());
         self.run_read(cx, Job::Watch, &command);
     }
 
@@ -553,10 +599,10 @@ impl ModLists {
         cx.dialogs.open(Dialog {
             action: Some(ML_CONFIRM_ACTION.to_owned()),
             command: self.state.open.as_deref().and_then(|id| {
-                cx.shell
-                    .instance
-                    .as_deref()
-                    .map(|i| model::install_command(id, i, Self::profile(cx).as_deref()).shown())
+                cx.shell.instance.as_deref().map(|i| {
+                    model::install_command(&self.arg_of(id), i, Self::profile(cx).as_deref())
+                        .shown()
+                })
             }),
             ..Dialog::info(INSTALL_DIALOG, title, body)
         });
@@ -568,7 +614,8 @@ impl ModLists {
             return;
         };
         let total = Counts::of(&self.rows).installable();
-        let command = model::install_command(&id, &instance, Self::profile(cx).as_deref());
+        let command =
+            model::install_command(&self.arg_of(&id), &instance, Self::profile(cx).as_deref());
         match start(cx, &command) {
             Ok(job) => {
                 self.install_job = Some(job);
@@ -605,6 +652,29 @@ impl ModLists {
         let t = *cx.tokens;
         self.follow(cx);
         self.take_answers(cx);
+        let lists = self.state.lists.clone();
+        for done in self.io.take(cx, &lists) {
+            match done {
+                Done::Kept { id, open, .. } => {
+                    // A list of the same id that was replaced is read again.
+                    self.state.docs.retain(|d| d.id != id);
+                    if open {
+                        self.open_after = Some(id);
+                    }
+                    self.reread_lists(cx);
+                }
+                Done::Removed => {
+                    self.state.open = None;
+                    self.rows.clear();
+                    self.reread_lists(cx);
+                }
+            }
+        }
+        if cx.dialogs.take_answer(import::REMOVE_DIALOG) == Some(Answer::Confirmed)
+            && let Some(id) = self.state.open.clone()
+        {
+            self.io.remove(cx, &id);
+        }
         if cx.dialogs.take_answer(INSTALL_DIALOG) == Some(Answer::Confirmed) && self.asked {
             self.start_install(cx);
         }
@@ -632,8 +702,33 @@ impl ModLists {
     }
 
     /// The buttons of the floating bar, right to left.
+    #[allow(clippy::too_many_lines)] // the bar of each view, in the order its buttons are drawn
     pub fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if self.open_doc().is_none() {
+            // The choose view: import a list, or export the profile as one (the primary pill comes first).
+            let free = !self.io.busy() && cx.shell.instance.is_some();
+            if widgets::bar_button(
+                ui,
+                free,
+                ButtonKind::Primary,
+                Some(Icon::Plus),
+                import::MLI_IMPORT_LIST,
+            )
+            .clicked()
+            {
+                self.io.start_import();
+            }
+            if widgets::bar_button(
+                ui,
+                free,
+                ButtonKind::Ghost,
+                Some(Icon::Up),
+                import::MLI_EXPORT_PROFILE,
+            )
+            .clicked()
+            {
+                self.io.start_export(cx);
+            }
             return;
         }
         let counts = Counts::of(&self.rows);
@@ -686,6 +781,34 @@ impl ModLists {
             }
             self.next_watch = 0.0;
         }
+        // A list of My lists can be taken out again; the mods it installed stay.
+        let own = self
+            .state
+            .open
+            .as_deref()
+            .and_then(|id| self.state.lists.iter().find(|l| l.id == id))
+            .filter(|l| l.path.is_some())
+            .map(|l| l.name.clone());
+        if let Some(name) = own
+            && widgets::bar_button(
+                ui,
+                !self.io.busy(),
+                ButtonKind::Ghost,
+                Some(Icon::Trash),
+                import::MLI_REMOVE,
+            )
+            .clicked()
+        {
+            cx.dialogs.open(
+                Dialog::confirm(
+                    import::REMOVE_DIALOG,
+                    import::MLI_REMOVE_TITLE.replace("{name}", &name),
+                    import::MLI_REMOVE_BODY,
+                    import::MLI_REMOVE_ACTION,
+                )
+                .danger(),
+            );
+        }
     }
 
     /// Whether the open list needs Tale of Two Wastelands and the profile does not have it: the list's own
@@ -703,38 +826,52 @@ impl ModLists {
 
     fn choose(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         if self.state.lists.is_empty() && self.problem.is_none() && !self.fixed {
-            waiting(ui, t, ML_READING, &model::list_command());
+            waiting(ui, t, ML_READING, &model::list_command(""));
             return;
         }
+        let lists = self.state.lists.clone();
+        self.io.ui(ui, cx, t, &lists);
         self.run_banner(ui, cx, t);
         let mut opened = None;
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, ML_BUNDLED);
-            count_at(ui, t, &head.rect, &self.state.lists.len().to_string());
-            for list in &self.state.lists {
-                let doc = self.doc(&list.id);
-                let need = doc.is_some_and(ListDoc::needs_ttw);
-                let size = doc.and_then(ListDoc::total_bytes).map(model::size_words);
-                let sub = doc.and_then(|d| d.description.clone()).unwrap_or_default();
-                let click = tall_click_row(ui, t, &list.name, &sub, |ui| {
-                    if need {
-                        widgets::tag_icon(ui, Tone::Neutral, Some(Icon::Ttw), ML_NEEDS_TTW);
+        let mut import = false;
+        for (title, own) in [(ML_BUNDLED, false), (ML_MINE, true)] {
+            let shown: Vec<&Summary> = lists.iter().filter(|l| l.path.is_some() == own).collect();
+            widgets::card(ui, |ui| {
+                let head = widgets::section_header(ui, title);
+                count_at(ui, t, &head.rect, &shown.len().to_string());
+                for list in &shown {
+                    let doc = self.doc(&list.id);
+                    let need = doc.is_some_and(ListDoc::needs_ttw);
+                    let size = doc.and_then(ListDoc::total_bytes).map(model::size_words);
+                    let sub = doc.and_then(|d| d.description.clone()).unwrap_or_default();
+                    let click = tall_click_row(ui, t, &list.name, &sub, |ui| {
+                        if need {
+                            widgets::tag_icon(ui, Tone::Neutral, Some(Icon::Ttw), ML_NEEDS_TTW);
+                        }
+                        widgets::tag(ui, Tone::Neutral, &mods_words(list.mods));
+                        if let Some(size) = &size {
+                            widgets::tag(ui, Tone::Neutral, size);
+                        }
+                    });
+                    if click {
+                        opened = Some(list.id.clone());
                     }
-                    widgets::tag(ui, Tone::Neutral, &mods_words(list.mods));
-                    if let Some(size) = &size {
-                        widgets::tag(ui, Tone::Neutral, size);
-                    }
-                });
-                if click {
-                    opened = Some(list.id.clone());
                 }
-            }
-        });
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, ML_MINE);
-            count_at(ui, t, &head.rect, "0");
-            blocks::empty_state(ui, t, ML_NONE_OF_YOUR_OWN);
-        });
+                if own && shown.is_empty() {
+                    blocks::empty_state(ui, t, ML_NONE_OF_YOUR_OWN);
+                    import = widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Ghost,
+                        Some(Icon::Plus),
+                        import::MLI_IMPORT_A_LIST,
+                    )
+                    .clicked();
+                }
+            });
+        }
+        if import {
+            self.io.start_import();
+        }
         if let Some(id) = opened {
             self.open_list(cx, &id);
         }
@@ -1900,6 +2037,7 @@ fn fixture_state(present: &[&str], ready: &[&str]) -> State {
             id: doc.id.clone(),
             name: doc.name.clone(),
             mods: doc.mods.len(),
+            path: None,
         }],
         open: Some(doc.id.clone()),
         plan: Some(Plan { items }),
@@ -1921,9 +2059,13 @@ fn fixture_state(present: &[&str], ready: &[&str]) -> State {
 }
 
 fn page(name: &'static str, state: State) -> super::Fixture {
+    page_with(name, ModLists::with(state))
+}
+
+fn page_with(name: &'static str, lists: ModLists) -> super::Fixture {
     let mut mods = super::mods::Mods::with(raul_ui_model::pages::mods::State::default());
     mods.test.state.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
-    mods.lists = ModLists::with(state);
+    mods.lists = lists;
     let mut f = super::Fixture::new(name, mods);
     f.shell.instance = Some(INSTANCE.to_owned());
     "Default".clone_into(&mut f.shell.active_profile);
@@ -1931,6 +2073,7 @@ fn page(name: &'static str, state: State) -> super::Fixture {
 }
 
 /// The states of the tab the pictures and the layout test draw.
+#[allow(clippy::too_many_lines)] // one list of states
 pub fn fixtures() -> Vec<super::Fixture> {
     let mut choose = fixture_state(&[], &[]);
     choose.open = None;
@@ -1981,7 +2124,79 @@ pub fn fixtures() -> Vec<super::Fixture> {
         failed: 0,
         asking: 1,
     };
+    let mut mine = choose.clone();
+    mine.lists.push(Summary {
+        id: "example-list".to_owned(),
+        name: "Example list".to_owned(),
+        mods: 12,
+        path: Some(format!("{INSTANCE}/lists/example-list.toml")),
+    });
+    let mut other = fixture_doc();
+    "example-list".clone_into(&mut other.id);
+    "Example list".clone_into(&mut other.name);
+    other.description = Some("A small list of generic example mods.".to_owned());
+    mine.docs.push(other.clone());
+    let preview = Panel::Preview {
+        path: "/downloads/example-list.toml".to_owned(),
+        list: other.clone(),
+        have: Some(1),
+        needs_ttw: true,
+    };
+    let same_name = Panel::Preview {
+        path: "/downloads/synthetic.toml".to_owned(),
+        list: fixture_doc(),
+        have: Some(0),
+        needs_ttw: false,
+    };
+    let refused = |why: raul_ui_model::pages::mod_lists::Why,
+                   line,
+                   message: &str,
+                   problems: &[&str]| Panel::Refused {
+        file: "broken.toml".to_owned(),
+        refusal: raul_ui_model::pages::mod_lists::Refusal {
+            why,
+            line,
+            message: message.to_owned(),
+            problems: problems.iter().map(|p| (*p).to_owned()).collect(),
+        },
+    };
+    let syntax = refused(
+        raul_ui_model::pages::mod_lists::Why::Syntax,
+        Some(3),
+        "expected `=`",
+        &[],
+    );
+    let rules = refused(
+        raul_ui_model::pages::mod_lists::Why::Rules,
+        None,
+        "the Mod list breaks the rules of the format",
+        &[
+            "the list id `broken rules` is not a slug (a-z, 0-9 and -)",
+            "Mod id `example-1` is used twice",
+            "Mod `example-3` is in group `missing-group`, which the list does not define",
+        ],
+    );
+    let exported = Panel::Exported(raul_ui_model::pages::mod_lists::Exported {
+        name: "Default list".to_owned(),
+        mods: 14,
+        by_hand: 2,
+        path: "/home/player/Documents/Mod lists/default-list.toml".to_owned(),
+    });
+    let with =
+        |state: &State, panel: Panel| page_with("", ModLists::with(state.clone()).with_io(panel));
+    let named = |name: &'static str, mut f: super::Fixture| {
+        f.name = name;
+        f
+    };
     vec![
+        named("mod-lists-import-pick", with(&choose, Panel::Pick)),
+        named("mod-lists-import-preview", with(&mine, preview)),
+        named("mod-lists-import-duplicate", with(&mine, same_name)),
+        named("mod-lists-import-error-syntax", with(&choose, syntax)),
+        named("mod-lists-import-error-rules", with(&choose, rules)),
+        named("mod-lists-export-form", with(&choose, Panel::Export)),
+        named("mod-lists-export-done", with(&choose, exported)),
+        page("mod-lists-my-lists", mine.clone()),
         page("mod-lists-choose", choose),
         page("mod-list-plan", to_download),
         page("mod-list-needs-ttw", needs_ttw),
@@ -2021,6 +2236,7 @@ mod tests {
     struct Canned {
         found: AtomicBool,
         refuse: AtomicBool,
+        kept: AtomicBool,
         install: Mutex<Output>,
         calls: Mutex<Vec<String>>,
     }
@@ -2030,6 +2246,7 @@ mod tests {
             Canned {
                 found: AtomicBool::new(false),
                 refuse: AtomicBool::new(false),
+                kept: AtomicBool::new(false),
                 install: Mutex::new(install),
                 calls: Mutex::new(Vec::new()),
             }
@@ -2049,7 +2266,38 @@ mod tests {
             self.calls.lock().unwrap().push(args.join(" "));
             let found = self.found.load(Ordering::SeqCst);
             Ok(match args.get(1).map(String::as_str) {
+                Some("list") if self.kept.load(Ordering::SeqCst) => {
+                    ok(r#"{"lists":[{"id":"tiny","name":"Tiny","mods":3}],
+                        "own":[{"id":"mine","name":"Mine","mods":3,"path":"/i/lists/mine.toml"}]}"#)
+                }
                 Some("list") => ok(r#"{"lists":[{"id":"tiny","name":"Tiny","mods":3}]}"#),
+                Some("check") if args.iter().any(|a| a.contains("bad")) => ok(
+                    r#"{"ok":false,"kind":"syntax","line":3,"message":"expected `=`","problems":[]}"#,
+                ),
+                Some("check") => ok(&format!(
+                    r#"{{"ok":true,"list":{}}}"#,
+                    LIST.replace(
+                        r#""id":"tiny","name":"Tiny""#,
+                        r#""id":"mine","name":"Mine""#
+                    )
+                )),
+                Some("import") => {
+                    self.kept.store(true, Ordering::SeqCst);
+                    ok(
+                        r#"{"ok":true,"id":"mine","name":"Mine","mods":3,"path":"/i/lists/mine.toml","replaced":false}"#,
+                    )
+                }
+                Some("remove") => {
+                    self.kept.store(false, Ordering::SeqCst);
+                    ok(r#"{"ok":true,"id":"mine","removed":"/i/lists/mine.toml"}"#)
+                }
+                Some("export") => ok(
+                    r#"{"id":"default-list","name":"Default list","mods":14,"by_hand":2,"path":"/out/default-list.toml","toml":null}"#,
+                ),
+                Some("show") if args.iter().any(|a| a.contains("mine")) => ok(&LIST.replace(
+                    r#""id":"tiny","name":"Tiny""#,
+                    r#""id":"mine","name":"Mine""#,
+                )),
                 Some("show") => ok(LIST),
                 Some("plan") => ok(PLAN),
                 Some("watch") if self.refuse.load(Ordering::SeqCst) => ok(
@@ -2316,6 +2564,18 @@ mod tests {
             h.run_steps(4);
             match name {
                 "mod-lists-choose" => assert!(h.query_by_label(ML_BUNDLED).is_some()),
+                "mod-lists-import-pick" => assert!(h.query_by_label(import::MLI_CHECK).is_some()),
+                "mod-lists-import-preview" | "mod-lists-import-duplicate" => {
+                    assert!(h.query_by_label(import::MLI_KEEP).is_some());
+                }
+                "mod-lists-import-error-syntax" | "mod-lists-import-error-rules" => {
+                    assert!(h.query_by_label(import::MLI_PICK_ANOTHER).is_some());
+                }
+                "mod-lists-export-form" => assert!(h.query_by_label(import::MLI_EXPORT).is_some()),
+                "mod-lists-export-done" => {
+                    assert!(h.query_by_label(import::MLI_ADD_TO_MINE).is_some());
+                }
+                "mod-lists-my-lists" => assert!(h.query_by_label("Example list").is_some()),
                 "mod-list-waiting-for-file" => {
                     assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
                     assert!(h.query_by_label(ML_WAITING_FOR_FILE).is_some());
@@ -2365,5 +2625,178 @@ mod tests {
         assert!(facts.iter().any(|(l, v)| l == ML_D_SIZE && v == "90 MB"));
         let off = rows.iter().find(|r| r.item.id == "old-lod").unwrap();
         assert!(fact_lines(off, &view).iter().any(|(l, _)| l == ML_D_OFF));
+    }
+
+    /// A file dropped on the window, as the integration reports it.
+    #[derive(Debug)]
+    struct Dropped(std::path::PathBuf);
+
+    impl egui::DroppedFile for Dropped {
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+
+        fn bytes(&self) -> Result<Vec<u8>, String> {
+            std::fs::read(&self.0).map_err(|e| e.to_string())
+        }
+    }
+
+    fn text_input<'a>(h: &'a Harness<'static, App>) -> egui_kittest::Node<'a> {
+        h.get_by_role(egui::accesskit::Role::TextInput)
+    }
+
+    fn pick_file(h: &mut Harness<'static, App>, path: &str) {
+        h.get_by_label(import::MLI_IMPORT_LIST).click();
+        h.run_steps(3);
+        text_input(h).click();
+        text_input(h).type_text(path);
+        h.run_steps(2);
+        h.get_by_label(import::MLI_CHECK).click();
+        settle(h);
+    }
+
+    #[test]
+    fn a_file_that_is_a_list_is_previewed_and_kept_in_my_lists() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        pick_file(&mut h, "/downloads/mine.toml");
+        assert!(
+            h.query_by_label("Mine").is_some(),
+            "the preview names the list"
+        );
+        assert!(h.query_by_label(import::MLI_KEEP).is_some());
+        h.get_by_label(import::MLI_KEEP).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains("modlist check /downloads/mine.toml"),
+            "{calls}"
+        );
+        assert!(
+            calls.contains("modlist import /downloads/mine.toml --instance"),
+            "{calls}"
+        );
+        assert!(
+            h.query_by_label("Mine").is_some(),
+            "the list is a row of My lists"
+        );
+        assert!(
+            h.query_by_label(import::MLI_KEEP).is_none(),
+            "the card is gone"
+        );
+    }
+
+    #[test]
+    fn install_now_keeps_the_list_and_opens_its_plan() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        pick_file(&mut h, "/downloads/mine.toml");
+        h.get_by_label(import::MLI_INSTALL_NOW).click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_BACK).is_some(),
+            "the plan of the new list is open"
+        );
+        assert!(
+            h.query_by_label(import::MLI_REMOVE).is_some(),
+            "a list of My lists can be removed"
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_list_says_why_with_its_line_and_can_be_picked_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        pick_file(&mut h, "/downloads/bad.toml");
+        assert!(h.query_by_label("This is not a Mod list file").is_some());
+        assert!(h.query_by_label_contains("Line 3").is_some());
+        h.get_by_label(import::MLI_PICK_ANOTHER).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(import::MLI_CHECK).is_some());
+        h.get_by_label(import::MLI_CANCEL).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(import::MLI_CHECK).is_none());
+    }
+
+    #[test]
+    fn a_list_of_my_lists_is_removed_after_asking() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.kept.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.get_by_label("Mine").click();
+        settle(&mut h);
+        h.get_by_label(import::MLI_REMOVE).click();
+        h.run_steps(3);
+        assert!(h.state().dialogs().is_open(), "Remove asks first");
+        h.get_all_by_label(import::MLI_REMOVE_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("modlist remove mine --instance"), "{calls}");
+        assert!(
+            h.query_by_label(ML_BUNDLED).is_some(),
+            "back on the choose view"
+        );
+        assert!(h.query_by_label(ML_NONE_OF_YOUR_OWN).is_some());
+    }
+
+    #[test]
+    fn the_profile_is_exported_with_a_name_a_target_and_a_folder() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.get_by_label(import::MLI_EXPORT_PROFILE).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(import::MLI_EXPORT).is_some());
+        // No folder yet: Export waits for one (no dialog can open in a test, so it is typed).
+        let folder = h
+            .query_all_by_role(egui::accesskit::Role::TextInput)
+            .last()
+            .unwrap();
+        folder.click();
+        folder.type_text("/out");
+        h.run_steps(2);
+        h.get_by_label(import::MLI_WITH_TTW).click();
+        h.run_steps(2);
+        h.get_by_label(import::MLI_EXPORT).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains("modlist export")
+                && calls.contains("--target ttw")
+                && calls.contains("-o /out/default-list.toml"),
+            "{calls}"
+        );
+        assert!(
+            h.query_by_label("default-list.toml").is_some(),
+            "the card names the file"
+        );
+        assert!(h.query_by_label_contains("by hand").is_some());
+        h.get_by_label(import::MLI_ADD_TO_MINE).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains("modlist import /out/default-list.toml"),
+            "{calls}"
+        );
+    }
+
+    #[test]
+    fn a_dropped_file_is_checked_at_once() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.input_mut()
+            .dropped_files
+            .push(Arc::new(Dropped(std::path::PathBuf::from(
+                "/downloads/mine.toml",
+            ))));
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains("modlist check /downloads/mine.toml"),
+            "{calls}"
+        );
+        assert!(h.query_by_label(import::MLI_KEEP).is_some());
     }
 }

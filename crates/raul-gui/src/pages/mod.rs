@@ -13,6 +13,7 @@ pub mod load_order;
 pub mod lod;
 pub mod lod_settings;
 pub mod mod_lists;
+pub mod mod_lists_import;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;

@@ -384,7 +384,51 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-list",
         action: Action::Modlist,
         words: &["list"],
+        flags: &["--instance", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // Reads a file as a Mod list: nothing is written.
+        id: "modlist-check",
+        action: Action::Modlist,
+        words: &["check"],
         flags: &["--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // Keeps a checked file as a list of the Instance (its `lists` folder: My lists).
+        id: "modlist-import",
+        action: Action::Modlist,
+        words: &["import"],
+        flags: &["--instance", "--replace", "--keep-both", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // Takes a list out of My lists.
+        id: "modlist-remove",
+        action: Action::Modlist,
+        words: &["remove"],
+        flags: &["--instance", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // Writes a Profile as a Mod list file; the Instance is only read.
+        id: "modlist-export",
+        action: Action::Modlist,
+        words: &["export"],
+        flags: &[
+            "--instance",
+            "--profile",
+            "--id",
+            "--name",
+            "--target",
+            "-o",
+            "--json",
+        ],
         writes: false,
         awaits: None,
     },

@@ -9,7 +9,11 @@ use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, TempDir, ZipBuilder};
 use raul_core::context::Context;
 use raul_gui::jobs::Jobs;
-use raul_gui::pages::mod_lists::{ML_ADD_TTW, ML_INSTALL_ONE, ML_SEARCH};
+use raul_gui::pages::mod_lists::{ML_ADD_TTW, ML_BACK, ML_INSTALL_ONE, ML_SEARCH};
+use raul_gui::pages::mod_lists_import::{
+    MLI_CHECK, MLI_EXPORT, MLI_EXPORT_PROFILE, MLI_IMPORT_LIST, MLI_KEEP, MLI_REMOVE,
+    MLI_REMOVE_ACTION,
+};
 use raul_gui::shell::App;
 use raul_ui_service::{Exec, InProcessExec};
 use std::path::PathBuf;
@@ -155,4 +159,103 @@ fn a_downloaded_archive_is_ready_and_the_install_puts_it_in() {
         h.query_by_label_contains("Ready 0").is_some(),
         "nothing is left to install"
     );
+}
+
+const OWN_LIST: &str = r#"
+schema = "raul-modlist/1"
+id = "my-own"
+name = "My own list"
+description = "Made up for the test."
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[mods]]
+id = "only-one"
+name = "Only One"
+source = { type = "manual", note = "Ask the author." }
+"#;
+
+fn type_into(h: &mut Harness<'static, App>, at: usize, text: &str) {
+    let fields: Vec<_> = h
+        .query_all_by_role(eframe::egui::accesskit::Role::TextInput)
+        .collect();
+    fields[at].click();
+    fields[at].type_text(text);
+    h.run_steps(2);
+}
+
+#[test]
+fn a_toml_file_is_checked_kept_in_my_lists_and_taken_out_again() {
+    let f = Fixture::new();
+    let file = f.path("my-own.toml");
+    std::fs::write(&file, OWN_LIST).unwrap();
+    let mut h = f.app();
+    h.get_by_label(MLI_IMPORT_LIST).click();
+    h.run_steps(3);
+    type_into(&mut h, 0, &file.to_string_lossy());
+    h.get_by_label(MLI_CHECK).click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label("My own list").is_some(),
+        "the preview names the list"
+    );
+    h.get_by_label(MLI_KEEP).click();
+    settle(&mut h);
+    assert!(
+        f.path("storage/instance/lists/my-own.toml").is_file(),
+        "the file is kept in the Instance"
+    );
+    assert!(
+        h.query_by_label("My own list").is_some(),
+        "it is a row of My lists"
+    );
+    h.get_by_label("My own list").click();
+    settle(&mut h);
+    assert!(h.query_by_label(ML_BACK).is_some(), "its plan opens");
+    h.get_by_label(MLI_REMOVE).click();
+    h.run_steps(3);
+    h.get_all_by_label(MLI_REMOVE_ACTION)
+        .last()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    assert!(!f.path("storage/instance/lists/my-own.toml").exists());
+    assert!(file.is_file(), "the file that was imported is not touched");
+}
+
+#[test]
+fn a_file_that_is_not_a_list_is_refused_with_its_reason_and_nothing_is_kept() {
+    let f = Fixture::new();
+    let file = f.path("shopping.toml");
+    std::fs::write(&file, "Shopping list\n- bread\n").unwrap();
+    let mut h = f.app();
+    h.get_by_label(MLI_IMPORT_LIST).click();
+    h.run_steps(3);
+    type_into(&mut h, 0, &file.to_string_lossy());
+    h.get_by_label(MLI_CHECK).click();
+    settle(&mut h);
+    assert!(h.query_by_label("This is not a Mod list file").is_some());
+    assert!(!f.path("storage/instance/lists").exists());
+}
+
+#[test]
+fn the_profile_is_exported_to_a_folder_as_a_mod_list_file() {
+    let f = Fixture::new();
+    let out = f.path("exports");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut h = f.app();
+    h.get_by_label(MLI_EXPORT_PROFILE).click();
+    h.run_steps(3);
+    // The name is the profile's with "list"; the folder is typed (no dialog opens in a test).
+    type_into(&mut h, 1, &out.to_string_lossy());
+    h.get_by_label(MLI_EXPORT).click();
+    settle(&mut h);
+    let written = std::fs::read_dir(&out)
+        .unwrap()
+        .flatten()
+        .next()
+        .expect("a file was written");
+    let text = std::fs::read_to_string(written.path()).unwrap();
+    assert!(text.contains("raul-modlist/1"), "{text}");
 }
