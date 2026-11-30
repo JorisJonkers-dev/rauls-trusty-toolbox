@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796056272144,
+  "lastUpdate": 1796057566253,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -17688,6 +17688,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.287706,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5a98d66a9ea78425e61cd4967f4e937d614f1bdd",
+          "message": "feat(site): the guided tour covers every page and feature of the redesigned demo (#835)\n\nThirty-three steps in nine groups: setup (including adding TTW and the collection's Mods step), the sidebar groups, Installed (groups, built-in engine, TTW DLC, generated LOD, enable and disable), unsaved changes and versions (sizes, shared LOD, delete), Collections (import, Nexus, enable one, enable all), load order and LOD, Stability tests, Benchmarks, Side by side, Game settings (save, borderless, custom frame rate, INI), updates (check, update all) and Doctor. Each step ticks from the demo's state and the check drives every one.",
+          "timestamp": "2026-11-30T17:50:27+01:00",
+          "tree_id": "b3caefecf39bcfc84f54c64dbaa3e4044d28e9b0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5a98d66a9ea78425e61cd4967f4e937d614f1bdd"
+        },
+        "date": 1796057564957,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.2017449999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.340871,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.384556000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.508131,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.052043,
             "unit": "ms"
           }
         ]
