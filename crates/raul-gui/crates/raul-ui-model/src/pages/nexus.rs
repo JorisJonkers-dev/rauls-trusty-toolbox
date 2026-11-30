@@ -41,9 +41,6 @@ pub struct KeyStatus {
     /// When the key was last checked, in seconds since 1970 UTC.
     #[serde(default)]
     pub checked_at: Option<u64>,
-    /// What the check that produced this document found: `checked`, `refused` or `offline`; `None` when no check ran.
-    #[serde(default)]
-    pub check: Option<String>,
 }
 
 impl KeyStatus {

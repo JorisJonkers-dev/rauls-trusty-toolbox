@@ -109,12 +109,7 @@ pub fn run(op: &NexusOp, ctx: &Context, deps: &NexusDeps) -> Result<serde_json::
         NexusOp::Status => {}
         NexusOp::Save { secret, to_file } => save(secret, *to_file, deps, &file, &settings)?,
         NexusOp::Clear => clear(&file, &settings, deps)?,
-        NexusOp::Check => {
-            let result = check(deps, &file, &settings)?;
-            let mut doc = status(deps, &file, &settings);
-            doc["check"] = serde_json::Value::String(result.as_str().to_owned());
-            return Ok(doc);
-        }
+        NexusOp::Check => check(deps, &file, &settings)?,
     }
     Ok(status(deps, &file, &settings))
 }
@@ -158,46 +153,14 @@ fn clear(file: &FileStore, settings: &std::path::Path, deps: &NexusDeps) -> Resu
     }
 }
 
-/// What a check found: the account is known, Nexus refused the key, or Nexus could not be reached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckResult {
-    /// Nexus accepted the key and the account was remembered.
-    Checked,
-    /// Nexus does not accept the key; the remembered account is forgotten and the key is kept for replacing.
-    Refused,
-    /// Nexus could not be reached; the key and the remembered account are kept.
-    Offline,
-}
-
-impl CheckResult {
-    /// The word the status document carries.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            CheckResult::Checked => "checked",
-            CheckResult::Refused => "refused",
-            CheckResult::Offline => "offline",
-        }
-    }
-}
-
-fn check(
-    deps: &NexusDeps,
-    file: &FileStore,
-    settings: &std::path::Path,
-) -> Result<CheckResult, String> {
+fn check(deps: &NexusDeps, file: &FileStore, settings: &std::path::Path) -> Result<(), String> {
     let (secret, _) = key::resolve(deps.env.as_deref(), deps.keyring.as_ref(), file)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "No Nexus API key is set.".to_owned())?;
     let client = NexusClient::new(deps.transport.as_ref(), secret.clone(), VERSION);
-    let who = match client.validate() {
-        Ok(who) => who,
-        Err(NexusError::Unauthorized) => {
-            let _ = Identity::forget(settings);
-            return Ok(CheckResult::Refused);
-        }
-        Err(NexusError::Transport(_)) => return Ok(CheckResult::Offline),
-        Err(e) => return Err(redact(&e.to_string(), Some(&secret))),
-    };
+    let who = client
+        .validate()
+        .map_err(|e: NexusError| redact(&e.to_string(), Some(&secret)))?;
     let identity = Identity {
         user_name: who.name,
         is_premium: who.is_premium,
@@ -207,8 +170,7 @@ fn check(
     };
     identity
         .save(settings)
-        .map_err(|e| format!("the account name could not be remembered: {e}"))?;
-    Ok(CheckResult::Checked)
+        .map_err(|e| format!("the account name could not be remembered: {e}"))
 }
 
 /// The status document: where the key is kept and what is remembered about its account. Nothing here asks Nexus.
@@ -352,51 +314,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    struct Down;
-
-    impl Transport for Down {
-        fn send(&self, _: &Request) -> Result<Response, TransportError> {
-            Err(TransportError("no route to host".into()))
-        }
-    }
-
-    #[test]
-    fn a_refused_key_is_reported_and_forgets_the_account_an_offline_one_keeps_it() {
-        let (ctx, dir) = folder("refused");
-        let good = deps(Memory::default(), None, 200, WHO);
-        run(
-            &NexusOp::Save {
-                secret: secret("sUpErSeCrEtKey123"),
-                to_file: false,
-            },
-            &ctx,
-            &good,
-        )
-        .unwrap();
-        assert_eq!(run(&NexusOp::Check, &ctx, &good).unwrap()["check"], "checked");
-
-        let offline = NexusDeps {
-            transport: Arc::new(Down),
-            ..good.clone()
-        };
-        assert!(Arc::ptr_eq(&good.keyring, &offline.keyring));
-        let doc = run(&NexusOp::Check, &ctx, &offline).unwrap();
-        assert_eq!(doc["check"], "offline");
-        assert_eq!(doc["user_name"], "Courier6");
-
-        let refused = NexusDeps {
-            transport: Arc::new(Nexus {
-                status: 401,
-                body: r#"{"message":"Invalid"}"#,
-            }),
-            ..good.clone()
-        };
-        let doc = run(&NexusOp::Check, &ctx, &refused).unwrap();
-        assert_eq!(doc["check"], "refused");
-        assert_eq!(doc["user_name"], serde_json::Value::Null);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
     #[test]
     fn a_new_key_forgets_the_account_of_the_old_one() {
         let (ctx, dir) = folder("forget");
@@ -513,9 +430,9 @@ mod tests {
             &d,
         )
         .unwrap();
-        let doc = run(&NexusOp::Check, &ctx, &d).unwrap();
-        assert_eq!(doc["check"], "refused");
-        assert!(!doc.to_string().contains("rejectedKey77"));
+        let why = run(&NexusOp::Check, &ctx, &d).unwrap_err();
+        assert!(why.contains("does not accept"), "{why}");
+        assert!(!why.contains("rejectedKey77"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
