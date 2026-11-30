@@ -1156,13 +1156,21 @@ impl Page for Ttw {
         // The step bar stays under the page header when the content scrolls.
         if self.state.instance.is_some() && self.state.sources.ready().is_some() {
             let names = Step::ALL.map(step_name);
-            let notes = self.state.notes().map(note_words);
+            let state_notes = self.state.notes();
+            let failed: Vec<usize> = state_notes
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| matches!(n, StepNote::NotFound | StepNote::Failed))
+                .map(|(i, _)| i)
+                .collect();
+            let notes = state_notes.map(note_words);
             let notes: Vec<&str> = notes.iter().map(String::as_str).collect();
-            stepper::stepper_with_status(
+            stepper::stepper_failed(
                 ui,
                 cx.tokens,
                 &names,
                 &notes,
+                &failed,
                 self.state.step.number() - 1,
                 false,
             );

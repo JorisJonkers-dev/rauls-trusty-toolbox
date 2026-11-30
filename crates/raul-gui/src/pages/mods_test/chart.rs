@@ -57,7 +57,7 @@ pub fn result_view(
         return;
     };
     tiles(ui, t, last, record);
-    ui.add_space(12.0);
+    ui.add_space(crate::layout::CARD_GAP);
     history(ui, t, record, state);
 }
 
@@ -66,7 +66,7 @@ pub fn result_view(
 fn tiles(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &BenchmarkRecord) {
     let against = record.against_percent();
     let when = record.previous().map(|p| short_date(p.at_secs));
-    let gap = 8.0;
+    let gap = crate::layout::BAR_GAP;
     // Four tiles in a row, two by two in a narrow window.
     let columns: f32 = if ui.available_width() >= 560.0 {
         4.0
@@ -91,11 +91,10 @@ fn tiles(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &Benchma
     let average = format!("{:.0} fps", last.avg_fps);
     let low = format!("{:.0} fps", last.low1_fps);
     let frame = format!("{:.1} ms", last.frame_ms);
-    let p99 = format!("p99 {:.1} ms", last.p99_ms);
     let tiles = [
         (TILE_AVERAGE, average, Some(t.ok.color()), None),
         (TILE_LOW, low, None, Some(TILE_LOW_NOTE.to_owned())),
-        (TILE_FRAME, frame, None, Some(p99)),
+        (TILE_FRAME, frame, None, None),
         (title.as_str(), value, color, None),
     ];
     for row in tiles.chunks(columns as usize) {
@@ -129,7 +128,7 @@ fn tile(
         .rect_filled(rect, widgets::sizes::ROW_RADIUS, t.raise2.color());
     let mut inner = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink(14.0))
+            .max_rect(rect.shrink(crate::layout::ROW_PADDING_X))
             .layout(egui::Layout::top_down(egui::Align::LEFT)),
     );
     inner.add(egui::Label::new(RichText::new(label).color(t.muted.color())).truncate());
