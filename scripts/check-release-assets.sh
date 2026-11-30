@@ -42,10 +42,10 @@ release() {
   local names
   names="$(gh release view "$1" --repo "${GITHUB_REPOSITORY:?}" --json assets --jq '.assets[].name')"
   fail_if_missing "${1#v}" "$names" "release $1" || {
-    echo "::error::Release $1 has no complete set of installers. Run the Release workflow by hand from main with the input tag=$1 to build and attach them." >&2
+    echo "::error::Release $1 has no complete set of installers (or is still a draft). Run the Release workflow by hand from main with the input tag=$1 to build and attach them and publish the release." >&2
     return 1
   }
-  for extra in SHA256SUMS raul.cdx.json; do
+  for extra in SHA256SUMS raul.cdx.json PARTS.json; do
     grep -qxF "$extra" <<<"$names" || { echo "::error::release $1 lacks $extra" >&2; return 1; }
   done
 }

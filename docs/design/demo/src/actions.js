@@ -268,8 +268,8 @@ A.doReset = () => { U.gsDraft = null; store.clear(); for (const k of Object.keys
 
 /* wizard */
 const W = () => S.wiz;
-A.wizNext = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.min(v.length - 1, v.indexOf(w.step) + 1)]; wizEnter(); U.focus = null; commit(); };
-A.wizBack = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.max(0, v.indexOf(w.step) - 1)]; wizEnter(); commit(); };
+A.wizNext = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.min(v.length - 1, v.indexOf(w.step) + 1)]; wizEnter(); U.focus = null; U.scrollTop = true; commit(); };
+A.wizBack = () => { const w = W(); const v = wizSteps().map(x => x[1]); w.step = v[Math.max(0, v.indexOf(w.step) - 1)]; wizEnter(); U.scrollTop = true; commit(); };
 A.wizModsLater = () => { W().modsLater = true; A.wizNext(); };
 function wizEnter() {
   const w = W();
