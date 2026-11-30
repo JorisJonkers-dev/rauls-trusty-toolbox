@@ -176,7 +176,9 @@ pub fn refused(req: &TtwRequest, code: TtwErrorCode, message: &str) -> Outcome {
 /// The inputs that passed their checks.
 struct Ready {
     instance: NvmodInstance,
-    profile: String,
+    /// The Profile the Mod is enabled in; `None` when the Instance has none to enable it in, and the Mod is then only
+    /// installed (a Profile made or adopted later enables it).
+    profile: Option<String>,
     fallout3: PathBuf,
     newvegas: PathBuf,
     package: Package,
@@ -186,14 +188,28 @@ fn missing(what: &str, flag: &str, key: &str) -> String {
     format!("no {what}: pass {flag} or run `raul config set {key} <path>`")
 }
 
-/// Check the inputs; a refusal is its error code and reason. `profile` receives the Profile once it is known.
+/// The Profile the Mod is enabled in. A Profile named must exist. Without a name, the Profile the Instance resolves
+/// (the recorded active one, or the only one) is used; when there is none to choose, `None`: the TTW build does not
+/// need a Profile, and the Mod is installed without one.
+fn enable_in(instance: &NvmodInstance, named: Option<&str>) -> Result<Option<String>, String> {
+    match (named, instance.resolve_profile(named)) {
+        (_, Ok(profile)) => Ok(Some(profile)),
+        (Some(_), Err(e)) => Err(e.to_string()),
+        (None, Err(_)) => Ok(None),
+    }
+}
+
+/// Check the inputs; a refusal is its error code and reason. `profile` receives the Profile the Mod is enabled in
+/// once it is known (empty when the Instance has none).
 fn prepare(req: &TtwRequest, profile: &mut String) -> Result<Ready, (TtwErrorCode, String)> {
     use TtwErrorCode::{InstanceInvalid, MissingInput, ModExists, ProfileMissing};
     let instance = NvmodInstance::open(&req.instance)
         .map_err(|e| (InstanceInvalid, format!("{}: {e}", req.instance.display())))?;
-    *profile = instance
-        .resolve_profile(req.profile.as_deref())
-        .map_err(|e| (ProfileMissing, e.to_string()))?;
+    let enabled_in =
+        enable_in(&instance, req.profile.as_deref()).map_err(|why| (ProfileMissing, why))?;
+    if let Some(name) = enabled_in.as_deref().or(req.profile.as_deref()) {
+        name.clone_into(profile);
+    }
     let fallout3 = req.fallout3.clone().ok_or_else(|| {
         (
             MissingInput,
@@ -229,7 +245,7 @@ fn prepare(req: &TtwRequest, profile: &mut String) -> Result<Ready, (TtwErrorCod
     }
     Ok(Ready {
         instance,
-        profile: profile.clone(),
+        profile: enabled_in,
         fallout3,
         newvegas,
         package,
@@ -423,7 +439,7 @@ fn run(req: &TtwRequest, stop: Stop<'_>, emit: &mut dyn FnMut(Event)) -> Outcome
         dry_run: req.dry_run,
         resume: req.resume,
         instance: req.instance.clone(),
-        profile: ready.profile.clone(),
+        profile: ready.profile.clone().unwrap_or_default(),
         tool,
     });
 
@@ -547,50 +563,72 @@ fn run(req: &TtwRequest, stop: Stop<'_>, emit: &mut dyn FnMut(Event)) -> Outcome
             "ttwright reported success but wrote no files",
         );
     }
-    let request = Request {
-        instance: &ready.instance,
-        profile: &ready.profile,
-        archive: &dest,
-        name: Some(MOD_NAME),
-        dry_run: false,
-        answers: None,
-        answers_inline: None,
-        limits: Limits::default(),
-        on_conflict: OnConflict::default(),
-        placement: Placement::Top,
-    };
-    let why = match nvmod_modinstall::install(&request) {
-        Ok(report) => {
-            let _ = clear(&work);
-            draft.result.staging = None;
-            draft.result.mod_name = Some(report.r#mod);
-            // The install enables the new plugins by name, so a master can follow the plugin that needs it: sort
-            // right away so the load order is valid when the player first looks. A sort that cannot run leaves the
-            // Mod in place and says so.
-            draft.result.plugins_enabled = match sort_new_plugins(
-                &ready.instance,
-                &ready.profile,
-                &report.plugins,
-            ) {
-                Ok(order) => order,
-                Err(why) => {
-                    emit(Event::Warning {
-                        message: format!(
-                            "the load order was not sorted after the install ({why}); run `raul sort`"
-                        ),
-                    });
-                    report.plugins
+    let why = match &ready.profile {
+        // No Profile to enable the Mod in: it is placed in the Instance, and says so.
+        None => match place_unlisted(&ready.instance, &dest) {
+            Ok(name) => {
+                let _ = clear(&work);
+                draft.result.staging = None;
+                draft.result.mod_name = Some(name);
+                draft.result.files = Some(files);
+                return Outcome {
+                    exit_code: 0,
+                    result: draft.result,
+                    changed: true,
+                };
+            }
+            Err(why) => format!("adding the Mod failed and nothing was added: {why}"),
+        },
+        Some(profile) => {
+            let request = Request {
+                instance: &ready.instance,
+                profile,
+                archive: &dest,
+                name: Some(MOD_NAME),
+                dry_run: false,
+                answers: None,
+                answers_inline: None,
+                limits: Limits::default(),
+                on_conflict: OnConflict::default(),
+                placement: Placement::Top,
+            };
+            match nvmod_modinstall::install(&request) {
+                Ok(report) => {
+                    let _ = clear(&work);
+                    draft.result.staging = None;
+                    draft.result.mod_name = Some(report.r#mod);
+                    // The install enables the new plugins by name, so a master can follow the plugin that needs it:
+                    // sort right away so the load order is valid when the player first looks. A sort that cannot run
+                    // leaves the Mod in place and says so.
+                    draft.result.plugins_enabled = match sort_new_plugins(
+                        &ready.instance,
+                        profile,
+                        &report.plugins,
+                    ) {
+                        Ok(order) => order,
+                        Err(why) => {
+                            emit(Event::Warning {
+                                message: format!(
+                                    "the load order was not sorted after the install ({why}); run `raul sort`"
+                                ),
+                            });
+                            report.plugins
+                        }
+                    };
+                    draft.result.profile.clone_from(profile);
+                    draft.result.files = Some(report.files.len() as u64);
+                    return Outcome {
+                        exit_code: 0,
+                        result: draft.result,
+                        changed: true,
+                    };
                 }
-            };
-            draft.result.files = Some(report.files.len() as u64);
-            return Outcome {
-                exit_code: 0,
-                result: draft.result,
-                changed: true,
-            };
+                Err(InstallError::Refused(why) | InstallError::Failed(why)) => why,
+                Err(InstallError::Questions(_)) => {
+                    "the output holds a FOMOD that needs answers".to_owned()
+                }
+            }
         }
-        Err(InstallError::Refused(why) | InstallError::Failed(why)) => why,
-        Err(InstallError::Questions(_)) => "the output holds a FOMOD that needs answers".to_owned(),
     };
     if stop.requested() {
         return draft.fail(
@@ -604,6 +642,46 @@ fn run(req: &TtwRequest, stop: Stop<'_>, emit: &mut dyn FnMut(Event)) -> Outcome
         TtwErrorCode::AddModFailed,
         format!("adding the Mod failed and was rolled back: {why}"),
     )
+}
+
+/// Place the Mod's folder in the Instance's `mods/` with no Profile: it is copied under a partial name and renamed
+/// into place, so a copy that fails leaves no folder behind. Its plugins are enabled in no Profile.
+///
+/// # Errors
+/// The reason the copy or the rename failed.
+fn place_unlisted(instance: &NvmodInstance, from: &Path) -> Result<String, String> {
+    let mods = instance.root.join("mods");
+    std::fs::create_dir_all(&mods).map_err(|e| format!("{}: {e}", mods.display()))?;
+    let partial = mods.join(format!(".{MOD_NAME}.partial"));
+    let _ = clear(&partial);
+    let placed = copy_tree(from, &partial).and_then(|()| {
+        std::fs::rename(&partial, mods.join(MOD_NAME))
+            .map_err(|e| format!("{}: {e}", mods.join(MOD_NAME).display()))
+    });
+    if placed.is_err() {
+        let _ = clear(&partial);
+    }
+    placed.map(|()| MOD_NAME.to_owned())
+}
+
+/// Copies the folder `from` to `to`, a file at a time. A link is refused: a Mod holds no links.
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
+        let (source, dest) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry
+            .file_type()
+            .map_err(|e| format!("{}: {e}", source.display()))?;
+        if kind.is_symlink() {
+            return Err(format!("{} is a link; a Mod holds none", source.display()));
+        } else if kind.is_dir() {
+            copy_tree(&source, &dest)?;
+        } else {
+            std::fs::copy(&source, &dest).map_err(|e| format!("{}: {e}", source.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Sort the load order of `profile` with loot-rs and no masterlist (masters before the plugins that need them,
@@ -971,5 +1049,129 @@ mod sort_tests {
         let (_dir, instance, enabled) = installed();
         let err = sort_new_plugins(&instance, "Missing", &enabled).unwrap_err();
         assert!(err.contains("Missing"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod no_profile_tests {
+    use super::*;
+    use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
+
+    /// An Instance on a synthetic base game, with the given Profiles, and a request to build TTW into it from a
+    /// synthetic package (the `.mpi` header and nothing else: `prepare` only checks the file is one).
+    fn request(profiles: &[&str], named: Option<&str>) -> (TempDir, NvmodInstance, TtwRequest) {
+        let dir = TempDir::new("raul-ttw-no-profile");
+        let game = dir.path().join("game");
+        BaseBuilder::steam().write(&game);
+        let instance = NvmodInstance::create(&dir.path().join("inst"), &game).expect("instance");
+        for name in profiles {
+            instance.create_profile(name).expect("profile");
+        }
+        let fallout3 = dir.path().join("fallout3");
+        std::fs::create_dir_all(&fallout3).unwrap();
+        let package = dir.path().join("TTW.mpi");
+        let mut bytes = package::MPI_HEADER.to_vec();
+        bytes.extend_from_slice(&[0_u8; 16]);
+        std::fs::write(&package, bytes).unwrap();
+        let req = TtwRequest {
+            instance: instance.root.clone(),
+            profile: named.map(str::to_owned),
+            fallout3: Some(fallout3),
+            newvegas: Some(game),
+            package: Some(package),
+            dry_run: false,
+            resume: false,
+            timeout: DEFAULT_TIMEOUT,
+            free_space: None,
+        };
+        (dir, instance, req)
+    }
+
+    #[test]
+    fn building_ttw_needs_no_profile_when_the_instance_has_none() {
+        let (_dir, _instance, req) = request(&[], None);
+        let mut profile = String::new();
+        let ready =
+            prepare(&req, &mut profile).expect("the build is not refused for want of a profile");
+        assert_eq!(
+            ready.profile, None,
+            "the Mod is installed, and enabled in no profile"
+        );
+        assert!(profile.is_empty(), "the result names no profile");
+    }
+
+    #[test]
+    fn building_ttw_without_a_profile_name_is_not_refused_with_several_profiles_either() {
+        let (_dir, _instance, req) = request(&["Alpha", "Beta"], None);
+        let mut profile = String::new();
+        let ready =
+            prepare(&req, &mut profile).expect("several profiles and none named is not a refusal");
+        assert_eq!(ready.profile, None);
+    }
+
+    #[test]
+    fn a_named_profile_that_the_instance_lacks_is_still_refused() {
+        let (_dir, _instance, req) = request(&[], Some("Nope"));
+        let mut profile = String::new();
+        let (code, why) = prepare(&req, &mut profile).err().expect("refused");
+        assert_eq!(code, TtwErrorCode::ProfileMissing);
+        assert!(why.contains("Nope"), "{why}");
+    }
+
+    #[test]
+    fn with_one_profile_the_mod_is_enabled_in_it() {
+        let (_dir, _instance, req) = request(&["Default"], None);
+        let mut profile = String::new();
+        let ready = prepare(&req, &mut profile).expect("prepared");
+        assert_eq!(ready.profile.as_deref(), Some("Default"));
+        assert_eq!(profile, "Default");
+    }
+
+    #[test]
+    fn a_mod_placed_without_a_profile_is_in_mods_and_no_profile_is_written() {
+        let (dir, instance, _req) = request(&[], None);
+        let built = dir.path().join("built");
+        write_file(&built, "Data/TTW.esm", &PluginBuilder::master().build());
+        write_file(&built, "Data/Textures/a.dds", b"x");
+        let name = place_unlisted(&instance, &built).expect("placed");
+        assert_eq!(name, MOD_NAME);
+        assert!(
+            instance
+                .root
+                .join("mods")
+                .join(MOD_NAME)
+                .join("Data/TTW.esm")
+                .is_file()
+        );
+        assert!(
+            instance.profiles().is_empty(),
+            "no profile is made or changed"
+        );
+        assert!(
+            !instance
+                .root
+                .join("mods")
+                .join(format!(".{MOD_NAME}.partial"))
+                .exists(),
+            "no partial folder is left"
+        );
+    }
+
+    #[test]
+    fn a_built_folder_with_a_link_is_refused_and_leaves_nothing_behind() {
+        let (dir, instance, _req) = request(&[], None);
+        let built = dir.path().join("built");
+        write_file(&built, "Data/a.esp", b"x");
+        std::os::unix::fs::symlink(built.join("Data/a.esp"), built.join("Data/link")).unwrap();
+        let why = place_unlisted(&instance, &built).err().expect("refused");
+        assert!(why.contains("link"), "{why}");
+        assert!(!instance.root.join("mods").join(MOD_NAME).exists());
+        assert!(
+            !instance
+                .root
+                .join("mods")
+                .join(format!(".{MOD_NAME}.partial"))
+                .exists()
+        );
     }
 }

@@ -1378,6 +1378,7 @@ pub(crate) fn start_then(
     let Some(entry) = registry::command(command.id).filter(|c| c.awaits.is_none()) else {
         return Err(WAITING);
     };
+    let rest = registry::with_active_profile(entry, command.rest(), &cx.shell.active_profile);
     let then = then.map(|c| {
         registry::command(c.id).map_or_else(Vec::new, |e| {
             let mut args = vec![e.action.command().to_owned()];
@@ -1390,11 +1391,11 @@ pub(crate) fn start_then(
     });
     // An action that is converted runs as a typed job in process (`raul_ui_service::direct`); the page reads its
     // answer the same way, so nothing above this call knows the difference.
-    let started = match cx.jobs.direct_job(command.id, &command.rest()) {
+    let started = match cx.jobs.direct_job(command.id, &rest) {
         Some(job) if then.is_none() => cx.jobs.start_direct(entry.action, job, entry.writes),
         _ => cx
             .jobs
-            .start_then(entry.action, entry.args(command.rest()), then, entry.writes),
+            .start_then(entry.action, entry.args(rest), then, entry.writes),
     };
     started.map_err(|e| match e {
         JobError::Busy(_) => msg::JOB_BUSY,
