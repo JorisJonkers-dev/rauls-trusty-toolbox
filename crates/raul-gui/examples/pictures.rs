@@ -42,7 +42,7 @@ fn jobs() -> Jobs {
 
 fn harness(app: App) -> Harness<'static, App> {
     Harness::builder()
-        .with_size([1280.0, 800.0])
+        .with_size([1280.0, 720.0])
         .build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);
             app
