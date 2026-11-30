@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// The pages (slugs of their fixtures) whose layout does not follow the constants yet. Remove a page from this list
 /// when it is converted; do not add one.
-const NOT_CONVERTED: &[&str] = &["doctor", "home", "mods", "settings"];
+const NOT_CONVERTED: &[&str] = &["doctor", "mods", "settings"];
 
 const WINDOW: [f32; 2] = [1280.0, 800.0];
 const SIDEBAR: f32 = 216.0;

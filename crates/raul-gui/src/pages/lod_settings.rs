@@ -670,12 +670,7 @@ impl LodSettings {
         let mut picked_density = None;
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_FINE_TUNE);
-            widgets::Row {
-                title: TEXTURE_TITLE,
-                sub: Some(TEXTURE_SUB),
-                selected: false,
-            }
-            .show(ui, |ui| {
+            tall_row(ui, TEXTURE_TITLE, TEXTURE_SUB, |ui| {
                 let labels: Vec<String> = TEXTURE_SIZES.iter().map(u32::to_string).collect();
                 let at = now
                     .and_then(|n| TEXTURE_SIZES.iter().position(|s| *s == n))
@@ -686,12 +681,7 @@ impl LodSettings {
             });
             // Hidden when the generator does not list the option.
             if let Some(now) = density {
-                widgets::Row {
-                    title: TREES_TITLE,
-                    sub: Some(TREES_SUB),
-                    selected: false,
-                }
-                .show(ui, |ui| {
+                tall_row(ui, TREES_TITLE, TREES_SUB, |ui| {
                     let labels: Vec<String> = TREE_DENSITIES
                         .iter()
                         .map(|(n, _)| (*n).to_owned())
@@ -776,6 +766,28 @@ fn warning_line(ui: &mut egui::Ui, t: &Tokens, w: &Warning) {
                 None => warning_text(w).to_owned(),
             };
             ui.label(RichText::new(text).color(shell::severity_colour(t, Severity::Warning)));
+        });
+    });
+}
+
+/// A tall row (`min-height:64px`): a title with its help under it and the control at the right.
+fn tall_row(ui: &mut egui::Ui, title: &str, help: &str, control: impl FnOnce(&mut egui::Ui)) {
+    widgets::row_frame(ui, false, |ui| {
+        ui.set_min_height(
+            crate::layout::ROW_TALL_HEIGHT - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y,
+        );
+        ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
+                ui.label(title);
+                ui.label(
+                    RichText::new(help)
+                        .size(widgets::sizes::ROW_SUB_SIZE)
+                        .color(theme::display(ui.ctx()).tokens().muted.color()),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
         });
     });
 }

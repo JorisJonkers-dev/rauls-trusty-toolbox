@@ -1041,7 +1041,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/home.rs::a_blocked_play_explains_and_its_fix_opens_the_owning_page"
+                "crates/raul-gui/src/pages/home.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page"
               ],
               "platforms": {
                 "linux": true,
