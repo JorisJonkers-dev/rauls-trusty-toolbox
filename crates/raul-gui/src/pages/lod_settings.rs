@@ -1116,6 +1116,47 @@ mod tests {
     }
 
     #[test]
+    fn undo_restore_in_the_action_bar_runs_raul_lod_settings_undo() {
+        let exec = Arc::new(Recording::default());
+        let fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "restored")
+            .unwrap();
+        let app = App::fixture(
+            fixture,
+            Jobs::new(exec.clone()).scripted(&[
+                "lod-settings-show",
+                "lod-settings-set",
+                "lod-settings-unset",
+                "lod-settings-reset",
+                "lod-settings-undo",
+            ]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h.get_by_label(UNDO).click();
+        for _ in 0..50 {
+            h.run_steps(2);
+            if exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(2).is_some_and(|w| w == "undo"))
+            {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("no undo in {:?}", exec.calls.lock().unwrap());
+    }
+
+    #[test]
     fn choosing_a_tree_density_saves_trees_density() {
         let exec = Arc::new(Recording::default());
         let shown = fixture(
