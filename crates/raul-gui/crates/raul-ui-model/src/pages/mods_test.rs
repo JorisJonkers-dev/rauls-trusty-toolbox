@@ -82,9 +82,9 @@ impl Progress {
         (self.place.saturating_sub(1).min(self.total) as f32 / self.total as f32).clamp(0.0, 1.0)
     }
 
-    /// The stage line: "Loading places · 23 of 122".
+    /// The stage line: "Loading cells · 23 of 122".
     pub fn stage_line(&self) -> String {
-        format!("Loading places · {} of {}", self.place, self.total)
+        format!("Loading cells · {} of {}", self.place, self.total)
     }
 
     /// The facts line: "6 of 61 min · crashes 0 · hitches 0".
@@ -129,7 +129,7 @@ pub struct Finished {
 }
 
 impl Finished {
-    /// The result line: "27 Nov · in Freeside after 11 min", or "26 Nov · 80 places, 40 min, 2 hitches".
+    /// The result line: "27 Nov · in Freeside after 11 min", or "26 Nov · 80 cells, 40 min, 2 hitches".
     pub fn line(&self) -> String {
         let date = short_date(self.at_secs);
         match &self.outcome {
@@ -150,10 +150,10 @@ impl Finished {
     }
 }
 
-/// "80 places, 40 min, 2 hitches": the label a passed test is recorded with.
+/// "80 cells, 40 min, 2 hitches": the label a passed test is recorded with.
 pub fn passed_label(places: u32, minutes: u32, hitches: u32) -> String {
     let hitch = if hitches == 1 { "hitch" } else { "hitches" };
-    format!("{places} places, {minutes} min, {hitches} {hitch}")
+    format!("{places} cells, {minutes} min, {hitches} {hitch}")
 }
 
 /// Unix seconds as "27 Nov" (UTC).
@@ -495,7 +495,7 @@ mod tests {
         assert!(!s.start(80), "one run at a time");
         s.advance(23, 6, 0);
         let p = s.running.unwrap();
-        assert_eq!(p.stage_line(), "Loading places · 23 of 122");
+        assert_eq!(p.stage_line(), "Loading cells · 23 of 122");
         assert_eq!(p.facts_line(), "6 of 61 min · crashes 0 · hitches 0");
         assert!((p.fraction() - 22.0 / 122.0).abs() < 1e-6);
         s.advance(500, 7, 1);
@@ -508,11 +508,11 @@ mod tests {
         assert_eq!(s.finish_passed(1, 1, 1), None);
         s.start(80);
         let label = s.finish_passed(1_700_000_000, 40, 1).unwrap();
-        assert_eq!(label, "80 places, 40 min, 1 hitch");
+        assert_eq!(label, "80 cells, 40 min, 1 hitch");
         assert!(s.running.is_none());
         let last = s.last.as_ref().unwrap();
         assert!(last.passed());
-        assert_eq!(last.line(), "14 Nov · 80 places, 40 min, 1 hitch");
+        assert_eq!(last.line(), "14 Nov · 80 cells, 40 min, 1 hitch");
     }
 
     #[test]
