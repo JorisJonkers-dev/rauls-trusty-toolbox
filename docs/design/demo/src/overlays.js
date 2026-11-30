@@ -27,7 +27,8 @@ function menuHTML() {
   }
   if (m.id === 'pt') {
     const p = P(), r = p.bench[m.run], v = p.versions.find(x => x.id === r.vid), cur = v && v.id === p.cur;
-    items.push({ head: v ? `${esc(p.name)} · ${esc(vName(v))}` : `${esc(p.name)} · ${fdate(r.t)}` });
+    items.push({ head: `Profile · ${esc(p.name)}` });
+    items.push({ label: v ? `Version · ${esc(vName(v))}` : 'Version · not kept', icon: 'clock', act: 'noop', arg: '', dis: 1 });
     if (v) items.push({ label: v.summary, icon: 'info', act: 'noop', arg: '', dis: 1 });
     items.push({ label: `${fdate(r.t)} · ${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
     if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });

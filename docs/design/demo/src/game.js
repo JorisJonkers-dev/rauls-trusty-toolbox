@@ -43,6 +43,7 @@ const gsFile = (p, file) => { /* the lines of one file: set in Options, edited i
 const gsModFiles = p => GS_MODINIS.filter(m => p.mods.some(x => x.id === m[0] && x.on));
 const gsCtl = (p, f, off) => {
   const v = gsVal(p, f), dis = off ? ' disabled' : '';
+  if (f.id === 'cap') { const custom = !f.opts.includes(String(v)) || U.capEdit; return `<select class="inp" data-in="gfx" data-id="cap" data-val="${custom ? 'Custom…' : esc(v)}" data-k="gfx:cap" aria-label="${f.label}"${dis}>${[...f.opts, 'Custom…'].map(o => `<option>${o}</option>`).join('')}</select>${custom ? `<input type="number" class="inp" style="width:84px" min="20" max="500" step="1" value="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-val="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-in="gsCap" data-k="gsCap" aria-label="Frame rate limit in fps"${dis}><span class="${U.capErr ? 'errc' : 'muted'}">${U.capErr || 'fps'}</span>` : ''}`; }
   if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}>${f.opts.map(o => `<option>${o}</option>`).join('')}</select>`;
   if (f.type === 'seg') { const s = seg(f.opts.map(o => [o, o]), v, 'gfxSeg', f.label); return (f.opts.reduce((a, o) => a.split(`data-arg="${o}"`).join(`data-arg="${f.id}:${o}"`).split(`data-k="gfxSeg:${o}"`).join(`data-k="gfxSeg:${f.id}:${o}"`), s)).replace(/<button/g, off ? '<button disabled' : '<button'); }
   if (f.type === 'sw') return sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
@@ -97,6 +98,7 @@ Object.assign(A, {
   gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const ini = { ...(p.gfx.ini || {}) }; delete ini[a]; p.gfx.ini = ini; recordVersion(p); U.focus = 'gsrow:' + a; toast(`${f.label} is back on the ${{ range: 'slider', sw: 'switch', select: 'list', seg: 'buttons' }[f.type]}`); commit(); },
   iniFile: a => { U.iniFile = a; U.hl = null; render(); }
 });
+IN.gsCap = v => { const n = +v; U.capDraft = v; if (!v.trim() || !Number.isInteger(n) || n < 20 || n > 500) { U.capErr = 'Use 20 to 500'; return render(); } U.capErr = ''; U.capEdit = false; P().gfx.cap = String(n); recordVersion(P()); commit(); };
 IN.gsRaw = (v, el) => {
   const p = P(), id = el.dataset.id;
   if (id.includes('|') && GS_FIELDS.some(f => id.startsWith(f.id + '|'))) { const [fid, key] = id.split('|'), f = GS_FIELDS.find(x => x.id === fid), i = f.keys.findIndex(k => k[2] === key); const cur = [...p.gfx.ini[fid]]; cur[i] = v; p.gfx.ini = { ...p.gfx.ini, [fid]: cur }; }

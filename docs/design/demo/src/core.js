@@ -120,14 +120,14 @@ function seedVersions(p, sd) {
   const drop = { vplus: 'lrf', beaut: 'wfo', hard: 'tt' }[sd.id];
   const first = clone(full); first.mods.find(m => m.id === drop).on = false;
   const tAdd = { vplus: 6, beaut: 5, hard: 3 }[sd.id];
-  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First setup', summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
+  const v1 = { id: 'v' + uid(), t: now - 10 * DAY, name: 'First version', summary: `Started with ${first.mods.filter(m => m.on).length} mods on`, snap: first };
   const v2 = { id: 'v' + uid(), t: now - tAdd * DAY, name: `${CAT[drop].name} on`, summary: `${CAT[drop].name} on`, snap: full };
   p.versions = [v1, v2]; p.cur = v2.id;
   const vAt = t => (t >= v2.t ? v2 : v1).id;
   p.bench.forEach(r => { r.vid = vAt(r.t); }); p.stab.forEach(r => { r.vid = vAt(r.t); });
   if (sd.id === 'hard') { const sg1 = sig({ ...p, ...first }, true); p.stable.push({ sig: sg1, t: now - 8 * DAY }); p.stab.unshift({ t: now - 8 * DAY, ok: true, cells: 40, crashes: 0, hitches: 3, mins: 20, ex: true, vid: v1.id }); }
 }
-function ensureVersions(p) { if (!p.versions || !p.versions.length) { const v = { id: 'v' + uid(), t: Date.now(), name: 'First setup', summary: p.mods.length ? `${plural(p.mods.length, 'mod')}` : 'Empty profile', snap: vsnap(p) }; p.versions = [v]; p.cur = v.id; } }
+function ensureVersions(p) { if (!p.versions || !p.versions.length) { const v = { id: 'v' + uid(), t: Date.now(), name: 'First version', summary: p.mods.length ? `${plural(p.mods.length, 'mod')}` : 'Empty profile', snap: vsnap(p) }; p.versions = [v]; p.cur = v.id; } }
 function vdiff(a, b) {
   const out = [], A = new Map(a.mods.map(m => [m.id, m])), B = new Map(b.mods.map(m => [m.id, m]));
   const add = b.mods.filter(m => !A.has(m.id)).length, rem = a.mods.filter(m => !B.has(m.id)).length;
@@ -237,8 +237,8 @@ function checks(p = P()) {
   if (fs === 'ok') L.push({ id: 'far', n: 'LOD', st: 'ok', t: 'Up to date' });
   else if (fs === 'building') L.push({ id: 'far', n: 'LOD', st: 'info', t: 'Building' });
   else L.push({ id: 'far', n: 'LOD', st: 'warn', t: fs === 'never' ? 'Not built' : 'Out of date', why: fs === 'never' ? 'Far away looks flat' : fs === 'stale-q' ? 'Quality changed' : 'Mods changed since the build', fix: [fs === 'never' ? 'Build LOD' : 'Rebuild LOD', 'farBuild', 'go'] });
-  if (stableNow(p)) L.push({ id: 'stab', n: 'Mod setup', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
-  else L.push({ id: 'stab', n: 'Mod setup', st: 'warn', t: 'Not tested yet', why: 'This exact setup has no stability test', fix: ['Run stability test', 'stabGo', ''] });
+  if (stableNow(p)) L.push({ id: 'stab', n: 'This version', st: 'ok', t: p.mods.length ? 'Tested stable' : 'Nothing to test' });
+  else L.push({ id: 'stab', n: 'This version', st: 'warn', t: 'Not tested yet', why: 'This version has no stability test', fix: ['Run stability test', 'stabGo', ''] });
   return L;
 }
 

@@ -54,7 +54,7 @@ A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.an
 A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; toast(`Switched to ${P().name}: mods, load order, settings, LOD and tests`); commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod off. Your installed mods are shared.</p>');
-A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable setups. Test history starts fresh.</p>');
+A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, settings, LOD and known stable versions. Test history starts fresh.</p>');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
 A.profDelete = () => confirmDlg(`Delete “${esc(P().name)}”?`, 'Its mod choices, load order, settings and test history go. Installed mod files stay for other profiles.', 'Delete profile', 'doDeleteProfile', '', true);
 A.doDeleteProfile = () => { const n = P().name; S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; toast(`Deleted ${n}. Now on ${P().name}`); commit(); };
@@ -116,7 +116,7 @@ A.lodManage = () => { const p = P(), b = p.far.built, ids = s => new Set(s.slice
 A.ttwPart = a => { const p = P(), on = (p.ttwParts || {})[a] === false, nm = { anchorage: 'Operation Anchorage', pitt: 'The Pitt', steel: 'Broken Steel', lookout: 'Point Lookout', zeta: 'Mothership Zeta' }[a]; if (!p.ttwOn) return toast('Switch TTW on first'); change(`${nm} ${on ? 'on' : 'off'}`, pp => { pp.ttwParts = { ...(pp.ttwParts || {}), [a]: on }; }, { event: `${nm} turned ${on ? 'on' : 'off'}` }); };
 A.ttwToggle = () => { const on = !P().ttwOn; change(`TTW ${on ? 'on' : 'off'}`, p => { p.ttwOn = on; }, { event: `TTW turned ${on ? 'on' : 'off'}` }); };
 A.ttwCheck = () => job('ttwcheck', 1500, () => { toast(S.g.ttwUpdate ? 'TTW 3.4.1 is ready' : `TTW ${S.g.ttwVer} is the newest`); }, { label: 'Checking TTW' });
-A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); toast('Hidden until the mod setup changes'); commit(); };
+A.recDismiss = () => { const p = P(); p.dismissed.push(sig(p)); toast('Hidden until this profile changes'); commit(); };
 A.stabShow = () => nav('stab');
 
 /* install a mod */
@@ -259,7 +259,7 @@ A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML
 A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { commit(); }, { label: 'Doctor' }); };
 
 /* settings */
-IN.gfx = (v, el) => { P().gfx[el.dataset.id] = v; recordVersion(P()); toast(`Saved for ${P().name}`); commit(); };
+IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +P().gfx.cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } P().gfx[el.dataset.id] = v; recordVersion(P()); toast(`Saved for ${P().name}`); commit(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); P().gfx[k] = v; recordVersion(P()); commit(); };
 A.gfxVsync = () => { P().gfx.vsync = !P().gfx.vsync; recordVersion(P()); commit(); };
 A.engChan = a => { S.g.engChan = a; toast(a === 'rolling' ? 'Engine channel: Rolling' : 'Engine channel: Stable'); commit(); };
@@ -428,7 +428,7 @@ A.doRevert = a => {
   toast(`Now on ${vName(v)}`); commit();
 };
 /* a version is made only when the player saves */
-A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); toast(`Updated ${vName(v)}`); commit(); };
+A.vUpdate = () => { const p = P(), v = p.versions.find(x => x.id === p.cur); saveVersion(p, null); toast('Saved'); commit(); };
 A.vNew = () => nameDlg('Save as new version', '', 'Save version', 'verNew', '<p>The current mods, order and game settings are kept under this name. The version you were on stays as it was.</p>');
 A.ptInspect = a => { U.menu = null; U.vexp = a; U.focus = 'vexp:' + a; nav('vers'); };
 A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pt', run: +a, anchor, fresh: true }; render(); };
@@ -437,7 +437,7 @@ A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor ===
 mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); gameHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
 
 /* start */
-A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your setup is saved.', 'Quit', 'quitDo', '');
+A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your profiles are saved.', 'Quit', 'quitDo', '');
 A.quitDo = () => { U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
 A.reopen = () => location.reload();
 document.getElementById('tbi').innerHTML = ic('app', 16);
