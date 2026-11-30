@@ -81,9 +81,9 @@ function seedProfile(sd) {
     stable: [], dismissed: [], bench: [], stab: [], pics: [], events: [], created: now - 12 * DAY, example: true };
   const n = sd.bench.length;
   sd.bench.forEach((avg, i) => p.bench.push({ t: now - (n - i) * 2 * DAY, avg, low: Math.round(avg * 0.64), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), ex: true }));
-  if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul added' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
+  if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul installed' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
   if (sd.id === 'vplus') p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' });
-  if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders added' });
+  if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders installed' });
   if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 20, ex: true }); }
   else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 11, where: 'Freeside', ex: true });
   seedVersions(p, sd);
@@ -308,8 +308,8 @@ function checks(p = P()) {
   L.push(storeLow() ? { id: 'store', n: 'Toolbox storage', st: 'warn', t: `${S.g.storeFree} GB free`, why: 'Low on space', fix: ['Free up space…', 'cleanCache', ''] } : { id: 'store', n: 'Toolbox storage', st: 'ok', t: 'OK', chip: `${S.g.storeFree} GB free` });
   L.push(S.g.scen.engine ? { id: 'engine', n: 'Engine', st: 'fail', t: 'Damaged', why: '3 engine files changed', fix: ['Repair engine', 'repairEngine', ''] } : { id: 'engine', n: 'Engine', st: 'ok', t: 'OK', chip: S.g.engine });
   if (!p.ttwOn) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Not used' });
-  else if (!S.g.ttwInstalled) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'warn', t: 'Not added', why: 'This profile uses TTW', fix: ['Add TTW…', 'ttwStart', ''] });
-  else L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Added', chip: S.g.ttwVer });
+  else if (!S.g.ttwInstalled) L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'warn', t: 'Not installed', why: 'This profile uses TTW', fix: ['Install TTW…', 'ttwStart', ''] });
+  else L.push({ id: 'ttw', n: 'Tale of Two Wastelands', st: 'ok', t: 'Installed', chip: S.g.ttwVer });
   L.push({ id: 'mods', n: 'Mods', st: 'ok', t: 'OK', chip: `${on} of ${p.mods.length} enabled` });
   if (mm.length) L.push({ id: 'load', n: 'Load order', st: 'fail', t: 'Missing master', why: `${mm[0][0]} requires ${mm[0][1]}`, fix: ['Show load order', 'nav', 'load'] });
   else if (ooo) L.push({ id: 'load', n: 'Load order', st: 'warn', t: `${ooo} out of order`, why: 'Not sorted', fix: ['Sort…', 'sortGo', ''] });

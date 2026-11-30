@@ -1,11 +1,11 @@
-# User stories: pages (Load order, LOD, Add TTW, System, Doctor, Settings)
+# User stories: pages (Load order, LOD, Install TTW, System, Doctor, Settings)
 
 Source of truth: `../design/demo/src/pages.js`, `actions.js`, `core.js` (checks, farState, jobs), `extras.js` (LOD settings
 advanced part), `overlays.js` (dialogs). Gherkin: `redesign/features/pages.feature`.
 Game settings (US-GAME-…) are in `game-settings.md`; Versions and profiles (US-VERS-…) in `versions.md`.
 
 Shared setup used by every story: the demo's first-run wizard is run once, so the state is the profile Hardcore
-(7 of 344 mods enabled, TTW added). Where a story needs TTW not added or a LOD that is not built, it says so.
+(7 of 344 mods enabled, TTW installed). Where a story needs TTW not installed or a LOD that is not built, it says so.
 Screens marked (new) are not captured yet.
 
 ---
@@ -163,13 +163,13 @@ Demo handlers: lodAdvancedHTML, lodAdvHooks, A.fineUndo
 
 ---
 
-## Add Tale of Two Wastelands (TTW flow)
+## Install Tale of Two Wastelands (TTW flow)
 
 ### US-PAGES-16 Start TTW from Installed and see Fallout 3 found
 As a player who skipped TTW in setup, I want to add it from Installed, and see whether Fallout 3 is found.
 Acceptance:
-- The TTW group on Installed shows "Not added" and "Add…".
-- "Add…" opens "Add Tale of Two Wastelands" at "Step 1 of 4" with the steps "Fallout 3", "TTW file", "Install" and "Done".
+- The TTW group on Installed shows "Not installed" and "Install…".
+- "Install…" opens "Install Tale of Two Wastelands" at "Step 1 of 4" with the steps "Fallout 3", "TTW file", "Install" and "Done".
 - When Fallout 3 is found, the step reads "Found" and "Next: TTW file" is enabled.
 Screens: 26-ttw-step1 (new)
 Demo handlers: A.ttwStart, PAGES.ttw
@@ -205,7 +205,7 @@ As a player, I want to watch the TTW install and be told when it is in my mods.
 Acceptance:
 - "Install" shows a card with a stage ("Checking the Fallout 3 files", "Converting sound", "Building archives", "Patching plugins", "Adding TTW to your mods"), "<n> % · about <n> min left" and the bar.
 - "Cancel" stops the install with no toast; the step "Install" is shown again.
-- When it finishes: the banner "Tale of Two Wastelands <version> is in your mods" ("Enable or disable it per profile in Installed."), the toast "Tale of Two Wastelands added", and "Done" returns to "Installed".
+- When it finishes: the banner "Tale of Two Wastelands <version> is in your mods" ("Enable or disable it per profile in Installed."), the toast "Tale of Two Wastelands installed", and "Done" returns to "Installed".
 Screens: 32-ttw-installing (new), 33-ttw-added (new)
 Demo handlers: A.ttwInstall, A.cancelJob, A.ttwClose
 
@@ -323,7 +323,7 @@ Demo handlers: A.gset
 As a player, I want the update check setting, the TTW row and a way to start over.
 Acceptance:
 - The "UPDATES" section (folded at first) has "Check for updates when System opens" with "At most once every 5 minutes." and "Engine channel" (Stable or Rolling).
-- The row "Tale of Two Wastelands" reads "Added" with "Show in Installed" (or "Not added" with "Add…", which opens the TTW flow at "Step 1 of 4").
+- The row "Tale of Two Wastelands" reads "Installed" with "Show in Installed" (or "Not installed" with "Install…", which opens the TTW flow at "Step 1 of 4").
 - "Start setup again…" asks "Start setup again?"; "Cancel" changes nothing.
 Screens: 52-settings-updates (new)
 Demo handlers: A.nav('mods'), A.ttwStart, A.resetAll

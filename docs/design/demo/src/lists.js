@@ -46,7 +46,7 @@ function seedList(sd) {
   const groups = LIB.map(([title]) => ({ id: title, title }));
   const mods = LIB.flatMap(([title, ids]) => ids.filter(id => sd.on.includes(id)).map(id => ({ id, name: CAT[id].name, g: title, on: true, why: '', src: 'nexus', ver: CAT[id].ver, size: CAT[id].size, file: `${id}-${CAT[id].ver}.7z`, note: '', q: 0 })));
   mods.forEach((m, i) => { m.pos = i + 1; });
-  return (SEEDL[sd.id] = { id: sd.id, name: sd.name, desc: sd.blurb, ttw: !!sd.ttw, bundled: true, seed: true, groups, mods });
+  return (SEEDL[sd.id] = { id: sd.id, name: sd.name, desc: sd.blurb, ttw: !!sd.ttw, bundled: true, seed: true, open: sd.open, groups, mods });
 }
 let SEEDL = {};
 const wizHasMods = w => w.prof === 'mimport' || SEED.some(x => x.id === w.prof);
@@ -72,7 +72,7 @@ function wizSetupEnter(w) {
 function wizSetupRestore(w, id) { if (w.snap && w.snap[id]) { Object.assign(prof(id), w.snap[id]); delete w.snap[id]; } }
 function seedAdd(L, m, pid) {
   const p = prof(pid) || P(); if (p.mods.some(x => x.id === m.id)) return;
-  let g = p.groups.find(x => x.name === m.g); if (!g) { g = { id: uid(), name: m.g, open: false }; const ui = p.groups.findIndex(x => x.id === 'ug'); p.groups.splice(ui < 0 ? p.groups.length : ui, 0, g); }
+  let g = p.groups.find(x => x.name === m.g); if (!g) { g = { id: uid(), name: m.g, open: !!(L.open || []).includes(m.g) }; const ui = p.groups.findIndex(x => x.id === 'ug'); p.groups.splice(ui < 0 ? p.groups.length : ui, 0, g); }
   p.mods.push({ id: m.id, on: !!m.on, g: g.id, at: Date.now(), opts: m.id === 'b42' ? ['3D scopes', 'Weapon Mods Expanded patch'] : [] });
   CAT[m.id].plugins.forEach(pl => { if (!p.plugins.some(x => x.f === pl[0])) p.plugins.push({ f: pl[0], on: true }); });
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
@@ -242,7 +242,7 @@ function mlPlanParts(p, L) {
   const ready = c.ready - c.failed - c.asks, canGo = !need && !running && ready > 0;
   /* banners and the run card */
   let top = mlRunBanner(p);
-  if (need) top += `<div class="banner warn" role="note"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">${esc(L.name)} requires Tale of Two Wastelands</div><div class="bs">${ttwNo ? 'Add it first, then install the collection.' : 'Enable TTW for this profile first.'}</div></div><div class="ba">${ttwNo ? btn('Add TTW…', { k: 'primary', icon: 'plus', act: 'ttwStart', arg: '' }) : btn('Enable TTW', { k: 'primary', act: 'ttwToggle', arg: '' })}</div></div>`;
+  if (need) top += `<div class="banner warn" role="note"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">${esc(L.name)} requires Tale of Two Wastelands</div><div class="bs">${ttwNo ? 'Install TTW first, then install the collection.' : 'Enable TTW for this profile first.'}</div></div><div class="ba">${ttwNo ? btn('Install TTW…', { k: 'primary', icon: 'plus', act: 'ttwStart', arg: '' }) : btn('Enable TTW', { k: 'primary', act: 'ttwToggle', arg: '' })}</div></div>`;
   if (!L.mods.length) top += `<div class="empty">This collection has no mods.</div>`;
   top += mlRunCard(L, p, mine, c) + (typeof nxPrompt === 'function' ? nxPrompt(L, c, mine) : '');
   const waiting = Object.entries(UM.wait).filter(([k, v]) => k.startsWith(L.id + ':') && v === 'waiting').length;
@@ -253,7 +253,7 @@ function mlPlanParts(p, L) {
   const bar = `<div class="bar">${srch('Search the collection', 'Search the collection', q, 'mlq', 'in:mlq')}${seg([['all', `All ${c.all}`], ['ready', `Ready ${c.ready}`], ['missing', `To download ${c.missing}`], ['present', `Present ${c.present}`], ['off', `Disabled ${c.off}`]], filt, 'mlFilt', 'Filter the collection')}</div>`;
   const openN = Math.min(10, L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).length);
   const nxb = typeof nxPlanActions === 'function' ? nxPlanActions(L, c, mine, need) : '';
-  const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(`Enable all for ${p.name}`, { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Add Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
+  const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(`Enable all for ${p.name}`, { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Install Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
   return { head, top, tiles, bar, secs, none, actsH, openN, nxb, canGo, ready, running, c };
 }
 function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + x.tiles + x.bar + x.secs + x.none); }

@@ -41,7 +41,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await ev(() => change('TTW', p => { p.ttwParts = { ...(p.ttwParts || {}), pitt: false }; }));  // TTW part
   await ev(() => change('TTW on', p => { p.ttwOn = !p.ttwOn; }));       // TTW
   const k = await kinds();
-  for (const want of ['Mods added', 'Mods removed', 'Enabled or disabled', 'Load order', 'Groups', 'Plugins', 'LOD settings', 'Tale of Two Wastelands'])
+  for (const want of ['Mods installed', 'Mods removed', 'Enabled or disabled', 'Load order', 'Groups', 'Plugins', 'LOD settings', 'Tale of Two Wastelands'])
     ok(k.includes(want), `the change made shows as "${want}"`);
   ok(await ev(() => !!P().pending), 'the profile is marked as changed');
   await shot('every-kind');
@@ -51,8 +51,8 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   // one line's own undo takes back just that line
   const before = (await lines()).length;
   await ev(() => A.vlineUndo('add:tst-mod'));
-  ok(!(await ev(() => P().mods.some(m => m.id === 'tst-mod'))), 'the undo of "Mods added" takes that mod out');
-  ok((await lines()).length === before - 1 && !(await ev(() => vchanges(P()).groups.some(g => g.kind === 'Mods added'))), 'and only that line goes');
+  ok(!(await ev(() => P().mods.some(m => m.id === 'tst-mod'))), 'the undo of "Mods installed" takes that mod out');
+  ok((await lines()).length === before - 1 && !(await ev(() => vchanges(P()).groups.some(g => g.kind === 'Mods installed'))), 'and only that line goes');
   await ev(() => A.vlineUndo('add:tst-mod')).catch(() => {});
   await ev(() => change('Added', p => p.mods.push({ id: 'tst-mod', on: true, g: P().groups[0].id, at: Date.now(), opts: [] })));
 

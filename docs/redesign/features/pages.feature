@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Area: pages (Load order, LOD and LOD settings, Add Tale of Two Wastelands, System, Doctor, Settings)
+# Area: pages (Load order, LOD and LOD settings, Install Tale of Two Wastelands, System, Doctor, Settings)
 # Source stories: redesign/stories/pages.md. Exact UI text in quotes. Game settings are in game-settings.feature,
 # Versions and profiles in versions.feature.
-# Background is the demo state after first-run setup: profile "Hardcore" (7 of 344 mods enabled, TTW added).
+# Background is the demo state after first-run setup: profile "Hardcore" (7 of 344 mods enabled, TTW installed).
 
 Feature: Load order
   Background:
@@ -170,23 +170,23 @@ Feature: LOD settings
     When I click "Restore defaults" and confirm "Restore defaults"
     Then "Undo restore" brings the changed settings back
 
-Feature: Add Tale of Two Wastelands
+Feature: Install Tale of Two Wastelands
   Background:
-    Given Raul's Toolbox is set up with the profile "Hardcore" and Tale of Two Wastelands is not added
+    Given Raul's Toolbox is set up with the profile "Hardcore" and Tale of Two Wastelands is not installed
     And I am on the "Installed" page
 
   @US-PAGES-16
   Scenario: Start TTW from Installed and see Fallout 3 found
-    Then the TTW group shows "Tale of Two Wastelands" with "Not added" and "Add…"
-    When I click "Add…"
-    Then the page "Add Tale of Two Wastelands" shows "Step 1 of 4"
+    Then the TTW group shows "Tale of Two Wastelands" with "Not installed" and "Install…"
+    When I click "Install…"
+    Then the page "Install Tale of Two Wastelands" shows "Step 1 of 4"
     And the step "Fallout 3" reads "Found"
     And "Next: TTW file" is enabled
 
   @US-PAGES-17
   Scenario: Fallout 3 not found, then Find and Browse
     Given Fallout 3 is not found
-    When I click "Add…"
+    When I click "Install…"
     Then "Fallout 3" reads "Not found" with "No Fallout 3 folder found"
     And "Next: TTW file" is disabled
     When I click "Find"
@@ -225,7 +225,7 @@ Feature: Add Tale of Two Wastelands
     Then the install stops with no toast and I am on step "Install" again
     When I click "Install" and wait for it to finish
     Then the banner reads "Tale of Two Wastelands 3.4 is in your mods"
-    And a toast reads "Tale of Two Wastelands added"
+    And a toast reads "Tale of Two Wastelands installed"
     When I click "Done"
     Then I am on the "Installed" page
 
@@ -351,7 +351,7 @@ Feature: Settings
   Scenario: Updates setting, TTW row and start setup again
     When I open the section "UPDATES"
     Then "Check for updates when System opens" says "At most once every 5 minutes."
-    And the "Tale of Two Wastelands" row reads "Added" with "Show in Installed"
+    And the "Tale of Two Wastelands" row reads "Installed" with "Show in Installed"
     When I click "Start setup again…"
     Then the dialog "Start setup again?" is shown
     When I click "Cancel"

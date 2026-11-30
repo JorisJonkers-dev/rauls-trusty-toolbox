@@ -11,7 +11,7 @@ Status words:
 
 - **shown** means a demo screen shows it. The F-ids are in `FUNCTIONALITY.md`.
 - **new in this change** means it was added to the demo with the collections work.
-- **missing** means a player needs it and the demo does not show it yet; the reason it was not added is in the last column.
+- **missing** means a player needs it and the demo does not show it yet; the reason it was not installed is in the last column.
 - **CLI only on purpose** means the command is for developers, scripts or a terminal, and the player's window does not need it.
 - **not in raul yet** means the demo shows the design first (the demo comes before the app) and `raul` does not do it yet.
 
@@ -36,7 +36,7 @@ Status words:
 | `setup --restart` | Settings > Advanced "Start setup again…" | shown (F-SETUP-10) |
 | `setup --import-mo2` | Setup step 6 (profile): "Import a profile…" under the cards: folder and profile, copy-only, progress, result with what was left out, and the refusals | new in this change (F-EXTRA-09) |
 | `setup --mod <archive>` | Install mod… on Installed | shown (F-INSTALL-01) |
-| `ttw` | Add Tale of Two Wastelands, four steps; step 2 now also finds or watches the Downloads folder (scenario "TTW file not in Downloads") | shown (F-TTW-01 to F-TTW-05); the Downloads watch is new in this change (F-EXTRA-06) |
+| `ttw` | Install Tale of Two Wastelands, four steps; step 2 now also finds or watches the Downloads folder (scenario "TTW file not in Downloads") | shown (F-TTW-01 to F-TTW-05); the Downloads watch is new in this change (F-EXTRA-06) |
 | `lod plan`, `lod estimate`, `lod generate` | LOD page: Build, estimate, progress, details | shown (F-LOD-01 to F-LOD-07) |
 | `lod mods` | Installed: the row `Generated LOD (<profile>)` with the `Generated` tag, `LOD out of date` or `LOD may be out of date`, and its switch | new in this change (F-EXTRA-08) |
 | `lod settings show/set/unset/reset` | LOD settings: Fine-tune, Restore defaults | shown (F-LOD-05) |

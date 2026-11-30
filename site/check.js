@@ -244,14 +244,17 @@ async function main() {
   await click(act("wizNext")); await waitText("Found"); await click(act("wizNext")); await click(act("wizNext"));
   await click(act("wizEngine")); await waitText("Installed", 20000); await click(act("wizNext"));
   await waitText("Found", 8000);
-  await showMe("setup-ttw", "Add TTW");
-  ok(!(await isDone("setup-ttw")), "the TTW setup step is not ticked before TTW is added");
-  await click(act("wizTtw", "add")); await waitText("added", 20000); await expectTick("setup-ttw");
+  await showMe("setup-ttw", "Install TTW");
+  ok(!(await isDone("setup-ttw")), "the TTW setup step is not ticked before TTW is installed");
+  await click(act("wizTtw", "add")); await waitText("installed", 20000); await expectTick("setup-ttw");
   await click(act("wizNext"));
-  await showMe("setup-mods", "Beautiful list");
+  await showMe("setup-mods", "Beautiful");
   ok(!(await isDone("setup-mods")), "the Mods setup step is not ticked before the Mods step is reached");
-  await click(act("wizProf", "mlist")); await click(act("wizNext")); await waitText("Mods"); await expectTick("setup-mods");
+  await click(act("wizProf", "beaut")); await click(act("wizNext")); await waitText("Mods"); await expectTick("setup-mods");
   await click(act("wizBack")); await click(act("wizProf", "hard")); await click(act("wizNext"));
+  /* Hardcore's mods are installed on the Mods step (the files are taken as in the demo's own walk), then LOD and Finish */
+  await dev(() => { wizListOf(S.wiz).mods.forEach(m => { MLS().dl["hard:" + m.id] = "ready"; }); render(); }); await settle();
+  await click(act("mlInstall")); await click(act("mlGo")); await waitText("mods installed", 20000); await click(act("wizNext"));
   await click(act("wizFar", "later")); await click(act("wizNext")); await click(act("wizFinish"));
   await expectTick("setup");
   await page.waitForTimeout(300);
@@ -327,6 +330,8 @@ async function main() {
   await page.keyboard.press("Escape"); await settle();
   await click(act("mlOpen", "beautiful")); await settle();
   await showMe("collone", "Enable");
+  /* the profile's collection mods are all turned off, so that enabling one and then all have something to do */
+  await dev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); L.mods.forEach((x) => { const pm = c.st.get(x.id) === "present" && mlProfMod(P(), x); if (pm) pm.on = false; }); render(); }); await settle();
   const one = await dev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); const m = L.mods.find((x) => c.st.get(x.id) === "present" && mlProfMod(P(), x) && !mlProfMod(P(), x).on); return m ? [m.id, m.g] : null; });
   ok(!!one, "the Beautiful collection has a mod this profile has but has not enabled");
   if (!(await demo.locator(act("mlModToggle", one[0])).count())) await click(act("mlFold", one[1]));
@@ -337,6 +342,7 @@ async function main() {
 
   /* 18 sort */
   await showMe("sort");
+  await dev(() => { P().plugins.reverse(); render(); }); await settle(); /* out of order, so the sort has something to do */
   await click(act("nav", "load")); await click(act("sortGo")); await settle(300);
   ok(!(await isDone("sort")), "sort step ticked by the preview alone");
   await click(act("sortApply"));

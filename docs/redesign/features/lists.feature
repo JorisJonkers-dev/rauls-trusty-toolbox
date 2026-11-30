@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Area: lists (Collections, the Nexus key, import and export, the extras)
 # Source stories: redesign/stories/lists.md. Exact UI text in quotes.
-# Background is the demo state after setup: TTW added, a profile "Mine" with its mods off.
+# Background is the demo state after setup: TTW installed, a profile "Mine" with its mods off.
 # The Nexus check says "Premium" unless a test situation (Ctrl+Shift+D) says otherwise.
 
 Feature: Collections
   Background:
-    Given Raul's Toolbox is set up with the profile "Mine" and TTW added and on
+    Given Raul's Toolbox is set up with the profile "Mine" and TTW installed and on
     And I am on the Collections page
 
   @US-LISTS-01
@@ -37,9 +37,9 @@ Feature: Collections
 
   @US-LISTS-04
   Scenario: A collection that needs Tale of Two Wastelands
-    Given TTW is not added
+    Given TTW is not installed
     When I open "Beautiful"
-    Then "Beautiful requires Tale of Two Wastelands" offers "Add TTW…" and "Install" is off
+    Then "Beautiful requires Tale of Two Wastelands" offers "Install TTW…" and "Install" is off
 
   @US-LISTS-05
   Scenario: Know what an install changes
@@ -278,7 +278,7 @@ Feature: Import and export
 
   @US-IMPORT-04
   Scenario: A collection that needs TTW
-    Given TTW is not added
+    Given TTW is not installed
     When I check "example-ttw.toml"
     Then "It requires Tale of Two Wastelands" is shown and "Install now…" is off but "Keep in My collections" works
 
@@ -303,7 +303,7 @@ Feature: The extras
   @US-EXTRA-01
   Scenario: Add-ons made by raul
     When I install "Street Lights TTW"
-    Then a toast says "Raul added its add-on Raul Small Lamp Glow" and its row says "Made by raul"
+    Then a toast says "Raul installed its add-on Raul Small Lamp Glow" and its row says "Made by raul"
     When I switch it off and install again
     Then it stays off
     When I remove it
@@ -339,7 +339,7 @@ Feature: The extras
   Scenario: Find the TTW file in Downloads
     Given the test situation "TTW file not in Downloads"
     When I am on step 2 of the TTW page
-    Then I see "Not found" with "Browse…" and "Find" and "Add TTW" is off
+    Then I see "Not found" with "Browse…" and "Find" and "Install TTW" is off
     When I click "Find"
     Then I see "Watching Downloads" and "Waiting for the file"
     And then the toast reads "arrived in your Downloads" and the row reads "Found"

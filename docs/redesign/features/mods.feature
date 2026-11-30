@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Mods area: the Installed page (no tabs), its groups, mod details, removal and install.
-# Walked against the demo on the Hardcore profile (7 of 344 enabled, TTW added). Stories: redesign/stories/mods.md.
+# Walked against the demo on the Hardcore profile (7 of 344 enabled, TTW installed). Stories: redesign/stories/mods.md.
 # Collections, Versions, Stability tests, Benchmarks and Side by side are their own pages (see versions, tests, lists).
 
 Feature: Installed mods
@@ -63,12 +63,12 @@ Feature: Installed mods
     And the details offer "Update TTW…"
 
   @US-MODS-06
-  Scenario: TTW that was never added offers Add
+  Scenario: TTW that was never installed offers Add
     Given TTW was skipped in setup
-    Then the TTW group shows "Not added" and "Add…"
+    Then the TTW group shows "Not installed" and "Install…"
     And there is no TTW switch
-    When I press "Add…"
-    Then I see the page "Add Tale of Two Wastelands"
+    When I press "Install…"
+    Then I see the page "Install Tale of Two Wastelands"
 
   @US-MODS-07
   Scenario: Create a group
@@ -320,7 +320,7 @@ Feature: Installed mods
 
   @US-MODS-33
   Scenario: The Tale of Two Wastelands group lists its DLC switches
-    Given Tale of Two Wastelands is added
+    Given Tale of Two Wastelands is installed
     Then the group shows the rows "Operation Anchorage", "The Pitt", "Broken Steel", "Point Lookout" and "Mothership Zeta" with "Fallout 3 DLC"
     And the rows "Fallout 3" and "TTW core files" show "Always enabled with TTW"
     When I switch "Broken Steel" off

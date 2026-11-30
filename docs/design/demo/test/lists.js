@@ -22,7 +22,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   const scen = async k => { await pg.keyboard.press('Control+Shift+D'); await w(100); await click(act('scen', k)); await pg.keyboard.press('Escape'); await w(100); };
   const scenOn = k => ev(k => !!S.g.scen[k], k);
   const fresh = async () => { await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload(); await w(200); };
-  /* a started app on Beautiful with TTW added, on the Collections page */
+  /* a started app on Beautiful with TTW installed, on the Collections page */
   const ready = async (o = {}) => { await fresh(); await ev(o => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'empty', far: 'later', q: 'balanced' }; S.g.bseed = 1; /* the example Beautiful profile is not filled by this walk */ A.wizFinish(); U.toasts = []; P().name = 'Mine'; U.page = 'colls'; if (!o.noTtw) P().ttwOn = true; commit(); }, o); await w(250); };
   const openBeautiful = async () => { await click(act('mlOpen', 'beautiful')); await w(200); };
   const modsOn = () => ev(() => P().mods.length);
@@ -42,7 +42,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await ev(() => { UM.open = 'beautiful'; A.nav('colls'); }); await w(300);
   ok(await has('Beautiful') && await has('requires Tale of Two Wastelands'), 'the plan of the collection is open and says it requires TTW');
   ok(await ev(() => P().name === 'Beautiful' && P().mods.length === 0), 'Beautiful starts with no mods until the collection installs, and keeps its name');
-  ok(await pg.locator(act('mlInstall')).isDisabled(), 'Install is off while TTW is not added');
+  ok(await pg.locator(act('mlInstall')).isDisabled(), 'Install is off while TTW is not installed');
   await crop('plan-needs-ttw');
   await click(act('mlBack')); ok(await has('Bundled with the Toolbox'), 'back goes to the lists');
 
@@ -143,10 +143,10 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => S.g.ml.run.state === 'stopped' && /closed/.test(S.g.ml.run.reason)), 'a run that was running at a restart comes back as stopped, with its reason');
   await ev(() => { U.page = 'colls'; render(); }); await w(100); ok(await has('Install of Beautiful stopped') && await has('Show'), 'the choose view shows the stopped run');
 
-  // ---------- TTW not added ----------
+  // ---------- TTW not installed ----------
   await ready({ noTtw: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await openBeautiful();
-  ok(await has('Add TTW…') && await pg.locator(act('mlInstall')).isDisabled(), 'a list that needs TTW says so, offers Add TTW and blocks Install'); await crop('needs-ttw-not-added');
-  await ev(() => { S.g.ttwInstalled = true; commit(); }); await w(150); ok(await has('Enable TTW'), 'TTW added but off in this profile: Turn TTW on'); await click(act('ttwToggle')); ok(!(await has('requires Tale of Two Wastelands')), 'turning TTW on clears the banner');
+  ok(await has('Install TTW…') && await pg.locator(act('mlInstall')).isDisabled(), 'a list that needs TTW says so, offers Install TTW and blocks Install'); await crop('needs-ttw-not-added');
+  await ev(() => { S.g.ttwInstalled = true; commit(); }); await w(150); ok(await has('Enable TTW'), 'TTW installed but off in this profile: Turn TTW on'); await click(act('ttwToggle')); ok(!(await has('requires Tale of Two Wastelands')), 'turning TTW on clears the banner');
 
   // ---------- D2: the Nexus key ----------
   await ready();
@@ -239,7 +239,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
 
   // ---------- D4 ----------
   await ready({}); await ev(() => { U.page = 'mods'; render(); }); await w(100);
-  await click(act('install')); await ev(() => { const i = ARCH.findIndex(a => a.mod === 'slt'); U.dlg.sel = i; render(); }); await click(act('instNext')); ok(await has('Street Lights TTW'), 'install: the archive is in the picker'); await click(act('instGo')); await waitText('Raul added its add-on', 6000); await w(300);
+  await click(act('install')); await ev(() => { const i = ARCH.findIndex(a => a.mod === 'slt'); U.dlg.sel = i; render(); }); await click(act('instNext')); ok(await has('Street Lights TTW'), 'install: the archive is in the picker'); await click(act('instGo')); await waitText('Raul installed its add-on', 6000); await w(300);
   ok(await ev(() => !!P().mods.find(m => m.id === 'rlg')) && await has('Made by raul'), 'add-ons: raul adds its add-on and the row says Made by raul'); await ev(() => { U.open.rlg = true; render(); }); await w(100); await crop('addon-made-by-raul');
   ok(await has('Switch it off and it stays off'), 'add-ons: the details say it stays off when you switch it off');
   await click(act('modToggle', 'rlg')); ok(await ev(() => P().mods.find(m => m.id === 'rlg').on === false), 'add-ons: it can be switched off');

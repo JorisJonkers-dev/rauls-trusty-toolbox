@@ -11,7 +11,7 @@ You need your own copy of Fallout: New Vegas. raul ships no game files.
 ## What it does for you
 
 1. Finds your game.
-2. Adds Tale of Two Wastelands, if you want it. This is optional.
+2. Installs Tale of Two Wastelands, if you want it. This is optional.
 3. Installs your mods and keeps a list of which are on.
 4. Sorts the load order, so mods that need each other load in the right order.
 5. Builds the distant view, so far-away land matches your mods.

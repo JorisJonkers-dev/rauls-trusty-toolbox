@@ -37,7 +37,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('wizNext')); await shot('wizard-4-engine');
   await click(act('wizEngine')); await pg.waitForTimeout(1500); await shot('wizard-4-engine-installing'); await waitText('Installed'); await click(act('wizNext'));
   await waitText('Found', 5000); await shot('wizard-5-ttw');
-  await click(act('wizTtw', 'add')); await pg.waitForTimeout(2000); await shot('wizard-5-ttw-installing'); await waitText('added', 10000); await shot('wizard-5-ttw-added');
+  await click(act('wizTtw', 'add')); await pg.waitForTimeout(2000); await shot('wizard-5-ttw-installing'); await waitText('installed', 10000); await shot('wizard-5-ttw-added');
   await click(act('wizNext')); await shot('wizard-6-profile'); await click(act('wizProf', 'hard')); await click(act('wizNext'));
   /* Hardcore's mods are installed in the Mods step before LOD */
   await shot('wizard-7-mods-hardcore'); await ev(() => { wizListOf(S.wiz).mods.forEach(m => { MLS().dl['hard:' + m.id] = 'ready'; }); render(); });
@@ -134,7 +134,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('profMenu', 'top')); await click('.menu [data-act="profDelete"]'); await shot('profile-delete-confirm'); await click('[data-k="dlgok"]');
   await click(act('profMenu', 'top')); await click('.menu [data-act="profNew"]'); await pg.fill('#nameIn', 'Fresh start'); await click(act('nameOk')); await click(act('nav', 'mods')); await shot('installed-empty-profile');
 
-  // ---- TTW flow from Not added: reset TTW
+  // ---- TTW flow from Not installed: reset TTW
   await pg.evaluate(() => { S.g.ttwInstalled = false; S.g.scen.fo3 = true; commit(); });
   await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
   await click(act('nav', 'mods')); await shot('installed-ttw-not-added');
@@ -174,7 +174,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // skip TTW + later LOD path
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext'));
   await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'vplus')); await click(act('wizNext')); await click(act('wizModsLater')); await click(act('wizNext')); await click(act('wizFinish'));
-  await shot('home-skipped-ttw-later-lod'); await click(act('nav', 'mods')); ok((await text()).includes('Not added'), 'TTW not added after skip');
+  await shot('home-skipped-ttw-later-lod'); await click(act('nav', 'mods')); ok((await text()).includes('Not installed'), 'TTW not installed after skip');
   await click(act('nav', 'far')); ok((await text()).includes('Not built'), 'LOD not built after later');
   // reduced motion
   await pg.emulateMedia({ reducedMotion: 'reduce' }); await click(act('farBuild', '')); await pg.waitForTimeout(800); await shot('lod-building-reduced-motion');
@@ -235,7 +235,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ready(); await ev(() => { const p = P(); p.mods.push({ id: 'war', on: true, g: 'ug', at: Date.now(), opts: [] }); p.mods.push({ id: 'tld', on: true, g: 'ug', at: Date.now(), opts: [] }); commit(); }); await w(100);
   await click(act('mlExport')); await pg.fill('#expName', 'My share'); await pic('export-form'); await click('[data-act="mlExpGo"]'); await waitText('my-share.toml', 4000); await pic('export-done'); await pg.keyboard.press('Escape');
   // the extras
-  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul added its add-on', 6000); await w(300);
+  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul installed its add-on', 6000); await w(300);
   await ev(() => { U.open.rlg = true; render(); }); await pic('installed-addon-made-by-raul'); await ev(() => { P().mods.find(m => m.id === 'nmc').on = true; P().mods.find(m => m.id === 'ojo').on = true; U.open = {}; U.open.nmc = true; U.q = ''; render(); }); await pic('installed-mod-conflicts'); await ev(() => { U.open = {}; render(); });
   await click(act('nav', 'game')); await pic('game-settings-options'); ok((await text()).includes('Options') && (await text()).includes('INI files'), 'Game settings has Options and INI files');
   await click(act('gsOpen', 'win')); await pic('game-settings-option-open'); await click(act('gfxSeg', 'win:Borderless')); await w(200); await pic('game-settings-unsaved-bar');

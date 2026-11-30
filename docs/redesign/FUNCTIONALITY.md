@@ -63,7 +63,7 @@ Three groups: PLAY (Home, Benchmarks, Stability tests, Game settings), MODS (Ins
 
 ### F-SHELL-05 Sidebar badges
 
-Counts with colour. Installed: mods with a missing master plus TTW not added while the profile uses it (red with a missing master, else orange). Load order: missing masters + plugins out of order + the untested-change flag (red when a master is missing, else orange). LOD: 1 when not built or out of date (orange). System: icon-only badge "Update available" (blue, no number). Doctor: failures or warnings, only after a Doctor run. Tooltips list each reason. Badges are pure functions of state and clear when the cause is fixed.
+Counts with colour. Installed: mods with a missing master plus TTW not installed while the profile uses it (red with a missing master, else orange). Load order: missing masters + plugins out of order + the untested-change flag (red when a master is missing, else orange). LOD: 1 when not built or out of date (orange). System: icon-only badge "Update available" (blue, no number). Doctor: failures or warnings, only after a Doctor run. Tooltips list each reason. Badges are pure functions of state and clear when the cause is fixed.
 
 - Demo handlers: `A.nav`
 - Stories: US-SHELL-14, US-MODS-21
@@ -306,7 +306,7 @@ Install with staged progress (Downloading, Checking the download, Unpacking); fa
 
 ### F-SETUP-06 TTW step
 
-Optional. Find Fallout 3 on entry, a "TTW installer file" row (F-TTW-03) with Browse… and Find, "Add TTW", "Skip for now", "Add TTW instead" to undo a skip, four install stages, added banner.
+Optional. Find Fallout 3 on entry, a "TTW installer file" row (F-TTW-03) with Browse… and Find, "Install TTW", "Skip for now", "Install TTW instead" to undo a skip, four install stages, added banner.
 
 - Demo handlers: `A.wizTtw`, `A.ttwFind`
 - Stories: US-START-05
@@ -381,7 +381,7 @@ State phrase (Ready to play, Ready, with warnings, Needs attention, Checking you
 
 ### F-HOME-04 Setup list
 
-Whole rows, each goes to the place that fixes it: Fallout: New Vegas OK, Tale of Two Wastelands (Installed / Installed, disabled here / Not added), Mods, Load order (OK or "N out of order"), LOD (Up to date / Not built / Out of date). Storage, engine (Damaged, Repair engine) and mod-setup rows appear only when they need attention. Missing master shown here.
+Whole rows, each goes to the place that fixes it: Fallout: New Vegas OK, Tale of Two Wastelands (Installed / Installed, disabled here / Not installed), Mods, Load order (OK or "N out of order"), LOD (Up to date / Not built / Out of date). Storage, engine (Damaged, Repair engine) and mod-setup rows appear only when they need attention. Missing master shown here.
 
 - Demo handlers: `A.nav`, `A.repairEngine`, `A.cleanCache`
 - Stories: US-START-11, US-START-12, US-MODS-20
@@ -461,7 +461,7 @@ The always-on plugin lists (Base game, and TTW's plugins) live on Load order, no
 
 ### F-MODS-05 Tale of Two Wastelands group
 
-A group "Tale of Two Wastelands" with its count. Its first row is the TTW bundle (tag "Bundle", version, size, switch to enable or disable TTW for this profile, "Update available" tag when there is one). Below it, the parts: Operation Anchorage, The Pitt, Broken Steel, Point Lookout and Mothership Zeta (tag "Fallout 3 DLC", the plugin name, a switch per part), then "Fallout 3" and "TTW core files" (tag "Always enabled with TTW"). "Update TTW…" and "Check for TTW update" (toast "TTW 3.4.1 is ready" or "TTW 3.4 is the newest"). When TTW is not added: a row that starts the TTW flow.
+A group "Tale of Two Wastelands" with its count. Its first row is the TTW bundle (tag "Bundle", version, size, switch to enable or disable TTW for this profile, "Update available" tag when there is one). Below it, the parts: Operation Anchorage, The Pitt, Broken Steel, Point Lookout and Mothership Zeta (tag "Fallout 3 DLC", the plugin name, a switch per part), then "Fallout 3" and "TTW core files" (tag "Always enabled with TTW"). "Update TTW…" and "Check for TTW update" (toast "TTW 3.4.1 is ready" or "TTW 3.4 is the newest"). When TTW is not installed: a row that starts the TTW flow.
 
 - Demo handlers: `A.ttwToggle`, `A.ttwPart`, `A.ttwCheck`, `A.ttwStart`
 - Stories: US-MODS-05, US-MODS-06
@@ -666,7 +666,7 @@ When the profile has changes that are not in a version, a floating bar appears o
 
 ### F-VERS-05 View changes dialog
 
-"Changes to <profile>" with collapsible sections, one per kind of change (Mods added, Mods removed, Enabled or disabled, Load order, Groups, Plugins, LOD settings, Tale of Two Wastelands), each with its count. Each line shows the name, before → after (for example "disabled → enabled", "#4 → #2", "renamed Old → New") and an undo icon that reverts that line. The footer has "Discard all", "Create new version…" and "Save to <current version name>" (primary). With no changes left it says "No changes left." and Close.
+"Changes to <profile>" with collapsible sections, one per kind of change (Mods installed, Mods removed, Enabled or disabled, Load order, Groups, Plugins, LOD settings, Tale of Two Wastelands), each with its count. Each line shows the name, before → after (for example "disabled → enabled", "#4 → #2", "renamed Old → New") and an undo icon that reverts that line. The footer has "Discard all", "Create new version…" and "Save to <current version name>" (primary). With no changes left it says "No changes left." and Close.
 
 - Demo handlers: `A.vChanges`, `A.vDiscard`, `A.vSaveCur`, `A.vcFold`, `A.vlineUndo`
 - Stories: US-TESTS-13
@@ -838,7 +838,7 @@ A LOD remembers the inputs it was built from (the mods, their order, the quality
 
 ### F-TTW-01 Entry points
 
-Installed TTW group (the row "Add TTW…" when not added), Home fix "Add TTW…", Settings row "Add…", mod details "Update TTW…" (jumps to the Install step). Installed stays lit in the sidebar.
+Installed TTW group (the row "Install TTW…" when not installed), Home fix "Install TTW…", Settings row "Install…", mod details "Update TTW…" (jumps to the Install step). Installed stays lit in the sidebar.
 
 - Demo handlers: `A.ttwStart`
 - Stories: US-PAGES-16, US-MODS-06
@@ -948,7 +948,7 @@ Run all checks / again with Cancel; items reveal as Not checked, Checking…, re
 
 ### F-DOCTOR-02 Results
 
-Four foldable groups: Game and storage (Game folder, Game files, Toolbox storage); Engine and Toolbox (Engine, Raul's Toolbox); Mods and plugins (Masters, Load order, Plugin count N of 255, Script extenders); This profile (LOD, This version, Tale of Two Wastelands). Each item has a fix button where one applies: Find the game…, Free up space…, Repair engine, Open System, Show load order, Sort…, Add TTW…, Build LOD, Run stability test. Warns above 230 plugins.
+Four foldable groups: Game and storage (Game folder, Game files, Toolbox storage); Engine and Toolbox (Engine, Raul's Toolbox); Mods and plugins (Masters, Load order, Plugin count N of 255, Script extenders); This profile (LOD, This version, Tale of Two Wastelands). Each item has a fix button where one applies: Find the game…, Free up space…, Repair engine, Open System, Show load order, Sort…, Install TTW…, Build LOD, Run stability test. Warns above 230 plugins.
 
 - Demo handlers: `A.docFold`, `A.nav`
 - Stories: US-PAGES-27
@@ -969,7 +969,7 @@ Settings holds the things that are not per game session: game installations, sto
 
 ### F-SETTINGS-01 Game installations
 
-Fallout: New Vegas (Required) and Fallout 3 (For TTW) rows with Browse…, Find and status; TTW row with Add, or with "Added" and "Show in Installed".
+Fallout: New Vegas (Required) and Fallout 3 (For TTW) rows with Browse…, Find and status; TTW row with Add, or with "Installed" and "Show in Installed".
 
 - Demo handlers: `A.findFolder`, `A.pickFolder`
 - Stories: US-PAGES-32
@@ -1107,7 +1107,7 @@ Search by name; filters `All`, `Ready`, `To download`, `Present`, `Disabled` wit
 
 ### F-LISTS-04 Needs Tale of Two Wastelands
 
-Banner "<collection> requires Tale of Two Wastelands" with "Add TTW first, then install the collection." (not added) or "Enable TTW for this profile first." with the button "Enable TTW" (added, disabled here). Install is off until then.
+Banner "<collection> requires Tale of Two Wastelands" with "Install TTW first, then install the collection." (not installed) or "Enable TTW for this profile first." with the button "Enable TTW" (added, disabled here). Install is off until then.
 
 - Demo handlers: `A.ttwStart`, `A.ttwToggle`
 - Stories: US-LISTS-04
@@ -1115,7 +1115,7 @@ Banner "<collection> requires Tale of Two Wastelands" with "Add TTW first, then 
 
 ### F-LISTS-05 Install
 
-The action bar's "Install" starts the install of the collection into the current profile: the mods are added in list order, the ones the collection disables stay disabled, mods already there stay and nothing is removed, questions wait and plugins are sorted afterwards. Mods are added to the profile one by one; the run makes one version.
+The action bar's "Install" starts the install of the collection into the current profile: the mods are installed in list order, the ones the collection disables stay disabled, mods already there stay and nothing is removed, questions wait and plugins are sorted afterwards. Mods are added to the profile one by one; the run makes one version.
 
 - Demo handlers: `A.mlInstall`, `mlDlg`
 - Stories: US-LISTS-05
@@ -1179,7 +1179,7 @@ The profile step has the cards of F-SETUP-07: the three examples, Empty and Impo
 
 ### F-LISTS-13 Add from Nexus
 
-Action bar "Add from Nexus…" and, in an empty "My collections", "Import from Nexus…". Dialog "Add from Nexus": "Paste the link of a collection from Nexus Mods." with the field "Collection link" (placeholder nexusmods.com/games/newvegas/collections/…), "Use an example link" and Check (disabled while empty). Errors: "This is not a link to a New Vegas collection on Nexus Mods" and "“<name>” is already in Collections". Check shows "Checking the link" ("Asking Nexus Mods", "Nothing changes until you choose.") and then the preview: curator, revision, mods in groups, size, and downloads ("Automatic with your Premium account", or "By hand. The Toolbox picks the files up."). "Add it as" chooses "New profile with everything enabled" (with the name of the profile, which must be unique) or "Add to <profile>". The note says it downloads, installs, sorts the load order and builds the LOD with the default settings. A collection that needs TTW says so, and Add collection is off until TTW is added. "Add collection" starts the run (F-LISTS-06); the collection then lists under "From Nexus".
+Action bar "Add from Nexus…" and, in an empty "My collections", "Import from Nexus…". Dialog "Add from Nexus": "Paste the link of a collection from Nexus Mods." with the field "Collection link" (placeholder nexusmods.com/games/newvegas/collections/…), "Use an example link" and Check (disabled while empty). Errors: "This is not a link to a New Vegas collection on Nexus Mods" and "“<name>” is already in Collections". Check shows "Checking the link" ("Asking Nexus Mods", "Nothing changes until you choose.") and then the preview: curator, revision, mods in groups, size, and downloads ("Automatic with your Premium account", or "By hand. The Toolbox picks the files up."). "Add it as" chooses "New profile with everything enabled" (with the name of the profile, which must be unique) or "Add to <profile>". The note says it downloads, installs, sorts the load order and builds the LOD with the default settings. A collection that needs TTW says so, and Add collection is off until TTW is installed. "Add collection" starts the run (F-LISTS-06); the collection then lists under "From Nexus".
 
 - Demo handlers: `A.nxcOpen`, `IN.nxcLink`, `A.nxcSample`, `A.nxcCheck`, `A.nxcMode`, `IN.nxcNm`, `A.nxcBack`, `A.nxcGo`, `A.nxcCancel`, `A.nxcContinue`, `A.nxcUpdate`
 - Stories: US-NEXUS-04, US-LISTS-13
@@ -1301,7 +1301,7 @@ Not TOML (with the line), another schema version, another game, an empty file, a
 
 ### F-IMPORT-05 Needs TTW
 
-`It requires Tale of Two Wastelands`; `Install now…` is off ("Enable TTW for this profile to install it." when TTW is added); `Keep in My collections` works.
+`It requires Tale of Two Wastelands`; `Install now…` is off ("Enable TTW for this profile to install it." when TTW is installed); `Keep in My collections` works.
 
 - Demo handlers: `mlDlgImport`
 - Stories: US-IMPORT-04
@@ -1337,7 +1337,7 @@ The functions of `COMMANDS.md` that the demo shows and a player needs.
 
 ### F-EXTRA-01 Add-ons made by raul
 
-Raul adds `Raul Small Lamp Glow` right above Street Lights TTW when that is installed; the row is tagged `Made by raul`; disabled it stays disabled; removed it is not added back.
+Raul installs `Raul Small Lamp Glow` right above Street Lights TTW when that is installed; the row is tagged `Made by raul`; disabled it stays disabled; removed it is not installed back.
 
 - Demo handlers: `addonAfter`, `CAT.rlg`
 - Stories: US-EXTRA-01

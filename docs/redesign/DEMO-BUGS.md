@@ -54,7 +54,7 @@ Items marked "fix demo" are fixed in the demo (see its NOTES.md). "app spec only
    DECISION: fix demo. Done: a run is stored in seconds; under a minute it shows "N s".
 2. TTW install completes with 11 GB free while the low-space texts say it is blocked / may not fit.
    Decision needed: Fix demo: allow the install only when the space check passes (F-TTW-04).
-   DECISION: fix demo. Done: TTW needs 25 GB; install and the wizard Add TTW are disabled below that, with a text in the wizard.
+   DECISION: fix demo. Done: TTW needs 25 GB; install and the wizard Install TTW are disabled below that, with a text in the wizard.
 3. Home "Run stability test" navigates to Stability tests; Home then shows only "Show test" while it runs. Decide if intended.
    Decision needed: Intended: Run stability test goes to Stability tests; Home shows Show test while it runs (F-HOME-02).
    DECISION: owner choice (see Q3).

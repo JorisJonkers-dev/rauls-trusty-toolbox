@@ -74,7 +74,7 @@ As a modder, I want to find a place quickly and compare the New Vegas and Capita
 Acceptance:
 - "Search places" filters the places by name or world; the place menu shows the matches.
 - Choosing a place shows it in both pictures.
-- With TTW added, the world choice reads "New Vegas" and "Capital Wasteland"; without TTW the page shows "New Vegas" in bold text only.
+- With TTW installed, the world choice reads "New Vegas" and "Capital Wasteland"; without TTW the page shows "New Vegas" in bold text only.
 Screens: 72-pics-search (new), 73-pics-world (new)
 Demo handlers: picPlaces, A.picPlace, A.picMenu, A.picWorld
 

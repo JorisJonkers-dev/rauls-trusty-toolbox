@@ -142,7 +142,7 @@ A.instGo = () => {
   job('install', 2600, () => {
     const plugs = instPlugins(d), labels = optLabels(d);
     U.dlg = null;
-    change(`Installed ${modName(a.mod)}`, p => { p.mods.push({ id: a.mod, on: true, g: d.g, at: Date.now(), opts: labels }); const tg = p.groups.find(x => x.id === d.g); if (tg) tg.open = true; plugs.forEach(f => { if (!p.plugins.some(x => x.f === f)) p.plugins.push({ f, on: true }); }); }, { event: `${modName(a.mod)} added`, toast: `Installed ${modName(a.mod)}` });
+    change(`Installed ${modName(a.mod)}`, p => { p.mods.push({ id: a.mod, on: true, g: d.g, at: Date.now(), opts: labels }); const tg = p.groups.find(x => x.id === d.g); if (tg) tg.open = true; plugs.forEach(f => { if (!p.plugins.some(x => x.f === f)) p.plugins.push({ f, on: true }); }); }, { event: `${modName(a.mod)} installed`, toast: `Installed ${modName(a.mod)}` });
     addonAfter(a.mod);
     U.open[a.mod] = true; U.q = ''; U.filt = 'all'; U.focus = 'mod:' + a.mod; nav('mods');
   }, { label: 'Installing' });
@@ -213,7 +213,7 @@ A.ttwStart = a => { U.dlg = null; U.ttwFlow = { step: a === 'update' ? 2 : 0 }; 
 A.ttwNext = () => { U.ttwFlow.step++; render(); };
 A.ttwBack = () => { U.ttwFlow.step = Math.max(0, U.ttwFlow.step - 1); render(); };
 A.ttwClose = () => { U.ttwFlow = null; nav('mods'); };
-A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands added'); commit(); }, { label: 'Installing TTW' }); };
+A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands installed'); commit(); }, { label: 'Installing TTW' }); };
 
 /* folders, storage */
 A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
