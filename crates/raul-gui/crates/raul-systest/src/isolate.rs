@@ -231,7 +231,10 @@ pub fn run(key: &str, body: impl FnOnce(&Sandbox)) {
         std::fs::create_dir_all(&folder).expect("create the sandbox");
     }
     let exe = std::env::current_exe().expect("the test binary");
-    #[allow(clippy::disallowed_methods, reason = "the test binary runs itself as a sandboxed child (ADR-0007 guard entry)")]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the test binary runs itself as a sandboxed child (ADR-0007 guard entry)"
+    )]
     let mut command = Command::new(exe);
     command
         .arg(key)
