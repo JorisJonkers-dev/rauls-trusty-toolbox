@@ -2385,7 +2385,7 @@ fn plan_row(ui: &mut egui::Ui, t: &Tokens, row: &PlanRow, view: &RowView) -> Opt
         } else if row.page.is_some()
             && widgets::small_button_icon(
                 &mut trailing,
-                ButtonKind::Ghost,
+                ButtonKind::Secondary,
                 Some(Icon::Ext),
                 ML_OPEN_PAGE,
             )
@@ -2395,7 +2395,7 @@ fn plan_row(ui: &mut egui::Ui, t: &Tokens, row: &PlanRow, view: &RowView) -> Opt
         }
     }
     if row.row == Row::Asks
-        && widgets::small_button(&mut trailing, ButtonKind::Ghost, ML_ANSWER).clicked()
+        && widgets::small_button(&mut trailing, ButtonKind::Secondary, ML_ANSWER).clicked()
     {
         event = Some(Event::Answer);
     }

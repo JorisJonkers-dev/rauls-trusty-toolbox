@@ -526,6 +526,9 @@ pub enum ButtonKind {
     /// A secondary button with `err` text: the `raise2` fill of [`ButtonKind::Ghost`] and the `hover` fill when
     /// hovered (`.btn.sec.danger`): a destructive action that is not the page's main one.
     GhostDanger,
+    /// A secondary button in a row, card or action bar: the `sel` fill and the `hover` fill when hovered (the demo's
+    /// `.btn.sec`, and a `.btn` inside a `.r`). Unlike [`ButtonKind::Ghost`] it stays visible on a raised row.
+    Secondary,
 }
 
 /// A button (`.btn`): 40 high, 18 px horizontal padding, a pill of the kind's fill with the semibold label
@@ -669,6 +672,14 @@ fn text_button(
                 t.raise2.color()
             },
             t.err.color(),
+        ),
+        ButtonKind::Secondary => (
+            if response.hovered() {
+                t.hover.color()
+            } else {
+                t.sel.color()
+            },
+            t.text.color(),
         ),
         ButtonKind::Danger => (t.err.color(), t.on_accent.color()),
         ButtonKind::Quiet => (
@@ -1638,12 +1649,30 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
 /// The parts of a sub line one after the other, each in its tone, joined by a muted dot.
 fn sub_parts(ui: &mut egui::Ui, t: theme::Tokens, parts: &[SubPart<'_>]) {
     ui.spacing_mut().item_spacing.x = 4.0;
+    let height = ui.text_style_height(&egui::TextStyle::Body);
     for (i, part) in parts.iter().enumerate() {
+        // Each part takes the room left beside the ones before it, so none goes past the header: a part that finds
+        // less than a few points left is not drawn, as the parts after it are not either.
+        if ui.available_width() < 8.0 {
+            break;
+        }
         if i > 0 {
             ui.label(egui::RichText::new("·").color(t.muted.color()));
         }
         let colour = part.tone.map_or(t.muted, |tone| tone_colour(t, tone));
-        ui.add(egui::Label::new(egui::RichText::new(part.text).color(colour.color())).truncate());
+        // The part takes its own text's width, bounded by the room left: a part that fits is shown whole, and only one
+        // wider than the room is cut with an ellipsis.
+        let room = ui.available_width().max(0.0);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let wanted = ui
+            .painter()
+            .layout_no_wrap(part.text.to_owned(), font, colour.color())
+            .size()
+            .x;
+        ui.add_sized(
+            egui::vec2(wanted.min(room), height),
+            egui::Label::new(egui::RichText::new(part.text).color(colour.color())).truncate(),
+        );
     }
 }
 

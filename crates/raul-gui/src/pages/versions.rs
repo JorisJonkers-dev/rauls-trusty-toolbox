@@ -986,10 +986,10 @@ impl Versions {
                             widgets::status_text(ui, Tone::Ok, IN_USE);
                             return;
                         }
-                        if widgets::small_button(ui, ButtonKind::Ghost, REMOVE_BUILD).clicked() {
+                        if widgets::small_button(ui, ButtonKind::Quiet, REMOVE_BUILD).clicked() {
                             remove_build = Some(build.clone());
                         }
-                        if widgets::small_button(ui, ButtonKind::Ghost, USE_BUILD).clicked() {
+                        if widgets::small_button(ui, ButtonKind::Secondary, USE_BUILD).clicked() {
                             use_build = Some(build.clone());
                         }
                     });
@@ -1088,14 +1088,14 @@ fn toolbox_trailing(
         && !busy
     {
         let label = GO_BACK.replace("{version}", p);
-        back = widgets::small_button(ui, ButtonKind::Ghost, &label).clicked();
+        back = widgets::small_button(ui, ButtonKind::Quiet, &label).clicked();
     }
     if let Some(n) = &newer
         && !busy
     {
         let label = UPDATE_TO.replace("{version}", n);
         update =
-            widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), &label).clicked();
+            widgets::small_button_icon(ui, ButtonKind::Secondary, Some(Icon::Dl), &label).clicked();
     }
     (back, update)
 }
@@ -1245,9 +1245,13 @@ fn engine_row(
                 ui.label(RichText::new(line).monospace().color(t.muted.color()));
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
-                    let pressed =
-                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), &label)
-                            .clicked();
+                    let pressed = widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        &label,
+                    )
+                    .clicked();
                     if pressed {
                         engine_update = Some(up.clone());
                     }
@@ -1337,7 +1341,7 @@ fn banner(
         full.max.y = full.min.y + 40.0;
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
-            super::home::icon(ui, t, mark);
+            crate::blocks::tile(ui, t, mark);
             ui.vertical(|ui| {
                 if progress.is_some() {
                     ui.set_width(ui.available_width());
