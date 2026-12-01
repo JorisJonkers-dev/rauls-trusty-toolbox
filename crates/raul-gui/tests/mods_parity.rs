@@ -1503,9 +1503,9 @@ fn show_in_mods_on_the_settings_page_opens_the_ttw_row() {
         .click();
     settle(&mut h);
     until(&mut h, "the TTW row of Settings", |h| {
-        has(h, "Show in Mods")
+        has(h, "Show in Installed")
     });
-    click(&mut h, "Show in Mods");
+    click(&mut h, "Show in Installed");
     settle(&mut h);
     assert_eq!(
         h.state().view(),

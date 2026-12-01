@@ -811,6 +811,9 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     h.set_size(egui::vec2(1280.0, 2400.0));
     h.state_mut().open(View::Page(PageId::Settings));
     settle(&mut h);
+    // Advanced starts folded, as the demo does: open it to reach the button.
+    h.get_all_by_label("Advanced").next().unwrap().click();
+    settle(&mut h);
     h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP)
         .last()
         .unwrap()

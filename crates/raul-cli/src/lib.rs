@@ -86,6 +86,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "loot",
     "nexus",
     "support-bundle",
+    "report",
     "target",
     "install-nv-rs",
     "help",
@@ -158,7 +159,7 @@ usage:
                               go back to the version before the last update
   raul update self-check [--expect <version>] [--json]
                               the check a new version runs on itself (used by install)
-  raul update auto [on|off]   show or set the GUI's update check at start (off until turned on)
+  raul update auto [on|off] [--json]   show or set the GUI's update check at start (off until turned on)
   raul config list|get <key>|set <key> <path>|unset <key> [--json]
                               the game folders, the TTW package and the storage folder (game.newvegas,
                               game.fallout3, ttw.package, storage.root; instance is derived)
@@ -289,6 +290,11 @@ usage:
                               the Instance's Mods, plugins and Doctor report, and the last run logs. Without --apply
                               it prints the plan; nothing is sent and no game file's contents are read. The home
                               folder is written as `~`; --hide-names also replaces Mod and plugin names with hashes
+  raul report bug -o <file> [--hide-names] [--json]
+                              the bug report zip to attach to an issue: the versions of the Toolbox and its parts,
+                              the system, the Instance's Mods, plugins and Doctor report, and the last logs. Nothing
+                              is sent; game files and the Nexus key never go in; the home folder is `~`;
+                              --hide-names replaces Mod and plugin names with codes
   raul run --stop --instance <dir> [--profile <name>] [--json]
                               ask the running game to stop between two frames (the play mode's stop file)
   raul <nvmod command> ...    every nvmod command (install, sort, run, profile, doctor, ...);
@@ -329,6 +335,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
 
         Some("nexus") => nexus::run(ctx, &args[1..], out, err),
         Some("support-bundle") => support_bundle::run(ctx, &args[1..], out, err),
+        Some("report") => support_bundle::report_bug(ctx, &args[1..], out, err),
         Some("install-nv-rs") => gone_install_nv_rs(err),
         Some("target") => target::run(args, out, err),
         Some("run") if args.iter().any(|a| a == "--stop") => play::stop(&args[1..], out, err),

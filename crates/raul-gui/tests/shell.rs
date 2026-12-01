@@ -699,6 +699,9 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
         .with_size([1280.0, 1800.0])
         .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
     first.run_steps(8);
+    // Appearance starts folded, as the demo does: open it to reach the switch.
+    first.get_all_by_label("Appearance").next().unwrap().click();
+    first.run_steps(8);
     first
         .get_by_role_and_label(
             egui::Role::Switch,

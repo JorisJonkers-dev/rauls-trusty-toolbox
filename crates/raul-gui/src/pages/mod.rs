@@ -7,6 +7,7 @@
 //! [`crate::texts!`] and [`crate::errors!`]) and its [`Fixture`]s. Nothing else needs an edit to change a page.
 
 pub mod benchmarks;
+pub mod bug_report;
 pub mod doctor;
 pub mod game_display;
 pub mod home;

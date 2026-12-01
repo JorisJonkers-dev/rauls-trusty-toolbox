@@ -523,6 +523,9 @@ pub enum ButtonKind {
     /// No fill at rest and `muted` text, the `raise2` fill on hover (`.btn.ghost`): the dismissing choice beside
     /// a primary one, such as "Not now".
     Quiet,
+    /// A secondary button with `err` text: the `raise2` fill of [`ButtonKind::Ghost`] and the `hover` fill when
+    /// hovered (`.btn.sec.danger`): a destructive action that is not the page's main one.
+    GhostDanger,
 }
 
 /// A button (`.btn`): 40 high, 18 px horizontal padding, a pill of the kind's fill with the semibold label
@@ -658,6 +661,14 @@ fn text_button(
                 t.raise2.color()
             },
             t.text.color(),
+        ),
+        ButtonKind::GhostDanger => (
+            if response.hovered() {
+                t.hover.color()
+            } else {
+                t.raise2.color()
+            },
+            t.err.color(),
         ),
         ButtonKind::Danger => (t.err.color(), t.on_accent.color()),
         ButtonKind::Quiet => (

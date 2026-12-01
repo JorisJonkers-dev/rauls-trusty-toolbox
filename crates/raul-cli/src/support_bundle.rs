@@ -264,6 +264,27 @@ fn home() -> Option<PathBuf> {
     var("HOME").or_else(|| var("USERPROFILE"))
 }
 
+/// `raul report bug -o <file> [--hide-names] [--json]`: the same bundle as `support-bundle`, written at once to
+/// `<file>` (the alias the bug report uses).
+pub(crate) fn report_bug(
+    ctx: &Context,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    if args.first().map(String::as_str) != Some("bug") {
+        return crate::usage(err, "report takes `bug -o <file> [--hide-names] [--json]`");
+    }
+    let rest = &args[1..];
+    let Some(at) = rest.iter().position(|a| a == "-o" || a == "--out") else {
+        return crate::usage(err, "report bug needs -o <file>");
+    };
+    let mut words: Vec<String> = rest.to_vec();
+    "--out".clone_into(&mut words[at]);
+    words.push("--apply".to_owned());
+    run(ctx, &words, out, err)
+}
+
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let options = match parse(args) {
         Ok(o) => o,
@@ -552,6 +573,43 @@ mod tests {
             );
         }
         assert!(!dir.join("bundle.zip.part").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn report_bug_writes_the_bundle_at_once_to_the_file_it_is_given() {
+        let (ctx, root, _, dir) = fixture("report");
+        let i = root.to_string_lossy().into_owned();
+        let target = dir.join("report.zip");
+        let t = target.to_string_lossy().into_owned();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = report_bug(
+            &ctx,
+            &words(&["bug", "-o", &t, "--instance", &i, "--json"]),
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(code, crate::OK, "{}", String::from_utf8_lossy(&err));
+        let written: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(written["written"], serde_json::Value::String(t));
+        assert_ne!(read_zip(&std::fs::read(&target).unwrap()), Vec::new());
+        assert!(!dir.join("report.zip.part").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn report_bug_needs_bug_and_an_output_file() {
+        let (ctx, _, _, dir) = fixture("report-usage");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(
+            report_bug(&ctx, &words(&["-o", "x.zip"]), &mut out, &mut err),
+            crate::USAGE
+        );
+        assert_eq!(
+            report_bug(&ctx, &words(&["bug"]), &mut out, &mut err),
+            crate::USAGE
+        );
+        assert!(String::from_utf8_lossy(&err).contains("-o <file>"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

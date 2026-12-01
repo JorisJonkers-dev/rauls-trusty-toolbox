@@ -141,6 +141,8 @@ impl Fixture {
             // real archive is covered by the service test with a synthetic one.
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
             (Action::Detect | Action::Space, _) => vec!["--folder", "BASE"],
+            // The bug report zip goes to a folder of the test, never to the working directory.
+            (Action::Report, _) => vec!["-o", "REPORT"],
             // A dry run of the bundled list: the fixture has no archive for any Mod, so nothing is written.
             (Action::Modlist, ["list"]) => vec![],
             // A Profile written as a Mod list into a file of the fixture folder: the Instance is only read.
@@ -184,6 +186,7 @@ impl Fixture {
                 "BASE" => self.path("base"),
                 "EXPORT" => self.path("mine.toml"),
                 "NEW" => self.path("second"),
+                "REPORT" => self.path("bug-report.zip"),
                 "MASTERLIST" => self.path("masterlist.yaml"),
                 other => other.to_owned(),
             })
