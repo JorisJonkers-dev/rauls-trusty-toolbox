@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796093429009,
+  "lastUpdate": 1796094577968,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18962,6 +18962,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.475977,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a2bba8f9ee3ee7ef195b38393a6b9cbf9dd43809",
+          "message": "feat(gui): the Settings page follows the demo (#861)\n\n* feat(gui): the Settings page follows the demo\n\nSettings now has the demo's sections: Game installations, Toolbox storage,\nthe Game settings card, Nexus Mods, Appearance, Updates and Advanced.\n\n- Path fields use the shared Path face, aligned to their end.\n- Updates: the update check reads and sets `raul update auto`, and\n  `raul update auto --json` reads it as JSON. The engine channel row is\n  shown off until the engine's parts source is wired in.\n- Advanced: \"Make a bug report\" opens a dialog that saves the zip through\n  `raul report bug -o <file>`, an alias of `raul support-bundle` that\n  writes at once. About and notices stay in Advanced.\n- \"Start setup again\" uses a secondary button with red text (new\n  ButtonKind::GhostDanger).\n- The Settings header carries no profile chip; the profile picker stays in\n  the top bar.\n- Tests: the scroll-clearance test skips the bug report dialog, which\n  covers the page; the parity and journey tests open the folded sections\n  they reach into.\n\n* fix(gui): clippy and CI fixes for the Settings page\n\n- Profile chip rule moved to a helper, so the shell's content function\n  stays within the line limit.\n- Tests: the bundle test asserts the zip is not empty without assert!;\n  report bug and update auto --json have unit tests, which the\n  changed-line coverage gate needs.\n- The GUI workspace is formatted with its own cargo fmt, as its CI\n  checks it.\n\n* feat(gui): the Settings page reads the engine channel from the parts source\n\nThe channel row reads the parts the System page uses (PartsSource), once\nwhen the page loads, instead of a fixed source that never answers. Fixtures\nshow the demo's data through FakeParts.",
+          "timestamp": "2026-12-01T04:07:46+01:00",
+          "tree_id": "3cf130f7a7c0550592ff403d8d96d4ebf1977a20",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a2bba8f9ee3ee7ef195b38393a6b9cbf9dd43809"
+        },
+        "date": 1796094576621,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.987545,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.10449,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.450536,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.242152,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.099098,
             "unit": "ms"
           }
         ]
