@@ -862,16 +862,23 @@ impl Setup {
                     match &result {
                         Ok(out) => match parse_detect(&out.stdout, game) {
                             Ok(found) => {
-                                // Find fills the field only while it holds nothing typed; Next or leaving the
-                                // field saves it.
+                                // Find fills the field only while it holds nothing typed.
+                                let mut filled = false;
                                 if let (Some(path), Some(f)) = (&found, self.state.field_mut(key))
                                     && !f.changed()
                                     && f.save != Save::Saving
                                 {
                                     f.draft.clone_from(path);
                                     f.save = Save::Idle;
+                                    filled = true;
                                 }
                                 self.state.found = Some(found);
+                                // A copy found here is saved as it is found: the row reads Found and Next is enabled
+                                // (the demo), instead of waiting for the field to lose focus, which Next cannot cause
+                                // while it is disabled.
+                                if filled {
+                                    self.save(cx, key);
+                                }
                             }
                             Err(_) => self.state.find_failed = Some(failure_of(out)),
                         },

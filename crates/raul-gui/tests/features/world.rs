@@ -9,7 +9,7 @@
 use crate::common::no_nexus;
 use egui_kittest::Harness;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
-use raul_core::context::Context;
+use raul_core::context::{Context, SpaceSeam};
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
 use raul_gui::store::{AppState, Store};
@@ -22,6 +22,17 @@ use std::time::Duration;
 /// The synthetic world of one scenario. Dropping it removes its folder.
 pub struct Fixture {
     root: TempDir,
+    /// The free space the storage folders of this world report (the disk's is not read).
+    pub space: SpaceSeam,
+}
+
+/// Where this platform's Steam keeps its root, relative to the person's home (the lookup in `raul-core`'s detection).
+fn steam_root_in_home() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Library/Application Support/Steam"
+    } else {
+        ".local/share/Steam"
+    }
 }
 
 /// The DLC of a New Vegas copy that reads as all found (the Game step's "all DLC found").
@@ -43,33 +54,44 @@ impl Fixture {
     pub fn new(game_found: bool) -> Fixture {
         let f = Fixture {
             root: TempDir::new("gui-features"),
+            space: SpaceSeam::new(),
         };
+        // The storage folder has the demo's 142 GB free until a step says otherwise.
+        f.space.set(f.path("storage"), 142_000_000_000);
         if game_found {
-            let library = f.path("home/.local/share/Steam");
+            let library = f.steam_root();
             write_file(
                 &f.path("home"),
-                ".local/share/Steam/steamapps/libraryfolders.vdf",
+                &format!("{}/steamapps/libraryfolders.vdf", steam_root_in_home()),
                 format!(
                     "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
                     library.display()
                 )
                 .as_bytes(),
             );
-            let game = library.join("steamapps/common/Fallout New Vegas");
-            BaseBuilder::steam()
-                .exe_version([1, 4, 0, 525])
-                .write(&game);
-            write_file(
-                &game,
-                "Data/FalloutNV.esm",
-                &PluginBuilder::master().build(),
-            );
-            for dlc in NV_DLC {
-                write_file(&game, &format!("Data/{dlc}"), b"synthetic");
-            }
+            f.write_new_vegas(&library.join("steamapps/common/Fallout New Vegas"));
         }
         f.raul(&["config", "set", "storage.root", &f.s("storage")]);
         f
+    }
+
+    /// Writes a New Vegas copy (version 1.4.0.525, all DLC) into `dir`, the way a Steam install holds one.
+    pub fn write_new_vegas(&self, dir: &Path) {
+        BaseBuilder::steam().exe_version([1, 4, 0, 525]).write(dir);
+        write_file(dir, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+        for dlc in NV_DLC {
+            write_file(dir, &format!("Data/{dlc}"), b"synthetic");
+        }
+    }
+
+    /// The Steam root of this world's home, where the lookup looks for libraries.
+    pub fn steam_root(&self) -> PathBuf {
+        self.path("home").join(steam_root_in_home())
+    }
+
+    /// The folder of the Steam copy of New Vegas this world has (or would have).
+    pub fn steam_game(&self) -> PathBuf {
+        self.steam_root().join("steamapps/common/Fallout New Vegas")
     }
 
     /// A path inside this world.
@@ -95,6 +117,7 @@ impl Fixture {
         Context::new()
             .with_config_folder(self.path("config"))
             .with_search_home(self.path("home"))
+            .with_space(self.space.clone())
             .without_run_log()
     }
 
@@ -141,21 +164,25 @@ impl World {
         if self.window.is_some() {
             return;
         }
-        let game_found = !self.situations.contains("Game folder missing");
-        let fixture = Fixture::new(game_found);
-        self.start(fixture, game_found);
+        self.build_window();
     }
 
-    /// Opens the window on `fixture`, on the state file the world keeps. A preset state (a finished setup) is written
-    /// first, and the game folder is configured as the wizard leaves it when the game was found.
-    fn start(&mut self, fixture: Fixture, game_found: bool) {
+    /// Opens the window on this scenario's world. A preset state (a finished setup) is written first, and the game
+    /// folder is configured as the wizard leaves it when the game was found. A reload builds the window again on the
+    /// same world, whose state file carries over.
+    fn build_window(&mut self) {
+        let game_found = !self.situations.contains("Game folder missing");
+        let preset = self.preset.take();
+        let fixture = self.fixture();
         let path = fixture.path("state").join("state.json");
-        if let Some(preset) = self.preset.take() {
+        if let Some(preset) = preset {
             let mut store = Store::at(path.clone());
             store.save(&preset);
             if game_found {
-                let game = fixture.s("home/.local/share/Steam/steamapps/common/Fallout New Vegas");
-                fixture.raul(&["config", "set", "game.newvegas", &game]);
+                let game = fixture
+                    .steam_root()
+                    .join("steamapps/common/Fallout New Vegas");
+                fixture.raul(&["config", "set", "game.newvegas", &game.to_string_lossy()]);
             }
         }
         let state = Store::at(path);
@@ -169,18 +196,24 @@ impl World {
                 App::new(jobs).with_store(state, &cc.egui_ctx)
             });
         harness.run_steps(8);
-        self.world = Some(fixture);
         self.window = Some(Window { harness });
     }
 
-    /// Closes the window and opens it again on the same world, as a reload of the page does: the state file carries
-    /// over.
+    /// This scenario's synthetic world, made on first use. The test situations decide it, so the first use comes after
+    /// the feature's Background and its situations.
+    pub fn fixture(&mut self) -> &Fixture {
+        if self.world.is_none() {
+            let game_found = !self.situations.contains("Game folder missing");
+            self.world = Some(Fixture::new(game_found));
+        }
+        self.world.as_ref().expect("the world is made")
+    }
+
+    /// Closes the window and opens it again on the same world, as a reload of the page does.
     pub fn reload(&mut self) {
         self.win();
         self.window = None;
-        let fixture = self.world.take().expect("the world is made");
-        let game_found = !self.situations.contains("Game folder missing");
-        self.start(fixture, game_found);
+        self.build_window();
     }
 
     /// The window, which a step needs open.

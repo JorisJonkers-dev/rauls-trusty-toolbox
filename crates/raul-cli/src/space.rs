@@ -4,7 +4,12 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub(crate) fn run(
+    ctx: &raul_core::context::Context,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
     let mut json = false;
     let mut folder = None;
     let mut rest = args.iter();
@@ -21,7 +26,7 @@ pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     let Some(folder) = folder else {
         return crate::usage(err, "space needs --folder <dir>");
     };
-    match raul_core::space::free_space(&folder) {
+    match ctx.free_space(&folder) {
         Ok(space) if json => {
             let text = serde_json::to_string(&space).unwrap_or_default();
             crate::write_or_fail(out, err, &format!("{text}\n"))

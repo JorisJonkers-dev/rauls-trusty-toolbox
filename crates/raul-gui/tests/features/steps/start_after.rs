@@ -192,11 +192,6 @@ fn press_in_profiles(w: &mut World, name: String) {
     w.press(&name);
 }
 
-#[when("I press Escape")]
-fn press_escape(w: &mut World) {
-    w.key(Key::Escape, Modifiers::NONE);
-}
-
 #[when("I press Ctrl K")]
 fn press_ctrl_k(w: &mut World) {
     w.key(Key::K, Modifiers::COMMAND);

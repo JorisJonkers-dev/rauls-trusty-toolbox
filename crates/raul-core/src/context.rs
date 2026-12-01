@@ -7,13 +7,64 @@
 //! for one of them (`unsafe_code` is forbidden, and a variable is shared by every thread), so it gives each run a
 //! [`Context`]. The default context is the person's own folders, so the command line behaves as it always has.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use crate::space::{Space, SpaceError, free_space};
+
+/// The free space a test's storage folders report instead of the disk's, shared by every run that holds it: a test
+/// changes a folder's space while a window runs, and the window's next read sees it. The longest folder that holds
+/// the asked folder decides.
+#[derive(Clone, Default)]
+pub struct SpaceSeam(Arc<Mutex<BTreeMap<PathBuf, u64>>>);
+
+impl SpaceSeam {
+    /// A seam that reports nothing: every folder has its disk's space until one is set.
+    #[must_use]
+    pub fn new() -> SpaceSeam {
+        SpaceSeam::default()
+    }
+
+    /// Says `folder` has `bytes` free.
+    pub fn set(&self, folder: impl Into<PathBuf>, bytes: u64) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(folder.into(), bytes);
+    }
+
+    /// The free bytes this seam gives `folder`, if one of its folders holds it.
+    #[must_use]
+    pub fn get(&self, folder: &Path) -> Option<u64> {
+        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        map.iter()
+            .filter(|(root, _)| folder.starts_with(root))
+            .max_by_key(|(root, _)| root.components().count())
+            .map(|(_, bytes)| *bytes)
+    }
+}
+
+impl std::fmt::Debug for SpaceSeam {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SpaceSeam")
+    }
+}
+
+impl PartialEq for SpaceSeam {
+    fn eq(&self, other: &SpaceSeam) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for SpaceSeam {}
 
 /// The folders and switches one run of `raul` uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
     config_folder: Option<PathBuf>,
     search_home: Option<PathBuf>,
+    space: Option<SpaceSeam>,
     run_log: bool,
 }
 
@@ -22,6 +73,7 @@ impl Default for Context {
         Self {
             config_folder: None,
             search_home: None,
+            space: None,
             run_log: true,
         }
     }
@@ -40,6 +92,28 @@ impl Context {
     pub fn with_search_home(mut self, home: impl Into<PathBuf>) -> Self {
         self.search_home = Some(home.into());
         self
+    }
+
+    /// Reports the free space of the folders `seam` holds, instead of the disk's (a test's storage).
+    #[must_use]
+    pub fn with_space(mut self, seam: SpaceSeam) -> Self {
+        self.space = Some(seam);
+        self
+    }
+
+    /// The free space of `folder`: the seam's when one holds it, else the disk's (what `raul space` reports).
+    ///
+    /// # Errors
+    /// As [`free_space`], when the seam does not hold the folder.
+    pub fn free_space(&self, folder: &Path) -> Result<Space, SpaceError> {
+        if let Some(bytes) = self.space.as_ref().and_then(|seam| seam.get(folder)) {
+            return Ok(Space {
+                folder: folder.to_path_buf(),
+                free_bytes: bytes,
+                total_bytes: bytes,
+            });
+        }
+        free_space(folder)
     }
 
     /// The roots game copies are searched under: the person's own folders, or the home given with
