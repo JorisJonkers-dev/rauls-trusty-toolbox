@@ -208,9 +208,6 @@ impl TestTab {
         log::card(ui, &t, &mut self.state, &mut self.shown);
     }
 
-    /// The width under which the tab strip wraps its tabs as buttons.
-    const NARROW_STRIP: f32 = 560.0;
-
     /// Starts the benchmark as a job.
     fn start_bench(
         &mut self,

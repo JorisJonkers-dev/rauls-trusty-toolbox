@@ -1313,7 +1313,7 @@ impl Mods {
                 self.generated_card(ui, cx, t, instance)
             });
         }
-        stable(ui, "mods-ttw", |ui| self.ttw_card(ui, cx, t)).inner;
+        stable(ui, "mods-ttw", |ui| self.ttw_card(ui, cx, t));
         if sections.is_empty() && !shown_builtin {
             widgets::card(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -1476,118 +1476,27 @@ impl Mods {
     /// Tale of Two Wastelands as a group, as the demo draws it: its switch and count in the header, its own row (the
     /// box turns the Mod on or off, its details fold below), the five Fallout 3 DLC it lists and the two that are always
     /// enabled with it. Not installed, it is a group of one row with Install TTW… .
-    fn ttw_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) -> bool {
+    fn ttw_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let Some(m) = self.state.mods.iter().find(|m| m.name == TTW_MOD).cloned() else {
-            let mut add = false;
-            widgets::card(ui, |ui| {
-                let open = self.system_head(ui, TTW_FOLD, TTW_NAME, |ui| {
-                    row_text(ui, "1", t.muted.color(), name_font(ui));
-                });
-                if !open {
-                    return;
-                }
-                widgets::fold_row(
-                    ui,
-                    TTW_NAME,
-                    false,
-                    |ui| {
-                        system_lead(ui, t, Some(1), Icon::Ttw, t.text.color());
-                        ui.vertical(|ui| {
-                            row_text(ui, TTW_NAME, t.text.color(), name_font(ui));
-                            row_text(
-                                ui,
-                                TTW_SUB,
-                                t.muted.color(),
-                                egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
-                            );
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            add = widgets::small_button_icon(
-                                ui,
-                                ButtonKind::Primary,
-                                Some(Icon::Plus),
-                                TTW_INSTALL,
-                            )
-                            .clicked();
-                            tag(ui, Tone::Neutral, TTW_NOT_INSTALLED);
-                        });
-                    },
-                    |_| {},
-                );
-            });
-            if add {
-                cx.shell.go_to = Some(View::Flow(Flow::Ttw));
-            }
-            return true;
+            self.ttw_missing(ui, cx, t);
+            return;
         };
         let busy = self.state.busy();
         let open_row = self.state.selected.as_deref() == Some(TTW_MOD);
         let facts = self.facts.get(TTW_MOD).cloned();
+        let count = (1 + TTW_DLC.len() + TTW_LOCKED.len()).to_string();
         let mut toggled = None;
         let mut clicked = false;
-        let count = (1 + TTW_DLC.len() + TTW_LOCKED.len()).to_string();
         widgets::card(ui, |ui| {
-            let open = self.system_head(ui, TTW_FOLD, TTW_NAME, |ui| {
-                let mut on = m.enabled;
-                let label = if m.enabled {
-                    TTW_SWITCH_ON
-                } else {
-                    TTW_SWITCH_OFF
-                };
-                let r = ui
-                    .add_enabled_ui(!busy && m.installed, |ui| {
-                        widgets::switch(ui, &mut on, label)
-                    })
-                    .inner;
-                if r.changed() {
-                    toggled = Some(on);
-                }
-                row_text(ui, &count, t.muted.color(), name_font(ui));
-            });
+            let (open, head) = self.ttw_head(ui, t, &m, busy, &count);
+            toggled = head;
             if !open {
                 return;
             }
-            let response = widgets::fold_row(
-                ui,
-                TTW_NAME,
-                open_row,
-                |ui| {
-                    ui.add_space(GRIP_SPACE);
-                    place_label(ui, t, 1);
-                    let mut on = m.enabled;
-                    let r = ui
-                        .add_enabled_ui(!busy && m.installed, |ui| {
-                            widgets::checkbox(ui, &mut on, TTW_SWITCH_ON)
-                        })
-                        .inner;
-                    if r.changed() {
-                        toggled = Some(on);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        chevron(ui, rect.center(), open_row, t);
-                        if let Some(v) = facts.as_ref().and_then(|f| f.version.as_deref()) {
-                            ui.label(RichText::new(v).monospace().color(t.muted.color()));
-                        }
-                        if !m.installed {
-                            tag(ui, Tone::Warn, TAG_MISSING);
-                        }
-                        tag(ui, Tone::Neutral, TTW_BUNDLE);
-                        painted_name(ui, TTW_NAME, if m.enabled { t.text } else { t.muted });
-                    });
-                },
-                |ui| ttw_facts(ui, t, facts.as_ref()),
-            );
-            clicked = response.clicked();
-            // The Fallout 3 DLC are listed with the Mod: they go on and off with it, dimmed while it is off.
-            for (i, (name, file)) in TTW_DLC.iter().enumerate() {
-                dlc_row(ui, t, i + 2, name, file, m.enabled, TAG_DLC, false);
-            }
-            for (i, (name, file)) in TTW_LOCKED.iter().enumerate() {
-                let place = i + 2 + TTW_DLC.len();
-                dlc_row(ui, t, place, name, file, m.enabled, TAG_LOCKED_TTW, true);
-            }
+            let (row_clicked, row) = ttw_row(ui, t, &m, busy, open_row, facts.as_ref());
+            clicked = row_clicked;
+            toggled = row.or(toggled);
+            ttw_dlcs(ui, t, &m);
         });
         if clicked {
             if open_row {
@@ -1600,7 +1509,81 @@ impl Mods {
             let job = if on { Job::Enable } else { Job::Disable };
             self.change(cx, job, TTW_MOD.to_owned(), 0);
         }
-        true
+    }
+
+    /// The card while TTW is not installed: its one row, and the button that starts the install flow.
+    fn ttw_missing(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        let mut add = false;
+        widgets::card(ui, |ui| {
+            let open = self.system_head(ui, TTW_FOLD, TTW_NAME, |ui| {
+                row_text(ui, "1", t.muted.color(), name_font(ui));
+            });
+            if !open {
+                return;
+            }
+            widgets::fold_row(
+                ui,
+                TTW_NAME,
+                false,
+                |ui| {
+                    system_lead(ui, t, Some(1), Icon::Ttw, t.text.color());
+                    ui.vertical(|ui| {
+                        row_text(ui, TTW_NAME, t.text.color(), name_font(ui));
+                        row_text(
+                            ui,
+                            TTW_SUB,
+                            t.muted.color(),
+                            egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        add = widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Primary,
+                            Some(Icon::Plus),
+                            TTW_INSTALL,
+                        )
+                        .clicked();
+                        tag(ui, Tone::Neutral, TTW_NOT_INSTALLED);
+                    });
+                },
+                |_| {},
+            );
+        });
+        if add {
+            cx.shell.go_to = Some(View::Flow(Flow::Ttw));
+        }
+    }
+
+    /// The installed TTW's system head (its fold and switch) and its count. Returns whether the card is open, and
+    /// a switch change.
+    fn ttw_head(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        m: &ModEntry,
+        busy: bool,
+        count: &str,
+    ) -> (bool, Option<bool>) {
+        let mut toggled = None;
+        let open = self.system_head(ui, TTW_FOLD, TTW_NAME, |ui| {
+            let mut on = m.enabled;
+            let label = if m.enabled {
+                TTW_SWITCH_ON
+            } else {
+                TTW_SWITCH_OFF
+            };
+            let r = ui
+                .add_enabled_ui(!busy && m.installed, |ui| {
+                    widgets::switch(ui, &mut on, label)
+                })
+                .inner;
+            if r.changed() {
+                toggled = Some(on);
+            }
+            row_text(ui, count, t.muted.color(), name_font(ui));
+        });
+        (open, toggled)
     }
 
     /// The right end of a group's header: its count, its switch and its menu.
@@ -2378,6 +2361,63 @@ fn system_lead(
     );
 }
 
+/// The TTW row under its system head: its place, switch, version and tags. Returns a click on the row and a switch
+/// change.
+fn ttw_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    m: &ModEntry,
+    busy: bool,
+    open_row: bool,
+    facts: Option<&ModFacts>,
+) -> (bool, Option<bool>) {
+    let mut toggled = None;
+    let response = widgets::fold_row(
+        ui,
+        TTW_NAME,
+        open_row,
+        |ui| {
+            ui.add_space(GRIP_SPACE);
+            place_label(ui, t, 1);
+            let mut on = m.enabled;
+            let r = ui
+                .add_enabled_ui(!busy && m.installed, |ui| {
+                    widgets::checkbox(ui, &mut on, TTW_SWITCH_ON)
+                })
+                .inner;
+            if r.changed() {
+                toggled = Some(on);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                chevron(ui, rect.center(), open_row, t);
+                if let Some(v) = facts.and_then(|f| f.version.as_deref()) {
+                    ui.label(RichText::new(v).monospace().color(t.muted.color()));
+                }
+                if !m.installed {
+                    tag(ui, Tone::Warn, TAG_MISSING);
+                }
+                tag(ui, Tone::Neutral, TTW_BUNDLE);
+                painted_name(ui, TTW_NAME, if m.enabled { t.text } else { t.muted });
+            });
+        },
+        |ui| ttw_facts(ui, t, facts),
+    );
+    (response.clicked(), toggled)
+}
+
+/// The Fallout 3 DLC are listed with the Mod: they go on and off with it, dimmed while it is off.
+fn ttw_dlcs(ui: &mut egui::Ui, t: &Tokens, m: &ModEntry) {
+    for (i, (name, file)) in TTW_DLC.iter().enumerate() {
+        dlc_row(ui, t, i + 2, name, file, m.enabled, TAG_DLC, false);
+    }
+    for (i, (name, file)) in TTW_LOCKED.iter().enumerate() {
+        let place = i + 2 + TTW_DLC.len();
+        dlc_row(ui, t, place, name, file, m.enabled, TAG_LOCKED_TTW, true);
+    }
+}
+
 /// A row of Tale of Two Wastelands that is not its own Mod: a Fallout 3 DLC (its box shows the Mod's state and cannot
 /// be turned) or a Mod that is always on with it (a lock). Its plugin file is set at the right end, the tag before it.
 #[allow(clippy::too_many_arguments)] // one row of the group: its place, names, state and kind
@@ -3055,10 +3095,6 @@ impl Page for Mods {
         }
         // The Installed page has no tabs. Versions is its own page; the benchmark and the Mod lists are stub routes
         // from the bar until Benchmarks and Collections have pages of their own.
-        if self.test.state.tab == Tab::Versions {
-            self.test.state.tab = Tab::ModList;
-            cx.shell.go_to = Some(View::Page(PageId::Versions));
-        }
         if self.test.state.tab == Tab::TestSetup {
             let setup = self.setup();
             let profile = self.state.profile.clone();

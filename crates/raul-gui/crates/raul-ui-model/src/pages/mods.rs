@@ -1094,7 +1094,10 @@ mod tests {
     #[test]
     fn the_clock_time_of_a_moment_is_hours_and_minutes() {
         assert_eq!(time_text(0), "00:00");
-        assert_eq!(time_text(951_782_400_000 + 17 * 3_600_000 + 2 * 60_000), "17:02");
+        assert_eq!(
+            time_text(951_782_400_000 + 17 * 3_600_000 + 2 * 60_000),
+            "17:02"
+        );
     }
 
     #[test]
