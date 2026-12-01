@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.10.0...v0.10.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **nexus:** tests and debug builds never open the OS keyring ([#870](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/870)) ([c5a8b63](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c5a8b63dea52a5ab3921d347775e36b16f463bf7))
+
 ## [0.10.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.9.0...v0.10.0) (2026-12-01)
 
 
