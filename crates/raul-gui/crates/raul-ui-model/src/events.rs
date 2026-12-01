@@ -425,4 +425,47 @@ mod tests {
         assert!(fill_job_event(JobId(1), r#"{"event":"progress","seq":1}"#).is_none());
         assert!(fill_job_event(JobId(1), "not json").is_none());
     }
+
+    #[test]
+    fn every_fill_event_becomes_its_job_line_or_progress() {
+        let id = JobId(3);
+        let line = |text: &str| fill_job_event(id, text);
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":4}"#),
+            Some(JobEvent::Progress {
+                total: Some(4),
+                done: 0,
+                ..
+            })
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":2,"event":"start"}"#),
+            Some(JobEvent::Progress { total: None, .. })
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":3,"event":"progress","phase":"fetching","file":"a.7z","finished":0,"of":0}"#),
+            Some(JobEvent::Progress { total: None, message: Some(m), .. }) if m == "Fetching a.7z"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":4,"event":"verified","file":"a.7z"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "verified: a.7z"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":5,"event":"by_hand","file":"b.7z","page":"x"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "by hand: b.7z"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":6,"event":"paused","why":"Nexus asked to slow down"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "paused: Nexus asked to slow down"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":7,"event":"stopped","why":"cancelled"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "stopped: cancelled"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":8,"event":"unknown"}"#),
+            None
+        ));
+        assert!(line(r#"{"stream":"modlist-fill","event":"verified"}"#).is_none());
+    }
 }

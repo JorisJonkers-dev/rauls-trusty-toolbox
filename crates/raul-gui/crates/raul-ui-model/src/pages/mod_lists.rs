@@ -90,16 +90,12 @@ pub fn lod_command(instance: &str) -> Command {
 
 /// `raul modlist nexus <link> --json`: reads a Nexus collection and says what it holds. Nothing changes.
 pub fn nexus_check_command(link: &str) -> Command {
-    Command::read(
-        "modlist-nexus-check",
-        2,
-        &["modlist", "nexus", link, "--json"],
-    )
+    Command::read("modlist-nexus-check", 2, &["modlist", "nexus", link])
 }
 
 /// `raul modlist nexus <link> --save [--all-enabled]`: saves the collection as a Mod list in the Toolbox.
 pub fn nexus_save_command(link: &str, all_enabled: bool) -> Command {
-    let mut words = vec!["modlist", "nexus", link, "--save", "--json"];
+    let mut words = vec!["modlist", "nexus", link, "--save"];
     if all_enabled {
         words.push("--all-enabled");
     }

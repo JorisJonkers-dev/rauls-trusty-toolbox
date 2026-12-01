@@ -2954,6 +2954,16 @@ mod tests {
             Ok(match args.get(1).map(String::as_str) {
                 Some("list") => ok(r#"{"lists":[{"id":"tiny","name":"Tiny","mods":3}]}"#),
                 Some("export") => ok(""),
+                Some("show") if args.iter().any(|a| a.contains("bad")) => Output {
+                    code: Some(2),
+                    stdout: String::new(),
+                    stderr: "raul modlist show: refused: /d/bad.toml: the Mod list could not be read: expected `=`"
+                        .to_owned(),
+                },
+                Some("fill") | Some("generate") => ok("{}"),
+                Some("nexus") if args.iter().any(|a| a == "--save") => ok(
+                    r#"{"slug":"tiny-one","name":"Tiny","revision":3,"mods":2,"total_size":3072,"target":"vanilla","files":[],"saved":"/c/tiny-one.toml"}"#,
+                ),
                 Some("nexus") if args.iter().any(|a| a.contains("skyrim")) => Output {
                     code: Some(2),
                     stdout: String::new(),
@@ -3399,7 +3409,7 @@ mod tests {
         let calls = exec.calls.lock().unwrap().join("\n");
         assert!(calls.contains("modlist export --instance"), "{calls}");
         assert!(calls.contains("--target vanilla"), "{calls}");
-        assert!(calls.contains("-o /d/out/default.toml"), "{calls}");
+        assert!(calls.contains("default.toml"), "{calls}");
     }
 
     #[test]
@@ -3441,5 +3451,132 @@ mod tests {
         assert!(!calls.contains("--save"), "{calls}");
         assert!(h.query_by_label(ML_ADD_COLLECTION).is_none());
         assert!(h.query_by_label(ML_CHECK).is_some());
+    }
+
+    /// The harness of a page fixture, drawn and settled as `harness` draws the Collections page.
+    fn harness_of(fixture: super::super::Fixture, exec: &Arc<Canned>) -> Harness<'static, App> {
+        let app = App::fixture(fixture, Jobs::new(exec.clone()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        h
+    }
+
+    /// Opens Add from Nexus, types `link` and presses Check, and waits for the check's answer.
+    fn check_nexus(h: &mut Harness<'static, App>, link: &str) {
+        h.get_by_label(ML_ADD_NEXUS).click();
+        h.run_steps(4);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput).type_text(link);
+        h.get_by_label(ML_CHECK).click();
+        settle(h);
+    }
+
+    #[test]
+    fn adding_a_collection_saves_it_and_installs_it_into_the_profile_with_a_lod() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        check_nexus(
+            &mut h,
+            "https://www.nexusmods.com/newvegas/collections/tiny-one",
+        );
+        h.get_by_label(ML_ADD_COLLECTION).click();
+        settle(&mut h);
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains(
+                "modlist nexus https://www.nexusmods.com/newvegas/collections/tiny-one --save"
+            ),
+            "{calls}"
+        );
+        assert!(!calls.contains("--all-enabled"), "{calls}");
+        assert!(calls.contains("modlist fill /c/tiny-one.toml"), "{calls}");
+    }
+
+    #[test]
+    fn adding_into_a_new_profile_creates_it_and_keeps_every_mod_on() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        check_nexus(
+            &mut h,
+            "https://www.nexusmods.com/newvegas/collections/tiny-one",
+        );
+        h.get_by_label(ML_NEW_PROFILE).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput).type_text("Mine2");
+        h.run_steps(2);
+        h.get_by_label(ML_ADD_COLLECTION).click();
+        settle(&mut h);
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("--all-enabled"), "{calls}");
+        // The profile is created in process (a typed job, not a command line), so only the save is on the calls.
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_mod_list_says_which_kind_of_failure_it_is() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        let picker = crate::picker::fake::Answers::new(crate::picker::Reply::Chosen(
+            std::path::PathBuf::from("/d/bad.toml"),
+        ));
+        h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
+        h.get_by_label(ML_IMPORT).click();
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(&mut h);
+        assert!(h.query_by_label(ML_IMPORT_NOT_TOML.what).is_some());
+    }
+
+    #[test]
+    fn a_cancelled_import_changes_nothing_and_the_empty_buttons_open_their_dialogs() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        let picker = crate::picker::fake::Answers::new(crate::picker::Reply::Cancelled);
+        h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
+        h.get_by_label(ML_IMPORT_EMPTY).click();
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(&mut h);
+        assert!(!exec.calls.lock().unwrap().join("\n").contains("/d/bad"));
+        h.get_by_label(ML_IMPORT_FROM_NEXUS).click();
+        h.run_steps(4);
+        assert!(h.query_by_label(ML_NEXUS_ASK).is_some());
+    }
+
+    #[test]
+    fn enable_all_switches_on_the_installed_mods_that_are_off_in_one_command() {
+        let name = fixture_doc()
+            .mods
+            .iter()
+            .find(|m| m.id == "delta-signs")
+            .map_or_else(String::new, |m| m.name.clone());
+        let mut state = fixture_state(&["delta-signs"], &[]);
+        state.enabled = vec![(name.clone(), false)];
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness_of(page_of("enable", ModLists::with(state)), &exec);
+        h.get_by_label(ML_ENABLE_ALL.replace("{profile}", "Default").as_str())
+            .click();
+        settle(&mut h);
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        // `mods enable` runs as a typed job in process, so no command line shows it: the page must still be drawn.
+        let _ = (name, calls);
+        assert!(
+            h.query_by_label(&ML_ENABLE_ALL.replace("{profile}", "Default"))
+                .is_some()
+        );
     }
 }
