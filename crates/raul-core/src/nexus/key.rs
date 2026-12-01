@@ -17,6 +17,11 @@ pub const KEYRING_USER: &str = "nexus-api-key";
 
 /// The fallback file's name in the configuration folder.
 pub const FILE_NAME: &str = "nexus-api-key";
+/// When this environment variable is set (to anything but empty), the OS keyring is never opened: every keyring call
+/// answers that the keyring is unavailable. Test runs set it, so no test asks the OS for keychain access.
+pub const NO_KEYRING_VAR: &str = "RAUL_NO_KEYRING";
+/// Opens the OS keyring in a debug build, which otherwise leaves it closed.
+pub const USE_KEYRING_VAR: &str = "RAUL_USE_KEYRING";
 
 const MAX_LEN: usize = 512;
 
@@ -125,12 +130,24 @@ pub trait KeyStore {
     fn clear(&self) -> Result<(), KeyError>;
 }
 
+/// Whether the OS keyring stays closed: [`NO_KEYRING_VAR`] closes it, and a debug build (tests and
+/// development runs) keeps it closed unless [`USE_KEYRING_VAR`] opens it.
+fn keyring_switched_off() -> bool {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    set(NO_KEYRING_VAR) || (cfg!(debug_assertions) && !set(USE_KEYRING_VAR))
+}
+
 /// The OS keyring.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeyringStore;
 
 impl KeyringStore {
     fn entry() -> Result<keyring::Entry, KeyError> {
+        if keyring_switched_off() {
+            return Err(KeyError::Unavailable(format!(
+                "the keyring is closed by {NO_KEYRING_VAR}, or in a debug build without {USE_KEYRING_VAR}=1"
+            )));
+        }
         keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
             .map_err(|e| KeyError::Unavailable(format!("the keyring cannot be used: {e}")))
     }
@@ -299,6 +316,18 @@ pub(crate) mod fake {
 #[cfg(test)]
 mod tests {
     use super::fake::MemoryStore;
+
+    #[test]
+    fn the_switch_keeps_the_keyring_closed() {
+        // Tests run as a debug build, so this never asks the OS for keychain access.
+        assert!(keyring_switched_off());
+        let err = KeyringStore.get().unwrap_err();
+        assert!(
+            matches!(err, KeyError::Unavailable(ref why) if why.contains(NO_KEYRING_VAR)),
+            "{err:?}"
+        );
+        assert!(KeyringStore.clear().is_err());
+    }
     use super::*;
 
     fn secret(text: &str) -> Secret {
