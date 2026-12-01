@@ -215,6 +215,11 @@ pub trait Page {
     /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
     fn state_line(&self) -> String;
 
+    /// The step line the top bar shows during setup: empty when there is none (Welcome). Otherwise the state line.
+    fn top_line(&self) -> String {
+        self.state_line()
+    }
+
     /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
     /// page gives none, the header shows [`Page::state_line`] plain.
     fn state_parts(&self) -> Vec<crate::widgets::SubPart<'_>> {

@@ -758,8 +758,14 @@ impl App {
                 .pages
                 .iter()
                 .find(|p| p.view() == self.view)
-                .map_or_else(String::new, |p| p.state_line());
-            ui.label(RichText::new(format!("{} · {step}", msg::FLOW_SETUP)).color(t.muted.color()));
+                .map_or_else(String::new, |p| p.top_line());
+            // Welcome has no step line: the bar says only Setup.
+            let line = if step.is_empty() {
+                msg::FLOW_SETUP.to_owned()
+            } else {
+                format!("{} · {step}", msg::FLOW_SETUP)
+            };
+            ui.label(RichText::new(line).color(t.muted.color()));
             return;
         }
         // Narrow windows drop the chips and then the search pill, so nothing reaches past the right edge.

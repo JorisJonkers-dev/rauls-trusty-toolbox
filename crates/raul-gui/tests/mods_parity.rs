@@ -145,7 +145,9 @@ impl Instance {
         state: ModsState,
     ) -> Harness<'static, App> {
         self.app_shown(
-            Jobs::new(exec).with_context(self.context()),
+            Jobs::new(exec)
+                .with_context(self.context())
+                .with_nexus(common::no_nexus()),
             state,
             raul_gui::theme::Display::default(),
         )

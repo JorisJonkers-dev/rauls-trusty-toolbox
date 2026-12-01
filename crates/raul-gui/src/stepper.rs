@@ -15,6 +15,17 @@ const RAIL_GAP: f32 = layout::STEP_RAIL_GAP;
 /// The shortest rail worth drawing; when the steps do not fit with it, only the current step shows its name.
 const MIN_RAIL: f32 = 12.0;
 
+/// Space between a node's bottom and its name.
+const LABEL_GAP: f32 = 6.0;
+/// Room kept free on each side of a name inside its column.
+const LABEL_PAD: f32 = 2.0;
+/// Thickness of a connector.
+const RAIL: f32 = 4.0;
+/// Name size as a share of the base text size (`.wstp .lb` at .8rem).
+const LABEL: f32 = 0.8;
+/// The smallest share of the name size a long name shrinks to before it is clipped.
+const MIN_LABEL_SCALE: f32 = 0.7;
+
 /// The number on a failed step (`.stp .s.bad .n` `#1a0b0b`).
 const ON_ERR: Color32 = Color32::from_rgb(0x1a, 0x0b, 0x0b);
 
@@ -74,26 +85,6 @@ fn check(p: &egui::Painter, centre: Pos2, colour: Color32) {
         crate::icons::Icon::Check,
         colour,
     );
-}
-
-/// Draws the bar for the steps `names`, `current` being the one shown (0 based). With `all_done` every step is
-/// checked and none is current.
-pub fn stepper(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize, all_done: bool) {
-    stepper_with_status(ui, t, names, &[], current, all_done);
-}
-
-/// Like [`stepper`], with a small status line under each step's name; `status` is empty for none, otherwise one
-/// line per step.
-#[allow(clippy::too_many_lines)]
-pub fn stepper_with_status(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    names: &[&str],
-    status: &[&str],
-    current: usize,
-    all_done: bool,
-) {
-    stepper_failed(ui, t, names, status, &[], current, all_done);
 }
 
 /// Like [`stepper_with_status`], with the steps in `failed` (0 based) drawn as the demo's `.s.bad`: a red disc with
@@ -223,6 +214,130 @@ pub fn stepper_failed(
                     p.rect_filled(line, 2.0, colour.color());
                     x += plan.rail + RAIL_GAP;
                 }
+            }
+        });
+}
+
+/// The setup wizard's step bar (`.stp.wstp` in the demo): one equal column per step, the step's number (or a check
+/// once it is done) on a node, its name centred under the node, and a connector between the node centres. `names`
+/// are the steps the wizard shows (Welcome is not one of them) and `current` is the one shown, 0 based. A name that
+/// would not fit its column is drawn smaller, down to 70 per cent, so no name is cut.
+#[allow(clippy::too_many_lines)]
+pub fn setup_bar(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize) {
+    let base = theme::base(ui.ctx());
+    let semibold = egui::FontFamily::Name(theme::SEMIBOLD.into());
+    egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(layout::STEP_BAR_RADIUS)
+        .inner_margin(egui::Margin::symmetric(
+            crate::widgets::pts(layout::STEP_BAR_PADDING_X),
+            crate::widgets::pts(layout::STEP_BAR_PADDING_Y),
+        ))
+        .outer_margin(egui::Margin {
+            bottom: crate::widgets::pts(layout::STEP_BAR_GAP),
+            ..egui::Margin::ZERO
+        })
+        .show(ui, |ui| {
+            let width = ui.available_width();
+            #[allow(clippy::cast_precision_loss)]
+            let column = width / names.len().max(1) as f32;
+            let label_width = (column - 2.0 * LABEL_PAD).max(0.0);
+            let galleys_at = |ui: &egui::Ui, scale: f32| -> Vec<std::sync::Arc<egui::Galley>> {
+                names
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| {
+                        let (font, colour) = if i == current {
+                            (
+                                egui::FontId::new(base * LABEL * scale, semibold.clone()),
+                                t.text.color(),
+                            )
+                        } else {
+                            (
+                                egui::FontId::proportional(base * LABEL * scale),
+                                t.muted.color(),
+                            )
+                        };
+                        ui.painter().layout_no_wrap((*n).to_owned(), font, colour)
+                    })
+                    .collect()
+            };
+            let mut scale = 1.0_f32;
+            let mut galleys = galleys_at(ui, scale);
+            // The bar keeps the height of the unshrunk names, so shrinking one does not move the cards under it.
+            let natural = galleys.iter().map(|g| g.size().y).fold(0.0_f32, f32::max);
+            for _ in 0..2 {
+                let widest = galleys.iter().map(|g| g.size().x).fold(0.0_f32, f32::max);
+                if widest <= label_width || widest <= 0.0 {
+                    break;
+                }
+                scale = (scale * label_width / widest * 0.98).max(MIN_LABEL_SCALE);
+                galleys = galleys_at(ui, scale);
+            }
+            let label_height = natural;
+            let (rect, response) = ui.allocate_exact_size(
+                egui::vec2(width, CIRCLE + LABEL_GAP + label_height),
+                egui::Sense::hover(),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::Role::Label,
+                    true,
+                    format!(
+                        "Setup steps, step {} of {}: {}",
+                        current + 1,
+                        names.len(),
+                        names.get(current).copied().unwrap_or_default()
+                    ),
+                )
+            });
+            let p = ui.painter();
+            let centre_y = rect.top() + CIRCLE / 2.0;
+            #[allow(clippy::cast_precision_loss)]
+            let centre_x = |i: usize| rect.left() + column * (i as f32 + 0.5);
+            // The connectors run between the node centres, under the nodes; the one after a done step is accent.
+            for i in 0..names.len().saturating_sub(1) {
+                let colour = if i < current { t.accent } else { t.raise2 };
+                let line = egui::Rect::from_min_max(
+                    egui::pos2(centre_x(i), centre_y - RAIL / 2.0),
+                    egui::pos2(centre_x(i + 1), centre_y + RAIL / 2.0),
+                );
+                p.rect_filled(line, RAIL / 2.0, colour.color());
+            }
+            for (i, galley) in galleys.into_iter().enumerate() {
+                let centre = egui::pos2(centre_x(i), centre_y);
+                let done = i < current;
+                let here = i == current;
+                if done {
+                    p.circle_filled(centre, CIRCLE / 2.0, t.accent.color());
+                    check(p, centre, t.on_accent.color());
+                } else {
+                    if here {
+                        p.circle(
+                            centre,
+                            CIRCLE / 2.0 - 1.0,
+                            t.raise.color(),
+                            Stroke::new(2.0, t.accent.color()),
+                        );
+                    } else {
+                        p.circle_filled(centre, CIRCLE / 2.0, t.raise2.color());
+                    }
+                    let number = p.layout_no_wrap(
+                        (i + 1).to_string(),
+                        egui::FontId::new(base * 0.85, semibold.clone()),
+                        if here {
+                            t.accent.color()
+                        } else {
+                            t.muted.color()
+                        },
+                    );
+                    p.galley(centre - number.size() / 2.0, number, t.muted.color());
+                }
+                let top = egui::pos2(
+                    centre.x - galley.size().x / 2.0,
+                    rect.top() + CIRCLE + LABEL_GAP,
+                );
+                p.galley(top, galley, t.text.color());
             }
         });
 }

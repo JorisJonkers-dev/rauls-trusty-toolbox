@@ -158,6 +158,12 @@ impl Starting {
             Starting::Empty | Starting::Keep => None,
         }
     }
+
+    /// Whether the profile has mods that setup fetches and installs, which is what the Mods step is for. Keep and
+    /// Empty have none to fetch; a Mod list that ships later (Vanilla+, Hardcore) plugs in through [`Starting::list`].
+    pub fn fetches_mods(self) -> bool {
+        self.list().is_some()
+    }
 }
 
 /// What a dry run of `raul modlist install` says the list comes to in this Instance.
@@ -822,9 +828,9 @@ impl State {
         }
     }
 
-    /// Whether the Mods step is there: the profile is a Mod list.
+    /// Whether the Mods step is there: the starting profile has mods to fetch.
     pub fn has_mods_step(&self) -> bool {
-        self.starting.list().is_some()
+        self.starting.fetches_mods()
     }
 
     /// The step after this one, skipping Mods when the profile has none.
@@ -1386,6 +1392,20 @@ mod tests {
     }
 
     #[test]
+    fn the_mods_step_is_for_a_starting_profile_with_mods_to_fetch() {
+        // Keep and Empty have no mods to fetch, so no Mods step; a Mod list does, and so will a list that ships later.
+        assert!(Starting::Beautiful.fetches_mods());
+        assert!(!Starting::Empty.fetches_mods());
+        assert!(!Starting::Keep.fetches_mods());
+        let state = State {
+            starting: Starting::Keep,
+            ..State::default()
+        };
+        assert!(!state.has_mods_step());
+        assert!(State::default().has_mods_step());
+    }
+
+    #[test]
     fn only_the_cards_with_a_real_list_or_none_are_offered() {
         assert_eq!(Starting::ALL, [Starting::Beautiful, Starting::Empty]);
         assert_eq!(Starting::Beautiful.list(), Some("beautiful"));
@@ -1416,7 +1436,7 @@ mod tests {
         assert_eq!(
             adding.step_fields(),
             vec![Key::Fallout3, Key::TtwPackage],
-            "Add TTW saves the Fallout 3 folder and the installer file"
+            "Install TTW saves the Fallout 3 folder and the installer file"
         );
     }
 }
