@@ -11,34 +11,51 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::space::{Space, SpaceError, free_space};
+use crate::space::{Space, SpaceError, Volume, free_space, volumes};
 
-/// The free space a test's storage folders report instead of the disk's, shared by every run that holds it: a test
-/// changes a folder's space while a window runs, and the window's next read sees it. The longest folder that holds
-/// the asked folder decides.
+/// What a test's disks report instead of the machine's: the free space of folders, and the volumes a window offers.
+/// Shared by every run that holds it: a test changes it while a window runs, and the window's next read sees it.
 #[derive(Clone, Default)]
-pub struct SpaceSeam(Arc<Mutex<BTreeMap<PathBuf, u64>>>);
+pub struct SpaceSeam(Arc<Mutex<SeamState>>);
+
+#[derive(Default)]
+struct SeamState {
+    folders: BTreeMap<PathBuf, u64>,
+    volumes: Vec<Volume>,
+}
 
 impl SpaceSeam {
-    /// A seam that reports nothing: every folder has its disk's space until one is set.
+    /// A seam that reports nothing: every folder has its disk's space until one is set, and there are no volumes.
     #[must_use]
     pub fn new() -> SpaceSeam {
         SpaceSeam::default()
     }
 
+    fn lock(&self) -> std::sync::MutexGuard<'_, SeamState> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Says `folder` has `bytes` free.
     pub fn set(&self, folder: impl Into<PathBuf>, bytes: u64) {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(folder.into(), bytes);
+        self.lock().folders.insert(folder.into(), bytes);
+    }
+
+    /// Adds a volume called `name`, mounted at `mount`, with `bytes` free.
+    pub fn add_volume(&self, name: impl Into<String>, mount: impl Into<PathBuf>, bytes: u64) {
+        self.lock().volumes.push(Volume {
+            name: name.into(),
+            mount: mount.into(),
+            free_bytes: bytes,
+        });
     }
 
     /// The free bytes this seam gives `folder`, if one of its folders holds it.
     #[must_use]
     pub fn get(&self, folder: &Path) -> Option<u64> {
-        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        map.iter()
+        let state = self.lock();
+        state
+            .folders
+            .iter()
             .filter(|(root, _)| folder.starts_with(root))
             .max_by_key(|(root, _)| root.components().count())
             .map(|(_, bytes)| *bytes)
@@ -99,6 +116,15 @@ impl Context {
     pub fn with_space(mut self, seam: SpaceSeam) -> Self {
         self.space = Some(seam);
         self
+    }
+
+    /// The volumes a window offers: the seam's when there is one (none unless a test adds them), else the machine's.
+    #[must_use]
+    pub fn volumes(&self) -> Vec<Volume> {
+        match &self.space {
+            Some(seam) => seam.lock().volumes.clone(),
+            None => volumes(),
+        }
     }
 
     /// The free space of `folder`: the seam's when one holds it, else the disk's (what `raul space` reports).

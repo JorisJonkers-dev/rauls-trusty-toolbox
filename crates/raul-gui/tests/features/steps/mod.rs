@@ -80,6 +80,22 @@ impl World {
             Picker::with(std::sync::Arc::new(Answers::new(Reply::Chosen(path))));
     }
 
+    /// Presses the picker's "Other" row: "Other folder…", or "Other file…" in a file picker.
+    pub fn press_other(&mut self) {
+        self.settle_frames();
+        let h = &mut self.win().harness;
+        let label = if h.query_all_by_label("Other folder…").next().is_some() {
+            "Other folder…"
+        } else {
+            "Other file…"
+        };
+        h.query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("the picker has no {label:?} row"))
+            .click();
+        self.settle_frames();
+    }
+
     /// Presses Escape in the window.
     pub fn escape(&mut self) {
         self.win().harness.key_press(eframe::egui::Key::Escape);

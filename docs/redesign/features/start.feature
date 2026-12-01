@@ -22,9 +22,7 @@ Feature: Start: setup wizard, Home and Play
     And the page shows "Version 1.4.0.525 · all DLC found"
     And the "Next" button is enabled
 
-  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
-  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
-  @US-START-02 @wip
+  @US-START-02
   Scenario: Game folder is not found and a wrong folder is rejected
     Given the test situation "Game folder missing" is on
     When I press "Start"
@@ -39,9 +37,7 @@ Feature: Start: setup wizard, Home and Play
     And I press "Use this folder"
     Then the Game row shows "Found"
 
-  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
-  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
-  @US-START-02 @wip
+  @US-START-02
   Scenario: Cancel and Escape close the folder picker without a change
     Given I am on the Game step with the game not found
     When I press "Browse…"
@@ -58,9 +54,7 @@ Feature: Start: setup wizard, Home and Play
     And the page shows "Mods live here, never in the game folder."
     And no "Low on space" banner is shown
 
-  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
-  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
-  @US-START-03 @wip
+  @US-START-03
   Scenario: Low storage warns but does not block
     Given I am on the Storage step
     When I press "Browse…" and pick "USB stick"
@@ -121,8 +115,9 @@ Feature: Start: setup wizard, Home and Play
     Then the Fallout 3 row reads "Not found"
     And the "Install TTW" button is disabled
 
-  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
-  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
+  # @wip: not an app gap. Needs the Engine and TTW steps (steps/start_jobs.rs, which reach this step through a
+  # scripted engine install) and the Find button's "Watching Downloads" state, which the TTW page owns. The picker's
+  # TTW rows (the .mpi files in Downloads) are built.
   @US-START-05 @wip
   Scenario: The TTW installer file is found in Downloads or watched for
     Given I am on the TTW step

@@ -48,6 +48,40 @@ pub struct Dialog {
     /// Rows drawn under the text, each a label with a tag at its end (the demo's dialog rows, e.g. "This version"
     /// with a red "Deleted").
     pub tag_rows: Vec<(String, String)>,
+    /// The rows of a picker (the demo's "Pick the game folder"): one is picked before the action is enabled.
+    pub picks: Option<PickList>,
+}
+
+/// The rows of a picker dialog: each a folder with its free space, and one picked before its action is enabled. The
+/// row labelled `other`, when there is one, asks for a folder the list does not show (the system dialog opens then).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickList {
+    /// The rows, in the order they are drawn.
+    pub rows: Vec<PickRow>,
+    /// The row picked, by its index.
+    pub selected: Option<usize>,
+    /// The label of the row that asks for another folder ("Other folder…").
+    pub other: Option<String>,
+}
+
+/// One row of a picker: its name, the folder it is, and the free space on it when the list knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickRow {
+    /// The name drawn on the row.
+    pub name: String,
+    /// The folder the row picks.
+    pub path: std::path::PathBuf,
+    /// The free space drawn at the row's end (`142 GB free`), when known.
+    pub free: Option<String>,
+}
+
+/// What a picker dialog led to, read once by the page that opened it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PickOutcome {
+    /// The person picked a row and used it.
+    Chosen(std::path::PathBuf),
+    /// The person asked for a folder the list does not show: the system dialog opens.
+    Other,
 }
 
 /// The text field of a name dialog (F-OVERLAY-02): the value being typed and what it is checked against.
@@ -103,6 +137,7 @@ impl Dialog {
             error: None,
             name: None,
             tag_rows: Vec::new(),
+            picks: None,
         }
     }
 
@@ -179,6 +214,8 @@ pub struct Dialogs {
     names: Vec<(&'static str, String)>,
     /// Whether the open dialog still has to put the keyboard focus on its name field.
     focus_pending: bool,
+    /// What the picker dialogs led to, not read yet.
+    picks: Vec<(&'static str, PickOutcome)>,
 }
 
 /// The rows of a dialog that carry a red tag at their end, such as "This version" with "Deleted".
@@ -214,6 +251,12 @@ impl Dialogs {
     pub fn take_name(&mut self, id: &str) -> Option<String> {
         let at = self.names.iter().position(|(i, _)| *i == id)?;
         Some(self.names.remove(at).1)
+    }
+
+    /// What the picker dialog `id` led to, once.
+    pub fn take_pick(&mut self, id: &str) -> Option<PickOutcome> {
+        let at = self.picks.iter().position(|(i, _)| *i == id)?;
+        Some(self.picks.remove(at).1)
     }
 
     /// The open dialog.
@@ -269,6 +312,7 @@ impl Dialogs {
                 color: egui::Color32::from_black_alpha(150),
             });
         let mut chosen = None;
+        let mut other = false;
         let response = egui::Modal::new(egui::Id::unique(("dialog", dialog.id)))
             .frame(frame)
             .backdrop_color(egui::Color32::from_black_alpha(140))
@@ -310,6 +354,37 @@ impl Dialogs {
                     }
                 }
                 tag_rows(ui, &dialog.tag_rows);
+                if let Some(list) = &mut dialog.picks {
+                    for (i, row) in list.rows.iter().enumerate() {
+                        let sub = row.path.display().to_string();
+                        let picked = crate::widgets::Row {
+                            title: &row.name,
+                            sub: Some(&sub),
+                            selected: list.selected == Some(i),
+                        }
+                        .show(ui, |ui| {
+                            if let Some(free) = &row.free {
+                                ui.label(egui::RichText::new(free).color(tokens.muted.color()));
+                            }
+                        });
+                        if picked.clicked() {
+                            list.selected = Some(i);
+                        }
+                    }
+                    if let Some(label) = &list.other {
+                        let asked = crate::widgets::Row {
+                            title: label,
+                            sub: None,
+                            selected: false,
+                        }
+                        .show(ui, |_| {});
+                        if asked.clicked() {
+                            other = true;
+                            chosen = Some(Answer::Confirmed);
+                        }
+                    }
+                    valid = list.selected.is_some();
+                }
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(action) = &dialog.action {
@@ -348,6 +423,20 @@ impl Dialogs {
             });
         if let (Some(open), Some(field)) = (&mut self.open, dialog.name.take()) {
             open.name = Some(field);
+        }
+        if let Some(list) = dialog.picks.take()
+            && let Some(open) = &mut self.open
+        {
+            if let Some(i) = list
+                .selected
+                .filter(|_| chosen == Some(Answer::Confirmed) && !other)
+            {
+                let path = list.rows[i].path.clone();
+                self.picks.push((dialog.id, PickOutcome::Chosen(path)));
+            } else if other {
+                self.picks.push((dialog.id, PickOutcome::Other));
+            }
+            open.picks = Some(list);
         }
         if chosen.is_none() && response.should_close() {
             chosen = Some(Answer::Closed);
