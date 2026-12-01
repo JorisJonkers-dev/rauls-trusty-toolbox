@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796105160016,
+  "lastUpdate": 1796105480304,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19305,6 +19305,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.968362,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5a8b63dea52a5ab3921d347775e36b16f463bf7",
+          "message": "fix(nexus): tests and debug builds never open the OS keyring (#870)\n\n* fix(nexus): tests never open the OS keyring\n\nRAUL_NO_KEYRING (set in CI and by the local build wrapper) makes every\nKeyringStore call answer that the keyring is unavailable, without asking\nthe OS. Test runs on macOS no longer raise keychain access prompts.\n\n* fix(nexus): debug builds keep the OS keyring closed unless RAUL_USE_KEYRING opens it",
+          "timestamp": "2026-12-01T07:08:54+01:00",
+          "tree_id": "94161b99dd0fb90d6a68cf5797a90205ca7360ba",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c5a8b63dea52a5ab3921d347775e36b16f463bf7"
+        },
+        "date": 1796105478615,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.238718,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.533888,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.232194,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.9513869999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.095782,
             "unit": "ms"
           }
         ]
