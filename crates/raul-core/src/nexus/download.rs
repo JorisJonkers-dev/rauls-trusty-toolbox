@@ -96,8 +96,8 @@ pub struct Wanted {
     pub name: String,
     /// The size Nexus gives, in bytes.
     pub size: u64,
-    /// The md5 Nexus gives, lowercase hex.
-    pub md5: String,
+    /// The md5 Nexus gives, lowercase hex; `None` when the list does not name one (the size is then the check).
+    pub md5: Option<String>,
 }
 
 /// What the queue reports while it goes.
@@ -105,6 +105,10 @@ pub struct Wanted {
 pub enum Event {
     /// A file is being fetched (index into the wanted list).
     Started(usize),
+    /// A file was fetched and checked against its size (and md5, when the list has one).
+    Verified(usize),
+    /// An attempt at a file failed and another one follows: the attempt that failed (from 1) and why.
+    Retry(usize, u32, String),
     /// A file is in place and checked.
     Done(usize),
     /// A file is not on this account's API link: it has to be downloaded by hand from `page`.
@@ -152,7 +156,10 @@ pub fn is_intact(path: &Path, wanted: &Wanted) -> std::io::Result<bool> {
     if size != wanted.size {
         return Ok(false);
     }
-    Ok(raul_modlist::watch::md5_file(path)?.eq_ignore_ascii_case(&wanted.md5))
+    match &wanted.md5 {
+        Some(md5) => Ok(raul_modlist::watch::md5_file(path)?.eq_ignore_ascii_case(md5)),
+        None => Ok(true),
+    }
 }
 
 /// Runs the queue. Files already in place and intact are skipped. `stop` is checked between files and between attempts.
@@ -186,11 +193,12 @@ pub fn run(
         let path = place(dest, file);
         if is_intact(&path, file).unwrap_or(false) {
             summary.done.push(index);
+            on(Event::Verified(index));
             on(Event::Done(index));
             continue;
         }
         on(Event::Started(index));
-        match fetch_one(api, fetcher, file, &path, stop) {
+        match fetch_one(api, fetcher, (index, file), &path, stop, &mut on) {
             Ok(()) => {
                 summary.done.push(index);
                 on(Event::Done(index));
@@ -221,12 +229,16 @@ enum Halt {
 fn fetch_one(
     api: &dyn NexusApi,
     fetcher: &dyn Fetcher,
-    file: &Wanted,
+    (index, file): (usize, &Wanted),
     path: &Path,
     stop: &AtomicBool,
+    on: &mut impl FnMut(Event),
 ) -> Result<(), Halt> {
     let mut last = String::new();
-    for _ in 0..ATTEMPTS {
+    for attempt in 1..=ATTEMPTS {
+        if attempt > 1 {
+            on(Event::Retry(index, attempt - 1, last.clone()));
+        }
         if stop.load(Ordering::SeqCst) {
             return Err(Halt::Stop(Stop::Cancelled));
         }
@@ -252,7 +264,10 @@ fn fetch_one(
             continue;
         }
         match is_intact(path, file) {
-            Ok(true) => return Ok(()),
+            Ok(true) => {
+                on(Event::Verified(index));
+                return Ok(());
+            }
             Ok(false) => {
                 last = "the file is damaged (its size or checksum differs from Nexus)".into();
                 let _ = std::fs::remove_file(path);
@@ -296,7 +311,7 @@ mod tests {
             file_id: id,
             name: name.into(),
             size: 3,
-            md5: GOOD_MD5.into(),
+            md5: Some(GOOD_MD5.into()),
         }
     }
 

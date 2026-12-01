@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Load order, LOD) and **System** (Versions,
-//! Doctor, Settings). Keys 1 to 8 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Collections, Load order, LOD) and
+//! **System** (Versions, Doctor, Settings). Keys 1 to 9 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -48,6 +48,9 @@ pub enum PageId {
     Stability,
     /// The Mods of the Profile: enable, order and remove them; generated LOD has its own treatment.
     Mods,
+    /// The collections (mod lists) the Toolbox carries, and the ones made or imported: choose one, see what the Profile
+    /// has of it and install what is missing.
+    Collections,
     /// The plugin order: sort with a preview, apply and undo.
     LoadOrder,
     /// Distant land: generate it and see which blocks are up to date.
@@ -64,11 +67,12 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 10] = [
+    pub const ALL: [PageId; 11] = [
         PageId::Home,
         PageId::Benchmarks,
         PageId::Stability,
         PageId::Mods,
+        PageId::Collections,
         PageId::ProfileVersions,
         PageId::LoadOrder,
         PageId::Lod,
@@ -81,20 +85,31 @@ impl PageId {
     pub fn group(self) -> Group {
         match self {
             PageId::Home | PageId::Benchmarks | PageId::Stability => Group::Play,
-            PageId::Mods | PageId::ProfileVersions | PageId::LoadOrder | PageId::Lod => Group::Mods,
+            PageId::Mods
+            | PageId::Collections
+            | PageId::ProfileVersions
+            | PageId::LoadOrder
+            | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
 
-    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order,
-    /// so a page added to the list takes the next number and the others do not move.
+    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order, so
+    /// a page added to the list takes the next number and the others do not move. A page past the ninth has no number
+    /// key and gives 0.
     pub fn key(self) -> u8 {
         let index = PageId::ALL.iter().position(|p| *p == self).unwrap_or(0);
-        u8::try_from(index + 1).unwrap_or(u8::MAX)
+        match u8::try_from(index + 1) {
+            Ok(n) if n <= 9 => n,
+            _ => 0,
+        }
     }
 
     /// The page a number key opens.
     pub fn from_key(key: u8) -> Option<PageId> {
+        if key == 0 {
+            return None;
+        }
         PageId::ALL.into_iter().find(|p| p.key() == key)
     }
 
@@ -105,6 +120,7 @@ impl PageId {
             PageId::Benchmarks => "benchmarks",
             PageId::Stability => "stability",
             PageId::Mods => "mods",
+            PageId::Collections => "collections",
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
             PageId::Versions => "versions",
@@ -186,8 +202,12 @@ mod tests {
     #[test]
     fn keys_open_the_pages_in_sidebar_order() {
         for (i, page) in PageId::ALL.into_iter().enumerate() {
-            assert_eq!(usize::from(page.key()), i + 1);
-            assert_eq!(PageId::from_key(page.key()), Some(page));
+            if i < 9 {
+                assert_eq!(usize::from(page.key()), i + 1);
+                assert_eq!(PageId::from_key(page.key()), Some(page));
+            } else {
+                assert_eq!(page.key(), 0, "a page past the ninth has no number key");
+            }
         }
         assert_eq!(PageId::from_key(0), None);
         assert_eq!(PageId::from_key(11), None);
@@ -202,6 +222,7 @@ mod tests {
                 Group::Play,
                 Group::Play,
                 Group::Play,
+                Group::Mods,
                 Group::Mods,
                 Group::Mods,
                 Group::Mods,

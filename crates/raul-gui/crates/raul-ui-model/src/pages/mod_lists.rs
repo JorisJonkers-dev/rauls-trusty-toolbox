@@ -53,6 +53,111 @@ pub fn watch_command(list: &str, instance: &str, profile: Option<&str>) -> Comma
     Command::read("modlist-watch", 2, &words)
 }
 
+/// `raul modlist export --instance <dir> [--profile <name>] --name <text> --id <slug> -o <file>`: writes the Profile
+/// as a Mod list file; the Instance is only read.
+pub fn export_command(
+    instance: &str,
+    profile: Option<&str>,
+    name: &str,
+    id: &str,
+    file: &str,
+    ttw: bool,
+) -> Command {
+    let mut words = vec!["modlist", "export", "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    let target = if ttw { "ttw" } else { "vanilla" };
+    words.extend(["--name", name, "--id", id, "--target", target, "-o", file]);
+    Command::read("modlist-export", 2, &words)
+}
+
+/// `raul profile create --name <name> --instance <dir>`: a new Profile, for a collection added as everything on.
+pub fn profile_create_command(instance: &str, name: &str) -> Command {
+    Command::write(
+        "profile-create",
+        2,
+        &["profile", "create", "--name", name, "--instance", instance],
+    )
+}
+
+/// `raul lod generate --instance <dir>`: builds the generated LOD with the Profile's own settings.
+pub fn lod_command(instance: &str) -> Command {
+    Command::write(
+        "lod-generate",
+        2,
+        &["lod", "generate", "--instance", instance],
+    )
+}
+
+/// `raul modlist nexus <link> --json`: reads a Nexus collection and says what it holds. Nothing changes.
+pub fn nexus_check_command(link: &str) -> Command {
+    Command::read("modlist-nexus-check", 2, &["modlist", "nexus", link])
+}
+
+/// `raul modlist nexus <link> --save [--all-enabled]`: saves the collection as a Mod list in the Toolbox.
+pub fn nexus_save_command(link: &str, all_enabled: bool) -> Command {
+    let mut words = vec!["modlist", "nexus", link, "--save"];
+    if all_enabled {
+        words.push("--all-enabled");
+    }
+    Command::write("modlist-nexus-save", 2, &words)
+}
+
+/// The install's own document in what a command printed. `raul modlist fill --json` ends with a `done` line that
+/// carries it; any other answer is read as it is.
+#[must_use]
+pub fn install_text(stdout: &str) -> String {
+    let done = stdout
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .and_then(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|v| v.get("stream").and_then(Value::as_str) == Some(crate::events::FILL_STREAM));
+    match done.and_then(|v| v.get("install").cloned()) {
+        Some(install) => install.to_string(),
+        None => stdout.to_owned(),
+    }
+}
+
+/// What `raul modlist nexus --json` says about a collection before it is added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NexusCheck {
+    /// The collection's id (its slug), which names the saved list.
+    pub id: String,
+    /// The collection's name.
+    pub name: String,
+    /// The revision number.
+    pub revision: u64,
+    /// How many mods it names.
+    pub mods: usize,
+    /// The total size in bytes.
+    pub bytes: u64,
+    /// Whether it needs Tale of Two Wastelands.
+    pub needs_ttw: bool,
+    /// Where the saved list went, once it was saved.
+    pub saved: Option<String>,
+}
+
+/// Reads what `raul modlist nexus --json` printed.
+///
+/// # Errors
+/// When it is not a collection answer.
+pub fn parse_nexus(stdout: &str) -> Result<NexusCheck, String> {
+    let v = json(stdout)?;
+    Ok(NexusCheck {
+        id: text(&v, "slug").ok_or("the answer names no slug")?,
+        name: text(&v, "name").ok_or("the answer names no name")?,
+        revision: v.get("revision").and_then(Value::as_u64).unwrap_or(0),
+        mods: v
+            .get("mods")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0),
+        bytes: v.get("total_size").and_then(Value::as_u64).unwrap_or(0),
+        needs_ttw: text(&v, "target").as_deref() == Some("ttw"),
+        saved: text(&v, "saved"),
+    })
+}
+
 /// One list of `raul modlist list`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
@@ -62,6 +167,8 @@ pub struct Summary {
     pub name: String,
     /// How many Mods it has.
     pub mods: usize,
+    /// Whether the Toolbox carries it (`false` for a collection a person saved or added from Nexus).
+    pub bundled: bool,
 }
 
 /// Reads what `raul modlist list --json` printed.
@@ -80,6 +187,7 @@ pub fn parse_lists(stdout: &str) -> Result<Vec<Summary>, String> {
                 id: text(r, "id").ok_or("a list has no id")?,
                 name: text(r, "name").ok_or("a list has no name")?,
                 mods: count(r, "mods"),
+                bundled: r.get("bundled").and_then(Value::as_bool).unwrap_or(true),
             })
         })
         .collect()
@@ -812,6 +920,14 @@ mod tests {
     }
 
     #[test]
+    fn the_install_of_a_fill_is_read_from_its_done_line() {
+        let fill = "{\"stream\":\"modlist-fill\",\"seq\":1,\"event\":\"progress\"}\n{\"stream\":\"modlist-fill\",\"seq\":2,\"event\":\"done\",\"install\":{\"list\":\"t\",\"installed\":0}}\n";
+        let text = install_text(fill);
+        assert_eq!(text, r#"{"installed":0,"list":"t"}"#);
+        assert_eq!(install_text(r#"{"list":"t"}"#), r#"{"list":"t"}"#);
+    }
+
+    #[test]
     fn the_lists_the_toolbox_carries_are_read_from_modlist_list() {
         let lists =
             parse_lists(r#"{"lists":[{"id":"beautiful","name":"Beautiful","mods":332}]}"#).unwrap();
@@ -820,7 +936,8 @@ mod tests {
             vec![Summary {
                 id: "beautiful".into(),
                 name: "Beautiful".into(),
-                mods: 332
+                mods: 332,
+                bundled: true,
             }]
         );
         assert!(parse_lists("nothing").is_err());

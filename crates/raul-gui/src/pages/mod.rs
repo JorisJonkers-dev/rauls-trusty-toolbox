@@ -345,6 +345,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(benchmarks::BenchmarksPage::default()),
         Box::new(stability::StabilityPage::default()),
         Box::new(mods::Mods::default()),
+        Box::new(mod_lists::ModLists::default()),
         Box::new(profile_versions::ProfileVersions::default()),
         Box::new(load_order::LoadOrder::default()),
         Box::new(lod::Lod::default()),

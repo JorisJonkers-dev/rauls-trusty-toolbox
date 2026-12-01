@@ -206,6 +206,9 @@ fn number_keys_open_the_pages_in_order() {
         egui::Key::Num0,
     ];
     for page in PageId::ALL.into_iter().rev() {
+        if page.key() == 0 {
+            continue;
+        }
         let key = keys[usize::from(page.key()) - 1];
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is

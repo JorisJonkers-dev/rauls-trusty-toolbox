@@ -667,7 +667,8 @@ impl App {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
-        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`): 1 to 9; a page past
+        // the ninth has none.
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -1664,6 +1665,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::Benchmarks => msg::PAGE_BENCHMARKS,
         PageId::Stability => msg::PAGE_STABILITY,
         PageId::Mods => msg::PAGE_MODS,
+        PageId::Collections => msg::PAGE_COLLECTIONS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
@@ -1756,6 +1758,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::Benchmarks => Icon::Bolt,
         PageId::Stability => Icon::Shield,
         PageId::Mods => Icon::Mods,
+        PageId::Collections => Icon::Archive,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,
