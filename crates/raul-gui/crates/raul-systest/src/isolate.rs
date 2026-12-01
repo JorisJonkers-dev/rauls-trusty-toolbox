@@ -158,9 +158,12 @@ impl RealFolders {
     /// Records the Toolbox folders under the `HOME` of this process.
     #[must_use]
     pub fn record() -> RealFolders {
-        std::env::var_os("HOME").map_or(RealFolders { folders: Vec::new() }, |home| {
-            Self::record_under(Path::new(&home))
-        })
+        std::env::var_os("HOME").map_or(
+            RealFolders {
+                folders: Vec::new(),
+            },
+            |home| Self::record_under(Path::new(&home)),
+        )
     }
 
     /// Records the Toolbox folders under `home`, which a test passes as a folder of its own to exercise the check.
@@ -219,10 +222,16 @@ pub fn run(key: &str, body: impl FnOnce(&Sandbox)) {
     let root = std::env::temp_dir().join(format!("raul-systest-{key}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let sandbox = Sandbox::new(root.clone());
-    for folder in [sandbox.home(), sandbox.work(), sandbox.config_dir(), sandbox.data_dir()] {
+    for folder in [
+        sandbox.home(),
+        sandbox.work(),
+        sandbox.config_dir(),
+        sandbox.data_dir(),
+    ] {
         std::fs::create_dir_all(&folder).expect("create the sandbox");
     }
     let exe = std::env::current_exe().expect("the test binary");
+    #[allow(clippy::disallowed_methods, reason = "the test binary runs itself as a sandboxed child (ADR-0007 guard entry)")]
     let mut command = Command::new(exe);
     command
         .arg(key)
@@ -246,6 +255,14 @@ pub fn run(key: &str, body: impl FnOnce(&Sandbox)) {
         "system test `{key}` failed (sandbox kept at {}):\n{text}",
         root.display()
     );
+    if std::env::var_os("RAUL_SYSTEST_VERBOSE").is_some() {
+        eprintln!(
+            "{text}
+sandbox kept at {}",
+            root.display()
+        );
+        return;
+    }
     let _ = std::fs::remove_dir_all(&root);
 }
 

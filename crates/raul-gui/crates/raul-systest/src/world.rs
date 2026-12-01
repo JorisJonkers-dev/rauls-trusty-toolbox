@@ -93,7 +93,10 @@ impl World {
                 ("loose.txt", LOOSE),
                 ("patchme.bin", PATCH_SOURCE),
                 ("sound/a.wav", &wav(44_100, 4_410)),
-                ("Synthetic.bsa", &archive(&[("meshes\\a.nif", b"synthetic mesh")])),
+                (
+                    "Synthetic.bsa",
+                    &archive(&[("meshes\\a.nif", b"synthetic mesh")]),
+                ),
                 ("Fallout3.esm", &PluginBuilder::master().build()),
             ],
         );
@@ -113,10 +116,10 @@ impl World {
             .cell(3, 2, Heights::flat(24.0))
             .cell(2, 3, Heights::flat(32.0))
             .cell(3, 3, Heights::flat(8.0));
-        write(
-            &self.game.join("Data/FalloutNV.esm"),
-            &world_plugin(&[], &world, false),
-        );
+        // lodwright's world plugin carries no master flag; the game master must have one (LOOT checks it).
+        let mut bytes = world_plugin(&[], &world, false);
+        bytes[8] |= 1;
+        write(&self.game.join("Data/FalloutNV.esm"), &bytes);
         self
     }
 
@@ -127,7 +130,10 @@ impl World {
     /// When there is no Fallout 3 copy yet, or a file cannot be written.
     #[must_use]
     pub fn with_ttw_package(mut self) -> World {
-        assert!(self.fallout3.is_some(), "the TTW package needs a Fallout 3 copy");
+        assert!(
+            self.fallout3.is_some(),
+            "the TTW package needs a Fallout 3 copy"
+        );
         let bytes = mpi_package(
             &Fixture::manifest().build(),
             &[
