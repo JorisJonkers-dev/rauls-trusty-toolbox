@@ -72,6 +72,9 @@ pub enum Action {
     /// `raul display`: a Profile's game display settings (the window size and mode, V-sync and the frame rate cap).
     /// The GUI runs it as a typed job in process ([`crate::direct::display`]).
     Display,
+    /// `raul game`: the Game settings page's options, in the game's INI files of a Profile (or of every Profile). The GUI
+    /// runs it as a typed job in process ([`crate::direct::game`]).
+    Game,
     /// `raul stable`: the last stable point of a profile and the way back to it. The GUI runs it as a typed job in
     /// process ([`crate::direct::stable`]).
     Stable,
@@ -86,7 +89,7 @@ pub enum Action {
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 31] = [
+    pub const ALL: [Action; 32] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -114,6 +117,7 @@ impl Action {
         Action::Nexus,
         Action::Scene,
         Action::Display,
+        Action::Game,
         Action::Stable,
         Action::Modlist,
         Action::Report,
@@ -150,6 +154,7 @@ impl Action {
             Self::Nexus => "nexus",
             Self::Scene => "scene",
             Self::Display => "display",
+            Self::Game => "game",
             Self::Stable => "stable",
             Self::Modlist => "modlist",
             Self::Report => "report",
@@ -203,6 +208,7 @@ impl Action {
             Self::Nexus => "Nexus Mods API key",
             Self::Scene => "Stability test",
             Self::Display => "Game display settings",
+            Self::Game => "Game settings",
             Self::Stable => "Revert to last stable",
             Self::Modlist => "Install a Mod list",
             Self::Report => "Make a bug report",
@@ -896,6 +902,24 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The Game settings page: the options of the active Profile's game files.
+        id: "game-show",
+        action: Action::Game,
+        words: &["show"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // The Game settings page: saves the options into the active Profile, or into every Profile.
+        id: "game-set",
+        action: Action::Game,
+        words: &["set"],
+        flags: &["--instance", "--values", "--all-profiles", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         id: "display-set",
         action: Action::Display,
         words: &["set"],
@@ -929,7 +953,7 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
-        // The Test your setup tab: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
+        // The Stability tests page: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
         id: "stability-sweep",
         action: Action::Scene,
         words: &["sweep"],

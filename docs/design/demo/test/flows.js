@@ -55,13 +55,13 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   // ---------- Game settings: global, Save changes, INI files
   await started('beaut'); await click(act('nav', 'game'));
   t = await text(); ok(t.includes('Options') && t.includes('INI files') && t.includes('Display') && t.includes('Window mode') && t.includes('Borderless'), 'Game settings has Options, INI files, Display and the window modes');
-  await click(act('gsOpen', 'win')); await click(act('gfxSeg', 'win:Borderless')); await w(200);
+  await click(act('gsOpen', 'win')); await click(act('gfxSeg', 'win:Windowed')); await w(200);
   ok((await text()).includes('Unsaved settings') && (await text()).includes('Save changes') && (await text()).includes('Discard'), 'a change shows the Unsaved settings bar');
   await click(act('gsDiscard')); await w(200); ok(!(await text()).includes('Unsaved settings'), 'Discard removes the bar');
-  await click(act('gfxSeg', 'win:Borderless')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);
+  await click(act('gfxSeg', 'win:Windowed')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);
   ok(await ev(p => JSON.stringify(P().pending) === p, pend0), 'saving game settings adds no change to the version bar');
   await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
-  ok(await ev(() => S.g.gs.win === 'Borderless'), 'Game settings are global: the same under another profile');
+  ok(await ev(() => S.g.gs.win === 'Windowed'), 'Game settings are global: the same under another profile');
   await click(act('gsTab', 'ini')); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('Game files') && t.includes('Mod files'), 'INI files split into game files and mod files');
   await click(act('gsTab', 'ui')); await click(act('gsOpen', 'shadow')); await click(act('gsHand', 'shadow')); await w(200); ok((await text()).includes('Open in INI'), 'Edit in the INI file instead gives Open in INI');
   await click(act('gsLine', 'shadow')); await w(250); ok(await ev(() => U.gtab === 'ini'), 'Open in INI jumps to the line'); await click(act('gsDiscard'));

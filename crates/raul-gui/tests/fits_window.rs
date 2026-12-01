@@ -17,7 +17,7 @@ use raul_ui_service::{Exec, Output};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-mod support;
+mod common;
 
 /// The smallest window the app is asked to work in (`MIN_WINDOW` in `raul_gui`).
 const SMALLEST: [f32; 2] = [402.0, 480.0];
@@ -48,7 +48,7 @@ fn overflowing(size: [f32; 2]) -> Vec<(String, String)> {
         let app = App::fixture(
             fixture,
             Jobs::new(Arc::new(Quiet))
-                .with_nexus(support::nexus_offline())
+                .with_nexus(common::no_nexus())
                 .scripted(&[
                     "config-list",
                     "config-get",

@@ -662,13 +662,16 @@ impl App {
         self.shell.versions_due = true;
     }
 
+    /// The number key of each page in `PageId::ALL` order: 1 to 9, then 0 for the tenth page.
+    const DIGITS: [u8; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+
     /// Number keys open the pages, unless a text field or a dialog has the keyboard (UI-RULES P1, K1).
     fn keys(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
-        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`): 1 to 9; a page past
-        // the ninth has none.
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`): 1 to 9 for the first
+        // nine pages and 0 for the tenth; a page past the tenth has none.
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -686,7 +689,7 @@ impl App {
                 .position(|k| i.key_pressed(*k) && i.modifiers.is_none())
         });
         if let Some(index) = pressed
-            && let Some(page) = u8::try_from(index + 1).ok().and_then(PageId::from_key)
+            && let Some(page) = PageId::from_key(Self::DIGITS[index])
         {
             self.view = View::Page(page);
         }
@@ -1674,10 +1677,12 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::Home => msg::PAGE_HOME,
         PageId::Benchmarks => msg::PAGE_BENCHMARKS,
         PageId::Stability => msg::PAGE_STABILITY,
+        PageId::GameSettings => msg::PAGE_GAME_SETTINGS,
         PageId::Mods => msg::PAGE_MODS,
         PageId::Collections => msg::PAGE_COLLECTIONS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
+        PageId::SideBySide => msg::PAGE_SIDE_BY_SIDE,
         PageId::Versions => msg::PAGE_VERSIONS,
         PageId::ProfileVersions => msg::PAGE_PROFILE_VERSIONS,
         PageId::Doctor => msg::PAGE_DOCTOR,
@@ -1767,10 +1772,12 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::Home => Icon::Home,
         PageId::Benchmarks => Icon::Bolt,
         PageId::Stability => Icon::Shield,
+        PageId::GameSettings => Icon::Sliders,
         PageId::Mods => Icon::Mods,
         PageId::Collections => Icon::Archive,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
+        PageId::SideBySide => Icon::Camera,
         PageId::Versions => Icon::Versions,
         PageId::ProfileVersions => Icon::Clock,
         PageId::Doctor => Icon::Doctor,

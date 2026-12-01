@@ -76,8 +76,10 @@ texts!(SHELL {
     PAGE_COLLECTIONS = "Collections";
     PAGE_BENCHMARKS = "Benchmarks";
     PAGE_STABILITY = "Stability tests";
+    PAGE_GAME_SETTINGS = "Game settings";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
+    PAGE_SIDE_BY_SIDE = "Side by side";
     LOD_HINT = "Render distance";
     PAGE_VERSIONS = "System";
     PAGE_PROFILE_VERSIONS = "Versions";
@@ -182,7 +184,7 @@ mod tests {
     }
 
     /// Words that are written in capitals in a sentence too.
-    const ACRONYMS: &[&str] = &["LOD", "TTW", "OK", "ID"];
+    const ACRONYMS: &[&str] = &["LOD", "TTW", "OK", "ID", "FSR"];
 
     #[test]
     fn every_error_has_a_plain_detail_line() {

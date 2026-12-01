@@ -2,7 +2,7 @@
 //! The Mods step of the setup wizard: its key row (the Nexus key) and its counts, and what the key row does when a
 //! key is typed, saved and asked for.
 
-mod support;
+mod common;
 
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -34,7 +34,7 @@ fn harness(name: &str) -> Harness<'static, App> {
         fixture,
         Jobs::new(Arc::new(Quiet))
             .scripted(&["config-list", "config-get"])
-            .with_nexus(support::nexus_offline()),
+            .with_nexus(common::no_nexus()),
     );
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])

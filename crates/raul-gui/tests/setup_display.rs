@@ -3,7 +3,7 @@
 
 use raul_gui::pages;
 
-mod support;
+mod common;
 
 /// Every wizard state in high contrast and in larger text, at the smallest window and a usual one: nothing reaches
 /// past the right edge, and every button keeps its name. (Both settings exist in the app: Settings, Appearance.)
@@ -38,7 +38,7 @@ fn every_wizard_state_fits_and_names_its_buttons_in_high_contrast_and_larger_tex
                     fixture,
                     Jobs::new(Arc::new(Quiet))
                         .scripted(&["config-list", "config-get"])
-                        .with_nexus(support::nexus_offline()),
+                        .with_nexus(common::no_nexus()),
                 );
                 let mut h = Harness::builder().with_size(size).build_eframe(|cc| {
                     raul_gui::set_up(&cc.egui_ctx);
