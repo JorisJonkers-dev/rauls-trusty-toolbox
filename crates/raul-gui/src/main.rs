@@ -2,6 +2,9 @@
 //! Entry point of the release `raul` (ADR-0004): with no arguments it opens the window, with any it runs the same
 //! `raul_cli::run` as the command-line-only build.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
