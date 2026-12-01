@@ -190,7 +190,6 @@ impl World {
                 let instance = fixture.path("storage/instance");
                 nvmod_instance::NvmodInstance::create(&instance, &game)
                     .expect("the synthetic Instance");
-                fixture.raul(&["config", "set", "instance", &instance.to_string_lossy()]);
                 if mod_on {
                     write_file(&instance, "profiles/Default/modlist.txt", b"+Mine\n");
                     write_file(&instance, "mods/Mine/Mine.esp", b"synthetic");

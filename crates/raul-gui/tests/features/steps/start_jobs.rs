@@ -123,6 +123,24 @@ impl World {
     }
 }
 
+#[given("I am on the Profile step")]
+fn on_profile(w: &mut World) {
+    go_to(w, Step::Profile);
+}
+
+#[given("I am on the Done step")]
+fn on_done(w: &mut World) {
+    go_to(w, Step::Done);
+}
+
+/// `the summary rows include "Profile" and "LOD"`: each text is on screen.
+#[then(regex = r#"^the summary rows include (.+)$"#)]
+fn summary_rows(w: &mut World, list: String) {
+    for text in super::quoted(&list) {
+        w.shows(&text);
+    }
+}
+
 #[given("I am on the Engine step")]
 fn on_engine(w: &mut World) {
     go_to(w, Step::Engine);
@@ -168,11 +186,6 @@ fn on_lod_with_profile(_w: &mut World, profile: String) {
     panic!(
         "the setup offers no {profile:?} profile to start on: its starting profiles are Beautiful and Empty"
     );
-}
-
-#[then(regex = r#"^the status reads "(.*)"$"#)]
-fn status_reads(w: &mut World, text: String) {
-    w.shows(&text);
 }
 
 #[then(regex = r#"^the heading reads "(.*)" with the tag "(.*)"$"#)]

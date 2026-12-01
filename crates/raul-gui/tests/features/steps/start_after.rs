@@ -350,6 +350,12 @@ fn page_is_shown(w: &mut World, page: String) {
     w.shows(&page);
 }
 
+/// Home is the page with the status card, which shows when the profile was last played.
+#[then("the Home page is shown")]
+fn home_page_shown(w: &mut World) {
+    w.shows("Last played");
+}
+
 #[then(regex = r#"^the Collections page is shown with the profile "(.*)"$"#)]
 fn collections_with_profile(w: &mut World, profile: String) {
     w.shows("Collections");

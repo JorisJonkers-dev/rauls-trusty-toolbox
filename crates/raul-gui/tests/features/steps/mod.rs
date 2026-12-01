@@ -180,7 +180,7 @@ pub fn file_text(text: &str) -> String {
 }
 
 /// `the Engine row reads "Not installed"`; a row can name several texts: `the row reads "Found" and "Install"`.
-#[then(regex = r#"^(?:and )?(?:then )?the (.+) row (?:shows|reads) (.+)$"#)]
+#[then(regex = r#"^(?:and )?(?:then )?the (.+) row (?:shows|reads) ("[^"]*"(?: and "[^"]*")*)$"#)]
 fn row_shows(w: &mut World, _row: String, texts: String) {
     for text in quoted(&texts) {
         w.shows(&file_text(&text));

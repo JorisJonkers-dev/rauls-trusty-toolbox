@@ -46,6 +46,10 @@ impl World {
     }
 }
 
+/// The first scenario's Background: nothing is set up, so the window opens on the welcome step.
+#[given("setup has not been finished")]
+fn setup_not_finished(_w: &mut World) {}
+
 #[given("I am on the Game step")]
 fn on_game(w: &mut World) {
     w.wizard_to(1);
