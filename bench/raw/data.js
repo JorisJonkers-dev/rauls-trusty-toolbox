@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796113023208,
+  "lastUpdate": 1796114016234,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19501,6 +19501,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 67.768039,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "10d24564f296d6c2586a6e89844c5376da39d5f6",
+          "message": "fix(gui): copying text and Copy details reach the system clipboard, and links open (#877)",
+          "timestamp": "2026-12-01T09:31:40+01:00",
+          "tree_id": "18cd891790c26f4c6351232a18380ddddf3cc5e0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/10d24564f296d6c2586a6e89844c5376da39d5f6"
+        },
+        "date": 1796114015167,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2624720000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.588047,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.529923999999994,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.098771,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.163142,
             "unit": "ms"
           }
         ]
