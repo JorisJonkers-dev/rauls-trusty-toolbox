@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796081520935,
+  "lastUpdate": 1796083631557,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18619,6 +18619,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.2450969999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23daa70183ff8e2694c71369364474b41806234d",
+          "message": "feat(gui): the Versions page lists the Profile's saved versions (ADR-0025) (#855)\n\n* feat(gui): the Versions page lists the Profile's saved versions (ADR-0025)\n\nThe Versions page moves out of Installed into the Mods group. It lists the\nsaved versions of the active Profile, newest first, with the one the Profile\nis on marked Current and each version's size on disk. Revert and Use this\nversion go back to a version, Delete version removes one the Profile is not\non, and Create new version, Save to current and Discard all handle changes\nsince the current version. Revert and Delete ask first and say what goes.\n\n`raul versions` gains `delete <version>`, and `list` reports each snapshot's\nsize. The page runs these commands as jobs of the shell.\n\nNot in this change: the changes bar and the View changes dialog (see the\nchanges-bar change), the stability tags, and sharing of generated LOD between\nversions (ADR-0028).\n\nChecked: core and CLI versions tests, the GUI model and service tests (the\nregistry parity test passes with the new commands), clippy with -D warnings.\n\n* feat(gui): the Versions timeline shows stability, what each version holds, and the changes mod by mod\n\n* feat(gui): the changes bar asks raul versions for save, discard and new versions; the timeline shows stability and what each version holds",
+          "timestamp": "2026-12-01T01:05:07+01:00",
+          "tree_id": "d4e33cffbaa58962d9d62f39e209f19d5e89144a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/23daa70183ff8e2694c71369364474b41806234d"
+        },
+        "date": 1796083630806,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.216927,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.397475,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.84481,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.491207,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.2718,
             "unit": "ms"
           }
         ]
