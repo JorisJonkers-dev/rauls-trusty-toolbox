@@ -1447,7 +1447,7 @@ fn revert_failure(out: &Output) -> String {
 
 /// Asks the shell to open the Stability tests page and start the run.
 pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
-    cx.shell.go_to = Some(View::Page(PageId::Mods));
+    cx.shell.go_to = Some(View::Page(PageId::Stability));
     cx.shell.task = Some(Task::RunStabilityTest);
 }
 
@@ -2840,7 +2840,7 @@ mod tests {
         let mut h = show_home(ready_home(&[("A", true)]));
         h.get_by_label(RUN_STABILITY_TEST).click();
         h.run_steps(3);
-        assert_eq!(h.state().view(), View::Page(PageId::Mods));
+        assert_eq!(h.state().view(), View::Page(PageId::Stability));
     }
 
     #[test]

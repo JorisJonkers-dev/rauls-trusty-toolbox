@@ -166,6 +166,23 @@ impl Fixture {
         self.app_with(script, None)
     }
 
+    /// The window on Home, as a person starts it, with the sweep `script` in place of the engine.
+    fn app_on_home(&self, script: Script) -> (Harness<'static, App>, Arc<Sweep>) {
+        let sweep = Arc::new(Sweep {
+            script,
+            lists: Mutex::new(Vec::new()),
+        });
+        let jobs = Jobs::in_context(self.context()).with_sweep(sweep.clone());
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                raul_gui::set_up(&cc.egui_ctx);
+                App::new(jobs)
+            });
+        settle(&mut h);
+        (h, sweep)
+    }
+
     /// [`Fixture::app`] with a scripted benchmark too.
     fn app_with(
         &self,
@@ -244,6 +261,23 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
     assert!(
         record.is_known_stable(&signature(&setup())),
         "the pass reached the record"
+    );
+}
+
+#[test]
+fn the_launcher_button_starts_the_test_on_the_stability_page() {
+    let f = Fixture::new();
+    let (mut h, sweep) = f.app_on_home(Script::Pass);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        *sweep.lists.lock().unwrap(),
+        [SweepList::Mojave],
+        "the click runs the sweep"
+    );
+    assert!(
+        h.query_by_label(PASSED).is_some(),
+        "the Stability tests page shows the run it started"
     );
 }
 
