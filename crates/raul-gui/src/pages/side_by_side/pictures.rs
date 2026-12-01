@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The location pictures card of the Test tab: the places the engine took pictures of, side by side or single, two sets
-//! chosen to compare, and a zoom and a pan the pictures share.
+//! The location pictures of the Side by side page: the places the engine took pictures of, the sets of every profile
+//! and each of their versions, two pictures side by side or one, a zoom and a pan the pictures share.
 //!
 //! The pictures are the ones the engine stored under raul's data folder (`raul scene run`, see
 //! [`raul_ui_service::pictures`]); the Toolbox keeps no copy. Listing the sets and decoding a picture happen on threads of
@@ -8,35 +8,36 @@
 //! file shows what is wrong with it in place of the picture.
 
 use super::{
-    ALL_PLACES, CANCEL_RUN, COULD_NOT_PICS, FEWER_PLACES, NO_DATA_FOLDER, NO_PICTURES,
-    NO_PLACE_MATCH, PIC_BROKEN, PIC_LOADING, PIC_MISSING, PIC_NEW, PIC_PICK_A, PIC_PICK_B,
-    PIC_SETS, PIC_SINGLE_NAME, PIC_ZOOM_HINT, PICS_RUNNING, PICS_RUNNING_NOTE, PICS_STARTED,
-    PICTURES, PICTURES_NOTE, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES, TAKE_PICTURES_HOVER,
-    TAKE_PICTURES_NO_INSTANCE, card_header, run_panel,
+    COULD_NOT_PICS, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH, PIC_BROKEN, PIC_LOADING,
+    PIC_MISSING, PIC_NEW, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_ZOOM_HINT, PICS_RUNNING,
+    PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
+    TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS,
 };
 use crate::icons::Icon;
 use crate::pages::PageCx;
+use crate::pages::mods_test::{CANCEL_RUN, run_panel, search};
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, segmented};
+use crate::widgets::{self, ButtonKind, Tone, segmented};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_test::pictures::{Compare, State, ZOOMS};
-use raul_ui_model::pages::mods_test::{Level, LogLine, State as TestState, short_date};
+use raul_ui_model::pages::mods_test::short_date;
+use raul_ui_model::pages::side_by_side::{Compare, State, ZOOMS};
 use raul_ui_service::pictures::{
     PictureSet, PicturesRequest, list_sets, new_run_folder, parse_result, scene_folder,
 };
 use std::collections::{HashMap, VecDeque};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-/// How many bytes of pictures are held as textures at most (four bytes a pixel); the ones off screen go first.
+/// Bytes of decoded pictures the card holds at most; the ones not on screen go first.
 pub const BUDGET: u64 = 96 * 1024 * 1024;
 
 /// How many pictures are decoded at once.
 const DECODING: usize = 2;
 
-/// How often the folder of the sets is looked at again while the card is open.
+/// How often the folders of the sets are looked at again while the card is open.
 const RESCAN: Duration = Duration::from_secs(5);
 
 /// What the threads send back.
@@ -128,13 +129,14 @@ impl Loader {
         &entry.0
     }
 
-    /// Takes what the threads sent, starts the next decodes and drops pictures over the budget. Returns the sets found.
-    fn pump(&mut self, ctx: &egui::Context) -> Option<(PathBuf, Vec<PictureSet>)> {
+    /// Takes what the threads sent, starts the next decodes and drops pictures over the budget. Returns the listings that came
+    /// back, each with its scene folder.
+    fn pump(&mut self, ctx: &egui::Context) -> Vec<(PathBuf, Vec<PictureSet>)> {
         self.tick += 1;
-        let mut sets = None;
+        let mut sets = Vec::new();
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                Msg::Sets(scene, found) => sets = Some((scene, found)),
+                Msg::Sets(scene, found) => sets.push((scene, found)),
                 Msg::Picture(file, result) => {
                     self.active = self.active.saturating_sub(1);
                     let Some(entry) = self.slots.get_mut(&file) else {
@@ -196,33 +198,6 @@ impl Loader {
     }
 }
 
-/// The card's state: what it shows, the sets it knows and the run that takes new ones.
-#[derive(Debug, Default)]
-pub struct PicturesTab {
-    /// What is chosen: the place, the sets, the zoom.
-    pub state: State,
-    /// The sets found under the scene folder of the profile, oldest first.
-    sets: Vec<PictureSet>,
-    /// The scene folder the sets are those of.
-    scene: Option<PathBuf>,
-    /// A listing is on its way.
-    scanning: bool,
-    /// The sets must be listed again.
-    stale: bool,
-    last_scan: Option<Instant>,
-    loader: Loader,
-    job: Option<JobId>,
-    started: Option<Instant>,
-    stopping: bool,
-}
-
-/// What the card was asked this frame.
-enum Ask {
-    None,
-    Take,
-    Cancel,
-}
-
 /// "goodsprings" as "Goodsprings", "strip-skyline-from-south" as "Strip skyline from south".
 pub fn place_name(id: &str) -> String {
     let spaced = id.replace(['-', '_'], " ");
@@ -232,9 +207,68 @@ pub fn place_name(id: &str) -> String {
     })
 }
 
+/// One set of pictures as the card lists it: its key among all profiles, the profile it was taken for, and the set.
+#[derive(Debug, Clone)]
+pub struct Listed {
+    /// Names the set among all profiles: `<profile>/<set id>`.
+    pub key: String,
+    /// The profile the engine took it for.
+    pub profile: String,
+    /// The set as the engine stored it.
+    pub set: PictureSet,
+}
+
+/// The height the caption above a picture takes, and the room the card keeps under the pictures.
+const CAPTION_ROOM: f32 = 44.0;
+/// The shortest a picture is drawn, however little room the window leaves: the page scrolls then.
+const MIN_FRAME: f32 = 160.0;
+
+/// The card's state: what it shows, the sets it knows and the run that takes new ones.
+#[derive(Debug, Default)]
+pub struct PicturesTab {
+    /// What is chosen: the place, the two pictures, the zoom.
+    pub state: State,
+    /// The sets found under each profile's scene folder.
+    found: HashMap<PathBuf, Vec<PictureSet>>,
+    /// The scene folders of the profiles now; the listings are read from these.
+    scenes: Vec<PathBuf>,
+    /// Listings on their way.
+    pending: usize,
+    /// The sets must be listed again.
+    stale: bool,
+    last_scan: Option<Instant>,
+    loader: Loader,
+    job: Option<JobId>,
+    started: Option<Instant>,
+    stopping: bool,
+    /// Why the last run that takes pictures could not start or finish, until the next one starts.
+    pub error: Option<String>,
+    /// How many sets the card lists, for the page's header.
+    pub count: usize,
+}
+
+/// The place names of every set, sorted.
+fn places_of(listed: &[Listed]) -> Vec<String> {
+    let mut all: Vec<String> = listed
+        .iter()
+        .flat_map(|l| l.set.places.iter().cloned())
+        .collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// "28 Nov · profile": how a set is named in the pickers.
 fn set_name(set: &PictureSet) -> String {
     format!("{} · {}", short_date(set.taken_at), set.variant)
+}
+
+/// The size of a picture of `aspect` (height over width) in a frame `width` wide and `room` high at most: it keeps its
+/// shape, and gives up width when the window has no room for its full height.
+fn fit(width: f32, aspect: f32, room: f32) -> egui::Vec2 {
+    let h = (width * aspect).min(room.max(MIN_FRAME));
+    let w = (h / aspect).min(width);
+    egui::vec2(w, w * aspect)
 }
 
 impl PicturesTab {
@@ -243,30 +277,68 @@ impl PicturesTab {
         self.job.is_some()
     }
 
-    /// The sets known now, oldest first.
-    pub fn sets(&self) -> &[PictureSet] {
-        &self.sets
-    }
-
-    /// The places any set has a picture of, sorted.
-    fn places(&self) -> Vec<String> {
-        let mut all: Vec<String> = self
-            .sets
+    /// Every set of the profiles, oldest first; with no data folder there are none.
+    pub fn listed(&self, data: Option<&Path>, profiles: &[String]) -> Vec<Listed> {
+        let Some(data) = data else {
+            return Vec::new();
+        };
+        let mut all: Vec<Listed> = profiles
             .iter()
-            .flat_map(|s| s.places.iter().cloned())
+            .flat_map(|profile| {
+                self.found
+                    .get(&scene_folder(data, profile))
+                    .into_iter()
+                    .flatten()
+                    .map(|set| Listed {
+                        key: format!("{profile}/{}", set.id),
+                        profile: profile.clone(),
+                        set: set.clone(),
+                    })
+                    .collect::<Vec<_>>()
+            })
             .collect();
-        all.sort();
-        all.dedup();
+        all.sort_by(|a, b| {
+            a.set
+                .taken_at
+                .cmp(&b.set.taken_at)
+                .then_with(|| a.profile.cmp(&b.profile))
+        });
         all
     }
 
+    /// Takes the listings that came back, and starts new ones when the profiles' folders changed, were never read, or are
+    /// due to be read again while the card is open.
+    fn sync(&mut self, ui: &egui::Ui, data: Option<&Path>, profiles: &[String]) {
+        let scenes: Vec<PathBuf> = data.map_or_else(Vec::new, |d| {
+            profiles.iter().map(|p| scene_folder(d, p)).collect()
+        });
+        if self.scenes != scenes {
+            self.found.retain(|scene, _| scenes.contains(scene));
+            self.scenes = scenes;
+            self.stale = true;
+        }
+        for (scene, sets) in self.loader.pump(ui.ctx()) {
+            self.pending = self.pending.saturating_sub(1);
+            if self.scenes.contains(&scene) {
+                self.found.insert(scene, sets);
+            }
+        }
+        let due = self.last_scan.is_none_or(|at| at.elapsed() >= RESCAN);
+        if !self.scenes.is_empty() {
+            if self.pending == 0 && (self.stale || due) {
+                for scene in &self.scenes {
+                    self.loader.scan(ui.ctx(), scene);
+                    self.pending += 1;
+                }
+                self.stale = false;
+                self.last_scan = Some(Instant::now());
+            }
+            ui.ctx().request_repaint_after(RESCAN);
+        }
+    }
+
     /// Follows the run that takes pictures: the card knows when it ends, whichever page is open.
-    pub fn follow(
-        &mut self,
-        ctx: Option<&egui::Context>,
-        cx: &mut PageCx<'_>,
-        log: &mut TestState,
-    ) {
+    pub fn follow(&mut self, ctx: Option<&egui::Context>, cx: &mut PageCx<'_>) {
         let Some(id) = self.job else {
             return;
         };
@@ -277,7 +349,7 @@ impl PicturesTab {
             return;
         }
         self.job = None;
-        let elapsed = self.started.take().map_or(0, |at| at.elapsed().as_secs());
+        self.started = None;
         if std::mem::take(&mut self.stopping) {
             self.stale = true;
             return;
@@ -288,8 +360,10 @@ impl PicturesTab {
             .filter(|o| o.code == Some(0))
             .and_then(|o| parse_result(&o.stdout));
         if done.is_some() {
-            cx.shell.toast(PIC_NEW);
+            let name = cx.shell.active_profile.clone();
+            cx.shell.toast(PIC_NEW.replace("{name}", &name));
             self.stale = true;
+            self.error = None;
             // The new set is the one to look at, against the one that was newest.
             self.state.a = self.state.b.take();
             self.state.b = None;
@@ -303,22 +377,11 @@ impl PicturesTab {
             },
             super::super::settings::failure_of,
         );
-        log.push_log(LogLine::new(
-            Level::Error,
-            &raul_ui_model::pages::mods_test::clock(elapsed),
-            COULD_NOT_PICS,
-            &why,
-        ));
+        self.error = Some(why);
     }
 
-    fn take(
-        &mut self,
-        ui: &egui::Ui,
-        cx: &mut PageCx<'_>,
-        profile: &str,
-        instance: &str,
-        log: &mut TestState,
-    ) {
+    /// Starts the run that takes pictures of `profile` at `instance`.
+    fn take(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>, profile: &str, instance: &str) {
         if self.job.is_some() {
             return;
         }
@@ -336,18 +399,14 @@ impl PicturesTab {
                 self.job = Some(id);
                 self.started = Some(Instant::now());
                 self.stopping = false;
-                log.push_log(LogLine::new(Level::Info, "00:00", PICS_STARTED, ""));
+                self.error = None;
                 ui.ctx().request_repaint();
             }
-            Err(e) => log.push_log(LogLine::new(
-                Level::Error,
-                "00:00",
-                COULD_NOT_PICS,
-                &format!("{e:?}"),
-            )),
+            Err(e) => self.error = Some(format!("{e:?}")),
         }
     }
 
+    /// Cancel: the job ends at its next safe point.
     fn cancel(&mut self, cx: &mut PageCx<'_>) {
         if let Some(id) = self.job {
             let _ = cx.jobs.cancel(id);
@@ -356,176 +415,125 @@ impl PicturesTab {
         }
     }
 
-    /// Draws the card. `others_busy` is true while another run that needs the game goes.
-    #[allow(clippy::too_many_arguments)]
-    pub fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        profile: Option<&str>,
-        instance: Option<&str>,
-        others_busy: bool,
-        log: &mut TestState,
-    ) {
-        let profile_name = profile.unwrap_or("Default").to_owned();
+    /// The page's button: Take pictures for the active profile, or Cancel while a run goes.
+    pub fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        if self.job.is_some() {
+            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, CANCEL_RUN).clicked() {
+                self.cancel(cx);
+            }
+            return;
+        }
         let data = cx.jobs.data_folder();
-        let scene = data.as_ref().map(|d| scene_folder(d, &profile_name));
-        if self.scene != scene {
-            self.scene.clone_from(&scene);
-            self.sets.clear();
-            self.stale = true;
-        }
-        if let Some((from, found)) = self.loader.pump(ui.ctx()) {
-            self.scanning = false;
-            if self.scene.as_deref() == Some(from.as_path()) {
-                self.sets = found;
-            }
-        }
-        if let Some(scene) = &self.scene {
-            let due = self.last_scan.is_none_or(|at| at.elapsed() >= RESCAN);
-            if !self.scanning && (self.stale || due) {
-                self.scanning = true;
-                self.stale = false;
-                self.last_scan = Some(Instant::now());
-                self.loader.scan(ui.ctx(), scene);
-            }
-            ui.ctx().request_repaint_after(RESCAN);
-        }
-        let ids: Vec<String> = self.sets.iter().map(|s| s.id.clone()).collect();
-        let places = self.places();
-        self.state.settle(&places, &ids);
-        let mut ask = Ask::None;
-        widgets::card(ui, |ui| {
-            let count = (!self.sets.is_empty())
-                .then(|| PIC_SETS.replace("{n}", &self.sets.len().to_string()));
-            card_header(ui, PICTURES, Some(Icon::Camera), |ui| {
-                if let Some(count) = &count {
-                    ui.label(RichText::new(count).color(t.muted.color()));
-                }
-            });
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            if self.job.is_some() {
-                let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
-                run_panel(
-                    ui,
-                    t,
-                    PICS_RUNNING,
-                    &PICS_RUNNING_NOTE.replace("{s}", &secs.to_string()),
-                    None,
-                );
-                ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            } else if self.sets.is_empty() {
-                ui.label(RichText::new(NO_PICTURES).color(t.muted.color()));
-                ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            } else {
-                self.browser(ui, t, &places);
-            }
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(PICTURES_NOTE).color(t.muted.color()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if self.job.is_some() {
-                        if widgets::button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked() {
-                            ask = Ask::Cancel;
-                        }
-                        return;
-                    }
-                    let can = data.is_some() && instance.is_some() && !others_busy;
-                    let hover = if data.is_none() {
-                        NO_DATA_FOLDER
-                    } else if instance.is_none() {
-                        TAKE_PICTURES_NO_INSTANCE
-                    } else {
-                        TAKE_PICTURES_HOVER
-                    };
-                    let button = ui.add_enabled_ui(can, |ui| {
-                        widgets::button_icon(
-                            ui,
-                            ButtonKind::Primary,
-                            Some(Icon::Camera),
-                            TAKE_PICTURES,
-                        )
-                    });
-                    let clicked = button.inner.clicked();
-                    button.response.on_disabled_hover_text(hover);
-                    if can && clicked {
-                        ask = Ask::Take;
-                    }
-                });
-            });
-        });
-        match (ask, instance) {
-            (Ask::Take, Some(instance)) => self.take(ui, cx, &profile_name, instance, log),
-            (Ask::Cancel, _) => self.cancel(cx),
-            _ => {}
+        let instance = cx.shell.instance.clone();
+        let profile = cx.shell.active_profile.clone();
+        let can = data.is_some() && instance.is_some() && cx.jobs.in_flight() == 0;
+        let hover = if data.is_none() {
+            NO_DATA_FOLDER
+        } else if instance.is_none() {
+            TAKE_PICTURES_NO_INSTANCE
+        } else {
+            TAKE_PICTURES_HOVER
+        };
+        let button = widgets::bar_button(
+            ui,
+            can,
+            ButtonKind::Primary,
+            Some(Icon::Camera),
+            TAKE_PICTURES,
+        );
+        let clicked = button.clicked();
+        button.on_disabled_hover_text(hover);
+        if let (true, Some(instance)) = (clicked, instance) {
+            self.take(ui, cx, &profile, &instance);
         }
     }
 
-    /// The places, the controls and the pictures.
-    #[allow(clippy::too_many_lines)]
-    fn browser(&mut self, ui: &mut egui::Ui, t: &Tokens, places: &[String]) {
-        super::search::bar(ui, t, &mut self.state.query, SEARCH_PLACES, 200.0, |_| {});
+    /// Draws the card: the search and the place, the side by side or single choice and the zoom, then the pictures, or
+    /// the run that takes them.
+    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        let data = cx.jobs.data_folder();
+        let profiles = cx.shell.profile_names.clone();
+        let profile = cx.shell.active_profile.clone();
+        let instance = cx.shell.instance.clone();
+        self.sync(ui, data.as_deref(), &profiles);
+        let listed = self.listed(data.as_deref(), &profiles);
+        self.count = listed.len();
+        let keys: Vec<String> = listed.iter().map(|l| l.key.clone()).collect();
+        let places = places_of(&listed);
+        self.state.settle(&places, &keys);
+        if let Some(why) = self.error.clone() {
+            widgets::row_frame(ui, false, |ui| {
+                widgets::status_text(ui, Tone::Err, COULD_NOT_PICS);
+                ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
+            });
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
+        }
+        if self.job.is_some() {
+            let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
+            run_panel(
+                ui,
+                t,
+                PICS_RUNNING,
+                &PICS_RUNNING_NOTE.replace("{s}", &secs.to_string()),
+                None,
+            );
+            return;
+        }
+        if listed.is_empty() {
+            ui.label(RichText::new(NO_PICTURES).color(t.muted.color()));
+            return;
+        }
+        let can_take = data.is_some() && instance.is_some() && cx.jobs.in_flight() == 0;
+        let take = self.browser(ui, t, &listed, &profiles, &places, can_take);
+        if let (true, Some(instance)) = (take, instance) {
+            self.take(ui, cx, &profile, &instance);
+        }
+    }
+
+    /// The place menu and the controls, then the pictures. Returns whether a missing picture asked for a run.
+    fn browser(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        listed: &[Listed],
+        profiles: &[String],
+        places: &[String],
+        can_take: bool,
+    ) -> bool {
         let shown: Vec<String> = self
             .state
             .places_shown(places)
             .into_iter()
             .cloned()
             .collect();
-        let offers_all = self.state.offers_all(places);
-        let wrap = self.state.show_all || !offers_all || !self.state.query.trim().is_empty();
+        let current = self
+            .state
+            .place
+            .as_deref()
+            .map_or_else(String::new, place_name);
         let mut chosen: Option<String> = None;
-        let mut chips = |ui: &mut egui::Ui| {
-            for place in &shown {
-                let on = self.state.place.as_ref() == Some(place);
-                let kind = if on {
-                    ButtonKind::Primary
-                } else {
-                    ButtonKind::Ghost
-                };
-                let response = widgets::small_button(ui, kind, &place_name(place));
-                response.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::Button, true, on, place_name(place))
+        search::bar(ui, t, &mut self.state.query, SEARCH_PLACES, 200.0, |ui| {
+            let menu = egui::ComboBox::from_id_salt("side-by-side-place")
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    if shown.is_empty() {
+                        ui.label(RichText::new(NO_PLACE_MATCH).color(t.muted.color()));
+                    }
+                    for place in &shown {
+                        let on = self.state.place.as_ref() == Some(place);
+                        if ui.selectable_label(on, place_name(place)).clicked() {
+                            chosen = Some(place.clone());
+                        }
+                    }
                 });
-                if response.clicked() {
-                    chosen = Some(place.clone());
-                }
-            }
-            if shown.is_empty() {
-                ui.label(RichText::new(NO_PLACE_MATCH).color(t.muted.color()));
-            }
-        };
-        ui.horizontal_top(|ui| {
-            ui.scope(|ui| {
-                ui.set_width(
-                    (ui.available_width() - if offers_all { 90.0 } else { 0.0 }).max(80.0),
-                );
-                if wrap {
-                    ui.horizontal_wrapped(&mut chips);
-                } else {
-                    egui::ScrollArea::horizontal()
-                        .id_salt("test-places-strip")
-                        .show(ui, |ui| {
-                            ui.horizontal(&mut chips);
-                        });
-                }
-            });
-            if offers_all {
-                let label = if self.state.show_all {
-                    FEWER_PLACES.to_owned()
-                } else {
-                    ALL_PLACES.replace("{n}", &places.len().to_string())
-                };
-                if widgets::small_button(ui, ButtonKind::Ghost, &label).clicked() {
-                    self.state.show_all = !self.state.show_all;
-                }
-            }
+            menu.response.accessible_name(PLACE_PICK);
         });
         if let Some(place) = chosen {
             self.state.choose_place(&place);
         }
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
         let Some(place) = self.state.place.clone() else {
-            return;
+            return false;
         };
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(place_name(&place)).strong());
@@ -544,11 +552,21 @@ impl PicturesTab {
             }
         });
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
-        self.pictures(ui, t, &place);
+        self.pictures(ui, t, listed, profiles, &place, can_take)
     }
 
-    /// The picture of the place from set A and from set B (or from B alone).
-    fn pictures(&mut self, ui: &mut egui::Ui, t: &Tokens, place: &str) {
+    /// The picture of the place from set A and from set B (or from B alone). Returns whether a missing picture asked for a
+    /// run.
+    #[allow(clippy::too_many_arguments)]
+    fn pictures(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        listed: &[Listed],
+        profiles: &[String],
+        place: &str,
+        can_take: bool,
+    ) -> bool {
         let both = self.state.compare == Compare::SideBySide && self.state.a.is_some();
         let gap = crate::layout::CARD_GAP;
         let width = if both {
@@ -556,25 +574,21 @@ impl PicturesTab {
         } else {
             ui.available_width()
         };
+        // The pictures take the rest of the window's height, so the page shows them whole without scrolling.
+        let room = (ui.clip_rect().bottom() - ui.cursor().top() - CAPTION_ROOM).max(MIN_FRAME);
         let mut picks: Vec<(char, Option<String>)> = Vec::new();
         if both {
             picks.push(('A', self.state.a.clone()));
         }
         picks.push(('B', self.state.b.clone()));
-        let names: Vec<(String, String)> = self
-            .sets
-            .iter()
-            .map(|s| (s.id.clone(), set_name(s)))
-            .collect();
         let mut changed: Vec<(char, String)> = Vec::new();
-        let pan = ui.horizontal_top(|ui| {
+        let mut take = false;
+        ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            let mut pan = (0.0_f32, 0.0_f32);
-            for (which, id) in &picks {
-                let Some(set) = id
+            for (which, key) in &picks {
+                let Some(entry) = key
                     .as_ref()
-                    .and_then(|id| self.sets.iter().find(|s| &s.id == id))
-                    .cloned()
+                    .and_then(|key| listed.iter().find(|l| &l.key == key))
                 else {
                     continue;
                 };
@@ -583,43 +597,85 @@ impl PicturesTab {
                     egui::Layout::top_down(egui::Align::LEFT),
                     |ui| {
                         ui.set_width(width);
-                        let moved =
-                            self.one(ui, t, *which, &set, place, width, &names, &mut changed);
-                        pan.0 += moved.0;
-                        pan.1 += moved.1;
+                        take |= self.one(
+                            ui,
+                            t,
+                            (*which, entry),
+                            place,
+                            (width, room),
+                            (listed, profiles, can_take),
+                            &mut changed,
+                        );
                     },
                 );
             }
-            pan
         });
-        let _ = pan;
-        for (which, id) in changed {
+        for (which, key) in changed {
             if which == 'A' {
-                self.state.a = Some(id);
+                self.state.a = Some(key);
             } else {
-                self.state.b = Some(id);
+                self.state.b = Some(key);
             }
         }
+        take
     }
 
-    /// One picture with its caption and its set picker; returns how far the person moved it.
-    #[allow(
-        clippy::too_many_arguments,
-        clippy::too_many_lines,
-        clippy::format_push_string,
-        clippy::if_not_else
-    )]
+    /// One picture with its caption (the letter, the profile and the version) above it; returns whether the frame asked
+    /// for a run to take the picture it lacks.
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     fn one(
         &mut self,
         ui: &mut egui::Ui,
         t: &Tokens,
-        which: char,
-        set: &PictureSet,
+        (which, entry): (char, &Listed),
         place: &str,
-        width: f32,
-        names: &[(String, String)],
+        (width, room): (f32, f32),
+        (listed, profiles, can_take): (&[Listed], &[String], bool),
         changed: &mut Vec<(char, String)>,
-    ) -> (f32, f32) {
+    ) -> bool {
+        let set = &entry.set;
+        let single = self.state.compare == Compare::Single;
+        let letter = if single { 'B' } else { which };
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(letter.to_string()).strong());
+            let profile_menu = egui::ComboBox::from_id_salt(("side-by-side-profile", which))
+                .selected_text(entry.profile.as_str())
+                .show_ui(ui, |ui| {
+                    for name in profiles {
+                        let Some(newest) = listed.iter().rev().find(|l| &l.profile == name) else {
+                            continue;
+                        };
+                        if ui
+                            .selectable_label(*name == entry.profile, name.as_str())
+                            .clicked()
+                            && *name != entry.profile
+                        {
+                            changed.push((which, newest.key.clone()));
+                        }
+                    }
+                });
+            profile_menu.response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Profile of the picture")
+            });
+            let version_menu = egui::ComboBox::from_id_salt(("side-by-side-version", which))
+                .selected_text(set_name(set))
+                .show_ui(ui, |ui| {
+                    for l in listed.iter().rev().filter(|l| l.profile == entry.profile) {
+                        if ui
+                            .selectable_label(l.key == entry.key, set_name(&l.set))
+                            .clicked()
+                            && l.key != entry.key
+                        {
+                            changed.push((which, l.key.clone()));
+                        }
+                    }
+                });
+            version_menu.response.accessible_name(if which == 'A' {
+                PIC_PICK_A
+            } else {
+                PIC_PICK_B
+            });
+        });
         let file = set.file_of(place);
         let has = set.places.iter().any(|p| p == place);
         let aspect = match self.loader.get(&file) {
@@ -629,8 +685,8 @@ impl PicturesTab {
             }
             _ => 9.0 / 16.0,
         };
-        let size = egui::vec2(width, (width * aspect).min(420.0));
-        let name = if self.state.compare == Compare::Single {
+        let size = fit(width, aspect, room - ui.spacing().item_spacing.y);
+        let name = if single {
             PIC_SINGLE_NAME.to_owned()
         } else {
             format!("Picture {which}")
@@ -638,21 +694,21 @@ impl PicturesTab {
         // What the picture is, for assistive technology: where it is from, how it is zoomed, and what is wrong with it.
         let mut label = format!("{name}, {}, {}", place_name(place), set_name(set));
         if self.state.view.zoom > 1.0 {
-            label.push_str(&format!(", zoom {:.0}x", self.state.view.zoom));
+            let _ = write!(label, ", zoom {:.0}x", self.state.view.zoom);
         }
         if self.state.view.pan != (0.0, 0.0) {
             label.push_str(", moved");
         }
-        if !has {
-            label.push_str(", no picture of this place in this set");
-        } else {
+        if has {
             match self.loader.get(&file) {
                 Slot::Loading => label.push_str(", loading"),
                 Slot::Broken(why) => {
-                    label.push_str(&format!(", cannot be shown: {}", short_why(why)));
+                    let _ = write!(label, ", cannot be shown: {}", short_why(why));
                 }
                 Slot::Ready(..) => {}
             }
+        } else {
+            label.push_str(", no picture of this place in this set");
         }
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
@@ -660,15 +716,8 @@ impl PicturesTab {
             .rect_filled(rect, widgets::sizes::ROW_RADIUS, t.sunk.color());
         let painter = ui.painter_at(rect);
         let view = self.state.view;
-        if !has {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                PIC_MISSING.replace("{place}", &place_name(place)),
-                egui::FontId::proportional(14.0),
-                t.muted.color(),
-            );
-        } else {
+        let mut take = false;
+        if has {
             match self.loader.get(&file) {
                 Slot::Loading => {
                     painter.text(
@@ -680,12 +729,19 @@ impl PicturesTab {
                     );
                 }
                 Slot::Broken(why) => {
-                    painter.text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        PIC_BROKEN.replace("{why}", &short_why(why)),
-                        egui::FontId::proportional(14.0),
-                        t.err.color(),
+                    // Wrapped in the frame, so a long reason stays in view.
+                    let mut inner = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(rect.shrink(12.0))
+                            .layout(egui::Layout::top_down(egui::Align::Center)),
+                    );
+                    inner.add_space(centred_top(rect.height(), 48.0));
+                    inner.add(
+                        egui::Label::new(
+                            RichText::new(PIC_BROKEN.replace("{why}", &short_why(why)))
+                                .color(t.err.color()),
+                        )
+                        .wrap(),
                     );
                 }
                 Slot::Ready(texture, _) => {
@@ -698,6 +754,28 @@ impl PicturesTab {
                     painter.image(texture.id(), rect, uv, egui::Color32::WHITE);
                 }
             }
+        } else {
+            // The words and the button that makes the picture, one under the other in the middle of the frame.
+            let mut inner = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect.shrink(12.0))
+                    .layout(egui::Layout::top_down(egui::Align::Center)),
+            );
+            inner.add_space(centred_top(rect.height(), 80.0));
+            inner.label(
+                RichText::new(PIC_MISSING.replace("{place}", &place_name(place)))
+                    .color(t.muted.color()),
+            );
+            if can_take {
+                inner.add_space(8.0);
+                take = widgets::button_icon(
+                    &mut inner,
+                    ButtonKind::Ghost,
+                    Some(Icon::Camera),
+                    TAKE_PICTURES_OF_THIS,
+                )
+                .clicked();
+            }
         }
         if response.has_focus() {
             ui.painter().rect_stroke(
@@ -707,7 +785,12 @@ impl PicturesTab {
                 egui::StrokeKind::Inside,
             );
         }
-        let mut moved = (0.0, 0.0);
+        self.gestures(ui, &response, rect);
+        take
+    }
+
+    /// The wheel zooms, a drag pans, a double-click resets, and with the keyboard the arrows pan and the plus and minus zoom.
+    fn gestures(&mut self, ui: &mut egui::Ui, response: &egui::Response, rect: egui::Rect) {
         if response.hovered() {
             // One turn of the wheel is one step: the raw delta, not the smoothed one that spreads it over frames.
             let scroll: f32 = ui.input(|i| {
@@ -726,8 +809,9 @@ impl PicturesTab {
         }
         if response.dragged() {
             let d = response.drag_delta();
-            moved = (d.x / rect.width().max(1.0), d.y / rect.height().max(1.0));
-            self.state.view.pan_by(moved.0, moved.1);
+            self.state
+                .view
+                .pan_by(d.x / rect.width().max(1.0), d.y / rect.height().max(1.0));
         }
         if response.double_clicked() {
             self.state.view.reset();
@@ -768,33 +852,12 @@ impl PicturesTab {
                 self.state.view.pan_by(-dx * 0.1, -dy * 0.1);
             }
         }
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(if self.state.compare == Compare::Single {
-                    "B".to_owned()
-                } else {
-                    which.to_string()
-                })
-                .strong(),
-            );
-            let selected = names
-                .iter()
-                .find(|(id, _)| *id == set.id)
-                .map_or(String::new(), |(_, n)| n.clone());
-            let pick = if which == 'A' { PIC_PICK_A } else { PIC_PICK_B };
-            let combo = egui::ComboBox::from_id_salt(("test-pictures-set", which))
-                .selected_text(selected)
-                .show_ui(ui, |ui| {
-                    for (id, name) in names {
-                        if ui.selectable_label(*id == set.id, name).clicked() && *id != set.id {
-                            changed.push((which, id.clone()));
-                        }
-                    }
-                });
-            combo.response.accessible_name(pick);
-        });
-        moved
     }
+}
+
+/// The space above a block `block` high that centres it in a frame `frame` high.
+fn centred_top(frame: f32, block: f32) -> f32 {
+    ((frame - block) / 2.0).max(0.0)
 }
 
 /// The first line of a reason, short enough for the place of a picture.
@@ -924,15 +987,15 @@ mod tests {
         png(&folder, "novac.png", 4, 4);
         let mut loader = Loader::default();
         loader.scan(&ctx, &scene);
-        let mut found = None;
+        let mut found = Vec::new();
         for _ in 0..400 {
             found = loader.pump(&ctx);
-            if found.is_some() {
+            if !found.is_empty() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let (from, sets) = found.expect("the listing came back");
+        let (from, sets) = found.into_iter().next().expect("the listing came back");
         assert_eq!(from, scene);
         assert_eq!(sets.len(), 1);
     }

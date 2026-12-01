@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The log card of the Test tab: the last warnings and errors with their times, and the full log under a fold with the
+//! The log card of the Stability tests page: the last warnings and errors with their times, and the full log under a fold with the
 //! filter All, Warnings and Errors and a search.
 //!
 //! The full log is drawn a screenful at a time and what the filter and the search let through is worked out again only

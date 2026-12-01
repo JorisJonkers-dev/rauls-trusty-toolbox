@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The toolkit-free state of the "Test your setup" tab of the Mods page (F-TEST-01, F-TEST-06): the stability test
-//! card with its states, and the log under it.
+//! The toolkit-free state of the stability test card and its log (the Stability tests page, F-TEST-01, F-TEST-06), and the
+//! tabs of the Mods page.
 //!
 //! The tab is built from states, not from runs: no command of `raul` or the engine runs a stability test with live
 //! progress yet, so nothing here starts one by itself. The model takes a run's progress and its end from whoever
@@ -9,7 +9,6 @@
 //! [`State::finish_passed`] returns.
 
 pub mod chart;
-pub mod pictures;
 
 /// Places the Mojave sweep loads.
 pub const MOJAVE_PLACES: u32 = 80;
@@ -38,20 +37,17 @@ pub enum Tab {
     ModList,
     /// Mod lists: choose a list, see its plan and install it.
     ModLists,
-    /// Test your setup: the stability test and the log.
-    TestSetup,
 }
 
 impl Tab {
     /// Every tab, left to right.
-    pub const ALL: [Tab; 3] = [Tab::ModList, Tab::ModLists, Tab::TestSetup];
+    pub const ALL: [Tab; 2] = [Tab::ModList, Tab::ModLists];
 
     /// Its label.
     pub fn label(self) -> &'static str {
         match self {
             Tab::ModList => "Mod list",
             Tab::ModLists => "Mod lists",
-            Tab::TestSetup => "Test your setup",
         }
     }
 }
@@ -442,9 +438,8 @@ impl State {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_tabs_are_the_demos_four_in_order() {
+    fn the_tabs_are_the_mods_tabs_in_order() {
         let labels: Vec<_> = super::Tab::ALL.iter().map(|t| t.label()).collect();
-        assert_eq!(labels, ["Mod list", "Mod lists", "Test your setup"]);
     }
 
     use super::*;
