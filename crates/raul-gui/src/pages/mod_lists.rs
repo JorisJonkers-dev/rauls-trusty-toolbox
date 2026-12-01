@@ -293,7 +293,13 @@ fn import_problem(why: &str) -> ErrorText {
 
 /// Whether a problem is one an import of a Mod list file gave: those offer Pick another and Close.
 fn is_import_error(e: &ErrorText) -> bool {
-    [ML_IMPORT_FAILED, ML_IMPORT_NOT_TOML, ML_IMPORT_SCHEMA, ML_IMPORT_RULES].contains(e)
+    [
+        ML_IMPORT_FAILED,
+        ML_IMPORT_NOT_TOML,
+        ML_IMPORT_SCHEMA,
+        ML_IMPORT_RULES,
+    ]
+    .contains(e)
 }
 
 /// A file name for a profile's name: lower case letters, digits and dashes.
@@ -397,7 +403,12 @@ fn export_row(ui: &mut egui::Ui, t: &Tokens, label: &str, chips: &[&str], stays_
 }
 
 /// The Save to band of the Export dialog: the folder the collection goes to, in mono at the right, and Choose.
-fn export_save_row(ui: &mut egui::Ui, t: &Tokens, form: &ExportForm, action: &mut Option<ExportAct>) {
+fn export_save_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    form: &ExportForm,
+    action: &mut Option<ExportAct>,
+) {
     band(ui, t, |ui| {
         ui.label(RichText::new(ML_SAVE_TO).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

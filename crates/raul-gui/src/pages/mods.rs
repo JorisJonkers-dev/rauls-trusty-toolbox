@@ -6,10 +6,10 @@
 //! Regenerate (on the LOD page) instead of Remove and Update, it is never checked for updates and its file conflicts
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
-use super::mods_install::{self as install_panel, Panel};
 use super::home::{
     BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, run_stability_test, untested_banner,
 };
+use super::mods_install::{self as install_panel, Panel};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
