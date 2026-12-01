@@ -2,7 +2,6 @@
 //! An Instance records its base copy when it is made, so the base has to be the game folder the person chose, and an
 //! Instance made for another folder is found out. The tools run in this process on synthetic folders in a temp dir.
 #![cfg(unix)]
-#![allow(clippy::disallowed_methods)]
 
 use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_core::context::Context;
