@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796114016234,
+  "lastUpdate": 1796114923158,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19550,6 +19550,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.163142,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8be988da6d2dab5e7db70cbdf5ff8ed1205c3c68",
+          "message": "chore(deps): update jorisjonkers-dev/github-workflows action to v0.51.1 (#863)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>\nCo-authored-by: Joris Wouter Jonkers <74975850+ExtraToast@users.noreply.github.com>",
+          "timestamp": "2026-12-01T08:44:21Z",
+          "tree_id": "19e5351f54a7e3f48c0d875e5d87d8b610b49141",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8be988da6d2dab5e7db70cbdf5ff8ed1205c3c68"
+        },
+        "date": 1796114921779,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.8469179999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.723678,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 34.263519,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 3.9618300000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.295496,
             "unit": "ms"
           }
         ]
