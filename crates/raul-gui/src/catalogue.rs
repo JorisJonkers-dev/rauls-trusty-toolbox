@@ -74,6 +74,7 @@ texts!(SHELL {
     PAGE_HOME = "Home";
     PAGE_MODS = "Installed";
     PAGE_STABILITY = "Stability tests";
+    PAGE_GAME_SETTINGS = "Game settings";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
     LOD_HINT = "Render distance";
@@ -180,7 +181,7 @@ mod tests {
     }
 
     /// Words that are written in capitals in a sentence too.
-    const ACRONYMS: &[&str] = &["LOD", "TTW", "OK", "ID"];
+    const ACRONYMS: &[&str] = &["LOD", "TTW", "OK", "ID", "FSR"];
 
     #[test]
     fn every_error_has_a_plain_detail_line() {

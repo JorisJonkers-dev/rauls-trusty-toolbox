@@ -61,6 +61,8 @@ pub struct Shared {
     pub playtime: Playtime,
     /// Where the first-run setup wizard was left and what it skipped, so it resumes there.
     pub setup: Progress,
+    /// The Game settings page's options: one set for every Profile. `None` until the page has one.
+    pub game: Option<raul_core::game_settings::Values>,
 }
 
 /// The data of one profile.

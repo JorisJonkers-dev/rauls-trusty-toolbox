@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Load order, LOD) and **System** (Versions,
-//! Doctor, Settings). Keys 1 to 8 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Stability tests, Game settings), **Mods** (Installed, Load order, LOD) and
+//! **System** (Versions, Doctor, Settings). Keys 1 to 10 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
 //! fill, so adding a page's state never needs an edit outside it.
 
 pub mod display;
+pub mod game_settings;
 pub mod home;
 pub mod load_order;
 pub mod lod;
@@ -43,6 +44,8 @@ pub enum PageId {
     Home,
     /// The stability test of the setup now in the Profile, its log and the setups known stable.
     Stability,
+    /// The game's options (display, graphics, gameplay, audio, controls), one set for every Profile.
+    GameSettings,
     /// The Mods of the Profile: enable, order and remove them; generated LOD has its own treatment.
     Mods,
     /// The plugin order: sort with a preview, apply and undo.
@@ -61,9 +64,10 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 9] = [
+    pub const ALL: [PageId; 10] = [
         PageId::Home,
         PageId::Stability,
+        PageId::GameSettings,
         PageId::Mods,
         PageId::ProfileVersions,
         PageId::LoadOrder,
@@ -76,7 +80,7 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Stability => Group::Play,
+            PageId::Home | PageId::Stability | PageId::GameSettings => Group::Play,
             PageId::Mods | PageId::ProfileVersions | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
@@ -99,6 +103,7 @@ impl PageId {
         match self {
             PageId::Home => "home",
             PageId::Stability => "stability",
+            PageId::GameSettings => "game-settings",
             PageId::Mods => "mods",
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
@@ -185,7 +190,8 @@ mod tests {
             assert_eq!(PageId::from_key(page.key()), Some(page));
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(10), None);
+        assert_eq!(PageId::from_key(10), Some(PageId::Settings));
+        assert_eq!(PageId::from_key(11), None);
     }
 
     #[test]
@@ -194,6 +200,7 @@ mod tests {
         assert_eq!(
             groups,
             [
+                Group::Play,
                 Group::Play,
                 Group::Play,
                 Group::Mods,

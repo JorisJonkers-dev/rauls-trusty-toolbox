@@ -162,6 +162,11 @@ impl Fixture {
             // refused, which the command understood.
             (Action::Versions, ["save"]) => vec!["Second", "--instance", &instance],
             (Action::Versions, ["revert" | "delete"]) => vec!["Nothing", "--instance", &instance],
+            // The Game settings page: the options as they are, written into the Profile (a refused write is understood).
+            (Action::Game, _) if command.writes => {
+                vec!["--values", "{}", "--all-profiles", "--instance", &instance]
+            }
+            (Action::Game, _) => vec!["--instance", &instance],
             (Action::Config | Action::Version | Action::Update | Action::Tools, _) => vec![],
             _ => vec!["--instance", &instance],
         };

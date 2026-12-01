@@ -7,6 +7,7 @@ mod bench;
 mod config;
 mod detect;
 mod display;
+mod game;
 mod lod;
 mod lod_settings;
 mod modlist;
@@ -34,6 +35,7 @@ mod version;
 pub use config::json_answer as config_answer;
 pub use detect::copies as detect_copies;
 pub use display::answer as display_answer;
+pub use game::answer as game_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
 pub use lod::{
     Refusal as LodRefusal, estimate_document as lod_estimate_document,
@@ -75,6 +77,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "ttw",
     "lod",
     "display",
+    "game",
     "addons",
     "modlist",
     "stable",
@@ -266,6 +269,9 @@ usage:
   raul display show|set [--resolution <w>x<h>] [--window fullscreen|windowed] [--vsync on|off] [--frame-rate <n>|unlimited] [--instance <dir>] [--profile <name>] [--json]
                               a Profile's game display settings: the window size and mode, V-sync and the frame rate
                               cap, in the files the game reads. set changes only what it is given
+  raul game show|set --values <json> [--all-profiles] [--instance <dir>] [--profile <name>] [--json]
+                              the game settings of the Game settings page, in the INI files the game reads (one set
+                              for every Profile with --all-profiles). set changes only the options it is given
   raul support-bundle [--instance <dir>] [--hide-names] [--out <file>] [--apply] [--json]
                               what a bug report needs, in one zip: versions, system, the folders of `raul config`,
                               the Instance's Mods, plugins and Doctor report, and the last run logs. Without --apply
@@ -302,6 +308,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("ttw") => ttw::run(ctx, &args[1..], out, err),
         Some("lod") => lod::run(ctx, &args[1..], out, err),
         Some("display") => display::run(ctx, &args[1..], out, err),
+        Some("game") => game::run(ctx, &args[1..], out, err),
         Some("addons") => addons::run(ctx, &args[1..], out, err),
         Some("modlist") => modlist::run(ctx, &args[1..], out, err),
         Some("stable") => stable::run(ctx, &args[1..], out, err),

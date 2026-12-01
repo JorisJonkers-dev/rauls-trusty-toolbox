@@ -14,11 +14,11 @@ it must be measured (below) and is not to be invented.
 ## What the engine does
 
 From the research of the engine's look code (`components/nv-rs`, `crates/jip/src/commands/jip_fn_miscellaneous.rs`,
-`get_camera_movement`): with a mouse, the engine multiplies the raw mouse movement counts by `fMouseSensitivity:Controls`
+`get_camera_movement`): with a mouse, the engine multiplies the raw mouse movement counts by `fMouseHeadingSensitivity:Controls`
 (read from its settings block), and negates y when `bInvertYValues:Controls` is set. So for the mouse, the view turn per
-count is linear in `fMouseSensitivity`:
+count is linear in `fMouseHeadingSensitivity`:
 
-    degrees_per_count_NV = K * fMouseSensitivity
+    degrees_per_count_NV = K * fMouseHeadingSensitivity
 
 where `K` (degrees of view yaw per count at sensitivity 1.0) is the one unknown. The controller path divides by 1500
 and is not used here.
@@ -43,13 +43,16 @@ publisher documents them. The tests pin the formula, not the constants, so a cor
 ## Decision: the formula
 
 ```text
-fMouseSensitivity = (sensitivity_in_game * game_constant) / K
+fMouseHeadingSensitivity = (sensitivity_in_game * game_constant) / K
 ```
+
+`fMouseHeadingSensitivity` is the value in `FalloutPrefs.ini`, `[Controls]`. The page's Mouse sensitivity slider (1.0 to
+10.0) is that value divided by 0.0007, so the game's default of 0.0035 is the slider's 5.0 (ADR 0029, the per-key table).
 
 `game_constant` is `m_yaw` for CS2 and `0.07` for Valorant. `K` is a constant in `raul-core`:
 
 ```rust
-/// Degrees of view yaw per mouse count at fMouseSensitivity 1.0. UNMEASURED: see ADR S1.
+/// Degrees of view yaw per mouse count at fMouseHeadingSensitivity 1.0. UNMEASURED: see ADR S1.
 /// Until it is measured, matching is not offered and the page says so.
 pub const NV_DEGREES_PER_COUNT_AT_UNIT_SENSITIVITY: Option<f64> = None;
 ```
@@ -64,7 +67,7 @@ the reverse conversion returns the same number to within floating-point error.
 Run it in `components/nv-rs`, not in the GUI:
 
 1. Start the engine in its test harness with mouse input under script control (no acceleration, no smoothing).
-2. For `fMouseSensitivity` in {0.5, 1.0, 2.0} and mouse counts in {50, 100, 200} in x, record the camera yaw before and
+2. For `fMouseHeadingSensitivity` in {0.5, 1.0, 2.0} and mouse counts in {50, 100, 200} in x, record the camera yaw before and
    after one frame, in radians from the player's heading, and convert to degrees.
 3. Fit `degrees = K * sensitivity * counts`. Accept if the three sensitivities agree within 1 % and the counts give the
    same K within 1 %; otherwise the engine adds something (acceleration, a dead zone) and that is recorded before any

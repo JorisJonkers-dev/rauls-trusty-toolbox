@@ -7,7 +7,7 @@
 //! [`crate::texts!`] and [`crate::errors!`]) and its [`Fixture`]s. Nothing else needs an edit to change a page.
 
 pub mod doctor;
-pub mod game_display;
+pub mod game_settings;
 pub mod home;
 pub mod load_order;
 pub mod lod;
@@ -342,6 +342,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(home::Home::default()),
         Box::new(stability::StabilityPage::default()),
+        Box::new(game_settings::GameSettings::default()),
         Box::new(mods::Mods::default()),
         Box::new(profile_versions::ProfileVersions::default()),
         Box::new(load_order::LoadOrder::default()),
@@ -365,6 +366,7 @@ pub fn fixtures() -> Vec<Fixture> {
     [
         home::fixtures(),
         stability::fixtures(),
+        game_settings::fixtures(),
         mods::fixtures(),
         mods_test::fixtures(),
         mod_lists::fixtures(),
