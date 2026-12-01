@@ -295,6 +295,7 @@ impl Dialogs {
     }
 
     /// Draws the open dialog, if any, over everything else (the demo's `.scrim` and `.dlg`).
+    #[allow(clippy::too_many_lines)]
     pub fn show(&mut self, ctx: &egui::Context, tokens: &crate::theme::Tokens) {
         use crate::widgets::{ButtonKind, button};
         let Some(mut dialog) = self.open.clone() else {

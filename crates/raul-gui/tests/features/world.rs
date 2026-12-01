@@ -17,7 +17,6 @@ use raul_ui_service::{Exec, InProcessExec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 /// The synthetic world of one scenario. Dropping it removes its folder.
 pub struct Fixture {
@@ -69,14 +68,14 @@ impl Fixture {
                 )
                 .as_bytes(),
             );
-            f.write_new_vegas(&library.join("steamapps/common/Fallout New Vegas"));
+            Fixture::write_new_vegas(&library.join("steamapps/common/Fallout New Vegas"));
         }
         f.raul(&["config", "set", "storage.root", &f.s("storage")]);
         f
     }
 
     /// Writes a New Vegas copy (version 1.4.0.525, all DLC) into `dir`, the way a Steam install holds one.
-    pub fn write_new_vegas(&self, dir: &Path) {
+    pub fn write_new_vegas(dir: &Path) {
         BaseBuilder::steam().exe_version([1, 4, 0, 525]).write(dir);
         write_file(dir, "Data/FalloutNV.esm", &PluginBuilder::master().build());
         for dlc in NV_DLC {
@@ -125,11 +124,6 @@ impl Fixture {
     pub fn exec(&self) -> InProcessExec {
         InProcessExec::with_context(self.context())
     }
-
-    /// The root folder, for steps that look at files a command wrote.
-    pub fn root(&self) -> &Path {
-        self.root.path()
-    }
 }
 
 /// The window of one scenario.
@@ -140,7 +134,7 @@ pub struct Window {
 #[derive(Default, cucumber::World)]
 pub struct World {
     /// The synthetic world, once a step has made it.
-    pub world: Option<Fixture>,
+    pub scene: Option<Fixture>,
     /// The window, once it is opened.
     pub window: Option<Window>,
     /// The test situations the feature turned on (by their name in the feature file).
@@ -151,7 +145,7 @@ impl std::fmt::Debug for World {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("World")
             .field("open", &self.window.is_some())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -180,11 +174,11 @@ impl World {
     /// This scenario's synthetic world, made on first use. The test situations decide it, so the first use comes after
     /// the feature's Background and its situations.
     pub fn fixture(&mut self) -> &Fixture {
-        if self.world.is_none() {
+        if self.scene.is_none() {
             let game_found = !self.situations.contains("Game folder missing");
-            self.world = Some(Fixture::new(game_found));
+            self.scene = Some(Fixture::new(game_found));
         }
-        self.world.as_ref().expect("the world is made")
+        self.scene.as_ref().expect("the world is made")
     }
 
     /// The window, which a step needs open.
@@ -194,15 +188,5 @@ impl World {
     pub fn win(&mut self) -> &mut Window {
         self.open();
         self.window.as_mut().expect("the window is open")
-    }
-
-    /// Lets the window's jobs end and draws the frames that show their answers.
-    pub fn settle(&mut self) {
-        for _ in 0..6 {
-            let h = &mut self.win().harness;
-            h.run_steps(8);
-            assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
-        }
-        self.win().harness.run_steps(8);
     }
 }

@@ -2,7 +2,10 @@
 //! Steps of start.feature: the setup wizard (Welcome, Game and Storage here), Home, Play, the top bar and Start setup
 //! again. The Engine, TTW and LOD steps are in `start_jobs.rs`, and Play, the banners and the rest in `start_after.rs`.
 
-use super::super::world::World;
+// Cucumber hands each step its quoted text as an owned String, so the step functions take it by value.
+#![allow(clippy::needless_pass_by_value)]
+
+use super::super::world::{Fixture, World};
 use cucumber::{given, then, when};
 
 impl World {
@@ -81,7 +84,7 @@ fn browse_and_pick(w: &mut World, what: String) {
         "Steam library" => {
             let game = fixture.steam_game();
             if !game.exists() {
-                fixture.write_new_vegas(&game);
+                Fixture::write_new_vegas(&game);
             }
             game
         }
@@ -99,7 +102,7 @@ fn browse_and_pick(w: &mut World, what: String) {
     w.press_other();
 }
 
-#[when(regex = r#"^I press Escape$"#)]
+#[when(regex = r"^I press Escape$")]
 fn press_escape(w: &mut World) {
     w.escape();
 }
@@ -116,7 +119,7 @@ fn dialog_shown(w: &mut World, title: String) {
 
 #[then("the Storage row shows the storage folder and the free space")]
 fn storage_row(w: &mut World) {
-    let folder = w.world.as_ref().expect("a world").path("storage");
+    let folder = w.fixture().path("storage");
     w.shows(&folder.to_string_lossy());
     w.shows("free");
 }

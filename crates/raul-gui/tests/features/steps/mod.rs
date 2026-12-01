@@ -3,6 +3,9 @@
 //! wired); the steps every area uses are in this file. A step drives the window through `egui_kittest` and checks what
 //! is on screen, or what the real `raul` command line wrote, and never a private field of the app.
 
+// Cucumber hands each step its quoted text as an owned String, so the step functions take it by value.
+#![allow(clippy::needless_pass_by_value)]
+
 pub mod start;
 
 use super::world::World;
@@ -156,7 +159,7 @@ fn page_shows(w: &mut World, text: String) {
     w.shows(&text);
 }
 
-#[then(regex = r#"^the step bar lists (.+)$"#)]
+#[then(regex = r"^the step bar lists (.+)$")]
 fn step_bar_lists(w: &mut World, list: String) {
     for step in quoted(&list) {
         w.shows(&step);
