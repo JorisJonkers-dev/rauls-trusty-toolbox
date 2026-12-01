@@ -169,6 +169,8 @@ crate::texts!(TEXTS {
     ML_WITH_TTW = "With TTW";
     ML_SAVE_TO = "Save to";
     ML_CHOOSE = "Choose…";
+    ML_CLOSE = "Close";
+    ML_PICK_ANOTHER = "Pick another";
     ML_IMPORT_FROM_NEXUS = "Import from Nexus…";
 });
 
@@ -289,6 +291,11 @@ fn import_problem(why: &str) -> ErrorText {
     }
 }
 
+/// Whether a problem is one an import of a Mod list file gave: those offer Pick another and Close.
+fn is_import_error(e: &ErrorText) -> bool {
+    [ML_IMPORT_FAILED, ML_IMPORT_NOT_TOML, ML_IMPORT_SCHEMA, ML_IMPORT_RULES].contains(e)
+}
+
 /// A file name for a profile's name: lower case letters, digits and dashes.
 fn slug(name: &str) -> String {
     let mut out = String::new();
@@ -334,12 +341,13 @@ enum ExportAct {
 }
 
 /// A dialog of the Collections page, drawn as the app's dialogs are (the demo's `.dlg` over a scrim): a modal with
-/// the raise fill, a 20 px radius and the title in the title style.
+/// the raise fill, a 20 px radius and the title in the title style. `width` is the demo's `.dlg` width.
 fn modal(
     ui: &egui::Ui,
     t: &Tokens,
     id: &'static str,
     title: &str,
+    width: f32,
     body: impl FnOnce(&mut egui::Ui),
 ) {
     let frame = egui::Frame::new()
@@ -357,7 +365,7 @@ fn modal(
         .backdrop_color(egui::Color32::from_black_alpha(140))
         .show(ui.ctx(), |ui| {
             let base = crate::theme::base(ui.ctx());
-            ui.set_width(476.0_f32.min(ui.ctx().content_rect().width() - 70.0));
+            ui.set_width(width.min(ui.ctx().content_rect().width() - 70.0));
             ui.add(
                 egui::Label::new(
                     RichText::new(title)
@@ -371,14 +379,51 @@ fn modal(
         });
 }
 
-/// One row of the Export dialog: its label, and the chips that name what goes in or stays out.
-fn export_row(ui: &mut egui::Ui, label: &str, chips: &[&str]) {
-    ui.horizontal_wrapped(|ui| {
+/// One band of the Export dialog (the demo's `.rows .r`): its label, then the chips that name what goes in or what
+/// stays out, right-aligned. The `stays_out` chips are green with a lock.
+fn export_row(ui: &mut egui::Ui, t: &Tokens, label: &str, chips: &[&str], stays_out: bool) {
+    band(ui, t, |ui| {
         ui.label(RichText::new(label).strong());
-        for chip in chips {
-            widgets::tag(ui, Tone::Neutral, chip);
-        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for chip in chips.iter().rev() {
+                if stays_out {
+                    widgets::tag_icon(ui, Tone::Ok, Some(Icon::Lock), chip);
+                } else {
+                    widgets::tag(ui, Tone::Neutral, chip);
+                }
+            }
+        });
     });
+}
+
+/// The Save to band of the Export dialog: the folder the collection goes to, in mono at the right, and Choose.
+fn export_save_row(ui: &mut egui::Ui, t: &Tokens, form: &ExportForm, action: &mut Option<ExportAct>) {
+    band(ui, t, |ui| {
+        ui.label(RichText::new(ML_SAVE_TO).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::button(ui, ButtonKind::Ghost, ML_CHOOSE).clicked() {
+                *action = Some(ExportAct::Choose);
+            }
+            let shown = form
+                .folder
+                .as_ref()
+                .map_or_else(String::new, |f| f.display().to_string());
+            ui.label(RichText::new(shown).monospace().color(t.muted.color()));
+        });
+    });
+}
+
+/// A full-width band of the Export dialog: the raise2 fill, a 12 px radius, one line of content.
+fn band(ui: &mut egui::Ui, t: &Tokens, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(t.raise2.color())
+        .corner_radius(12)
+        .inner_margin(egui::Margin::symmetric(14, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(36.0);
+            ui.horizontal(add);
+        });
 }
 
 /// The picker tag of the Import collection… file dialog.
@@ -951,8 +996,32 @@ impl ModLists {
             });
             return;
         }
+        let mut import_answer = None;
         if let Some((e, why)) = &self.problem {
             error_block(ui, &t, e, Some(why));
+            if is_import_error(e) {
+                let gap = (layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0);
+                ui.add_space(gap);
+                widgets::row_frame(ui, false, |ui| {
+                    ui.horizontal(|ui| {
+                        if widgets::button(ui, ButtonKind::Quiet, ML_CLOSE).clicked() {
+                            import_answer = Some(false);
+                        }
+                        if widgets::button(ui, ButtonKind::Primary, ML_PICK_ANOTHER).clicked() {
+                            import_answer = Some(true);
+                        }
+                    });
+                });
+                ui.add_space(gap);
+            }
+        }
+        match import_answer {
+            Some(true) => {
+                self.problem = None;
+                self.pick_import(cx);
+            }
+            Some(false) => self.problem = None,
+            None => {}
         }
         if matches!(self.state.run, Run::Running { .. }) || self.pending.has(Job::Install) {
             ui.ctx()
@@ -1187,7 +1256,7 @@ impl ModLists {
         let names: Vec<String> = cx.shell.profile_names.clone();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut action: Option<NexusAct> = None;
-        modal(ui, t, "mod-list-nexus", ML_NEXUS_ADD, |ui| {
+        modal(ui, t, "mod-list-nexus", ML_NEXUS_ADD, 476.0, |ui| {
             ui.label(ML_NEXUS_ASK);
             match add.check.clone() {
                 None => {
@@ -1318,9 +1387,11 @@ impl ModLists {
             t,
             "mod-list-export",
             &ML_EXPORT_FOR.replace("{profile}", &profile),
+            760.0,
             |ui| {
                 export_row(
                     ui,
+                    t,
                     ML_GOES_IN,
                     &[
                         ML_MODS_ORDER,
@@ -1328,9 +1399,10 @@ impl ModLists {
                         ML_PLUGIN_NAMES,
                         ML_NEXUS_IDS,
                     ],
+                    false,
                 );
-                export_row(ui, ML_STAYS_OUT, &[ML_MOD_FILES, ML_GAME_FILES]);
-                ui.add_space(6.0);
+                export_row(ui, t, ML_STAYS_OUT, &[ML_MOD_FILES, ML_GAME_FILES], true);
+                ui.add_space(12.0);
                 ui.label(RichText::new(ML_EXPORT_NAME).strong());
                 let name =
                     ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
@@ -1338,23 +1410,15 @@ impl ModLists {
                     egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_EXPORT_NAME)
                 });
                 ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(ML_MADE_FOR).strong());
-                    ui.radio_value(&mut form.ttw, false, ML_NEW_VEGAS);
-                    ui.radio_value(&mut form.ttw, true, ML_WITH_TTW);
-                });
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(ML_SAVE_TO).strong());
-                    let shown = form
-                        .folder
-                        .as_ref()
-                        .map_or_else(String::new, |f| f.display().to_string());
-                    ui.label(RichText::new(shown).color(t.muted.color()));
-                    if widgets::button(ui, ButtonKind::Ghost, ML_CHOOSE).clicked() {
-                        action = Some(ExportAct::Choose);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(ML_MADE_FOR).color(t.muted.color()));
+                    let labels = [ML_NEW_VEGAS.to_owned(), ML_WITH_TTW.to_owned()];
+                    if let Some(i) = widgets::segmented(ui, &labels, usize::from(form.ttw)) {
+                        form.ttw = i == 1;
                     }
                 });
+                ui.add_space(12.0);
+                export_save_row(ui, t, &form, &mut action);
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
@@ -1788,34 +1852,41 @@ impl ModLists {
         }
     }
 
+    /// The four stat tiles: each a raised tile of the demo's `.stile` (12 px radius, a label over a large count).
     fn tiles(ui: &mut egui::Ui, t: &Tokens, c: &Counts) {
-        widgets::card(ui, |ui| {
-            ui.columns(4, |cols| {
-                let base = crate::theme::base(cols[0].ctx());
-                for (col, (label, value, colour)) in cols.iter_mut().zip([
-                    (ML_TILE_PRESENT, c.present, t.ok.color()),
-                    (ML_TILE_READY, c.ready, t.text.color()),
-                    (
-                        ML_TILE_DOWNLOAD,
-                        c.to_download,
-                        if c.to_download > 0 {
-                            t.warn.color()
-                        } else {
-                            t.text.color()
-                        },
-                    ),
-                    (ML_TILE_OFF, c.off, t.text.color()),
-                ]) {
-                    col.label(RichText::new(label).color(t.muted.color()));
-                    col.label(
-                        RichText::new(value.to_string())
-                            .size(base * 1.7)
-                            .strong()
-                            .color(colour),
-                    );
-                }
-            });
+        ui.columns(4, |cols| {
+            let base = crate::theme::base(cols[0].ctx());
+            for (col, (label, value, colour)) in cols.iter_mut().zip([
+                (ML_TILE_PRESENT, c.present, t.ok.color()),
+                (ML_TILE_READY, c.ready, t.text.color()),
+                (
+                    ML_TILE_DOWNLOAD,
+                    c.to_download,
+                    if c.to_download > 0 {
+                        t.warn.color()
+                    } else {
+                        t.text.color()
+                    },
+                ),
+                (ML_TILE_OFF, c.off, t.text.color()),
+            ]) {
+                egui::Frame::new()
+                    .fill(t.raise2.color())
+                    .corner_radius(12)
+                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .show(col, |ui| {
+                        ui.label(RichText::new(label).color(t.muted.color()));
+                        ui.label(
+                            RichText::new(value.to_string())
+                                .size(base * 1.7)
+                                .strong()
+                                .color(colour),
+                        );
+                    });
+            }
         });
+        // The demo's `.stiles` margin below, as the other blocks of the page leave it.
+        ui.add_space((layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0));
     }
 
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, c: &Counts) {
@@ -3404,11 +3475,13 @@ mod tests {
                 .join("\n")
                 .contains("modlist export")
         );
+        h.get_by_label(ML_WITH_TTW).click();
+        h.run_steps(2);
         h.get_by_label(ML_EXPORT_SAVE).click();
         settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
         assert!(calls.contains("modlist export --instance"), "{calls}");
-        assert!(calls.contains("--target vanilla"), "{calls}");
+        assert!(calls.contains("--target ttw"), "{calls}");
         assert!(calls.contains("default.toml"), "{calls}");
     }
 
@@ -3554,6 +3627,33 @@ mod tests {
         h.get_by_label(ML_IMPORT_FROM_NEXUS).click();
         h.run_steps(4);
         assert!(h.query_by_label(ML_NEXUS_ASK).is_some());
+    }
+
+    #[test]
+    fn an_import_error_closes_or_picks_another_file() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        let picker = crate::picker::fake::Answers::new(crate::picker::Reply::Chosen(
+            std::path::PathBuf::from("/d/bad.toml"),
+        ));
+        h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
+        h.get_by_label(ML_IMPORT).click();
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(&mut h);
+        assert!(h.query_by_label(ML_IMPORT_NOT_TOML.what).is_some());
+        h.get_by_label(ML_PICK_ANOTHER).click();
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        settle(&mut h);
+        assert!(h.query_by_label(ML_IMPORT_NOT_TOML.what).is_some());
+        h.get_by_label(ML_CLOSE).click();
+        h.run_steps(4);
+        assert!(h.query_by_label(ML_IMPORT_NOT_TOML.what).is_none());
     }
 
     #[test]

@@ -7,8 +7,11 @@
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
 use super::mods_install::{self as install_panel, Panel};
+use super::home::{
+    BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, run_stability_test, untested_banner,
+};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState, Task};
+use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::changes;
 use crate::dialog::{Answer, Dialog};
@@ -3085,6 +3088,7 @@ impl Page for Mods {
             self.empty(ui, cx, &t, &instance);
             return;
         }
+        stability_banner(ui, cx, &t);
         // Not in a scope of its own: a scope adds the item spacing under the bar, over the gap the bar leaves.
         self.search(ui, &t);
         self.list(ui, cx, &t, &instance);
@@ -3464,7 +3468,9 @@ pub fn fixtures() -> Vec<Fixture> {
     off.select("Generated LOD (Default)");
     let mut filtered = listed();
     "sample".clone_into(&mut filtered.query);
-    let changed = selected.clone();
+    // The changes bar as the demo shows it: unsaved changes, and the last change can be taken back.
+    let mut changed = selected.clone();
+    changed.undoable(UNDO_DISABLED.replace("{name}", "Sample Weapons"));
     let mut changing = selected.clone();
     changing.changing();
     let mut undoable = selected.clone();
@@ -3627,9 +3633,60 @@ pub fn fixtures() -> Vec<Fixture> {
     ]
 }
 
+/// The untested-setup banner under the header (the demo's `recCard` on Installed), as on Home and Load order: shown
+/// while the shell says the setup is untested and nobody has said "Not now".
+fn stability_banner(ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+    if cx.shell.untested != Untested::Shown {
+        return;
+    }
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+    let answer = untested_banner(ui, t, cx.shell.can_revert_stable, None);
+    ui.spacing_mut().item_spacing.y = gap;
+    match answer {
+        Some(BannerAction::Run) => run_stability_test(cx),
+        Some(BannerAction::Revert) => revert_to_stable(cx),
+        Some(BannerAction::NotNow) => {
+            cx.shell.untested = Untested::Dismissed;
+            cx.shell.toast(BANNER_HIDDEN_TOAST);
+        }
+        Some(BannerAction::Show) | None => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Silent;
+
+    impl raul_ui_service::Exec for Silent {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            Err("not asked".to_owned())
+        }
+    }
+
+    #[test]
+    fn the_installed_page_shows_the_untested_banner_until_not_now_hides_it() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        let mut fixture = fixtures().into_iter().find(|f| f.name == "listed").unwrap();
+        fixture.shell.untested = Untested::Shown;
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)).scripted(&[]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h.get_by_label_contains("hasn't been tested yet");
+        h.get_by_label("Not now").click();
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("hasn't been tested").is_none());
+    }
 
     #[test]
     fn the_header_pill_fact_follows_the_stability_record_of_this_exact_setup() {
