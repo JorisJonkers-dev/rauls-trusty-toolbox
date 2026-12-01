@@ -1065,6 +1065,9 @@ impl Setup {
                 }
             }
             Step::Ttw => {
+                // TTW checks the room the storage folder has, so it reads the space too: a person who resumes here
+                // never saw the Storage step.
+                let room_unread = s.space == Fetch::Idle;
                 let looking = idle
                     && s.ttw == Choice::Undecided
                     && s.fallout3.saved.is_none()
@@ -1077,6 +1080,9 @@ impl Setup {
                 }
                 if package {
                     self.find_package(cx);
+                }
+                if room_unread {
+                    self.read_space(cx);
                 }
             }
             _ => {}

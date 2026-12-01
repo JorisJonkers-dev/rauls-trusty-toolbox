@@ -156,7 +156,7 @@ fn progress_shows(w: &mut World, text: String) {
     w.eventually_shows(&text);
 }
 
-#[then(regex = r#"^the (?:button )?"([^"]*)"(?: button)? is shown$"#)]
+#[then(regex = r#"^(?:the )?(?:button )?"([^"]*)"(?: button)? is shown$"#)]
 fn button_shown(w: &mut World, label: String) {
     w.shows(&label);
 }
