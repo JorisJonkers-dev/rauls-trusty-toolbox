@@ -145,12 +145,15 @@ fn home_shown_for(w: &mut World, profile: String) {
 
 #[given(regex = r#"^Home shows "(.*)"$"#)]
 fn home_shows(w: &mut World, text: String) {
+    w.mod_on = true;
     finished_on(w, "Hardcore");
     w.shows(&text);
 }
 
 #[given(regex = r#"^Home shows the banner with "(.*)"$"#)]
 fn home_shows_banner(w: &mut World, text: String) {
+    // A setup with a Mod on has a setup to test, so the banner about an untested setup can show.
+    w.mod_on = true;
     finished_on(w, "Hardcore");
     w.shows(&text);
 }

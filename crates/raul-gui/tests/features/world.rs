@@ -147,6 +147,8 @@ pub struct World {
     pub situations: BTreeSet<String>,
     /// The state the window opens with, when a step set one before the window opened (setup finished, a profile).
     pub preset: Option<AppState>,
+    /// Whether the Instance of a finished setup has one Mod on (the profile then has a setup to test).
+    pub mod_on: bool,
 }
 
 impl std::fmt::Debug for World {
@@ -173,6 +175,7 @@ impl World {
     fn build_window(&mut self) {
         let game_found = !self.situations.contains("Game folder missing");
         let preset = self.preset.take();
+        let mod_on = self.mod_on;
         let fixture = self.fixture();
         let path = fixture.path("state").join("state.json");
         if let Some(preset) = preset {
@@ -183,6 +186,15 @@ impl World {
                     .steam_root()
                     .join("steamapps/common/Fallout New Vegas");
                 fixture.raul(&["config", "set", "game.newvegas", &game.to_string_lossy()]);
+                // A finished setup has its Instance, built from the game, in the storage folder.
+                let instance = fixture.path("storage/instance");
+                nvmod_instance::NvmodInstance::create(&instance, &game)
+                    .expect("the synthetic Instance");
+                fixture.raul(&["config", "set", "instance", &instance.to_string_lossy()]);
+                if mod_on {
+                    write_file(&instance, "profiles/Default/modlist.txt", b"+Mine\n");
+                    write_file(&instance, "mods/Mine/Mine.esp", b"synthetic");
+                }
             }
         }
         let state = Store::at(path);
