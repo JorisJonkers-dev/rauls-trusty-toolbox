@@ -437,12 +437,13 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn the_tabs_are_the_mods_tabs_in_order() {
-        let labels: Vec<_> = super::Tab::ALL.iter().map(|t| t.label()).collect();
+        let labels: Vec<_> = Tab::ALL.iter().map(|t| t.label()).collect();
+        assert_eq!(labels, ["Mod list", "Mod lists"]);
     }
-
-    use super::*;
 
     fn log() -> Vec<LogLine> {
         vec![
