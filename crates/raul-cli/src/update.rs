@@ -63,6 +63,14 @@ pub(crate) fn run(
                 &format!("update check at start: {}\n", if on { "on" } else { "off" }),
             )
         }
+        ["auto", "--json"] => {
+            let on = Settings::load(&path).check_for_updates;
+            crate::write_or_fail(
+                out,
+                err,
+                &format!("{}\n", serde_json::json!({ "check_for_updates": on })),
+            )
+        }
         ["auto", value @ ("on" | "off")] => {
             // The file holds the app's other preferences too; they stay as they are.
             let settings = Settings {

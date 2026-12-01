@@ -78,11 +78,13 @@ pub enum Action {
     /// `raul modlist install`: the Mods of a Mod list whose archive is in the downloads folder go into a Profile; with
     /// `--dry-run` it only says what would. The setup wizard's starting profile uses both.
     Modlist,
+    /// `raul report bug -o <file>`: the bug report zip; read only, it writes the file the person picks.
+    Report,
 }
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 29] = [
+    pub const ALL: [Action; 30] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -112,6 +114,7 @@ impl Action {
         Action::Display,
         Action::Stable,
         Action::Modlist,
+        Action::Report,
     ];
 
     /// The subcommand word of the command line.
@@ -146,6 +149,7 @@ impl Action {
             Self::Display => "display",
             Self::Stable => "stable",
             Self::Modlist => "modlist",
+            Self::Report => "report",
         }
     }
 
@@ -197,6 +201,7 @@ impl Action {
             Self::Display => "Game display settings",
             Self::Stable => "Revert to last stable",
             Self::Modlist => "Install a Mod list",
+            Self::Report => "Make a bug report",
         }
     }
 
@@ -451,6 +456,22 @@ pub const COMMANDS: &[Command] = &[
             "--dry-run",
         ],
         writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "update-auto",
+        action: Action::Update,
+        words: &["auto"],
+        flags: &["--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "report-bug",
+        action: Action::Report,
+        words: &["bug"],
+        flags: &["-o", "--hide-names", "--json"],
+        writes: false,
         awaits: None,
     },
     Command {

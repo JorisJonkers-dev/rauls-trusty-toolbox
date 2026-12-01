@@ -264,6 +264,27 @@ fn home() -> Option<PathBuf> {
     var("HOME").or_else(|| var("USERPROFILE"))
 }
 
+/// `raul report bug -o <file> [--hide-names] [--json]`: the same bundle as `support-bundle`, written at once to
+/// `<file>` (the alias the bug report uses).
+pub(crate) fn report_bug(
+    ctx: &Context,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    if args.first().map(String::as_str) != Some("bug") {
+        return crate::usage(err, "report takes `bug -o <file> [--hide-names] [--json]`");
+    }
+    let rest = &args[1..];
+    let Some(at) = rest.iter().position(|a| a == "-o" || a == "--out") else {
+        return crate::usage(err, "report bug needs -o <file>");
+    };
+    let mut words: Vec<String> = rest.to_vec();
+    "--out".clone_into(&mut words[at]);
+    words.push("--apply".to_owned());
+    run(ctx, &words, out, err)
+}
+
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let options = match parse(args) {
         Ok(o) => o,

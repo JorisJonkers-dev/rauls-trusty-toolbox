@@ -378,6 +378,10 @@ fn the_end_of_every_page_can_be_scrolled_clear_of_the_action_bar() {
     for fixture in pages::fixtures() {
         let slug = fixture.page.view().slug().to_owned();
         let name = fixture.name;
+        // A dialog over the page dims what is behind it: the page is not scrolled there, so it is not measured.
+        if name == "bug-report" {
+            continue;
+        }
         let app = App::fixture(
             fixture,
             Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get", "mods-list"]),
