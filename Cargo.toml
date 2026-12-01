@@ -59,7 +59,7 @@ lodwright-core = { path = "components/lodwright-rs/crates/lodwright-core" }
 lodwright-testkit = { path = "components/lodwright-rs/crates/lodwright-testkit" }
 # The OS credential store for the Nexus API key (Secret Service, Credential Manager, Keychain; docs/adr 0024).
 keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }
-jsonschema = { version = "=0.61.2", default-features = false }
+jsonschema = { version = "=0.63.1", default-features = false }
 schemars = { version = "=1.2.3", features = ["derive"] }
 semver = "=1.0.28"
 serde = { version = "=1.0.229", features = ["derive"] }
@@ -67,5 +67,5 @@ serde_json = "=1.0.154"
 # md5 only to recognise a download by the hash a Mod list or Nexus gives (not a security use); already in the lock file.
 md-5 = { version = "=0.11.0", default-features = false }
 sha2 = "=0.11.1"
-toml = "=1.2.1+spec-1.1.0"
+toml = "=1.2.2"
 tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
