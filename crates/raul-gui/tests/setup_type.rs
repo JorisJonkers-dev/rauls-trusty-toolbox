@@ -12,6 +12,8 @@ use raul_gui::theme;
 use raul_ui_service::{Exec, Output};
 use std::sync::Arc;
 
+mod support;
+
 struct Quiet;
 
 impl Exec for Quiet {
@@ -31,7 +33,9 @@ fn harness(name: &str) -> Harness<'static, App> {
         .expect("the fixture exists");
     let app = App::fixture(
         fixture,
-        Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get"]),
+        Jobs::new(Arc::new(Quiet))
+            .scripted(&["config-list", "config-get"])
+            .with_nexus(support::nexus_offline()),
     );
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])

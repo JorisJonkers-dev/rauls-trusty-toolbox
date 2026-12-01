@@ -27,6 +27,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+mod support;
+
 const TTW_OK: &str = concat!(
     r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"ttw","event":"result","result":{"schema_version":1,"contract":"raul-ttw-result","status":"success","dry_run":false,"resumed":false,"instance":"/i","profile":"Default","mod":null,"plugins_enabled":[],"files":3,"staging":"/i/s","resumable":false,"tool":{"name":"ttwright","path":"/t","sha256":"00","version":"0.3.0"},"ttwright":null,"error":null}}"#,
     "\n{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"ttw\",\"event\":\"finished\",\"status\":\"success\",\"exit_code\":0,\"code\":null,\"message\":null,\"resumable\":false,\"changed\":true}"
@@ -247,7 +249,9 @@ fn window_in(
     picker: Picker,
     home: Option<PathBuf>,
 ) -> Harness<'static, App> {
-    let jobs = Jobs::new(machine.clone()).scripted(SCRIPTED);
+    let jobs = Jobs::new(machine.clone())
+        .scripted(SCRIPTED)
+        .with_nexus(support::nexus_offline());
     let mut app = App::new(jobs);
     assert_eq!(app.shell_mut().home, None, "only the real window has one");
     app.shell_mut().picker = picker;
@@ -576,7 +580,9 @@ fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_se
 
 /// A window on the saved state file `file`, as the app starts: Home first, which hands the run to setup when it must.
 fn start_app(m: &Arc<Machine>, file: &std::path::Path, storage: &str) -> Harness<'static, App> {
-    let jobs = Jobs::new(m.clone()).scripted(SCRIPTED);
+    let jobs = Jobs::new(m.clone())
+        .scripted(SCRIPTED)
+        .with_nexus(support::nexus_offline());
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
         .build_eframe(|cc| {

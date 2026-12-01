@@ -1884,13 +1884,27 @@ impl Setup {
         };
         let mut save = false;
         widgets::card(ui, |ui| {
-            // Wide: the words beside the key field and its buttons. Narrow: the words on top, the field across the
-            // card and the buttons under it, so nothing reaches past the card.
-            if ui.available_width() >= NEXUS_ROW_WIDE {
+            // Wide: the words beside the key field and its buttons, the words taking the room the controls leave. Narrow:
+            // the words on top, the field across the card and the buttons under it, so nothing reaches past the card.
+            // The controls' width is measured on a wide row and kept for the next frame, so a larger text size is
+            // judged on its own width.
+            let id = ui.scope_id().with("nexus-controls-width");
+            let controls = ui
+                .data(|d| d.get_temp::<f32>(id))
+                .unwrap_or(NEXUS_CONTROLS_GUESS);
+            let words = ui.available_width() - controls - NEXUS_ROW_GAP;
+            if words >= NEXUS_WORDS_MIN {
                 ui.horizontal(|ui| {
-                    nexus_words(ui, &t, hint);
-                    save = self.nexus_field(ui, busy, NEXUS_FIELD_WIDE);
-                    save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(words, 0.0),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| nexus_words(ui, &t, hint),
+                    );
+                    let row = ui.scope(|ui| {
+                        save = self.nexus_field(ui, busy, NEXUS_FIELD_WIDE);
+                        save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
+                    });
+                    ui.data_mut(|d| d.insert_temp(id, row.response.rect.width()));
                 });
             } else {
                 ui.vertical(|ui| {
@@ -2400,10 +2414,14 @@ fn runs_on_engine(instance: &str) -> bool {
         .is_some_and(|record| record["target"] == "nv-rs")
 }
 
-/// The width from which the Nexus key row keeps its words and controls side by side.
-const NEXUS_ROW_WIDE: f32 = 560.0;
 /// The key field of the wide Nexus row.
 const NEXUS_FIELD_WIDE: f32 = 200.0;
+/// What the key field and its buttons take in a wide Nexus row before anything has been measured.
+const NEXUS_CONTROLS_GUESS: f32 = 420.0;
+/// The room between the words and the controls of the wide Nexus row.
+const NEXUS_ROW_GAP: f32 = 16.0;
+/// The least room the words of the wide Nexus row get; less than that and the row is stacked.
+const NEXUS_WORDS_MIN: f32 = 200.0;
 
 /// The Save and Get buttons of the Nexus key row; true when Save was pressed.
 fn nexus_buttons(ui: &mut egui::Ui, busy: bool, empty: bool) -> bool {
