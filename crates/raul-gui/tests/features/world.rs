@@ -24,18 +24,45 @@ pub struct Fixture {
     root: TempDir,
 }
 
+/// The DLC of a New Vegas copy that reads as all found (the Game step's "all DLC found").
+const NV_DLC: [&str; 9] = [
+    "DeadMoney.esm",
+    "HonestHearts.esm",
+    "OldWorldBlues.esm",
+    "LonesomeRoad.esm",
+    "GunRunnersArsenal.esm",
+    "CaravanPack.esm",
+    "ClassicPack.esm",
+    "MercenaryPack.esm",
+    "TribalPack.esm",
+];
+
 impl Fixture {
-    /// A world with a game folder found by the lookup, unless `game_found` is false (the "Game folder missing"
-    /// situation: the game is not configured and no Steam folder holds it).
+    /// A world with a Steam library holding a New Vegas copy, which the game lookup finds, unless `game_found` is false
+    /// (the "Game folder missing" situation: no copy on this machine). Nothing is configured: a first launch.
     pub fn new(game_found: bool) -> Fixture {
         let f = Fixture {
             root: TempDir::new("gui-features"),
         };
-        let base = f.path("base");
-        BaseBuilder::steam().write(&base);
-        write_file(&base, "Data/FalloutNV.esm", &PluginBuilder::master().build());
         if game_found {
-            f.raul(&["config", "set", "game.newvegas", &f.s("base")]);
+            let library = f.path("home/.local/share/Steam");
+            write_file(
+                &f.path("home"),
+                ".local/share/Steam/steamapps/libraryfolders.vdf",
+                format!(
+                    "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+                    library.display()
+                )
+                .as_bytes(),
+            );
+            let game = library.join("steamapps/common/Fallout New Vegas");
+            BaseBuilder::steam()
+                .exe_version([1, 4, 0, 525])
+                .write(&game);
+            write_file(&game, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+            for dlc in NV_DLC {
+                write_file(&game, &format!("Data/{dlc}"), b"synthetic");
+            }
         }
         f.raul(&["config", "set", "storage.root", &f.s("storage")]);
         f
@@ -58,10 +85,12 @@ impl Fixture {
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
     }
 
-    /// The folders of this world's `raul` runs: its own configuration, and no run log.
+    /// The folders of this world's `raul` runs: its own configuration, its own home for the game lookup, and no run
+    /// log.
     pub fn context(&self) -> Context {
         Context::new()
             .with_config_folder(self.path("config"))
+            .with_search_home(self.path("home"))
             .without_run_log()
     }
 

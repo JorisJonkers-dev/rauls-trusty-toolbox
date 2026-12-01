@@ -320,7 +320,7 @@ pub fn for_command_in(
         "lod-mods" => Some(lod_read(rest, ctx, raul_cli::lod_mods_document)),
         "lod-estimate" => Some(lod_read(rest, ctx, raul_cli::lod_estimate_document)),
         "version" => Some(version()),
-        "detect" => Some(detect(rest)),
+        "detect" => Some(detect(rest, ctx)),
         "config-list" | "config-get" | "config-set" | "config-unset" => Some(config(id, rest, ctx)),
         "conflicts" => Some(conflicts(&conflicts_request(rest))),
         "tree" => Some(tree(&tree_request(rest))),
@@ -363,11 +363,15 @@ pub fn version() -> DirectJob {
 
 /// `raul detect [--folder <dir>]`: the game copies on this machine, or the one in the folder. Its document is the list
 /// of copies; the exit code is [`raul_cli::FOUND`] when there is none, as the command ends.
-pub fn detect(rest: &[String]) -> DirectJob {
+pub fn detect(rest: &[String], ctx: &raul_core::context::Context) -> DirectJob {
     let folder = option_of(rest, "--folder").map(PathBuf::from);
+    let ctx = ctx.clone();
     DirectJob::reading_as(
         move |_, _| -> Result<Outcome<Vec<raul_core::detect::GameCopy>>, JobError> {
-            Ok(Outcome::Done(raul_cli::detect_copies(folder.as_deref())))
+            Ok(Outcome::Done(raul_cli::detect_copies_in(
+                folder.as_deref(),
+                &ctx,
+            )))
         },
         |copies: &Vec<raul_core::detect::GameCopy>| {
             serde_json::to_value(copies).map(|json| Reply {

@@ -104,6 +104,17 @@ impl SearchRoots {
     #[must_use]
     pub fn for_this_machine() -> SearchRoots {
         let env = |k| std::env::var_os(k).map(PathBuf::from);
+        let home = env("HOME")
+            .or_else(|| env("USERPROFILE"))
+            .unwrap_or_default();
+        SearchRoots::for_this_machine_at(&home)
+    }
+
+    /// The roots of this machine's platform with `home` as the person's folder: what [`SearchRoots::for_this_machine`]
+    /// reads from the environment, given a home of its own, so a test or a window can search a copy of the machine.
+    #[must_use]
+    pub fn for_this_machine_at(home: &Path) -> SearchRoots {
+        let env = |k| std::env::var_os(k).map(PathBuf::from);
         let platform = if cfg!(windows) {
             Platform::Windows
         } else if cfg!(target_os = "macos") {
@@ -111,10 +122,7 @@ impl SearchRoots {
         } else {
             Platform::Linux
         };
-        let home = env("HOME")
-            .or_else(|| env("USERPROFILE"))
-            .unwrap_or_default();
-        let mut roots = SearchRoots::new(platform, &home);
+        let mut roots = SearchRoots::new(platform, home);
         roots.program_files_x86 = env("ProgramFiles(x86)");
         roots.program_data = env("ProgramData");
         roots

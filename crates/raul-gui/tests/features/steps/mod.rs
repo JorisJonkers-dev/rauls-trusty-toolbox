@@ -22,10 +22,16 @@ impl World {
     /// Asserts a label or text on screen contains `text`.
     pub fn shows(&mut self, text: &str) {
         self.settle_frames();
-        assert!(
-            self.win().harness.query_by_label_contains(text).is_some(),
-            "the window does not show {text:?}"
-        );
+        if self.win().harness.query_by_label_contains(text).is_none() {
+            let shown: Vec<String> = self
+                .win()
+                .harness
+                .query_all_by_label_contains("")
+                .filter_map(|n| n.accesskit_node().label())
+                .take(60)
+                .collect();
+            panic!("the window does not show {text:?}; it shows {shown:?}");
+        }
     }
 
     /// Asserts no label on screen contains `text`.

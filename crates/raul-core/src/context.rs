@@ -13,6 +13,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
     config_folder: Option<PathBuf>,
+    search_home: Option<PathBuf>,
     run_log: bool,
 }
 
@@ -20,6 +21,7 @@ impl Default for Context {
     fn default() -> Self {
         Self {
             config_folder: None,
+            search_home: None,
             run_log: true,
         }
     }
@@ -30,6 +32,24 @@ impl Context {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Looks for game copies (`raul detect`) under `home` instead of the person's own folder, as the game lookup of a
+    /// test window does.
+    #[must_use]
+    pub fn with_search_home(mut self, home: impl Into<PathBuf>) -> Self {
+        self.search_home = Some(home.into());
+        self
+    }
+
+    /// The roots game copies are searched under: the person's own folders, or the home given with
+    /// [`Context::with_search_home`].
+    #[must_use]
+    pub fn search_roots(&self) -> crate::detect::SearchRoots {
+        match &self.search_home {
+            Some(home) => crate::detect::SearchRoots::for_this_machine_at(home),
+            None => crate::detect::SearchRoots::for_this_machine(),
+        }
     }
 
     /// Reads and writes the configuration (`config.toml`, `settings.toml`) in `folder` instead of the person's own.
