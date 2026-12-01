@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796127257499,
+  "lastUpdate": 1796127781869,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19893,6 +19893,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.84204,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac43a0708ad4cb84421726959f12279c060339af",
+          "message": "fix(test): keep every test write inside the repository (#885)\n\n* fix(test): keep every test write inside the repository\n\nTests wrote into the person's real Toolbox folders: a parity test ran `raul` commands in process with the default\nfolders, so `~/.local/share/raul` received a fixture's instance. Nothing stopped a test from resolving those folders.\n\n`raul-testkit` now points every test binary at a sandbox before `main`: `target/test-tmp/<process id>` of the\nrepository holds `HOME`, the XDG and Windows application folders, `TMPDIR`/`TMP`/`TEMP`, `RAUL_CONFIG_DIR` and\n`RAUL_DATA_DIR`. A child a sandboxed test starts keeps its parent's sandbox. The application never links the test\ncrate, so `cargo run` of the app is unaffected; an environment `[env]` entry would have redirected that too.\n\n- `raul-core` refuses a Toolbox folder outside the sandbox while `RAUL_TEST_SANDBOX` is set (a panic naming the folder).\n- Every test binary of the crates that depend on `raul-testkit` references it (`use raul_testkit as _;`), so the\n  initialiser links in; `raul-systest` gains the dependency for its own unit tests.\n- LOD refuses output inside a git working tree, and the repository is the working tree of the sandbox, so the tests\n  that generate LOD now allow it explicitly (a Profile's `allow_in_repo`, or the run's flag). The tests that prove\n  the refusal keep it.\n- `scripts/ci/test-isolation.sh before|after` runs around the test steps of both workspaces: it fails when the\n  runner's Toolbox or system temporary folders gained an entry, or when git sees an untracked file it does not ignore.\n- `raul-testkit` tests prove `HOME` and the temporary folder resolve inside the repository; `raul-core` tests prove\n  the guard refuses a folder outside the sandbox.\n\nChecked locally: every test executable of both workspaces (105 binaries) ran with `HOME`, XDG and `TMPDIR` pointed at\nan empty folder of its own; none wrote anything there, and all passed except one timing-sensitive runner test that\nalso fails with the sandbox switched off.\n\n* fix(test): fold the sandbox path lexically and scope the temp check\n\nCI found three things the local run did not show:\n\n- `std::fs::canonicalize` returns verbatim `\\\\?\\` paths on Windows, which broke the comparisons the sandbox and the\n  Toolbox folder checks make. The sandbox base is now folded lexically (`..` removed), without the file system.\n- The system temporary folder of a macOS runner gains entries from the OS while the tests run, so the check now\n  compares only the entries a test makes (named for the Toolbox and its components), and only additions count.\n- A Profile whose settings file was removed lost its `allow_in_repo`, so the test meant to reach the Staging check\n  was refused for being inside the repository first. It keeps the allowance now.\n\n* fix(test): ignore the coverage counters a test child writes\n\nA coverage run's test children write their counters into the working folder when the run does not name a path for them. The test-isolation guard counts an untracked file as a test write, so the counters are ignored, as every test artefact must be.",
+          "timestamp": "2026-12-01T13:20:42+01:00",
+          "tree_id": "500046ec3072d836fbd71ab68d962c6e5edac0b7",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ac43a0708ad4cb84421726959f12279c060339af"
+        },
+        "date": 1796127780548,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.1827619999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.340877,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.385197,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5123630000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.018069,
             "unit": "ms"
           }
         ]
