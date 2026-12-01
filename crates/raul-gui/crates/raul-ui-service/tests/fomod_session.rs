@@ -2,6 +2,8 @@
 //! The session of a FOMOD dialog on a synthetic Instance: every page is asked with the answers of the pages that
 //! are shown, the engine's own defaults do not hide a choice, and closing lets go of the extracted archive.
 
+use raul_testkit as _;
+
 mod common;
 
 use common::{Instance, s};

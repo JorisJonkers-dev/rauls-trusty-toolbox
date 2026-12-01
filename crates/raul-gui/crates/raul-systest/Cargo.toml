@@ -16,5 +16,8 @@ nvmod-testkit = { workspace = true }
 ttwright-testkit = { path = "../../../../components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-testkit = { path = "../../../../components/lodwright-rs/crates/lodwright-testkit" }
 
+[dev-dependencies]
+raul-testkit = { path = "../../../raul-testkit" }
+
 [lints]
 workspace = true

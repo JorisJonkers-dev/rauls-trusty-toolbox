@@ -13,6 +13,8 @@ coverage/
 !/docs/coverage/
 .nyc_output/
 *.lcov
+# Coverage counters a test-run child writes to its working folder when the coverage run does not set their path.
+*.profraw
 
 # Build and tool caches
 *.tsbuildinfo

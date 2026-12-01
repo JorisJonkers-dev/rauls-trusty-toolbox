@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The install steps of a synthetic list against synthetic Instances and download folders.
 
+use raul_testkit as _;
+
 use raul_modlist::ModList;
 use raul_modlist::install::{Place, plan_install};
 

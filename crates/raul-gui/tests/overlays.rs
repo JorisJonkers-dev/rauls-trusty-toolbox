@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The toast layer and the name and confirm dialogs, driven headless with `egui_kittest`.
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};

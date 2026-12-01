@@ -2,6 +2,8 @@
 //! The Mods step of the setup wizard: its key row (the Nexus key) and its counts, and what the key row does when a
 //! key is typed, saved and asked for.
 
+use raul_testkit as _;
+
 mod common;
 
 use eframe::egui::accesskit::Role;

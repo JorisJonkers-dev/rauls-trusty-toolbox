@@ -5,6 +5,8 @@
 //! from an archive (the options, a stop, a damaged archive, Undo, leaving the page while it runs).
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 mod common;
 
 use common::no_nexus;

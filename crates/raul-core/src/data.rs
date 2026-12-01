@@ -12,11 +12,11 @@ pub const FOLDER_ENV: &str = "RAUL_DATA_DIR";
 /// folder.
 #[must_use]
 pub fn folder() -> Option<PathBuf> {
-    folder_from(|k| {
+    crate::sandbox::guard_env(folder_from(|k| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-    })
+    }))
 }
 
 /// [`folder`] reading its variables through `env`.

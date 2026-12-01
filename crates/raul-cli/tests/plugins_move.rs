@@ -3,6 +3,7 @@
 //! together and `raul rollback` takes the move back; a move that puts a plugin above its master is refused in words
 //! and writes nothing. No game or mod data is used.
 #![allow(clippy::disallowed_methods)] // the tests run the built binary
+use raul_testkit as _;
 
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use std::path::{Path, PathBuf};

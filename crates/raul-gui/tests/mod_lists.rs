@@ -4,6 +4,8 @@
 //! all through the release `raul` commands run in process. The archive is a synthetic file named as the list names it.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, TempDir, ZipBuilder};

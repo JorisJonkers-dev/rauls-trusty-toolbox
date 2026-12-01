@@ -4,6 +4,8 @@
 // These tests start the built binary, which is not a tool call (see clippy.toml).
 #![allow(clippy::disallowed_methods)]
 
+use raul_testkit as _;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -31,6 +33,12 @@ impl Fixture {
             let out = f.raul(args);
             assert!(out.status.success(), "{args:?}: {out:?}");
         }
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            f.instance().join("profiles/Default/raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         f
     }
 
@@ -88,6 +96,7 @@ fn a_profile_with_settings_gives_the_request_in_the_fixture() {
     std::fs::write(
         f.instance().join("profiles/Default/raul-lod.toml"),
         r#"
+allow_in_repo = true
 worlds = ["SyntheticWorld"]
 threads = 2
 
@@ -151,7 +160,8 @@ fn a_profile_that_cannot_give_a_request_is_refused() {
     let settings = f.instance().join("profiles/Default/raul-lod.toml");
     std::fs::write(&settings, "colour = \"blue\"\n").unwrap();
     assert_eq!(f.plan(&[]).0, Some(2));
-    std::fs::remove_file(&settings).unwrap();
+    // Only the Staging tree is missing now: the Profile still allows LOD in the repository.
+    std::fs::write(&settings, "allow_in_repo = true\n").unwrap();
     std::fs::remove_dir_all(f.instance().join("staging")).unwrap();
     // A profile with no Staging tree gets one when the plan needs it, as the window's and the command's own runs do.
     let out = f.raul(&["lod", "plan", "--instance", s(&f.instance())]);
@@ -170,6 +180,7 @@ fn a_profile_that_cannot_give_a_request_is_refused() {
 fn in_a_git_folder(label: &str) -> Fixture {
     let f = Fixture::new(label);
     std::fs::create_dir_all(f.path(".git")).unwrap();
+    std::fs::remove_file(f.instance().join("profiles/Default/raul-lod.toml")).unwrap();
     f
 }
 

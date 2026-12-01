@@ -320,7 +320,10 @@ mod tests {
         request.trees.enabled = false;
         request.terrain.land_textures = false;
         request.limits.threads = Some(1);
-        GenerateRequest::new(request)
+        // The test folder is inside the repository, where lodwright refuses output unless the request allows it.
+        let mut generate = GenerateRequest::new(request);
+        generate.allow_in_repo = true;
+        generate
     }
 
     #[test]

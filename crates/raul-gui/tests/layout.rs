@@ -7,6 +7,8 @@
 //! still fail the measurement (the test fails when one already passes, so the list can only shrink), and a page not in
 //! the list must pass. The setup wizard is never in the list.
 
+use raul_testkit as _;
+
 use eframe::egui::{self, Shape};
 use egui_kittest::Harness;
 use raul_gui::jobs::Jobs;

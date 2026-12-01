@@ -4,6 +4,8 @@
 //! one, read by the window's own jobs.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};

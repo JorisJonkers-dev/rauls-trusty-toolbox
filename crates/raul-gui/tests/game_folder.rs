@@ -3,6 +3,8 @@
 //! Instance made for another folder is found out. The tools run in this process on synthetic folders in a temp dir.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_core::context::Context;
 use raul_gui::jobs::Jobs;

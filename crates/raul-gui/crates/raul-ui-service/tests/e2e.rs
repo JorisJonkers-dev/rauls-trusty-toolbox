@@ -4,6 +4,8 @@
 #![cfg(unix)]
 #![allow(clippy::assert_is_empty)]
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, TempDir, ZipBuilder, write_file};
 use raul_ui_model::error::ExitClass;
 use raul_ui_model::job::{JobId, JobState, JobTable, Outcome};

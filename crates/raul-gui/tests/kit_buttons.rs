@@ -2,6 +2,8 @@
 //! The kit's buttons and controls, pressed in the real shell on the page fixtures that show them: each press starts
 //! the command, or opens the page, that its label promises, and every action of the palette opens its page.
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

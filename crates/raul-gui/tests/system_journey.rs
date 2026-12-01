@@ -6,6 +6,8 @@
 //! generated at test time (`raul_systest::world`). The commands are the ones the window starts: `CliService` over the
 //! in-process command line, and the setup job of `raul-core` that the Setup wizard runs. No fake executor is used.
 
+use raul_testkit as _;
+
 use raul_systest::isolate;
 use raul_systest::world::World;
 use raul_ui_model::mods::ModStep;
@@ -229,6 +231,12 @@ fn lod_generate_writes_the_lod_output_of_a_built_instance() {
             let req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
             svc.setup(&req)
                 .unwrap_or_else(|e| panic!("the first run failed: {e:?}"));
+            // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+            std::fs::write(
+                instance.join("profiles/Default/raul-lod.toml"),
+                "allow_in_repo = true\n",
+            )
+            .unwrap();
             let args: Vec<String> = ["lod", "generate", "--instance", &s(&instance), "--json"]
                 .iter()
                 .map(|w| (*w).to_owned())

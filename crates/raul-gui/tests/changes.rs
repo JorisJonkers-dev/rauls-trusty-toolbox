@@ -2,6 +2,8 @@
 //! The changes bar and its View changes dialog (ADR-0025), driven headless with `egui_kittest`: the bar on the pages
 //! that show it, the dialog's sections, undo, discard, save, and the two ways to name a new version.
 
+use raul_testkit as _;
+
 use eframe::egui::Key;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;

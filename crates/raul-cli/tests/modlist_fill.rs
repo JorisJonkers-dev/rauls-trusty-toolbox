@@ -2,6 +2,7 @@
 //! `raul modlist fill` on a synthetic Instance and a synthetic list. No game, mod or network data is used: the Nexus
 //! key is either refused before any use or the wanted file is already in place, so no request leaves the test.
 #![allow(clippy::disallowed_methods)] // the tests run the built binary
+use raul_testkit as _;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

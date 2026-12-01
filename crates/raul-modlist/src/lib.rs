@@ -4,6 +4,9 @@
 //! [`ModList::parse`] reads and checks one; [`bundled`] holds the lists raul carries and [`plan`] says what an Instance has and lacks. This crate links no Component and holds no
 //! mod data, so it builds and tests on its own.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 mod bundled;
 mod error;
 mod export;

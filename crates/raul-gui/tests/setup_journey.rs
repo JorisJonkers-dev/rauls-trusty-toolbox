@@ -7,6 +7,8 @@
 //! The machine answers like `raul` does on success or refusal; the same commands run against the real `raul` on a
 //! synthetic Instance in `first_run.rs` (the wizard's own walk) and `registry.rs` (every registered command).
 
+use raul_testkit as _;
+
 mod common;
 
 use eframe::egui;

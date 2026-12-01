@@ -21,6 +21,10 @@ pub const FOLDER_ENV: &str = "RAUL_CONFIG_DIR";
 /// names no absolute folder (a relative fallback would scatter files across working folders).
 #[must_use]
 pub fn folder() -> Option<PathBuf> {
+    crate::sandbox::guard_env(unchecked_folder())
+}
+
+fn unchecked_folder() -> Option<PathBuf> {
     let env = |k| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Helpers the integration tests share.
 
+use raul_testkit as _;
+
 use std::sync::Arc;
 
 /// Nexus with no key stored and no network: what a machine with nothing saved gives.

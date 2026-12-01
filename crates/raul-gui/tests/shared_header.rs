@@ -2,6 +2,8 @@
 //! The shared pieces the page workers use: a header sub line in parts with their own tones, the TTW flow's own
 //! header icon, a failed step in the step bar, and the search bar block.
 
+use raul_testkit as _;
+
 use eframe::egui::{self, Shape};
 use egui_kittest::Harness;
 use raul_gui::blocks;

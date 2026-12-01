@@ -12,6 +12,9 @@
 
 #![allow(clippy::must_use_candidate, clippy::module_name_repetitions)]
 
+#[cfg(test)]
+use raul_testkit as _;
+
 pub mod app_icon;
 pub mod blocks;
 pub mod catalogue;

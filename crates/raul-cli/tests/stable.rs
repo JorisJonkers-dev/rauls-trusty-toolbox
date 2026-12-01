@@ -4,6 +4,8 @@
 // These tests start the built binary, which is not a tool call (see clippy.toml).
 #![allow(clippy::disallowed_methods)]
 
+use raul_testkit as _;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 

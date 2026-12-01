@@ -23,5 +23,8 @@
 //! The key passed to [`isolate::run`] must be a substring of the test's name, because the child process runs the
 //! test binary filtered to that name.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 pub mod isolate;
 pub mod world;
