@@ -229,10 +229,10 @@
       target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxVsync"]', label: "Game settings" },
     },
     {
-      group: "Game settings", id: "borderless", title: "Play borderless in a window",
-      text: "In the Display card set Window mode to Borderless. The game then uses your display's resolution. Press Save changes.",
-      done: (s) => s.wiz && s.gsWin === "Borderless",
-      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxSeg"][data-arg="win:Borderless"]', label: "Borderless" },
+      group: "Game settings", id: "windowed", title: "Play in a window",
+      text: "In the Display card set Window mode to Windowed. Borderless is not offered yet. Press Save changes.",
+      done: (s) => s.wiz && s.gsWin === "Windowed",
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxSeg"][data-arg="win:Windowed"]', label: "Windowed" },
     },
     {
       group: "Game settings", id: "cap", title: "Set your own frame rate limit",
