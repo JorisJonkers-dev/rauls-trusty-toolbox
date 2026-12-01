@@ -6,7 +6,7 @@
 
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_core::context::Context;
 use raul_gui::catalogue as msg;
@@ -287,6 +287,26 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     h.get_by_label(REMOVE).click();
     h.run_steps(4);
     h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    // The toast text is painted, not a node, and a toast lasts a few seconds of frames: look for it while the
+    // removal is still ending. Undo is the toast's own.
+    let mut seen = false;
+    for _ in 0..200 {
+        h.run_steps(1);
+        let _ = h
+            .state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(5));
+        if h.state_mut()
+            .shell_mut()
+            .toasts
+            .visible()
+            .iter()
+            .any(|t| t.text == "Removed Alpha" && t.undo.is_some())
+        {
+            seen = true;
+            break;
+        }
+    }
+    assert!(seen, "the removal says what it removed, with Undo");
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(REMOVED_STATUS));
     assert!(!f.path("storage/instance/mods/Alpha").exists());
@@ -295,6 +315,21 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
         h.query_by_label("1 of 1 enabled").is_some(),
         "the list is read again"
     );
+
+    // The removal has a toast with Undo, and Undo brings the Mod back from the trash.
+    h.get_all_by_label(UNDO).last().unwrap().click();
+    settle(&mut h);
+    assert!(
+        f.path("storage/instance/mods/Alpha").is_dir(),
+        "Undo brings the Mod back"
+    );
+    assert!(f.modlist().contains(&"+Alpha".to_owned()));
+    h.get_by_label("Alpha").click();
+    h.run_steps(4);
+    h.get_by_label(REMOVE).click();
+    h.run_steps(4);
+    h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    settle(&mut h);
 
     // Delete on the generated LOD Mod asks once, then takes it out the same way (issue 417).
     h.get_by_label(LOD).click();

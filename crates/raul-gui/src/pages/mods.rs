@@ -144,6 +144,7 @@ crate::texts!(TEXTS {
     DISABLED_STATUS = "Mod disabled.";
     MOVED_STATUS = "Mod moved.";
     REMOVED_STATUS = "Mod removed.";
+    REMOVED_TOAST = "Removed {name}";
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
@@ -228,6 +229,9 @@ const GROUP_DIALOG: &str = "mods-group-delete";
 const OTHERS_DIALOG: &str = "mods-group-others";
 /// The start of the change id of the toast that offers to take a change of the list back; the journal id follows.
 const CHANGE_TOAST: &str = "mods-change:";
+
+/// The change-id prefix of the toast of a removed Mod.
+const REMOVE_TOAST: &str = "mods-remove:";
 
 /// What a refused Remove names as the active plugins that need a plugin of the Mod: the list after the Mod's name, up
 /// to the hint, as nvmod words it (need a plugin of `X`: A.esp, B.esp; pass --force to remove it anyway).
@@ -844,9 +848,11 @@ impl Mods {
                                 }
                                 .replace("{name}", name);
                                 if matches!(job, Job::Enable | Job::Disable) {
-                                    self.state.undoable(what);
+                                    self.state.undoable(what.clone());
                                 } else {
-                                    self.state.undoable_removal(what, name);
+                                    self.state.undoable_removal(what.clone(), name);
+                                    let removed = name.clone();
+                                    Self::toast_removed(cx, &removed, &what);
                                 }
                             }
                             self.read(cx);
@@ -999,6 +1005,19 @@ impl Mods {
         }
         self.focus_after_read = planned.focus;
         self.read(cx);
+    }
+
+    /// The toast of a removed Mod, with Undo: Undo takes the removal back as the bar's Undo does, while it is still the
+    /// change Undo would take back.
+    fn toast_removed(cx: &mut PageCx<'_>, name: &str, undo: &str) {
+        cx.shell.toasts.push(
+            REMOVED_TOAST.replace("{name}", name),
+            Some(UndoTarget {
+                change_id: format!("{REMOVE_TOAST}{name}"),
+                label: undo.to_owned(),
+            }),
+            cx.shell.now,
+        );
     }
 
     /// The name of the generated LOD Mod of the Profile, when the list has one.
@@ -1763,6 +1782,17 @@ impl Mods {
             return;
         }
         self.take_change_undo(cx);
+        if let Some(at) = cx
+            .shell
+            .undone
+            .iter()
+            .position(|u| u.change_id.starts_with(REMOVE_TOAST))
+        {
+            cx.shell.undone.remove(at);
+            if self.state.undo.is_some() {
+                self.run(cx, Job::Undo);
+            }
+        }
         let Some(at) = cx
             .shell
             .undone
