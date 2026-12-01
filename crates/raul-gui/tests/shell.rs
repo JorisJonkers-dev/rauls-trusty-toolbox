@@ -203,6 +203,7 @@ fn number_keys_open_the_pages_in_order() {
         egui::Key::Num7,
         egui::Key::Num8,
         egui::Key::Num9,
+        egui::Key::Num0,
     ];
     for page in PageId::ALL.into_iter().rev() {
         let key = keys[usize::from(page.key()) - 1];

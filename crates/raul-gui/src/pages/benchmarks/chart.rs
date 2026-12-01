@@ -3,18 +3,23 @@
 //! profile (average frame rate, the 1 % low dashed, a marker where the mod setup changed), drawn with the painter.
 //!
 //! Each run is a point that can be hovered, reached with Tab and the arrow keys, and read: the line under the chart says
-//! what the point under the pointer or the key says. Nothing here makes up a run: no run, no chart.
+//! what the point under the pointer or the key says, and the hover names the profile and the mods the run used. Nothing
+//! here makes up a run: no run, no chart.
 
 use super::{
-    CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, TILE_AGAINST,
-    TILE_AVERAGE, TILE_FIRST, TILE_FRAME, TILE_LOW, TILE_LOW_NOTE,
+    CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, RUN_MODS,
+    RUN_MODS_MORE, RUN_MODS_NONE, RUN_PROFILE, TILE_AGAINST, TILE_AVERAGE, TILE_FIRST, TILE_FRAME,
+    TILE_LOW, TILE_P99,
 };
 use crate::theme::Tokens;
 use crate::widgets::{self, Tone, tag};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::mods_test::chart::{CHART_RUNS, Scale, point_text, step_focus};
 use raul_ui_model::pages::mods_test::short_date;
-use raul_ui_service::benchmark::{BenchmarkRecord, BenchmarkResult, SetupChange};
+use raul_ui_service::benchmark::{BenchmarkRecord, BenchmarkResult, BenchmarkRun, SetupChange};
+
+/// The mods a hover lists before it says how many more there are.
+const MODS_SHOWN: usize = 8;
 
 /// What the chart remembers between frames: the point the pointer or the keyboard last chose.
 #[derive(Debug, Default, Clone, Copy)]
@@ -52,13 +57,44 @@ pub fn result_view(
     t: &Tokens,
     record: &BenchmarkRecord,
     state: &mut ChartState,
+    profile: &str,
 ) {
     let Some(last) = record.last() else {
         return;
     };
     tiles(ui, t, last, record);
     ui.add_space(crate::layout::CARD_GAP);
-    history(ui, t, record, state);
+    history(ui, t, record, state, profile);
+}
+
+/// What a point says on hover: the profile the run used, its numbers, and the mods that were on for it.
+fn run_details(ui: &mut egui::Ui, t: &Tokens, profile: &str, run: &BenchmarkRun) {
+    ui.label(
+        RichText::new(RUN_PROFILE.replace("{name}", profile))
+            .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
+    );
+    ui.label(RichText::new(format!(
+        "{} · {:.0} fps average, {:.0} fps 1 % low",
+        short_date(run.result.at_secs),
+        run.result.avg_fps,
+        run.result.low1_fps
+    )));
+    if run.signature.is_empty() {
+        ui.label(RichText::new(RUN_MODS_NONE).color(t.muted.color()));
+        return;
+    }
+    ui.label(
+        RichText::new(RUN_MODS.replace("{n}", &run.mods.len().to_string())).color(t.muted.color()),
+    );
+    for name in run.mods.iter().take(MODS_SHOWN) {
+        ui.label(RichText::new(name).color(t.muted.color()));
+    }
+    if run.mods.len() > MODS_SHOWN {
+        let more = run.mods.len() - MODS_SHOWN;
+        ui.label(
+            RichText::new(RUN_MODS_MORE.replace("{n}", &more.to_string())).color(t.muted.color()),
+        );
+    }
 }
 
 /// The four stat tiles.
@@ -91,10 +127,11 @@ fn tiles(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &Benchma
     let average = format!("{:.0} fps", last.avg_fps);
     let low = format!("{:.0} fps", last.low1_fps);
     let frame = format!("{:.1} ms", last.frame_ms);
+    let p99 = TILE_P99.replace("{ms}", &format!("{:.1}", last.p99_ms));
     let tiles = [
         (TILE_AVERAGE, average, Some(t.ok.color()), None),
-        (TILE_LOW, low, None, Some(TILE_LOW_NOTE.to_owned())),
-        (TILE_FRAME, frame, None, None),
+        (TILE_LOW, low, None, None),
+        (TILE_FRAME, frame, None, Some(p99)),
         (title.as_str(), value, color, None),
     ];
     for row in tiles.chunks(columns as usize) {
@@ -168,7 +205,13 @@ impl Plot {
 
 /// The history chart: the last [`CHART_RUNS`] runs, the legend and the line that reads the point chosen.
 #[allow(clippy::too_many_lines)]
-fn history(ui: &mut egui::Ui, t: &Tokens, record: &BenchmarkRecord, state: &mut ChartState) {
+fn history(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    record: &BenchmarkRecord,
+    state: &mut ChartState,
+    profile: &str,
+) {
     let total = record.runs.len();
     if total < 2 {
         ui.label(RichText::new(CHART_EMPTY).color(t.muted.color()));
@@ -304,11 +347,13 @@ fn history(ui: &mut egui::Ui, t: &Tokens, record: &BenchmarkRecord, state: &mut 
                 .map(SetupChange::text)
                 .as_deref(),
         );
-        let response = ui.interact(
-            egui::Rect::from_center_size(avg[i], egui::vec2(24.0, 24.0)),
-            ids[i],
-            egui::Sense::click(),
-        );
+        let response = ui
+            .interact(
+                egui::Rect::from_center_size(avg[i], egui::vec2(24.0, 24.0)),
+                ids[i],
+                egui::Sense::click(),
+            )
+            .on_hover_ui(|ui| run_details(ui, t, profile, run));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
         let focused = response.has_focus();
         if focused {
