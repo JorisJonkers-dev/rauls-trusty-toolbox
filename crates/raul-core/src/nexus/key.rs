@@ -138,10 +138,86 @@ fn keyring_switched_off() -> bool {
 }
 
 /// The OS keyring.
+///
+/// The keyring is read at most once per process: the answer is kept in memory (see [`CachedStore`]) and every later
+/// read returns it. On macOS each read of the Keychain item can ask the person to allow it, and the window reads the
+/// key's status on every page that shows it, so without the cache the person was asked again and again. A save or a
+/// removal goes to the keyring and updates the kept answer.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeyringStore;
 
 impl KeyringStore {
+    fn cached() -> &'static CachedStore<OsKeyring> {
+        static CACHE: std::sync::OnceLock<CachedStore<OsKeyring>> = std::sync::OnceLock::new();
+        CACHE.get_or_init(|| CachedStore::new(OsKeyring))
+    }
+}
+
+impl KeyStore for KeyringStore {
+    fn get(&self) -> Result<Option<Secret>, KeyError> {
+        Self::cached().get()
+    }
+
+    fn set(&self, secret: &Secret) -> Result<(), KeyError> {
+        Self::cached().set(secret)
+    }
+
+    fn clear(&self) -> Result<(), KeyError> {
+        Self::cached().clear()
+    }
+}
+
+/// A store whose first answer is kept: [`KeyStore::get`] reaches the inner store once, and later reads return the same
+/// answer, a failure included (a keychain the person did not allow is not asked again in the same run). A successful
+/// [`KeyStore::set`] or [`KeyStore::clear`] replaces the kept answer.
+#[derive(Debug)]
+pub struct CachedStore<S> {
+    inner: S,
+    kept: std::sync::Mutex<Option<Result<Option<Secret>, KeyError>>>,
+}
+
+impl<S: KeyStore> CachedStore<S> {
+    /// `inner`, not read yet.
+    pub fn new(inner: S) -> CachedStore<S> {
+        CachedStore {
+            inner,
+            kept: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn kept(&self) -> std::sync::MutexGuard<'_, Option<Result<Option<Secret>, KeyError>>> {
+        self.kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl<S: KeyStore> KeyStore for CachedStore<S> {
+    fn get(&self) -> Result<Option<Secret>, KeyError> {
+        let mut kept = self.kept();
+        kept.get_or_insert_with(|| self.inner.get()).clone()
+    }
+
+    fn set(&self, secret: &Secret) -> Result<(), KeyError> {
+        let mut kept = self.kept();
+        self.inner.set(secret)?;
+        *kept = Some(Ok(Some(secret.clone())));
+        Ok(())
+    }
+
+    fn clear(&self) -> Result<(), KeyError> {
+        let mut kept = self.kept();
+        self.inner.clear()?;
+        *kept = Some(Ok(None));
+        Ok(())
+    }
+}
+
+/// The OS keyring itself, read on every call; [`KeyringStore`] reads it through a [`CachedStore`].
+#[derive(Debug, Default, Clone, Copy)]
+struct OsKeyring;
+
+impl OsKeyring {
     fn entry() -> Result<keyring::Entry, KeyError> {
         if keyring_switched_off() {
             return Err(KeyError::Unavailable(format!(
@@ -153,7 +229,7 @@ impl KeyringStore {
     }
 }
 
-impl KeyStore for KeyringStore {
+impl KeyStore for OsKeyring {
     fn get(&self) -> Result<Option<Secret>, KeyError> {
         match Self::entry()?.get_password() {
             Ok(text) => Secret::new(&text).map(Some),
@@ -329,6 +405,70 @@ mod tests {
         assert!(KeyringStore.clear().is_err());
     }
     use super::*;
+
+    /// A store that counts how often it is read, like a keychain that asks the person each time.
+    #[derive(Default)]
+    struct Counting {
+        store: MemoryStore,
+        reads: std::cell::Cell<usize>,
+    }
+
+    impl KeyStore for Counting {
+        fn get(&self) -> Result<Option<Secret>, KeyError> {
+            self.reads.set(self.reads.get() + 1);
+            self.store.get()
+        }
+        fn set(&self, secret: &Secret) -> Result<(), KeyError> {
+            self.store.set(secret)
+        }
+        fn clear(&self) -> Result<(), KeyError> {
+            self.store.clear()
+        }
+    }
+
+    #[test]
+    fn the_cached_store_reads_its_store_once() {
+        let inner = Counting::default();
+        *inner.store.value.borrow_mut() = Some(secret("k1"));
+        let cached = CachedStore::new(inner);
+        for _ in 0..5 {
+            assert_eq!(cached.get().unwrap(), Some(secret("k1")));
+        }
+        assert_eq!(cached.inner.reads.get(), 1);
+    }
+
+    #[test]
+    fn a_save_and_a_removal_update_the_kept_answer_without_reading_again() {
+        let cached = CachedStore::new(Counting::default());
+        assert_eq!(cached.get().unwrap(), None);
+        cached.set(&secret("k2")).unwrap();
+        assert_eq!(cached.get().unwrap(), Some(secret("k2")));
+        assert_eq!(
+            cached.inner.store.value.borrow().clone(),
+            Some(secret("k2"))
+        );
+        cached.clear().unwrap();
+        assert_eq!(cached.get().unwrap(), None);
+        assert_eq!(cached.inner.reads.get(), 1);
+    }
+
+    #[test]
+    fn a_failed_read_is_kept_and_a_failed_save_keeps_the_answer() {
+        let cached = CachedStore::new(Counting {
+            store: MemoryStore {
+                broken: true,
+                ..MemoryStore::default()
+            },
+            ..Counting::default()
+        });
+        assert!(cached.get().is_err());
+        assert!(cached.get().is_err());
+        assert_eq!(cached.inner.reads.get(), 1);
+        assert!(cached.set(&secret("k3")).is_err());
+        assert!(cached.clear().is_err());
+        assert!(cached.get().is_err());
+        assert_eq!(cached.inner.reads.get(), 1);
+    }
 
     fn secret(text: &str) -> Secret {
         Secret::new(text).unwrap()
