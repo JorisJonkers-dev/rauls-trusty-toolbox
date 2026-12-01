@@ -176,3 +176,60 @@ fn wrong_use_is_a_usage_error() {
     let out = f.raul(&["versions", "list", "--bogus"]);
     assert_eq!(out.status.code(), Some(5));
 }
+
+#[test]
+fn a_version_the_profile_is_not_on_can_be_deleted_and_list_counts_each_snapshot() {
+    let f = Fixture::new("ver-delete");
+    f.versions("save", Some("One"));
+    f.create("Extra");
+    f.versions("save", Some("Two"));
+    let list = f.versions("list", None).1;
+    let bytes: Vec<u64> = list["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["bytes"].as_u64().unwrap())
+        .collect();
+    assert!(bytes.iter().all(|b| *b > 0), "{list}");
+    let (code, doc) = f.versions("delete", Some("Two"));
+    assert_eq!((code, doc["code"].as_str()), (Some(2), Some("is_current")));
+    let (code, doc) = f.versions("delete", Some("One"));
+    assert_eq!(code, Some(0), "{doc}");
+    let list = f.versions("list", None).1;
+    assert_eq!(list["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(list["current"]["name"], "Two");
+    let (code, _) = f.versions("delete", Some("One"));
+    assert_eq!(code, Some(2));
+}
+
+#[test]
+fn list_says_what_the_profile_and_each_version_hold_mod_by_mod() {
+    let f = Fixture::new("ver-contents");
+    f.create("Alpha");
+    f.versions("save", Some("One"));
+    f.create("Beta");
+    let list = f.versions("list", None).1;
+    let names = |doc: &Value| -> Vec<String> {
+        doc["mods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let live = names(&list["live"]);
+    assert!(
+        live.contains(&"Alpha".to_owned()) && live.contains(&"Beta".to_owned()),
+        "{list}"
+    );
+    let current = names(&list["current_contents"]);
+    assert!(
+        current.contains(&"Alpha".to_owned()) && !current.contains(&"Beta".to_owned()),
+        "{list}"
+    );
+    let version = &list["versions"][0];
+    assert_eq!(version["stable"], Value::Bool(false));
+    assert_eq!(version["mods"].as_u64(), Some(current.len() as u64));
+    assert!(version["enabled"].as_u64().is_some() && version["plugins"].as_u64().is_some());
+    assert_eq!(version["tale"], Value::Bool(false));
+}

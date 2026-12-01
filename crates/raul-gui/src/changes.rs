@@ -57,6 +57,18 @@ enum Step {
 }
 
 /// What the changes bar and its dialog show: the current version, the live profile, and the dialog's state.
+/// A change the dialog asks the shell to make with a `raul versions` command, when the Profile's versions are read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// Drop the changes since the current version (`raul versions discard`).
+    Discard,
+    /// Make the current version the Profile as it is now (`raul versions update`).
+    SaveCurrent,
+    /// Save the Profile as a new version with this name (`raul versions save`).
+    Create(String),
+}
+
+/// What the changes bar and its dialog show: the current version, the live profile, and the dialog's state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Unsaved {
     /// The profile's name, which the dialog's title names.
@@ -69,10 +81,14 @@ pub struct Unsaved {
     pub current: Snapshot,
     /// What the profile holds now.
     pub live: Snapshot,
+    /// Whether the changes are the Profile's real ones (read from `raul versions`): then Discard, Save and Create
+    /// are asked of the Toolbox as [`Request`]s, and a line cannot be undone on its own.
+    pub real: bool,
     step: Option<Step>,
     folded: Vec<Kind>,
     version_name: String,
     focus_name: bool,
+    requests: Vec<Request>,
 }
 
 impl Unsaved {
@@ -96,7 +112,17 @@ impl Unsaved {
 
     /// What differs between the current version and the live profile.
     pub fn changes(&self) -> Changes {
-        between(&self.current, &self.live)
+        let changes = between(&self.current, &self.live);
+        if self.real {
+            changes.without_undo()
+        } else {
+            changes
+        }
+    }
+
+    /// Takes the changes the dialog asked for, to be made with `raul versions`.
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
     }
 
     /// Whether the dialog is open.
@@ -134,6 +160,13 @@ impl Unsaved {
     /// Takes one change back in the live profile, as the dialog's undo icon does.
     pub fn undo(&mut self, undo: &Undo) {
         self.live.undo(&self.current, undo);
+    }
+
+    /// Asks for `request` to be made with `raul versions`, and closes the dialog: the bar goes when the change ran
+    /// and the Profile is read again.
+    fn ask(&mut self, request: Request) {
+        self.requests.push(request);
+        self.step = None;
     }
 
     /// Discards every change: the live profile becomes the current version again.
@@ -357,6 +390,12 @@ pub fn dialog(ctx: &egui::Context, t: &Tokens, unsaved: Option<&mut Unsaved>) {
             }
         }
         Some(Act::Undo(undo)) => u.undo(&undo),
+        Some(Act::Discard) if u.real => u.ask(Request::Discard),
+        Some(Act::SaveCurrent) if u.real => u.ask(Request::SaveCurrent),
+        Some(Act::Create) if u.real => {
+            let name = u.version_name.clone();
+            u.ask(Request::Create(name));
+        }
         Some(Act::Discard) => u.discard(),
         Some(Act::SaveCurrent) => u.save_current(),
         Some(Act::Create) => {

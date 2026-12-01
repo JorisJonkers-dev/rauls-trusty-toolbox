@@ -193,17 +193,19 @@ fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
 fn number_keys_open_the_pages_in_order() {
     covers(&[ids::gui::shell::NUMBER_KEYS]);
     let mut h = harness(1280.0, app());
+    let keys = [
+        egui::Key::Num1,
+        egui::Key::Num2,
+        egui::Key::Num3,
+        egui::Key::Num4,
+        egui::Key::Num5,
+        egui::Key::Num6,
+        egui::Key::Num7,
+        egui::Key::Num8,
+        egui::Key::Num9,
+    ];
     for page in PageId::ALL.into_iter().rev() {
-        let key = match page.key() {
-            1 => egui::Key::Num1,
-            2 => egui::Key::Num2,
-            3 => egui::Key::Num3,
-            4 => egui::Key::Num4,
-            5 => egui::Key::Num5,
-            6 => egui::Key::Num6,
-            7 => egui::Key::Num7,
-            _ => egui::Key::Num8,
-        };
+        let key = keys[usize::from(page.key()) - 1];
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is
         // enough to see the page change, and `run` would wait for the reads to settle.

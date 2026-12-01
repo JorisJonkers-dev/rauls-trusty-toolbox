@@ -114,10 +114,6 @@ crate::texts!(TEXTS {
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
     INSTALLED_TOAST = "Installed {name}";
     INSTALL_UNDONE = "Took back installing {name}.";
-    VERSIONS_SECTION = "Versions";
-    VERSIONS_COUNTS = "{n} Mods installed, {e} on";
-    VERSIONS_NONE = "No Mods are installed yet.";
-    VERSIONS_NOTE = "A Mod's own version is not read from its folder, and no earlier versions of the setup are kept yet, so there is nothing to revert to here. Undo takes back the last change to the mod list.";
     MOVE_UP = "Up";
     MOVE_DOWN = "Down";
     MOVE_HOVER = "A higher place wins file conflicts with the Mods below it.";
@@ -1210,8 +1206,6 @@ impl Mods {
             .is_known_stable(&raul_core::stability::signature(&self.setup()))
     }
 
-    /// The Versions tab: what is real. The installed Mods and their count, and Undo; the Profile's earlier versions and
-    /// a Mod's own version are not recorded anywhere yet, and nothing is invented for them.
     /// The toolbar row: the search field and the filter (`blocks::search_bar`).
     fn search(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         let all = self.state.mod_count();

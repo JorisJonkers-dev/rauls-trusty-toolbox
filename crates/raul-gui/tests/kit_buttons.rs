@@ -81,7 +81,7 @@ fn try_again_on_a_failed_settings_read_reads_again() {
 #[test]
 fn the_doctors_fix_buttons_open_the_page_that_fixes_the_item() {
     for (label, page) in [
-        ("Go to Settings", PageId::Settings),
+        ("Free up space…", PageId::Settings),
         ("Open System", PageId::Versions),
         ("Show load order", PageId::LoadOrder),
     ] {
