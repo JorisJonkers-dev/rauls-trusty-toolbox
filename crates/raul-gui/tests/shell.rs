@@ -108,18 +108,27 @@ impl Exec for Gated {
     fn run(&self, args: &[String]) -> Result<Output, String> {
         let guard = self.open.lock().unwrap();
         drop(self.opened.wait_while(guard, |open| !*open).unwrap());
+        // Home reads the load order's errors from the Doctor report: one error, so the Load order item gets its badge
+        // with the answer.
+        if args.iter().any(|a| a == "doctor") {
+            return Ok(Output {
+                code: Some(0),
+                stdout: r#"{"findings":[{"severity":"error","code":"loadorder.master"}]}"#.into(),
+                stderr: String::new(),
+            });
+        }
         Quiet.run(args)
     }
 }
 
-/// The window at Home while its first read still waits for `gate`, so its sidebar item has no badge yet, and the
+/// The window at Home while its first read still waits for `gate`, so the Load order item has no badge yet, and the
 /// rectangle of the Mods item below it.
 fn home_still_reading(gate: &Arc<Gated>) -> (Harness<'static, App>, egui::Rect) {
     let jobs = Jobs::new(gate.clone()).scripted(&["config-list"]);
     let mut h = harness(1280.0, App::new(jobs));
     h.run_steps(4);
-    let home = side_item(&h, msg::PAGE_HOME);
-    assert!(!has_badge(&h, home), "no badge before the read answers");
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    assert!(!has_badge(&h, order), "no badge before the read answers");
     let mods = side_item(&h, msg::PAGE_MODS);
     (h, mods)
 }
@@ -162,8 +171,8 @@ fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_
     );
     h.event(button(false));
     h.step();
-    let home = side_item(&h, msg::PAGE_HOME);
-    assert!(has_badge(&h, home), "the badge came with the release");
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    assert!(has_badge(&h, order), "the badge came with the release");
     assert_eq!(h.state().view(), View::Page(PageId::Mods));
 }
 
@@ -182,8 +191,8 @@ fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
             .wait_for_jobs(std::time::Duration::from_secs(10))
     );
     h.run_steps(3);
-    let home = side_item(&h, msg::PAGE_HOME);
-    assert!(has_badge(&h, home), "the badge is there");
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    assert!(has_badge(&h, order), "the badge is there");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     assert_eq!(h.state().view(), View::Page(PageId::Mods));
@@ -748,11 +757,12 @@ fn the_sidebar_badges_come_from_what_each_page_knows() {
         0,
         "a current LOD has none"
     );
-    // Mods: how many Mods need attention.
+    // Installed: no badge, whatever needs attention.
     let h = fixture_app("mods", "generated-stale");
-    assert!(
-        h.query_all_by_label("1").count() >= 1,
-        "a stale generated Mod has a badge"
+    assert_eq!(
+        h.query_all_by_label("1").count(),
+        0,
+        "Installed shows no badge"
     );
     let h = fixture_app("mods", "listed");
     assert_eq!(

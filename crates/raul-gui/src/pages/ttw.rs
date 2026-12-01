@@ -799,7 +799,7 @@ impl Ttw {
         if !found {
             ui.add(egui::Label::new(RichText::new(GET_NOTE).color(t.muted.color())).wrap());
         }
-        if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Link), GET_FILE).clicked() {
+        if widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Link), GET_FILE).clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
         }
         self.search_result(ui, t, cx);
@@ -1437,7 +1437,7 @@ fn picker_row(
                         .add_enabled_ui(enabled, |ui| {
                             widgets::small_button_icon(
                                 ui,
-                                ButtonKind::Ghost,
+                                ButtonKind::Quiet,
                                 Some(Icon::Search),
                                 name,
                             )
@@ -1446,7 +1446,7 @@ fn picker_row(
                         .clicked();
                 }
                 browse =
-                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE)
+                    widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
                         .clicked();
                 widgets::status_text(ui, status.0, status.1);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

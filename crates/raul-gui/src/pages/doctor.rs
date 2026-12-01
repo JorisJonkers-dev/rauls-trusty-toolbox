@@ -642,7 +642,7 @@ fn item_row(ui: &mut egui::Ui, check: &Check, shown: Shown) -> Option<PageId> {
                 let kind = if check.level == Level::Fail {
                     ButtonKind::Primary
                 } else {
-                    ButtonKind::Ghost
+                    ButtonKind::Secondary
                 };
                 if widgets::small_button(ui, kind, label).clicked() {
                     go = Some(page);

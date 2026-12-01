@@ -183,6 +183,16 @@ enum Job {
 const SWITCH_DIALOG: &str = "load-order-generated-off";
 
 impl LoadOrder {
+    /// Whether the setup counts as untested here: the untested banner shows over a listed, applied or previewed
+    /// order, and the header and the sidebar say so.
+    fn untested_shown(&self) -> bool {
+        self.untested
+            && matches!(
+                self.state.phase,
+                Phase::Listed | Phase::Applied | Phase::Preview
+            )
+    }
+
     /// The demo's header line as parts: the counts muted, the plugins out of order and "untested change" orange.
     /// Empty (the plain state line) while the page reads or works.
     fn parts(&self) -> Vec<(String, Option<Tone>)> {
@@ -767,12 +777,7 @@ impl Page for LoadOrder {
 
     fn state_line(&self) -> String {
         let line = state_text(&self.state);
-        if self.untested
-            && matches!(
-                self.state.phase,
-                Phase::Listed | Phase::Applied | Phase::Preview
-            )
-        {
+        if self.untested_shown() {
             format!("{line} · {STATE_UNTESTED}")
         } else {
             line
@@ -786,26 +791,26 @@ impl Page for LoadOrder {
             .collect()
     }
 
+    /// The demo's Load order badge: the masters that active plugins need and are missing or off, the plugins out of
+    /// order and one for an untested change. Red while a master is missing, orange otherwise.
     fn attention(&self) -> Option<Attention> {
-        let errors = self
-            .state
-            .current
-            .iter()
-            .filter(|p| p.worst() == Some(MessageKind::Error))
-            .count();
-        (errors > 0).then(|| Attention {
-            severity: Severity::Warning,
-            count: u32::try_from(errors).unwrap_or(u32::MAX),
+        let s = &self.state;
+        let missing: usize = s.current.iter().map(|p| p.needs().len()).sum();
+        let untested = usize::from(self.untested_shown());
+        let count = missing + s.out_of_order().len() + untested;
+        (count > 0).then(|| Attention {
+            severity: if missing > 0 {
+                Severity::Problem
+            } else {
+                Severity::Warning
+            },
+            count: u32::try_from(count).unwrap_or(u32::MAX),
         })
     }
 
     /// While the banner shows, the setup is untested: the header says so. Otherwise the Mods page knows.
     fn nav_facts(&self) -> super::NavFacts {
-        let shown = self.untested
-            && matches!(
-                self.state.phase,
-                Phase::Listed | Phase::Applied | Phase::Preview
-            );
+        let shown = self.untested_shown();
         super::NavFacts {
             enabled_mods: shown.then_some(1),
             known_stable: shown.then_some(false),
@@ -1717,12 +1722,20 @@ mod tests {
         assert_eq!(page.state_line(), "7 plugins, 6 active");
         assert_eq!(listed_line(7, 6, 4), "7 plugins, 6 active, 4 out of order");
         assert!(page.attention().is_none());
+        // The badge counts the missing masters of active plugins (red), the plugins out of order and an untested change.
         let mut s = listed(CURRENT);
-        s.current[0].messages.push(Message {
-            kind: MessageKind::Error,
-            text: "x".into(),
+        s.current[0].active = true;
+        s.current[0].masters.push(Master {
+            name: "Gone.esm".into(),
+            present: false,
+            active: false,
         });
-        assert_eq!(LoadOrder::with(s).attention().map(|a| a.count), Some(1));
+        let missing = LoadOrder::with(s.clone()).attention().expect("a master is missing");
+        assert_eq!(missing.count, 1);
+        assert_eq!(missing.severity, Severity::Problem);
+        let mut page = LoadOrder::with(s);
+        page.untested = true;
+        assert_eq!(page.attention().map(|a| a.count), Some(2));
     }
 
     #[test]

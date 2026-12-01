@@ -1298,7 +1298,7 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            profile: shows_profile_chip(icon).then_some(profile.as_str()),
+                            profile: None,
                         },
                     );
                 }
@@ -1524,29 +1524,33 @@ pub enum NavBadge {
 
 /// The badge of a sidebar page (F-SHELL-05), from what the app really knows and nothing else.
 ///
-/// * System: the update dot once the update check found a newer release.
-/// * Load order: the plugins the load order check reports out of order, when that check was read; otherwise what
-///   the page itself reports.
+/// * Home and Installed: none.
+/// * System: the blue update arrow once the update check found a newer release.
+/// * Load order: what the page reports (missing masters, out of order, an untested change); until the page has
+///   read, the load order errors that Home read.
 /// * Every other page: what the page reports as needing attention; a count of zero shows nothing.
 pub fn nav_badge(
     page: PageId,
     attention: Option<&Attention>,
     facts: &NavFacts,
 ) -> Option<NavBadge> {
-    if page == PageId::Versions && facts.update_available {
-        return Some(NavBadge::Update);
-    }
-    if page == PageId::LoadOrder
-        && let Some(n) = facts.order_errors.filter(|n| *n > 0)
-    {
-        return Some(NavBadge::Count(widgets::Tone::Warn, n));
-    }
-    attention.filter(|a| a.count > 0).map(|a| {
+    let count = attention.filter(|a| a.count > 0).map(|a| {
         NavBadge::Count(
             severity_tone(a.severity),
             usize::try_from(a.count).unwrap_or(usize::MAX),
         )
-    })
+    });
+    match page {
+        PageId::Home | PageId::Mods => None,
+        PageId::Versions => facts.update_available.then_some(NavBadge::Update),
+        PageId::LoadOrder => count.or_else(|| {
+            facts
+                .order_errors
+                .filter(|n| *n > 0)
+                .map(|n| NavBadge::Count(widgets::Tone::Warn, n))
+        }),
+        _ => count,
+    }
 }
 
 /// The status pill at the right of a page header: "Not tested yet" on the pages about the mod setup once a mod is
@@ -1567,12 +1571,6 @@ pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'sta
 }
 
 /// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
-/// Whether a page header carries the Profile chip. The Profile picker lives in the top bar only; the Home, Installed
-/// and Settings pages do not repeat it in their headers.
-fn shows_profile_chip(page: PageId) -> bool {
-    !matches!(page, PageId::Home | PageId::Mods | PageId::Settings)
-}
-
 fn header_icon(view: View) -> PageId {
     match view {
         View::Page(page) => page,
@@ -2228,30 +2226,45 @@ mod tests {
     }
 
     #[test]
-    fn the_load_order_badge_prefers_the_checked_count() {
+    fn the_load_order_badge_prefers_what_the_page_reports() {
         let facts = NavFacts {
             order_errors: Some(4),
             ..NavFacts::default()
         };
         assert_eq!(
             nav_badge(PageId::LoadOrder, Some(&warn(2)), &facts),
-            Some(NavBadge::Count(Tone::Warn, 4))
+            Some(NavBadge::Count(Tone::Warn, 2))
         );
     }
 
     #[test]
-    fn the_load_order_badge_falls_back_to_the_page_and_never_shows_zero() {
+    fn the_load_order_badge_falls_back_to_home_and_never_shows_zero() {
         let none = NavFacts::default();
         assert_eq!(
-            nav_badge(PageId::LoadOrder, Some(&warn(2)), &none),
-            Some(NavBadge::Count(Tone::Warn, 2))
+            nav_badge(PageId::LoadOrder, None, &NavFacts {
+                order_errors: Some(3),
+                ..NavFacts::default()
+            }),
+            Some(NavBadge::Count(Tone::Warn, 3))
         );
         let clean = NavFacts {
             order_errors: Some(0),
             ..NavFacts::default()
         };
         assert_eq!(nav_badge(PageId::LoadOrder, None, &clean), None);
+        assert_eq!(nav_badge(PageId::LoadOrder, None, &none), None);
         assert_eq!(nav_badge(PageId::Lod, Some(&warn(0)), &none), None);
+    }
+
+    #[test]
+    fn home_and_installed_show_no_badge_whatever_they_report() {
+        let facts = NavFacts {
+            order_errors: Some(2),
+            update_available: true,
+            ..NavFacts::default()
+        };
+        assert_eq!(nav_badge(PageId::Home, Some(&warn(2)), &facts), None);
+        assert_eq!(nav_badge(PageId::Mods, Some(&warn(2)), &facts), None);
     }
 
     #[test]

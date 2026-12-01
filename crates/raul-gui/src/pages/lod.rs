@@ -720,12 +720,7 @@ impl Page for Lod {
         // The demo's LOD badge: one, in orange, while the LOD was never built or is out of date. A build in progress
         // shows none.
         (!matches!(self.state.phase, Phase::Generating | Phase::Stopping)
-            && (self
-                .state
-                .blocks()
-                .iter()
-                .any(|b| b.status == BlockStatus::Failed)
-                || matches!(self.far_state(), FarState::Never | FarState::Stale)))
+            && matches!(self.far_state(), FarState::Never | FarState::Stale))
         .then_some(Attention {
             severity: Severity::Warning,
             count: 1,

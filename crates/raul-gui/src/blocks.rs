@@ -46,7 +46,7 @@ fn frame(ui: &egui::Ui, t: &Tokens, high_contrast: bool, fill: egui::Color32) ->
 
 /// The round tile of a notice (`.banner .bi`): [`layout::TILE`] across, `raise2`, with the mark's icon at 22 in its
 /// colour.
-fn tile(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
+pub(crate) fn tile(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
     let (rect, _) =
         ui.allocate_exact_size(egui::vec2(layout::TILE, layout::TILE), egui::Sense::hover());
     ui.painter()
@@ -173,7 +173,8 @@ pub fn working_card(ui: &mut egui::Ui, t: &Tokens, what: &str, progress: Option<
     frame(ui, t, display.high_contrast, t.raise.color()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            crate::pages::home::icon(ui, t, Mark::Working);
+            ui.spacing_mut().item_spacing.x = 14.0;
+            tile(ui, t, Mark::Working);
             ui.add(
                 egui::Label::new(RichText::new(what).color(t.muted.color()))
                     .wrap()
