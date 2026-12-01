@@ -1128,7 +1128,13 @@ pub fn mods_change(request: &nvmod_api::mods::ChangeRequest) -> DirectJob {
 pub fn init(request: &nvmod_api::init::CreateRequest) -> DirectJob {
     let request = request.clone();
     DirectJob::creating_as(
-        move |progress, cancel| nvmod_api::init::create(&request, progress, cancel),
+        move |progress, cancel| {
+            // The base copy is recorded for good: a folder that is not the game is refused before anything is written.
+            if let Some(why) = raul_core::game_folder::refusal(&request.base) {
+                return Err(JobError::new(ErrorKind::Refused, "init.create", why));
+            }
+            nvmod_api::init::create(&request, progress, cancel)
+        },
         |made: &nvmod_api::init::CreateOutput| serde_json::to_value(made).map(Reply::ok),
     )
 }

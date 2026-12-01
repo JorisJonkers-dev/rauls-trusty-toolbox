@@ -13,7 +13,7 @@ expected() {
   printf '%s\n' \
     "raul-$v-linux-x64.AppImage" "raul-$v-linux-x64.deb" "raul-$v-linux-x64.tar.gz" \
     "raul-$v-windows-x64.setup.exe" "raul-$v-windows-x64-portable.zip" \
-    "raul-$v-macos-universal.dmg" "raul-$v-macos-universal.tar.gz" \
+    "raul-$v-macos-universal.dmg" "raul-$v-macos-universal.tar.gz" "raul-$v-macos-universal.app.tar.gz" \
     THIRD-PARTY-NOTICES.md
 }
 

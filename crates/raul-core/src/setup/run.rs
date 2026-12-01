@@ -161,6 +161,9 @@ fn execute(
     let profile = req.profile.clone();
     match step {
         Step::Init => {
+            if let Some(why) = crate::game_folder::refusal(&req.base) {
+                return Err(refuse(step, "init.create", why));
+            }
             let request = api::init::CreateRequest {
                 instance,
                 base: req.base.clone(),
