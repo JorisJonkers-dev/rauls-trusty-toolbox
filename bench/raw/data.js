@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796115618426,
+  "lastUpdate": 1796116372730,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19648,6 +19648,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.856045,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c6788cab197ab8df24725ef7cb47b87b48cda1c",
+          "message": "fix(setup): an Instance is made only from a game folder (#879)\n\n* fix(setup): an Instance is made only from a game folder, and no window writes to the person's data folder\n\nAn Instance records its base copy once. nvmod accepted any folder with a\nSteam or GOG marker as the base, so a folder without a Data folder made an\nInstance that failed at the first mod (base copy has no Data folder).\n\n- raul-core game_folder: a base must be a folder with Data/FalloutNV.esm.\n  init refuses any other folder before writing, in the GUI job, in the setup\n  pipeline and in the raul init command line.\n- The setup wizard does not point an Instance made for another folder at the\n  engine. It shows why and how to repair it (move or delete the Instance and\n  run setup again), since no command can change a recorded base.\n- Jobs no longer fall back to the person's data folder: only Jobs::real does.\n  The pictures example gives its windows its own folder, so it no longer\n  writes scene folders under the person's Application Support.\n\nChecked with real tools on synthetic game folders in temp dirs: tests in\ncrates/raul-gui/tests/game_folder.rs and unit tests in raul-core game_folder.\n\n* test(gui): the game folder test no longer silences the process lint\n\nThe process-command guard in raul-runner flagged the allow attribute copied\nfrom the first-run test. This file starts no program, so it needs none.",
+          "timestamp": "2026-12-01T10:10:57+01:00",
+          "tree_id": "1b587c5ca14c297f7a849d281bd8a2ec4a470a66",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9c6788cab197ab8df24725ef7cb47b87b48cda1c"
+        },
+        "date": 1796116371390,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.8680809999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.582924,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 33.824446,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 3.938573,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.25818,
             "unit": "ms"
           }
         ]
