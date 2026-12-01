@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796104879622,
+  "lastUpdate": 1796105160016,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19256,6 +19256,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.726203,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0bef8e3df78a7690baea9628c216447d678ed5fc",
+          "message": "feat(setup): the step bar, the Mods step for every starting profile with mods, install wording (#857)\n\n* feat(setup): the step bar as in the demo, the Mods step for every profile with mods, install wording\n\nThe setup step bar lists the steps after Welcome, each name centred under its node, with a connector between\nthe node centres. Welcome has no bar and the top bar says only Setup there; the step count skips Welcome.\nThe Mods step is there for a starting profile with mods to fetch, not only for a Mod list.\nTTW and mods are installed, not added, in the setup texts.\nThe Nexus key row wraps at narrow widths; the Mods counts wrap.\nThe picture gallery draws the Mods step and the Mods-later LOD state.\n\n* ci: run the checks\n\n* style(gui): rustfmt the setup step bar and the Mods step\n\n* fix(gui): fit the Mods step to the smallest window and test its key row\n\nThe Mods step's Nexus key row and count tiles reached past the 402 px window: the key row\nkept the field and both buttons on one line, and that row widened the step body. The narrow\nkey row now puts the field across the card and the Save and Get buttons under it, so the tiles\nget the card's width. The Mods states move from the picture-only list into the page fixtures,\nso the fit test covers them at the smallest window.\n\nTests: the key row and the four counts draw in the Mods states; Save waits for a typed key and\ntakes it when pressed; a key with a space is refused with the reason shown; Get your key opens\nthe key page in a new tab; a page without its own top line shows its state line. The window\ntests now run with a keyring that holds no key and a network that never answers.\n\n* fix(gui): keep the Nexus key row inside the card at larger text\n\nThe wide Nexus key row kept its words, field and buttons side by side at a fixed split, so a\nlarger text size pushed the Get your key button past the window. The words now take the room\nthe controls leave: the controls' width is measured on a wide row and kept for the next frame,\nand the row stacks when the words would get too little room.\n\nThe window tests run with a keyring that holds no key and a network that never answers, so\nthey no longer wait on the machine's keychain or on Nexus.",
+          "timestamp": "2026-12-01T07:04:01+01:00",
+          "tree_id": "212905d4c6a68ac61bc84b36b0e8c03d19973eb8",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0bef8e3df78a7690baea9628c216447d678ed5fc"
+        },
+        "date": 1796105158283,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.004243,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.538592,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.7519,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.397453,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.968362,
             "unit": "ms"
           }
         ]
