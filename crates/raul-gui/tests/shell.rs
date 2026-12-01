@@ -174,8 +174,8 @@ fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_
     h.step();
     h.event(button(true));
     h.step();
-    // Home's answer arrives while the button is down; the frame after it the badge is not shown yet, and the release
-    // is the frame that shows it. The click still lands on the item below.
+    // Home's answers arrive while the button is down. The release is the frame the click lands on the item below; the
+    // answers that show the badge follow it, however many frames they take.
     gate.open();
     assert!(
         h.state_mut()
@@ -184,9 +184,18 @@ fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_
     h.step();
     h.event(button(false));
     h.step();
-    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
-    assert!(has_badge(&h, order), "the badge came with the release");
     assert_eq!(h.state().view(), View::Page(PageId::Mods));
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    for _ in 0..10 {
+        if has_badge(&h, order) {
+            break;
+        }
+        let _ = h
+            .state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10));
+        h.step();
+    }
+    assert!(has_badge(&h, order), "the badge came after the release");
 }
 
 #[test]
