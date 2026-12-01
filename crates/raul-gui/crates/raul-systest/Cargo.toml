@@ -1,0 +1,20 @@
+[package]
+name = "raul-systest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "System-test kit for the Toolbox: a synthetic game world generated at test time, and an isolated home for each test run."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+nvmod-testkit = { workspace = true }
+ttwright-testkit = { path = "../../../../components/ttwright-rs/crates/ttwright-testkit" }
+lodwright-testkit = { path = "../../../../components/lodwright-rs/crates/lodwright-testkit" }
+
+[lints]
+workspace = true
