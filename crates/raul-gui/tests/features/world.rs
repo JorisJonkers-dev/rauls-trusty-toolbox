@@ -9,7 +9,7 @@
 use crate::common::no_nexus;
 use egui_kittest::Harness;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
-use raul_core::context::Context;
+use raul_core::context::{Context, SpaceSeam};
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
 use raul_gui::store::Store;
@@ -22,6 +22,8 @@ use std::time::Duration;
 /// The synthetic world of one scenario. Dropping it removes its folder.
 pub struct Fixture {
     root: TempDir,
+    /// The free space the storage folders of this world report (the disk's is not read).
+    pub space: SpaceSeam,
 }
 
 /// Where this platform's Steam keeps its root, relative to the person's home (the lookup in `raul-core`'s detection).
@@ -52,7 +54,10 @@ impl Fixture {
     pub fn new(game_found: bool) -> Fixture {
         let f = Fixture {
             root: TempDir::new("gui-features"),
+            space: SpaceSeam::new(),
         };
+        // The storage folder has the demo's 142 GB free until a step says otherwise.
+        f.space.set(f.path("storage"), 142_000_000_000);
         if game_found {
             let library = f.steam_root();
             write_file(
@@ -112,6 +117,7 @@ impl Fixture {
         Context::new()
             .with_config_folder(self.path("config"))
             .with_search_home(self.path("home"))
+            .with_space(self.space.clone())
             .without_run_log()
     }
 
@@ -156,8 +162,7 @@ impl World {
         if self.window.is_some() {
             return;
         }
-        let game_found = !self.situations.contains("Game folder missing");
-        let fixture = Fixture::new(game_found);
+        let fixture = self.fixture();
         let state = Store::at(fixture.path("state").join("state.json"));
         let jobs = Jobs::new(Arc::new(fixture.exec()))
             .with_context(fixture.context())
@@ -169,8 +174,17 @@ impl World {
                 App::new(jobs).with_store(state, &cc.egui_ctx)
             });
         harness.run_steps(8);
-        self.world = Some(fixture);
         self.window = Some(Window { harness });
+    }
+
+    /// This scenario's synthetic world, made on first use. The test situations decide it, so the first use comes after
+    /// the feature's Background and its situations.
+    pub fn fixture(&mut self) -> &Fixture {
+        if self.world.is_none() {
+            let game_found = !self.situations.contains("Game folder missing");
+            self.world = Some(Fixture::new(game_found));
+        }
+        self.world.as_ref().expect("the world is made")
     }
 
     /// The window, which a step needs open.
