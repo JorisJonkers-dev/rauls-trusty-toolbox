@@ -17,6 +17,9 @@ pub const KEYRING_USER: &str = "nexus-api-key";
 
 /// The fallback file's name in the configuration folder.
 pub const FILE_NAME: &str = "nexus-api-key";
+/// When this environment variable is set (to anything but empty), the OS keyring is never opened: every keyring call
+/// answers that the keyring is unavailable. Test runs set it, so no test asks the OS for keychain access.
+pub const NO_KEYRING_VAR: &str = "RAUL_NO_KEYRING";
 
 const MAX_LEN: usize = 512;
 
@@ -125,12 +128,22 @@ pub trait KeyStore {
     fn clear(&self) -> Result<(), KeyError>;
 }
 
+/// Whether [`NO_KEYRING_VAR`] switches the OS keyring off.
+fn keyring_switched_off() -> bool {
+    std::env::var_os(NO_KEYRING_VAR).is_some_and(|v| !v.is_empty())
+}
+
 /// The OS keyring.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeyringStore;
 
 impl KeyringStore {
     fn entry() -> Result<keyring::Entry, KeyError> {
+        if keyring_switched_off() {
+            return Err(KeyError::Unavailable(format!(
+                "the keyring is switched off by {NO_KEYRING_VAR}"
+            )));
+        }
         keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
             .map_err(|e| KeyError::Unavailable(format!("the keyring cannot be used: {e}")))
     }
@@ -299,6 +312,20 @@ pub(crate) mod fake {
 #[cfg(test)]
 mod tests {
     use super::fake::MemoryStore;
+
+    #[test]
+    fn the_switch_keeps_the_keyring_closed() {
+        // Test runs set RAUL_NO_KEYRING, so this never asks the OS for keychain access.
+        if !keyring_switched_off() {
+            return;
+        }
+        let err = KeyringStore.get().unwrap_err();
+        assert!(
+            matches!(err, KeyError::Unavailable(ref why) if why.contains(NO_KEYRING_VAR)),
+            "{err:?}"
+        );
+        assert!(KeyringStore.clear().is_err());
+    }
     use super::*;
 
     fn secret(text: &str) -> Secret {
