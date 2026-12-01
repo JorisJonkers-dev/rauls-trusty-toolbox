@@ -35,15 +35,6 @@ pub fn new_vegas_plugins() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// Where this platform's Steam keeps its root, relative to the person's home (the lookup of `raul-core`'s detection).
-fn steam_root_in_home() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Library/Application Support/Steam"
-    } else {
-        ".local/share/Steam"
-    }
-}
-
 /// A synthetic game folder with a Fallout 3 copy and the TTW package, when asked for.
 #[derive(Debug, Clone)]
 pub struct World {
@@ -54,6 +45,15 @@ pub struct World {
     masterlist: PathBuf,
     fallout3: Option<PathBuf>,
     package: Option<PathBuf>,
+}
+
+/// Where this platform's Steam keeps its root, relative to the person's home (the lookup of `raul-core`'s detection).
+fn steam_root_in_home() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Library/Application Support/Steam"
+    } else {
+        ".local/share/Steam"
+    }
 }
 
 impl World {
