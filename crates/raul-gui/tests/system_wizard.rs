@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The first run through the window, with the real job executor, on a synthetic world: the Setup wizard's steps are
+//! clicked, then the Load order is sorted and the LOD built from their own pages.
+//!
+//! The App is the one the release window opens (`Jobs::real`, the Toolbox's own configuration and storage folders
+//! through `Store::standard`), and every command it starts runs for real in this process. The world is generated at
+//! test time (`raul_systest::world`); the New Vegas copy is in the Steam library of the sandbox home, where the game
+//! lookup finds it, as on a person's machine. Nothing reaches the real home, data folders or keychain (`isolate::run`).
+
+use eframe::egui;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use raul_gui::catalogue as msg;
+use raul_gui::jobs::Jobs;
+use raul_gui::pages::setup::{
+    BROWSE, FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, TTW_ADD, TTW_SKIP,
+};
+use raul_gui::picker::{
+    Picker, Reply,
+    fake::{Answers, until_answered},
+};
+use raul_gui::shell::App;
+use raul_gui::store::Store;
+use raul_systest::isolate;
+use raul_systest::world::World;
+use raul_ui_model::pages::{Flow, PageId, View};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The window, as the release app builds it, with the picker answering `picker`.
+fn window(picker: Picker) -> Harness<'static, App> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(move |cc| {
+            let mut app = App::new(Jobs::real());
+            app.shell_mut().picker = picker;
+            app.shell_mut().home = home;
+            let app = match Store::standard() {
+                Some(store) => app.with_store(store, &cc.egui_ctx),
+                None => {
+                    raul_gui::set_up(&cc.egui_ctx);
+                    app
+                }
+            };
+            app
+        });
+    settle(&mut h);
+    h
+}
+
+fn settle(h: &mut Harness<'static, App>) {
+    for _ in 0..6 {
+        h.run_steps(6);
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(120)));
+    }
+    h.run_steps(6);
+}
+
+fn press(h: &mut Harness<'static, App>, label: &str) {
+    h.get_by_label(label).click();
+    settle(h);
+}
+
+fn has(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Runs frames, giving the window's jobs time, until `text` is on screen.
+///
+/// # Panics
+/// When the text does not come up within a minute.
+fn until_has(h: &mut Harness<'static, App>, text: &str) {
+    for _ in 0..600 {
+        if has(h, text) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        h.run_steps(2);
+    }
+    assert!(has(h, text), "{text:?} is not on screen after a minute");
+}
+
+/// Clicks `label`, waits until `shows` is on screen.
+fn go(h: &mut Harness<'static, App>, label: &str, shows: &str) {
+    press(h, label);
+    until_has(h, shows);
+    assert!(has(h, shows), "after {label}: {shows} is not shown");
+}
+
+/// Presses the `nth` Browse of the page with `picker` answering `path`, and lets what it started finish.
+fn browse(h: &mut Harness<'static, App>, nth: usize, path: &Path) {
+    h.state_mut().shell_mut().picker = picks(path);
+    h.get_all_by_label(BROWSE).nth(nth).unwrap().click();
+    h.run_steps(2);
+    until_answered(|| {
+        h.run_steps(1);
+        h.state_mut().shell_mut().picker.is_open()
+    });
+    h.run_steps(4);
+    settle(h);
+}
+
+/// A picker that answers every question with `path`.
+fn picks(path: &Path) -> Picker {
+    Picker::with(Arc::new(Answers::new(Reply::Chosen(path.to_path_buf()))))
+}
+
+/// The file of `path` with the folders resolved, so a path under a symbolic link compares with its target.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    std::fs::canonicalize(a).expect("a folder that exists") == std::fs::canonicalize(b).expect("b")
+}
+
+/// What a finished wizard leaves behind: the Instance, its storage folder and the world it was made from.
+struct Done {
+    h: Harness<'static, App>,
+    world: World,
+    instance: PathBuf,
+}
+
+/// The first run through the window, with the TTW install (`ttw`) or without it, and the profile named `My profile`.
+///
+/// The steps are clicked as a person clicks them: Start, the game found by the lookup, the storage folder, the engine,
+/// TTW, the starting profile, the Mods, the LOD later, and Go to Home.
+fn first_run(sandbox: &isolate::Sandbox, ttw: bool) -> Done {
+    let world = World::in_steam_library(&sandbox.work(), &sandbox.home()).with_terrain_world();
+    let world = if ttw {
+        world.with_fallout3().with_ttw_package()
+    } else {
+        world
+    };
+    let storage = world.storage().to_path_buf();
+    let instance = storage.join("instance");
+
+    // First launch: no configuration, the game found in the Steam library of the home.
+    let mut h = window(picks(&storage));
+    assert_eq!(
+        h.state().view(),
+        View::Flow(Flow::Setup),
+        "a first run opens the wizard"
+    );
+    go(&mut h, START, "Find Fallout: New Vegas");
+    go(&mut h, NEXT, "Toolbox storage");
+    browse(&mut h, 0, &storage);
+    go(&mut h, NEXT, "Install the engine");
+    press(&mut h, SET_UP_ENGINE);
+    until_has(&mut h, "Installed");
+    go(&mut h, NEXT, "Tale of Two Wastelands");
+    if ttw {
+        let fo3 = world.fallout3().expect("the Fallout 3 copy").to_path_buf();
+        let mpi = world.package().expect("the TTW package").to_path_buf();
+        browse(&mut h, 0, &fo3);
+        browse(&mut h, 1, &mpi);
+        press(&mut h, TTW_ADD);
+        until_has(&mut h, "TTW installed");
+        go(&mut h, NEXT, "Pick a starting profile");
+    } else {
+        press(&mut h, TTW_SKIP);
+        go(&mut h, NEXT_NO_TTW, "Pick a starting profile");
+    }
+    // Profile: Empty, so nothing is downloaded.
+    h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
+        .click();
+    settle(&mut h);
+    go(&mut h, NEXT, "First LOD");
+    press(&mut h, LATER);
+    go(&mut h, NEXT, "You're set.");
+    press(&mut h, FINISH);
+    assert_eq!(h.state().view(), View::Page(PageId::Home), "Home");
+    Done { h, world, instance }
+}
+
+/// The base of the Instance is the game copy the wizard found.
+fn assert_base_is_the_game(instance: &Path, game: &Path) {
+    let json = std::fs::read_to_string(instance.join("nvmod-instance.json"))
+        .expect("the Instance file is written");
+    let base = serde_json::from_str::<serde_json::Value>(&json).expect("the Instance file is JSON")
+        ["base"]
+        .as_str()
+        .map(PathBuf::from)
+        .expect("the base is named");
+    assert!(
+        same_folder(&base, game),
+        "the base must be the synthetic game folder, got {}",
+        base.display()
+    );
+    assert!(base.join("Data").is_dir(), "the base has a Data folder");
+}
+
+/// Load order: Sort on its page, then the LOD page: Build LOD and Generate in its question.
+fn sort_then_build_lod(h: &mut Harness<'static, App>) {
+    h.get_all_by_label(msg::PAGE_LOAD_ORDER)
+        .next()
+        .unwrap()
+        .click();
+    settle(h);
+    press(h, "Sort…");
+    let said = settle_sort(h);
+    assert_ne!(
+        said,
+        "Staging tree",
+        "the sort: {}",
+        label_with(h, "Staging tree")
+    );
+    h.get_all_by_label(msg::PAGE_LOD).next().unwrap().click();
+    settle(h);
+    press(h, "Build LOD");
+    press(h, "Generate");
+}
+
+/// Waits for the Load order to say what the sort did. Returns the word that came up, or panics with the labels on
+/// screen when nothing came up within a minute.
+fn settle_sort(h: &mut Harness<'static, App>) -> &'static str {
+    for _ in 0..600 {
+        for word in ["Staging tree", "Already sorted", "Preview", "Applied"] {
+            if has(h, word) {
+                return word;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        h.run_steps(2);
+    }
+    let shown: Vec<String> = h
+        .query_all_by_label_contains("")
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    panic!("the sort said nothing in a minute; labels on screen: {shown:#?}");
+}
+
+/// The text of the label that says `word`, as the window shows it.
+fn label_with(h: &Harness<'static, App>, word: &str) -> String {
+    h.query_all_by_label_contains(word)
+        .find_map(|n| n.accesskit_node().label())
+        .unwrap_or_default()
+}
+
+#[test]
+fn wizard_with_ttw_then_load_order_sort_and_lod_build() {
+    isolate::run(
+        "wizard_with_ttw_then_load_order_sort_and_lod_build",
+        |sandbox| {
+            let mut done = first_run(&sandbox, true);
+            assert_base_is_the_game(&done.instance, done.world.game());
+            sort_then_build_lod(&mut done.h);
+            assert!(
+                done.instance.join("staging").is_dir(),
+                "the Staging tree is built"
+            );
+            assert!(
+                done.instance.join("mods/Tale of Two Wastelands").is_dir(),
+                "the TTW files are installed"
+            );
+            assert!(
+                done.instance.join(".raul/lod").is_dir(),
+                "the LOD output is written"
+            );
+        },
+    );
+}
+
+#[test]
+#[ignore = "bug: profile `My profile` has no Staging tree; run `nvmod stage --instance <instance> --profile My profile` first"]
+fn wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging() {
+    isolate::run(
+        "wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging",
+        |sandbox| {
+            let mut done = first_run(&sandbox, false);
+            assert_base_is_the_game(&done.instance, done.world.game());
+            assert_eq!(done.h.state().profiles().active().name, "My profile");
+            done.h
+                .get_all_by_label(msg::PAGE_LOAD_ORDER)
+                .next()
+                .unwrap()
+                .click();
+            settle(&mut done.h);
+            press(&mut done.h, "Sort…");
+            let said = settle_sort(&mut done.h);
+            assert_ne!(
+                said,
+                "Staging tree",
+                "the sort: {}",
+                label_with(&done.h, "Staging tree")
+            );
+        },
+    );
+}

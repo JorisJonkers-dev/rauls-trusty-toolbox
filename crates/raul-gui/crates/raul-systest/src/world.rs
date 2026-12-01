@@ -35,6 +35,15 @@ pub fn new_vegas_plugins() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+/// Where this platform's Steam keeps its root, relative to the person's home (the lookup of `raul-core`'s detection).
+fn steam_root_in_home() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Library/Application Support/Steam"
+    } else {
+        ".local/share/Steam"
+    }
+}
+
 /// A synthetic game folder with a Fallout 3 copy and the TTW package, when asked for.
 #[derive(Debug, Clone)]
 pub struct World {
@@ -56,7 +65,30 @@ impl World {
     /// When a file cannot be written.
     #[must_use]
     pub fn new(work: &Path) -> World {
-        let game = work.join("game");
+        World::new_at(work, work.join("game"))
+    }
+
+    /// The same world, with the New Vegas copy in the Steam library of `home` (`steamapps/common/Fallout New Vegas`,
+    /// listed in `steamapps/libraryfolders.vdf`), where the game lookup of a person's machine finds it. Everything else
+    /// is under `work`, as with [`World::new`].
+    ///
+    /// # Panics
+    /// When a file cannot be written.
+    #[must_use]
+    pub fn in_steam_library(work: &Path, home: &Path) -> World {
+        let root = home.join(steam_root_in_home());
+        let library = format!(
+            "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+            root.display()
+        );
+        write(
+            &root.join("steamapps/libraryfolders.vdf"),
+            library.as_bytes(),
+        );
+        World::new_at(work, root.join("steamapps/common/Fallout New Vegas"))
+    }
+
+    fn new_at(work: &Path, game: PathBuf) -> World {
         BaseBuilder::steam().write(&game);
         for (name, bytes) in new_vegas_plugins() {
             write(&game.join("Data").join(name), &bytes);
