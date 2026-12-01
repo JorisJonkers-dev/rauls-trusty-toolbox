@@ -1243,9 +1243,13 @@ fn engine_row(
                 ui.label(RichText::new(line).monospace().color(t.muted.color()));
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
-                    let pressed =
-                        widgets::small_button_icon(ui, ButtonKind::Secondary, Some(Icon::Dl), &label)
-                            .clicked();
+                    let pressed = widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        &label,
+                    )
+                    .clicked();
                     if pressed {
                         engine_update = Some(up.clone());
                     }

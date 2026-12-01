@@ -2246,10 +2246,14 @@ mod tests {
     fn the_load_order_badge_falls_back_to_home_and_never_shows_zero() {
         let none = NavFacts::default();
         assert_eq!(
-            nav_badge(PageId::LoadOrder, None, &NavFacts {
-                order_errors: Some(3),
-                ..NavFacts::default()
-            }),
+            nav_badge(
+                PageId::LoadOrder,
+                None,
+                &NavFacts {
+                    order_errors: Some(3),
+                    ..NavFacts::default()
+                }
+            ),
             Some(NavBadge::Count(Tone::Warn, 3))
         );
         let clean = NavFacts {

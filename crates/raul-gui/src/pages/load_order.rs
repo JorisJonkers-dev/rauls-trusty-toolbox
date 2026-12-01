@@ -1730,7 +1730,9 @@ mod tests {
             present: false,
             active: false,
         });
-        let missing = LoadOrder::with(s.clone()).attention().expect("a master is missing");
+        let missing = LoadOrder::with(s.clone())
+            .attention()
+            .expect("a master is missing");
         assert_eq!(missing.count, 1);
         assert_eq!(missing.severity, Severity::Problem);
         let mut page = LoadOrder::with(s);
