@@ -143,6 +143,8 @@ crate::texts!(TEXTS {
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
+    BENCHMARKS = "Benchmarks";
+    BACK_TO_INSTALLED = "Installed";
     UNDO_HOVER = "Takes back the last change to the mod list.";
     UNDO_ENABLED = "Undo turns {name} off again.";
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
@@ -2976,8 +2978,17 @@ impl Page for Mods {
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
+        if self.test.state.tab == Tab::TestSetup
+            && widgets::bar_button(ui, true, ButtonKind::Ghost, None, BACK_TO_INSTALLED).clicked()
+        {
+            self.test.state.tab = Tab::ModList;
+        }
         if self.test.state.tab != Tab::ModList {
             return;
+        }
+        // A stub route until Benchmarks has a page of its own: it is not a tab of this page.
+        if widgets::bar_button(ui, true, ButtonKind::Ghost, None, BENCHMARKS).clicked() {
+            self.test.state.tab = Tab::TestSetup;
         }
         // The layout runs right to left: the primary pill comes first.
         let install = widgets::bar_button(

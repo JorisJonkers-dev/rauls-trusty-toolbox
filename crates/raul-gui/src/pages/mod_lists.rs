@@ -2960,7 +2960,7 @@ mod tests {
                     stderr: "raul modlist show: refused: /d/bad.toml: the Mod list could not be read: expected `=`"
                         .to_owned(),
                 },
-                Some("fill") | Some("generate") => ok("{}"),
+                Some("fill" | "generate") => ok("{}"),
                 Some("nexus") if args.iter().any(|a| a == "--save") => ok(
                     r#"{"slug":"tiny-one","name":"Tiny","revision":3,"mods":2,"total_size":3072,"target":"vanilla","files":[],"saved":"/c/tiny-one.toml"}"#,
                 ),

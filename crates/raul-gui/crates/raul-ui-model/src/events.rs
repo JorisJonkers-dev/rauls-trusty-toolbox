@@ -462,10 +462,7 @@ mod tests {
             line(r#"{"stream":"modlist-fill","seq":7,"event":"stopped","why":"cancelled"}"#),
             Some(JobEvent::Log { line, .. }) if line == "stopped: cancelled"
         ));
-        assert!(matches!(
-            line(r#"{"stream":"modlist-fill","seq":8,"event":"unknown"}"#),
-            None
-        ));
+        assert!(line(r#"{"stream":"modlist-fill","seq":8,"event":"unknown"}"#).is_none());
         assert!(line(r#"{"stream":"modlist-fill","event":"verified"}"#).is_none());
     }
 }
