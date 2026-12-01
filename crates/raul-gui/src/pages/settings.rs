@@ -26,7 +26,7 @@ use raul_ui_model::pages::setup::{detect_command, parse_detect};
 use raul_ui_model::pages::ttw;
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
-use raul_ui_service::parts::{Channel, FakeParts, Parts, Unavailable};
+use raul_ui_service::parts::{Channel, FakeParts, Parts};
 use raul_ui_service::registry;
 use std::sync::Arc;
 
@@ -189,8 +189,6 @@ const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api"
 pub struct Settings {
     /// Its toolkit-free state.
     pub state: State,
-    /// The Game settings card: the Profile's window size, V-sync and frame rate cap.
-    pub display: super::game_display::GameDisplay,
     /// The Nexus API key section: its status, what is typed and what runs.
     pub nexus: nexus::State,
     /// Whether the saved key is being replaced: the field shows again.
@@ -244,8 +242,6 @@ impl Settings {
         Settings {
             state,
             nexus,
-            display: super::game_display::GameDisplay::with(fixture_display()),
-            parts: super::versions::PartsSource::new(Arc::new(Unavailable)),
             ..Settings::default()
         }
     }
@@ -494,7 +490,6 @@ impl Page for Settings {
         if self.visits.returned(ui.ctx()) && !self.state.saving() && !self.state.config.is_pending()
         {
             self.state.config = Fetch::Idle;
-            self.display.refresh();
             if !self.nexus.busy() && !self.nexus.status.is_pending() {
                 self.nexus.status = Fetch::Idle;
             }
@@ -522,10 +517,7 @@ impl Page for Settings {
                     self.state.config = Fetch::Idle;
                 }
             }
-            Fetch::Ready(config) => {
-                let instance = config.get(Key::Instance).map(str::to_owned);
-                self.form(ui, cx, instance.as_deref());
-            }
+            Fetch::Ready(_) => self.form(ui, cx),
         }
     }
 
@@ -600,7 +592,7 @@ impl Settings {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: Option<&str>) {
+    fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let mut leave = None;
         let mut find = None;
         let mut browse = None;
@@ -673,7 +665,6 @@ impl Settings {
         if let Some(key) = find {
             self.find(cx, key);
         }
-        self.display.ui(ui, cx, instance);
         self.nexus_section(ui, cx);
         section(ui, "appearance", SECTION_APPEARANCE, |ui| {
             let before = theme::display(ui.ctx());
@@ -1398,23 +1389,6 @@ fn nexus_text(op: Op, status: &KeyStatus) -> String {
 }
 
 /// The key section of the fixtures: a keyring, and no key yet.
-/// The Game settings card as a fixture shows it: a Profile at 1920 x 1080 with V-sync on and the frame rate at 60.
-fn fixture_display() -> raul_ui_model::pages::display::Doc {
-    use raul_ui_model::pages::display::{Doc, Settings};
-    Doc {
-        profile: Some("Hardcore".to_owned()),
-        settings: Some(Settings {
-            width: Some(1920),
-            height: Some(1080),
-            fullscreen: Some(true),
-            vsync: Some(true),
-            frame_rate_cap: Some(60),
-        }),
-        changed: false,
-        error: None,
-    }
-}
-
 fn fixture_status() -> KeyStatus {
     KeyStatus {
         source: None,
@@ -2183,66 +2157,6 @@ mod tests {
         assert!(
             h.query_by_label(SAVED_FALLOUT3).is_some(),
             "the footer says it was saved"
-        );
-    }
-
-    /// `raul display set` answering with the settings it was given.
-    #[derive(Default)]
-    struct Displaying {
-        calls: Mutex<Vec<Vec<String>>>,
-    }
-
-    impl Exec for Displaying {
-        fn run(&self, args: &[String]) -> Result<Output, String> {
-            self.calls.lock().unwrap().push(args.to_vec());
-            Ok(Output {
-                code: Some(0),
-                stdout: r#"{"contract":"raul-display","profile":"Hardcore","settings":{"width":1920,"height":1080,"fullscreen":true,"vsync":false,"frame_rate_cap":60},"changed":true,"error":null}"#.into(),
-                stderr: String::new(),
-            })
-        }
-    }
-
-    #[test]
-    fn a_game_setting_saves_when_it_is_changed_through_raul_display_set() {
-        let exec = Arc::new(Displaying::default());
-        let fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
-        let app = App::fixture(
-            fixture,
-            Jobs::new(exec.clone()).scripted(&["display-show", "display-set"]),
-        );
-        let mut h = Harness::builder()
-            .with_size([1280.0, 1400.0])
-            .build_eframe(|cc| {
-                crate::set_up(&cc.egui_ctx);
-                app
-            });
-        h.run_steps(8);
-        assert!(h.query_by_label("Game settings for Hardcore").is_some());
-        h.get_by_role_and_label(egui::Role::Switch, "V-sync")
-            .click();
-        until(&mut h, |h| h.query_by_label("V-sync turned off.").is_some());
-        let calls = exec.calls.lock().unwrap().clone();
-        let set = calls
-            .iter()
-            .find(|c| c.first().map(String::as_str) == Some("display"))
-            .unwrap();
-        assert_eq!(&set[..4], ["display", "set", "--vsync", "off"]);
-        // The V-sync job may still hold the card for a moment under load: let it end before the next change.
-        for _ in 0..200 {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        h.get_by_label("Unlimited").click();
-        until(&mut h, |h| {
-            h.query_by_label("Frame rate set to Unlimited.").is_some()
-        });
-        assert!(
-            exec.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|c| c.windows(2).any(|w| w == ["--frame-rate", "unlimited"]))
         );
     }
 

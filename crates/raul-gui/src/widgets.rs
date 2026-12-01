@@ -1183,6 +1183,16 @@ pub fn fold_row(
 /// A segmented control (`.segc`): the `labels` as one `raise2` pill, the `selected` one filled with the accent.
 /// Returns the index clicked this frame.
 pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    segmented_with(ui, labels, selected, &[])
+}
+
+/// [`segmented`] with some of its choices disabled: `disabled[i]` true greys choice `i` and it cannot be clicked.
+pub fn segmented_with(
+    ui: &mut egui::Ui,
+    labels: &[String],
+    selected: usize,
+    disabled: &[bool],
+) -> Option<usize> {
     const INSET: f32 = 4.0;
     const PADDING_X: f32 = 16.0;
     const MIN_PADDING_X: f32 = 8.0;
@@ -1218,16 +1228,24 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
         );
         let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top() + INSET), size);
         x += size.x;
-        let response = ui.interact(cell, whole.id.with(i), egui::Sense::click());
+        let off = disabled.get(i).copied().unwrap_or(false);
+        let sense = if off {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::click()
+        };
+        let response = ui.interact(cell, whole.id.with(i), sense);
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, i == selected, &labels[i])
+            egui::WidgetInfo::selected(egui::Role::Button, !off, i == selected, &labels[i])
         });
         let on = i == selected;
         if on {
             ui.painter()
                 .rect_filled(cell, cell.height() / 2.0, t.accent.color());
         }
-        let colour = if on {
+        let colour = if off {
+            t.muted.color().gamma_multiply(0.5)
+        } else if on {
             t.on_accent.color()
         } else if response.hovered() {
             t.text.color()
@@ -1242,7 +1260,7 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
             galley,
             colour,
         );
-        if response.clicked() {
+        if response.clicked() && !off {
             clicked = Some(i);
         }
     }

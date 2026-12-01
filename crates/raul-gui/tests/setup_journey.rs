@@ -7,6 +7,8 @@
 //! The machine answers like `raul` does on success or refusal; the same commands run against the real `raul` on a
 //! synthetic Instance in `first_run.rs` (the wizard's own walk) and `registry.rs` (every registered command).
 
+mod common;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -247,7 +249,9 @@ fn window_in(
     picker: Picker,
     home: Option<PathBuf>,
 ) -> Harness<'static, App> {
-    let jobs = Jobs::new(machine.clone()).scripted(SCRIPTED);
+    let jobs = Jobs::new(machine.clone())
+        .scripted(SCRIPTED)
+        .with_nexus(common::no_nexus());
     let mut app = App::new(jobs);
     assert_eq!(app.shell_mut().home, None, "only the real window has one");
     app.shell_mut().picker = picker;
@@ -576,7 +580,9 @@ fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_se
 
 /// A window on the saved state file `file`, as the app starts: Home first, which hands the run to setup when it must.
 fn start_app(m: &Arc<Machine>, file: &std::path::Path, storage: &str) -> Harness<'static, App> {
-    let jobs = Jobs::new(m.clone()).scripted(SCRIPTED);
+    let jobs = Jobs::new(m.clone())
+        .scripted(SCRIPTED)
+        .with_nexus(common::no_nexus());
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
         .build_eframe(|cc| {
