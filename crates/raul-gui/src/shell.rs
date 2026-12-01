@@ -612,7 +612,7 @@ impl App {
                     open(self, PageId::Stability, Some(Task::RunStabilityTest));
                 }
                 PaletteAction::RunBenchmark => {
-                    open(self, PageId::Mods, Some(Task::RunBenchmark));
+                    open(self, PageId::Benchmarks, Some(Task::RunBenchmark));
                 }
             },
         }
@@ -679,6 +679,7 @@ impl App {
             egui::Key::Num7,
             egui::Key::Num8,
             egui::Key::Num9,
+            egui::Key::Num0,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -1661,6 +1662,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
 pub fn page_title(page: PageId) -> &'static str {
     match page {
         PageId::Home => msg::PAGE_HOME,
+        PageId::Benchmarks => msg::PAGE_BENCHMARKS,
         PageId::Stability => msg::PAGE_STABILITY,
         PageId::Mods => msg::PAGE_MODS,
         PageId::Collections => msg::PAGE_COLLECTIONS,
@@ -1753,6 +1755,7 @@ fn severity_tone(s: Severity) -> widgets::Tone {
 pub(crate) fn page_icon(page: PageId) -> Icon {
     match page {
         PageId::Home => Icon::Home,
+        PageId::Benchmarks => Icon::Bolt,
         PageId::Stability => Icon::Shield,
         PageId::Mods => Icon::Mods,
         PageId::Collections => Icon::Archive,

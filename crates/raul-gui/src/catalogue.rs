@@ -74,6 +74,7 @@ texts!(SHELL {
     PAGE_HOME = "Home";
     PAGE_MODS = "Installed";
     PAGE_COLLECTIONS = "Collections";
+    PAGE_BENCHMARKS = "Benchmarks";
     PAGE_STABILITY = "Stability tests";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";

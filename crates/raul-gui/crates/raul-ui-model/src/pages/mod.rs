@@ -8,6 +8,7 @@
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
 //! fill, so adding a page's state never needs an edit outside it.
 
+pub mod benchmarks;
 pub mod display;
 pub mod home;
 pub mod load_order;
@@ -41,6 +42,8 @@ pub enum Group {
 pub enum PageId {
     /// The start page: the launch panel and what needs attention.
     Home,
+    /// The benchmark of the setup now in the Profile, its history of runs and the setup each measured.
+    Benchmarks,
     /// The stability test of the setup now in the Profile, its log and the setups known stable.
     Stability,
     /// The Mods of the Profile: enable, order and remove them; generated LOD has its own treatment.
@@ -64,8 +67,9 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 10] = [
+    pub const ALL: [PageId; 11] = [
         PageId::Home,
+        PageId::Benchmarks,
         PageId::Stability,
         PageId::Mods,
         PageId::Collections,
@@ -80,7 +84,7 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Stability => Group::Play,
+            PageId::Home | PageId::Benchmarks | PageId::Stability => Group::Play,
             PageId::Mods
             | PageId::Collections
             | PageId::ProfileVersions
@@ -113,6 +117,7 @@ impl PageId {
     pub fn slug(self) -> &'static str {
         match self {
             PageId::Home => "home",
+            PageId::Benchmarks => "benchmarks",
             PageId::Stability => "stability",
             PageId::Mods => "mods",
             PageId::Collections => "collections",
@@ -205,7 +210,7 @@ mod tests {
             }
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(10), None);
+        assert_eq!(PageId::from_key(11), None);
     }
 
     #[test]
@@ -214,6 +219,7 @@ mod tests {
         assert_eq!(
             groups,
             [
+                Group::Play,
                 Group::Play,
                 Group::Play,
                 Group::Mods,
