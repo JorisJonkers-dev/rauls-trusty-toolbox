@@ -2938,7 +2938,7 @@
               "origin": "ours",
               "state": "passing",
               "tests": [
-                "crates/raul-cli/tests/cli.rs::a_failing_update_check_says_why"
+                "crates/raul-core/tests/update.rs::a_failing_curl_is_reported"
               ],
               "platforms": {
                 "linux": true,
