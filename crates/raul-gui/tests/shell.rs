@@ -613,7 +613,7 @@ fn the_shell_reads_the_instance_at_start_and_after_a_config_change() {
         "update-rollback",
     ]));
     // A window on Home: the Instance is read once setup is left (a first run opens the wizard, which reads none).
-    app.shell_mut().open(View::Page(PageId::Home));
+    app.open(View::Page(PageId::Home));
     let mut h = harness(1280.0, app);
     let settle = |h: &mut Harness<'static, App>| {
         // A finishing job asks for a repaint, so how many frames it takes to settle varies with timing; run a fixed
