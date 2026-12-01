@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796087880895,
+  "lastUpdate": 1796090692806,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18766,6 +18766,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.936951,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4232449af4c8ecdaa83cb141804492c84f54ed53",
+          "message": "feat(gui): Benchmarks is its own page under Play (#862)\n\nThe benchmark card, its history chart and its Run and Cancel move from the Test your setup tab of the\nMods page to a Benchmarks page under Play, between Home and Stability tests, as in the demo. A point of\nthe chart says on hover which profile the run used and the mods that were on for it. A failed run says\nwhy under the card. The palette's Run the benchmark opens the page and starts the run.\n\nThe Mods bar's Benchmarks button, a stub until the benchmark had a page of its own, becomes Side by side,\nwhich opens the location pictures on the Test your setup tab until their page exists. Number keys open\nthe ten pages of the sidebar, 1 to 9 and 0.",
+          "timestamp": "2026-12-01T03:03:02+01:00",
+          "tree_id": "2bcd0adc83355b62dfbd3d1d32307e1e512cea6d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4232449af4c8ecdaa83cb141804492c84f54ed53"
+        },
+        "date": 1796090691404,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.971909,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.327824,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.800249,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.19101,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.70794,
             "unit": "ms"
           }
         ]
