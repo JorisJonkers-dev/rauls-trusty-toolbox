@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796127781869,
+  "lastUpdate": 1796131891631,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19942,6 +19942,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.018069,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1cd9723a25d79a885ec3afeca4f6b7ab11bda081",
+          "message": "test: link the testkit into every new test binary, and guard the link (#887)\n\nTest binaries added since the sandbox landed did not reference `raul-testkit`, so the linker dropped its initialiser and\nthey ran against the person's real folders. Each now names the crate:\n\n- `raul-cli` `tests/staging.rs`, `raul-ui-service` `tests/profile_staging.rs`, `raul-gui` `tests/features.rs` (a\n  harness-free binary, which keeps the initialiser through its own `main`) and `tests/system_wizard.rs`.\n- The unit-test roots of `raul-engine`, `raul-ui-model`, the `raul-gui` and `raul-cli` binaries, which had `#[cfg(test)]`\n  modules without the crate; `raul-engine` and `raul-ui-model` gain the dev-dependency.\n\n`raul-testkit/tests/link_guard.rs` fails when a crate under `crates/` has tests (a `tests/` or `examples/` file, or a\n`#[cfg(test)]` module) and does not depend on `raul-testkit`, or one of its test roots or library/binary roots does not\nname it. A new test binary that would escape the sandbox now fails `cargo test` at once.\n\nThe system tests keep their own child sandboxes: a child inherits its parent's sandbox (`RAUL_TEST_SANDBOX`), and the\nparent's sandbox is `target/test-tmp/<pid>`, so every child folder stays inside it.\n\nLOD refuses output inside the repository, and the sandbox is inside it, so the new LOD tests allow it explicitly (a\nProfile's `allow_in_repo`, or the run's `--allow-in-repo`), as the earlier fixtures do.",
+          "timestamp": "2026-12-01T14:26:17+01:00",
+          "tree_id": "5cd51fab4de725ee04ee0623ca0f77be83ec3822",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1cd9723a25d79a885ec3afeca4f6b7ab11bda081"
+        },
+        "date": 1796131890569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.280036,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.635966999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.150993,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.066535,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.914379,
             "unit": "ms"
           }
         ]
