@@ -127,7 +127,7 @@ jobs:
           # the same coverage data: nextest lists no tests from the harness-free features binary, so it runs here. The
           # report is written once, after both. Headless, no network: the world is synthetic.
           mise exec -- cargo llvm-cov nextest $SELECT --locked --no-report
-          mise exec -- cargo llvm-cov --no-report --no-clean --locked --test features
+          mise exec -- cargo llvm-cov --no-report --locked --test features
           mise exec -- cargo llvm-cov report --lcov --output-path lcov.info
       - name: Keep the JUnit results
         if: ${{ !cancelled() }}
