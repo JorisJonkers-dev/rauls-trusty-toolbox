@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The Test tab's search bar: the shared [`crate::blocks::search_bar`] look, with the field named for assistive
+//! The search bar of the Side by side page: the shared [`crate::blocks::search_bar`] look, with the field named for assistive
 //! technology (the shared one carries a hint only, and the tab's fields are found by their name).
 
 use crate::icons::{self, Icon};

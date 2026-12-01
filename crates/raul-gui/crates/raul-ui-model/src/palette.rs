@@ -83,9 +83,9 @@ pub enum Action {
     SortLoadOrder,
     /// Build the LOD (F-LOD-02).
     BuildLod,
-    /// Open Test your setup and run a stability test (F-TEST-01).
+    /// Open Stability tests and run a stability test (F-TEST-01).
     RunStabilityTest,
-    /// Open Test your setup and run the benchmark (F-TEST-03).
+    /// Open Benchmarks and run the benchmark (F-TEST-03).
     RunBenchmark,
     /// Open System and check for updates (F-SYSTEM-01).
     CheckForUpdates,
