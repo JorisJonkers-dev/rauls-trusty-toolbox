@@ -98,6 +98,7 @@ fn measure(
         })
         .collect();
     let mut blocks = Vec::new();
+    let mut stat_tiles: Vec<egui::Rect> = Vec::new();
     let mut tile = None;
     let mut steps = None;
     let mut pills = Vec::new();
@@ -121,7 +122,15 @@ fn measure(
             steps = Some(r.rect);
             continue;
         }
-        if r.fill == t.raise.color() && radius == layout::CARD_RADIUS && wide {
+        // The Collections stat tiles (`.stiles .stile`): four narrow raised tiles that make one row of cards.
+        if slug == "collections"
+            && r.fill == t.raise2.color()
+            && radius == layout::ROW_RADIUS
+            && !wide
+            && r.rect.left() >= sidebar
+        {
+            stat_tiles.push(r.rect);
+        } else if r.fill == t.raise.color() && radius == layout::CARD_RADIUS && wide {
             blocks.push(Block {
                 rect: r.rect,
                 card: true,
@@ -191,6 +200,14 @@ fn measure(
         card: true,
         bar: true,
     }));
+    if let Some(first) = stat_tiles.first() {
+        let row = stat_tiles.iter().fold(*first, |all, r| all.union(*r));
+        blocks.push(Block {
+            rect: row,
+            card: true,
+            bar: false,
+        });
+    }
     // What an open row holds (the opened line of a log, say) is part of that row, not a row of the card.
     let rows: Vec<egui::Rect> = blocks.iter().filter(|b| !b.card).map(|b| b.rect).collect();
     blocks.retain(|b| b.card || !rows.iter().any(|r| r.contains_rect(b.rect) && *r != b.rect));

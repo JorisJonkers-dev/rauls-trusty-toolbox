@@ -343,7 +343,9 @@ impl Versions {
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             if matches!(job, Job::Download | Job::Install | Job::Rollback) {
+                // The change has answered: nothing runs any more, so the pace is idle again (else the footer keeps Cancel).
                 self.running = None;
+                self.toolbox = Pace::Idle;
             }
             match job {
                 Job::Version => {
@@ -1785,7 +1787,8 @@ mod tests {
         let call = wait_for_call(&mut h, &exec, "update download");
         assert_eq!(call, ["update", "download", "--tag", "v0.6.0", "--json"]);
         wait_for_call(&mut h, &exec, "update install");
-        h.run_steps(8);
+        // The install runs in its job after it starts: the page says it is updated only once that job has answered.
+        wait_for_label(&mut h, "Updated to 0.6.0");
         assert!(
             h.query_by_label(UPDATE_ALL).is_some(),
             "the engine update is still out, so the primary action is still Update all"
@@ -1841,11 +1844,11 @@ mod tests {
         );
     }
 
-    /// Runs frames until `label` is on screen: a command's answer lands some frames after it was started.
+    /// Runs frames until a label holding `label` is on screen: a command's answer lands some frames after it was started.
     fn wait_for_label(h: &mut Harness<'static, App>, label: &str) {
         for _ in 0..200 {
             h.run_steps(2);
-            if h.query_by_label(label).is_some() {
+            if h.query_by_label_contains(label).is_some() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
