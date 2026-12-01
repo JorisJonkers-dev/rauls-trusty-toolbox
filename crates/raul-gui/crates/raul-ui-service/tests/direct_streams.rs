@@ -4,6 +4,8 @@
 //! job never sets the process-wide stop request. (The nvmod steps that add the Mod still read that request: nvmod-rs#212.) Synthetic fixtures from the Components' testkits; no game data.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use lodwright_testkit::land::Heights;
 use lodwright_testkit::world::{SyntheticWorld, world_plugin};
 use nvmod_api::{CancelToken, NoProgress};
@@ -136,7 +138,12 @@ impl Lod {
     }
 
     fn job(&self) -> direct::DirectJob {
-        let rest = ["--instance".to_owned(), s(&self.instance())];
+        // The test sandbox is inside the repository, where LOD is refused unless the run allows it.
+        let rest = [
+            "--instance".to_owned(),
+            s(&self.instance()),
+            "--allow-in-repo".to_owned(),
+        ];
         direct::for_command("lod-generate", &rest).expect("lod-generate is a direct job")
     }
 

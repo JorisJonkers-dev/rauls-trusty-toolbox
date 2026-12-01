@@ -71,3 +71,16 @@ Never write a script that starts the game. `raul scene run|compare|soak|sweep` a
 take the Profile's Mods, the game folder, the memory cap and the label from `raul`. How to use them, and what to check
 before saying a picture pair is equal (open both pictures), is in [`docs/SCENES.md`](docs/SCENES.md). At most three games
 run at once on a machine; a bench takes the game lock exclusively. No picture of game content is committed.
+
+## Where tests may write
+
+A test, example or bench writes only inside the repository. `raul-testkit` (linked by every test binary that
+needs it) points `HOME`, the XDG and Windows application folders, the temporary folder (`TMPDIR`, `TMP`, `TEMP`) and
+`RAUL_CONFIG_DIR` / `RAUL_DATA_DIR` at `target/test-tmp/<process id>` before `main`, so nothing a test does reaches
+the person's Toolbox folders or the system temporary folder. The Toolbox's folder resolvers panic when a folder lies
+outside that sandbox while `RAUL_TEST_SANDBOX` is set, so a test that names a folder elsewhere fails rather than
+writes there. The application itself is not affected: it never links the test crate.
+
+Two checks prove it on every pull request: `scripts/ci/test-isolation.sh` records the runner's Toolbox and system
+temporary folders before the tests and fails on any new entry, and on any untracked file git does not ignore, after
+them. A new test binary must link `raul-testkit` (a dev-dependency that the binary references) to be covered.

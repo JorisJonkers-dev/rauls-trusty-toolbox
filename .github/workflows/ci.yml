@@ -202,6 +202,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/rust-setup
+      - name: Record what the tests may not touch
+        run: scripts/ci/test-isolation.sh before
       - name: Tests with coverage
         id: tests
         env:
@@ -211,6 +213,9 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           mise exec -- cargo llvm-cov nextest $SELECT --locked --lcov --output-path lcov.info
+      - name: Nothing written outside the repository
+        if: ${{ !cancelled() }}
+        run: scripts/ci/test-isolation.sh after
       - name: Keep the JUnit results
         if: ${{ !cancelled() }}
         run: scripts/ci/keep-junit.sh junit-linux
@@ -266,6 +271,8 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           cargo clippy $SELECT --all-targets --locked -- -D warnings
+      - name: Record what the tests may not touch
+        run: ${{ matrix.root }}/scripts/ci/test-isolation.sh before
       # Through the ci profile (.config/nextest.toml), so the run leaves JUnit for the feature catalogue.
       - name: Test
         if: ${{ !cancelled() }}
@@ -281,6 +288,9 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           cargo test $SELECT --doc --locked
+      - name: Nothing written outside the repository
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.root }}/scripts/ci/test-isolation.sh after
       - name: Keep the JUnit results
         if: ${{ !cancelled() }}
         run: ${{ matrix.root }}/scripts/ci/keep-junit.sh "$JUNIT_NAME"

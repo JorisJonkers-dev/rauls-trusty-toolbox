@@ -2,6 +2,8 @@
 //! The System page's parts sources: the refusal of a build that cannot change the parts yet, and the demo source that
 //! answers from the demo's data and records what was asked of it.
 
+use raul_testkit as _;
+
 use raul_ui_service::parts::{Channel, FakeParts, Parts, UNAVAILABLE, Unavailable, demo_report};
 
 #[test]

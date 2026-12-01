@@ -5,6 +5,8 @@
 //! rest (the Instance, the commands the buttons run) is the release `raul` on a synthetic Instance.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};

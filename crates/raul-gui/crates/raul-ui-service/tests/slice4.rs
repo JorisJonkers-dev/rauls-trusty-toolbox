@@ -3,6 +3,8 @@
 //! in this process. No game data is used.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, PeBuilder, PluginBuilder, TempDir, ZipBuilder, write_file};
 use raul_ui_model::error::ExitClass;
 use raul_ui_model::job::{JobId, JobState, JobTable, Outcome};

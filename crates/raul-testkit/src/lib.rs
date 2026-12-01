@@ -8,3 +8,5 @@
 #![allow(missing_docs)]
 
 include!(concat!(env!("OUT_DIR"), "/tally_ids.rs"));
+
+pub mod sandbox;

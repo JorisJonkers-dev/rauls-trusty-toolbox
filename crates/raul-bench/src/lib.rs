@@ -4,6 +4,9 @@
 //! comparable from the same machine. Shared CI runners are noisy, so `compare` reports regressions as warnings,
 //! never as failures.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Instant;

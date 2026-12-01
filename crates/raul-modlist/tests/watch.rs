@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Recognising downloaded archives: names, sizes, md5, the poller and the folder list. Synthetic files only.
 
+use raul_testkit as _;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

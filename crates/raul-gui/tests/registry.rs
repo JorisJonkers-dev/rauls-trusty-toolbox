@@ -5,6 +5,8 @@
 // Starts the built binary, which is not a tool call.
 #![allow(clippy::disallowed_methods)]
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_ui_service::registry::{Action, COMMANDS, Command};
 use std::path::Path;
@@ -43,6 +45,12 @@ impl Fixture {
         }
         let staged = f.raul(&["stage", "--instance", &f.path("instance")]);
         assert_eq!(staged.0, 0, "stage: {}", staged.2);
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            f.path("instance/profiles/Default/raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         // One Mod for the Mods page's commands to enable, disable, move and remove.
         let created = f.raul(&["mods", "create", "Alpha", "--instance", &f.path("instance")]);
         assert_eq!(created.0, 0, "mods create: {}", created.2);

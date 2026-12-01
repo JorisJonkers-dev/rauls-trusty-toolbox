@@ -7,6 +7,9 @@
 //! printed, and a stop that asks first and forces after a grace period.
 //! It was copied with its history from nvmod-rs's `nvmod-runner`, which keeps its own copy until its removal.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 mod program;
 mod runner;
 mod sha256;

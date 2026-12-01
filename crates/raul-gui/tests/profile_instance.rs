@@ -4,6 +4,8 @@
 //! the window shows, so no command falls back to a profile the Instance does not have.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;

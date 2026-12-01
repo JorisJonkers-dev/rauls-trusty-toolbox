@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `raul modlist install` on a synthetic Instance and a synthetic list. No game or mod data is used.
 #![allow(clippy::disallowed_methods)] // the tests run the built binary
+use raul_testkit as _;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

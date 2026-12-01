@@ -4,6 +4,9 @@
 //! The [`events`] and [`ttw`] modules hold the Toolbox's own Contracts of those commands; their schemas are in
 //! `contracts/` at the repository root.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 pub mod addons;
 pub mod events;
 pub mod lod;

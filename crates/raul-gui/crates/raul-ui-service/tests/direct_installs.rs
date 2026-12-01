@@ -5,6 +5,8 @@
 
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 mod common;
 
 use common::{Instance, s};

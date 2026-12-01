@@ -3,6 +3,8 @@
 //! is pressed; Discard puts the saved set back; Borderless and the display choice are disabled until their keys are
 //! verified; the match row offers the numbers and no result. The game files are answered by a fake command.
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

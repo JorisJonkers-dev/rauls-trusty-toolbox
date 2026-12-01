@@ -111,6 +111,12 @@ impl Fixture {
                 std::fs::write(path, text).unwrap();
             }
         }
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            f.instance().join("profiles/Default/raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         f
     }
 
@@ -138,6 +144,12 @@ impl Fixture {
 
     /// Replace the Profile's `raul-lod.toml` with `text`.
     fn settings(&self, text: &str) {
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        let text = if text.contains("allow_in_repo") {
+            text.to_owned()
+        } else {
+            format!("allow_in_repo = true\n{text}")
+        };
         std::fs::write(self.instance().join("profiles/Default/raul-lod.toml"), text).unwrap();
     }
 
@@ -1095,6 +1107,7 @@ fn a_generation_inside_a_git_folder_is_refused_before_anything_starts() {
     covers(&[ids::lod::generate::GIT_FOLDER_REFUSED]);
     let f = Fixture::new("raul-lodgen-git-neither");
     std::fs::create_dir_all(f.path(".git")).unwrap();
+    std::fs::remove_file(f.instance().join("profiles/Default/raul-lod.toml")).unwrap();
     let before = f.state();
     let (code, result, finished) = f.generate(&[]);
     assert_eq!(code, Some(2), "{result}");

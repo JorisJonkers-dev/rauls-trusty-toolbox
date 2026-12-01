@@ -2,6 +2,8 @@
 //! `raul game show|set` on a synthetic Instance: the options come from the Profile's run folder files, `set` changes only
 //! the lines of the options it is given, a missing file is refused, and `--all-profiles` writes every Profile.
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_core::context::Context;
 use serde_json::Value;

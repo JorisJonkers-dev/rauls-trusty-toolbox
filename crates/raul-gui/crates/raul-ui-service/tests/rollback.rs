@@ -5,6 +5,8 @@
 
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use nvmod_api::{ErrorKind, Event, JobError};
 use raul_core::instance_lock::InstanceGuard;
 use raul_ui_model::error::ExitClass;

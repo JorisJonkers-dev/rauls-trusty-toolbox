@@ -4,6 +4,8 @@
 // Starts the built binary, which is not a tool call.
 #![allow(clippy::disallowed_methods)]
 
+use raul_testkit as _;
+
 use std::process::Command;
 
 fn raul(args: &[&str]) -> (i32, String) {

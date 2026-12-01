@@ -2,6 +2,8 @@
 //! The launcher icon's committed files are what its one source makes, the window sets it at run time, and the
 //! packager takes every file. `examples/make_app_icons.rs` rewrites the files.
 
+use raul_testkit as _;
+
 use raul_gui::app_icon;
 use std::path::PathBuf;
 
