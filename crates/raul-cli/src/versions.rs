@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `raul versions list|save|update|discard|revert`: the saved versions of a profile (ADR-0025). A version is made
-//! only by `save` or `update`; a change alone makes none. `list` says which version the profile is on and whether it
-//! has changed since; `discard` and `revert` put a version's files back (the state before is snapshotted first).
+//! `raul versions list|save|update|discard|revert|delete`: the saved versions of a profile (ADR-0025). A version is
+//! made only by `save` or `update`; a change alone makes none. `list` says which version the profile is on, whether it
+//! has changed since, and what each version's snapshot takes on disk; `discard` and `revert` put a version's files
+//! back (the state before is snapshotted first); `delete` removes a version the profile is not on.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -13,8 +14,8 @@ use raul_core::instance_lock::InstanceGuard;
 use raul_core::versions::{self, Refusal};
 use serde_json::{Value, json};
 
-const USAGE_LINE: &str = "versions takes `list`, `save <name>`, `update [--replace-stable]`, `discard [--dry-run]` or \
-     `revert <version> [--dry-run]`, each with [--instance <dir>] [--profile <name>] [--json]";
+const USAGE_LINE: &str = "versions takes `list`, `save <name>`, `update [--replace-stable]`, `discard [--dry-run]`, \
+     `revert <version> [--dry-run]` or `delete <version>`, each with [--instance <dir>] [--profile <name>] [--json]";
 
 struct Flags {
     instance: Option<PathBuf>,
@@ -62,7 +63,7 @@ pub(crate) fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let Some(verb @ ("list" | "save" | "update" | "discard" | "revert")) =
+    let Some(verb @ ("list" | "save" | "update" | "discard" | "revert" | "delete")) =
         args.first().map(String::as_str)
     else {
         return crate::usage(err, USAGE_LINE);
@@ -71,7 +72,7 @@ pub(crate) fn run(
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{USAGE_LINE}")),
     };
-    let wanted_words = usize::from(matches!(verb, "save" | "revert"));
+    let wanted_words = usize::from(matches!(verb, "save" | "revert" | "delete"));
     if flags.words.len() != wanted_words {
         return crate::usage(
             err,
@@ -124,8 +125,11 @@ pub fn answer(
     rest: &[String],
 ) -> Option<(Value, u8)> {
     let flags = parse(rest).ok()?;
-    matches!(verb, "list" | "save" | "update" | "discard" | "revert")
-        .then(|| evaluate(ctx, verb, &flags))
+    matches!(
+        verb,
+        "list" | "save" | "update" | "discard" | "revert" | "delete"
+    )
+    .then(|| evaluate(ctx, verb, &flags))
 }
 
 fn evaluate(ctx: &raul_core::context::Context, verb: &str, flags: &Flags) -> (Value, u8) {
@@ -172,6 +176,14 @@ fn evaluate(ctx: &raul_core::context::Context, verb: &str, flags: &Flags) -> (Va
     let word = flags.words.first().map_or("", String::as_str);
     match verb {
         "list" => list(&instance, &profile),
+        "delete" => match versions::delete(&instance, &profile, word) {
+            Ok(v) => (
+                json!({"ok": true, "profile": profile, "version": version_json(&v),
+                    "summary": format!("Deleted version \"{}\" of profile {profile}.", v.name)}),
+                crate::OK,
+            ),
+            Err(r) => refused(&r),
+        },
         "save" => match versions::save(&instance, &profile, word, now) {
             Ok(v) => (
                 json!({"ok": true, "profile": profile, "version": version_json(&v),
@@ -221,13 +233,72 @@ fn list(instance: &NvmodInstance, profile: &str) -> (Value, u8) {
                     "current": s.current.as_ref().map(version_json),
                     "changed": s.changed,
                     "differences": s.differences,
-                    "versions": s.versions.iter().map(version_json).collect::<Vec<_>>(),
+                    "versions": s.versions.iter().map(|v| version_listed(instance, profile, &s, v)).collect::<Vec<_>>(),
+                    "live": contents_json(&versions::contents_of(&instance.profile_dir(profile))),
+                    "current_contents": s.current.as_ref().map(|v| contents_json(&snapshot_contents(instance, profile, v))),
                     "summary": summary}),
                 crate::OK,
             )
         }
         Err(r) => refused(&r),
     }
+}
+
+/// A version as `list` prints it: its id, name, date, size, what its files hold and whether it is the stable one.
+fn version_listed(
+    instance: &NvmodInstance,
+    profile: &str,
+    status: &versions::Status,
+    v: &versions::Version,
+) -> Value {
+    let mut doc = version_json(v);
+    doc["bytes"] = json!(versions::snapshot_bytes(instance, profile, &v.snapshot));
+    let held = snapshot_contents(instance, profile, v);
+    doc["mods"] = json!(held.mods.len());
+    doc["enabled"] = json!(held.enabled_mods());
+    doc["plugins"] = json!(held.active_plugins());
+    doc["tale"] = json!(held.tale);
+    // The stable point says whether the setup in force passed a test: only the current version can be known stable.
+    let stable =
+        status.current.as_ref().is_some_and(|c| c.id == v.id) && stable_now(instance, profile);
+    doc["stable"] = json!(stable);
+    doc
+}
+
+/// Whether the setup in force passed a stability test and has not changed since.
+fn stable_now(instance: &NvmodInstance, profile: &str) -> bool {
+    raul_core::stable_point::get(&instance.root, profile)
+        .ok()
+        .flatten()
+        .is_some_and(|point| {
+            point.journal == raul_core::stable_point::current_position(&instance.root)
+        })
+}
+
+/// The contents of a version's snapshot, read from its folder.
+fn snapshot_contents(
+    instance: &NvmodInstance,
+    profile: &str,
+    v: &versions::Version,
+) -> versions::Contents {
+    versions::contents_of(
+        &instance
+            .root
+            .join(".nvmod/backups")
+            .join(profile)
+            .join(&v.snapshot),
+    )
+}
+
+/// The contents as the page reads them: mods with their state, groups, membership, plugins and Tale of Two Wastelands.
+fn contents_json(c: &versions::Contents) -> Value {
+    json!({
+        "mods": c.mods.iter().map(|(name, on)| json!({"name": name, "enabled": on})).collect::<Vec<_>>(),
+        "groups": c.groups.iter().map(|(id, name)| json!({"id": id, "name": name})).collect::<Vec<_>>(),
+        "membership": c.membership,
+        "plugins": c.plugins,
+        "tale": c.tale,
+    })
 }
 
 fn back(

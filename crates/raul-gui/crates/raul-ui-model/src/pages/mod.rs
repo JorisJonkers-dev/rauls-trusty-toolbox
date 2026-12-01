@@ -19,6 +19,7 @@ pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
 pub mod nexus;
+pub mod profile_versions;
 pub mod settings;
 pub mod setup;
 pub mod ttw;
@@ -50,6 +51,8 @@ pub enum PageId {
     Lod,
     /// The Toolbox's own version and the update check, and the engine release.
     Versions,
+    /// The saved versions of the Profile: the one it is on, revert, delete and what each takes on disk.
+    ProfileVersions,
     /// Every check of the setup, run on request, each with its fix.
     Doctor,
     /// The paths the Toolbox uses.
@@ -58,10 +61,11 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 8] = [
+    pub const ALL: [PageId; 9] = [
         PageId::Home,
         PageId::Stability,
         PageId::Mods,
+        PageId::ProfileVersions,
         PageId::LoadOrder,
         PageId::Lod,
         PageId::Versions,
@@ -73,23 +77,16 @@ impl PageId {
     pub fn group(self) -> Group {
         match self {
             PageId::Home | PageId::Stability => Group::Play,
-            PageId::Mods | PageId::LoadOrder | PageId::Lod => Group::Mods,
+            PageId::Mods | PageId::ProfileVersions | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
 
-    /// The number key that opens it, 1 to 8.
+    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order,
+    /// so a page added to the list takes the next number and the others do not move.
     pub fn key(self) -> u8 {
-        match self {
-            PageId::Home => 1,
-            PageId::Stability => 2,
-            PageId::Mods => 3,
-            PageId::LoadOrder => 4,
-            PageId::Lod => 5,
-            PageId::Versions => 6,
-            PageId::Doctor => 7,
-            PageId::Settings => 8,
-        }
+        let index = PageId::ALL.iter().position(|p| *p == self).unwrap_or(0);
+        u8::try_from(index + 1).unwrap_or(u8::MAX)
     }
 
     /// The page a number key opens.
@@ -106,6 +103,7 @@ impl PageId {
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
             PageId::Versions => "versions",
+            PageId::ProfileVersions => "profile-versions",
             PageId::Doctor => "doctor",
             PageId::Settings => "settings",
         }
@@ -187,7 +185,7 @@ mod tests {
             assert_eq!(PageId::from_key(page.key()), Some(page));
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(9), None);
+        assert_eq!(PageId::from_key(10), None);
     }
 
     #[test]
@@ -198,6 +196,7 @@ mod tests {
             [
                 Group::Play,
                 Group::Play,
+                Group::Mods,
                 Group::Mods,
                 Group::Mods,
                 Group::Mods,

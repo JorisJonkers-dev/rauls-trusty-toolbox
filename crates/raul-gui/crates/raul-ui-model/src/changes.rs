@@ -159,6 +159,30 @@ impl Changes {
     }
 }
 
+impl Changes {
+    /// The same changes with no undo on any line: for a Profile whose changes are undone only as a whole.
+    #[must_use]
+    pub fn without_undo(&self) -> Changes {
+        Changes {
+            sections: self
+                .sections
+                .iter()
+                .map(|s| Section {
+                    kind: s.kind,
+                    lines: s
+                        .lines
+                        .iter()
+                        .map(|l| Line {
+                            undo: None,
+                            ..l.clone()
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// The changes from `current` (the version) to `now` (the live profile).
 pub fn between(current: &Snapshot, now: &Snapshot) -> Changes {
     let sections = [
