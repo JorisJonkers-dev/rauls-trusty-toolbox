@@ -307,7 +307,7 @@ fn self_check(rest: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
     let exe = std::env::current_exe().unwrap_or_default();
     let layout = layout_here();
-    let root = exe.parent().map_or_default(Path::to_path_buf);
+    let root = layout.unit_folder(&exe).unwrap_or_default();
     let report = selfcheck::run_in_process(
         &root,
         RUNNING,
@@ -369,8 +369,8 @@ pub(crate) fn settle_at_start(args: &[String], err: &mut dyn Write) -> Option<u8
         return None;
     }
     let exe = std::env::current_exe().unwrap_or_default();
-    let dir = exe.parent().map_or_default(Path::to_path_buf);
-    let folder = matches!(layout, Layout::Folder { .. });
+    let dir = layout.unit_folder(&exe).unwrap_or_default();
+    let folder = matches!(layout, Layout::Folder { .. } | Layout::Bundle { .. });
     let check = || {
         let report = selfcheck::run_in_process(&dir, RUNNING, None, folder);
         match report.problems.into_iter().next() {

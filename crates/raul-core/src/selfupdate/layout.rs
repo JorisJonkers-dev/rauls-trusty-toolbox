@@ -83,6 +83,14 @@ pub enum Layout {
         /// The file.
         file: PathBuf,
     },
+    /// The macOS app bundle (`<name>.app`, from the dmg): the unit is the bundle's folder, which is replaced inside the
+    /// folder that holds it (ADR-0031).
+    Bundle {
+        /// The folder that holds the bundle (for example `/Applications`); the update works in it.
+        parent: PathBuf,
+        /// The bundle's folder name, `Raul's tRusty Toolbox.app`.
+        name: String,
+    },
     /// Not updatable from inside raul.
     NotHere(Reason),
 }
@@ -95,8 +103,12 @@ impl Layout {
             Self::Folder {
                 os: Os::Windows, ..
             } => Some(format!("raul-{version}-windows-x64-portable.zip")),
+            Self::Folder { os: Os::Mac, .. } => {
+                Some(format!("raul-{version}-macos-universal.tar.gz"))
+            }
             Self::Folder { .. } => Some(format!("raul-{version}-linux-x64.tar.gz")),
             Self::AppImage { .. } => Some(format!("raul-{version}-linux-x64.AppImage")),
+            Self::Bundle { .. } => Some(format!("raul-{version}-macos-universal.app.tar.gz")),
             Self::NotHere(_) => None,
         }
     }
@@ -107,7 +119,18 @@ impl Layout {
         match self {
             Self::Folder { root, .. } => Some(root),
             Self::AppImage { file } => file.parent(),
+            Self::Bundle { parent, .. } => Some(parent),
             Self::NotHere(_) => None,
+        }
+    }
+
+    /// The folder that holds the install's `INSTALLED-FILES.sha256` and the files it lists (paths are relative to it):
+    /// the bundle's own folder for an app bundle, otherwise the folder of the program. `exe` is the running program.
+    #[must_use]
+    pub fn unit_folder(&self, exe: &Path) -> Option<PathBuf> {
+        match self {
+            Self::Bundle { parent, name } => Some(parent.join(name)),
+            _ => exe.parent().map(Path::to_path_buf),
         }
     }
 
@@ -117,9 +140,23 @@ impl Layout {
         match self {
             Self::Folder { root, exe, .. } => Some(root.join(exe)),
             Self::AppImage { file } => Some(file.clone()),
+            Self::Bundle { parent, name } => Some(parent.join(name).join(BUNDLE_PROGRAM)),
             Self::NotHere(_) => None,
         }
     }
+}
+
+/// The program inside a macOS app bundle, relative to the bundle's folder.
+pub const BUNDLE_PROGRAM: &str = "Contents/MacOS/raul";
+
+/// The bundle a program runs from when it is `<name>.app/Contents/MacOS/<program>`: the bundle's folder.
+fn bundle_of(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let app = contents.parent()?;
+    let is = |p: &Path, want: &str| p.file_name().is_some_and(|n| n == want);
+    (is(macos, "MacOS") && is(contents, "Contents") && app.extension().is_some_and(|e| e == "app"))
+        .then(|| app.to_path_buf())
 }
 
 /// Whether a file can be made in `dir` (and then is removed).
@@ -133,8 +170,21 @@ fn writable(dir: &Path) -> bool {
 /// Decide the layout for the program at `exe`. `appimage` is the `APPIMAGE` variable, the path of the running `AppImage`.
 #[must_use]
 pub fn detect(exe: &Path, appimage: Option<&Path>, os: Os) -> Layout {
-    if os == Os::Mac {
-        return Layout::NotHere(Reason::Mac);
+    if os == Os::Mac
+        && let Some(app) = bundle_of(exe)
+    {
+        let Some(parent) = app.parent().filter(|_| app.is_dir()) else {
+            return Layout::NotHere(Reason::Mac);
+        };
+        let name = app.file_name().map(|n| n.to_string_lossy().into_owned());
+        return match name {
+            Some(name) if writable(parent) => Layout::Bundle {
+                parent: parent.to_path_buf(),
+                name,
+            },
+            Some(_) => Layout::NotHere(Reason::ReadOnly),
+            None => Layout::NotHere(Reason::Mac),
+        };
     }
     if os == Os::Linux
         && let Some(file) = appimage.filter(|f| f.is_file())
@@ -168,6 +218,10 @@ pub fn detect(exe: &Path, appimage: Option<&Path>, os: Os) -> Layout {
     }
     if os == Os::Linux && (exe.starts_with("/usr") || exe.starts_with("/opt")) {
         return Layout::NotHere(Reason::System);
+    }
+    if os == Os::Mac {
+        // Outside an app bundle (a build, or a copy run from anywhere else): the page link is the way to a new version.
+        return Layout::NotHere(Reason::Mac);
     }
     Layout::NotHere(Reason::Other)
 }
@@ -221,6 +275,56 @@ mod tests {
             Os::Linux,
         );
         assert_eq!(l, Layout::NotHere(Reason::System));
+    }
+
+    #[test]
+    fn a_mac_app_bundle_in_a_folder_the_person_can_write_is_updated_in_place() {
+        let t = TempDir::new("layout-bundle");
+        write_file(
+            t.path(),
+            "Raul's tRusty Toolbox.app/Contents/MacOS/raul",
+            b"x",
+        );
+        let exe = t
+            .path()
+            .join("Raul's tRusty Toolbox.app/Contents/MacOS/raul");
+        let l = detect(&exe, None, Os::Mac);
+        assert_eq!(
+            l,
+            Layout::Bundle {
+                parent: t.path().to_path_buf(),
+                name: "Raul's tRusty Toolbox.app".to_owned(),
+            }
+        );
+        assert_eq!(
+            l.asset("2.0.0").unwrap(),
+            "raul-2.0.0-macos-universal.app.tar.gz"
+        );
+        assert_eq!(l.root(), Some(t.path()));
+        assert_eq!(l.program(), Some(exe.clone()));
+        assert_eq!(
+            l.unit_folder(&exe),
+            Some(t.path().join("Raul's tRusty Toolbox.app"))
+        );
+        // A bundle that is not there (a build run from elsewhere) keeps the release-page link.
+        let gone = t.path().join("Gone.app/Contents/MacOS/raul");
+        assert_eq!(detect(&gone, None, Os::Mac), Layout::NotHere(Reason::Mac));
+    }
+
+    #[test]
+    fn a_mac_portable_folder_is_updated_from_its_tarball() {
+        let t = TempDir::new("layout-mac-folder");
+        write_file(t.path(), "raul", b"x");
+        write_file(t.path(), INVENTORY, b"");
+        let l = detect(&t.path().join("raul"), None, Os::Mac);
+        assert_eq!(
+            l.asset("2.0.0").unwrap(),
+            "raul-2.0.0-macos-universal.tar.gz"
+        );
+        assert_eq!(
+            l.unit_folder(&t.path().join("raul")),
+            Some(t.path().to_path_buf())
+        );
     }
 
     #[test]
