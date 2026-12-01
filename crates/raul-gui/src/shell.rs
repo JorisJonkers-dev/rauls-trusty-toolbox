@@ -19,6 +19,7 @@ use eframe::egui::{self, Color32, RichText, Stroke};
 use raul_ui_model::dialog::Named;
 use raul_ui_model::job::{JobId, JobState};
 use raul_ui_model::keymap::Keymap;
+use raul_ui_model::pages::profile_versions::{discard_command, save_command, update_command};
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
 use raul_ui_model::palette::{
     self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
@@ -384,6 +385,7 @@ impl App {
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
         crate::changes::dialog(&ctx, &t, self.shell.unsaved.as_mut());
+        self.run_changes_requests();
         self.overlays.shortcuts(&ctx, &t);
         if let Some(pick) = self.overlays.palette(&ctx, &t) {
             self.run_pick(pick);
@@ -628,11 +630,44 @@ impl App {
         ));
     }
 
+    /// Starts the `raul versions` commands the changes dialog asked for. The bar goes away as they start, and the
+    /// Versions page reads the Profile again when it is shown, which brings the bar back if changes remain.
+    fn run_changes_requests(&mut self) {
+        let Some(unsaved) = self.shell.unsaved.as_mut() else {
+            return;
+        };
+        let requests = unsaved.take_requests();
+        if requests.is_empty() {
+            return;
+        }
+        let Some(instance) = self.shell.instance.clone() else {
+            return;
+        };
+        for request in requests {
+            let command = match request {
+                crate::changes::Request::Discard => discard_command(&instance),
+                crate::changes::Request::SaveCurrent => update_command(&instance),
+                crate::changes::Request::Create(name) => save_command(&instance, &name),
+            };
+            if let Err(said) = crate::pages::settings::start_job(
+                &mut self.jobs,
+                &self.shell.active_profile,
+                &command,
+                None,
+            ) {
+                self.shell.toast(said.what.to_owned());
+            }
+        }
+        self.shell.unsaved = None;
+        self.shell.versions_due = true;
+    }
+
     /// Number keys open the pages, unless a text field or a dialog has the keyboard (UI-RULES P1, K1).
     fn keys(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -642,6 +677,7 @@ impl App {
             egui::Key::Num6,
             egui::Key::Num7,
             egui::Key::Num8,
+            egui::Key::Num9,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -1628,6 +1664,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
+        PageId::ProfileVersions => msg::PAGE_PROFILE_VERSIONS,
         PageId::Doctor => msg::PAGE_DOCTOR,
         PageId::Settings => msg::PAGE_SETTINGS,
     }
@@ -1718,6 +1755,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,
+        PageId::ProfileVersions => Icon::Clock,
         PageId::Doctor => Icon::Doctor,
         PageId::Settings => Icon::Settings,
     }

@@ -160,6 +160,10 @@ impl Fixture {
             (Action::Display, _) if command.writes => {
                 vec!["--vsync", "on", "--instance", &instance]
             }
+            // The Versions page saves under a name, and reverts or deletes a version: a name the Profile does not hold is
+            // refused, which the command understood.
+            (Action::Versions, ["save"]) => vec!["Second", "--instance", &instance],
+            (Action::Versions, ["revert" | "delete"]) => vec!["Nothing", "--instance", &instance],
             (Action::Config | Action::Version | Action::Update | Action::Tools, _) => vec![],
             _ => vec!["--instance", &instance],
         };
@@ -206,6 +210,8 @@ fn expected(command: &Command) -> i32 {
         // The Beautiful list needs Tale of Two Wastelands, which the fixture does not have: the fill is refused (2)
         // before anything is made, as the install is. A dry run would only preview it.
         Action::Modlist if command.id == "modlist-fill" => 2,
+        // A version the Instance does not hold is refused in plain words: the Profile has no saved version yet.
+        Action::Versions if matches!(command.words, ["revert" | "delete"]) => 2,
         // A sweep over a place file that is not there is refused before a game starts. No stability test passed on the
         // fixture, so there is no stable point to go back to: refused in plain words.
         Action::Ttw
