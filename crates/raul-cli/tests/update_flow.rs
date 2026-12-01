@@ -38,10 +38,13 @@ fn download_install_and_rollback_are_refused_with_a_reason_before_anything_is_fe
         assert_eq!(code, REFUSED, "{command}: {err}");
         let doc: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(doc["ok"], false);
-        assert!(
-            err.contains("new version from the release page"),
-            "{command}: {err}"
-        );
+        // A build from the source tree says so first; the other installs are told to use the release page.
+        let why = if command == "download" {
+            "development build"
+        } else {
+            "new version from the release page"
+        };
+        assert!(err.contains(why), "{command}: {err}");
         for word in ["curl", "sha256", "SHA256SUMS"] {
             assert!(!err.contains(word), "{command}: {err}");
         }
@@ -96,4 +99,18 @@ fn the_help_lists_every_update_command() {
         assert!(out.contains(command), "{command}");
     }
     assert!(out.contains("--allow-older"));
+}
+
+#[test]
+fn a_development_build_says_so_and_offers_no_release_without_fetching_one() {
+    let dir = nvmod_testkit::TempDir::new("update-check-dev");
+    let ctx = raul_core::context::Context::new().with_config_folder(dir.path());
+    let args: Vec<String> = ["update", "check", "--json"].map(str::to_owned).to_vec();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = raul_cli::run_in(&ctx, &args, &mut out, &mut err);
+    assert_eq!(code, OK, "{}", String::from_utf8_lossy(&err));
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(doc["current"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(doc["newer"], Value::Null);
+    assert_eq!(doc["stamped"], false);
 }

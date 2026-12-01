@@ -26,25 +26,23 @@ impl Exec for Quiet {
     }
 }
 
-fn jobs() -> Jobs {
-    Jobs::new(Arc::new(Quiet)).scripted(&[
-        "config-list",
-        "config-get",
-        "config-set",
-        "config-unset",
-        "update-check",
-        "update-status",
-        "update-download",
-        "update-install",
-        "update-rollback",
-        "game-show",
-        "game-set",
-    ])
-}
-
-/// The jobs of a window whose data folder is `data`, where the pictures of the Side by side page are.
-fn jobs_in(data: &Path) -> Jobs {
-    jobs().with_data_folder(data.to_path_buf())
+/// The jobs of a window whose data folder is `data`: nothing here reaches the person's own data folder.
+fn jobs(data: &Path) -> Jobs {
+    Jobs::new(Arc::new(Quiet))
+        .with_data_folder(data.to_path_buf())
+        .scripted(&[
+            "config-list",
+            "config-get",
+            "config-set",
+            "config-unset",
+            "update-check",
+            "update-status",
+            "update-download",
+            "update-install",
+            "update-rollback",
+            "game-show",
+            "game-set",
+        ])
 }
 
 /// One synthetic picture of a place: a sky over the ground, shaded by `shade`. No game art.
@@ -146,6 +144,7 @@ fn main() -> Result<(), String> {
         .nth(1)
         .ok_or("usage: pictures <folder>")?
         .into();
+    let data = out.join("data");
     for fixture in pages::fixtures()
         .into_iter()
         .chain(pages::dialog_fixtures())
@@ -158,7 +157,7 @@ fn main() -> Result<(), String> {
             high_contrast: true,
             ..raul_gui::theme::Display::default()
         });
-        let mut h = harness(App::fixture(fixture, jobs()), display);
+        let mut h = harness(App::fixture(fixture, jobs(&data)), display);
         // A page with a moving progress bar never settles; take the frame after the allowed steps.
         let _ = h.try_run();
         if nexus {
@@ -177,7 +176,7 @@ fn main() -> Result<(), String> {
         "profile-rename",
         "profile-delete",
     ] {
-        let mut h = harness(App::new(jobs()), None);
+        let mut h = harness(App::new(jobs(&data)), None);
         h.run();
         h.state_mut()
             .wait_for_jobs(std::time::Duration::from_secs(10));
@@ -246,6 +245,7 @@ fn main() -> Result<(), String> {
 /// The Versions page at 1280 by 720 points, as the demo's pictures are drawn: the changed Profile and its dialogs
 /// (Revert, Delete, Create new version). The pictures are compared by eye with `docs/design/screenshots`.
 fn version_pictures(out: &Path) -> Result<(), String> {
+    let data = out.join("data");
     let changed = || {
         pages::fixtures()
             .into_iter()
@@ -269,7 +269,7 @@ fn version_pictures(out: &Path) -> Result<(), String> {
             .with_size([1280.0, 720.0])
             .build_eframe(|cc| {
                 raul_gui::set_up(&cc.egui_ctx);
-                App::fixture(fixture, jobs())
+                App::fixture(fixture, jobs(&data))
             });
         h.run();
         for label in presses {
@@ -321,7 +321,7 @@ fn side_by_side_pictures(out: &Path) -> Result<(), String> {
         "side-by-side-version-menu",
         "side-by-side-zoom",
     ] {
-        let mut h = harness(App::new(jobs_in(&data)), None);
+        let mut h = harness(App::new(jobs(&data)), None);
         h.run();
         h.state_mut()
             .wait_for_jobs(std::time::Duration::from_secs(10));
