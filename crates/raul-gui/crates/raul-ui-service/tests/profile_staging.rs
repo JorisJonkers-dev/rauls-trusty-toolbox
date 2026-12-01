@@ -7,6 +7,8 @@
 
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use std::path::{Path, PathBuf};
 
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
@@ -165,6 +167,8 @@ fn a_profile_made_by_the_tools_has_its_lod_plan_without_a_manual_stage() {
         &s.instance(),
         "--profile",
         PROFILE,
+        // The test sandbox is inside the repository, where LOD is refused unless the run allows it.
+        "--allow-in-repo",
     ]);
     assert!(
         !refused_for_staging(&out.stdout) && !refused_for_staging(&out.stderr),
@@ -185,6 +189,8 @@ fn a_profile_made_by_the_tools_builds_its_lod_without_a_manual_stage() {
         PROFILE,
         "--dry-run",
         "--json",
+        // The test sandbox is inside the repository, where LOD is refused unless the run allows it.
+        "--allow-in-repo",
     ]
     .iter()
     .map(|w| (*w).to_owned())

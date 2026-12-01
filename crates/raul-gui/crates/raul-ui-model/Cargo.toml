@@ -12,5 +12,8 @@ description = "The toolkit-free view model of the Toolbox GUI: pages, wizard sta
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+raul-testkit = { path = "../../../raul-testkit" }
+
 [lints]
 workspace = true

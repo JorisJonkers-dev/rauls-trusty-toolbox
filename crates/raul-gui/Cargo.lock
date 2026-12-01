@@ -5245,6 +5245,7 @@ version = "0.0.0"
 dependencies = [
  "fork-api",
  "fork-play",
+ "raul-testkit",
 ]
 
 [[package]]
@@ -5315,6 +5316,7 @@ version = "0.0.0"
 name = "raul-ui-model"
 version = "0.0.0"
 dependencies = [
+ "raul-testkit",
  "serde",
  "serde_json",
 ]

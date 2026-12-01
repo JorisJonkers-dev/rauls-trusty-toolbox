@@ -5,6 +5,8 @@
 // These tests start the built binary, which is not a tool call (see clippy.toml).
 #![allow(clippy::disallowed_methods)]
 
+use raul_testkit as _;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -43,6 +45,15 @@ impl Fixture {
             "--name",
             PROFILE,
         ]);
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            instance
+                .join("profiles")
+                .join(PROFILE)
+                .join("raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         assert!(!f.staging().exists(), "the fixture starts unstaged");
         f
     }

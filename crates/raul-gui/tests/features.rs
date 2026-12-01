@@ -7,6 +7,8 @@
 //! its feature file that names the gap. A step with no definition fails the run (`fail_on_skipped`), so a scenario
 //! cannot pass by being skipped.
 
+use raul_testkit as _;
+
 mod common;
 mod features {
     pub mod steps;
