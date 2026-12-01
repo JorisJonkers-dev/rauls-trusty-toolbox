@@ -2423,11 +2423,8 @@ mod tests {
             &exec,
         );
         h.get_all_by_label(BROWSE).next().unwrap().click();
-        crate::picker::fake::until_answered(|| {
-            h.run_steps(1);
-            h.state_mut().shell_mut().picker.is_open()
-        });
-        h.run_steps(4);
+        // The answer comes from a thread of its own and is taken on a later frame: wait for what it says on screen.
+        until(&mut h, |h| h.query_by_label_contains(NO_DIALOG).is_some());
         assert!(h.query_by_label_contains(NO_DIALOG).is_some());
         assert_eq!(writes(&exec), Vec::<Vec<String>>::new());
     }
