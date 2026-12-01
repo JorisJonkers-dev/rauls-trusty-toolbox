@@ -26,8 +26,9 @@ use raul_ui_model::pages::setup::{detect_command, parse_detect};
 use raul_ui_model::pages::ttw;
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
-use raul_ui_service::parts::{Channel, Parts, Unavailable};
+use raul_ui_service::parts::{Channel, FakeParts, Parts, Unavailable};
 use raul_ui_service::registry;
+use std::sync::Arc;
 
 crate::texts!(TEXTS {
     STATE_SAVES = "Changes save as you go";
@@ -209,6 +210,10 @@ pub struct Settings {
     auto_check_asked: bool,
     /// The bug report dialog: its choices and what it is doing.
     bug: super::bug_report::BugReport,
+    /// The parts the engine channel is read from; the page reads them when it loads.
+    parts: super::versions::PartsSource,
+    /// The channel the engine updates follow; `None` when the parts cannot be read.
+    channel: Option<Channel>,
     /// The sections a fixture shows open; a person's own folds replace them.
     open_sections: &'static [&'static str],
 }
@@ -240,12 +245,22 @@ impl Settings {
             state,
             nexus,
             display: super::game_display::GameDisplay::with(fixture_display()),
+            parts: super::versions::PartsSource::new(Arc::new(Unavailable)),
             ..Settings::default()
         }
     }
 
+    /// The page with `source` for its parts, read now: a fixture shows the same picture every time.
+    #[must_use]
+    pub fn with_parts(mut self, source: Arc<dyn Parts>) -> Settings {
+        self.parts = super::versions::PartsSource::new(source);
+        self.channel = self.parts.read().ok().map(|report| report.channel);
+        self
+    }
+
     fn load(&mut self, cx: &mut PageCx<'_>, first: bool) {
         self.auto_check_asked = false;
+        self.channel = self.parts.read().ok().map(|report| report.channel);
         match start(cx, &Command::config_list()) {
             Ok(id) => {
                 self.pending.add(Job::List, id);
@@ -755,8 +770,8 @@ impl Settings {
             if self.auto_check.is_some() && on != self.auto_check.unwrap_or(false) {
                 self.set_auto_check(cx, on);
             }
-            // The channel comes from the engine's source; this build has none yet, so the control shows and is off.
-            let channel = engine_channel();
+            // The channel comes from the engine's parts; when they cannot be read, the control shows and is off.
+            let channel = self.channel;
             Row {
                 title: LABEL_ENGINE_CHANNEL,
                 sub: Some(channel_hint(channel)),
@@ -836,17 +851,6 @@ fn channel_hint(channel: Option<Channel>) -> &'static str {
         Some(Channel::Rolling) => HINT_CHANNEL_ROLLING,
         Some(Channel::Stable) | None => HINT_CHANNEL_STABLE,
     }
-}
-
-/// The source of the parts the page reads. This build has no engine source that reads them, so it answers
-/// [`Unavailable`]; the source of the parts (ADR-0026) replaces it when it is wired in.
-fn parts() -> &'static dyn Parts {
-    &Unavailable
-}
-
-/// The channel the engine updates follow, when the source of the parts can read it; `None` leaves the control off.
-fn engine_channel() -> Option<Channel> {
-    parts().read().ok().map(|report| report.channel)
 }
 
 /// The folds a section starts with: the game installations card is open, the others start folded (the demo), and
@@ -1899,7 +1903,7 @@ pub fn fixtures() -> Vec<Fixture> {
             let mut page = Settings::with(State::loaded(demo_config()));
             page.ttw_installed = Some(true);
             page.open_sections = &["updates", "advanced"];
-            page
+            page.with_parts(Arc::new(FakeParts::demo()))
         }),
         Fixture::new("bug-report", {
             let mut page = Settings::with(State::loaded(demo_config()));
