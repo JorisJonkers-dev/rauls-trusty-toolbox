@@ -4,6 +4,7 @@
 //! fixed flags is on the command line, where any process on the machine could read it.
 
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -61,7 +62,7 @@ pub fn config_for(request: &Request) -> Result<String, TransportError> {
     let mut config = format!("url = {}\n", quote(&request.url)?);
     if let Some(body) = &request.body {
         config.push_str("request = \"POST\"\n");
-        config.push_str(&format!("data = {}\n", quote(body)?));
+        let _ = writeln!(config, "data = {}", quote(body)?);
     }
     for header in &request.headers {
         config.push_str("header = ");

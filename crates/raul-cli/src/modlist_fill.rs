@@ -164,8 +164,12 @@ impl<'a> Report<'a> {
     /// One queue event, in the order the queue reports it.
     fn event(&mut self, event: &Event) {
         let index = match event {
-            Event::Started(i) | Event::Done(i) | Event::Verified(i) | Event::Retry(i, _, _) => *i,
-            Event::ByHand(i, _) | Event::Failed(i, _) => *i,
+            Event::Started(i)
+            | Event::Done(i)
+            | Event::Verified(i)
+            | Event::Retry(i, _, _)
+            | Event::ByHand(i, _)
+            | Event::Failed(i, _) => *i,
         };
         if !self.json {
             if let Some(line) = event_line(event, &self.files) {
@@ -232,7 +236,7 @@ fn fetch_all(
 ) -> Summary {
     let stop = AtomicBool::new(false);
     download::run(api, fetcher, files, dir, &stop, |event| {
-        report.event(&event)
+        report.event(&event);
     })
 }
 

@@ -158,6 +158,7 @@ pub struct RateLimit {
 
 impl RateLimit {
     /// The limits the answer's headers give, when it gives any.
+    #[must_use]
     pub fn from_headers(headers: &[(String, String)]) -> RateLimit {
         let find = |name: &str| {
             headers

@@ -96,11 +96,12 @@ pub fn parse_link(text: &str) -> Result<CollectionLink, CollectionError> {
         return Err(CollectionError::NotALink);
     }
     let path: Vec<&str> = parts.collect();
-    let (game, after) = match path.as_slice() {
-        ["games", game, rest @ ..] => (*game, rest),
-        [game, rest @ ..] => (*game, rest),
-        [] => return Err(CollectionError::NotALink),
+    // The game is named after `games/` on the newer links, and first on the older ones.
+    let path = path.strip_prefix(&["games"]).unwrap_or(&path);
+    let [game, after @ ..] = path else {
+        return Err(CollectionError::NotALink);
     };
+    let game = *game;
     if game != GAME_DOMAIN {
         return Err(CollectionError::NotALink);
     }
@@ -116,15 +117,14 @@ pub fn parse_link(text: &str) -> Result<CollectionLink, CollectionError> {
     if !valid_slug {
         return Err(CollectionError::NotALink);
     }
-    let revision = match revision {
-        None => None,
-        Some(n) => Some(
+    let revision = revision
+        .map(|n| {
             n.parse::<u32>()
                 .ok()
                 .filter(|n| *n > 0)
-                .ok_or(CollectionError::NotALink)?,
-        ),
-    };
+                .ok_or(CollectionError::NotALink)
+        })
+        .transpose()?;
     Ok(CollectionLink {
         slug: slug.to_owned(),
         revision,
@@ -172,7 +172,8 @@ struct Data {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Revision {
-    revision_number: u32,
+    #[serde(rename = "revisionNumber")]
+    number: u32,
     mod_count: u32,
     total_size: Option<serde_json::Value>,
     collection: Option<CollectionName>,
@@ -213,7 +214,7 @@ struct ModInfo {
     name: String,
 }
 
-/// A BigInt comes as a string; a plain number is taken as it is.
+/// A `BigInt` comes as a string; a plain number is taken as it is.
 fn big(value: &serde_json::Value) -> Option<u64> {
     match value {
         serde_json::Value::Number(n) => n.as_u64(),
@@ -240,15 +241,12 @@ pub fn parse_answer(
         Some(key) => redact(text, Some(key)),
         None => text.to_owned(),
     };
-    let revision = match answer.data.and_then(|d| d.revision) {
-        Some(r) => r,
-        None => {
-            let why = answer.errors.first().map_or_else(
-                || "Nexus has no such collection revision".to_owned(),
-                |e| e.message.clone(),
-            );
-            return Err(CollectionError::Nexus(clean(&why)));
-        }
+    let Some(revision) = answer.data.and_then(|d| d.revision) else {
+        let why = answer.errors.first().map_or_else(
+            || "Nexus has no such collection revision".to_owned(),
+            |e| e.message.clone(),
+        );
+        return Err(CollectionError::Nexus(clean(&why)));
     };
     let collection = revision
         .collection
@@ -278,7 +276,7 @@ pub fn parse_answer(
     Ok(CollectionRevision {
         slug: collection.slug,
         name: collection.name,
-        revision: revision.revision_number,
+        revision: revision.number,
         mod_count: revision.mod_count,
         total_size: revision.total_size.as_ref().and_then(big).unwrap_or(0),
         files,

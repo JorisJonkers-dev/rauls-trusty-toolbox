@@ -152,9 +152,23 @@ crate::texts!(TEXTS {
     ML_ADD_COLLECTION = "Add collection";
     ML_ADD_NEEDS_TTW = "Enable Tale of Two Wastelands for this profile to add it.";
     ML_ADD_NOTE = "It downloads, installs, sorts the load order and builds the LOD with the default settings.";
-    ML_EXPORT_NAME = "Name";
-    ML_EXPORT_SAVE = "Save…";
+    ML_EXPORT_NAME = "Name of the collection";
+    ML_EXPORT_SAVE = "Export";
     ML_IMPORT_EMPTY = "Import a collection…";
+    ML_EXPORT_FOR = "Export {profile} as a collection";
+    ML_GOES_IN = "What goes in";
+    ML_STAYS_OUT = "What stays out";
+    ML_MODS_ORDER = "Mods and order";
+    ML_ENABLED_STATE = "Which are enabled";
+    ML_PLUGIN_NAMES = "Plugin names";
+    ML_NEXUS_IDS = "Nexus ids";
+    ML_MOD_FILES = "Mod files";
+    ML_GAME_FILES = "Game files";
+    ML_MADE_FOR = "Made for";
+    ML_NEW_VEGAS = "New Vegas";
+    ML_WITH_TTW = "With TTW";
+    ML_SAVE_TO = "Save to";
+    ML_CHOOSE = "Choose…";
     ML_IMPORT_FROM_NEXUS = "Import from Nexus…";
 });
 
@@ -182,6 +196,18 @@ crate::errors!(ERRORS {
     ML_IMPORT_FAILED = (
         "This is not a collection Raul can read",
         "Nothing was added. The line below says why."
+    );
+    ML_IMPORT_NOT_TOML = (
+        "This is not a TOML file",
+        "Nothing was added. The line below says where it goes wrong."
+    );
+    ML_IMPORT_SCHEMA = (
+        "This collection is another version",
+        "Nothing was added. Update Raul or ask for the collection again."
+    );
+    ML_IMPORT_RULES = (
+        "This collection breaks its rules",
+        "Nothing was added. Each broken rule is listed below."
     );
     ML_EXPORT_FAILED = (
         "The profile could not be exported",
@@ -249,6 +275,20 @@ struct NexusAdd {
     failure: Option<String>,
 }
 
+/// The heading of an import that failed, from the reason the list command gave: not TOML, another schema version,
+/// or a broken rule of the format.
+fn import_problem(why: &str) -> ErrorText {
+    if why.contains("could not be read") {
+        ML_IMPORT_NOT_TOML
+    } else if why.contains("`schema`") || why.contains("this raul reads") {
+        ML_IMPORT_SCHEMA
+    } else if why.contains("breaks") {
+        ML_IMPORT_RULES
+    } else {
+        ML_IMPORT_FAILED
+    }
+}
+
 /// A file name for a profile's name: lower case letters, digits and dashes.
 fn slug(name: &str) -> String {
     let mut out = String::new();
@@ -275,11 +315,70 @@ enum NexusAct {
     Add,
 }
 
-/// The Export dialog: the name the Mod list carries, and whether the folder dialog is open.
+/// The Export dialog: the name the Mod list carries, its target, the folder it goes to, and whether the folder
+/// dialog is open.
 #[derive(Debug, Default)]
 struct ExportForm {
     name: String,
+    ttw: bool,
+    folder: Option<std::path::PathBuf>,
     picking: bool,
+}
+
+/// What the Export dialog was asked to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExportAct {
+    Cancel,
+    Choose,
+    Export,
+}
+
+/// A dialog of the Collections page, drawn as the app's dialogs are (the demo's `.dlg` over a scrim): a modal with
+/// the raise fill, a 20 px radius and the title in the title style.
+fn modal(
+    ui: &egui::Ui,
+    t: &Tokens,
+    id: &'static str,
+    title: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    let frame = egui::Frame::new()
+        .fill(t.raise.color())
+        .corner_radius(20)
+        .inner_margin(egui::Margin::symmetric(22, 20))
+        .shadow(egui::Shadow {
+            offset: [0, 12],
+            blur: 40,
+            spread: 0,
+            color: egui::Color32::from_black_alpha(150),
+        });
+    egui::Modal::new(egui::Id::new(id))
+        .frame(frame)
+        .backdrop_color(egui::Color32::from_black_alpha(140))
+        .show(ui.ctx(), |ui| {
+            let base = crate::theme::base(ui.ctx());
+            ui.set_width(476.0_f32.min(ui.ctx().content_rect().width() - 70.0));
+            ui.add(
+                egui::Label::new(
+                    RichText::new(title)
+                        .text_style(crate::theme::title_style())
+                        .size(base * 1.25),
+                )
+                .wrap(),
+            );
+            ui.add_space(6.0);
+            body(ui);
+        });
+}
+
+/// One row of the Export dialog: its label, and the chips that name what goes in or stays out.
+fn export_row(ui: &mut egui::Ui, label: &str, chips: &[&str]) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(label).strong());
+        for chip in chips {
+            widgets::tag(ui, Tone::Neutral, chip);
+        }
+    });
 }
 
 /// The picker tag of the Import collection… file dialog.
@@ -360,6 +459,7 @@ pub struct State {
 
 /// The Collections page.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // each is a fact about the page's own flow: fixed, asked, LOD next, import failed
 pub struct ModLists {
     state: State,
     pending: Pending<Job>,
@@ -510,6 +610,7 @@ impl ModLists {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // one arm for each job the page starts
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             match job {
@@ -543,7 +644,7 @@ impl ModLists {
                         }
                         Err(why) if file => {
                             self.import_failed = true;
-                            self.problem = Some((ML_IMPORT_FAILED, why));
+                            self.problem = Some((import_problem(&why), why));
                         }
                         Err(why) => {
                             self.problem = Some((
@@ -863,7 +964,7 @@ impl ModLists {
             self.choose(ui, cx, &t);
         }
         self.nexus_window(ui, cx, &t);
-        self.export_window(ui, cx);
+        self.export_window(ui, cx, &t);
     }
 
     /// The buttons of the floating bar, right to left: the collection's own when one is open, else the page's.
@@ -888,7 +989,7 @@ impl ModLists {
             if export {
                 self.export = Some(ExportForm {
                     name: Self::profile(cx).unwrap_or_default(),
-                    picking: false,
+                    ..ExportForm::default()
                 });
             }
             return;
@@ -980,7 +1081,12 @@ impl ModLists {
             _ => {}
         }
         match cx.shell.picker.take(EXPORT_PICK) {
-            Some(Reply::Chosen(dir)) => self.export_to(cx, &dir),
+            Some(Reply::Chosen(dir)) => {
+                if let Some(form) = self.export.as_mut() {
+                    form.folder = Some(dir);
+                }
+                self.unpick_export();
+            }
             // A cancelled or unavailable folder dialog leaves the form as it was and writes nothing.
             Some(Reply::Unavailable) => {
                 self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
@@ -1048,21 +1154,26 @@ impl ModLists {
     }
 
     /// Writes the active Profile (or the one named) as a Mod list into `dir`.
-    fn export_to(&mut self, cx: &mut PageCx<'_>, dir: &std::path::Path) {
-        let Some(form) = self.export.take() else {
-            return;
-        };
-        let Some(instance) = cx.shell.instance.clone() else {
+    fn export_to(&mut self, cx: &mut PageCx<'_>, form: &ExportForm) {
+        let (Some(instance), Some(dir)) = (cx.shell.instance.clone(), form.folder.as_ref()) else {
             return;
         };
         let id = slug(&form.name);
         let file = dir.join(format!("{id}.toml")).display().to_string();
         let profile = Self::profile(cx);
-        let command = model::export_command(&instance, profile.as_deref(), &form.name, &id, &file);
+        let command = model::export_command(
+            &instance,
+            profile.as_deref(),
+            &form.name,
+            &id,
+            &file,
+            form.ttw,
+        );
         self.run_read(cx, Job::Export, &command);
     }
 
     /// The Add from Nexus dialog: the link, Check, and what the check says before anything is added.
+    #[allow(clippy::too_many_lines)] // the dialog's three states, each a few widgets
     fn nexus_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let Some(mut add) = self.nexus.take() else {
             return;
@@ -1076,104 +1187,105 @@ impl ModLists {
         let names: Vec<String> = cx.shell.profile_names.clone();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut action: Option<NexusAct> = None;
-        egui::Window::new(ML_NEXUS_ADD)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ui.ctx(), |ui| {
-                ui.label(ML_NEXUS_ASK);
-                match add.check.clone() {
-                    None => {
-                        ui.add_space(8.0);
-                        ui.label(RichText::new(ML_LINK).strong());
-                        ui.add(
-                            egui::TextEdit::singleline(&mut add.link)
-                                .hint_text(ML_LINK_HINT)
+        modal(ui, t, "mod-list-nexus", ML_NEXUS_ADD, |ui| {
+            ui.label(ML_NEXUS_ASK);
+            match add.check.clone() {
+                None => {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(ML_LINK).strong());
+                    let link = ui.add(
+                        egui::TextEdit::singleline(&mut add.link)
+                            .hint_text(ML_LINK_HINT)
+                            .desired_width(f32::INFINITY),
+                    );
+                    link.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_LINK)
+                    });
+                    if add.checking {
+                        ui.label(RichText::new(ML_CHECKING).strong());
+                        ui.label(RichText::new(ML_CHECKING_SUB).color(t.muted.color()));
+                    }
+                }
+                Some(c) => {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(&c.name)
+                            .strong()
+                            .size(crate::theme::base(ui.ctx()) * 1.1),
+                    );
+                    let size = model::size_words(c.bytes);
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · {}",
+                            ML_REVISION.replace("{n}", &c.revision.to_string()),
+                            ML_MODS_SIZE
+                                .replace("{n}", &c.mods.to_string())
+                                .replace("{size}", &size)
+                        ))
+                        .color(t.muted.color()),
+                    );
+                    if c.needs_ttw && !ttw_ready {
+                        ui.label(RichText::new(ML_ADD_NEEDS_TTW).color(t.warn.color()));
+                    }
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(ML_ADD_AS).strong());
+                    ui.radio_value(
+                        &mut add.new_profile,
+                        false,
+                        ML_ADD_TO.replace("{profile}", &profile),
+                    );
+                    ui.radio_value(&mut add.new_profile, true, ML_NEW_PROFILE);
+                    if add.new_profile {
+                        ui.label(ML_PROFILE_NAME);
+                        let name = ui.add(
+                            egui::TextEdit::singleline(&mut add.profile_name)
                                 .desired_width(f32::INFINITY),
                         );
-                        if add.checking {
-                            ui.label(RichText::new(ML_CHECKING).strong());
-                            ui.label(RichText::new(ML_CHECKING_SUB).color(t.muted.color()));
+                        name.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_PROFILE_NAME)
+                        });
+                        if let Err(why) = validate_name(&add.profile_name, &names, None) {
+                            let text = match why {
+                                NameError::Empty => ML_NAME_EMPTY,
+                                _ => ML_NAME_TAKEN,
+                            };
+                            ui.label(RichText::new(text).color(t.warn.color()));
                         }
+                    }
+                    ui.label(RichText::new(ML_ADD_NOTE).color(t.muted.color()));
+                }
+            }
+            if let Some(why) = add.failure.clone() {
+                error_block(ui, t, &ML_NEXUS_CHECK_FAILED, Some(&why));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                    action = Some(NexusAct::Cancel);
+                }
+                match add.check.clone() {
+                    None => {
+                        let ready = !add.link.trim().is_empty() && !add.checking;
+                        ui.add_enabled_ui(ready, |ui| {
+                            if widgets::button(ui, ButtonKind::Primary, ML_CHECK).clicked() {
+                                action = Some(NexusAct::Check);
+                            }
+                        });
                     }
                     Some(c) => {
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new(&c.name)
-                                .strong()
-                                .size(crate::theme::base(ui.ctx()) * 1.1),
-                        );
-                        let size = model::size_words(c.bytes);
-                        ui.label(
-                            RichText::new(format!(
-                                "{} · {}",
-                                ML_REVISION.replace("{n}", &c.revision.to_string()),
-                                ML_MODS_SIZE
-                                    .replace("{n}", &c.mods.to_string())
-                                    .replace("{size}", &size)
-                            ))
-                            .color(t.muted.color()),
-                        );
-                        if c.needs_ttw && !ttw_ready {
-                            ui.label(RichText::new(ML_ADD_NEEDS_TTW).color(t.warn.color()));
-                        }
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(ML_ADD_AS).strong());
-                        ui.radio_value(
-                            &mut add.new_profile,
-                            false,
-                            ML_ADD_TO.replace("{profile}", &profile),
-                        );
-                        ui.radio_value(&mut add.new_profile, true, ML_NEW_PROFILE);
-                        if add.new_profile {
-                            ui.label(ML_PROFILE_NAME);
-                            ui.add(
-                                egui::TextEdit::singleline(&mut add.profile_name)
-                                    .desired_width(f32::INFINITY),
-                            );
-                            if let Err(why) = validate_name(&add.profile_name, &names, None) {
-                                let text = match why {
-                                    NameError::Empty => ML_NAME_EMPTY,
-                                    _ => ML_NAME_TAKEN,
-                                };
-                                ui.label(RichText::new(text).color(t.warn.color()));
+                        let name_ok = !add.new_profile
+                            || validate_name(&add.profile_name, &names, None).is_ok();
+                        let ready = name_ok && !add.saving && (!c.needs_ttw || ttw_ready);
+                        ui.add_enabled_ui(ready, |ui| {
+                            if widgets::button(ui, ButtonKind::Primary, ML_ADD_COLLECTION).clicked()
+                            {
+                                action = Some(NexusAct::Add);
                             }
-                        }
-                        ui.label(RichText::new(ML_ADD_NOTE).color(t.muted.color()));
+                        });
                     }
                 }
-                if let Some(why) = add.failure.clone() {
-                    error_block(ui, t, &ML_NEXUS_CHECK_FAILED, Some(&why));
-                }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                        action = Some(NexusAct::Cancel);
-                    }
-                    match add.check.clone() {
-                        None => {
-                            let ready = !add.link.trim().is_empty() && !add.checking;
-                            ui.add_enabled_ui(ready, |ui| {
-                                if widgets::button(ui, ButtonKind::Primary, ML_CHECK).clicked() {
-                                    action = Some(NexusAct::Check);
-                                }
-                            });
-                        }
-                        Some(c) => {
-                            let name_ok = !add.new_profile
-                                || validate_name(&add.profile_name, &names, None).is_ok();
-                            let ready = name_ok && !add.saving && (!c.needs_ttw || ttw_ready);
-                            ui.add_enabled_ui(ready, |ui| {
-                                if widgets::button(ui, ButtonKind::Primary, ML_ADD_COLLECTION)
-                                    .clicked()
-                                {
-                                    action = Some(NexusAct::Add);
-                                }
-                            });
-                        }
-                    }
-                });
             });
+        });
         match action {
             Some(NexusAct::Cancel) => {}
             Some(NexusAct::Check) => {
@@ -1195,46 +1307,85 @@ impl ModLists {
     }
 
     /// The Export profile… dialog: the name the Mod list carries, then the folder it is saved in.
-    fn export_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    fn export_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let Some(mut form) = self.export.take() else {
             return;
         };
-        let mut save = false;
-        let mut cancel = false;
-        egui::Window::new(ML_EXPORT)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ui.ctx(), |ui| {
+        let profile = Self::profile(cx).unwrap_or_default();
+        let mut action = None;
+        modal(
+            ui,
+            t,
+            "mod-list-export",
+            &ML_EXPORT_FOR.replace("{profile}", &profile),
+            |ui| {
+                export_row(
+                    ui,
+                    ML_GOES_IN,
+                    &[
+                        ML_MODS_ORDER,
+                        ML_ENABLED_STATE,
+                        ML_PLUGIN_NAMES,
+                        ML_NEXUS_IDS,
+                    ],
+                );
+                export_row(ui, ML_STAYS_OUT, &[ML_MOD_FILES, ML_GAME_FILES]);
+                ui.add_space(6.0);
                 ui.label(RichText::new(ML_EXPORT_NAME).strong());
-                ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
+                let name =
+                    ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
+                name.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_EXPORT_NAME)
+                });
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(ML_MADE_FOR).strong());
+                    ui.radio_value(&mut form.ttw, false, ML_NEW_VEGAS);
+                    ui.radio_value(&mut form.ttw, true, ML_WITH_TTW);
+                });
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(ML_SAVE_TO).strong());
+                    let shown = form
+                        .folder
+                        .as_ref()
+                        .map_or_else(String::new, |f| f.display().to_string());
+                    ui.label(RichText::new(shown).color(t.muted.color()));
+                    if widgets::button(ui, ButtonKind::Ghost, ML_CHOOSE).clicked() {
+                        action = Some(ExportAct::Choose);
+                    }
+                });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                        cancel = true;
+                        action = Some(ExportAct::Cancel);
                     }
-                    let ready = !form.name.trim().is_empty() && !form.picking;
+                    let ready =
+                        !form.name.trim().is_empty() && form.folder.is_some() && !form.picking;
                     ui.add_enabled_ui(ready, |ui| {
                         if widgets::button(ui, ButtonKind::Primary, ML_EXPORT_SAVE).clicked() {
-                            save = true;
+                            action = Some(ExportAct::Export);
                         }
                     });
                 });
-            });
-        if cancel {
-            return;
-        }
-        if save {
-            form.picking = true;
-            if cx.shell.picker.available() {
-                let ask = Ask::folder(ML_EXPORT_TITLE, None);
-                cx.shell.picker.ask(EXPORT_PICK, ask, cx.repaint.clone());
-            } else {
-                self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
-                form.picking = false;
+            },
+        );
+        match action {
+            Some(ExportAct::Cancel) => {}
+            Some(ExportAct::Choose) => {
+                form.picking = true;
+                if cx.shell.picker.available() {
+                    let ask = Ask::folder(ML_EXPORT_TITLE, None);
+                    cx.shell.picker.ask(EXPORT_PICK, ask, cx.repaint.clone());
+                } else {
+                    self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
+                    form.picking = false;
+                }
+                self.export = Some(form);
             }
+            Some(ExportAct::Export) => self.export_to(cx, &form),
+            None => self.export = Some(form),
         }
-        self.export = Some(form);
     }
 
     fn needs_ttw(&self) -> bool {
@@ -1724,6 +1875,7 @@ impl ModLists {
         self.run_read(cx, Job::Switch, &command);
     }
 
+    #[allow(clippy::too_many_lines)] // the groups, their rows and the events they send
     fn groups(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, doc: &ListDoc) {
         let filtered = !self.query.is_empty() || self.filter != Filter::All;
         let groups: Vec<(String, String)> = if doc.groups.is_empty() {
@@ -1865,7 +2017,9 @@ impl ModLists {
                     cx.shell.go_to = Some(View::Page(PageId::Mods));
                 }
                 Event::More(g) => self.more.push(g),
-                Event::Switch(on) => self.switch_names(cx, &[row.item.name.clone()], on),
+                Event::Switch(on) => {
+                    self.switch_names(cx, std::slice::from_ref(&row.item.name), on)
+                }
             }
         }
     }
@@ -2607,7 +2761,12 @@ fn fixture_state(present: &[&str], ready: &[&str]) -> State {
 }
 
 fn page(name: &'static str, state: State) -> super::Fixture {
-    let mut f = super::Fixture::new(name, ModLists::with(state));
+    page_of(name, ModLists::with(state))
+}
+
+/// A fixture of the page as `page` built it, for a page whose dialog or error is set up by the caller.
+fn page_of(name: &'static str, page: ModLists) -> super::Fixture {
+    let mut f = super::Fixture::new(name, page);
     f.shell.instance = Some(INSTANCE.to_owned());
     "Default".clone_into(&mut f.shell.active_profile);
     f
@@ -2664,9 +2823,54 @@ pub fn fixtures() -> Vec<super::Fixture> {
         failed: 0,
         asking: 1,
     };
+    // The states of the switches, the three dialogs and a file that is not a Mod list.
+    let mut switched = fixture_state(&["ttw", "alpha-fix"], &["beta-patch"]);
+    switched.enabled = vec![
+        ("Tale of Two Wastelands".to_owned(), true),
+        ("Alpha Fix".to_owned(), false),
+    ];
+    let mut import_failed = fixture_state(&[], &[]);
+    import_failed.open = None;
+    let mut import = ModLists::with(import_failed);
+    import.import_failed = true;
+    import.problem = Some((
+        ML_IMPORT_NOT_TOML,
+        "the Mod list could not be read: expected `=` at line 3".to_owned(),
+    ));
+    let mut link = ModLists::with(fixture_state(&[], &[]));
+    link.state.open = None;
+    link.nexus = Some(NexusAdd::default());
+    let mut preview = ModLists::with(fixture_state(&[], &[]));
+    preview.state.open = None;
+    preview.nexus = Some(NexusAdd {
+        link: "https://www.nexusmods.com/newvegas/collections/beautiful".to_owned(),
+        check: Some(model::NexusCheck {
+            id: "beautiful".to_owned(),
+            name: "Beautiful".to_owned(),
+            revision: 12,
+            mods: 332,
+            bytes: 47_300_000_000,
+            needs_ttw: true,
+            saved: None,
+        }),
+        profile_name: String::new(),
+        ..NexusAdd::default()
+    });
+    let mut export = ModLists::with(fixture_state(&[], &[]));
+    export.state.open = None;
+    export.export = Some(ExportForm {
+        name: "Mine".to_owned(),
+        folder: Some(std::path::PathBuf::from("/d/out")),
+        ..ExportForm::default()
+    });
     vec![
         page("choose", choose),
         page("plan", to_download),
+        page("plan-enabled", switched),
+        page_of("import-error", import),
+        page_of("add-from-nexus", link),
+        page_of("add-from-nexus-check", preview),
+        page_of("export", export),
         page("needs-ttw", needs_ttw),
         page("waiting-for-file", waiting),
         page("installing", installing),
@@ -3014,6 +3218,11 @@ mod tests {
             h.run_steps(4);
             match name {
                 "choose" => assert!(h.query_by_label(ML_BUNDLED).is_some()),
+                "import-error" => assert!(h.query_by_label(ML_IMPORT_NOT_TOML.what).is_some()),
+                "add-from-nexus" | "add-from-nexus-check" => {
+                    assert!(h.query_by_label(ML_NEXUS_ASK).is_some());
+                }
+                "export" => assert!(h.query_by_label(ML_EXPORT_SAVE).is_some()),
                 "waiting-for-file" => {
                     assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
                     assert!(h.query_by_label(ML_WAITING_FOR_FILE).is_some());
@@ -3067,6 +3276,23 @@ mod tests {
     }
 
     #[test]
+    fn an_import_reason_names_its_kind_of_failure() {
+        assert_eq!(
+            import_problem("the Mod list could not be read: expected `=`").id,
+            ML_IMPORT_NOT_TOML.id
+        );
+        assert_eq!(
+            import_problem("the Mod list has no `schema` line").id,
+            ML_IMPORT_SCHEMA.id
+        );
+        assert_eq!(
+            import_problem("the Mod list breaks 2 rule(s):").id,
+            ML_IMPORT_RULES.id
+        );
+        assert_eq!(import_problem("something else").id, ML_IMPORT_FAILED.id);
+    }
+
+    #[test]
     fn a_slug_names_the_file_of_a_profile_in_plain_letters() {
         assert_eq!(slug("My Profile!"), "my-profile");
         assert_eq!(slug("  Beautiful 2  "), "beautiful-2");
@@ -3081,8 +3307,7 @@ mod tests {
                 .mods
                 .iter()
                 .find(|m| m.id == id)
-                .map(|m| m.name.clone())
-                .unwrap_or_default()
+                .map_or_else(String::new, |m| m.name.clone())
         };
         state.enabled = vec![
             (name("delta-signs"), false),
@@ -3091,7 +3316,7 @@ mod tests {
         let page = ModLists::with(state.clone());
         assert_eq!(page.switched_off(), vec![name("delta-signs")]);
         state.enabled = vec![(name("delta-signs"), true)];
-        assert!(ModLists::with(state).switched_off().is_empty());
+        assert_eq!(ModLists::with(state).switched_off(), Vec::<String>::new());
     }
 
     #[test]
@@ -3101,8 +3326,7 @@ mod tests {
             .mods
             .iter()
             .find(|m| m.id == "delta-signs")
-            .map(|m| m.name.clone())
-            .unwrap_or_default();
+            .map_or_else(String::new, |m| m.name.clone());
         state.enabled = vec![(name, true)];
         let page = ModLists::with(state);
         let present = page.rows.iter().find(|r| r.item.id == "delta-signs");
@@ -3149,14 +3373,25 @@ mod tests {
         h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
         h.get_by_label(ML_EXPORT).click();
         h.run_steps(4);
-        h.get_by_label(ML_EXPORT_SAVE).click();
+        h.get_by_label(ML_CHOOSE).click();
         crate::picker::fake::until_answered(|| {
             h.run_steps(1);
             h.state_mut().shell_mut().picker.is_open()
         });
         settle(&mut h);
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .join("\n")
+                .contains("modlist export")
+        );
+        h.get_by_label(ML_EXPORT_SAVE).click();
+        settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
         assert!(calls.contains("modlist export --instance"), "{calls}");
+        assert!(calls.contains("--target vanilla"), "{calls}");
         assert!(calls.contains("-o /d/out/default.toml"), "{calls}");
     }
 }

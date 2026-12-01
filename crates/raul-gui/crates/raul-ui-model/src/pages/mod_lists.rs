@@ -61,10 +61,12 @@ pub fn export_command(
     name: &str,
     id: &str,
     file: &str,
+    ttw: bool,
 ) -> Command {
     let mut words = vec!["modlist", "export", "--instance", instance];
     words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
-    words.extend(["--name", name, "--id", id, "-o", file]);
+    let target = if ttw { "ttw" } else { "vanilla" };
+    words.extend(["--name", name, "--id", id, "--target", target, "-o", file]);
     Command::read("modlist-export", 2, &words)
 }
 
@@ -149,7 +151,11 @@ pub fn parse_nexus(stdout: &str) -> Result<NexusCheck, String> {
         id: text(&v, "slug").ok_or("the answer names no slug")?,
         name: text(&v, "name").ok_or("the answer names no name")?,
         revision: v.get("revision").and_then(Value::as_u64).unwrap_or(0),
-        mods: v.get("mods").and_then(Value::as_u64).unwrap_or(0) as usize,
+        mods: v
+            .get("mods")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0),
         bytes: v.get("total_size").and_then(Value::as_u64).unwrap_or(0),
         needs_ttw: text(&v, "target").as_deref() == Some("ttw"),
         saved: text(&v, "saved"),

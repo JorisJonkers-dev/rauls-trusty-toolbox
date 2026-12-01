@@ -88,16 +88,13 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let Some(text) = flags.link.as_deref() else {
         return crate::usage(err, &format!("modlist nexus needs a link\n{USAGE_LINE}"));
     };
-    let link = match collection::parse_link(text) {
-        Ok(l) => l,
-        Err(_) => {
-            let _ = writeln!(
-                err,
-                "raul modlist nexus: refused: {}",
-                collection::NOT_A_LINK
-            );
-            return crate::REFUSED;
-        }
+    let Ok(link) = collection::parse_link(text) else {
+        let _ = writeln!(
+            err,
+            "raul modlist nexus: refused: {}",
+            collection::NOT_A_LINK
+        );
+        return crate::REFUSED;
     };
     let key = crate::modlist_fill::stored_key(ctx);
     let revision = match collection::fetch(
@@ -214,7 +211,7 @@ mod tests {
         let all = saved_list(&revision(), true);
         assert_eq!(all.id, "tiny-all");
         assert!(all.mods.iter().all(|m| m.enabled && m.why_off.is_none()));
-        assert!(all.problems().is_empty());
+        assert_eq!(all.problems(), Vec::<String>::new());
     }
 
     #[test]
