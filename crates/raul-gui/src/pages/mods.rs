@@ -145,7 +145,7 @@ crate::texts!(TEXTS {
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
     MOD_LISTS = "Mod lists";
-    BENCHMARKS = "Benchmarks";
+    SIDE_BY_SIDE_STUB = "Side by side";
     BACK_TO_INSTALLED = "Installed";
     UNDO_HOVER = "Takes back the last change to the mod list.";
     UNDO_ENABLED = "Undo turns {name} off again.";
@@ -2913,11 +2913,6 @@ impl Page for Mods {
                 }
                 true
             }
-            Task::RunBenchmark => {
-                self.test.state.tab = Tab::TestSetup;
-                self.test.autostart_bench = true;
-                true
-            }
             Task::OpenMod(name) => {
                 self.test.state.tab = Tab::ModList;
                 self.state.query.clear();
@@ -2935,10 +2930,6 @@ impl Page for Mods {
     // to it through the shell, and a second copy written at the end of each frame would undo its changes.
     fn restore(&mut self, state: &crate::store::AppState) {
         self.test.restore(state);
-    }
-
-    fn capture(&self, state: &mut crate::store::AppState) {
-        self.test.capture(state);
     }
 
     fn holds_profile(&self) -> bool {
@@ -2989,8 +2980,8 @@ impl Page for Mods {
             return;
         }
         if self.test.state.tab == Tab::ModList {
-            // Stub routes until Collections and Benchmarks have pages of their own: they are not tabs of this page.
-            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, BENCHMARKS).clicked() {
+            // Stub routes until Collections and Side by side have pages of their own: they are not tabs of this page.
+            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, SIDE_BY_SIDE_STUB).clicked() {
                 self.test.state.tab = Tab::TestSetup;
             }
             if widgets::bar_button(ui, true, ButtonKind::Ghost, None, MOD_LISTS).clicked() {
@@ -3096,12 +3087,10 @@ impl Page for Mods {
         // The Installed page has no tabs. Versions is its own page; the benchmark and the Mod lists are stub routes
         // from the bar until Benchmarks and Collections have pages of their own.
         if self.test.state.tab == Tab::TestSetup {
-            let setup = self.setup();
             let profile = self.state.profile.clone();
             self.test.ui(
                 ui,
                 cx,
-                &setup,
                 self.state.instance.clone().as_deref(),
                 profile.as_deref(),
             );
