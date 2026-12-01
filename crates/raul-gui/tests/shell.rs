@@ -108,6 +108,16 @@ impl Exec for Gated {
     fn run(&self, args: &[String]) -> Result<Output, String> {
         let guard = self.open.lock().unwrap();
         drop(self.opened.wait_while(guard, |open| !*open).unwrap());
+        // Home reads the settings first: a New Vegas folder (or the first run's setup opens) and an Instance folder that exists,
+        // so its reads run.
+        if args.iter().any(|a| a == "config") && args.iter().any(|a| a == "list") {
+            return Ok(Output {
+                code: Some(0),
+                stdout: r#"{"contract":"raul-config","file":"","entries":[{"key":"game.newvegas","value":"/"},{"key":"instance","value":"/"}]}"#
+                    .into(),
+                stderr: String::new(),
+            });
+        }
         // Home reads the load order's errors from the Doctor report: one error, so the Load order item gets its badge
         // with the answer.
         if args.iter().any(|a| a == "doctor") {
@@ -124,7 +134,8 @@ impl Exec for Gated {
 /// The window at Home while its first read still waits for `gate`, so the Load order item has no badge yet, and the
 /// rectangle of the Mods item below it.
 fn home_still_reading(gate: &Arc<Gated>) -> (Harness<'static, App>, egui::Rect) {
-    let jobs = Jobs::new(gate.clone()).scripted(&["config-list"]);
+    // The doctor is a job the app runs in process unless it is scripted, so it goes to the gate's answer.
+    let jobs = Jobs::new(gate.clone()).scripted(&["config-list", "doctor"]);
     let mut h = harness(1280.0, App::new(jobs));
     h.run_steps(4);
     let order = side_item(&h, msg::PAGE_LOAD_ORDER);
@@ -163,12 +174,14 @@ fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_
     h.step();
     h.event(button(true));
     h.step();
-    // Home's answer arrives while the button is down; the frame of the release is the first that shows its badge.
+    // Home's answer arrives while the button is down; the frame after it the badge is not shown yet, and the release
+    // is the frame that shows it. The click still lands on the item below.
     gate.open();
     assert!(
         h.state_mut()
             .wait_for_jobs(std::time::Duration::from_secs(10))
     );
+    h.step();
     h.event(button(false));
     h.step();
     let order = side_item(&h, msg::PAGE_LOAD_ORDER);
@@ -763,15 +776,13 @@ fn the_sidebar_badges_come_from_what_each_page_knows() {
     );
     // Installed: no badge, whatever needs attention.
     let h = fixture_app("mods", "generated-stale");
-    assert_eq!(
-        h.query_all_by_label("1").count(),
-        0,
+    assert!(
+        !has_badge(&h, side_item(&h, msg::PAGE_MODS)),
         "Installed shows no badge"
     );
     let h = fixture_app("mods", "listed");
-    assert_eq!(
-        h.query_all_by_label("1").count(),
-        0,
+    assert!(
+        !has_badge(&h, side_item(&h, msg::PAGE_MODS)),
         "nothing needs attention"
     );
     // System: the update arrow, only once a newer release is known.

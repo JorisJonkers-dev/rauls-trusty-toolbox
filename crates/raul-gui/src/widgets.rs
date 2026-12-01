@@ -1660,9 +1660,17 @@ fn sub_parts(ui: &mut egui::Ui, t: theme::Tokens, parts: &[SubPart<'_>]) {
             ui.label(egui::RichText::new("·").color(t.muted.color()));
         }
         let colour = part.tone.map_or(t.muted, |tone| tone_colour(t, tone));
+        // The part takes its own text's width, bounded by the room left: a part that fits is shown whole, and only one
+        // wider than the room is cut with an ellipsis.
         let room = ui.available_width().max(0.0);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let wanted = ui
+            .painter()
+            .layout_no_wrap(part.text.to_owned(), font, colour.color())
+            .size()
+            .x;
         ui.add_sized(
-            egui::vec2(room, height),
+            egui::vec2(wanted.min(room), height),
             egui::Label::new(egui::RichText::new(part.text).color(colour.color())).truncate(),
         );
     }
