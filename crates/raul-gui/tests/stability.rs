@@ -339,7 +339,7 @@ fn the_benchmark_shows_its_numbers_and_the_next_run_is_compared_with_the_one_bef
     // The benchmark is on the Test tab of the Mods page; the stability tests are on their own page.
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
     settle(&mut h);
-    h.get_by_label("Test your setup").click();
+    h.get_by_label("Benchmarks").click();
     settle(&mut h);
     assert!(h.query_by_label("No benchmark yet.").is_some());
     h.get_by_label("Run benchmark").click();
@@ -396,7 +396,7 @@ fn saved_after_a_profile_was_made_during(
     h.get_all_by_label(page).next().unwrap().click();
     settle(&mut h);
     if button != RUN_STABILITY {
-        h.get_by_label("Test your setup").click();
+        h.get_by_label("Benchmarks").click();
     }
     h.run_steps(4);
     h.get_all_by_label(button).last().unwrap().click();

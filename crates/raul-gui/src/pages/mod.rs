@@ -16,6 +16,7 @@ pub mod mod_lists;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
+pub mod profile_versions;
 pub mod settings;
 pub mod setup;
 mod setup_view;
@@ -136,6 +137,11 @@ pub struct ShellState {
     pub home: Option<std::path::PathBuf>,
     /// The player left setup by its logo: Home does not offer setup again until Run setup again is pressed.
     pub setup: SetupOffer,
+    /// What changed since the current version of the active profile: the changes bar and its dialog (ADR-0025).
+    /// `None` while the profile has no version to compare with.
+    pub unsaved: Option<crate::changes::Unsaved>,
+    /// Set when a change ran from the changes dialog, so the Versions page reads the Profile again when it is shown.
+    pub versions_due: bool,
 }
 
 impl ShellState {
@@ -342,6 +348,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(home::Home::default()),
         Box::new(stability::StabilityPage::default()),
         Box::new(mods::Mods::default()),
+        Box::new(profile_versions::ProfileVersions::default()),
         Box::new(load_order::LoadOrder::default()),
         Box::new(lod::Lod::default()),
         Box::new(versions::Versions::default()),
@@ -358,6 +365,11 @@ pub fn picture_fixtures() -> Vec<Fixture> {
     setup::picture_fixtures()
 }
 
+/// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
+pub fn dialog_fixtures() -> Vec<Fixture> {
+    mods::dialog_fixtures()
+}
+
 /// Every page's fixtures.
 pub fn fixtures() -> Vec<Fixture> {
     [
@@ -368,6 +380,7 @@ pub fn fixtures() -> Vec<Fixture> {
         mod_lists::fixtures(),
         load_order::fixtures(),
         lod::fixtures(),
+        profile_versions::fixtures(),
         versions::fixtures(),
         doctor::fixtures(),
         settings::fixtures(),

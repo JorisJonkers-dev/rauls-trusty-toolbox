@@ -19,6 +19,7 @@ use eframe::egui::{self, Color32, RichText, Stroke};
 use raul_ui_model::dialog::Named;
 use raul_ui_model::job::{JobId, JobState};
 use raul_ui_model::keymap::Keymap;
+use raul_ui_model::pages::profile_versions::{discard_command, save_command, update_command};
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
 use raul_ui_model::palette::{
     self, Action as PaletteAction, Do, Entry, Page as PalettePage, Palette,
@@ -383,6 +384,8 @@ impl App {
             .frame(page_bg.inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
+        crate::changes::dialog(&ctx, &t, self.shell.unsaved.as_mut());
+        self.run_changes_requests();
         self.overlays.shortcuts(&ctx, &t);
         if let Some(pick) = self.overlays.palette(&ctx, &t) {
             self.run_pick(pick);
@@ -588,10 +591,9 @@ impl App {
                     self.view = view;
                 }
             }
+            // A switch shows no toast: the demo has none for it.
             Do::Profile(id) => {
-                if let Some(toast) = self.profiles.switch(&id) {
-                    self.shell.toast(toast);
-                }
+                self.profiles.switch(&id);
             }
             Do::About => self.dialogs.open(about()),
             Do::OpenMod(name) => open(self, PageId::Mods, Some(Task::OpenMod(name))),
@@ -628,11 +630,44 @@ impl App {
         ));
     }
 
+    /// Starts the `raul versions` commands the changes dialog asked for. The bar goes away as they start, and the
+    /// Versions page reads the Profile again when it is shown, which brings the bar back if changes remain.
+    fn run_changes_requests(&mut self) {
+        let Some(unsaved) = self.shell.unsaved.as_mut() else {
+            return;
+        };
+        let requests = unsaved.take_requests();
+        if requests.is_empty() {
+            return;
+        }
+        let Some(instance) = self.shell.instance.clone() else {
+            return;
+        };
+        for request in requests {
+            let command = match request {
+                crate::changes::Request::Discard => discard_command(&instance),
+                crate::changes::Request::SaveCurrent => update_command(&instance),
+                crate::changes::Request::Create(name) => save_command(&instance, &name),
+            };
+            if let Err(said) = crate::pages::settings::start_job(
+                &mut self.jobs,
+                &self.shell.active_profile,
+                &command,
+                None,
+            ) {
+                self.shell.toast(said.what.to_owned());
+            }
+        }
+        self.shell.unsaved = None;
+        self.shell.versions_due = true;
+    }
+
     /// Number keys open the pages, unless a text field or a dialog has the keyboard (UI-RULES P1, K1).
     fn keys(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -642,6 +677,7 @@ impl App {
             egui::Key::Num6,
             egui::Key::Num7,
             egui::Key::Num8,
+            egui::Key::Num9,
         ];
         let pressed = ctx.input(|i| {
             keys.iter()
@@ -807,7 +843,7 @@ impl App {
 
     /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
     /// Duplicate, Rename and Delete.
-    /// Switching calls [`Profiles::switch`] and shows its text as a toast; the other four open their dialog.
+    /// Switching calls [`Profiles::switch`] with no toast; the other four open their dialog.
     fn profile_menu(&mut self, anchor: &egui::Response) {
         let t = self.tokens;
         let busy = self
@@ -872,10 +908,9 @@ impl App {
                 }
             });
         match chosen {
+            // A switch shows no toast: the demo has none for it.
             Some(ProfileAction::Switch(id)) => {
-                if let Some(toast) = self.profiles.switch(&id) {
-                    self.shell.toast(toast);
-                }
+                self.profiles.switch(&id);
             }
             Some(ProfileAction::New) => self.open_new_profile(),
             Some(ProfileAction::Duplicate) => {
@@ -977,13 +1012,13 @@ impl App {
         }
     }
 
-    /// Acts on the answers of the profile dialogs, each with its toast. Each change is made in the Instance too.
+    /// Acts on the answers of the profile dialogs. Each change is made in the Instance too; only a failure and a
+    /// removal say so in a toast, as the demo does.
     fn profile_answers(&mut self) {
         use raul_ui_service::profile_backing as backing;
         if let Some(name) = self.dialogs.take_name(PROFILE_NEW) {
             let id = fresh_profile_id(&self.profiles);
             if self.profiles.create(&name, id).is_ok() {
-                self.shell.toast(format!("Created {name}"));
                 let made = name.clone();
                 self.in_instance(|root| backing::ensure(root, &made));
             }
@@ -994,7 +1029,6 @@ impl App {
             let from_name = self.profiles.active().name.clone();
             if self.profiles.duplicate(&name, id.clone()).is_ok() {
                 self.copied = Some((id, from));
-                self.shell.toast(format!("Duplicated as {name}"));
                 let made = name.clone();
                 self.in_instance(|root| backing::copy(root, &from_name, &made));
             }
@@ -1002,7 +1036,6 @@ impl App {
         if let Some(name) = self.dialogs.take_name(PROFILE_RENAME) {
             let old = self.profiles.active().name.clone();
             if self.profiles.rename(&name).is_ok() {
-                self.shell.toast("Renamed");
                 let new = name.clone();
                 self.in_instance(|root| backing::rename(root, &old, &new));
             }
@@ -1269,7 +1302,9 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            profile: (icon != PageId::Home).then_some(profile.as_str()),
+                            // The Profile picker lives in the top bar only; the Installed page does not repeat it in its header.
+                            profile: (icon != PageId::Home && icon != PageId::Mods)
+                                .then_some(profile.as_str()),
                         },
                     );
                 }
@@ -1294,7 +1329,8 @@ impl App {
                     ui.add_space(CONTENT_BOTTOM);
                 });
         });
-        widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
+        let action = widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
+        crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut(), view);
 
         // The header is drawn before the page, so a state the page changed while drawing shows in the next frame:
         // ask for it, or the line under the title keeps the old state until the person moves the mouse.
@@ -1635,6 +1671,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
+        PageId::ProfileVersions => msg::PAGE_PROFILE_VERSIONS,
         PageId::Doctor => msg::PAGE_DOCTOR,
         PageId::Settings => msg::PAGE_SETTINGS,
     }
@@ -1725,6 +1762,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,
+        PageId::ProfileVersions => Icon::Clock,
         PageId::Doctor => Icon::Doctor,
         PageId::Settings => Icon::Settings,
     }

@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
-use raul_gui::pages::versions::{CHECK_UPDATES, TOOLBOX_LABEL};
+use raul_gui::pages::versions::{CHECK_AGAIN, TOOLBOX_LABEL};
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_model::pages::{PageId, View};
@@ -193,17 +193,19 @@ fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
 fn number_keys_open_the_pages_in_order() {
     covers(&[ids::gui::shell::NUMBER_KEYS]);
     let mut h = harness(1280.0, app());
+    let keys = [
+        egui::Key::Num1,
+        egui::Key::Num2,
+        egui::Key::Num3,
+        egui::Key::Num4,
+        egui::Key::Num5,
+        egui::Key::Num6,
+        egui::Key::Num7,
+        egui::Key::Num8,
+        egui::Key::Num9,
+    ];
     for page in PageId::ALL.into_iter().rev() {
-        let key = match page.key() {
-            1 => egui::Key::Num1,
-            2 => egui::Key::Num2,
-            3 => egui::Key::Num3,
-            4 => egui::Key::Num4,
-            5 => egui::Key::Num5,
-            6 => egui::Key::Num6,
-            7 => egui::Key::Num7,
-            _ => egui::Key::Num8,
-        };
+        let key = keys[usize::from(page.key()) - 1];
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is
         // enough to see the page change, and `run` would wait for the reads to settle.
@@ -311,7 +313,7 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
             "{tool} is a Component version and is not shown"
         );
     }
-    let button = h.get_by_role_and_label(egui::accesskit::Role::Button, CHECK_UPDATES);
+    let button = h.get_by_role_and_label(egui::accesskit::Role::Button, CHECK_AGAIN);
     button.click();
     // Wait for the check itself: other `update` words (the install's status) may be read first, and the call is made
     // on a worker thread, so on a slow machine it can arrive after the first one.
@@ -658,8 +660,8 @@ fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
     assert_eq!(h.state().profiles().active().name, "Hardcore");
     assert!(
         h.query_by_label("Switched to Hardcore: mods, load order, settings, LOD and tests")
-            .is_some(),
-        "the switch shows as a toast"
+            .is_none(),
+        "a switch shows no toast, as in the demo"
     );
     assert!(h.query_by_label_contains("Profile Hardcore").is_some());
 }
@@ -672,7 +674,8 @@ fn every_page_header_but_homes_carries_the_profile_chip() {
     assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
     h.run_steps(8);
-    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 2);
+    // The Installed page does not repeat the Profile picker: the top bar's chip is the only one.
+    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
 }
 
 #[test]
@@ -753,11 +756,11 @@ fn the_sidebar_badges_come_from_what_each_page_knows() {
     // System: the update arrow, only once a newer release is known.
     let h = fixture_app("versions", "update-available");
     assert!(
-        h.query_by_label(msg::UPDATE_AVAILABLE).is_some(),
+        h.query_all_by_label(msg::UPDATE_AVAILABLE).next().is_some(),
         "the update arrow shows"
     );
     let h = fixture_app("versions", "up-to-date");
-    assert!(h.query_by_label(msg::UPDATE_AVAILABLE).is_none());
+    assert!(h.query_all_by_label(msg::UPDATE_AVAILABLE).next().is_none());
 }
 
 #[test]

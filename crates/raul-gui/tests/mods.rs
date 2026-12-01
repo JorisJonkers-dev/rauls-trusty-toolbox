@@ -184,12 +184,30 @@ fn the_generated_lod_is_a_card_of_its_own_that_a_search_hides_and_the_counts_lea
 }
 
 #[test]
+fn the_generated_lod_group_switch_turns_the_lod_off_and_on_in_the_real_list() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    // The group's switch is the generated LOD's own switch, as the demo's GENERATED LOD header has it.
+    h.get_by_role_and_label(egui::Role::Switch, "Generated LOD enabled or disabled")
+        .click();
+    settle(&mut h);
+    assert!(
+        f.modlist().contains(&format!("-{LOD}")),
+        "the group's switch turns the generated LOD off in the mod list"
+    );
+    h.get_by_role_and_label(egui::Role::Switch, "Generated LOD enabled or disabled")
+        .click();
+    settle(&mut h);
+    assert!(f.modlist().contains(&format!("+{LOD}")), "and on again");
+}
+
+#[test]
 fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_the_lod_page() {
     covers(&[ids::gui::pages::MODS_PAGE]);
     let f = Fixture::new();
     let mut h = f.app();
     assert!(
-        h.query_by_label("2 of 2 on").is_some(),
+        h.query_by_label("2 of 2 enabled").is_some(),
         "the header counts the Mods, not the generated LOD"
     );
     assert_eq!(
@@ -246,6 +264,23 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
     settle(&mut h);
 
+    remove_asks_once_and_undo_brings_it_back(&mut h, &f);
+
+    // Delete on the generated LOD Mod asks once, then takes it out the same way (issue 417).
+    h.get_by_label(LOD).click();
+    h.run_steps(4);
+    h.get_by_label(DELETE).click();
+    h.run_steps(4);
+    assert!(h.state().dialogs().is_open(), "Delete asks first");
+    h.get_all_by_label(DELETE_ACTION).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(status(&mut h).as_deref(), Some(REMOVED_STATUS));
+    assert_eq!(f.modlist(), ["+Beta".to_owned()]);
+    assert!(!f.path(&format!("storage/instance/mods/{LOD}")).exists());
+}
+
+/// Remove asks once and says what it removes; Cancel keeps the Mod, Remove takes it out, and Undo brings it back.
+fn remove_asks_once_and_undo_brings_it_back(h: &mut Harness<'static, App>, f: &Fixture) {
     // Remove asks once; Cancel keeps the Mod, Remove takes it out.
     h.get_by_label("Alpha").click();
     h.run_steps(4);
@@ -261,7 +296,7 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
         "the profile that lists it, with no version holding the Mod"
     );
     h.get_by_label(msg::CANCEL).click();
-    settle(&mut h);
+    settle(h);
     assert!(
         f.path("storage/instance/mods/Alpha").is_dir(),
         "Cancel removes nothing"
@@ -269,26 +304,49 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     h.get_by_label(REMOVE).click();
     h.run_steps(4);
     h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
-    settle(&mut h);
-    assert_eq!(status(&mut h).as_deref(), Some(REMOVED_STATUS));
+    // The toast text is painted, not a node, and a toast lasts a few seconds of frames: look for it while the
+    // removal is still ending. Undo is the toast's own.
+    let mut seen = false;
+    for _ in 0..200 {
+        h.run_steps(1);
+        let _ = h
+            .state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(5));
+        if h.state_mut()
+            .shell_mut()
+            .toasts
+            .visible()
+            .iter()
+            .any(|t| t.text == "Removed Alpha" && t.undo.is_some())
+        {
+            seen = true;
+            break;
+        }
+    }
+    assert!(seen, "the removal says what it removed, with Undo");
+    settle(h);
+    assert_eq!(status(h).as_deref(), Some(REMOVED_STATUS));
     assert!(!f.path("storage/instance/mods/Alpha").exists());
     assert_eq!(f.modlist(), ["+Beta".to_owned(), format!("+{LOD}")]);
     assert!(
-        h.query_by_label("1 of 1 on").is_some(),
+        h.query_by_label("1 of 1 enabled").is_some(),
         "the list is read again"
     );
 
-    // Delete on the generated LOD Mod asks once, then takes it out the same way (issue 417).
-    h.get_by_label(LOD).click();
+    // The removal has a toast with Undo, and Undo brings the Mod back from the trash.
+    h.get_all_by_label(UNDO).last().unwrap().click();
+    settle(h);
+    assert!(
+        f.path("storage/instance/mods/Alpha").is_dir(),
+        "Undo brings the Mod back"
+    );
+    assert!(f.modlist().contains(&"+Alpha".to_owned()));
+    h.get_by_label("Alpha").click();
     h.run_steps(4);
-    h.get_by_label(DELETE).click();
+    h.get_by_label(REMOVE).click();
     h.run_steps(4);
-    assert!(h.state().dialogs().is_open(), "Delete asks first");
-    h.get_all_by_label(DELETE_ACTION).last().unwrap().click();
-    settle(&mut h);
-    assert_eq!(status(&mut h).as_deref(), Some(REMOVED_STATUS));
-    assert_eq!(f.modlist(), ["+Beta".to_owned()]);
-    assert!(!f.path(&format!("storage/instance/mods/{LOD}")).exists());
+    h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    settle(h);
 }
 
 /// The Profile of a packed LOD: the Mod `Master Pack` holds the game's first master, and the stub Plugin

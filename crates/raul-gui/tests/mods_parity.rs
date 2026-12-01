@@ -322,7 +322,7 @@ fn click(h: &mut Harness<'static, App>, label: &str) {
 fn a_row_shows_its_real_version_tags_and_facts_and_the_header_counts_the_mods_on() {
     let f = Instance::new();
     let mut h = f.app(f.exec());
-    until(&mut h, "the rows", |h| has(h, "4 of 4 on"));
+    until(&mut h, "the rows", |h| has(h, "4 of 4 enabled"));
     until(&mut h, "the facts", |h| has(h, "1.2.3"));
     assert!(has(&h, "Files only"), "Beta holds only files");
     assert!(has(&h, "Engine plugin"), "Gamma holds an NVSE plugin");
@@ -350,7 +350,7 @@ fn the_install_day_comes_from_the_journal_and_a_mod_with_a_missing_master_is_cou
     let zip = f.zip("Fresh.zip", &plain_zip());
     f.raul(&["install", &zip, "--instance", &f.instance()]);
     let mut h = f.app(f.exec());
-    until(&mut h, "the rows", |h| has(h, "5 of 5 on"));
+    until(&mut h, "the rows", |h| has(h, "5 of 5 enabled"));
     until(&mut h, "the master check", |h| has(h, "Needs Missing.esm"));
     let installed_labels = labels_reading(&h, "Installed");
     click(&mut h, "Fresh");
@@ -384,16 +384,16 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
     until(&mut h, "the empty state", |h| {
         has(h, "No mods in Default yet")
     });
-    assert!(has(&h, "0 of 0 on") || has(&h, "No Mods"));
+    assert!(has(&h, "0 of 0 enabled") || has(&h, "No Mods"));
     // The extenders are folded until the card is opened; each says how far the engine is.
     assert!(!has(&h, "Done Extender"));
     click(&mut h, "Built into the engine");
     assert!(has(&h, "Done Extender"));
     assert!(has(&h, "Built in"));
     assert!(has(&h, "In progress"));
-    // Tale of Two Wastelands is not installed: its row says so and Add… opens the TTW flow.
+    // Tale of Two Wastelands is not added: its row says so and Add… opens the TTW flow.
     assert!(has(&h, "Not installed"));
-    click(&mut h, "Add…");
+    click(&mut h, "Install TTW…");
     settle(&mut h);
     assert!(
         h.state().view() == View::Flow(raul_ui_model::pages::Flow::Ttw),
@@ -405,7 +405,7 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
 fn the_engine_with_no_capabilities_file_shows_no_built_in_card() {
     let f = Instance::new();
     let mut h = f.app(f.exec());
-    until(&mut h, "the rows", |h| has(h, "4 of 4 on"));
+    until(&mut h, "the rows", |h| has(h, "4 of 4 enabled"));
     assert!(!has(&h, "Built into the engine"));
 }
 
@@ -431,7 +431,12 @@ fn the_ttw_row_is_pinned_with_its_real_state_and_its_switch_changes_the_mod_list
     until(&mut h, "the facts", |h| has(h, "3.4"));
     assert!(has(&h, "Bundle"));
     assert!(!has(&h, "Not installed"));
-    click(&mut h, "Tale of Two Wastelands");
+    // The group's header and the row both carry the name: the row is the last of them.
+    h.get_all_by_label("Tale of Two Wastelands")
+        .last()
+        .unwrap()
+        .click();
+    settle(&mut h);
     assert!(has(&h, "Fallout 3 and its DLC inside New Vegas"));
     assert!(has(&h, "Plain New Vegas. TTW stays installed."));
     // The switch turns it off in the real list, and on again.
@@ -448,11 +453,48 @@ fn the_ttw_row_is_pinned_with_its_real_state_and_its_switch_changes_the_mod_list
     assert_eq!(f.modlist(), ["+Alpha", "+Tale of Two Wastelands"]);
 }
 
+#[test]
+fn tale_of_two_wastelands_is_a_group_that_lists_its_dlc_and_the_mods_always_with_it() {
+    let f = Instance::new();
+    write_file(
+        &f.path("storage/instance"),
+        "mods/Tale of Two Wastelands/TaleOfTwoWastelands.esm",
+        &PluginBuilder::master().build(),
+    );
+    write_file(
+        &f.path("storage/instance"),
+        "mods/Tale of Two Wastelands/meta.ini",
+        b"[General]\r\nversion=3.4\r\n",
+    );
+    write_file(
+        &f.path("storage/instance"),
+        "profiles/Default/modlist.txt",
+        format!("{HEADER}+Tale of Two Wastelands\r\n").as_bytes(),
+    );
+    let mut h = f.app(f.exec());
+    until(&mut h, "the facts", |h| has(h, "3.4"));
+    // The five Fallout 3 DLC, each with its plugin, and the two Mods always on with Tale of Two Wastelands.
+    for (name, file) in [
+        ("Operation Anchorage", "Anchorage.esm"),
+        ("The Pitt", "ThePitt.esm"),
+        ("Broken Steel", "BrokenSteel.esm"),
+        ("Point Lookout", "PointLookout.esm"),
+        ("Mothership Zeta", "Zeta.esm"),
+        ("Fallout 3", "Fallout3.esm"),
+        ("TTW core files", "TaleOfTwoWastelands.esm"),
+    ] {
+        assert!(has(&h, name), "{name} is listed");
+        assert!(has(&h, file), "{file} is its plugin");
+    }
+    assert_eq!(h.query_all_by_label("Fallout 3 DLC").count(), 5);
+    assert_eq!(h.query_all_by_label("Always enabled with TTW").count(), 2);
+}
+
 // ---- groups and drag ----
 
 fn grouped(f: &Instance) -> Harness<'static, App> {
     let mut h = f.app(f.exec());
-    until(&mut h, "the rows", |h| has(h, "4 of 4 on"));
+    until(&mut h, "the rows", |h| has(h, "4 of 4 enabled"));
     h
 }
 
@@ -966,12 +1008,12 @@ fn an_empty_profile_lists_the_installed_mods_off_and_adding_one_without_plugins_
         "Alpha and Delta have plugins"
     );
     let before = f.modlist_bytes("Default");
-    let add = h.get_by_label("Add Alpha to this profile, on");
+    let add = h.get_by_label("Put Alpha in this profile, on");
     assert!(
         add.accesskit_node().is_disabled(),
         "its plugins would stay off"
     );
-    h.get_by_label("Add Beta to this profile, on").click();
+    h.get_by_label("Put Beta in this profile, on").click();
     settle(&mut h);
     assert_eq!(lines(&f.modlist_bytes("Default")), ["+Beta"]);
     assert_eq!(calls_with(&held, &["mods", "adopt"]).len(), 1);
@@ -1102,12 +1144,12 @@ fn a_plain_archive_goes_to_the_review_then_installs_with_a_toast_and_undo_that_t
     assert_eq!(f.modlist()[0], "+Fresh-77-1-0-2-1700000000");
     assert!(!has(&h, "Install a mod"), "the dialog is gone");
     // The list is read again after the install: the toast can show a frame before the count follows.
-    until(&mut h, "the list with it", |h| has(h, "5 of 5 on"));
+    until(&mut h, "the list with it", |h| has(h, "5 of 5 enabled"));
     until(&mut h, "its facts", |h| has(h, "1.0.2"));
     // The toast's Undo takes the install back, and says so.
     h.get_all_by_label("Undo").last().unwrap().click();
     settle(&mut h);
-    until(&mut h, "the list without it", |h| has(h, "4 of 4 on"));
+    until(&mut h, "the list without it", |h| has(h, "4 of 4 enabled"));
     assert_eq!(f.modlist(), ["+Alpha", "+Beta", "+Gamma", "+Delta"]);
     assert!(
         !f.path("storage/instance/mods/Fresh-77-1-0-2-1700000000")
@@ -2166,7 +2208,7 @@ fn with_late_block(f: &Instance) -> (Harness<'static, App>, Arc<Late>) {
         Picker::with(Arc::new(Answers::new(Reply::Unavailable))),
     );
     h.run_steps(6);
-    until(&mut h, "the rows", |h| has(h, "4 of 4 on"));
+    until(&mut h, "the rows", |h| has(h, "4 of 4 enabled"));
     assert!(
         h.query_all_by_label_contains("could not be told apart")
             .next()

@@ -352,10 +352,38 @@ pub struct Row<'a> {
     pub selected: bool,
 }
 
+/// The space an icon takes before a row's title: the icon's 20 points, its 10 points inset and a gap.
+const ROW_ICON_INSET: f32 = 34.0;
+
+/// The space between a part's title and its sub line on the same line.
+const ROW_PART_GAP: f32 = 10.0;
+
 impl Row<'_> {
     /// Draws the row with `trailing` right-aligned inside it, laid out right to left, and returns the row's
     /// click response.
     pub fn show(self, ui: &mut egui::Ui, trailing: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+        self.draw(ui, None, trailing)
+    }
+
+    /// [`Row::show`] for a part of the page: the icon before the title, and the sub line after the title on the same
+    /// line, as the demo's part rows read ("Raul's Toolbox  This app").
+    pub fn show_part(
+        self,
+        ui: &mut egui::Ui,
+        icon: Icon,
+        trailing: impl FnOnce(&mut egui::Ui),
+    ) -> egui::Response {
+        self.draw(ui, Some(icon), trailing)
+    }
+
+    fn draw(
+        self,
+        ui: &mut egui::Ui,
+        icon: Option<Icon>,
+        trailing: impl FnOnce(&mut egui::Ui),
+    ) -> egui::Response {
+        // The icon's width and the gap after it push the title and the sub line in.
+        let inset = if icon.is_some() { ROW_ICON_INSET } else { 0.0 };
         let display = theme::display(ui.ctx());
         let t = display.tokens();
         let base = theme::base(ui.ctx());
@@ -372,6 +400,7 @@ impl Row<'_> {
             )
         });
         let title_h = title.size().y;
+        let title_w = title.size().x;
         let block_h = title_h
             + sub
                 .as_ref()
@@ -393,21 +422,37 @@ impl Row<'_> {
         let p = ui.painter();
         p.rect_filled(rect, sizes::ROW_RADIUS, fill);
         hc_border(display, p, rect, f32::from(sizes::ROW_RADIUS));
+        if let Some(icon) = icon {
+            icons::paint(
+                p,
+                egui::Rect::from_center_size(
+                    egui::pos2(rect.left() + sizes::ROW_PADDING_X + 10.0, rect.center().y),
+                    egui::vec2(20.0, 20.0),
+                ),
+                icon,
+                t.muted.color(),
+            );
+        }
         let y = rect.center().y - block_h / 2.0;
         p.galley(
-            egui::pos2(rect.left() + sizes::ROW_PADDING_X, y),
+            egui::pos2(rect.left() + sizes::ROW_PADDING_X + inset, y),
             title,
             t.text.color(),
         );
         if let Some(sub) = sub {
-            p.galley(
+            let pos = if icon.is_some() {
+                // A part's sub line sits after its title, on the title's line.
                 egui::pos2(
-                    rect.left() + sizes::ROW_PADDING_X,
+                    rect.left() + sizes::ROW_PADDING_X + inset + title_w + ROW_PART_GAP,
+                    rect.center().y - sub.size().y / 2.0,
+                )
+            } else {
+                egui::pos2(
+                    rect.left() + sizes::ROW_PADDING_X + inset,
                     y + title_h + sizes::ROW_SUB_GAP,
-                ),
-                sub,
-                t.muted.color(),
-            );
+                )
+            };
+            p.galley(pos, sub, t.muted.color());
         }
         // The trailing content runs in a child ui over the row's right end, laid out right to left.
         let inner = egui::Rect::from_min_max(
@@ -1191,7 +1236,7 @@ pub fn action_bar(
     area: egui::Rect,
     t: &theme::Tokens,
     add: impl FnOnce(&mut egui::Ui),
-) {
+) -> Option<egui::Rect> {
     let max_width = (area.width() - 2.0 * crate::layout::ABAR_RIGHT).clamp(0.0, 760.0);
     let rect = egui::Rect::from_min_max(
         egui::pos2(
@@ -1244,8 +1289,9 @@ pub fn action_bar(
         add(inner);
     }
     if prep.content_ui.min_rect().width() > 1.0 {
-        let _ = prep.end(&mut bar);
+        return Some(prep.end(&mut bar).rect);
     }
+    None
 }
 
 /// Height of the page header row (`.phdr`): the icon tile's size.
