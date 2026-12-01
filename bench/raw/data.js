@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796087718163,
+  "lastUpdate": 1796087880895,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18717,6 +18717,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.476679,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19fbca0d6f54d137643d5a52e8f3443ac97b584a",
+          "message": "feat(gui): the Installed page as the demo draws it (#854)\n\n* feat(gui): the Installed page as the demo draws it\n\nThe Installed page has no tabs. The engine's Mods, the generated LOD and Tale of Two Wastelands are groups in the\ndemo's order, ahead of the player's groups. Tale of Two Wastelands lists its five Fallout 3 DLC and the two Mods\nalways on with it, and when it is not installed it offers Install TTW. The Profile chip is not repeated in the\npage header, the filter reads Enabled and Disabled, and the Mod lists and the benchmark stay reachable from the\nbar until Collections and Benchmarks have pages of their own. Mods put in a profile are described as installed,\nnot added.\n\nChecked with the picture harness at 1280 by 720 against the demo pictures, and with the workspace tests.\n\n* fix(gui): keep the collections wording of main on the Mod lists stub\n\n* feat(gui): removing a Mod shows a toast with Undo that restores it\n\n* refactor(gui): the Installed page splits its TTW card and tests the removal in one helper\n\nClippy with -D warnings: drop the Versions tab branch that main no longer has, drop an unused constant,\ndrop an unused .inner, split ttw_card into its parts, and move the removal steps of the Mods test into a helper.\n\n* test(gui): the Versions test draws a frame before it waits for the job the click started\n\nOn Windows the job finished after the assertions ran, so the recorder was empty. Main's Windows gui job fails the same way.",
+          "timestamp": "2026-12-01T02:15:24+01:00",
+          "tree_id": "f17a9df98930a241ad0d9cf3e8551a7da22af703",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/19fbca0d6f54d137643d5a52e8f3443ac97b584a"
+        },
+        "date": 1796087879113,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.6995069999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.622398,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.40837,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.094111,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.936951,
             "unit": "ms"
           }
         ]
