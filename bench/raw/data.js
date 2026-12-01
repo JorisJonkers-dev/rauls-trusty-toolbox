@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796094577968,
+  "lastUpdate": 1796096847796,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19011,6 +19011,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.099098,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d60303209037e4ffb687db154a1ef7818e99ce6",
+          "message": "feat(gui): Side by side is its own page under Mods (#866)\n\n* feat(gui): Side by side is its own page under Mods\n\nThe location pictures move from the Test your setup tab to a Side by side page under Mods, after LOD, as\nin the demo. The page lists the pictures of every profile and each of its versions, so a picture can be\ncompared with one of another profile or another version, each chosen from a menu. A place is chosen from\na menu with a search, Side by side or Single shows one or two pictures, and the zoom buttons and the\nwheel, drag and double-click act on both. The pictures take the height the window leaves, so the page\nfits without scrolling. A picture its set lacks says so, with Take pictures of this version under the\nwords. Take pictures is the page's button, and a failed run says why under the card.\n\nThe Test your setup tab has nothing left on it and is removed, and the Mods bar's stub button for the\npictures goes with it. Number keys open the first ten pages of the sidebar, 1 to 9 and 0; Settings, the\neleventh, has no number key.\n\n* test(gui): the Mods tabs test asserts the labels it reads",
+          "timestamp": "2026-12-01T04:45:31+01:00",
+          "tree_id": "7c02280b61b9afdde6db2b43696ced1ff3fbd794",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0d60303209037e4ffb687db154a1ef7818e99ce6"
+        },
+        "date": 1796096846522,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.981627,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.324605,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.457431,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.131438999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.61799,
             "unit": "ms"
           }
         ]
