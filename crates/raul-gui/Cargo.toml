@@ -57,6 +57,15 @@ png = "=0.18.1"
 nvmod-testkit = { workspace = true }
 ttwright-testkit = { path = "../../components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-testkit = { path = "../../components/lodwright-rs/crates/lodwright-testkit" }
+# The Gherkin features under docs/redesign/features, run against the app (tests/features.rs). Released 2026-04-23,
+# so Cargo's seven-day publish age (.cargo/config.toml) allows it.
+cucumber = "=0.23.0"
+futures = "=0.3.32"
+
+[[test]]
+name = "features"
+path = "tests/features.rs"
+harness = false
 
 [lints]
 workspace = true

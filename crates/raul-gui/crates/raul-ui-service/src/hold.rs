@@ -65,6 +65,16 @@ impl Hold {
         );
     }
 
+    /// Whether the job stands at the line now.
+    #[must_use]
+    pub fn is_parked(&self) -> bool {
+        *self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            == State::Parked
+    }
+
     /// Lets the job go on.
     pub fn release(&self) {
         self.set(State::Released(false));

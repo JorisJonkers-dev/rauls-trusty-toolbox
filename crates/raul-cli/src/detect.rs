@@ -5,19 +5,26 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::PathBuf;
 
-use raul_core::detect::{Game, GameCopy, SearchRoots, detect, inspect};
+use raul_core::context::Context;
+use raul_core::detect::{Game, GameCopy, detect, inspect};
 
 /// The game copies `raul detect` reports: the one in `folder`, or every copy on this machine. The window's direct
 /// job calls the same function.
 #[must_use]
-pub fn copies(folder: Option<&std::path::Path>) -> Vec<GameCopy> {
+pub fn copies_in(folder: Option<&std::path::Path>, ctx: &Context) -> Vec<GameCopy> {
     match folder {
         Some(dir) => inspect(dir).into_iter().collect(),
-        None => detect(&SearchRoots::for_this_machine()),
+        None => detect(&ctx.search_roots()),
     }
 }
 
-pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+/// [`copies_in`] with the person's own folders.
+#[must_use]
+pub fn copies(folder: Option<&std::path::Path>) -> Vec<GameCopy> {
+    copies_in(folder, &Context::default())
+}
+
+pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut json = false;
     let mut folder = None;
     let mut rest = args.iter();
@@ -31,7 +38,7 @@ pub(crate) fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
             other => return crate::usage(err, &format!("unknown option {other}")),
         }
     }
-    let copies = copies(folder.as_deref());
+    let copies = copies_in(folder.as_deref(), ctx);
     let code = if copies.is_empty() {
         crate::FOUND
     } else {
@@ -86,5 +93,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(super::copies(Some(&dir)), Vec::new());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_search_with_no_folder_finds_no_copy_in_an_empty_home() {
+        let home = std::env::temp_dir().join(format!("raul-cli-detect-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let ctx = raul_core::context::Context::new().with_search_home(&home);
+        assert_eq!(super::copies_in(None, &ctx).len(), 0);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

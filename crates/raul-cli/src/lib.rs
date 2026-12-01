@@ -37,6 +37,7 @@ mod version;
 
 pub use config::json_answer as config_answer;
 pub use detect::copies as detect_copies;
+pub use detect::copies_in as detect_copies_in;
 pub use display::answer as display_answer;
 pub use game::answer as game_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
@@ -319,8 +320,8 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         None | Some("help" | "--help" | "-h") => write_or_fail(out, err, HELP),
         Some("--version" | "-V") => version::run(&[], out, err),
         Some("version") => version::run(&args[1..], out, err),
-        Some("detect") => detect::run(&args[1..], out, err),
-        Some("space") => space::run(&args[1..], out, err),
+        Some("detect") => detect::run(ctx, &args[1..], out, err),
+        Some("space") => space::run(ctx, &args[1..], out, err),
         Some("bench") if args.get(1).map(String::as_str) == Some("game") => {
             scene::bench_game(ctx, &args[2..], out, err)
         }

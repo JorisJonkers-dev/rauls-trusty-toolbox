@@ -19,6 +19,7 @@ use super::setup_view::{self, Card};
 use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::dialog::{Dialog, PickList, PickOutcome, PickRow};
 use crate::icons::Icon;
 use crate::layout;
 use crate::picker::{Ask, Reply};
@@ -26,6 +27,7 @@ use crate::stepper;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};
+use raul_core::detect::Game;
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
@@ -171,7 +173,7 @@ crate::texts!(TEXTS {
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
+    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
     TTW_STOPPED = "Stopped. Nothing was installed; Install TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
@@ -334,6 +336,60 @@ enum Job {
 }
 
 /// The name a Browse button goes by in the [`crate::picker::Picker`].
+/// The picker's titles and buttons (the demo's folder dialog, overlays.js).
+const PICK_GAME: &str = "Pick the game folder";
+const PICK_FALLOUT3: &str = "Pick the Fallout 3 folder";
+const PICK_STORAGE: &str = "Pick a storage folder";
+const PICK_TTW: &str = "Pick the TTW installer file";
+const USE_FOLDER: &str = "Use this folder";
+const USE_FILE: &str = "Use this file";
+const OTHER_FOLDER: &str = "Other folder…";
+const OTHER_FILE: &str = "Other file…";
+/// The row of the storage folder the wizard already holds.
+const STORAGE_IN_USE: &str = "Storage folder in use";
+
+/// The rows of the game copies `raul detect` finds for `game`, one per storefront copy.
+fn copy_rows(cx: &PageCx<'_>, game: Game, label: &str) -> Vec<PickRow> {
+    raul_core::detect::detect(&cx.jobs.context().search_roots())
+        .into_iter()
+        .filter(|copy| copy.game == game)
+        .map(|copy| PickRow {
+            name: format!("{label} · {}", copy.storefront),
+            path: copy.path,
+            free: None,
+        })
+        .collect()
+}
+
+/// The rows of the TTW installer files in the Downloads folder.
+fn ttw_rows(cx: &PageCx<'_>) -> Vec<PickRow> {
+    let Some(home) = cx.shell.home.as_ref() else {
+        return Vec::new();
+    };
+    let Ok(read) = std::fs::read_dir(home.join("Downloads")) else {
+        return Vec::new();
+    };
+    let mut rows: Vec<PickRow> = read
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mpi")))
+        .map(|p| PickRow {
+            name: p
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            path: p,
+            free: None,
+        })
+        .collect();
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    rows
+}
+
+/// A volume's free space as the picker draws it: `142 GB free`.
+fn free_gb(bytes: u64) -> String {
+    format!("{} GB free", bytes / 1_000_000_000)
+}
+
 fn tag_of(key: Key) -> &'static str {
     match key {
         Key::NewVegas => "setup.game",
@@ -413,6 +469,12 @@ impl Setup {
 
     /// Opens the system dialog for `key`'s row; the answer comes back through [`Setup::take_picked`].
     fn browse(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        let dialog = self.picker_dialog(cx, key, None);
+        cx.dialogs.open(dialog);
+    }
+
+    /// The system dialog for `key`, for the "Other" row of the picker: it starts where the field's folder is.
+    fn native_ask(&self, cx: &PageCx<'_>, key: Key) -> Ask {
         let current = self
             .state
             .field(key)
@@ -425,7 +487,7 @@ impl Setup {
                 p.parent().map(Path::to_path_buf)
             }
         });
-        let ask = match key {
+        match key {
             Key::NewVegas => Ask::folder(DIALOG_GAME, start_in),
             Key::StorageRoot => Ask::folder(DIALOG_STORAGE, start_in),
             Key::Fallout3 => Ask::folder(DIALOG_FALLOUT3, start_in),
@@ -434,8 +496,66 @@ impl Setup {
                 &["7z", "zip", "rar", "mpi", "ttw"],
                 start_in.or_else(|| cx.shell.home.as_ref().map(|h| h.join("Downloads"))),
             ),
+        }
+    }
+
+    /// The picker for `key` (the demo's "Pick the game folder" and its siblings): the rows the machine offers, with
+    /// `picked` (a folder the person chose with "Other") added and selected.
+    fn picker_dialog(&self, cx: &PageCx<'_>, key: Key, picked: Option<PathBuf>) -> Dialog {
+        let (title, action, other) = match key {
+            Key::NewVegas => (PICK_GAME, USE_FOLDER, OTHER_FOLDER),
+            Key::Fallout3 => (PICK_FALLOUT3, USE_FOLDER, OTHER_FOLDER),
+            Key::StorageRoot => (PICK_STORAGE, USE_FOLDER, OTHER_FOLDER),
+            Key::TtwPackage | Key::Instance => (PICK_TTW, USE_FILE, OTHER_FILE),
         };
-        cx.shell.picker.ask(tag_of(key), ask, cx.repaint.clone());
+        let mut rows = match key {
+            Key::NewVegas => copy_rows(cx, Game::NewVegas, "Fallout: New Vegas"),
+            Key::Fallout3 => copy_rows(cx, Game::Fallout3, "Fallout 3"),
+            Key::StorageRoot => self.storage_rows(cx),
+            Key::TtwPackage | Key::Instance => ttw_rows(cx),
+        };
+        let mut selected = None;
+        if let Some(path) = picked {
+            let name = path.file_name().map_or_else(
+                || path.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+            rows.push(PickRow {
+                name,
+                path,
+                free: None,
+            });
+            selected = Some(rows.len() - 1);
+        }
+        let mut dialog = Dialog::info(tag_of(key), title, Vec::new());
+        dialog.action = Some(action.to_owned());
+        dialog.picks = Some(PickList {
+            rows,
+            selected,
+            other: Some(other.to_owned()),
+        });
+        dialog
+    }
+
+    /// The storage rows: the storage folder in use, then each volume's folder for mods (`RaulsToolbox`), with its
+    /// free space.
+    fn storage_rows(&self, cx: &PageCx<'_>) -> Vec<PickRow> {
+        let mut rows = Vec::new();
+        if let Some(saved) = self.state.storage.saved.as_deref() {
+            rows.push(PickRow {
+                name: STORAGE_IN_USE.to_owned(),
+                path: PathBuf::from(saved),
+                free: None,
+            });
+        }
+        for volume in cx.jobs.context().volumes() {
+            rows.push(PickRow {
+                name: volume.name,
+                path: volume.mount.join("RaulsToolbox"),
+                free: Some(free_gb(volume.free_bytes)),
+            });
+        }
+        rows
     }
 
     /// Takes the answers of the dialogs: a chosen path is saved as if it had been typed; Cancel changes nothing; a
@@ -447,10 +567,19 @@ impl Setup {
             Key::Fallout3,
             Key::TtwPackage,
         ] {
+            match cx.dialogs.take_pick(tag_of(key)) {
+                Some(PickOutcome::Chosen(path)) => self.use_path(cx, key, &path.to_string_lossy()),
+                // "Other": the system dialog opens; what it answers goes back into the picker, selected.
+                Some(PickOutcome::Other) => {
+                    let ask = self.native_ask(cx, key);
+                    cx.shell.picker.ask(tag_of(key), ask, cx.repaint.clone());
+                }
+                None => {}
+            }
             match cx.shell.picker.take(tag_of(key)) {
                 Some(Reply::Chosen(path)) => {
-                    let path = path.to_string_lossy().into_owned();
-                    self.use_path(cx, key, &path);
+                    let dialog = self.picker_dialog(cx, key, Some(path));
+                    cx.dialogs.open(dialog);
                 }
                 Some(Reply::Unavailable) if !self.extras.typed.contains(&key) => {
                     self.extras.typed.push(key);
@@ -872,16 +1001,23 @@ impl Setup {
                     match &result {
                         Ok(out) => match parse_detect(&out.stdout, game) {
                             Ok(found) => {
-                                // Find fills the field only while it holds nothing typed; Next or leaving the
-                                // field saves it.
+                                // Find fills the field only while it holds nothing typed.
+                                let mut filled = false;
                                 if let (Some(path), Some(f)) = (&found, self.state.field_mut(key))
                                     && !f.changed()
                                     && f.save != Save::Saving
                                 {
                                     f.draft.clone_from(path);
                                     f.save = Save::Idle;
+                                    filled = true;
                                 }
                                 self.state.found = Some(found);
+                                // A copy found here is saved as it is found: the row reads Found and Next is enabled
+                                // (the demo), instead of waiting for the field to lose focus, which Next cannot cause
+                                // while it is disabled.
+                                if filled {
+                                    self.save(cx, key);
+                                }
                             }
                             Err(_) => self.state.find_failed = Some(failure_of(out)),
                         },
@@ -1068,6 +1204,9 @@ impl Setup {
                 }
             }
             Step::Ttw => {
+                // TTW checks the room the storage folder has, so it reads the space too: a person who resumes here
+                // never saw the Storage step.
+                let room_unread = s.space == Fetch::Idle;
                 let looking = idle
                     && s.ttw == Choice::Undecided
                     && s.fallout3.saved.is_none()
@@ -1080,6 +1219,9 @@ impl Setup {
                 }
                 if package {
                     self.find_package(cx);
+                }
+                if room_unread {
+                    self.read_space(cx);
                 }
             }
             _ => {}
@@ -3240,14 +3382,22 @@ mod tests {
 
     /// Presses Browse and waits for the dialog's answer, which comes from a thread of its own and is no job, so
     /// [`settle`] does not wait for it; then lets what the answer started finish.
+    /// Browse opens the picker dialog; its "Other folder…" row opens the system dialog, and a folder it answers is
+    /// selected in the picker dialog again, where "Use this folder" saves it.
     fn browse(h: &mut Harness<'static, App>) {
         h.run_steps(2);
         h.get_by_label(BROWSE).click();
+        h.run_steps(2);
+        h.get_by_label(OTHER_FOLDER).click();
         h.run_steps(2);
         crate::picker::fake::until_answered(|| {
             h.run_steps(1);
             h.state_mut().shell_mut().picker.is_open()
         });
+        settle(h);
+        if h.query_by_label(USE_FOLDER).is_some() {
+            h.get_by_label(USE_FOLDER).click();
+        }
         settle(h);
     }
 

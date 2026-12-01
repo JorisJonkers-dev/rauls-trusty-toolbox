@@ -289,10 +289,26 @@ fn dialog_answered(h: &mut Harness<'static, App>) {
 }
 
 /// Presses the `nth` Browse of the page, waits for the dialog's answer and lets what it started finish.
+/// Browse opens the picker dialog first: its "Other" row opens the system dialog, and the folder or file it answers is
+/// selected in the picker dialog, where its "Use" button saves it.
 fn browse(h: &mut Harness<'static, App>, nth: usize) {
     h.get_all_by_label(BROWSE).nth(nth).unwrap().click();
     h.run_steps(2);
+    for other in ["Other folder…", "Other file…"] {
+        if h.query_by_label(other).is_some() {
+            h.get_by_label(other).click();
+            h.run_steps(2);
+            break;
+        }
+    }
     dialog_answered(h);
+    settle(h);
+    for use_it in ["Use this folder", "Use this file"] {
+        if h.query_by_label(use_it).is_some() {
+            h.get_by_label(use_it).click();
+            break;
+        }
+    }
     settle(h);
 }
 
@@ -824,6 +840,9 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
         .last()
         .unwrap()
         .click();
+    settle(&mut h);
+    // Setup starts over only when the confirmation says so.
+    h.get_by_label("Start setup again").click();
     settle(&mut h);
     assert_eq!(h.state().view(), View::Flow(Flow::Setup));
     assert!(has(&h, START), "Welcome again");

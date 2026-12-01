@@ -91,6 +91,9 @@ crate::texts!(TEXTS {
     MARK_NOT_SAVED = "Not saved";
     RUN_SETUP = "Start setup again…";
     RUN_SETUP_NOTE = "Forgets every choice and profile change, then runs setup from the start.";
+    RUN_SETUP_TITLE = "Start setup again?";
+    RUN_SETUP_BODY = "Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.";
+    RUN_SETUP_ACTION = "Start setup again";
     OPEN_ABOUT = "About and notices";
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
@@ -181,6 +184,8 @@ crate::errors!(ERRORS {
 
 /// The id of the dialog that asks whether to remove the Nexus key.
 const NEXUS_REMOVE_DIALOG: &str = "settings-nexus-remove";
+/// The confirmation of Start setup again (Advanced).
+const RUN_SETUP_DIALOG: &str = "settings-run-setup";
 /// The page of Nexus Mods where a person makes an API key.
 const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api";
 
@@ -707,6 +712,11 @@ impl Settings {
             if report {
                 self.bug.open();
             }
+            // The confirmation of Start setup again: setup starts over only when it is confirmed.
+            if cx.dialogs.take_answer(RUN_SETUP_DIALOG) == Some(crate::dialog::Answer::Confirmed) {
+                cx.shell.restart_setup = true;
+                cx.shell.go_to = Some(View::Flow(Flow::Setup));
+            }
             let mut go = false;
             Row {
                 title: RUN_SETUP,
@@ -723,8 +733,15 @@ impl Settings {
                 .clicked();
             });
             if go {
-                cx.shell.restart_setup = true;
-                cx.shell.go_to = Some(View::Flow(Flow::Setup));
+                cx.dialogs.open(crate::dialog::Dialog {
+                    danger: true,
+                    ..crate::dialog::Dialog::confirm(
+                        RUN_SETUP_DIALOG,
+                        RUN_SETUP_TITLE,
+                        RUN_SETUP_BODY,
+                        RUN_SETUP_ACTION,
+                    )
+                });
             }
             let mut open = false;
             Row {
@@ -2575,7 +2592,7 @@ mod tests {
     }
 
     #[test]
-    fn the_start_again_row_leads_to_the_setup_flow() {
+    fn the_start_again_row_asks_first_and_leads_to_the_setup_flow() {
         let exec = Arc::new(Reads::default());
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_ADVANCED);
@@ -2583,6 +2600,13 @@ mod tests {
             .last()
             .unwrap()
             .click();
+        h.run_steps(4);
+        assert!(
+            h.state().dialogs().is_open(),
+            "the confirmation opens first"
+        );
+        assert_ne!(h.state_mut().view(), View::Flow(Flow::Setup));
+        h.get_by_label(RUN_SETUP_ACTION).click();
         h.run_steps(4);
         assert_eq!(h.state_mut().view(), View::Flow(Flow::Setup));
     }
