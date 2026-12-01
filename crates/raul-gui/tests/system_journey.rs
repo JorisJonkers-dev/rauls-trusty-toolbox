@@ -36,8 +36,13 @@ fn mod_plugin() -> Vec<u8> {
 fn assert_first_run_on_disk(instance: &Path, game: &Path) {
     let instance_json = std::fs::read_to_string(instance.join("nvmod-instance.json"))
         .expect("the Instance file is written");
-    assert!(
-        instance_json.contains(&game.display().to_string()),
+    // Compared as the same folder on disk: Windows may spell one path short (RUNNER~1) and the other long.
+    let record: serde_json::Value =
+        serde_json::from_str(&instance_json).expect("the Instance file is JSON");
+    let base = record["base"].as_str().expect("the Instance names a base");
+    assert_eq!(
+        std::fs::canonicalize(base).ok(),
+        std::fs::canonicalize(game).ok(),
         "the Instance must name the real game copy as its base, got: {instance_json}"
     );
     let plugins = std::fs::read_to_string(instance.join("profiles/Default/plugins.txt"))
