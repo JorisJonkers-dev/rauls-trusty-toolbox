@@ -513,16 +513,15 @@ impl Page for Versions {
             }
         }
         self.take_answers(cx);
-        if let Some(id) = self.running {
-            self.toolbox = match cx.jobs.table().get(id) {
-                Some(view) => Pace::Running(
-                    view.total
-                        .filter(|t| *t > 0)
-                        .map(|t| fraction_of(view.done, t)),
-                ),
-                None => Pace::Idle,
-            };
-        }
+        // Nothing runs once the change has answered: the Toolbox pace follows the job under way, or is idle.
+        self.toolbox = match self.running.and_then(|id| cx.jobs.table().get(id)) {
+            Some(view) => Pace::Running(
+                view.total
+                    .filter(|t| *t > 0)
+                    .map(|t| fraction_of(view.done, t)),
+            ),
+            None => Pace::Idle,
+        };
         if matches!(self.parts, Fetch::Idle) {
             self.read_parts();
         }
@@ -1781,7 +1780,8 @@ mod tests {
         let call = wait_for_call(&mut h, &exec, "update download");
         assert_eq!(call, ["update", "download", "--tag", "v0.6.0", "--json"]);
         wait_for_call(&mut h, &exec, "update install");
-        h.run_steps(8);
+        // The install runs in its job after it starts: the page says it is updated only once that job has answered.
+        wait_for_text(&mut h, "Updated to 0.6.0");
         assert!(
             h.query_by_label(UPDATE_ALL).is_some(),
             "the engine update is still out, so the primary action is still Update all"
@@ -1842,6 +1842,17 @@ mod tests {
         for _ in 0..200 {
             h.run_steps(2);
             if h.query_by_label(label).is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    /// Runs frames until a label containing `text` is on screen: a job's answer lands some frames after it finished.
+    fn wait_for_text(h: &mut Harness<'static, App>, text: &str) {
+        for _ in 0..200 {
+            h.run_steps(2);
+            if h.query_by_label_contains(text).is_some() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
