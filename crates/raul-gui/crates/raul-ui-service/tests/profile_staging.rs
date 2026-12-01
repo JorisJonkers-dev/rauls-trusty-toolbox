@@ -48,7 +48,14 @@ impl Synthetic {
         let base_arg = text(s.base.path());
         let instance = s.instance();
         s.expect_ok(&["init", "--base", &base_arg, "--instance", &instance]);
-        s.expect_ok(&["profile", "create", "--instance", &instance, "--name", PROFILE]);
+        s.expect_ok(&[
+            "profile",
+            "create",
+            "--instance",
+            &instance,
+            "--name",
+            PROFILE,
+        ]);
         for file in ["plugins.txt", "loadorder.txt"] {
             write_file(
                 &s.instance_path(),
@@ -192,4 +199,56 @@ fn a_profile_made_by_the_tools_builds_its_lod_without_a_manual_stage() {
         "the LOD build staged the profile itself: {note:?}"
     );
     assert_eq!(code, 0, "{note:?}");
+}
+
+#[test]
+fn a_profile_made_by_the_tools_gets_its_sort_preview_without_a_manual_stage() {
+    let s = Synthetic::new();
+    let rest: Vec<String> = [
+        "--instance",
+        &s.instance(),
+        "--profile",
+        PROFILE,
+        "--masterlist",
+        &s.masterlist(),
+    ]
+    .iter()
+    .map(|w| (*w).to_owned())
+    .collect();
+    let job = direct::for_command_in("sort-preview", &rest, &s.context())
+        .expect("the window's sort preview is a direct job");
+    let spec = JobSpec::new(JobId(1), Action::Sort, Vec::new());
+    let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert!(
+        s.instance_path()
+            .join("staging")
+            .join(PROFILE)
+            .join("data")
+            .is_dir()
+    );
+}
+
+#[test]
+fn a_window_sort_whose_staging_fails_says_why_and_changes_nothing() {
+    let s = Synthetic::new();
+    std::fs::remove_dir_all(s.base.path()).unwrap();
+    let rest: Vec<String> = [
+        "--instance",
+        &s.instance(),
+        "--profile",
+        PROFILE,
+        "--masterlist",
+        &s.masterlist(),
+        "--apply",
+    ]
+    .iter()
+    .map(|w| (*w).to_owned())
+    .collect();
+    let job = direct::for_command_in("sort-apply", &rest, &s.context())
+        .expect("the window's sort is a direct job");
+    let spec = JobSpec::new(JobId(1), Action::Sort, Vec::new());
+    let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+    assert_ne!(out.code, Some(0), "{}", out.stderr);
+    assert!(!s.instance_path().join("staging").join(PROFILE).exists());
 }

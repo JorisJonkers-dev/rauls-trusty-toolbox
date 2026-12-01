@@ -192,11 +192,14 @@ fn estimate_of(
         Err(why) => return Err(Refusal::Usage(format!("{why}\n{USAGE_LINE}"))),
     };
     let (instance, profile) = open_for(ctx, "estimate", flags.instance, flags.profile.as_deref())?;
-    raul_core::staging::ensure_staged(&instance.root, Some(&profile)).map_err(|why| {
-        Refusal::Refused {
-            verb: "estimate",
-            why,
-        }
+    raul_core::staging::ensure_staged(
+        &instance.root,
+        Some(&profile),
+        &nvmod_api::CancelToken::new(),
+    )
+    .map_err(|why| Refusal::Refused {
+        verb: "estimate",
+        why,
     })?;
     let doc = lod::estimate(&instance, &profile).map_err(|why| Refusal::Refused {
         verb: "estimate",
@@ -298,8 +301,12 @@ fn plan_of(ctx: &Context, args: &[String]) -> Result<(bool, String, lod::Plan), 
         Err(why) => return Err(Refusal::Usage(format!("{why}\n{USAGE_LINE}"))),
     };
     let (instance, profile) = open_for(ctx, "plan", flags.instance, flags.profile.as_deref())?;
-    raul_core::staging::ensure_staged(&instance.root, Some(&profile))
-        .map_err(|why| Refusal::Refused { verb: "plan", why })?;
+    raul_core::staging::ensure_staged(
+        &instance.root,
+        Some(&profile),
+        &nvmod_api::CancelToken::new(),
+    )
+    .map_err(|why| Refusal::Refused { verb: "plan", why })?;
     let plan = lod::plan(&instance, &profile, &flags.worlds, flags.allow_in_repo)
         .map_err(|why| Refusal::Refused { verb: "plan", why })?;
     Ok((flags.json, profile, plan))
@@ -382,7 +389,11 @@ impl LodJob {
         err: &mut dyn Write,
     ) -> (u8, Option<String>) {
         let Self { request: req, json } = self;
-        if let Err(why) = raul_core::staging::ensure_staged(&req.instance, req.profile.as_deref()) {
+        if let Err(why) = raul_core::staging::ensure_staged(
+            &req.instance,
+            req.profile.as_deref(),
+            &nvmod_api::CancelToken::new(),
+        ) {
             let _ = writeln!(err, "raul lod generate: {why}");
             return (crate::FAILED, Some(why));
         }

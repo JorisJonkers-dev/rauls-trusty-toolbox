@@ -27,11 +27,16 @@ pub fn is_staged(instance: &Path, profile: Option<&str>) -> bool {
 /// Builds the Staging tree of `profile` when it is missing, as `stage` does, and does nothing when it is there.
 ///
 /// A folder that is not an Instance, and a profile that does not resolve, are left alone: the command that asked
-/// reports those in its own words. The caller holds the Instance lock when it writes.
+/// reports those in its own words. The caller holds the Instance lock when it writes; a cancelled token stops the
+/// staging at its next safe point and is reported as "cancelled".
 ///
 /// # Errors
 /// The reason the staging was refused or failed, in plain words.
-pub fn ensure_staged(instance: &Path, profile: Option<&str>) -> Result<(), String> {
+pub fn ensure_staged(
+    instance: &Path,
+    profile: Option<&str>,
+    cancel: &CancelToken,
+) -> Result<(), String> {
     let Ok(opened) = NvmodInstance::open_read_only(instance) else {
         return Ok(());
     };
@@ -47,7 +52,7 @@ pub fn ensure_staged(instance: &Path, profile: Option<&str>) -> Result<(), Strin
         copy: false,
         full: false,
     };
-    match nvmod_api::stage::stage(&request, &mut NoProgress, &CancelToken::new()) {
+    match nvmod_api::stage::stage(&request, &mut NoProgress, cancel) {
         Ok(Outcome::Done(_)) => Ok(()),
         Ok(Outcome::Cancelled) => Err("cancelled".to_owned()),
         Err(e) => Err(e.summary),
@@ -86,16 +91,47 @@ mod tests {
     fn a_profile_without_a_staging_tree_gets_one_and_then_keeps_it() {
         let (_base, _dir, root) = instance();
         assert!(!is_staged(&root, Some("Made")));
-        ensure_staged(&root, Some("Made")).unwrap();
+        ensure_staged(&root, Some("Made"), &CancelToken::new()).unwrap();
         assert!(is_staged(&root, Some("Made")));
-        ensure_staged(&root, Some("Made")).unwrap();
+        ensure_staged(&root, Some("Made"), &CancelToken::new()).unwrap();
         assert!(is_staged(&root, Some("Made")));
+    }
+
+    #[test]
+    fn a_profile_that_does_not_resolve_is_left_to_the_command_that_asked() {
+        let (_base, _dir, root) = instance();
+        assert_eq!(
+            ensure_staged(&root, Some("Nope"), &CancelToken::new()),
+            Ok(())
+        );
+        assert!(!is_staged(&root, Some("Nope")));
+    }
+
+    #[test]
+    fn a_cancelled_staging_says_so_and_builds_nothing() {
+        let (_base, _dir, root) = instance();
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        assert_eq!(
+            ensure_staged(&root, Some("Made"), &cancel),
+            Err("cancelled".to_owned())
+        );
+        assert!(!is_staged(&root, Some("Made")));
+    }
+
+    #[test]
+    fn a_staging_that_fails_says_why_and_builds_nothing() {
+        let (base, _dir, root) = instance();
+        std::fs::remove_dir_all(base.path()).unwrap();
+        let why = ensure_staged(&root, Some("Made"), &CancelToken::new()).unwrap_err();
+        assert!(!why.is_empty(), "a failure names its reason");
+        assert!(!is_staged(&root, Some("Made")));
     }
 
     #[test]
     fn a_folder_that_is_not_an_instance_is_left_to_the_command_that_asked() {
         let dir = TempDir::new("staging-core-none");
         assert!(!is_staged(dir.path(), None));
-        assert_eq!(ensure_staged(dir.path(), None), Ok(()));
+        assert_eq!(ensure_staged(dir.path(), None, &CancelToken::new()), Ok(()));
     }
 }

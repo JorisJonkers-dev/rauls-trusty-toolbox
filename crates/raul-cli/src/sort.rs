@@ -70,10 +70,11 @@ pub(crate) fn stage_first(args: &[String], err: &mut dyn Write) -> Result<(), u8
             return Err(crate::REFUSED);
         }
     };
-    raul_core::staging::ensure_staged(&root, profile.as_deref()).map_err(|why| {
-        let _ = writeln!(err, "raul sort: {why}");
-        crate::FAILED
-    })
+    raul_core::staging::ensure_staged(&root, profile.as_deref(), &nvmod_api::CancelToken::new())
+        .map_err(|why| {
+            let _ = writeln!(err, "raul sort: {why}");
+            crate::FAILED
+        })
 }
 
 /// The word after `flag` in `args`, if there is one.

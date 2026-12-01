@@ -1018,7 +1018,7 @@ pub fn sort(request: &nvmod_api::loadorder::SortRequest, source: &MasterlistSour
             request.masterlist = file;
             stored = note;
         }
-        raul_core::staging::ensure_staged(&request.instance, request.profile.as_deref())
+        raul_core::staging::ensure_staged(&request.instance, request.profile.as_deref(), cancel)
             .map_err(|why| JobError::new(ErrorKind::Refused, "sort", why))?;
         Ok(
             match nvmod_api::loadorder::sort(&request, progress, cancel)? {
