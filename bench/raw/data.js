@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796114923158,
+  "lastUpdate": 1796115618426,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19599,6 +19599,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.295496,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e656239dc83ccf0526076e96ff4415ca1885f5bf",
+          "message": "fix(update): a build from the source tree is not compared with the releases (#875)\n\n* fix(update): a build from the source tree is not compared with the releases\n\nThe workspace keeps the placeholder version 0.0.0 on main; only the release workflows stamp the tag's version into\nit. A build from the source tree therefore reported 0.0.0 and was offered every release as an update. Such a build\nis now reported as a development build: `raul update check` fetches nothing and offers nothing, and `update download`\nrefuses in plain words. Only 0.0.0 counts; a pre-release of a real version still compares as before.\n\nThe release smoke test now also runs the macOS tarball's program and checks that it reports the tag's version, as\nit already did for the dmg, the .deb, the AppImage, the portable zip and the installer.\n\n* test(update): a development build does not ask curl, and the failing-curl case stays covered in the runner tests\n\nThe update check answers for a build from the source tree without fetching, so the CLI tests that expected curl to run\nfor it now check that curl is not started and that no release is offered. The failing-curl case is the runner's\n(raul-core) and keeps its coverage there.\n\n* fix(update): the development-build refusal comes first and its tests run\n\nThe download refusal sat after the check that an install can be updated at all, so a build from the source tree never\nreached it and its lines had no test. It now comes first, and the update-flow test checks it. The CLI test that checks\na development build does not ask curl had lost its test attribute.\n\n* ci: run the checks",
+          "timestamp": "2026-12-01T09:54:34+01:00",
+          "tree_id": "a6f249e099db346685a6ddc91b3c97473b2157fa",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e656239dc83ccf0526076e96ff4415ca1885f5bf"
+        },
+        "date": 1796115616577,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.390784,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.101412,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 28.063267999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.777006,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.856045,
             "unit": "ms"
           }
         ]
