@@ -179,16 +179,42 @@ fn first_run(sandbox: &isolate::Sandbox, ttw: bool) -> Done {
         press(&mut h, TTW_SKIP);
         go(&mut h, NEXT_NO_TTW, "Pick a starting profile");
     }
-    // Profile: Empty, so nothing is downloaded.
+    // Profile: Empty, so nothing is downloaded. Its card names the profile `My profile`.
     h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
         .click();
     settle(&mut h);
     go(&mut h, NEXT, "First LOD");
     press(&mut h, LATER);
     go(&mut h, NEXT, "You're set.");
+    assert!(
+        has(&h, FIRST_NAME),
+        "the Done step shows the profile {FIRST_NAME:?}"
+    );
     press(&mut h, FINISH);
     assert_eq!(h.state().view(), View::Page(PageId::Home), "Home");
     Done { h, world, instance }
+}
+
+/// The name the Profile step's Empty card gives the first profile, as the Done step and the top bar show it.
+const FIRST_NAME: &str = "My profile";
+
+/// The profile the Instance has is the one the wizard named: its `selected_profile` and its `profiles/` folder carry
+/// the name the top bar shows on Home.
+fn assert_profile_agrees(done: &Done) {
+    let json = std::fs::read_to_string(done.instance.join("nvmod-instance.json"))
+        .expect("the Instance file is written");
+    let file = serde_json::from_str::<serde_json::Value>(&json).expect("the Instance file is JSON");
+    let top_bar = done.h.state().profiles().active().name.clone();
+    assert_eq!(top_bar, FIRST_NAME, "the top bar shows the named profile");
+    assert_eq!(
+        file["selected_profile"].as_str(),
+        Some(top_bar.as_str()),
+        "the Instance selects the profile the top bar shows"
+    );
+    assert!(
+        done.instance.join("profiles").join(&top_bar).is_dir(),
+        "the Instance has the profile folder {top_bar:?}"
+    );
 }
 
 /// The base of the Instance is the game copy the wizard found.
@@ -262,6 +288,7 @@ fn wizard_with_ttw_then_load_order_sort_and_lod_build() {
         |sandbox| {
             let mut done = first_run(sandbox, true);
             assert_base_is_the_game(&done.instance, done.world.game());
+            assert_profile_agrees(&done);
             sort_then_build_lod(&mut done.h);
             assert!(
                 done.instance.join("staging").is_dir(),
@@ -286,6 +313,7 @@ fn wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging() 
         |sandbox| {
             let mut done = first_run(sandbox, false);
             assert_base_is_the_game(&done.instance, done.world.game());
+            assert_profile_agrees(&done);
             assert_eq!(done.h.state().profiles().active().name, "My profile");
             done.h
                 .get_all_by_label(msg::PAGE_LOAD_ORDER)

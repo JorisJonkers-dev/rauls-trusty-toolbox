@@ -37,6 +37,7 @@ use raul_ui_model::pages::lod::{
 };
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
+use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
@@ -102,7 +103,7 @@ crate::texts!(TEXTS {
     NEXUS_PASTE = "Paste your key";
     NEXUS_SAVE = "Save";
     NEXUS_GET = "Get your key";
-    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can install it later from Mods.";
+    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can install it later from Installed.";
     TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
     TITLE_LOD = "First LOD";
@@ -169,11 +170,11 @@ crate::texts!(TEXTS {
     TTW_CANCEL = "Cancel";
     TTW_TRY_AGAIN = "Try TTW again";
     BAN_TTW_ADDED = "TTW installed";
-    BAN_TTW_ADDED_BODY = "It is in Mods now, with its plugins on.";
+    BAN_TTW_ADDED_BODY = "It shows in Installed, pinned at the top.";
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
+    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Installed.";
     TTW_STOPPED = "Stopped. Nothing was installed; Install TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
@@ -1060,7 +1061,13 @@ impl Setup {
                     });
                     match read {
                         Ok((profile, mods)) => {
-                            let mods = mods.iter().filter(|m| !m.separator && m.installed).count();
+                            // The TTW this setup installed is not a Mod the profile had before the wizard.
+                            let added_here = self.state.want_ttw();
+                            let mods = mods
+                                .iter()
+                                .filter(|m| !m.separator && m.installed)
+                                .filter(|m| !(added_here && m.name == TTW_MOD))
+                                .count();
                             let active = cx.shell.active_profile.clone();
                             self.state
                                 .existing_read(Existing { profile, mods }, &active);
@@ -2358,9 +2365,7 @@ impl Setup {
             (Mark::Unset, ST_NOT_ADDED)
         };
         done_row(ui, &t, ROW_DONE_TTW, |ui| mark(ui, &t, m, word));
-        let name = s
-            .profile_name()
-            .unwrap_or_else(|_| FIRST_PROFILE.to_owned());
+        let name = s.named_profile(&cx.shell.active_profile);
         done_row(ui, &t, ROW_DONE_PROFILE, |ui| {
             let _ = widgets::tag_icon(ui, widgets::Tone::Neutral, Some(Icon::User), &name);
         });

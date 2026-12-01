@@ -898,6 +898,17 @@ impl State {
         self.starting != Starting::Keep && !self.profile_has_mods()
     }
 
+    /// The name the first profile has once the wizard is done, as the Done step and the top bar show it: the name
+    /// the Profile step gave it when the wizard renames it, else the name the profile already has (`active_name`).
+    #[must_use]
+    pub fn named_profile(&self, active_name: &str) -> String {
+        if self.renames_profile() {
+            self.profile_name().unwrap_or_else(|_| FIRST_PROFILE.to_owned())
+        } else {
+            active_name.to_owned()
+        }
+    }
+
     /// The Profile was read: a profile with Mods stays as it is unless the player picked a card.
     pub fn existing_read(&mut self, existing: Existing, active_name: &str) {
         let has_mods = existing.mods > 0;
@@ -1115,6 +1126,22 @@ mod tests {
         s.instance_step = InstanceStep::Made;
         assert!(s.advance());
         assert_eq!(s.step, Step::Ttw);
+    }
+
+    #[test]
+    fn the_done_step_names_the_profile_the_instance_has() {
+        let mut s = at(Step::Profile);
+        s.profile = "My profile".into();
+        s.starting = Starting::Empty;
+        assert_eq!(s.named_profile("Default"), "My profile");
+        s.starting = Starting::Keep;
+        assert_eq!(s.named_profile("Default"), "Default");
+        s.starting = Starting::Empty;
+        s.existing = Fetch::Ready(Existing {
+            profile: "Default".into(),
+            mods: 3,
+        });
+        assert_eq!(s.named_profile("Default"), "Default", "a profile with Mods keeps its name");
     }
 
     #[test]
