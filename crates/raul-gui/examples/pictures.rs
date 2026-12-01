@@ -92,7 +92,6 @@ fn main() -> Result<(), String> {
         .into();
     for fixture in pages::fixtures()
         .into_iter()
-        .chain(pages::picture_fixtures())
         .chain(pages::dialog_fixtures())
     {
         let slug = fixture.page.view().slug();

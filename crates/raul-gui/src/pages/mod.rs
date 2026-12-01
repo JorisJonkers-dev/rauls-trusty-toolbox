@@ -362,11 +362,6 @@ pub fn registry() -> Vec<Box<dyn Page>> {
     ]
 }
 
-/// The states only the picture gallery draws: not yet covered by the fit test (see [`setup::picture_fixtures`]).
-pub fn picture_fixtures() -> Vec<Fixture> {
-    setup::picture_fixtures()
-}
-
 /// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
 pub fn dialog_fixtures() -> Vec<Fixture> {
     mods::dialog_fixtures()

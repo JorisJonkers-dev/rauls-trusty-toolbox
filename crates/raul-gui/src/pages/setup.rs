@@ -1884,18 +1884,20 @@ impl Setup {
         };
         let mut save = false;
         widgets::card(ui, |ui| {
-            // Wide: the words beside the key field and its buttons. Narrow: the words on top, the controls under them
-            // in a row that wraps, so nothing reaches past the card.
+            // Wide: the words beside the key field and its buttons. Narrow: the words on top, the field across the
+            // card and the buttons under it, so nothing reaches past the card.
             if ui.available_width() >= NEXUS_ROW_WIDE {
                 ui.horizontal(|ui| {
                     nexus_words(ui, &t, hint);
-                    save = self.nexus_controls(ui, busy);
+                    save = self.nexus_field(ui, busy, NEXUS_FIELD_WIDE);
+                    save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
                 });
             } else {
                 ui.vertical(|ui| {
                     nexus_words(ui, &t, hint);
-                    ui.horizontal_wrapped(|ui| {
-                        save = self.nexus_controls(ui, busy);
+                    save = self.nexus_field(ui, busy, ui.available_width());
+                    ui.horizontal(|ui| {
+                        save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
                     });
                 });
             }
@@ -1908,23 +1910,14 @@ impl Setup {
         }
     }
 
-    /// The key field and its Save and Get buttons; true when Save was pressed (or Enter in the field).
-    fn nexus_controls(&mut self, ui: &mut egui::Ui, busy: bool) -> bool {
+    /// The masked key field, `width` wide; true when Enter was pressed in it.
+    fn nexus_field(&mut self, ui: &mut egui::Ui, busy: bool, width: f32) -> bool {
         let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
             .password(true)
             .hint_text(NEXUS_PASTE)
-            .desired_width(200.0);
+            .desired_width(width);
         let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
-        let mut save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let typed = !self.nexus.draft.is_empty();
-        if widgets::bar_button(ui, !busy && typed, ButtonKind::Primary, None, NEXUS_SAVE).clicked()
-        {
-            save = true;
-        }
-        if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET).clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(NEXUS_KEY_PAGE));
-        }
-        save
+        response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
     }
 
     /// Starts `op` on the Nexus key: a read, a save or a check (docs/adr/0024). The same jobs the Settings page runs.
@@ -2407,9 +2400,22 @@ fn runs_on_engine(instance: &str) -> bool {
         .is_some_and(|record| record["target"] == "nv-rs")
 }
 
-/// The name of a step in the step bar.
 /// The width from which the Nexus key row keeps its words and controls side by side.
 const NEXUS_ROW_WIDE: f32 = 560.0;
+/// The key field of the wide Nexus row.
+const NEXUS_FIELD_WIDE: f32 = 200.0;
+
+/// The Save and Get buttons of the Nexus key row; true when Save was pressed.
+fn nexus_buttons(ui: &mut egui::Ui, busy: bool, empty: bool) -> bool {
+    let mut save = false;
+    if widgets::bar_button(ui, !busy && !empty, ButtonKind::Primary, None, NEXUS_SAVE).clicked() {
+        save = true;
+    }
+    if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET).clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(NEXUS_KEY_PAGE));
+    }
+    save
+}
 
 /// The label and the hint of the Nexus key row.
 fn nexus_words(ui: &mut egui::Ui, t: &Tokens, hint: &str) {
@@ -2419,6 +2425,7 @@ fn nexus_words(ui: &mut egui::Ui, t: &Tokens, hint: &str) {
     });
 }
 
+/// The name of a step in the step bar.
 fn rail_name(step: Step) -> &'static str {
     match step {
         Step::Welcome => RAIL_WELCOME,
@@ -2650,65 +2657,6 @@ fn beautiful_plan() -> ListPlan {
 /// The estimate the LOD step shows in a fixture.
 fn fixture_estimate() -> Option<Estimate> {
     parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":1500,"threads":8}"#).ok()
-}
-
-/// The states the tests run.
-#[allow(clippy::too_many_lines)]
-/// The Mods step's states, for the picture gallery only (`examples/pictures`). They are not in [`fixtures`] yet: the
-/// Mods step's body does not fit the smallest window (its width comes from the Nexus key row and the four counts),
-/// and the fit test covers every fixture of [`fixtures`].
-pub fn picture_fixtures() -> Vec<Fixture> {
-    let file = "/users/player/.config/raul/config.toml";
-    let config = Config::with(
-        file,
-        &[
-            (Key::NewVegas, "/games/steamapps/common/Fallout New Vegas"),
-            (Key::StorageRoot, "/users/player/raul-storage"),
-            (Key::Instance, "/users/player/raul-storage/instance"),
-        ],
-    );
-    let base = State {
-        game_info: Some(GameInfo {
-            version: Some("1.4.0.525".into()),
-            missing_dlc: Vec::new(),
-        }),
-        ..State::opened(config, None)
-    };
-    let made = State {
-        instance_step: InstanceStep::Made,
-        space: Fetch::Ready(180 * GB),
-        list_plan: Fetch::Ready(beautiful_plan()),
-        ..base.clone()
-    };
-    let at = |step: Step, s: &State| Setup::with(State { step, ..s.clone() });
-    let lod_at = |s: &State| {
-        Setup::with(State {
-            step: Step::Lod,
-            ..s.clone()
-        })
-        .with_quality(Some(Preset::High), fixture_estimate())
-    };
-    vec![
-        fx("mods", at(Step::Mods, &made)),
-        fx(
-            "mods-installing",
-            at(
-                Step::Mods,
-                &State {
-                    list_install: Fetch::Loading,
-                    ..made.clone()
-                },
-            ),
-        ),
-        fx(
-            "lod-mods-later",
-            lod_at(&State {
-                mods_later: true,
-                far: Far::Later,
-                ..made.clone()
-            }),
-        ),
-    ]
 }
 
 /// The setup wizard's fixtures: every step in its states, which the fit and layout tests cover.
@@ -2981,6 +2929,25 @@ pub fn fixtures() -> Vec<Fixture> {
                 ..made.clone()
             }),
         ),
+        fx("mods", at(Step::Mods, &made)),
+        fx(
+            "mods-installing",
+            at(
+                Step::Mods,
+                &State {
+                    list_install: Fetch::Loading,
+                    ..made.clone()
+                },
+            ),
+        ),
+        fx(
+            "lod-mods-later",
+            lod_at(&State {
+                mods_later: true,
+                far: Far::Later,
+                ..made.clone()
+            }),
+        ),
         fx("done", Setup::with(done)),
         fx(
             "done-skipped",
@@ -3029,6 +2996,42 @@ mod tests {
     const LIST_PLAN: &str = r#"{"list":"beautiful","profile":"Default","dry_run":true,"present":0,"steps":[{"position":0,"id":"a","name":"A","archive":"a.7z","place":"top","enabled":true,"result":"would-install","why":null}],"missing":[{"id":"b"},{"id":"c"}],"elsewhere":[],"sort":null}"#;
 
     /// Answers each command as `raul` does on success and records them.
+    /// A keyring with no key in it: the Nexus key row reads and saves here, not on the machine's keychain.
+    struct NoKey;
+
+    impl raul_core::nexus::KeyStore for NoKey {
+        fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+            Ok(None)
+        }
+        fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+        fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+    }
+
+    /// A network that never answers: a test does not reach Nexus.
+    struct Offline;
+
+    impl raul_core::nexus::Transport for Offline {
+        fn send(
+            &self,
+            _: &raul_core::nexus::Request,
+        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+            Err(raul_core::nexus::TransportError("offline in tests".into()))
+        }
+    }
+
+    /// The Nexus side of a test window: [`NoKey`] and [`Offline`].
+    fn nexus_offline() -> raul_ui_service::nexus::NexusDeps {
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(NoKey),
+            transport: Arc::new(Offline),
+            env: None,
+        }
+    }
+
     #[derive(Default)]
     struct Script {
         calls: Mutex<Vec<Vec<String>>>,
@@ -3147,7 +3150,9 @@ mod tests {
     fn harness_with(state: State, exec: &Arc<Script>, picker: Picker) -> Harness<'static, App> {
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(state)),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(nexus_offline()),
         );
         app.shell_mut().picker = picker;
         let mut h = Harness::builder()
@@ -3687,7 +3692,9 @@ mod tests {
         );
         let app = App::fixture(
             Fixture::new("lod", page),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(nexus_offline()),
         );
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
@@ -3923,7 +3930,9 @@ mod tests {
         });
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(ttw_state())),
-            Jobs::new(gate.clone()).scripted(SCRIPTED),
+            Jobs::new(gate.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(nexus_offline()),
         );
         app.shell_mut().picker = Picker::default();
         let mut h = Harness::builder()
