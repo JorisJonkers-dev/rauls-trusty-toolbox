@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796149707702,
+  "lastUpdate": 1796153095956,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20187,6 +20187,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.117847,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4321a30ccc3c76689d3bc5451d37733c3861346",
+          "message": "ci(release): one release workflow that builds each package once, with warm caches and pinned AppImage tools (#890)\n\n* ci(release): build each package once, in parallel, and fix the AppImage's AppRun mode\n\nThe Linux package failed in the v0.11.0 release: linuxdeploy's AppImage plugin now refuses an AppRun\nothers cannot execute, and cargo-packager writes it with mode 0764 (0744 after the umask). The job now\nfetches AppRun first with mode 0755; cargo-packager finds it and keeps it.\n\nmacOS built raul in two jobs, then packaged it in a third that waited for both. The package job now\nbuilds both processors in one cargo run and packages it, beside Linux and Windows: one macOS runner\nper release instead of three.\n\nCI no longer builds and tests a release commit again: it changes only CHANGELOG.md and the version\nmanifest, and the run of the commit before it tested the same tree on every system.\n\n* ci(release): cache the GUI workspace's target folder, where raul is built\n\nThe release cache held only the umbrella's ./target, which the release build never writes, so every\nrelease compiled the engine and every crate from nothing (\"No cache found\", 18 minutes on Linux).\n\n* ci(release): one release workflow, AppImage tools pinned, caches on main only\n\n- The package job is inline in release.yml (release-package.yml is gone): one job per system builds\n  raul once, packages it and smoke-tests every file.\n- The AppImage tools cargo-packager fetched from moving continuous releases are fetched at fixed\n  releases and checked against their SHA-256, so an upstream change cannot break a release again.\n- The release build's caches (rust-cache and cargo-packager) are saved on main only.\n- scripts/ci/prune-caches.sh, run after CI and after a release build on main, deletes caches of other\n  refs and every older copy of a cache on main, so the release caches are not evicted between releases.\n- The GUI workflow's cache has its own name (key gui): its job ids collided with ci.yml's.",
+          "timestamp": "2026-12-01T20:22:29+01:00",
+          "tree_id": "fc7fabc177b1fac7ccbad2fa1c0307b8ba6e0142",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e4321a30ccc3c76689d3bc5451d37733c3861346"
+        },
+        "date": 1796153094776,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.542643,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.069234,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 32.128772,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.0956870000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.1442179999999995,
             "unit": "ms"
           }
         ]
