@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796090692806,
+  "lastUpdate": 1796091671173,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18815,6 +18815,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.70794,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd4a2535174597be18679957f424836b44edeaa9",
+          "message": "feat(engine): raul engine status, channel, update and rollback; raul loot rules; What's new per part (#859)\n\n* feat(engine): raul engine status, channel, update and rollback; raul loot rules; What's new per part\n\nThe engine is a program the Toolbox starts and updates by itself (ADR-0026). `raul engine` keeps the engine store in\nthe data folder (one folder per installed engine and a pointer file with the channel, the active and the previous\nengine), installs the newest engine the channel offers (Stable only engines the Toolbox has tested, Rolling the\nnewest), checks the archive against its SHA256SUMS line, asks the unpacked program to describe itself and refuses it\nunless it serves contract major 1 with the required capabilities, then switches the pointer. Go back swaps the\npointer; remove deletes an installed engine that is neither in use nor the one Go back returns to.\n\n`raul loot rules update|status` fetches the pinned LOOT masterlist (checked against its checksum), reads it with\nloot-rs and records when it was updated and how many messages are new. `raul update check` lists each part's\n\"What's new\" from the release body (its `### <part>` sections and bullet lines).\n\nThe window's Parts source reads these commands through the Exec seam (CliParts) and answers with the trait the\nSystem page uses (raul-ui-service parts.rs, the same file as on port-system).\n\n* feat(engine): the Parts report says when LOOT was never updated and what an engine update adds\n\nLootRules.updated_days_ago is an Option (None: never updated) instead of a sentinel. EnginePart gains the update's\nWhat's new lines. `raul engine status --check` reads the offered release's release-manifest.json for its\nrelease_notes; a manifest that cannot be read leaves the offer without notes.\n\n* fix(engine): unpack Windows zips, check the engine on the Instance before switching, refuse changes while the game runs\n\n- engine update unpacks a .zip archive when a release has no .tar.gz (Windows), with the same path checks\n- the engine's own check (engine check --instance) runs on the staged engine, and on an engine already kept, before the pointer switches; a failure keeps the previous engine and says why\n- update, rollback and remove take the Instance lock, so a running game refuses the change; update needs a configured Instance\n- status reports the version of the engine built into the Toolbox (read from nv-rs's release manifest by build.rs), not a label\n- update check lists every release between the running one and the newest, with each one's What's new\n- System page tests for the parts sources, and the fallback of the release notes\n\n* test(parts): compare the recorded calls with an empty list",
+          "timestamp": "2026-12-01T03:18:56+01:00",
+          "tree_id": "dba138d0bb63b008539001092f8b2957960692e9",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fd4a2535174597be18679957f424836b44edeaa9"
+        },
+        "date": 1796091670052,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.271939,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.751814999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.389688,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.153327,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 16.394980999999998,
             "unit": "ms"
           }
         ]
