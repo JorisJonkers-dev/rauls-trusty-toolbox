@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796105480304,
+  "lastUpdate": 1796108220373,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19354,6 +19354,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.095782,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com",
+            "name": "jorisjonkers-dev-agents[bot]",
+            "username": "jorisjonkers-dev-agents[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "474c17b5bfbd4016d30e3a0a0d261564d86d3516",
+          "message": "chore(main): release 0.10.1 (#872)\n\nCo-authored-by: jorisjonkers-dev-agents[bot] <290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-01T07:54:19+01:00",
+          "tree_id": "272b26cef8a20f30879ef91e14846a00edf518a0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/474c17b5bfbd4016d30e3a0a0d261564d86d3516"
+        },
+        "date": 1796108218803,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.616827,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.532701,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.883322,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.1609030000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.226052,
             "unit": "ms"
           }
         ]
