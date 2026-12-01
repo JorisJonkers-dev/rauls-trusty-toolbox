@@ -7,6 +7,7 @@
 #![allow(clippy::needless_pass_by_value)]
 
 pub mod start;
+pub mod start_after;
 
 use super::world::World;
 use cucumber::{given, then, when};
@@ -61,8 +62,12 @@ impl World {
     pub fn press(&mut self, label: &str) {
         self.settle_frames();
         let h = &mut self.win().harness;
-        // The first control with that label: a label can appear on more than one node (a button and its tooltip).
-        if let Some(node) = h.query_all_by_label(label).next() {
+        // A button with that label first, the last one drawn: a label can appear on more than one node (a row and its
+        // button, a button and its tooltip), and the control is the one drawn last.
+        let button = eframe::egui::accesskit::Role::Button;
+        if let Some(node) = h.query_all_by_role_and_label(button, label).last() {
+            node.click();
+        } else if let Some(node) = h.query_all_by_label(label).next() {
             node.click();
         } else {
             h.get_by_label_contains(label).click();

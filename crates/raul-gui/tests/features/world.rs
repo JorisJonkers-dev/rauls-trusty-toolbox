@@ -12,7 +12,7 @@ use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_core::context::{Context, SpaceSeam};
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
-use raul_gui::store::Store;
+use raul_gui::store::{AppState, Store};
 use raul_ui_service::{Exec, InProcessExec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -139,6 +139,10 @@ pub struct World {
     pub window: Option<Window>,
     /// The test situations the feature turned on (by their name in the feature file).
     pub situations: BTreeSet<String>,
+    /// The state the window opens with, when a step set one before the window opened (setup finished, a profile).
+    pub preset: Option<AppState>,
+    /// Whether the Instance of a finished setup has one Mod on (the profile then has a setup to test).
+    pub mod_on: bool,
 }
 
 impl std::fmt::Debug for World {
@@ -156,8 +160,38 @@ impl World {
         if self.window.is_some() {
             return;
         }
+        self.build_window();
+    }
+
+    /// Opens the window on this scenario's world. A preset state (a finished setup) is written first, and the game
+    /// folder is configured as the wizard leaves it when the game was found. A reload builds the window again on the
+    /// same world, whose state file carries over.
+    fn build_window(&mut self) {
+        let game_found = !self.situations.contains("Game folder missing");
+        let preset = self.preset.take();
+        let mod_on = self.mod_on;
         let fixture = self.fixture();
-        let state = Store::at(fixture.path("state").join("state.json"));
+        let path = fixture.path("state").join("state.json");
+        if let Some(preset) = preset {
+            let mut store = Store::at(path.clone());
+            store.save(&preset);
+            if game_found {
+                let game = fixture
+                    .steam_root()
+                    .join("steamapps/common/Fallout New Vegas");
+                fixture.raul(&["config", "set", "game.newvegas", &game.to_string_lossy()]);
+                // A finished setup has its Instance, built from the game, in the storage folder.
+                let instance = fixture.path("storage/instance");
+                nvmod_instance::NvmodInstance::create(&instance, &game)
+                    .expect("the synthetic Instance");
+                fixture.raul(&["config", "set", "instance", &instance.to_string_lossy()]);
+                if mod_on {
+                    write_file(&instance, "profiles/Default/modlist.txt", b"+Mine\n");
+                    write_file(&instance, "mods/Mine/Mine.esp", b"synthetic");
+                }
+            }
+        }
+        let state = Store::at(path);
         let jobs = Jobs::new(Arc::new(fixture.exec()))
             .with_context(fixture.context())
             .with_nexus(no_nexus());
@@ -179,6 +213,13 @@ impl World {
             self.scene = Some(Fixture::new(game_found));
         }
         self.scene.as_ref().expect("the world is made")
+    }
+
+    /// Closes the window and opens it again on the same world, as a reload of the page does.
+    pub fn reload(&mut self) {
+        self.win();
+        self.window = None;
+        self.build_window();
     }
 
     /// The window, which a step needs open.
