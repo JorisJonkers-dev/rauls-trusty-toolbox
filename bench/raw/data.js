@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796083631557,
+  "lastUpdate": 1796087718163,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18668,6 +18668,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.2718,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "306f89fb375e16d688ada3b03e859909d4123eae",
+          "message": "feat(gui): the System page shows the engine, builds, LOOT rules and What's new (#860)\n\n* feat(gui): the System page shows the engine, its builds, the LOOT rules and What's new\n\nThe page shows one merged Toolbox row, Update all (download, then install), the engine row with its update, the engine builds card, the LOOT rules card and the Toolbox's change list. The parts the page reads and changes sit behind a Parts trait in raul-ui-service: Unavailable answers every call in this build, FakeParts answers from the demo's data for the screens and tests. The engine row, builds, LOOT rules and What's new are backed by fakes until the real source lands.\n\n* feat(gui): the System page shows Never updated for the LOOT rules and the engine's What's new\n\nThe LOOT rules say Never updated when they have never been updated. The engine's update card lists what the update adds, one line each, from the Parts source.\n\n* feat(gui): the System page folds each part's change list under its row\n\nThe Toolbox and engine rows are fold rows, so an open change list sits inside its row like the demo's, and the\nshared row spacing holds between the parts. Long change lines wrap instead of reaching past the window. The\nup-to-date fixture has no engine update out, so it announces none. Tests press the part's row button.",
+          "timestamp": "2026-12-01T02:12:50+01:00",
+          "tree_id": "1b1dc5904309da9b509a4a6fdf38a03f848a46a2",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/306f89fb375e16d688ada3b03e859909d4123eae"
+        },
+        "date": 1796087716877,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.892224,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.632329,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 56.039906,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.380938,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.476679,
             "unit": "ms"
           }
         ]
