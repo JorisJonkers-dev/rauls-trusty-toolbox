@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796100175078,
+  "lastUpdate": 1796104176277,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19109,6 +19109,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.036246,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "17e184c16d5d77118bebddc25b056ab3d9608b00",
+          "message": "fix(gui): Update all comes back once no job runs, and the failed-dialog test waits for its message (#867)\n\n* fix(gui): Update all comes back once no job runs\n\nThe Versions page kept the Toolbox pace of a finished job, so Update all stayed hidden after the update answered. The pace now follows only the job under way. The test waits for the page to say it is updated, not for a fixed number of frames.\n\n* test(gui): the failed dialog test waits for the message it checks\n\nThe answer to a dialog that cannot open comes from a thread and is taken on a later frame. The test now waits for the message on screen instead of a fixed number of frames.\n\n* fix(gui): the Toolbox pace goes idle when its change answers, not on every idle frame\n\n* test(gui): the wait for a text runs every line it has\n\n* test(versions): wait on the existing label helper",
+          "timestamp": "2026-12-01T06:46:53+01:00",
+          "tree_id": "c730c55db34bea966cf84920d6529dd1f043814d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/17e184c16d5d77118bebddc25b056ab3d9608b00"
+        },
+        "date": 1796104174756,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.622126,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.387668,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 33.380287,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.157646,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.833342,
             "unit": "ms"
           }
         ]
