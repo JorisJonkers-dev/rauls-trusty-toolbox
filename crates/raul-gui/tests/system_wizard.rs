@@ -37,14 +37,12 @@ fn window(picker: Picker) -> Harness<'static, App> {
             let mut app = App::new(Jobs::real());
             app.shell_mut().picker = picker;
             app.shell_mut().home = home;
-            let app = match Store::standard() {
-                Some(store) => app.with_store(store, &cc.egui_ctx),
-                None => {
-                    raul_gui::set_up(&cc.egui_ctx);
-                    app
-                }
-            };
-            app
+            if let Some(store) = Store::standard() {
+                app.with_store(store, &cc.egui_ctx)
+            } else {
+                raul_gui::set_up(&cc.egui_ctx);
+                app
+            }
         });
     settle(&mut h);
     h
@@ -240,7 +238,7 @@ fn wizard_with_ttw_then_load_order_sort_and_lod_build() {
     isolate::run(
         "wizard_with_ttw_then_load_order_sort_and_lod_build",
         |sandbox| {
-            let mut done = first_run(&sandbox, true);
+            let mut done = first_run(sandbox, true);
             assert_base_is_the_game(&done.instance, done.world.game());
             sort_then_build_lod(&mut done.h);
             assert!(
@@ -265,7 +263,7 @@ fn wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging() 
     isolate::run(
         "wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging",
         |sandbox| {
-            let mut done = first_run(&sandbox, false);
+            let mut done = first_run(sandbox, false);
             assert_base_is_the_game(&done.instance, done.world.game());
             assert_eq!(done.h.state().profiles().active().name, "My profile");
             done.h
