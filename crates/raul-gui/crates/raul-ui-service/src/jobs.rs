@@ -190,6 +190,9 @@ pub fn cancel_job(table: &mut JobTable, id: JobId, handle: &CancelHandle) -> Res
 /// The job event one line of a command's output becomes: the driver commands (`ttw`, `lod generate`) print the
 /// raul-events stream, `setup` its own.
 fn line_event(spec: &JobSpec, line: &str) -> Option<JobEvent> {
+    if let Some(event) = raul_ui_model::events::fill_job_event(spec.id, line) {
+        return Some(event);
+    }
     match raul_ui_model::events::parse_line(line) {
         Ok(parsed) => raul_ui_model::events::to_job_event(spec.id, &parsed, spec.dry_run),
         Err(raul_ui_model::events::LineError::NotAnEvent) => parse_line(line)

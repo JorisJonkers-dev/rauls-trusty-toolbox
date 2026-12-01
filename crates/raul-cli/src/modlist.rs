@@ -89,10 +89,13 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     if verb == "export" {
         return crate::modlist_export::run(ctx, &args[1..], out, err);
     }
+    if verb == "nexus" {
+        return crate::modlist_nexus::run(ctx, &args[1..], out, err);
+    }
     let flags = match verb {
         "list" | "show" | "plan" | "fetch" | "watch" => parse(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export`, `install` or `fill`"
+            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export`, `install`, `fill` or `nexus`"
                 .to_owned(),
         ),
     };
@@ -105,7 +108,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         crate::REFUSED
     };
     if verb == "list" {
-        return list(flags.json, out, err);
+        return list(ctx, flags.json, out, err);
     }
     let Some(name) = flags.list.as_deref() else {
         return crate::usage(err, &format!("modlist {verb} needs a list\n{USAGE_LINE}"));
@@ -153,26 +156,33 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     crate::write_or_fail(out, err, &text)
 }
 
-fn list(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let rows: Vec<(String, String, usize)> = BUNDLED_IDS
-        .iter()
-        .filter_map(|id| bundled(id)?.ok())
-        .map(|l| (l.id, l.name, l.mods.len()))
+fn list(ctx: &Context, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let carried = BUNDLED_IDS.iter().filter_map(|id| bundled(id)?.ok());
+    let rows: Vec<(String, String, usize, bool)> = carried
+        .map(|l| (l.id, l.name, l.mods.len(), true))
+        .chain(
+            crate::modlist_nexus::saved_lists(ctx)
+                .into_iter()
+                .map(|l| (l.id, l.name, l.mods.len(), false)),
+        )
         .collect();
     let text = if json {
         let lists: Vec<_> = rows
             .iter()
-            .map(|(id, name, mods)| json!({ "id": id, "name": name, "mods": mods }))
+            .map(|(id, name, mods, carried)| {
+                json!({ "id": id, "name": name, "mods": mods, "bundled": carried })
+            })
             .collect();
         format!(
             "{}\n",
             serde_json::to_string_pretty(&json!({ "lists": lists })).unwrap_or_default()
         )
     } else {
-        rows.iter().fold(String::new(), |mut s, (id, name, mods)| {
-            let _ = writeln!(s, "{id}: {name}, {mods} Mods");
-            s
-        })
+        rows.iter()
+            .fold(String::new(), |mut s, (id, name, mods, _)| {
+                let _ = writeln!(s, "{id}: {name}, {mods} Mods");
+                s
+            })
     };
     crate::write_or_fail(out, err, &text)
 }

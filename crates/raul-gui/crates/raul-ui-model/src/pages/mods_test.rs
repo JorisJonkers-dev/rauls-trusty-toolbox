@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The toolkit-free state of the stability test card and its log (the Stability tests page, F-TEST-01, F-TEST-06), and the
-//! tabs of the Mods page.
+//! The toolkit-free state of the "Test your setup" tab of the Mods page (F-TEST-01, F-TEST-06): the stability test
+//! card with its states, and the log under it.
 //!
 //! The tab is built from states, not from runs: no command of `raul` or the engine runs a stability test with live
 //! progress yet, so nothing here starts one by itself. The model takes a run's progress and its end from whoever
@@ -27,29 +27,6 @@ pub fn place_count(ttw: bool) -> u32 {
 /// The estimate of a run over `places` places, in minutes (the demo's pace: two places a minute).
 pub fn estimate_minutes(places: u32) -> u32 {
     places.div_ceil(2)
-}
-
-/// The tabs of the Mods page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tab {
-    /// The Mods of the Profile.
-    #[default]
-    ModList,
-    /// Mod lists: choose a list, see its plan and install it.
-    ModLists,
-}
-
-impl Tab {
-    /// Every tab, left to right.
-    pub const ALL: [Tab; 2] = [Tab::ModList, Tab::ModLists];
-
-    /// Its label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Tab::ModList => "Mod list",
-            Tab::ModLists => "Mod lists",
-        }
-    }
 }
 
 /// How far a running stability test is.
@@ -277,8 +254,6 @@ pub fn clock(secs: u64) -> String {
 /// The state of the tab.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct State {
-    /// The tab open on the Mods page.
-    pub tab: Tab,
     /// The running test, if one runs.
     pub running: Option<Progress>,
     /// The last test that ended.
@@ -438,12 +413,6 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_tabs_are_the_mods_tabs_in_order() {
-        let labels: Vec<_> = Tab::ALL.iter().map(|t| t.label()).collect();
-        assert_eq!(labels, ["Mod list", "Mod lists"]);
-    }
 
     fn log() -> Vec<LogLine> {
         vec![

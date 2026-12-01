@@ -24,8 +24,9 @@ use raul_ui_model::pages::versions::{
     rollback_command, status_command, update_command, version_command,
 };
 use raul_ui_model::pages::{Attention, PageId, View};
-use raul_ui_service::Output;
+use raul_ui_service::cli_parts::CliParts;
 use raul_ui_service::parts::{EnginePart, FakeParts, Parts, PartsReport, Unavailable, demo_report};
+use raul_ui_service::{InProcessExec, Output};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -188,9 +189,25 @@ struct Under {
 #[derive(Clone)]
 pub struct PartsSource(Arc<dyn Parts>);
 
+/// The page's parts are read through the `raul` command line in this process: the real source.
 impl Default for PartsSource {
     fn default() -> Self {
-        Self(Arc::new(Unavailable))
+        Self(Arc::new(CliParts::new(InProcessExec::new())))
+    }
+}
+
+impl PartsSource {
+    /// The parts read from `source`.
+    pub fn new(source: Arc<dyn Parts>) -> Self {
+        Self(source)
+    }
+
+    /// The parts as they read now.
+    ///
+    /// # Errors
+    /// The plain words of why they cannot be read.
+    pub fn read(&self) -> Result<PartsReport, String> {
+        self.0.read()
     }
 }
 
@@ -215,6 +232,7 @@ impl Versions {
     pub fn with(state: State) -> Versions {
         Versions {
             state,
+            source: PartsSource(Arc::new(Unavailable)),
             ..Versions::default()
         }
     }

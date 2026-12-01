@@ -202,15 +202,25 @@ fn a_fill_that_installs_runs_the_install_after_the_fetch() {
 }
 
 #[test]
-fn a_fill_with_json_prints_one_document_and_no_text_lines() {
+fn a_fill_with_json_streams_one_event_per_line_and_ends_with_done() {
     let f = Fixture::new("fill-json");
     let out = fill(&f, &["--json", "--no-install"], Some("bad\"key"));
     let stdout = text(&out.stdout);
-    let doc: serde_json::Value = serde_json::from_str(stdout.trim()).expect("one JSON document");
-    assert_eq!(doc["profile"], "Default");
-    assert_eq!(doc["by_hand"].as_array().map(Vec::len), Some(2));
-    assert!(doc["install"].is_null());
-    assert!(!stdout.contains("to fetch"), "{stdout}");
+    let lines: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("every line is one JSON event"))
+        .collect();
+    assert_eq!(
+        lines.first().map(|l| l["event"].clone()),
+        Some("start".into()),
+        "{stdout}"
+    );
+    let done = lines.last().expect("a done line");
+    assert_eq!(done["event"], "done");
+    assert_eq!(done["profile"], "Default");
+    assert_eq!(done["by_hand"].as_array().map(Vec::len), Some(2));
+    assert!(done["install"].is_null());
+    assert!(!stdout.contains("to fetch,"), "{stdout}");
 }
 
 #[test]

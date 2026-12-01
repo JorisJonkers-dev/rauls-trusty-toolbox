@@ -6,7 +6,6 @@
 //! Regenerate (on the LOD page) instead of Remove and Update, it is never checked for updates and its file conflicts
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
-use super::mod_lists::ModLists;
 use super::mods_install::{self as install_panel, Panel};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
@@ -33,7 +32,6 @@ use raul_ui_model::pages::mods::{
     separator_command, undo_command, unlisted_command,
 };
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
-use raul_ui_model::pages::mods_test::Tab;
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{Attention, Flow, PageId, Severity, View};
 use raul_ui_model::toast::UndoTarget;
@@ -143,8 +141,6 @@ crate::texts!(TEXTS {
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
-    MOD_LISTS = "Mod lists";
-    BACK_TO_INSTALLED = "Installed";
     UNDO_HOVER = "Takes back the last change to the mod list.";
     UNDO_ENABLED = "Undo turns {name} off again.";
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
@@ -321,12 +317,8 @@ pub struct Mods {
     asked_group: Option<String>,
     /// The enable changes a group switch still has to make, one command at a time.
     queue: VecDeque<(String, bool)>,
-    /// The tab the Mods page shows.
-    pub(super) tab: Tab,
     /// The Known stable setups of the active profile, as the shell shares them: the chip of the list reads them.
     pub(super) stability: raul_core::stability::Stability,
-    /// The Mod lists tab.
-    pub(super) lists: ModLists,
 }
 
 /// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
@@ -2904,7 +2896,6 @@ impl Page for Mods {
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
         match task {
             Task::InstallMod => {
-                self.tab = Tab::ModList;
                 if self.install.state.phase == InstallPhase::Closed
                     && let Some(instance) = self.state.instance.clone()
                 {
@@ -2913,7 +2904,6 @@ impl Page for Mods {
                 true
             }
             Task::OpenMod(name) => {
-                self.tab = Tab::ModList;
                 self.state.query.clear();
                 self.state.filter = raul_ui_model::pages::mods::Filter::All;
                 self.filter = GroupFilter::All;
@@ -2932,7 +2922,7 @@ impl Page for Mods {
     }
 
     fn holds_profile(&self) -> bool {
-        // An install belongs to the profile it started in until it ends.
+        // A run of the Test tab, or an install, belongs to the profile it started in until it ends.
         self.install.state.busy()
     }
 
@@ -2969,27 +2959,9 @@ impl Page for Mods {
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if matches!(self.tab, Tab::ModLists)
-            && widgets::bar_button(ui, true, ButtonKind::Ghost, None, BACK_TO_INSTALLED).clicked()
-        {
-            self.tab = Tab::ModList;
-        }
-        if self.tab == Tab::ModLists {
-            self.lists.tools(ui, cx);
-            return;
-        }
-        if self.tab == Tab::ModList
-            && widgets::bar_button(ui, true, ButtonKind::Ghost, None, MOD_LISTS).clicked()
-        {
-            // A stub route until Collections has a page of its own: it is not a tab of this page.
-            self.tab = Tab::ModLists;
-        }
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
-        if self.tab != Tab::ModList {
-            return;
-        }
         // The layout runs right to left: the primary pill comes first.
         let install = widgets::bar_button(
             ui,
@@ -3080,12 +3052,6 @@ impl Page for Mods {
         if !self.queue.is_empty() {
             ui.ctx().request_repaint();
         }
-        // The Installed page has no tabs. Versions is its own page; the Mod lists is a stub route from the bar until
-        // Collections has a page of its own.
-        if self.tab == Tab::ModLists {
-            self.lists.ui(ui, cx);
-            return;
-        }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
@@ -3151,7 +3117,6 @@ impl Page for Mods {
                 .iter()
                 .chain(install_panel::PANEL_TEXTS)
                 .chain(super::mods_test::TEXTS)
-                .chain(super::mod_lists::TEXTS)
                 .copied()
                 .collect()
         })
@@ -3163,7 +3128,6 @@ impl Page for Mods {
             ERRORS
                 .iter()
                 .chain(install_panel::PANEL_ERRORS)
-                .chain(super::mod_lists::ERRORS)
                 .copied()
                 .collect()
         })

@@ -4,6 +4,7 @@
 //! fixed flags is on the command line, where any process on the machine could read it.
 
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -59,6 +60,10 @@ pub fn config_for(request: &Request) -> Result<String, TransportError> {
         ))
     };
     let mut config = format!("url = {}\n", quote(&request.url)?);
+    if let Some(body) = &request.body {
+        config.push_str("request = \"POST\"\n");
+        let _ = writeln!(config, "data = {}", quote(body)?);
+    }
     for header in &request.headers {
         config.push_str("header = ");
         config.push_str(&quote(&format!("{}: {}", header.name, header.value))?);
@@ -161,6 +166,7 @@ mod tests {
 
     fn request() -> Request {
         Request {
+            body: None,
             url: "https://api.nexusmods.com/v1/users/validate.json".into(),
             headers: vec![Header {
                 name: "apikey".into(),

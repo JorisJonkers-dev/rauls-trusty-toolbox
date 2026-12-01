@@ -141,8 +141,23 @@ impl Fixture {
             // real archive is covered by the service test with a synthetic one.
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
             (Action::Detect | Action::Space, _) => vec!["--folder", "BASE"],
+            // The bug report zip goes to a folder of the test, never to the working directory.
+            (Action::Report, _) => vec!["-o", "REPORT"],
             // A dry run of the bundled list: the fixture has no archive for any Mod, so nothing is written.
             (Action::Modlist, ["list"]) => vec![],
+            // A Profile written as a Mod list into a file of the fixture folder: the Instance is only read.
+            (Action::Modlist, ["export"]) => vec![
+                "--instance",
+                &instance,
+                "--name",
+                "Mine",
+                "--id",
+                "mine",
+                "-o",
+                "EXPORT",
+            ],
+            // A collection link the test cannot reach: the command understands the words and refuses the link.
+            (Action::Modlist, ["nexus"]) => vec!["https://example.com/not-a-collection"],
             (Action::Modlist, ["show"]) => vec!["beautiful"],
             // The plan and the watch read the fixture's Profile; the watch scans once and stops.
             (Action::Modlist, ["plan"]) => vec!["beautiful", "--instance", &instance],
@@ -169,7 +184,9 @@ impl Fixture {
             .into_iter()
             .map(|w| match w {
                 "BASE" => self.path("base"),
+                "EXPORT" => self.path("mine.toml"),
                 "NEW" => self.path("second"),
+                "REPORT" => self.path("bug-report.zip"),
                 "MASTERLIST" => self.path("masterlist.yaml"),
                 other => other.to_owned(),
             })
@@ -207,6 +224,8 @@ fn expected(command: &Command) -> i32 {
         // The Beautiful list needs Tale of Two Wastelands, which the fixture does not have: the fill is refused (2)
         // before anything is made, as the install is. A dry run would only preview it.
         Action::Modlist if command.id == "modlist-fill" => 2,
+        // A link that is not a New Vegas collection is refused before anything is read from Nexus.
+        Action::Modlist if command.id.starts_with("modlist-nexus") => 2,
         // A version the Instance does not hold is refused in plain words: the Profile has no saved version yet.
         Action::Versions if matches!(command.words, ["revert" | "delete"]) => 2,
         // A sweep over a place file that is not there is refused before a game starts. No stability test passed on the

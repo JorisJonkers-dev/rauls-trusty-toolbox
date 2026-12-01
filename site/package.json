@@ -3,5 +3,5 @@
   "private": true,
   "description": "Dev dependency of site/check.js only; the site itself needs no Node.",
   "license": "GPL-3.0-only",
-  "devDependencies": { "playwright-core": "1.56.1" }
+  "devDependencies": { "playwright-core": "1.65.1" }
 }
