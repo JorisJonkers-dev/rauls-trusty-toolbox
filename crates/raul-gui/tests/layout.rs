@@ -66,6 +66,8 @@ fn flatten(shape: &Shape, out: &mut Vec<egui::epaint::RectShape>) {
 }
 
 /// The blocks and the header tile the frame drew.
+// The measurement reads every drawn shape once; splitting it would only move the same steps.
+#[allow(clippy::too_many_lines)]
 fn measure(
     h: &Harness<'_, App>,
     slug: &str,
@@ -100,6 +102,9 @@ fn measure(
     let mut tile = None;
     let mut steps = None;
     let mut pills = Vec::new();
+    // A two-tab strip under the header (Game settings: Options and INI files) is narrower than a search field; it is a
+    // toolbar pill only where it starts the page, HEADER_GAP under the header.
+    let mut narrow = Vec::new();
     for r in rects {
         let radius = r.corner_radius.nw;
         let wide = r.rect.width() >= 300.0 && r.rect.left() >= sidebar;
@@ -148,12 +153,28 @@ fn measure(
             && r.rect.left() >= sidebar
         {
             pills.push(r.rect);
+        } else if (r.fill == t.raise.color() || r.fill == t.raise2.color())
+            && (r.rect.height() - layout::SEARCH_HEIGHT).abs() < 0.5
+            && r.rect.width() >= 150.0
+            && (radius == 20 || radius == 19 || radius == 21)
+            && r.rect.left() >= sidebar
+        {
+            narrow.push(r.rect);
         } else if r.fill == t.raise2.color()
             && (r.rect.width() - layout::HEADER_HEIGHT).abs() < 0.5
             && (r.rect.height() - layout::HEADER_HEIGHT).abs() < 0.5
             && r.rect.left() >= sidebar
         {
             tile = Some(r.rect);
+        }
+    }
+    if let Some(tile) = tile {
+        for p in narrow {
+            let under_header = (p.top() - tile.bottom() - layout::HEADER_GAP).abs() < 0.6;
+            let at_edge = (p.left() - (SIDEBAR + layout::PAGE_MARGIN_X)).abs() < 0.6;
+            if under_header && at_edge {
+                pills.push(p);
+            }
         }
     }
     // A toolbar row: the tab strip and the search field are pills `SEARCH_HEIGHT` high and at least 200 wide (a button is narrower); the ones that are not inside

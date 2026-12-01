@@ -11,6 +11,7 @@ pub mod detect;
 pub mod display;
 pub mod engine;
 pub mod game_ini;
+pub mod game_settings;
 pub mod history;
 pub mod instance_lock;
 pub mod journal;

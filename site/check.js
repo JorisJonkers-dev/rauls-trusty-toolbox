@@ -379,9 +379,9 @@ async function main() {
   await click(act("gfxVsync", "")); await settle(300);
   ok(!(await isDone("gamesave")), "the game settings step is not ticked before Save changes");
   await click(act("gsSave")); await expectTick("gamesave");
-  await showMe("borderless");
-  ok(!(await isDone("borderless")), "the borderless step is not ticked by another setting");
-  await click(act("gfxSeg", "win:Borderless")); await click(act("gsSave")); await expectTick("borderless");
+  await showMe("windowed");
+  ok(!(await isDone("windowed")), "the windowed step is not ticked by another setting");
+  await click(act("gfxSeg", "win:Windowed")); await click(act("gsSave")); await expectTick("windowed");
   await showMe("cap");
   await click(act("gsOpen", "cap")); await demo.locator('[data-k="gfx:cap"]').selectOption("Custom…");
   await demo.locator('input[type="number"]').fill("100"); await demo.locator('input[type="number"]').press("Enter"); await settle(300);

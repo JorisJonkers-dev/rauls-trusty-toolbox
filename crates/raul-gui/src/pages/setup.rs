@@ -3042,6 +3042,39 @@ mod tests {
         }
     }
 
+    /// Nexus with no key stored and no network: the wizard checks the Nexus key, and a test never reaches the real
+    /// keyring (which can block on a keychain) or the network.
+    fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
+        struct NoKey;
+        impl raul_core::nexus::KeyStore for NoKey {
+            fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+                Ok(None)
+            }
+            fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+                Err(raul_core::nexus::KeyError::Unavailable(
+                    "no keyring in tests".into(),
+                ))
+            }
+            fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+                Ok(())
+            }
+        }
+        struct Offline;
+        impl raul_core::nexus::Transport for Offline {
+            fn send(
+                &self,
+                _: &raul_core::nexus::Request,
+            ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+                Err(raul_core::nexus::TransportError("offline in tests".into()))
+            }
+        }
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(NoKey),
+            transport: Arc::new(Offline),
+            env: None,
+        }
+    }
+
     const SCRIPTED: &[&str] = &[
         "init",
         "target-nv-rs",
@@ -3063,7 +3096,9 @@ mod tests {
     fn harness_with(state: State, exec: &Arc<Script>, picker: Picker) -> Harness<'static, App> {
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(state)),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         app.shell_mut().picker = picker;
         let mut h = Harness::builder()
@@ -3570,7 +3605,9 @@ mod tests {
         );
         let app = App::fixture(
             Fixture::new("lod", page),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])

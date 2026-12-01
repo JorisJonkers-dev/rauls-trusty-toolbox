@@ -71,6 +71,7 @@ impl Fixture {
     }
 
     /// The values and flags a page would pass for `command`, on this fixture.
+    #[allow(clippy::too_many_lines)]
     fn rest(&self, command: &Command) -> Vec<String> {
         let instance = self.path("instance");
         // `modlist list` takes nothing but `--json`, as the commands of the last arm do.
@@ -177,6 +178,11 @@ impl Fixture {
             // refused, which the command understood.
             (Action::Versions, ["save"]) => vec!["Second", "--instance", &instance],
             (Action::Versions, ["revert" | "delete"]) => vec!["Nothing", "--instance", &instance],
+            // The Game settings page: the options as they are, written into the Profile (a refused write is understood).
+            (Action::Game, _) if command.writes => {
+                vec!["--values", "{}", "--all-profiles", "--instance", &instance]
+            }
+            (Action::Game, _) => vec!["--instance", &instance],
             (Action::Config | Action::Version | Action::Update | Action::Tools, _) => vec![],
             _ => vec!["--instance", &instance],
         };

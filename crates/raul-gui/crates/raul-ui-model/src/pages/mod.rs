@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has three groups: **Play** (Home, Benchmarks, Stability tests), **Mods** (Installed, Collections, Load order,
-//! LOD, Side by side) and **System** (Versions, Doctor, Settings). Keys 1 to 9 open the first nine of them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Benchmarks, Stability tests, Game settings), **Mods** (Installed,
+//! Collections, Saved versions, Load order, LOD, Side by side) and **System** (Versions, Doctor, Settings). Keys 1 to 9
+//! open the first nine pages in this order and 0 the tenth. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -10,6 +11,7 @@
 
 pub mod benchmarks;
 pub mod display;
+pub mod game_settings;
 pub mod home;
 pub mod load_order;
 pub mod lod;
@@ -47,6 +49,8 @@ pub enum PageId {
     Benchmarks,
     /// The stability test of the setup now in the Profile, its log and the setups known stable.
     Stability,
+    /// The game's options (display, graphics, gameplay, audio, controls), one set for every Profile.
+    GameSettings,
     /// The Mods of the Profile: enable, order and remove them; generated LOD has its own treatment.
     Mods,
     /// The collections (mod lists) the Toolbox carries, and the ones made or imported: choose one, see what the Profile
@@ -70,10 +74,11 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 12] = [
+    pub const ALL: [PageId; 13] = [
         PageId::Home,
         PageId::Benchmarks,
         PageId::Stability,
+        PageId::GameSettings,
         PageId::Mods,
         PageId::Collections,
         PageId::ProfileVersions,
@@ -88,7 +93,9 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Benchmarks | PageId::Stability => Group::Play,
+            PageId::Home | PageId::Benchmarks | PageId::Stability | PageId::GameSettings => {
+                Group::Play
+            }
             PageId::Mods
             | PageId::Collections
             | PageId::ProfileVersions
@@ -99,23 +106,21 @@ impl PageId {
         }
     }
 
-    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order, so
-    /// a page added to the list takes the next number and the others do not move. A page past the ninth has no number
-    /// key and gives 0.
-    pub fn key(self) -> u8 {
-        let index = PageId::ALL.iter().position(|p| *p == self).unwrap_or(0);
-        match u8::try_from(index + 1) {
-            Ok(n) if n <= 9 => n,
-            _ => 0,
+    /// The number key that opens it: its place in the sidebar order (`ALL`). The first nine pages have keys 1 to 9 and
+    /// the tenth has 0. Keys follow the order, so a page added to the list takes the next number and the others do not
+    /// move. A page past the tenth has no number key.
+    pub fn key(self) -> Option<u8> {
+        let index = PageId::ALL.iter().position(|p| *p == self)?;
+        match index {
+            0..=8 => u8::try_from(index + 1).ok(),
+            9 => Some(0),
+            _ => None,
         }
     }
 
-    /// The page a number key opens.
+    /// The page a number key opens (0 is the tenth page).
     pub fn from_key(key: u8) -> Option<PageId> {
-        if key == 0 {
-            return None;
-        }
-        PageId::ALL.into_iter().find(|p| p.key() == key)
+        PageId::ALL.into_iter().find(|p| p.key() == Some(key))
     }
 
     /// A stable name for logs, tests and snapshot files.
@@ -124,6 +129,7 @@ impl PageId {
             PageId::Home => "home",
             PageId::Benchmarks => "benchmarks",
             PageId::Stability => "stability",
+            PageId::GameSettings => "game-settings",
             PageId::Mods => "mods",
             PageId::Collections => "collections",
             PageId::LoadOrder => "load-order",
@@ -208,15 +214,16 @@ mod tests {
     #[test]
     fn keys_open_the_pages_in_sidebar_order() {
         for (i, page) in PageId::ALL.into_iter().enumerate() {
-            if i < 9 {
-                assert_eq!(usize::from(page.key()), i + 1);
-                assert_eq!(PageId::from_key(page.key()), Some(page));
-            } else {
-                assert_eq!(page.key(), 0, "a page past the ninth has no number key");
+            match i {
+                0..=8 => assert_eq!(page.key(), Some(u8::try_from(i + 1).unwrap())),
+                9 => assert_eq!(page.key(), Some(0), "the tenth page has the 0 key"),
+                _ => assert_eq!(page.key(), None, "a page past the tenth has no number key"),
+            }
+            if let Some(key) = page.key() {
+                assert_eq!(PageId::from_key(key), Some(page));
             }
         }
-        assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(11), None);
+        assert_eq!(PageId::from_key(10), None);
     }
 
     #[test]
@@ -225,6 +232,7 @@ mod tests {
         assert_eq!(
             groups,
             [
+                Group::Play,
                 Group::Play,
                 Group::Play,
                 Group::Play,

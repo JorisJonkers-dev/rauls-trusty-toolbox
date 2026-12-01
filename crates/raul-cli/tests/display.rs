@@ -107,7 +107,7 @@ fn set_changes_only_the_given_lines_and_show_reads_them_back() {
     assert_eq!(doc["settings"]["fullscreen"], true);
     assert_eq!(
         std::fs::read_to_string(dir.join("Fallout.ini")).unwrap(),
-        "[Display]\r\niPresentInterval=0\r\nfGamma=1.0\r\n[nv-rs Display]\r\niFrameLimit=0\r\n"
+        "[Display]\r\niPresentInterval=0\r\nfGamma=1.0\r\niFrameLimit=0\r\n"
     );
     let (code, doc) = f.display(&["set", "--vsync", "off"]);
     assert_eq!((code, doc["changed"].clone()), (0, Value::Bool(false)));
