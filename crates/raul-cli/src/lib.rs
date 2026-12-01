@@ -7,12 +7,16 @@ mod bench;
 mod config;
 mod detect;
 mod display;
+mod engine;
+mod game;
 mod lod;
 mod lod_settings;
+mod loot;
 mod modlist;
 mod modlist_export;
 mod modlist_fill;
 mod modlist_install;
+mod modlist_nexus;
 mod modlist_watch;
 mod stable;
 mod versions;
@@ -34,6 +38,7 @@ mod version;
 pub use config::json_answer as config_answer;
 pub use detect::copies as detect_copies;
 pub use display::answer as display_answer;
+pub use game::answer as game_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
 pub use lod::{
     Refusal as LodRefusal, estimate_document as lod_estimate_document,
@@ -75,12 +80,16 @@ pub const OWN_COMMANDS: &[&str] = &[
     "ttw",
     "lod",
     "display",
+    "game",
     "addons",
     "modlist",
     "stable",
     "versions",
+    "engine",
+    "loot",
     "nexus",
     "support-bundle",
+    "report",
     "target",
     "install-nv-rs",
     "help",
@@ -153,7 +162,7 @@ usage:
                               go back to the version before the last update
   raul update self-check [--expect <version>] [--json]
                               the check a new version runs on itself (used by install)
-  raul update auto [on|off]   show or set the GUI's update check at start (off until turned on)
+  raul update auto [on|off] [--json]   show or set the GUI's update check at start (off until turned on)
   raul config list|get <key>|set <key> <path>|unset <key> [--json]
                               the game folders, the TTW package and the storage folder (game.newvegas,
                               game.fallout3, ttw.package, storage.root; instance is derived)
@@ -204,6 +213,14 @@ usage:
                               going back undoes, `revert` undoes every change since, newest first, with the
                               change journal's undo; it refuses when there is no point or the journal cannot
                               reach it
+  raul engine status [--check]|channel <stable|latest>|update [--to <version>]|rollback|remove <version> [--instance <dir>] [--json]
+                              the engine program that runs the game: `status` shows the engine in use and the channel,
+                              `update` installs the newest engine the channel offers after checking it against the
+                              Instance (it runs from the next play), `rollback` goes back to the one before, `remove`
+                              deletes an engine kept on this computer; the last three refuse while the game runs
+  raul loot rules update|status [--instance <dir>] [--json]
+                              the LOOT sorting rules: `update` fetches the pinned masterlist (checked against its
+                              checksum) and says how many of its messages are new; `status` says when it was updated
   raul versions list|save <name>|update|discard|revert <version>|delete <version> [--instance <dir>] [--profile <name>] [--json]
                               the saved versions of the profile (a version is made only when you save): `list`
                               says which one the profile is on and whether it changed since; `save` makes a new
@@ -227,7 +244,7 @@ usage:
                               what the Profile has of the list and what it lacks, where to download each missing Mod
                               (a Nexus page or another link, or what to do by hand) and the install order; nothing
                               is read from Nexus and nothing is written
-  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>]
+  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>] [--json]
                               write a Profile as a Mod list: the Mods in the order they go in, whether each is on, the
                               Plugins it brings and, from its meta.ini, the Nexus mod and file; a Mod with no Nexus id is
                               listed as by hand with a note. Without -o the list goes to standard output; the Instance
@@ -252,6 +269,11 @@ usage:
                               with modlist install. Finished files are not fetched again, so a run is safe to repeat.
                               --json prints one document at the end: what is in place, what is by hand, what failed, and
                               the install's own document. --dry-run fetches nothing and plans the install (install --dry-run)
+  raul modlist nexus <link> [--json] [--save] [--all-enabled]
+                              read a Nexus collection (a link to a New Vegas collection, with an optional /revisions/<n>)
+                              and say what it holds: its name, revision, mods, size and whether it needs Tale of Two
+                              Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
+                              collections folder, where modlist list and install find it; --all-enabled saves every Mod on
   raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
@@ -266,11 +288,19 @@ usage:
   raul display show|set [--resolution <w>x<h>] [--window fullscreen|windowed] [--vsync on|off] [--frame-rate <n>|unlimited] [--instance <dir>] [--profile <name>] [--json]
                               a Profile's game display settings: the window size and mode, V-sync and the frame rate
                               cap, in the files the game reads. set changes only what it is given
+  raul game show|set --values <json> [--all-profiles] [--instance <dir>] [--profile <name>] [--json]
+                              the game settings of the Game settings page, in the INI files the game reads (one set
+                              for every Profile with --all-profiles). set changes only the options it is given
   raul support-bundle [--instance <dir>] [--hide-names] [--out <file>] [--apply] [--json]
                               what a bug report needs, in one zip: versions, system, the folders of `raul config`,
                               the Instance's Mods, plugins and Doctor report, and the last run logs. Without --apply
                               it prints the plan; nothing is sent and no game file's contents are read. The home
                               folder is written as `~`; --hide-names also replaces Mod and plugin names with hashes
+  raul report bug -o <file> [--hide-names] [--json]
+                              the bug report zip to attach to an issue: the versions of the Toolbox and its parts,
+                              the system, the Instance's Mods, plugins and Doctor report, and the last logs. Nothing
+                              is sent; game files and the Nexus key never go in; the home folder is `~`;
+                              --hide-names replaces Mod and plugin names with codes
   raul run --stop --instance <dir> [--profile <name>] [--json]
                               ask the running game to stop between two frames (the play mode's stop file)
   raul <nvmod command> ...    every nvmod command (install, sort, run, profile, doctor, ...);
@@ -302,13 +332,17 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("ttw") => ttw::run(ctx, &args[1..], out, err),
         Some("lod") => lod::run(ctx, &args[1..], out, err),
         Some("display") => display::run(ctx, &args[1..], out, err),
+        Some("game") => game::run(ctx, &args[1..], out, err),
         Some("addons") => addons::run(ctx, &args[1..], out, err),
         Some("modlist") => modlist::run(ctx, &args[1..], out, err),
         Some("stable") => stable::run(ctx, &args[1..], out, err),
         Some("versions") => versions::run(ctx, &args[1..], out, err),
+        Some("engine") => engine::run(ctx, &args[1..], out, err),
+        Some("loot") => loot::run(&args[1..], out, err),
 
         Some("nexus") => nexus::run(ctx, &args[1..], out, err),
         Some("support-bundle") => support_bundle::run(ctx, &args[1..], out, err),
+        Some("report") => support_bundle::report_bug(ctx, &args[1..], out, err),
         Some("install-nv-rs") => gone_install_nv_rs(err),
         Some("target") => target::run(args, out, err),
         Some("run") if args.iter().any(|a| a == "--stop") => play::stop(&args[1..], out, err),

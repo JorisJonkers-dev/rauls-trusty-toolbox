@@ -21,6 +21,7 @@ raul-core = { workspace = true }
 raul-bench = { workspace = true }
 nvmod-cli = { workspace = true }
 raul-runner = { workspace = true }
+loot-rs = { workspace = true }
 raul-drivers = { workspace = true }
 raul-modlist = { workspace = true }
 nvmod-modinstall = { workspace = true }
@@ -34,7 +35,7 @@ nvmod-run = { workspace = true }
 nvmod-stage = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-ctrlc = { version = "=3.5.2", features = ["termination"] }
+ctrlc = { version = "=3.5.3", features = ["termination"] }
 
 [lints]
 workspace = true

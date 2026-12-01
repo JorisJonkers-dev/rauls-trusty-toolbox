@@ -61,6 +61,8 @@ pub struct Shared {
     pub playtime: Playtime,
     /// Where the first-run setup wizard was left and what it skipped, so it resumes there.
     pub setup: Progress,
+    /// The Game settings page's options: one set for every Profile. `None` until the page has one.
+    pub game: Option<raul_core::game_settings::Values>,
 }
 
 /// The data of one profile.
@@ -71,7 +73,7 @@ pub struct ProfileData {
     pub stability: Stability,
     /// Every benchmark run of the profile, with the setup it measured.
     pub benchmark: BenchmarkRecord,
-    /// The log of the Test your setup tab: the warnings and errors of the last runs.
+    /// The log of the Stability tests page: the warnings and errors of the last runs.
     pub test_log: Vec<raul_ui_model::pages::mods_test::LogLine>,
 }
 
@@ -119,14 +121,14 @@ impl AppState {
         self.per_profile.entry(id).or_default().benchmark = benchmark;
     }
 
-    /// The log of the Test tab of the active profile; empty when it has none yet.
+    /// The log of the Stability tests page of the active profile; empty when it has none yet.
     pub fn test_log(&self) -> Vec<raul_ui_model::pages::mods_test::LogLine> {
         self.per_profile
             .get(self.active_profile())
             .map_or_else(Vec::new, |p| p.test_log.clone())
     }
 
-    /// Replaces the log of the Test tab of the active profile.
+    /// Replaces the log of the Stability tests page of the active profile.
     pub fn set_test_log(&mut self, log: Vec<raul_ui_model::pages::mods_test::LogLine>) {
         let id = self.active_profile().to_owned();
         self.per_profile.entry(id).or_default().test_log = log;

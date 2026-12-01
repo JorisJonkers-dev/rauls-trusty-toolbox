@@ -12,6 +12,8 @@ use raul_gui::theme;
 use raul_ui_service::{Exec, Output};
 use std::sync::Arc;
 
+mod common;
+
 struct Quiet;
 
 impl Exec for Quiet {
@@ -31,7 +33,9 @@ fn harness(name: &str) -> Harness<'static, App> {
         .expect("the fixture exists");
     let app = App::fixture(
         fixture,
-        Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get"]),
+        Jobs::new(Arc::new(Quiet))
+            .scripted(&["config-list", "config-get"])
+            .with_nexus(common::no_nexus()),
     );
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
@@ -86,16 +90,20 @@ fn the_step_title_is_one_and_a_half_times_the_base_size() {
 }
 
 #[test]
-fn the_names_of_later_steps_are_in_the_text_colour() {
+fn the_current_step_name_is_in_the_text_colour_and_the_others_are_muted() {
+    // The step bar of the demo (`.wstp .lb`): only the step shown is in the text colour; the steps before and after are muted.
     let h = harness("game-found");
     let t = theme::display(&h.ctx).tokens();
     let all = texts(&h);
-    for name in ["Welcome", "Game", "Storage", "Engine", "TTW", "Done"] {
-        let s = all
-            .iter()
+    let colour = |name: &str| {
+        all.iter()
             .find(|s| s.0 == name)
-            .unwrap_or_else(|| panic!("{name} is drawn"));
-        assert_eq!(s.2, t.text.color(), "{name}");
+            .unwrap_or_else(|| panic!("{name} is drawn"))
+            .2
+    };
+    assert_eq!(colour("Game"), t.text.color(), "the current step");
+    for name in ["Storage", "Engine", "TTW", "Done"] {
+        assert_eq!(colour(name), t.muted.color(), "{name}");
     }
 }
 
@@ -228,7 +236,8 @@ fn the_ttw_step_has_the_title_tag_and_no_hint_under_the_rows() {
     let all = texts(&h);
     assert!(all.iter().any(|t| t.0 == "Optional"));
     assert!(
-        all.iter().any(|t| t.0.contains("add it later from Mods")),
+        all.iter()
+            .any(|t| t.0.contains("install it later from Mods")),
         "the demo says Mods"
     );
     assert!(

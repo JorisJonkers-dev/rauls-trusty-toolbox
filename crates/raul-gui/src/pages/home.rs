@@ -79,7 +79,7 @@ crate::texts!(TEXTS {
     ROW_NEW_VEGAS = "Fallout: New Vegas";
     ROW_STORAGE = "Toolbox storage";
     ROW_TTW = "Tale of Two Wastelands";
-    MARK_NOT_ADDED = "Not added";
+    MARK_NOT_ADDED = "Not installed";
     ROW_LOAD_ORDER = "Load order";
     ROW_LOD = "LOD";
     DETAIL_GAME_NOT_SET = "Not set. Point the Toolbox at your game.";
@@ -1386,7 +1386,7 @@ impl Home {
     }
 
     /// The untested-setup banner (F-HOME-02): shown while the exact mod set and order has no test. "Not now" hides
-    /// it until the setup changes; "Run stability test" opens the Test your setup tab and starts the run.
+    /// it until the setup changes; "Run stability test" opens the Stability tests page and starts the run.
     fn banner_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if !self.banner_shows() {
             return;
@@ -1445,7 +1445,7 @@ fn revert_failure(out: &Output) -> String {
         .unwrap_or_else(|| failure_of(out))
 }
 
-/// Asks the shell to open the Test your setup tab and start the run.
+/// Asks the shell to open the Stability tests page and start the run.
 pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
     cx.shell.go_to = Some(View::Page(PageId::Mods));
     cx.shell.task = Some(Task::RunStabilityTest);

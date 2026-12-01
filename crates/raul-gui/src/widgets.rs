@@ -523,6 +523,12 @@ pub enum ButtonKind {
     /// No fill at rest and `muted` text, the `raise2` fill on hover (`.btn.ghost`): the dismissing choice beside
     /// a primary one, such as "Not now".
     Quiet,
+    /// A secondary button with `err` text: the `raise2` fill of [`ButtonKind::Ghost`] and the `hover` fill when
+    /// hovered (`.btn.sec.danger`): a destructive action that is not the page's main one.
+    GhostDanger,
+    /// A secondary button in a row, card or action bar: the `sel` fill and the `hover` fill when hovered (the demo's
+    /// `.btn.sec`, and a `.btn` inside a `.r`). Unlike [`ButtonKind::Ghost`] it stays visible on a raised row.
+    Secondary,
 }
 
 /// A button (`.btn`): 40 high, 18 px horizontal padding, a pill of the kind's fill with the semibold label
@@ -656,6 +662,22 @@ fn text_button(
                 t.hover.color()
             } else {
                 t.raise2.color()
+            },
+            t.text.color(),
+        ),
+        ButtonKind::GhostDanger => (
+            if response.hovered() {
+                t.hover.color()
+            } else {
+                t.raise2.color()
+            },
+            t.err.color(),
+        ),
+        ButtonKind::Secondary => (
+            if response.hovered() {
+                t.hover.color()
+            } else {
+                t.sel.color()
             },
             t.text.color(),
         ),
@@ -1161,6 +1183,16 @@ pub fn fold_row(
 /// A segmented control (`.segc`): the `labels` as one `raise2` pill, the `selected` one filled with the accent.
 /// Returns the index clicked this frame.
 pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    segmented_with(ui, labels, selected, &[])
+}
+
+/// [`segmented`] with some of its choices disabled: `disabled[i]` true greys choice `i` and it cannot be clicked.
+pub fn segmented_with(
+    ui: &mut egui::Ui,
+    labels: &[String],
+    selected: usize,
+    disabled: &[bool],
+) -> Option<usize> {
     const INSET: f32 = 4.0;
     const PADDING_X: f32 = 16.0;
     const MIN_PADDING_X: f32 = 8.0;
@@ -1196,16 +1228,24 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
         );
         let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top() + INSET), size);
         x += size.x;
-        let response = ui.interact(cell, whole.id.with(i), egui::Sense::click());
+        let off = disabled.get(i).copied().unwrap_or(false);
+        let sense = if off {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::click()
+        };
+        let response = ui.interact(cell, whole.id.with(i), sense);
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, i == selected, &labels[i])
+            egui::WidgetInfo::selected(egui::Role::Button, !off, i == selected, &labels[i])
         });
         let on = i == selected;
         if on {
             ui.painter()
                 .rect_filled(cell, cell.height() / 2.0, t.accent.color());
         }
-        let colour = if on {
+        let colour = if off {
+            t.muted.color().gamma_multiply(0.5)
+        } else if on {
             t.on_accent.color()
         } else if response.hovered() {
             t.text.color()
@@ -1220,7 +1260,7 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Optio
             galley,
             colour,
         );
-        if response.clicked() {
+        if response.clicked() && !off {
             clicked = Some(i);
         }
     }
@@ -1609,12 +1649,30 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
 /// The parts of a sub line one after the other, each in its tone, joined by a muted dot.
 fn sub_parts(ui: &mut egui::Ui, t: theme::Tokens, parts: &[SubPart<'_>]) {
     ui.spacing_mut().item_spacing.x = 4.0;
+    let height = ui.text_style_height(&egui::TextStyle::Body);
     for (i, part) in parts.iter().enumerate() {
+        // Each part takes the room left beside the ones before it, so none goes past the header: a part that finds
+        // less than a few points left is not drawn, as the parts after it are not either.
+        if ui.available_width() < 8.0 {
+            break;
+        }
         if i > 0 {
             ui.label(egui::RichText::new("·").color(t.muted.color()));
         }
         let colour = part.tone.map_or(t.muted, |tone| tone_colour(t, tone));
-        ui.add(egui::Label::new(egui::RichText::new(part.text).color(colour.color())).truncate());
+        // The part takes its own text's width, bounded by the room left: a part that fits is shown whole, and only one
+        // wider than the room is cut with an ellipsis.
+        let room = ui.available_width().max(0.0);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let wanted = ui
+            .painter()
+            .layout_no_wrap(part.text.to_owned(), font, colour.color())
+            .size()
+            .x;
+        ui.add_sized(
+            egui::vec2(wanted.min(room), height),
+            egui::Label::new(egui::RichText::new(part.text).color(colour.color())).truncate(),
+        );
     }
 }
 

@@ -24,8 +24,9 @@ use raul_ui_model::pages::versions::{
     rollback_command, status_command, update_command, version_command,
 };
 use raul_ui_model::pages::{Attention, PageId, View};
-use raul_ui_service::Output;
+use raul_ui_service::cli_parts::CliParts;
 use raul_ui_service::parts::{EnginePart, FakeParts, Parts, PartsReport, Unavailable, demo_report};
+use raul_ui_service::{InProcessExec, Output};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -188,9 +189,25 @@ struct Under {
 #[derive(Clone)]
 pub struct PartsSource(Arc<dyn Parts>);
 
+/// The page's parts are read through the `raul` command line in this process: the real source.
 impl Default for PartsSource {
     fn default() -> Self {
-        Self(Arc::new(Unavailable))
+        Self(Arc::new(CliParts::new(InProcessExec::new())))
+    }
+}
+
+impl PartsSource {
+    /// The parts read from `source`.
+    pub fn new(source: Arc<dyn Parts>) -> Self {
+        Self(source)
+    }
+
+    /// The parts as they read now.
+    ///
+    /// # Errors
+    /// The plain words of why they cannot be read.
+    pub fn read(&self) -> Result<PartsReport, String> {
+        self.0.read()
     }
 }
 
@@ -215,6 +232,7 @@ impl Versions {
     pub fn with(state: State) -> Versions {
         Versions {
             state,
+            source: PartsSource(Arc::new(Unavailable)),
             ..Versions::default()
         }
     }
@@ -325,7 +343,9 @@ impl Versions {
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             if matches!(job, Job::Download | Job::Install | Job::Rollback) {
+                // The change has answered: nothing runs any more, so the pace is idle again (else the footer keeps Cancel).
                 self.running = None;
+                self.toolbox = Pace::Idle;
             }
             match job {
                 Job::Version => {
@@ -966,10 +986,10 @@ impl Versions {
                             widgets::status_text(ui, Tone::Ok, IN_USE);
                             return;
                         }
-                        if widgets::small_button(ui, ButtonKind::Ghost, REMOVE_BUILD).clicked() {
+                        if widgets::small_button(ui, ButtonKind::Quiet, REMOVE_BUILD).clicked() {
                             remove_build = Some(build.clone());
                         }
-                        if widgets::small_button(ui, ButtonKind::Ghost, USE_BUILD).clicked() {
+                        if widgets::small_button(ui, ButtonKind::Secondary, USE_BUILD).clicked() {
                             use_build = Some(build.clone());
                         }
                     });
@@ -1068,14 +1088,14 @@ fn toolbox_trailing(
         && !busy
     {
         let label = GO_BACK.replace("{version}", p);
-        back = widgets::small_button(ui, ButtonKind::Ghost, &label).clicked();
+        back = widgets::small_button(ui, ButtonKind::Quiet, &label).clicked();
     }
     if let Some(n) = &newer
         && !busy
     {
         let label = UPDATE_TO.replace("{version}", n);
         update =
-            widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), &label).clicked();
+            widgets::small_button_icon(ui, ButtonKind::Secondary, Some(Icon::Dl), &label).clicked();
     }
     (back, update)
 }
@@ -1225,9 +1245,13 @@ fn engine_row(
                 ui.label(RichText::new(line).monospace().color(t.muted.color()));
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
-                    let pressed =
-                        widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), &label)
-                            .clicked();
+                    let pressed = widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        &label,
+                    )
+                    .clicked();
                     if pressed {
                         engine_update = Some(up.clone());
                     }
@@ -1317,7 +1341,7 @@ fn banner(
         full.max.y = full.min.y + 40.0;
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
-            super::home::icon(ui, t, mark);
+            crate::blocks::tile(ui, t, mark);
             ui.vertical(|ui| {
                 if progress.is_some() {
                     ui.set_width(ui.available_width());
@@ -1763,7 +1787,8 @@ mod tests {
         let call = wait_for_call(&mut h, &exec, "update download");
         assert_eq!(call, ["update", "download", "--tag", "v0.6.0", "--json"]);
         wait_for_call(&mut h, &exec, "update install");
-        h.run_steps(8);
+        // The install runs in its job after it starts: the page says it is updated only once that job has answered.
+        wait_for_label(&mut h, "Updated to 0.6.0");
         assert!(
             h.query_by_label(UPDATE_ALL).is_some(),
             "the engine update is still out, so the primary action is still Update all"
@@ -1819,11 +1844,11 @@ mod tests {
         );
     }
 
-    /// Runs frames until `label` is on screen: a command's answer lands some frames after it was started.
+    /// Runs frames until a label holding `label` is on screen: a command's answer lands some frames after it was started.
     fn wait_for_label(h: &mut Harness<'static, App>, label: &str) {
         for _ in 0..200 {
             h.run_steps(2);
-            if h.query_by_label(label).is_some() {
+            if h.query_by_label_contains(label).is_some() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));

@@ -799,7 +799,7 @@ impl Ttw {
         if !found {
             ui.add(egui::Label::new(RichText::new(GET_NOTE).color(t.muted.color())).wrap());
         }
-        if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Link), GET_FILE).clicked() {
+        if widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Link), GET_FILE).clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
         }
         self.search_result(ui, t, cx);
@@ -1406,7 +1406,34 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
-/// One input as a card row, like the demo's: its label and value (a path, truncated with the whole in a
+/// The gap between a row's name and its path.
+const PATH_GAP: f32 = 24.0;
+
+/// The end of a path that fits in `width` points, in the monospace font: the start is cut with an ellipsis, so the
+/// end of a long path stays visible.
+fn path_tail(ui: &egui::Ui, text: &str, width: f32) -> String {
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let measure = |s: &str| {
+        ui.painter()
+            .layout_no_wrap(s.to_owned(), font.clone(), egui::Color32::WHITE)
+            .size()
+            .x
+    };
+    if measure(text) <= width {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    (1..chars.len())
+        .map(|cut| {
+            std::iter::once('…')
+                .chain(chars[cut..].iter().copied())
+                .collect::<String>()
+        })
+        .find(|candidate| measure(candidate) <= width)
+        .unwrap_or_else(|| "…".to_owned())
+}
+
+/// One input as a card row, like the demo's: its label and value (a path, shown from its end, with the whole in a
 /// tooltip), then its status, Browse, and when given Find (with its label and whether it can be pressed) and a
 /// watch button (its label). Returns whether Browse, Find and the watch button were pressed.
 #[allow(clippy::too_many_arguments)]
@@ -1437,7 +1464,7 @@ fn picker_row(
                         .add_enabled_ui(enabled, |ui| {
                             widgets::small_button_icon(
                                 ui,
-                                ButtonKind::Ghost,
+                                ButtonKind::Quiet,
                                 Some(Icon::Search),
                                 name,
                             )
@@ -1446,21 +1473,32 @@ fn picker_row(
                         .clicked();
                 }
                 browse =
-                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE)
+                    widgets::small_button_icon(ui, ButtonKind::Quiet, Some(Icon::Folder), BROWSE)
                         .clicked();
                 widgets::status_text(ui, status.0, status.1);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.vertical(|ui| {
+                if is_path {
+                    // The demo's row: the name at the left, the mono path right-aligned before the status, so the
+                    // end of a long path is what shows.
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.label(RichText::new(label).color(t.text.color()));
-                        let text = if is_path {
-                            RichText::new(value).monospace()
-                        } else {
-                            RichText::new(value)
-                        };
-                        ui.add(egui::Label::new(text.color(t.muted.color())).truncate())
-                            .on_hover_text(value);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let shown = path_tail(ui, value, ui.available_width() - PATH_GAP);
+                            ui.label(RichText::new(shown).monospace().color(t.muted.color()))
+                                .on_hover_text(value);
+                        });
                     });
-                });
+                } else {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(label).color(t.text.color()));
+                            ui.add(
+                                egui::Label::new(RichText::new(value).color(t.muted.color()))
+                                    .truncate(),
+                            )
+                            .on_hover_text(value);
+                        });
+                    });
+                }
             },
         );
     });

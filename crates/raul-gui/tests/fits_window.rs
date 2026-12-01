@@ -17,6 +17,8 @@ use raul_ui_service::{Exec, Output};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+mod common;
+
 /// The smallest window the app is asked to work in (`MIN_WINDOW` in `raul_gui`).
 const SMALLEST: [f32; 2] = [402.0, 480.0];
 /// A large window.
@@ -45,17 +47,19 @@ fn overflowing(size: [f32; 2]) -> Vec<(String, String)> {
         let name = format!("{view}-{}", fixture.name);
         let app = App::fixture(
             fixture,
-            Jobs::new(Arc::new(Quiet)).scripted(&[
-                "config-list",
-                "config-get",
-                "config-set",
-                "config-unset",
-                "update-check",
-                "update-status",
-                "update-download",
-                "update-install",
-                "update-rollback",
-            ]),
+            Jobs::new(Arc::new(Quiet))
+                .with_nexus(common::no_nexus())
+                .scripted(&[
+                    "config-list",
+                    "config-get",
+                    "config-set",
+                    "config-unset",
+                    "update-check",
+                    "update-status",
+                    "update-download",
+                    "update-install",
+                    "update-rollback",
+                ]),
         );
         let mut h = Harness::builder().with_size(size).build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);

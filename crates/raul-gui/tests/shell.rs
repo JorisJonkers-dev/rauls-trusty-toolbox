@@ -108,18 +108,38 @@ impl Exec for Gated {
     fn run(&self, args: &[String]) -> Result<Output, String> {
         let guard = self.open.lock().unwrap();
         drop(self.opened.wait_while(guard, |open| !*open).unwrap());
+        // Home reads the settings first: a New Vegas folder (or the first run's setup opens) and an Instance folder that exists,
+        // so its reads run.
+        if args.iter().any(|a| a == "config") && args.iter().any(|a| a == "list") {
+            return Ok(Output {
+                code: Some(0),
+                stdout: r#"{"contract":"raul-config","file":"","entries":[{"key":"game.newvegas","value":"/"},{"key":"instance","value":"/"}]}"#
+                    .into(),
+                stderr: String::new(),
+            });
+        }
+        // Home reads the load order's errors from the Doctor report: one error, so the Load order item gets its badge
+        // with the answer.
+        if args.iter().any(|a| a == "doctor") {
+            return Ok(Output {
+                code: Some(0),
+                stdout: r#"{"findings":[{"severity":"error","code":"loadorder.master"}]}"#.into(),
+                stderr: String::new(),
+            });
+        }
         Quiet.run(args)
     }
 }
 
-/// The window at Home while its first read still waits for `gate`, so its sidebar item has no badge yet, and the
+/// The window at Home while its first read still waits for `gate`, so the Load order item has no badge yet, and the
 /// rectangle of the Mods item below it.
 fn home_still_reading(gate: &Arc<Gated>) -> (Harness<'static, App>, egui::Rect) {
-    let jobs = Jobs::new(gate.clone()).scripted(&["config-list"]);
+    // The doctor is a job the app runs in process unless it is scripted, so it goes to the gate's answer.
+    let jobs = Jobs::new(gate.clone()).scripted(&["config-list", "doctor"]);
     let mut h = harness(1280.0, App::new(jobs));
     h.run_steps(4);
-    let home = side_item(&h, msg::PAGE_HOME);
-    assert!(!has_badge(&h, home), "no badge before the read answers");
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    assert!(!has_badge(&h, order), "no badge before the read answers");
     let mods = side_item(&h, msg::PAGE_MODS);
     (h, mods)
 }
@@ -154,17 +174,28 @@ fn a_badge_that_appears_during_a_press_does_not_lose_the_click_on_an_item_below_
     h.step();
     h.event(button(true));
     h.step();
-    // Home's answer arrives while the button is down; the frame of the release is the first that shows its badge.
+    // Home's answers arrive while the button is down. The release is the frame the click lands on the item below; the
+    // answers that show the badge follow it, however many frames they take.
     gate.open();
     assert!(
         h.state_mut()
             .wait_for_jobs(std::time::Duration::from_secs(10))
     );
+    h.step();
     h.event(button(false));
     h.step();
-    let home = side_item(&h, msg::PAGE_HOME);
-    assert!(has_badge(&h, home), "the badge came with the release");
     assert_eq!(h.state().view(), View::Page(PageId::Mods));
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    for _ in 0..10 {
+        if has_badge(&h, order) {
+            break;
+        }
+        let _ = h
+            .state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10));
+        h.step();
+    }
+    assert!(has_badge(&h, order), "the badge came after the release");
 }
 
 #[test]
@@ -182,8 +213,8 @@ fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
             .wait_for_jobs(std::time::Duration::from_secs(10))
     );
     h.run_steps(3);
-    let home = side_item(&h, msg::PAGE_HOME);
-    assert!(has_badge(&h, home), "the badge is there");
+    let order = side_item(&h, msg::PAGE_LOAD_ORDER);
+    assert!(has_badge(&h, order), "the badge is there");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     assert_eq!(h.state().view(), View::Page(PageId::Mods));
@@ -206,7 +237,14 @@ fn number_keys_open_the_pages_in_order() {
         egui::Key::Num0,
     ];
     for page in PageId::ALL.into_iter().rev() {
-        let key = keys[usize::from(page.key()) - 1];
+        let Some(digit) = page.key() else {
+            continue;
+        };
+        let key = keys[if digit == 0 {
+            9
+        } else {
+            usize::from(digit) - 1
+        }];
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is
         // enough to see the page change, and `run` would wait for the reads to settle.
@@ -696,6 +734,9 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
         .with_size([1280.0, 1800.0])
         .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
     first.run_steps(8);
+    // Appearance starts folded, as the demo does: open it to reach the switch.
+    first.get_all_by_label("Appearance").next().unwrap().click();
+    first.run_steps(8);
     first
         .get_by_role_and_label(
             egui::Role::Switch,
@@ -742,16 +783,15 @@ fn the_sidebar_badges_come_from_what_each_page_knows() {
         0,
         "a current LOD has none"
     );
-    // Mods: how many Mods need attention.
+    // Installed: no badge, whatever needs attention.
     let h = fixture_app("mods", "generated-stale");
     assert!(
-        h.query_all_by_label("1").count() >= 1,
-        "a stale generated Mod has a badge"
+        !has_badge(&h, side_item(&h, msg::PAGE_MODS)),
+        "Installed shows no badge"
     );
     let h = fixture_app("mods", "listed");
-    assert_eq!(
-        h.query_all_by_label("1").count(),
-        0,
+    assert!(
+        !has_badge(&h, side_item(&h, msg::PAGE_MODS)),
         "nothing needs attention"
     );
     // System: the update arrow, only once a newer release is known.

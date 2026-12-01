@@ -91,16 +91,16 @@ crate::texts!(TEXTS {
     MODS_INSTALL_NONE = "Install";
     MODS_SKIP = "Skip for now";
     MODS_WAIT = "Next waits until the Mods are in, or Skip for now.";
-    NEXT_TO_GO = "Next: {n} to go";
+    NEXT_TO_GO = "Next: {n} mods missing";
     LOD_WAITS_TITLE = "Later: finish the mods first";
     LOD_WAITS_BODY = "LOD is built from your mods. {n} mods still to install. You can build it from the LOD page.";
     NEXUS_LABEL = "Nexus key";
-    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically.";
+    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically. Without it you download by hand.";
     NEXUS_HINT_SAVED = "A key is saved. It is never shown.";
     NEXUS_PASTE = "Paste your key";
     NEXUS_SAVE = "Save";
     NEXUS_GET = "Get your key";
-    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can add it later from Mods.";
+    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can install it later from Mods.";
     TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
     TITLE_LOD = "First LOD";
@@ -144,8 +144,8 @@ crate::texts!(TEXTS {
     ST_READING = "Reading";
     ST_BUILT = "Built";
     ST_NOT_BUILT = "Not built";
-    ST_ADDED = "Added";
-    ST_NOT_ADDED = "Not added";
+    ST_ADDED = "Installed";
+    ST_NOT_ADDED = "Not installed";
     BAN_NOT_FOUND = "Fallout: New Vegas was not found";
     BAN_WRONG = "That folder has no FalloutNV.exe";
     BAN_FIND_BODY = "Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library.";
@@ -162,23 +162,23 @@ crate::texts!(TEXTS {
     TARGETING = "Pointing the Instance at the built-in engine";
     SET_UP_WAITING = "This build cannot set up from the window yet.";
     TTW_SKIP = "Skip for now";
-    TTW_ADD = "Add TTW";
-    TTW_ADD_INSTEAD = "Add TTW instead";
+    TTW_ADD = "Install TTW";
+    TTW_ADD_INSTEAD = "Install TTW instead";
     TTW_CANCEL = "Cancel";
     TTW_TRY_AGAIN = "Try TTW again";
-    BAN_TTW_ADDED = "TTW added";
+    BAN_TTW_ADDED = "TTW installed";
     BAN_TTW_ADDED_BODY = "It is in Mods now, with its plugins on.";
     BAN_TTW_SKIPPED = "Skipped";
-    BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Add it any time.";
+    BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or add it later from Mods.";
-    TTW_STOPPED = "Stopped. Nothing was added; Add TTW starts again where it stopped.";
+    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
+    TTW_STOPPED = "Stopped. Nothing was installed; Install TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
     PROFILE_BEAUTIFUL_ABOUT = "The bundled Beautiful list: TTW with new textures, lighting, flora and a generated LOD.";
     PROFILE_READING = "Reading the list…";
     PROFILE_NEEDS_TTW = "Needs TTW";
-    PROFILE_ADD_TTW_LATER = "add it later";
+    PROFILE_ADD_TTW_LATER = "install later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
     PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
     LATER = "Later";
@@ -220,7 +220,7 @@ crate::errors!(ERRORS {
         "Nothing changed. The detail below says why."
     );
     TTW_FAILED = (
-        "TTW was not added",
+        "TTW was not installed",
         "Nothing in your game folders changed. The detail below says why."
     );
     LIST_FAILED = (
@@ -284,6 +284,14 @@ fn rail_steps(state: &State) -> Vec<Step> {
         .collect()
 }
 
+/// The steps the step bar shows and the top bar counts: every step after Welcome.
+fn bar_steps(state: &State) -> Vec<Step> {
+    rail_steps(state)
+        .into_iter()
+        .filter(|s| *s != Step::Welcome)
+        .collect()
+}
+
 /// Where the Nexus key is made.
 const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api";
 
@@ -298,6 +306,8 @@ pub struct Setup {
     visits: Visits,
     generate: Option<JobId>,
     ttw_job: Option<JobId>,
+    /// The install of the list's Mods, while it runs: its count of files and its last line are shown.
+    list_job: Option<JobId>,
     extras: Extras,
     /// The Nexus key section of the Mods step: the status read and the typed key.
     nexus: nexus::State,
@@ -772,6 +782,7 @@ impl Setup {
         match start(cx, &install_missing(list, &instance, &profile)) {
             Ok(id) => {
                 self.pending.add(Job::ListInstall, id);
+                self.list_job = Some(id);
                 self.state.list_install = Fetch::Loading;
             }
             Err(e) => {
@@ -921,9 +932,11 @@ impl Setup {
                     };
                 }
                 Job::ListInstall => {
+                    self.list_job = None;
                     self.state.list_install = match &result {
                         Ok(out) if out.code == Some(0) => {
-                            parse_list_plan(&out.stdout).map_or_else(Fetch::Failed, Fetch::Ready)
+                            let doc = raul_ui_model::pages::mod_lists::install_text(&out.stdout);
+                            parse_list_plan(&doc).map_or_else(Fetch::Failed, Fetch::Ready)
                         }
                         Ok(out) => Fetch::Failed(failure_of(out)),
                         Err(why) => Fetch::Failed(why.clone()),
@@ -1124,6 +1137,22 @@ impl Page for Setup {
             .replace("{total}", &steps.len().to_string())
     }
 
+    fn top_line(&self) -> String {
+        // Welcome has no count: the top bar says only Setup there.
+        if self.state.step == Step::Welcome {
+            return String::new();
+        }
+        let steps = bar_steps(&self.state);
+        let n = steps
+            .iter()
+            .position(|s| *s == self.state.step)
+            .unwrap_or(0)
+            + 1;
+        STATE_STEP
+            .replace("{n}", &n.to_string())
+            .replace("{total}", &steps.len().to_string())
+    }
+
     fn restore(&mut self, state: &crate::store::AppState) {
         self.restored.clone_from(&state.shared.setup);
     }
@@ -1138,14 +1167,14 @@ impl Page for Setup {
 
     fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // The step bar stays under the top bar while the step scrolls.
-        if self.state.config.ready().is_some() {
-            let steps = rail_steps(&self.state);
+        if self.state.config.ready().is_some() && self.state.step != Step::Welcome {
+            let steps = bar_steps(&self.state);
             let names: Vec<&str> = steps.iter().map(|s| rail_name(*s)).collect();
             let at = steps
                 .iter()
                 .position(|s| *s == self.state.step)
                 .unwrap_or(0);
-            stepper::stepper(ui, cx.tokens, &names, at, false);
+            stepper::setup_bar(ui, cx.tokens, &names, at);
         }
     }
 
@@ -1815,6 +1844,23 @@ impl Setup {
         }
         if self.state.list_install == Fetch::Loading {
             ui.label(RichText::new(MODS_INSTALLING).color(t.muted.color()));
+            // What the install reports so far: the files it fetches, and its last line.
+            if let Some(job) = self
+                .list_job
+                .and_then(|id| cx.jobs.table().get(id))
+                .cloned()
+            {
+                let last = job.log_tail.last().cloned().unwrap_or_default();
+                ui.label(
+                    RichText::new(format!("{} · {last}", job.progress_text()))
+                        .color(t.muted.color()),
+                );
+                #[allow(clippy::cast_precision_loss)] // counts of files, far below 2^24
+                let fraction = job
+                    .total
+                    .map(|of| (job.done as f32 / of.max(1) as f32).min(1.0));
+                widgets::progress(ui, fraction);
+            }
         }
         let Some(p) = self.mods_plan().cloned() else {
             if self.state.list_plan == Fetch::Loading || self.state.list_plan == Fetch::Idle {
@@ -1835,7 +1881,8 @@ impl Setup {
         ui.columns(4, |cols| {
             for (col, (label, n, tone)) in cols.iter_mut().zip(tiles) {
                 widgets::card(col, |ui| {
-                    ui.label(RichText::new(label).color(t.muted.color()));
+                    // The names wrap: four columns at the narrow window leave little room for one.
+                    ui.add(egui::Label::new(RichText::new(label).color(t.muted.color())).wrap());
                     ui.label(
                         RichText::new(n.to_string())
                             .size(22.0)
@@ -1859,29 +1906,37 @@ impl Setup {
         };
         let mut save = false;
         widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(NEXUS_LABEL).strong());
-                    ui.label(RichText::new(hint).color(t.muted.color()));
+            // Wide: the words beside the key field and its buttons, the words taking the room the controls leave. Narrow:
+            // the words on top, the field across the card and the buttons under it, so nothing reaches past the card.
+            // The controls' width is measured on a wide row and kept for the next frame, so a larger text size is
+            // judged on its own width.
+            let id = ui.scope_id().with("nexus-controls-width");
+            let controls = ui
+                .data(|d| d.get_temp::<f32>(id))
+                .unwrap_or(NEXUS_CONTROLS_GUESS);
+            let words = ui.available_width() - controls - NEXUS_ROW_GAP;
+            if words >= NEXUS_WORDS_MIN {
+                ui.horizontal(|ui| {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(words, 0.0),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| nexus_words(ui, &t, hint),
+                    );
+                    let row = ui.scope(|ui| {
+                        save = self.nexus_field(ui, busy, NEXUS_FIELD_WIDE);
+                        save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
+                    });
+                    ui.data_mut(|d| d.insert_temp(id, row.response.rect.width()));
                 });
-                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                    .password(true)
-                    .hint_text(NEXUS_PASTE)
-                    .desired_width(200.0);
-                let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
-                save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let typed = !self.nexus.draft.is_empty();
-                if widgets::bar_button(ui, !busy && typed, ButtonKind::Primary, None, NEXUS_SAVE)
-                    .clicked()
-                {
-                    save = true;
-                }
-                if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET)
-                    .clicked()
-                {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(NEXUS_KEY_PAGE));
-                }
-            });
+            } else {
+                ui.vertical(|ui| {
+                    nexus_words(ui, &t, hint);
+                    save = self.nexus_field(ui, busy, ui.available_width());
+                    ui.horizontal(|ui| {
+                        save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
+                    });
+                });
+            }
             if let Some(why) = &self.nexus.failed {
                 ui.label(RichText::new(why).color(t.err.color()));
             }
@@ -1889,6 +1944,16 @@ impl Setup {
         if save && !self.nexus.draft.is_empty() && !busy {
             self.start_nexus(cx, nexus::Op::Saving);
         }
+    }
+
+    /// The masked key field, `width` wide; true when Enter was pressed in it.
+    fn nexus_field(&mut self, ui: &mut egui::Ui, busy: bool, width: f32) -> bool {
+        let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
+            .password(true)
+            .hint_text(NEXUS_PASTE)
+            .desired_width(width);
+        let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
+        response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
     }
 
     /// Starts `op` on the Nexus key: a read, a save or a check (docs/adr/0024). The same jobs the Settings page runs.
@@ -2162,11 +2227,11 @@ impl Setup {
             Some(Missing::Storage) => Some("Next needs a storage folder."),
             Some(Missing::Saving) => Some("Saving the folders."),
             Some(Missing::Instance) => Some("Next needs the engine installed."),
-            Some(Missing::Ttw) => Some("Add TTW or skip it to go on."),
+            Some(Missing::Ttw) => Some("Install TTW or skip it to go on."),
             Some(Missing::ProfileName) => Some("Next needs a free name for the profile."),
             Some(Missing::Far) => Some("Build the far view now, or choose Later."),
             Some(Missing::Building) => Some("The far view is being built."),
-            Some(Missing::TtwInstalling) => Some("TTW is being added."),
+            Some(Missing::TtwInstalling) => Some("TTW is being installed."),
             Some(Missing::ModsInstalling) => Some(MODS_INSTALLING),
             Some(Missing::ModsLeft) => Some(MODS_WAIT),
             None => None,
@@ -2369,6 +2434,35 @@ fn runs_on_engine(instance: &str) -> bool {
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .is_some_and(|record| record["target"] == "nv-rs")
+}
+
+/// The key field of the wide Nexus row.
+const NEXUS_FIELD_WIDE: f32 = 200.0;
+/// What the key field and its buttons take in a wide Nexus row before anything has been measured.
+const NEXUS_CONTROLS_GUESS: f32 = 420.0;
+/// The room between the words and the controls of the wide Nexus row.
+const NEXUS_ROW_GAP: f32 = 16.0;
+/// The least room the words of the wide Nexus row get; less than that and the row is stacked.
+const NEXUS_WORDS_MIN: f32 = 200.0;
+
+/// The Save and Get buttons of the Nexus key row; true when Save was pressed.
+fn nexus_buttons(ui: &mut egui::Ui, busy: bool, empty: bool) -> bool {
+    let mut save = false;
+    if widgets::bar_button(ui, !busy && !empty, ButtonKind::Primary, None, NEXUS_SAVE).clicked() {
+        save = true;
+    }
+    if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET).clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(NEXUS_KEY_PAGE));
+    }
+    save
+}
+
+/// The label and the hint of the Nexus key row.
+fn nexus_words(ui: &mut egui::Ui, t: &Tokens, hint: &str) {
+    ui.vertical(|ui| {
+        ui.label(RichText::new(NEXUS_LABEL).strong());
+        ui.label(RichText::new(hint).color(t.muted.color()));
+    });
 }
 
 /// The name of a step in the step bar.
@@ -2605,7 +2699,7 @@ fn fixture_estimate() -> Option<Estimate> {
     parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":1500,"threads":8}"#).ok()
 }
 
-/// The states the tests run.
+/// The setup wizard's fixtures: every step in its states, which the fit and layout tests cover.
 #[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let nv = "/games/steamapps/common/Fallout New Vegas";
@@ -2875,6 +2969,25 @@ pub fn fixtures() -> Vec<Fixture> {
                 ..made.clone()
             }),
         ),
+        fx("mods", at(Step::Mods, &made)),
+        fx(
+            "mods-installing",
+            at(
+                Step::Mods,
+                &State {
+                    list_install: Fetch::Loading,
+                    ..made.clone()
+                },
+            ),
+        ),
+        fx(
+            "lod-mods-later",
+            lod_at(&State {
+                mods_later: true,
+                far: Far::Later,
+                ..made.clone()
+            }),
+        ),
         fx("done", Setup::with(done)),
         fx(
             "done-skipped",
@@ -3020,6 +3133,39 @@ mod tests {
         }
     }
 
+    /// Nexus with no key stored and no network: the wizard checks the Nexus key, and a test never reaches the real
+    /// keyring (which can block on a keychain) or the network.
+    fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
+        struct NoKey;
+        impl raul_core::nexus::KeyStore for NoKey {
+            fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+                Ok(None)
+            }
+            fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+                Err(raul_core::nexus::KeyError::Unavailable(
+                    "no keyring in tests".into(),
+                ))
+            }
+            fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+                Ok(())
+            }
+        }
+        struct Offline;
+        impl raul_core::nexus::Transport for Offline {
+            fn send(
+                &self,
+                _: &raul_core::nexus::Request,
+            ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+                Err(raul_core::nexus::TransportError("offline in tests".into()))
+            }
+        }
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(NoKey),
+            transport: Arc::new(Offline),
+            env: None,
+        }
+    }
+
     const SCRIPTED: &[&str] = &[
         "init",
         "target-nv-rs",
@@ -3041,7 +3187,9 @@ mod tests {
     fn harness_with(state: State, exec: &Arc<Script>, picker: Picker) -> Harness<'static, App> {
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(state)),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         app.shell_mut().picker = picker;
         let mut h = Harness::builder()
@@ -3233,7 +3381,7 @@ mod tests {
         let mut h = harness(configured(&storage), &exec);
         press(&mut h, START);
         // The top bar carries the step; the page has no header of its own.
-        assert!(h.query_by_label_contains("step 2 of 9").is_some());
+        assert!(h.query_by_label_contains("Setup · step 1 of 8").is_some());
         press(&mut h, NEXT);
         // Storage: the free space was read, and the step goes on.
         press(&mut h, NEXT);
@@ -3328,11 +3476,44 @@ mod tests {
     }
 
     #[test]
+    fn welcome_has_no_step_bar_and_the_top_bar_says_only_setup() {
+        let exec = Arc::new(Script::default());
+        let h = harness(configured("/s"), &exec);
+        assert!(h.query_by_label_contains("Setup steps").is_none());
+        assert!(h.query_by_label_contains("Setup · step").is_none());
+        assert!(h.query_all_by_label("Setup").next().is_some());
+    }
+
+    #[test]
+    fn the_step_bar_names_the_visible_steps_and_counts_them_without_welcome() {
+        let exec = Arc::new(Script::default());
+        // The Beautiful list has mods: the Mods step is one of the eight after Welcome.
+        let mut h = harness(made(Step::Game), &exec);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label_contains("Setup steps, step 1 of 8: Game")
+                .is_some()
+        );
+        // An Empty profile has no mods: no Mods step, so seven steps and the Profile step is number five.
+        let state = State {
+            starting: Starting::Empty,
+            ..made(Step::Profile)
+        };
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label_contains("Setup steps, step 5 of 7: Profile")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("Setup · step 5 of 7").is_some());
+    }
+
+    #[test]
     fn the_wizards_bars_are_the_demos_logo_and_step_and_setup_or_working() {
         let exec = Arc::new(Script::default());
         let mut h = harness(made(Step::Game), &exec);
         h.run_steps(4);
-        assert!(h.query_by_label_contains("Setup · step 2 of 9").is_some());
+        assert!(h.query_by_label_contains("Setup · step 1 of 8").is_some());
         for gone in ["Play", "About", "Search", "Engine"] {
             assert!(
                 h.query_by_label(gone).is_none(),
@@ -3548,7 +3729,9 @@ mod tests {
         );
         let app = App::fixture(
             Fixture::new("lod", page),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
@@ -3784,7 +3967,9 @@ mod tests {
         });
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(ttw_state())),
-            Jobs::new(gate.clone()).scripted(SCRIPTED),
+            Jobs::new(gate.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         app.shell_mut().picker = Picker::default();
         let mut h = Harness::builder()

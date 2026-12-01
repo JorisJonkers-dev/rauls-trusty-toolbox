@@ -223,6 +223,64 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
     }
 }
 
+/// The `stream` tag of the lines `raul modlist fill --json` prints (ADR-0027).
+pub const FILL_STREAM: &str = "modlist-fill";
+
+/// One line of `raul modlist fill --json` as a job event: a `progress` line moves the count of files, the others
+/// are log lines. The `done` line is no event of its own: the job ends with the command's exit code.
+pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
+    let v: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    if v.get("stream").and_then(serde_json::Value::as_str) != Some(FILL_STREAM) {
+        return None;
+    }
+    let seq = v.get("seq")?.as_u64()?;
+    let text_of = |key: &str| {
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64);
+    let file = text_of("file").unwrap_or_default();
+    let log = |line: String| JobEvent::Log { id, seq, line };
+    Some(match text_of("event")?.as_str() {
+        "start" => JobEvent::Progress {
+            id,
+            seq,
+            phase: "Fetching".to_owned(),
+            done: 0,
+            total: number("to_fetch").filter(|n| *n > 0),
+            message: None,
+            minutes_left: None,
+        },
+        "progress" => JobEvent::Progress {
+            id,
+            seq,
+            phase: "Fetching".to_owned(),
+            done: number("finished").unwrap_or(0),
+            total: number("of").filter(|n| *n > 0),
+            message: Some(match text_of("phase").as_deref() {
+                Some("fetching") => format!("Fetching {file}"),
+                _ => format!("Done with {file}"),
+            }),
+            minutes_left: None,
+        },
+        "verified" => log(format!("verified: {file}")),
+        "retry" => log(format!(
+            "retry {}: {file}: {}",
+            number("attempt").unwrap_or(0),
+            text_of("why").unwrap_or_default()
+        )),
+        "by_hand" => log(format!("by hand: {file}")),
+        "failed" => log(format!(
+            "failed: {file}: {}",
+            text_of("why").unwrap_or_default()
+        )),
+        "paused" => log(format!("paused: {}", text_of("why").unwrap_or_default())),
+        "stopped" => log(format!("stopped: {}", text_of("why").unwrap_or_default())),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,5 +383,86 @@ mod tests {
             read += 1;
         }
         assert!(read >= 6, "{read}");
+    }
+
+    #[test]
+    fn a_fill_progress_line_moves_the_count_of_files_and_names_the_file() {
+        let line = r#"{"stream":"modlist-fill","seq":4,"event":"progress","phase":"finished","file":"a.7z","index":1,"finished":1,"of":3}"#;
+        match fill_job_event(JobId(7), line) {
+            Some(JobEvent::Progress {
+                done,
+                total,
+                message,
+                seq,
+                ..
+            }) => {
+                assert_eq!((done, total, seq), (1, Some(3), 4));
+                assert_eq!(message.as_deref(), Some("Done with a.7z"));
+            }
+            other => panic!("expected a progress event, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_other_fill_lines_are_log_lines_and_the_done_line_is_no_event() {
+        let retry = r#"{"stream":"modlist-fill","seq":2,"event":"retry","file":"a.7z","attempt":1,"why":"reset"}"#;
+        assert!(matches!(
+            fill_job_event(JobId(1), retry),
+            Some(JobEvent::Log { line, .. }) if line == "retry 1: a.7z: reset"
+        ));
+        let failed =
+            r#"{"stream":"modlist-fill","seq":3,"event":"failed","file":"b.7z","why":"damaged"}"#;
+        assert!(matches!(
+            fill_job_event(JobId(1), failed),
+            Some(JobEvent::Log { line, .. }) if line == "failed: b.7z: damaged"
+        ));
+        let done = r#"{"stream":"modlist-fill","seq":9,"event":"done","in_place":[]}"#;
+        assert!(fill_job_event(JobId(1), done).is_none());
+    }
+
+    #[test]
+    fn a_line_of_another_stream_is_not_a_fill_event() {
+        assert!(fill_job_event(JobId(1), r#"{"event":"progress","seq":1}"#).is_none());
+        assert!(fill_job_event(JobId(1), "not json").is_none());
+    }
+
+    #[test]
+    fn every_fill_event_becomes_its_job_line_or_progress() {
+        let id = JobId(3);
+        let line = |text: &str| fill_job_event(id, text);
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":4}"#),
+            Some(JobEvent::Progress {
+                total: Some(4),
+                done: 0,
+                ..
+            })
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":2,"event":"start"}"#),
+            Some(JobEvent::Progress { total: None, .. })
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":3,"event":"progress","phase":"fetching","file":"a.7z","finished":0,"of":0}"#),
+            Some(JobEvent::Progress { total: None, message: Some(m), .. }) if m == "Fetching a.7z"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":4,"event":"verified","file":"a.7z"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "verified: a.7z"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":5,"event":"by_hand","file":"b.7z","page":"x"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "by hand: b.7z"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":6,"event":"paused","why":"Nexus asked to slow down"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "paused: Nexus asked to slow down"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":7,"event":"stopped","why":"cancelled"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "stopped: cancelled"
+        ));
+        assert!(line(r#"{"stream":"modlist-fill","seq":8,"event":"unknown"}"#).is_none());
+        assert!(line(r#"{"stream":"modlist-fill","event":"verified"}"#).is_none());
     }
 }

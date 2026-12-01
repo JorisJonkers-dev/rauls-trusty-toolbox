@@ -5,6 +5,9 @@
 //! from an archive (the options, a stop, a damaged archive, Undo, leaving the page while it runs).
 #![cfg(unix)]
 
+mod common;
+
+use common::no_nexus;
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -142,7 +145,9 @@ impl Instance {
         state: ModsState,
     ) -> Harness<'static, App> {
         self.app_shown(
-            Jobs::new(exec).with_context(self.context()),
+            Jobs::new(exec)
+                .with_context(self.context())
+                .with_nexus(common::no_nexus()),
             state,
             raul_gui::theme::Display::default(),
         )
@@ -190,7 +195,8 @@ impl Instance {
                 ..ShellState::default()
             },
         };
-        let app = App::fixture(fixture, jobs);
+        // Settings checks the Nexus key on its first visit: the test never reaches the real keyring or network.
+        let app = App::fixture(fixture, jobs.with_nexus(no_nexus()));
         Harness::builder()
             .with_size([1280.0, 1000.0])
             .build_eframe(|cc| {
@@ -1503,9 +1509,9 @@ fn show_in_mods_on_the_settings_page_opens_the_ttw_row() {
         .click();
     settle(&mut h);
     until(&mut h, "the TTW row of Settings", |h| {
-        has(h, "Show in Mods")
+        has(h, "Show in Installed")
     });
-    click(&mut h, "Show in Mods");
+    click(&mut h, "Show in Installed");
     settle(&mut h);
     assert_eq!(
         h.state().view(),

@@ -12,6 +12,8 @@ struct Flags {
     instance: Option<PathBuf>,
     output: Option<PathBuf>,
     options: ExportOptions,
+    /// `--json`: with `-o`, the answer is one JSON line that names the file it wrote.
+    json: bool,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -19,6 +21,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
         instance: None,
         output: None,
         options: ExportOptions::default(),
+        json: false,
     };
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
@@ -33,6 +36,8 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--id" => f.options.id = Some(value()?),
             "--name" => f.options.name = Some(value()?),
             "-o" | "--output" => f.output = Some(PathBuf::from(value()?)),
+            // The job layer passes --json to every command of its kind; the export has no JSON document of its own.
+            "--json" => f.json = true,
             "--target" => {
                 f.options.target = match value()?.as_str() {
                     "vanilla" => Target::Vanilla,
@@ -75,6 +80,10 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     };
     match &flags.output {
         Some(path) => match std::fs::write(path, &text) {
+            Ok(()) if flags.json => {
+                let doc = serde_json::json!({ "written": path.display().to_string() });
+                crate::write_or_fail(out, err, &format!("{doc}\n"))
+            }
             Ok(()) => {
                 let _ = writeln!(out, "wrote {}", path.display());
                 0

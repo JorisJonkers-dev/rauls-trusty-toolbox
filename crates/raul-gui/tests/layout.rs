@@ -66,6 +66,8 @@ fn flatten(shape: &Shape, out: &mut Vec<egui::epaint::RectShape>) {
 }
 
 /// The blocks and the header tile the frame drew.
+// The measurement reads every drawn shape once; splitting it would only move the same steps.
+#[allow(clippy::too_many_lines)]
 fn measure(
     h: &Harness<'_, App>,
     slug: &str,
@@ -96,9 +98,13 @@ fn measure(
         })
         .collect();
     let mut blocks = Vec::new();
+    let mut stat_tiles: Vec<egui::Rect> = Vec::new();
     let mut tile = None;
     let mut steps = None;
     let mut pills = Vec::new();
+    // A two-tab strip under the header (Game settings: Options and INI files) is narrower than a search field; it is a
+    // toolbar pill only where it starts the page, HEADER_GAP under the header.
+    let mut narrow = Vec::new();
     for r in rects {
         let radius = r.corner_radius.nw;
         let wide = r.rect.width() >= 300.0 && r.rect.left() >= sidebar;
@@ -116,7 +122,15 @@ fn measure(
             steps = Some(r.rect);
             continue;
         }
-        if r.fill == t.raise.color() && radius == layout::CARD_RADIUS && wide {
+        // The Collections stat tiles (`.stiles .stile`): four narrow raised tiles that make one row of cards.
+        if slug == "collections"
+            && r.fill == t.raise2.color()
+            && radius == layout::ROW_RADIUS
+            && !wide
+            && r.rect.left() >= sidebar
+        {
+            stat_tiles.push(r.rect);
+        } else if r.fill == t.raise.color() && radius == layout::CARD_RADIUS && wide {
             blocks.push(Block {
                 rect: r.rect,
                 card: true,
@@ -139,12 +153,28 @@ fn measure(
             && r.rect.left() >= sidebar
         {
             pills.push(r.rect);
+        } else if (r.fill == t.raise.color() || r.fill == t.raise2.color())
+            && (r.rect.height() - layout::SEARCH_HEIGHT).abs() < 0.5
+            && r.rect.width() >= 150.0
+            && (radius == 20 || radius == 19 || radius == 21)
+            && r.rect.left() >= sidebar
+        {
+            narrow.push(r.rect);
         } else if r.fill == t.raise2.color()
             && (r.rect.width() - layout::HEADER_HEIGHT).abs() < 0.5
             && (r.rect.height() - layout::HEADER_HEIGHT).abs() < 0.5
             && r.rect.left() >= sidebar
         {
             tile = Some(r.rect);
+        }
+    }
+    if let Some(tile) = tile {
+        for p in narrow {
+            let under_header = (p.top() - tile.bottom() - layout::HEADER_GAP).abs() < 0.6;
+            let at_edge = (p.left() - (SIDEBAR + layout::PAGE_MARGIN_X)).abs() < 0.6;
+            if under_header && at_edge {
+                pills.push(p);
+            }
         }
     }
     // A toolbar row: the tab strip and the search field are pills `SEARCH_HEIGHT` high and at least 200 wide (a button is narrower); the ones that are not inside
@@ -170,6 +200,14 @@ fn measure(
         card: true,
         bar: true,
     }));
+    if let Some(first) = stat_tiles.first() {
+        let row = stat_tiles.iter().fold(*first, |all, r| all.union(*r));
+        blocks.push(Block {
+            rect: row,
+            card: true,
+            bar: false,
+        });
+    }
     // What an open row holds (the opened line of a log, say) is part of that row, not a row of the card.
     let rows: Vec<egui::Rect> = blocks.iter().filter(|b| !b.card).map(|b| b.rect).collect();
     blocks.retain(|b| b.card || !rows.iter().any(|r| r.contains_rect(b.rect) && *r != b.rect));
@@ -382,6 +420,10 @@ fn the_end_of_every_page_can_be_scrolled_clear_of_the_action_bar() {
     for fixture in pages::fixtures() {
         let slug = fixture.page.view().slug().to_owned();
         let name = fixture.name;
+        // A dialog over the page dims what is behind it: the page is not scrolled there, so it is not measured.
+        if name == "bug-report" {
+            continue;
+        }
         let app = App::fixture(
             fixture,
             Jobs::new(Arc::new(Quiet)).scripted(&["config-list", "config-get", "mods-list"]),

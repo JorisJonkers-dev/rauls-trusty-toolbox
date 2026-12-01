@@ -7,6 +7,8 @@
 //! The machine answers like `raul` does on success or refusal; the same commands run against the real `raul` on a
 //! synthetic Instance in `first_run.rs` (the wizard's own walk) and `registry.rs` (every registered command).
 
+mod common;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -247,7 +249,9 @@ fn window_in(
     picker: Picker,
     home: Option<PathBuf>,
 ) -> Harness<'static, App> {
-    let jobs = Jobs::new(machine.clone()).scripted(SCRIPTED);
+    let jobs = Jobs::new(machine.clone())
+        .scripted(SCRIPTED)
+        .with_nexus(common::no_nexus());
     let mut app = App::new(jobs);
     assert_eq!(app.shell_mut().home, None, "only the real window has one");
     app.shell_mut().picker = picker;
@@ -369,7 +373,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     // TTW: Fallout 3 found by itself, the installer picked with Browse (second Browse on the page), then Add TTW.
     browse(&mut h, 1);
     press(&mut h, TTW_ADD);
-    assert!(has(&h, "TTW added"));
+    assert!(has(&h, "TTW installed"));
     next_past_mods(&mut h);
     // Profile: Beautiful from the start; Next puts in what is there.
     assert!(has(&h, "2 mods · 2 ready in your downloads"));
@@ -488,7 +492,7 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
     browse(&mut h, 1);
     press(&mut h, TTW_ADD);
     assert!(has(&h, "The installer file is not a TTW package"));
-    assert!(has(&h, "TTW was not added"));
+    assert!(has(&h, "TTW was not installed"));
     // A second try is cancelled while it runs.
     let gate = Arc::new(Gate::default());
     *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
@@ -500,8 +504,8 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
     h.run_steps(4);
     gate.release(ttw_stream("cancelled", "stopped", true));
     settle(&mut h);
-    assert!(has(&h, "Stopped. Nothing was added"));
-    assert!(has(&h, "Try TTW again"), "Add TTW is open again");
+    assert!(has(&h, "Stopped. Nothing was installed"));
+    assert!(has(&h, "Try TTW again"), "Install TTW is open again");
     press(&mut h, TTW_SKIP);
     press(&mut h, NEXT_NO_TTW);
     assert_eq!(m.count(&["ttw"]), 2);
@@ -552,7 +556,7 @@ fn j1_leaving_with_an_install_running_loses_neither_the_job_nor_its_result() {
     assert!(h.state_mut().wait_for_jobs(Duration::from_secs(30)));
     h.state_mut().open(View::Flow(Flow::Setup));
     h.run_steps(8);
-    assert!(has(&h, "TTW added"));
+    assert!(has(&h, "TTW installed"));
     assert_eq!(m.count(&["ttw"]), 1, "it ran once");
 }
 
@@ -576,7 +580,9 @@ fn j1_a_dialog_answered_after_leaving_setup_is_not_applied_and_does_not_block_se
 
 /// A window on the saved state file `file`, as the app starts: Home first, which hands the run to setup when it must.
 fn start_app(m: &Arc<Machine>, file: &std::path::Path, storage: &str) -> Harness<'static, App> {
-    let jobs = Jobs::new(m.clone()).scripted(SCRIPTED);
+    let jobs = Jobs::new(m.clone())
+        .scripted(SCRIPTED)
+        .with_nexus(common::no_nexus());
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
         .build_eframe(|cc| {
@@ -790,7 +796,7 @@ fn j1_a_job_cut_off_by_the_restart_shows_what_is_on_disk() {
     assert_eq!(h.state().view(), View::Flow(Flow::Setup));
     assert!(has(&h, "Optional"));
     assert!(!has(&h, TTW_CANCEL), "no job that no longer runs");
-    assert!(!has(&h, "TTW added"), "no success that did not happen");
+    assert!(!has(&h, "TTW installed"), "no success that did not happen");
     assert!(has(&h, TTW_ADD) || has(&h, TTW_SKIP));
     gate.release(TTW_OK.to_owned());
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
@@ -810,6 +816,9 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     // Settings is long: a tall window shows the Setup section without scrolling.
     h.set_size(egui::vec2(1280.0, 2400.0));
     h.state_mut().open(View::Page(PageId::Settings));
+    settle(&mut h);
+    // Advanced starts folded, as the demo does: open it to reach the button.
+    h.get_all_by_label("Advanced").next().unwrap().click();
     settle(&mut h);
     h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP)
         .last()
@@ -854,7 +863,7 @@ fn every_step_has_keyboard_reachable_buttons_with_accessible_names() {
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     settle(&mut h);
-    assert!(has(&h, "step 2 of 9"));
+    assert!(has(&h, "Setup · step 1 of 8"));
     for node in h.query_all_by_role(egui::accesskit::Role::Button) {
         let name = node.accesskit_node().label().unwrap_or_default();
         assert!(

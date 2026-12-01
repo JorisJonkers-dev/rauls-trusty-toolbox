@@ -63,6 +63,14 @@ pub(crate) fn run(
                 &format!("update check at start: {}\n", if on { "on" } else { "off" }),
             )
         }
+        ["auto", "--json"] => {
+            let on = Settings::load(&path).check_for_updates;
+            crate::write_or_fail(
+                out,
+                err,
+                &format!("{}\n", serde_json::json!({ "check_for_updates": on })),
+            )
+        }
         ["auto", value @ ("on" | "off")] => {
             // The file holds the app's other preferences too; they stay as they are.
             let settings = Settings {
@@ -197,7 +205,9 @@ fn download_step(tag: Option<String>, allow_older: bool) -> Step {
     }
     let tag = match tag {
         Some(t) => t,
-        None => match update::check(&update::runner(), Path::new("curl"), RUNNING) {
+        None => match update::check(&update::runner(), Path::new("curl"), RUNNING)
+            .map(|releases| releases.into_iter().next())
+        {
             Ok(Some(r)) => format!("v{}", r.version),
             Ok(None) => {
                 return Ok((
@@ -319,13 +329,15 @@ fn check_step() -> Step {
     let current = env!("CARGO_PKG_VERSION");
     // `curl` is found on the `PATH`; the Runner passes only that, the proxy and certificate variables, and limits.
     match update::check(&update::runner(), Path::new("curl"), current) {
-        Ok(newer) => {
-            let text = match &newer {
+        Ok(releases) => {
+            // `newer` is the newest release; `releases` holds every release between the running one and it.
+            let newer = releases.first();
+            let text = match newer {
                 Some(r) => format!("raul {} is out (you run {current}): {}", r.version, r.url),
                 None => format!("raul {current} is the newest release"),
             };
             Ok((
-                serde_json::json!({ "current": current, "newer": newer }),
+                serde_json::json!({ "current": current, "newer": newer, "releases": releases }),
                 text,
             ))
         }
