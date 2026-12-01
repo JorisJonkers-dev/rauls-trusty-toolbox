@@ -5,6 +5,9 @@
 //! (wgpu, winit and the engine crates) is not compiled. The typed jobs are added to this crate one at a time.
 
 // The linked crates, so the Toolbox reaches them through this one adapter (and the build compiles and links them).
+#[cfg(test)]
+use raul_testkit as _;
+
 #[cfg(feature = "engine")]
 pub use {fork_api, fork_play};
 

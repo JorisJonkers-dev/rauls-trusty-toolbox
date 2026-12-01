@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Entry point of the CLI-only `raul` (ADR-0004): arguments in, `raul_cli::run` does the work.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

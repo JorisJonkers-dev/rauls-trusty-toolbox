@@ -7,6 +7,8 @@
 //! test time (`raul_systest::world`); the New Vegas copy is in the Steam library of the sandbox home, where the game
 //! lookup finds it, as on a person's machine. Nothing reaches the real home, data folders or keychain (`isolate::run`).
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -209,7 +211,7 @@ fn assert_base_is_the_game(instance: &Path, game: &Path) {
 }
 
 /// Load order: Sort on its page, then the LOD page: Build LOD and Generate in its question.
-fn sort_then_build_lod(h: &mut Harness<'static, App>) {
+fn sort_then_build_lod(h: &mut Harness<'static, App>, instance: &Path) {
     h.get_all_by_label(msg::PAGE_LOAD_ORDER)
         .next()
         .unwrap()
@@ -223,6 +225,11 @@ fn sort_then_build_lod(h: &mut Harness<'static, App>) {
         "the sort: {}",
         label_with(h, "Staging tree")
     );
+    // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+    for profile in std::fs::read_dir(instance.join("profiles")).unwrap() {
+        let settings = profile.unwrap().path().join("raul-lod.toml");
+        std::fs::write(settings, "allow_in_repo = true\n").unwrap();
+    }
     h.get_all_by_label(msg::PAGE_LOD).next().unwrap().click();
     settle(h);
     press(h, "Build LOD");
@@ -262,7 +269,7 @@ fn wizard_with_ttw_then_load_order_sort_and_lod_build() {
         |sandbox| {
             let mut done = first_run(sandbox, true);
             assert_base_is_the_game(&done.instance, done.world.game());
-            sort_then_build_lod(&mut done.h);
+            sort_then_build_lod(&mut done.h, &done.instance);
             assert!(
                 done.instance.join("staging").is_dir(),
                 "the Staging tree is built"
