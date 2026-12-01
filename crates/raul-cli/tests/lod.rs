@@ -160,7 +160,8 @@ fn a_profile_that_cannot_give_a_request_is_refused() {
     let settings = f.instance().join("profiles/Default/raul-lod.toml");
     std::fs::write(&settings, "colour = \"blue\"\n").unwrap();
     assert_eq!(f.plan(&[]).0, Some(2));
-    std::fs::remove_file(&settings).unwrap();
+    // Only the Staging tree is missing now: the Profile still allows LOD in the repository.
+    std::fs::write(&settings, "allow_in_repo = true\n").unwrap();
     std::fs::remove_dir_all(f.instance().join("staging")).unwrap();
     let out = f.raul(&["lod", "plan", "--instance", s(&f.instance())]);
     assert_eq!(out.status.code(), Some(2));

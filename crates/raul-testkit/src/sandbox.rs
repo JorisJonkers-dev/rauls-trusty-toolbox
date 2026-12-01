@@ -10,21 +10,33 @@
 //! its own folder elsewhere fails instead of writing there. The application itself never runs this code: only test
 //! binaries link this crate.
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 /// The variable that names the sandbox of this test process. Its presence means "running under test".
 pub const ROOT_ENV: &str = "RAUL_TEST_SANDBOX";
 
-/// The folder every test sandbox lives in: `target/test-tmp` of the repository this crate is part of, canonical so a
-/// path the code compares against it has no `..` left in it.
+/// The folder every test sandbox lives in: `target/test-tmp` of the repository this crate is part of. Its `..` parts
+/// are folded away here, not by the file system, so the path is the one the code compares against (on Windows,
+/// `canonicalize` would return a verbatim `\\?\` path).
 #[must_use]
 pub fn base() -> PathBuf {
-    let path = PathBuf::from(concat!(
+    let mut out = PathBuf::new();
+    for part in Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../target/test-tmp"
-    ));
-    let _ = std::fs::create_dir_all(&path);
-    std::fs::canonicalize(&path).unwrap_or(path)
+    ))
+    .components()
+    {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    let _ = std::fs::create_dir_all(&out);
+    out
 }
 
 /// The sandbox of this process: `target/test-tmp/<process id>`.
@@ -97,7 +109,6 @@ extern "C" fn init() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn the_temporary_folder_and_home_are_inside_the_repository() {
