@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796147381435,
+  "lastUpdate": 1796149707702,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20138,6 +20138,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.386845,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com",
+            "name": "jorisjonkers-dev-agents[bot]",
+            "username": "jorisjonkers-dev-agents[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad5778540108932c6255b57549850d189ec372d7",
+          "message": "chore(main): release 0.11.0 (#874)\n\nCo-authored-by: jorisjonkers-dev-agents[bot] <290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-01T19:26:18+01:00",
+          "tree_id": "175fec2c1c7050b1879fd0f7ec05c4ac40f12efa",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ad5778540108932c6255b57549850d189ec372d7"
+        },
+        "date": 1796149706056,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.24865,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.546422,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.177308,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.227372999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.117847,
             "unit": "ms"
           }
         ]
