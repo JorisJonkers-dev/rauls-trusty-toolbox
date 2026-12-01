@@ -43,15 +43,42 @@ impl World {
         );
     }
 
-    /// Clicks the button or control labelled `label`, exactly when there is one, else the one that contains it.
+    /// Clicks the button or control labelled `label`, exactly when there is one, else the one that contains it. The
+    /// window's jobs are not waited for: a later step that checks what the job shows says so.
     pub fn press(&mut self, label: &str) {
         self.settle_frames();
         let h = &mut self.win().harness;
-        if let Some(node) = h.query_by_label(label) {
+        // The first control with that label: a label can appear on more than one node (a button and its tooltip).
+        if let Some(node) = h.query_all_by_label(label).next() {
             node.click();
         } else {
             h.get_by_label_contains(label).click();
         }
+        self.win().harness.run_steps(1);
+    }
+
+    /// Whether a label on screen contains `text` now, with no waiting: for what a window shows while a job runs.
+    pub fn shows_now(&mut self, text: &str) -> bool {
+        self.win().harness.run_steps(1);
+        self.win().harness.query_by_label_contains(text).is_some()
+    }
+
+    /// Makes the next folder dialog answer `path`, as if the person had chosen it.
+    pub fn pick_next(&mut self, path: std::path::PathBuf) {
+        use raul_gui::picker::{
+            Picker, Reply,
+            fake::Answers,
+        };
+        self.win()
+            .harness
+            .state_mut()
+            .shell_mut()
+            .picker = Picker::with(std::sync::Arc::new(Answers::new(Reply::Chosen(path))));
+    }
+
+    /// Presses Escape in the window.
+    pub fn escape(&mut self) {
+        self.win().harness.key_press(eframe::egui::Key::Escape);
         self.settle_frames();
     }
 
@@ -86,17 +113,22 @@ fn situation_on(w: &mut World, name: String) {
     w.situations.insert(name);
 }
 
-#[then(regex = r#"^the header shows "(.*)"$"#)]
+#[then(regex = r#"^the header shows "([^"]*)"$"#)]
 fn header_shows(w: &mut World, text: String) {
     w.shows(&text);
 }
 
-#[then(regex = r#"^the (.+) row (?:shows|reads) "(.*)"$"#)]
+#[then(regex = r#"^(?:and )?(?:then )?the (.+) row (?:shows|reads) "([^"]*)"$"#)]
 fn row_shows(w: &mut World, _row: String, text: String) {
     w.shows(&text);
 }
 
-#[then(regex = r#"^the page shows "(.*)"$"#)]
+#[then(regex = r#"^the banner (?:text )?reads "([^"]*)"$"#)]
+fn banner_reads(w: &mut World, text: String) {
+    w.shows(&text);
+}
+
+#[then(regex = r#"^the page shows "([^"]*)"$"#)]
 fn page_shows(w: &mut World, text: String) {
     w.shows(&text);
 }
@@ -108,13 +140,14 @@ fn step_bar_lists(w: &mut World, list: String) {
     }
 }
 
-#[then(regex = r#"^the only action is "(.*)"$"#)]
+#[then(regex = r#"^the only action is "([^"]*)"$"#)]
 fn only_action_is(w: &mut World, label: String) {
     w.shows(&label);
     w.hides("Next");
 }
 
-#[when(regex = r#"^I press "(.*)"$"#)]
+#[given(regex = r#"^I press "([^"]*)"$"#)]
+#[when(regex = r#"^I press "([^"]*)"$"#)]
 fn i_press(w: &mut World, label: String) {
     w.press(&label);
 }

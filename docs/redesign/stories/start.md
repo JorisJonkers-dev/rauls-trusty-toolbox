@@ -5,7 +5,7 @@ Source: the clickable demo (`docs/design/demo/index.html`, built from `docs/desi
 ### US-START-01 First launch and welcome
 As a player, I want a short welcome that says what setup will ask, so that I know it is safe to start.
 Acceptance:
-- First open shows the step bar Welcome, Game, Storage, Engine, TTW, Profile, LOD, Done and the header chip "Setup · step 1 of 8". The Mods step appears only for a collection profile (US-LISTS-13), then the header counts 9 steps.
+- First open shows the step bar Welcome, Game, Storage, Engine, TTW, Profile, LOD, Done and the header chip "Setup" (on Welcome; from the Game step on it reads "Setup · step 1 of 8"). The Mods step appears only for a collection profile (US-LISTS-13), then the header counts 9 steps.
 - Heading "Let's get New Vegas ready."; lead "A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes."; "About 5 minutes, plus the LOD build if you want it now."
 - Only action is "Start" (primary). No Back on this step.
 Screens: screenshots/01-wizard-1-welcome.png

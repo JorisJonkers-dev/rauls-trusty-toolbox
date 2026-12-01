@@ -24,6 +24,15 @@ pub struct Fixture {
     root: TempDir,
 }
 
+/// Where this platform's Steam keeps its root, relative to the person's home (the lookup in `raul-core`'s detection).
+fn steam_root_in_home() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Library/Application Support/Steam"
+    } else {
+        ".local/share/Steam"
+    }
+}
+
 /// The DLC of a New Vegas copy that reads as all found (the Game step's "all DLC found").
 const NV_DLC: [&str; 9] = [
     "DeadMoney.esm",
@@ -45,27 +54,41 @@ impl Fixture {
             root: TempDir::new("gui-features"),
         };
         if game_found {
-            let library = f.path("home/.local/share/Steam");
+            let library = f.steam_root();
             write_file(
                 &f.path("home"),
-                ".local/share/Steam/steamapps/libraryfolders.vdf",
+                &format!("{}/steamapps/libraryfolders.vdf", steam_root_in_home()),
                 format!(
                     "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
                     library.display()
                 )
                 .as_bytes(),
             );
-            let game = library.join("steamapps/common/Fallout New Vegas");
-            BaseBuilder::steam()
-                .exe_version([1, 4, 0, 525])
-                .write(&game);
-            write_file(&game, "Data/FalloutNV.esm", &PluginBuilder::master().build());
-            for dlc in NV_DLC {
-                write_file(&game, &format!("Data/{dlc}"), b"synthetic");
-            }
+            f.write_new_vegas(&library.join("steamapps/common/Fallout New Vegas"));
         }
         f.raul(&["config", "set", "storage.root", &f.s("storage")]);
         f
+    }
+
+    /// Writes a New Vegas copy (version 1.4.0.525, all DLC) into `dir`, the way a Steam install holds one.
+    pub fn write_new_vegas(&self, dir: &Path) {
+        BaseBuilder::steam()
+            .exe_version([1, 4, 0, 525])
+            .write(dir);
+        write_file(dir, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+        for dlc in NV_DLC {
+            write_file(dir, &format!("Data/{dlc}"), b"synthetic");
+        }
+    }
+
+    /// The Steam root of this world's home, where the lookup looks for libraries.
+    pub fn steam_root(&self) -> PathBuf {
+        self.path("home").join(steam_root_in_home())
+    }
+
+    /// The folder of the Steam copy of New Vegas this world has (or would have).
+    pub fn steam_game(&self) -> PathBuf {
+        self.steam_root().join("steamapps/common/Fallout New Vegas")
     }
 
     /// A path inside this world.
