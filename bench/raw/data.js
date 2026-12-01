@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796108220373,
+  "lastUpdate": 1796111335899,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19403,6 +19403,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.226052,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4d747d94b8725525d353d7b7df55d5f077056569",
+          "message": "fix(test): the keyboard-focus badge test waits for every round of answers (#873)",
+          "timestamp": "2026-12-01T08:46:33+01:00",
+          "tree_id": "18cc3eba6f47f6e49795d301daaf7f13c7dc585b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4d747d94b8725525d353d7b7df55d5f077056569"
+        },
+        "date": 1796111334466,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.1828539999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.394538,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.734894,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5487870000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.214295,
             "unit": "ms"
           }
         ]
