@@ -31,6 +31,7 @@ use raul_core::detect::Game;
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::lod::{
     Estimate, Progress as LodProgress, estimate_command, generate_command, parse_estimate,
     read_result, size_words,
@@ -102,7 +103,7 @@ crate::texts!(TEXTS {
     NEXUS_PASTE = "Paste your key";
     NEXUS_SAVE = "Save";
     NEXUS_GET = "Get your key";
-    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can install it later from Mods.";
+    SUB_TTW = "Plays Fallout 3 inside New Vegas. You can install it later from Installed.";
     TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
     TITLE_LOD = "First LOD";
@@ -169,11 +170,11 @@ crate::texts!(TEXTS {
     TTW_CANCEL = "Cancel";
     TTW_TRY_AGAIN = "Try TTW again";
     BAN_TTW_ADDED = "TTW installed";
-    BAN_TTW_ADDED_BODY = "It is in Mods now, with its plugins on.";
+    BAN_TTW_ADDED_BODY = "It shows in Installed, pinned at the top.";
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
+    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Installed.";
     TTW_STOPPED = "Stopped. Nothing was installed; Install TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
@@ -1060,7 +1061,13 @@ impl Setup {
                     });
                     match read {
                         Ok((profile, mods)) => {
-                            let mods = mods.iter().filter(|m| !m.separator && m.installed).count();
+                            // The TTW this setup installed is not a Mod the profile had before the wizard.
+                            let added_here = self.state.want_ttw();
+                            let mods = mods
+                                .iter()
+                                .filter(|m| !m.separator && m.installed)
+                                .filter(|m| !(added_here && m.name == TTW_MOD))
+                                .count();
                             let active = cx.shell.active_profile.clone();
                             self.state
                                 .existing_read(Existing { profile, mods }, &active);
@@ -1177,7 +1184,16 @@ impl Setup {
             if from == Step::Profile && self.state.renames_profile() {
                 // The profile the wizard names is the active one; the shell renames it and keeps it in the store.
                 // A profile that has Mods keeps its name.
-                cx.shell.rename_profile = self.state.profile_name().ok();
+                if let (Ok(name), Some(instance)) =
+                    (self.state.profile_name(), self.state.instance())
+                {
+                    self.state.profile_renamed(&name);
+                    cx.shell.rename_profile = Some((instance, name));
+                    // The preview names the profile the list goes into, the one the wizard renamed it to.
+                    if self.state.starting.list().is_some() {
+                        self.read_list_plan(cx);
+                    }
+                }
             }
         } else {
             self.state.advancing = false;
@@ -2358,9 +2374,7 @@ impl Setup {
             (Mark::Unset, ST_NOT_ADDED)
         };
         done_row(ui, &t, ROW_DONE_TTW, |ui| mark(ui, &t, m, word));
-        let name = s
-            .profile_name()
-            .unwrap_or_else(|_| FIRST_PROFILE.to_owned());
+        let name = s.named_profile(&cx.shell.active_profile);
         done_row(ui, &t, ROW_DONE_PROFILE, |ui| {
             let _ = widgets::tag_icon(ui, widgets::Tone::Neutral, Some(Icon::User), &name);
         });
@@ -4054,10 +4068,19 @@ mod tests {
             .iter()
             .partition(|c| c.contains(&"--dry-run".to_owned()));
         assert!(!preview.is_empty() && install.len() == 1, "{runs:?}");
-        for c in preview.iter().chain(install.iter()) {
+        // The preview of the choice reads the profile the Instance had; the install, after the wizard named the
+        // profile, goes into the name it has now.
+        for c in &preview {
             assert!(
-                c.windows(2).any(|w| w == ["--profile", "Default"]),
-                "the preview and the install name the same profile: {c:?}"
+                c.windows(2).any(|w| w == ["--profile", "Default"])
+                    || c.windows(2).any(|w| w == ["--profile", "Beautiful"]),
+                "{c:?}"
+            );
+        }
+        for c in &install {
+            assert!(
+                c.windows(2).any(|w| w == ["--profile", "Beautiful"]),
+                "the install names the profile the wizard named: {c:?}"
             );
         }
         assert_eq!(name, "Beautiful");
@@ -4120,9 +4143,16 @@ mod tests {
         let (calls, _) = profile_walk(&exec, None);
         let runs = list_runs(&calls);
         assert!(runs.len() >= 2, "{runs:?}");
-        for c in runs {
+        // The preview of the choice reads the profile the Instance resolved; once the wizard has named that profile,
+        // the Mod list goes into the name it has now.
+        assert!(
+            runs[0].windows(2).any(|w| w == ["--profile", "Hardcore"]),
+            "{:?}",
+            runs[0]
+        );
+        for c in &runs[1..] {
             assert!(
-                c.windows(2).any(|w| w == ["--profile", "Hardcore"]),
+                c.windows(2).any(|w| w == ["--profile", "Beautiful"]),
                 "{c:?}"
             );
         }

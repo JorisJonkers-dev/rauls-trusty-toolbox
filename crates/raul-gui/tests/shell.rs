@@ -604,17 +604,19 @@ fn the_shell_reads_the_instance_at_start_and_after_a_config_change() {
         instance: std::sync::Mutex::new(Some("/synthetic/instance".into())),
         calls: std::sync::Mutex::new(Vec::new()),
     });
-    let mut h = harness(
-        1280.0,
-        App::new(Jobs::new(exec.clone()).scripted(&[
-            "version",
-            "update-check",
-            "update-status",
-            "update-download",
-            "update-install",
-            "update-rollback",
-        ])),
-    );
+    let mut app = App::new(Jobs::new(exec.clone()).scripted(&[
+        "version",
+        "update-check",
+        "update-status",
+        "update-download",
+        "update-install",
+        "update-rollback",
+    ]));
+    // A window on Home of a machine that has left setup: the Instance is read outside setup (a first run opens the
+    // wizard, which reads none until it is left).
+    app.shell_mut().setup = raul_gui::pages::SetupOffer::Left;
+    app.open(View::Page(PageId::Home));
+    let mut h = harness(1280.0, app);
     let settle = |h: &mut Harness<'static, App>| {
         // A finishing job asks for a repaint, so how many frames it takes to settle varies with timing; run a fixed
         // number instead of asserting that the page settles within four.

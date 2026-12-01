@@ -26,6 +26,9 @@ use raul_gui::store::Store;
 use raul_systest::isolate;
 use raul_systest::world::World;
 use raul_ui_model::pages::{Flow, PageId, View};
+use raul_ui_service::{
+    CliService, DoctorRequest, InProcessExec, InstallRequest, Service, SortRequest, TtwRequest,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -181,16 +184,42 @@ fn first_run(sandbox: &isolate::Sandbox, ttw: bool) -> Done {
         press(&mut h, TTW_SKIP);
         go(&mut h, NEXT_NO_TTW, "Pick a starting profile");
     }
-    // Profile: Empty, so nothing is downloaded.
+    // Profile: Empty, so nothing is downloaded. Its card names the profile `My profile`.
     h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
         .click();
     settle(&mut h);
     go(&mut h, NEXT, "First LOD");
     press(&mut h, LATER);
     go(&mut h, NEXT, "You're set.");
+    assert!(
+        has(&h, FIRST_NAME),
+        "the Done step shows the profile {FIRST_NAME:?}"
+    );
     press(&mut h, FINISH);
     assert_eq!(h.state().view(), View::Page(PageId::Home), "Home");
     Done { h, world, instance }
+}
+
+/// The name the Profile step's Empty card gives the first profile, as the Done step and the top bar show it.
+const FIRST_NAME: &str = "My profile";
+
+/// The profile the Instance has is the one the wizard named: its `selected_profile` and its `profiles/` folder carry
+/// the name the top bar shows on Home.
+fn assert_profile_agrees(done: &Done) {
+    let json = std::fs::read_to_string(done.instance.join("nvmod-instance.json"))
+        .expect("the Instance file is written");
+    let file = serde_json::from_str::<serde_json::Value>(&json).expect("the Instance file is JSON");
+    let top_bar = done.h.state().profiles().active().name.clone();
+    assert_eq!(top_bar, FIRST_NAME, "the top bar shows the named profile");
+    assert_eq!(
+        file["selected_profile"].as_str(),
+        Some(top_bar.as_str()),
+        "the Instance selects the profile the top bar shows"
+    );
+    assert!(
+        done.instance.join("profiles").join(&top_bar).is_dir(),
+        "the Instance has the profile folder {top_bar:?}"
+    );
 }
 
 /// The base of the Instance is the game copy the wizard found.
@@ -269,6 +298,7 @@ fn wizard_with_ttw_then_load_order_sort_and_lod_build() {
         |sandbox| {
             let mut done = first_run(sandbox, true);
             assert_base_is_the_game(&done.instance, done.world.game());
+            assert_profile_agrees(&done);
             sort_then_build_lod(&mut done.h, &done.instance);
             assert!(
                 done.instance.join("staging").is_dir(),
@@ -293,6 +323,7 @@ fn wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging() 
         |sandbox| {
             let mut done = first_run(sandbox, false);
             assert_base_is_the_game(&done.instance, done.world.game());
+            assert_profile_agrees(&done);
             assert_eq!(done.h.state().profiles().active().name, "My profile");
             done.h
                 .get_all_by_label(msg::PAGE_LOAD_ORDER)
@@ -307,6 +338,145 @@ fn wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging() 
                 "Staging tree",
                 "the sort: {}",
                 label_with(&done.h, "Staging tree")
+            );
+        },
+    );
+}
+
+/// A plugin that needs the master, as a mod archive's content.
+fn mod_plugin() -> Vec<u8> {
+    nvmod_testkit::PluginBuilder::new()
+        .requires("FalloutNV.esm")
+        .build()
+}
+
+/// The pages' own service calls, on the profile the wizard named: a mod install, a load order sort, the Doctor, and a
+/// TTW install when the wizard skipped it. Each refusal fails the test with the refusal in the panic.
+fn page_actions_on_the_named_profile(done: &Done, ttw_skipped: bool) {
+    let svc = CliService::new(InProcessExec::new());
+    let instance = done.instance.to_string_lossy().into_owned();
+    let profile = Some(FIRST_NAME.to_owned());
+    let archive = done
+        .world
+        .mod_archive("Example Mod.zip", &[("Example Mod.esp", &mod_plugin())]);
+    svc.install_mod(&InstallRequest {
+        archive: archive.to_string_lossy().into_owned(),
+        instance: instance.clone(),
+        profile: profile.clone(),
+        name: None,
+        dry_run: false,
+        answers: None,
+    })
+    .unwrap_or_else(|e| panic!("the mod install on {FIRST_NAME:?} failed: {e:?}"));
+    svc.sort(&SortRequest {
+        instance: instance.clone(),
+        profile: profile.clone(),
+        masterlist: done.world.masterlist().to_string_lossy().into_owned(),
+        apply: true,
+    })
+    .unwrap_or_else(|e| panic!("the load order sort on {FIRST_NAME:?} failed: {e:?}"));
+    svc.doctor(&DoctorRequest {
+        instance: instance.clone(),
+        profile: profile.clone(),
+        masterlist: Some(done.world.masterlist().to_string_lossy().into_owned()),
+    })
+    .unwrap_or_else(|e| panic!("the Doctor on {FIRST_NAME:?} failed: {e:?}"));
+    if ttw_skipped {
+        svc.ttw(&TtwRequest {
+            instance: Some(instance.clone()),
+            profile,
+            fallout3: done
+                .world
+                .fallout3()
+                .map(|p| p.to_string_lossy().into_owned()),
+            newvegas: None,
+            package: done
+                .world
+                .package()
+                .map(|p| p.to_string_lossy().into_owned()),
+            dry_run: false,
+            resume: false,
+        })
+        .unwrap_or_else(|e| panic!("the TTW install on {FIRST_NAME:?} failed: {e:?}"));
+    }
+}
+
+#[test]
+fn page_actions_after_the_wizard_with_ttw_use_the_named_profile() {
+    isolate::run(
+        "page_actions_after_the_wizard_with_ttw_use_the_named_profile",
+        |sandbox| {
+            let done = first_run(sandbox, true);
+            assert_profile_agrees(&done);
+            page_actions_on_the_named_profile(&done, false);
+            assert_profile_agrees(&done);
+        },
+    );
+}
+
+#[test]
+fn page_actions_after_the_wizard_without_ttw_use_the_named_profile() {
+    isolate::run(
+        "page_actions_after_the_wizard_without_ttw_use_the_named_profile",
+        |sandbox| {
+            let done = first_run(sandbox, false);
+            assert_profile_agrees(&done);
+            page_actions_on_the_named_profile(&done, true);
+            assert_profile_agrees(&done);
+        },
+    );
+}
+
+/// The words a page says when the Instance or its profile is missing. None of them may show after the wizard.
+const REFUSALS: &[&str] = &[
+    "No Instance yet",
+    "no mod list yet",
+    "has no profile",
+    "no Instance",
+    "no staging tree",
+];
+
+/// Opens each page the wizard's work touches and returns the refusal words on screen, if any.
+fn refusals_on_the_pages(h: &mut Harness<'static, App>) -> Vec<String> {
+    let mut shown = Vec::new();
+    for page in [msg::PAGE_MODS, msg::PAGE_LOAD_ORDER, msg::PAGE_LOD] {
+        h.get_all_by_label(page).next().unwrap().click();
+        settle(h);
+        for word in REFUSALS {
+            if has(h, word) {
+                shown.push(format!("{page}: {word}"));
+            }
+        }
+    }
+    shown
+}
+
+#[test]
+fn the_pages_show_no_refusal_after_the_wizard_with_ttw() {
+    isolate::run(
+        "the_pages_show_no_refusal_after_the_wizard_with_ttw",
+        |sandbox| {
+            let mut done = first_run(sandbox, true);
+            let shown = refusals_on_the_pages(&mut done.h);
+            assert!(
+                shown.is_empty(),
+                "the pages refuse after the wizard: {shown:?}"
+            );
+        },
+    );
+}
+
+#[test]
+fn the_pages_show_no_refusal_after_the_wizard_without_ttw() {
+    isolate::run(
+        "the_pages_show_no_refusal_after_the_wizard_without_ttw",
+        |sandbox| {
+            let mut done = first_run(sandbox, false);
+            let shown = refusals_on_the_pages(&mut done.h);
+
+            assert!(
+                shown.is_empty(),
+                "the pages refuse after the wizard: {shown:?}"
             );
         },
     );
