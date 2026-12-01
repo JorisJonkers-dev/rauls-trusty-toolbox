@@ -232,7 +232,8 @@ fn the_ttw_step_has_the_title_tag_and_no_hint_under_the_rows() {
     let all = texts(&h);
     assert!(all.iter().any(|t| t.0 == "Optional"));
     assert!(
-        all.iter().any(|t| t.0.contains("install it later from Mods")),
+        all.iter()
+            .any(|t| t.0.contains("install it later from Mods")),
         "the demo says Mods"
     );
     assert!(

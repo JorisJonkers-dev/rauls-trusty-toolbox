@@ -248,9 +248,15 @@ pub fn setup_bar(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize) 
                     .enumerate()
                     .map(|(i, n)| {
                         let (font, colour) = if i == current {
-                            (egui::FontId::new(base * LABEL * scale, semibold.clone()), t.text.color())
+                            (
+                                egui::FontId::new(base * LABEL * scale, semibold.clone()),
+                                t.text.color(),
+                            )
                         } else {
-                            (egui::FontId::proportional(base * LABEL * scale), t.muted.color())
+                            (
+                                egui::FontId::proportional(base * LABEL * scale),
+                                t.muted.color(),
+                            )
                         };
                         ui.painter().layout_no_wrap((*n).to_owned(), font, colour)
                     })
@@ -319,11 +325,18 @@ pub fn setup_bar(ui: &mut egui::Ui, t: &Tokens, names: &[&str], current: usize) 
                     let number = p.layout_no_wrap(
                         (i + 1).to_string(),
                         egui::FontId::new(base * 0.85, semibold.clone()),
-                        if here { t.accent.color() } else { t.muted.color() },
+                        if here {
+                            t.accent.color()
+                        } else {
+                            t.muted.color()
+                        },
                     );
                     p.galley(centre - number.size() / 2.0, number, t.muted.color());
                 }
-                let top = egui::pos2(centre.x - galley.size().x / 2.0, rect.top() + CIRCLE + LABEL_GAP);
+                let top = egui::pos2(
+                    centre.x - galley.size().x / 2.0,
+                    rect.top() + CIRCLE + LABEL_GAP,
+                );
                 p.galley(top, galley, t.text.color());
             }
         });

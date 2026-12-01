@@ -1917,7 +1917,8 @@ impl Setup {
         let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
         let mut save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let typed = !self.nexus.draft.is_empty();
-        if widgets::bar_button(ui, !busy && typed, ButtonKind::Primary, None, NEXUS_SAVE).clicked() {
+        if widgets::bar_button(ui, !busy && typed, ButtonKind::Primary, None, NEXUS_SAVE).clicked()
+        {
             save = true;
         }
         if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Ext), NEXUS_GET).clicked() {
@@ -3447,7 +3448,10 @@ mod tests {
         // The Beautiful list has mods: the Mods step is one of the eight after Welcome.
         let mut h = harness(made(Step::Game), &exec);
         h.run_steps(4);
-        assert!(h.query_by_label_contains("Setup steps, step 1 of 8: Game").is_some());
+        assert!(
+            h.query_by_label_contains("Setup steps, step 1 of 8: Game")
+                .is_some()
+        );
         // An Empty profile has no mods: no Mods step, so seven steps and the Profile step is number five.
         let state = State {
             starting: Starting::Empty,
@@ -3455,7 +3459,10 @@ mod tests {
         };
         let mut h = harness(state, &exec);
         h.run_steps(4);
-        assert!(h.query_by_label_contains("Setup steps, step 5 of 7: Profile").is_some());
+        assert!(
+            h.query_by_label_contains("Setup steps, step 5 of 7: Profile")
+                .is_some()
+        );
         assert!(h.query_by_label_contains("Setup · step 5 of 7").is_some());
     }
 
