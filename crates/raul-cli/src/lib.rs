@@ -216,7 +216,7 @@ usage:
   raul loot rules update|status [--instance <dir>] [--json]
                               the LOOT sorting rules: `update` fetches the pinned masterlist (checked against its
                               checksum) and says how many of its messages are new; `status` says when it was updated
-  raul versions list|save <name>|update|discard|revert <version> [--instance <dir>] [--profile <name>] [--json]
+  raul versions list|save <name>|update|discard|revert <version>|delete <version> [--instance <dir>] [--profile <name>] [--json]
                               the saved versions of the profile (a version is made only when you save): `list`
                               says which one the profile is on and whether it changed since; `save` makes a new
                               version from the profile as it is; `update` moves the current version to it;
