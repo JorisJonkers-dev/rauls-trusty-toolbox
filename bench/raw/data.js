@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796104488749,
+  "lastUpdate": 1796104879622,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19207,6 +19207,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.3238449999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c2fd165decafc5790d64ad033b8b2035e26373da",
+          "message": "feat(gui): sidebar badges, Secondary row buttons and the header sub line follow the demo (#868)\n\n* feat(gui): sidebar badges follow the demo, Secondary row buttons, progress cards on the 44 px tile\n\n- The page header no longer carries the profile pill; the picker lives in the top bar.\n- Sidebar badges: none on Home and Installed; Load order counts missing masters, out of order plugins and an untested change; LOD and System as in the demo.\n- ButtonKind::Secondary for row actions; Quiet for ghost actions.\n- Progress cards use the 44 px tile.\n- Header sub-line parts are bounded to the room left, so text is cut with an ellipsis in a narrow window.\n\n* fix(gui): header sub line parts take their text's width, badge tests run the app's reads\n\n- Each sub line part is sized to its own text, bounded by the room left, so a part that fits is shown whole and only one wider than the room is cut with an ellipsis. Before, the first part took the whole room and the parts after it were not drawn.\n- The sidebar badge test checks the Installed item's rectangle, not the digit 1 anywhere on the page.\n- The badge tests answer the settings read with a New Vegas folder and an Instance, and the doctor read as a scripted job, so Home starts its reads.\n- The press test releases on the frame the badge shows, and checks that the click still lands on the item below.\n\n* style(gui): format the changed lines the way the GUI workspace check expects\n\n* test(gui): the press test checks the click on the release and the badge after the answers arrive\n\nThe answers the sidebar badge waits for take a few frames in CI, so the badge is no longer required to show on the release frame; the click still has to land on the item below.",
+          "timestamp": "2026-12-01T06:59:01+01:00",
+          "tree_id": "e2f677996ecacac67174e22595a494954cc8c1b3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c2fd165decafc5790d64ad033b8b2035e26373da"
+        },
+        "date": 1796104878294,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.897511,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.652671,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 56.111711,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.494752,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.726203,
             "unit": "ms"
           }
         ]
