@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
 ---
 # Mouse sensitivity can match a player's CS2 or Valorant setting
@@ -8,7 +8,7 @@ Players who move between games want the same hand movement to turn the view the 
 Counter-Strike 2 or Valorant. The settings page offers "Match sensitivity to" with CS2 and Valorant, and a number in
 that game's own unit. Raul turns that into the New Vegas value.
 
-**Status: Proposed.** The conversion formula and its test are decided here. The New Vegas constant is **not** known yet;
+**Status: Accepted** (2026-11-30). The conversion formula and its test are decided here. The New Vegas constant is **not** known yet;
 it must be measured (below) and is not to be invented.
 
 ## What the engine does

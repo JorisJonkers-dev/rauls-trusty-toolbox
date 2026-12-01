@@ -612,7 +612,7 @@ impl App {
                     open(self, PageId::Stability, Some(Task::RunStabilityTest));
                 }
                 PaletteAction::RunBenchmark => {
-                    open(self, PageId::Mods, Some(Task::RunBenchmark));
+                    open(self, PageId::Benchmarks, Some(Task::RunBenchmark));
                 }
             },
         }
@@ -1297,7 +1297,9 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            profile: (icon != PageId::Home).then_some(profile.as_str()),
+                            // The Profile picker lives in the top bar only; the Installed page does not repeat it in its header.
+                            profile: (icon != PageId::Home && icon != PageId::Mods)
+                                .then_some(profile.as_str()),
                         },
                     );
                 }
@@ -1659,6 +1661,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
 pub fn page_title(page: PageId) -> &'static str {
     match page {
         PageId::Home => msg::PAGE_HOME,
+        PageId::Benchmarks => msg::PAGE_BENCHMARKS,
         PageId::Stability => msg::PAGE_STABILITY,
         PageId::GameSettings => msg::PAGE_GAME_SETTINGS,
         PageId::Mods => msg::PAGE_MODS,
@@ -1751,6 +1754,7 @@ fn severity_tone(s: Severity) -> widgets::Tone {
 pub(crate) fn page_icon(page: PageId) -> Icon {
     match page {
         PageId::Home => Icon::Home,
+        PageId::Benchmarks => Icon::Bolt,
         PageId::Stability => Icon::Shield,
         PageId::GameSettings => Icon::Sliders,
         PageId::Mods => Icon::Mods,

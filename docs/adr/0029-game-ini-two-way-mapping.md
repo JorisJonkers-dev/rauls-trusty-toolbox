@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
 ---
 # A game setting is controlled by Raul or by a hand edit in the INI, never both
@@ -8,7 +8,7 @@ Fallout: New Vegas reads its settings from `Fallout.ini` in each Profile's folde
 "Game settings for <profile>" in the demo) and the INI files view both show the same values, so the two must agree.
 Players also edit the INI by hand, and TTW and the game's own tools write to it. This ADR fixes how the two meet.
 
-**Status: Proposed.** Build the page against it; accept it before the first write to a real `Fallout.ini`.
+**Status: Accepted** (2026-11-30). The page is built against it; the first write to a real `Fallout.ini` follows it.
 
 ## The model
 

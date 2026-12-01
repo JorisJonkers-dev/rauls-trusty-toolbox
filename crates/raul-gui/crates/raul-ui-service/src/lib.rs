@@ -17,6 +17,7 @@
 
 pub mod archives;
 pub mod benchmark;
+pub mod cli_parts;
 pub mod collection_install;
 pub mod conflicts;
 pub mod direct;
@@ -32,6 +33,7 @@ pub mod jobs;
 pub mod lifecycle;
 pub mod mod_facts;
 pub mod nexus;
+pub mod parts;
 pub mod pictures;
 pub mod profile_backing;
 pub mod registry;

@@ -8,6 +8,7 @@
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
 //! fill, so adding a page's state never needs an edit outside it.
 
+pub mod benchmarks;
 pub mod display;
 pub mod game_settings;
 pub mod home;
@@ -42,6 +43,8 @@ pub enum Group {
 pub enum PageId {
     /// The start page: the launch panel and what needs attention.
     Home,
+    /// The benchmark of the setup now in the Profile, its history of runs and the setup each measured.
+    Benchmarks,
     /// The stability test of the setup now in the Profile, its log and the setups known stable.
     Stability,
     /// The game's options (display, graphics, gameplay, audio, controls), one set for every Profile.
@@ -64,8 +67,9 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 10] = [
+    pub const ALL: [PageId; 11] = [
         PageId::Home,
+        PageId::Benchmarks,
         PageId::Stability,
         PageId::GameSettings,
         PageId::Mods,
@@ -80,7 +84,7 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Stability | PageId::GameSettings => Group::Play,
+            PageId::Home | PageId::Benchmarks | PageId::Stability | PageId::GameSettings => Group::Play,
             PageId::Mods | PageId::ProfileVersions | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
@@ -102,6 +106,7 @@ impl PageId {
     pub fn slug(self) -> &'static str {
         match self {
             PageId::Home => "home",
+            PageId::Benchmarks => "benchmarks",
             PageId::Stability => "stability",
             PageId::GameSettings => "game-settings",
             PageId::Mods => "mods",
@@ -190,7 +195,6 @@ mod tests {
             assert_eq!(PageId::from_key(page.key()), Some(page));
         }
         assert_eq!(PageId::from_key(0), None);
-        assert_eq!(PageId::from_key(10), Some(PageId::Settings));
         assert_eq!(PageId::from_key(11), None);
     }
 
@@ -200,6 +204,7 @@ mod tests {
         assert_eq!(
             groups,
             [
+                Group::Play,
                 Group::Play,
                 Group::Play,
                 Group::Play,

@@ -9,6 +9,7 @@ pub mod contracts;
 pub mod data;
 pub mod detect;
 pub mod display;
+pub mod engine;
 pub mod game_ini;
 pub mod game_settings;
 pub mod history;
