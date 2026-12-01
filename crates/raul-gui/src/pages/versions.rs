@@ -343,7 +343,9 @@ impl Versions {
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             if matches!(job, Job::Download | Job::Install | Job::Rollback) {
+                // The change has answered: nothing runs any more, so the pace is idle again (else the footer keeps Cancel).
                 self.running = None;
+                self.toolbox = Pace::Idle;
             }
             match job {
                 Job::Version => {
@@ -513,15 +515,16 @@ impl Page for Versions {
             }
         }
         self.take_answers(cx);
-        // Nothing runs once the change has answered: the Toolbox pace follows the job under way, or is idle.
-        self.toolbox = match self.running.and_then(|id| cx.jobs.table().get(id)) {
-            Some(view) => Pace::Running(
-                view.total
-                    .filter(|t| *t > 0)
-                    .map(|t| fraction_of(view.done, t)),
-            ),
-            None => Pace::Idle,
-        };
+        if let Some(id) = self.running {
+            self.toolbox = match cx.jobs.table().get(id) {
+                Some(view) => Pace::Running(
+                    view.total
+                        .filter(|t| *t > 0)
+                        .map(|t| fraction_of(view.done, t)),
+                ),
+                None => Pace::Idle,
+            };
+        }
         if matches!(self.parts, Fetch::Idle) {
             self.read_parts();
         }
