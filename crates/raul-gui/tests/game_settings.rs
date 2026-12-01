@@ -215,15 +215,27 @@ fn an_option_row_folds_open_and_hands_its_value_to_the_ini_file() {
     let game = std::sync::Arc::new(Game::default());
     let mut h = open("options", game.clone());
     settle(&mut h);
-    h.get_by_role_and_label(egui::Role::Button, "Shadow distance").click();
+    h.get_by_role_and_label(egui::Role::Button, "Shadow distance")
+        .click();
     settle(&mut h);
-    h.get_by_role_and_label(egui::Role::Switch, "Edit in the INI file instead").click();
+    h.get_by_role_and_label(egui::Role::Switch, "Edit in the INI file instead")
+        .click();
     settle(&mut h);
-    assert!(h.query_by_label("Edited in INI").is_some(), "the row says it is edited in the INI");
+    assert!(
+        h.query_by_label("Edited in INI").is_some(),
+        "the row says it is edited in the INI"
+    );
     h.get_by_label("Open in INI").click();
     settle(&mut h);
-    assert!(h.query_by_label("Game files").is_some(), "Open in INI shows the game files");
-    assert_eq!(game.writes().len(), 0, "a hand edit is a draft until Save changes");
+    assert!(
+        h.query_by_label("Game files").is_some(),
+        "Open in INI shows the game files"
+    );
+    assert_eq!(
+        game.writes().len(),
+        0,
+        "a hand edit is a draft until Save changes"
+    );
 }
 
 #[test]
@@ -234,7 +246,10 @@ fn an_ini_line_edited_by_hand_is_a_draft_until_saved() {
     h.get_by_label("fShadowDistance").click();
     h.get_by_label("fShadowDistance").type_text("0");
     settle(&mut h);
-    assert!(h.query_by_label("Unsaved settings").is_some(), "the edited line waits in the bar");
+    assert!(
+        h.query_by_label("Unsaved settings").is_some(),
+        "the edited line waits in the bar"
+    );
     assert_eq!(game.writes().len(), 0);
 }
 
@@ -243,12 +258,19 @@ fn handing_an_option_back_asks_first_and_use_slider_gives_it_to_the_page() {
     let game = std::sync::Arc::new(Game::default());
     let mut h = open("edit-in-ini", game.clone());
     settle(&mut h);
-    h.get_by_role_and_label(egui::Role::Switch, "Edit in the INI file instead").click();
+    h.get_by_role_and_label(egui::Role::Switch, "Edit in the INI file instead")
+        .click();
     settle(&mut h);
-    assert!(h.query_by_label("Go back to the slider?").is_some(), "the hand-off asks first");
+    assert!(
+        h.query_by_label("Go back to the slider?").is_some(),
+        "the hand-off asks first"
+    );
     h.get_by_label("Use slider").click();
     settle(&mut h);
-    assert!(h.query_by_label("Edited in INI").is_none(), "the slider has the option again");
+    assert!(
+        h.query_by_label("Edited in INI").is_none(),
+        "the slider has the option again"
+    );
 }
 
 #[test]
@@ -269,11 +291,22 @@ fn the_switches_and_sliders_write_the_draft() {
     let game = std::sync::Arc::new(Game::default());
     let mut h = open("options", game.clone());
     settle(&mut h);
-    for label in ["Music", "Subtitles", "Mouse acceleration", "Invert mouse Y", "Vertical = horizontal"] {
+    for label in [
+        "Music",
+        "Subtitles",
+        "Mouse acceleration",
+        "Invert mouse Y",
+        "Vertical = horizontal",
+    ] {
         h.get_by_role_and_label(egui::Role::Switch, label).click();
         settle(&mut h);
     }
-    for label in ["Master volume", "Field of view", "Shadow distance", "Mouse sensitivity"] {
+    for label in [
+        "Master volume",
+        "Field of view",
+        "Shadow distance",
+        "Mouse sensitivity",
+    ] {
         h.get_by_role_and_label(egui::Role::Slider, label).click();
         settle(&mut h);
     }
@@ -285,16 +318,21 @@ fn the_resolution_and_the_frame_rate_lists_write_the_draft() {
     let game = std::sync::Arc::new(Game::default());
     let mut h = open("options", game.clone());
     settle(&mut h);
-    h.get_by_role_and_label(egui::Role::ComboBox, "Resolution").click();
+    h.get_by_role_and_label(egui::Role::ComboBox, "Resolution")
+        .click();
     settle(&mut h);
     h.get_by_label("2560 × 1440").click();
     settle(&mut h);
     assert!(h.query_by_label("Unsaved settings").is_some());
-    h.get_by_role_and_label(egui::Role::ComboBox, "Frame rate limit").click();
+    h.get_by_role_and_label(egui::Role::ComboBox, "Frame rate limit")
+        .click();
     settle(&mut h);
     h.get_by_label("Custom…").click();
     settle(&mut h);
-    assert!(h.query_by_label("fps").is_some(), "Custom… shows the number field");
+    assert!(
+        h.query_by_label("fps").is_some(),
+        "Custom… shows the number field"
+    );
 }
 
 #[test]
@@ -306,7 +344,10 @@ fn a_custom_frame_rate_outside_the_range_is_refused_inline() {
     h.get_by_label("Frame rate limit in fps").type_text("5");
     h.key_press(egui::Key::Enter);
     settle(&mut h);
-    assert!(h.query_by_label("Use 20 to 500").is_some(), "a number out of range is refused");
+    assert!(
+        h.query_by_label("Use 20 to 500").is_some(),
+        "a number out of range is refused"
+    );
 }
 
 #[test]
@@ -314,12 +355,24 @@ fn the_ini_tab_edits_the_other_lines_and_opens_a_locked_option() {
     let game = std::sync::Arc::new(Game::default());
     let mut h = open("ini-files", game.clone());
     settle(&mut h);
-    assert!(h.query_all_by_label("Set in Options").next().is_some(), "the lines Options sets are listed");
+    assert!(
+        h.query_all_by_label("Set in Options").next().is_some(),
+        "the lines Options sets are listed"
+    );
     h.get_by_label("uGridsToLoad").click();
     h.get_by_label("uGridsToLoad").type_text("7");
     settle(&mut h);
-    assert!(h.query_by_label("Unsaved settings").is_some(), "an other line waits in the bar");
-    h.get_all_by_label("Open option").next().expect("a locked line").click();
+    assert!(
+        h.query_by_label("Unsaved settings").is_some(),
+        "an other line waits in the bar"
+    );
+    h.get_all_by_label("Open option")
+        .next()
+        .expect("a locked line")
+        .click();
     settle(&mut h);
-    assert!(h.query_all_by_label("Resolution").next().is_some(), "Open option shows the Options tab");
+    assert!(
+        h.query_all_by_label("Resolution").next().is_some(),
+        "Open option shows the Options tab"
+    );
 }

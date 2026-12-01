@@ -21,7 +21,11 @@ fn game_show_and_set_run_in_process_and_write_the_game_files() {
     let inst = Instance::new();
     let dir = my_games(&inst);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("FalloutPrefs.ini"), "[Display]\r\niSize W=1920\r\n").unwrap();
+    std::fs::write(
+        dir.join("FalloutPrefs.ini"),
+        "[Display]\r\niSize W=1920\r\n",
+    )
+    .unwrap();
     std::fs::write(dir.join("Fallout.ini"), "[Display]\r\n").unwrap();
 
     let words = ["--instance".to_owned(), s(&inst.root())];

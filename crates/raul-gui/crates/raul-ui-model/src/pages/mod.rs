@@ -84,7 +84,9 @@ impl PageId {
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {
-            PageId::Home | PageId::Benchmarks | PageId::Stability | PageId::GameSettings => Group::Play,
+            PageId::Home | PageId::Benchmarks | PageId::Stability | PageId::GameSettings => {
+                Group::Play
+            }
             PageId::Mods | PageId::ProfileVersions | PageId::LoadOrder | PageId::Lod => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }

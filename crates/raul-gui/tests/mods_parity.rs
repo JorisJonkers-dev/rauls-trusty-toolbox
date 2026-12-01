@@ -190,7 +190,8 @@ impl Instance {
                 ..ShellState::default()
             },
         };
-        let app = App::fixture(fixture, jobs);
+        // Settings checks the Nexus key on its first visit: the test never reaches the real keyring or network.
+        let app = App::fixture(fixture, jobs.with_nexus(no_nexus()));
         Harness::builder()
             .with_size([1280.0, 1000.0])
             .build_eframe(|cc| {
@@ -201,6 +202,38 @@ impl Instance {
 
     fn exec(&self) -> Arc<dyn Exec + Send + Sync> {
         Arc::new(InProcessExec::with_context(self.context()))
+    }
+}
+
+/// Nexus with no key stored and no network: what a machine with nothing saved gives.
+fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
+    struct NoKey;
+    impl raul_core::nexus::KeyStore for NoKey {
+        fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+            Ok(None)
+        }
+        fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+            Err(raul_core::nexus::KeyError::Unavailable(
+                "no keyring in tests".into(),
+            ))
+        }
+        fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+    }
+    struct Offline;
+    impl raul_core::nexus::Transport for Offline {
+        fn send(
+            &self,
+            _: &raul_core::nexus::Request,
+        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+            Err(raul_core::nexus::TransportError("offline in tests".into()))
+        }
+    }
+    raul_ui_service::nexus::NexusDeps {
+        keyring: Arc::new(NoKey),
+        transport: Arc::new(Offline),
+        env: None,
     }
 }
 
