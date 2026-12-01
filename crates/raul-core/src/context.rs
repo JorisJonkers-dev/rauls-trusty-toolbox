@@ -32,7 +32,9 @@ impl SpaceSeam {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, SeamState> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Says `folder` has `bytes` free.
@@ -212,5 +214,51 @@ mod tests {
         assert_eq!(Context::new().config_file(), crate::config::default_file());
         assert!(Context::new().run_log());
         assert!(!Context::new().without_run_log().run_log());
+    }
+
+    #[test]
+    fn the_seam_gives_the_free_space_of_the_longest_folder_it_holds() {
+        let seam = SpaceSeam::new();
+        seam.set("/a", 10);
+        seam.set("/a/b", 5);
+        assert_eq!(seam.get(Path::new("/a/b/c")), Some(5));
+        assert_eq!(seam.get(Path::new("/a/x")), Some(10));
+        assert_eq!(seam.get(Path::new("/z")), None);
+    }
+
+    #[test]
+    fn the_context_reports_the_seams_space_and_volumes() {
+        let seam = SpaceSeam::new();
+        seam.set("/a", 10);
+        seam.add_volume("disk", "/v", 7);
+        let ctx = Context::new().with_space(seam);
+        assert_eq!(ctx.free_space(Path::new("/a/x")).unwrap().free_bytes, 10);
+        let volumes = ctx.volumes();
+        assert_eq!(volumes.len(), 1);
+        assert_eq!(volumes[0].name, "disk");
+        assert_eq!(volumes[0].free_bytes, 7);
+    }
+
+    #[test]
+    fn a_seam_is_the_same_only_as_itself_and_says_what_it_is() {
+        let seam = SpaceSeam::new();
+        assert_eq!(seam, seam.clone());
+        assert_ne!(seam, SpaceSeam::new());
+        assert_eq!(format!("{seam:?}"), "SpaceSeam");
+    }
+
+    #[test]
+    fn a_context_without_a_seam_reads_the_disk_for_its_folder() {
+        assert!(Context::new().free_space(&std::env::temp_dir()).is_ok());
+    }
+
+    #[test]
+    fn the_search_roots_are_under_the_home_given_or_the_persons_own() {
+        let ctx = Context::new().with_search_home("/home/someone");
+        assert_eq!(ctx.search_roots().home, PathBuf::from("/home/someone"));
+        assert_eq!(
+            Context::new().search_roots().home,
+            crate::detect::SearchRoots::for_this_machine().home
+        );
     }
 }

@@ -94,4 +94,13 @@ mod tests {
         assert_eq!(super::copies(Some(&dir)), Vec::new());
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn a_search_with_no_folder_finds_no_copy_in_an_empty_home() {
+        let home = std::env::temp_dir().join(format!("raul-cli-detect-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let ctx = raul_core::context::Context::new().with_search_home(&home);
+        assert_eq!(super::copies_in(None, &ctx).len(), 0);
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }

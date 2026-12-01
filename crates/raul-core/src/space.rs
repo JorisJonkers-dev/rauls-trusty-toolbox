@@ -141,4 +141,11 @@ mod tests {
     fn a_relative_path_with_no_existing_part_is_refused() {
         assert_eq!(free_space(Path::new("")).unwrap_err(), SpaceError::NoFolder);
     }
+
+    #[test]
+    fn the_machines_volumes_are_mounted_at_absolute_paths() {
+        for volume in volumes() {
+            assert!(volume.mount.is_absolute(), "{:?}", volume.mount);
+        }
+    }
 }

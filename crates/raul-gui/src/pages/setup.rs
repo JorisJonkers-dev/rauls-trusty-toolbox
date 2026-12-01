@@ -3382,14 +3382,22 @@ mod tests {
 
     /// Presses Browse and waits for the dialog's answer, which comes from a thread of its own and is no job, so
     /// [`settle`] does not wait for it; then lets what the answer started finish.
+    /// Browse opens the picker dialog; its "Other folder…" row opens the system dialog, and a folder it answers is
+    /// selected in the picker dialog again, where "Use this folder" saves it.
     fn browse(h: &mut Harness<'static, App>) {
         h.run_steps(2);
         h.get_by_label(BROWSE).click();
+        h.run_steps(2);
+        h.get_by_label(OTHER_FOLDER).click();
         h.run_steps(2);
         crate::picker::fake::until_answered(|| {
             h.run_steps(1);
             h.state_mut().shell_mut().picker.is_open()
         });
+        settle(h);
+        if h.query_by_label(USE_FOLDER).is_some() {
+            h.get_by_label(USE_FOLDER).click();
+        }
         settle(h);
     }
 
