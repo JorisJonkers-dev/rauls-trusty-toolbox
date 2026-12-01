@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796111335899,
+  "lastUpdate": 1796113023208,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19452,6 +19452,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.214295,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d548418f5e9884ac1450ad169576b297f7eb837b",
+          "message": "feat(update): a Mac install of raul updates in place from its app bundle (#876)\n\nA Mac install of raul is the app bundle copied from the dmg. Until now `raul update` could not install a newer release\non a Mac and the page linked the release. The bundle's folder is now an install unit like the portable folders on\nLinux and Windows: the release carries `raul-<v>-macos-universal.app.tar.gz` (the bundle, with its list of files\ninside it), and the update downloads it, checks the sums, extracts it with the same limits, checks every file against\nthe bundle's list, swaps the files into the bundle's own folder with the same journal, lock and one previous version,\nstarts the new program from the bundle and keeps the old one for a rollback. The archive's top folder must be the\nrunning bundle's name. A portable folder on macOS (the tarball) updates from its tarball through the existing path.\n\nDecided in docs/adr/0031 (Proposed), which amends the macOS entry of ADR-0020.\n\nRelease workflow: the macOS packaging builds the archive after the dmg, checks it lists every bundle file, and the smoke\ntest runs the program inside the archive and checks the archive against its list. check-release-assets expects it.\n\nChecks: synthetic bundles in tests (install, rollback, a refused archive for another app name, a list that names a\ndifferent program); layout tests for a bundle in a writable folder, a bundle that does not exist, and a Mac folder.",
+          "timestamp": "2026-12-01T09:14:41+01:00",
+          "tree_id": "773bffe5afe7d61c1a504335d9aa0120a91e262b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d548418f5e9884ac1450ad169576b297f7eb837b"
+        },
+        "date": 1796113020609,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.25667,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.614492,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.708363,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.1304419999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 67.768039,
             "unit": "ms"
           }
         ]
