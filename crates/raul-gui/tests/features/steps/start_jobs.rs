@@ -4,9 +4,9 @@
 //! synthetic world of the scenario: the Steam copy of New Vegas, a Fallout 3 copy and a TTW package from
 //! `ttwright-testkit`, and the Downloads folder of a synthetic home. Nothing is downloaded.
 
-use super::super::world::{Fixture, STEAM, World};
-use egui_kittest::kittest::Queryable;
+use super::super::world::{Fixture, World};
 use cucumber::{given, then, when};
+use egui_kittest::kittest::Queryable;
 use raul_gui::store::{AppState, Shared};
 use raul_ui_model::pages::setup::{Progress, Step};
 use std::collections::BTreeSet;
@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 /// until the feature lets it go on ("When the install finishes").
 pub const TTW_HOLD: &str = "\"package\"";
 
+/// The situation of a storage folder with less than 25 GB free.
+const LOW_SPACE: &str = "the storage folder has less than 25 GB free";
+
 /// The name the TTW package has in Downloads (the demo's `ttwFile`).
 const TTW_FILE: &str = "TTW_3.4.0.mpi";
 
@@ -26,15 +29,19 @@ const TTW_FILE: &str = "TTW_3.4.0.mpi";
 pub fn prepare(f: &Fixture, situations: &BTreeSet<String>, at: Option<Step>) {
     let Some(step) = at else { return };
     let game_found = !situations.contains("Game folder missing");
-    let library = f.path(&format!("home/{STEAM}/steamapps/common"));
+    let library = f.steam_root().join("steamapps/common");
     if game_found {
-        f.raul(&["config", "set", "game.newvegas", &f.s(&format!("home/{STEAM}/steamapps/common/Fallout New Vegas"))]);
+        f.raul(&["config", "set", "game.newvegas", &f.steam_game().to_string_lossy()]);
     }
     if step >= Step::Ttw && game_found {
         let instance = f.s("storage/instance");
-        f.raul(&["init", "--base", &f.s(&format!("home/{STEAM}/steamapps/common/Fallout New Vegas")), "--instance", &instance]);
+        let game = f.steam_game().to_string_lossy().into_owned();
+        f.raul(&["init", "--base", &game, "--instance", &instance]);
         f.raul(&["profile", "create", "--instance", &instance]);
         f.raul(&["target", "nv-rs", "--instance", &instance]);
+    }
+    if situations.contains(LOW_SPACE) {
+        f.space.set(f.path("storage"), 20_000_000_000);
     }
     let ttw = ttwright_testkit::Fixture::new("gui-start-ttw");
     if !situations.contains("Fallout 3 not found") {
@@ -149,16 +156,6 @@ fn progress_shows(w: &mut World, text: String) {
     w.eventually_shows(&text);
 }
 
-#[then(regex = r#"^the banner reads "(.*)"$"#)]
-fn banner_reads(w: &mut World, text: String) {
-    w.shows(&text);
-}
-
-#[then(regex = r#"^the banner text reads "(.*)"$"#)]
-fn banner_text_reads(w: &mut World, text: String) {
-    w.shows(&text);
-}
-
 #[then(regex = r#"^the (?:button )?"([^"]*)"(?: button)? is shown$"#)]
 fn button_shown(w: &mut World, label: String) {
     w.shows(&label);
@@ -243,16 +240,19 @@ fn file_arrives(w: &mut World, toast: String) {
     w.eventually_shows(&toast);
 }
 
+/// The storage folder has less than the 25 GB TTW needs: the world reports 20 GB free for it (the space is a seam of
+/// the synthetic world, so the disk is not read).
 #[given(regex = r#"^the storage folder has less than 25 GB free$"#)]
-fn storage_low(_w: &mut World) {
-    panic!(
-        "no test can make the storage folder report less than 25 GB free: the space is read from the disk, and no \
-         test situation sets it"
-    );
+fn storage_low(w: &mut World) {
+    w.situations.insert(LOW_SPACE.to_owned());
+    if w.window.is_some() {
+        w.reopen();
+    }
 }
 
 #[then(regex = r#"^the banner text says it "(.*)" and names the free space$"#)]
 fn banner_names_space(w: &mut World, text: String) {
     w.shows(&text);
+    w.shows("GB free");
 }
 

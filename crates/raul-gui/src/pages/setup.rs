@@ -171,7 +171,7 @@ crate::texts!(TEXTS {
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
+    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
     TTW_STOPPED = "Stopped. Nothing was installed; Install TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
@@ -862,16 +862,23 @@ impl Setup {
                     match &result {
                         Ok(out) => match parse_detect(&out.stdout, game) {
                             Ok(found) => {
-                                // Find fills the field only while it holds nothing typed; Next or leaving the
-                                // field saves it.
+                                // Find fills the field only while it holds nothing typed.
+                                let mut filled = false;
                                 if let (Some(path), Some(f)) = (&found, self.state.field_mut(key))
                                     && !f.changed()
                                     && f.save != Save::Saving
                                 {
                                     f.draft.clone_from(path);
                                     f.save = Save::Idle;
+                                    filled = true;
                                 }
                                 self.state.found = Some(found);
+                                // A copy found here is saved as it is found: the row reads Found and Next is enabled
+                                // (the demo), instead of waiting for the field to lose focus, which Next cannot cause
+                                // while it is disabled.
+                                if filled {
+                                    self.save(cx, key);
+                                }
                             }
                             Err(_) => self.state.find_failed = Some(failure_of(out)),
                         },

@@ -10,7 +10,7 @@ use super::steps::start_jobs;
 use crate::common::no_nexus;
 use egui_kittest::Harness;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
-use raul_core::context::Context;
+use raul_core::context::{Context, SpaceSeam};
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
 use raul_gui::store::Store;
@@ -24,15 +24,18 @@ use std::time::Duration;
 /// The synthetic world of one scenario. Dropping it removes its folder.
 pub struct Fixture {
     root: TempDir,
+    /// The free space the storage folders of this world report (the disk's is not read).
+    pub space: SpaceSeam,
 }
 
-/// The Steam folder inside the synthetic home, where the platform's game search looks for it (`raul`'s detection
-/// reads the Steam folder of each platform, and only that one).
-pub const STEAM: &str = if cfg!(target_os = "macos") {
-    "Library/Application Support/Steam"
-} else {
-    ".local/share/Steam"
-};
+/// Where this platform's Steam keeps its root, relative to the person's home (the lookup in `raul-core`'s detection).
+fn steam_root_in_home() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Library/Application Support/Steam"
+    } else {
+        ".local/share/Steam"
+    }
+}
 
 /// The DLC of a New Vegas copy that reads as all found (the Game step's "all DLC found").
 const NV_DLC: [&str; 9] = [
@@ -53,29 +56,44 @@ impl Fixture {
     pub fn new(game_found: bool) -> Fixture {
         let f = Fixture {
             root: TempDir::new("gui-features"),
+            space: SpaceSeam::new(),
         };
+        // The storage folder has the demo's 142 GB free until a step says otherwise.
+        f.space.set(f.path("storage"), 142_000_000_000);
         if game_found {
-            let library = f.path(&format!("home/{STEAM}"));
+            let library = f.steam_root();
             write_file(
                 &f.path("home"),
-                &format!("{STEAM}/steamapps/libraryfolders.vdf"),
+                &format!("{}/steamapps/libraryfolders.vdf", steam_root_in_home()),
                 format!(
                     "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
                     library.display()
                 )
                 .as_bytes(),
             );
-            let game = library.join("steamapps/common/Fallout New Vegas");
-            BaseBuilder::steam()
-                .exe_version([1, 4, 0, 525])
-                .write(&game);
-            write_file(&game, "Data/FalloutNV.esm", &PluginBuilder::master().build());
-            for dlc in NV_DLC {
-                write_file(&game, &format!("Data/{dlc}"), b"synthetic");
-            }
+            f.write_new_vegas(&library.join("steamapps/common/Fallout New Vegas"));
         }
         f.raul(&["config", "set", "storage.root", &f.s("storage")]);
         f
+    }
+
+    /// Writes a New Vegas copy (version 1.4.0.525, all DLC) into `dir`, the way a Steam install holds one.
+    pub fn write_new_vegas(&self, dir: &Path) {
+        BaseBuilder::steam().exe_version([1, 4, 0, 525]).write(dir);
+        write_file(dir, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+        for dlc in NV_DLC {
+            write_file(dir, &format!("Data/{dlc}"), b"synthetic");
+        }
+    }
+
+    /// The Steam root of this world's home, where the lookup looks for libraries.
+    pub fn steam_root(&self) -> PathBuf {
+        self.path("home").join(steam_root_in_home())
+    }
+
+    /// The folder of the Steam copy of New Vegas this world has (or would have).
+    pub fn steam_game(&self) -> PathBuf {
+        self.steam_root().join("steamapps/common/Fallout New Vegas")
     }
 
     /// A path inside this world.
@@ -101,6 +119,7 @@ impl Fixture {
         Context::new()
             .with_config_folder(self.path("config"))
             .with_search_home(self.path("home"))
+            .with_space(self.space.clone())
             .without_run_log()
     }
 
@@ -149,10 +168,8 @@ impl World {
         if self.window.is_some() {
             return;
         }
-        let game_found = !self.situations.contains("Game folder missing");
-        let fixture = Fixture::new(game_found);
-        start_jobs::prepare(&fixture, &self.situations, self.at_step);
         let hold = Hold::at(start_jobs::TTW_HOLD);
+        let fixture = self.fixture();
         let state = Store::at(fixture.path("state").join("state.json"));
         let home = fixture.path("home");
         let jobs = Jobs::new(Arc::new(fixture.exec()))
@@ -169,7 +186,6 @@ impl World {
                 app
             });
         harness.run_steps(8);
-        self.world = Some(fixture);
         self.ttw_hold = Some(hold);
         self.window = Some(Window { harness });
     }
@@ -180,6 +196,18 @@ impl World {
         self.window = None;
         self.world = None;
         self.ttw_hold = None;
+    }
+
+    /// This scenario's synthetic world, made on first use. The test situations decide it, so the first use comes after
+    /// the feature's Background and its situations.
+    pub fn fixture(&mut self) -> &Fixture {
+        if self.world.is_none() {
+            let game_found = !self.situations.contains("Game folder missing");
+            let fixture = Fixture::new(game_found);
+            start_jobs::prepare(&fixture, &self.situations, self.at_step);
+            self.world = Some(fixture);
+        }
+        self.world.as_ref().expect("the world is made")
     }
 
     /// The window, which a step needs open.

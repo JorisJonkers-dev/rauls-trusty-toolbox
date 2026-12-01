@@ -24,12 +24,7 @@ pub fn copies(folder: Option<&std::path::Path>) -> Vec<GameCopy> {
     copies_in(folder, &Context::default())
 }
 
-pub(crate) fn run(
-    ctx: &Context,
-    args: &[String],
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> u8 {
+pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut json = false;
     let mut folder = None;
     let mut rest = args.iter();

@@ -24,15 +24,21 @@ const FEATURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/redesign
 const WIRED: &[&str] = &["start.feature"];
 
 fn main() {
+    // nextest asks every test binary for its list. This one is not libtest: it lists no tests, and CI runs it in its own
+    // step (`cargo test --test features`, .github/workflows/gui.yml).
+    if std::env::args().any(|a| a == "--list") {
+        return;
+    }
     let include_wip = std::env::var_os("RAUL_FEATURES_WIP").is_some();
     futures::executor::block_on(
         World::cucumber()
             .max_concurrent_scenarios(1)
             .fail_on_skipped()
             .filter_run_and_exit(FEATURES, move |feature, _, scenario| {
-                let wired = feature.path.as_ref().is_some_and(|p| {
-                    WIRED.iter().any(|w| p.ends_with(w))
-                });
+                let wired = feature
+                    .path
+                    .as_ref()
+                    .is_some_and(|p| WIRED.iter().any(|w| p.ends_with(w)));
                 wired && (include_wip || !scenario.tags.iter().any(|t| t == "wip"))
             }),
     );

@@ -321,7 +321,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("--version" | "-V") => version::run(&[], out, err),
         Some("version") => version::run(&args[1..], out, err),
         Some("detect") => detect::run(ctx, &args[1..], out, err),
-        Some("space") => space::run(&args[1..], out, err),
+        Some("space") => space::run(ctx, &args[1..], out, err),
         Some("bench") if args.get(1).map(String::as_str) == Some("game") => {
             scene::bench_game(ctx, &args[2..], out, err)
         }
