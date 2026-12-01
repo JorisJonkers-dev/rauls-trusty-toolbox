@@ -231,6 +231,18 @@ jobs:
           done
           ls -l
 
+      # The app bundle as an archive of its own, for raul's in-place update of a Mac install (ADR-0031): the bundle's
+      # folder, with its list of files inside it (INSTALLED-FILES.sha256, relative to the bundle), so the update checks
+      # every file it installs.
+      - name: App bundle archive
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          set -euo pipefail
+          app="target/packages/Raul's tRusty Toolbox.app"
+          test -d "$app"
+          scripts/installed-files.sh generate "$app"
+          tar -czf "target/packages/raul-$VERSION-${{ inputs.name }}.app.tar.gz" -C target/packages "Raul's tRusty Toolbox.app"
+
       - name: Portable archive
         run: |
           set -euo pipefail
@@ -313,7 +325,10 @@ jobs:
               archs="$(lipo -archs "$RUNNER_TEMP/dmg/Raul's tRusty Toolbox.app/Contents/MacOS/raul")"; echo "$archs"
               grep -qw arm64 <<<"$archs"; grep -qw x86_64 <<<"$archs"
               no_component_programs "$RUNNER_TEMP/dmg"
-              mkdir -p "$RUNNER_TEMP/mac" && tar -xzf target/packages/*.tar.gz -C "$RUNNER_TEMP/mac"
+              mkdir -p "$RUNNER_TEMP/app" && tar -xzf target/packages/*.app.tar.gz -C "$RUNNER_TEMP/app"
+              check "$RUNNER_TEMP/app/Raul's tRusty Toolbox.app/Contents/MacOS/raul"
+              scripts/installed-files.sh check "$RUNNER_TEMP/app/Raul's tRusty Toolbox.app"
+              mkdir -p "$RUNNER_TEMP/mac" && tar -xzf target/packages/raul-*-macos-universal.tar.gz -C "$RUNNER_TEMP/mac"
               check "$RUNNER_TEMP/mac/raul-$VERSION-${{ inputs.name }}/raul"
               scripts/installed-files.sh check "$RUNNER_TEMP/mac/raul-$VERSION-${{ inputs.name }}"
               no_component_programs "$RUNNER_TEMP/mac"

@@ -91,6 +91,15 @@ fn staged_file(root: &Path) -> PathBuf {
     work(root).join(STAGED)
 }
 
+/// The unit of an app bundle unpacked in `bundle` (the bundle's folder, named `name`): its files checked against its
+/// inventory, named from the folder that holds the bundle, so the swap can move them into place.
+fn bundle_unit(bundle: &Path, name: &str) -> Result<Vec<String>, extract::Error> {
+    Ok(extract::check_unit(bundle)?
+        .into_iter()
+        .map(|f| format!("{name}/{f}"))
+        .collect())
+}
+
 fn updatable(layout: &Layout) -> Result<&Path, Error> {
     match layout {
         Layout::NotHere(reason) => Err(Error::NotHere(reason.plain())),
@@ -153,6 +162,20 @@ pub fn download(
                 }
                 .map_err(Error::Unpack)?;
                 extract::check_unit(&new).map_err(Error::Unpack)?
+            }
+            Layout::Bundle { name, .. } => {
+                // The archive holds the bundle's folder and nothing beside it; the unit is that folder's files, named
+                // from the bundle's folder (what the swap moves into the folder that holds the bundle).
+                extract::extract_tar_gz(&got.file, &new, 0, Limits::default())
+                    .map_err(Error::Unpack)?;
+                let tops: Vec<String> = std::fs::read_dir(&new)
+                    .map_err(|e| io(&new, &e))?
+                    .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+                    .collect();
+                if tops != [name.clone()] {
+                    return Err(Error::Unpack(extract::Error::Unlisted(tops.join(", "))));
+                }
+                bundle_unit(&new.join(name), name).map_err(Error::Unpack)?
             }
             Layout::AppImage { file } => {
                 let name = file
@@ -244,6 +267,16 @@ fn forget(root: &Path) {
 fn recheck(layout: &Layout, root: &Path, staged: &Staged) -> Result<(), Error> {
     let new = swap::staging_dir(root);
     match layout {
+        Layout::Bundle { name, .. } => {
+            let mut recorded = staged.files.clone();
+            recorded.sort();
+            let actual = bundle_unit(&new.join(name), name).map_err(Error::Unpack)?;
+            if actual == recorded {
+                Ok(())
+            } else {
+                Err(Error::Unpack(extract::Error::Unlisted(String::new())))
+            }
+        }
         Layout::Folder { .. } => {
             let mut recorded = staged.files.clone();
             recorded.sort();
@@ -454,6 +487,113 @@ mod tests {
         );
         rollback(&l).unwrap();
         assert_eq!(read(&t, "raul"), "raul 1");
+    }
+
+    const BUNDLE_ASSET: &str = "raul-2.0.0-macos-universal.app.tar.gz";
+
+    /// The archive of version 2.0.0 of a bundle named `Raul.app`: its program and its `Info.plist`, listed.
+    fn bundle_archive(program: &[u8], top: &str) -> Vec<u8> {
+        let plist = b"<plist>2.0.0</plist>";
+        let list = format!(
+            "{}  Contents/MacOS/raul\n{}  Contents/Info.plist\n",
+            hash(program),
+            hash(plist)
+        );
+        gz(&TarBuilder::new()
+            .dir(&format!("{top}/"))
+            .dir(&format!("{top}/Contents/"))
+            .dir(&format!("{top}/Contents/MacOS/"))
+            .file(&format!("{top}/Contents/MacOS/raul"), program)
+            .file(&format!("{top}/Contents/Info.plist"), plist)
+            .file(&format!("{top}/{INVENTORY}"), list.as_bytes())
+            .bytes())
+    }
+
+    /// An installed bundle `Raul.app` in a folder, at version 1.0.0, with its list.
+    fn bundle() -> (TempDir, Layout) {
+        let t = TempDir::new("flow-bundle");
+        let plist = b"<plist>1.0.0</plist>";
+        write_file(t.path(), "Raul.app/Contents/MacOS/raul", b"raul 1");
+        write_file(t.path(), "Raul.app/Contents/Info.plist", plist);
+        write_file(
+            t.path(),
+            &format!("Raul.app/{INVENTORY}"),
+            format!(
+                "{}  Contents/MacOS/raul\n{}  Contents/Info.plist\n",
+                hash(b"raul 1"),
+                hash(plist)
+            )
+            .as_bytes(),
+        );
+        let l = Layout::Bundle {
+            parent: t.path().to_path_buf(),
+            name: "Raul.app".to_owned(),
+        };
+        (t, l)
+    }
+
+    #[test]
+    fn a_mac_app_bundle_is_replaced_in_place_and_its_previous_version_is_kept() {
+        let (t, l) = bundle();
+        let s = server(BUNDLE_ASSET, &bundle_archive(b"raul 2", "Raul.app"));
+        let staged = download(&s, &l, "v2.0.0", "1.0.0", false).unwrap();
+        assert_eq!(
+            staged.files,
+            [
+                "Raul.app/Contents/Info.plist",
+                "Raul.app/Contents/MacOS/raul",
+                "Raul.app/INSTALLED-FILES.sha256"
+            ]
+        );
+        assert_eq!(
+            read(&t, "Raul.app/Contents/MacOS/raul"),
+            "raul 1",
+            "downloading changes nothing installed"
+        );
+        let asked = RefCell::new(Vec::new());
+        install(&l, &|program, version| {
+            asked
+                .borrow_mut()
+                .push((program.to_path_buf(), version.to_owned()));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 2");
+        assert_eq!(
+            asked.into_inner(),
+            vec![(
+                t.path().join("Raul.app/Contents/MacOS/raul"),
+                "2.0.0".to_owned()
+            )]
+        );
+        assert_eq!(status(&l).unwrap().previous.as_deref(), Some("1.0.0"));
+        rollback(&l).unwrap();
+        assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 1");
+    }
+
+    #[test]
+    fn a_mac_archive_for_another_app_or_with_a_changed_file_stages_nothing() {
+        let (t, l) = bundle();
+        let other = server(BUNDLE_ASSET, &bundle_archive(b"raul 2", "Other.app"));
+        assert!(download(&other, &l, "v2.0.0", "1.0.0", false).is_err());
+        assert!(!swap::staging_dir(t.path()).exists());
+        // A list that names a program other than the one in the archive is refused too.
+        let mismatched = server(BUNDLE_ASSET, &mismatched_bundle());
+        assert!(download(&mismatched, &l, "v2.0.0", "1.0.0", false).is_err());
+        assert!(!swap::staging_dir(t.path()).exists());
+        assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 1");
+    }
+
+    /// A bundle whose list names a program hash that is not the program in the archive.
+    fn mismatched_bundle() -> Vec<u8> {
+        let list = format!("{}  Contents/MacOS/raul\n", hash(b"something else"));
+        gz(&TarBuilder::new()
+            .dir("Raul.app/")
+            .dir("Raul.app/Contents/")
+            .dir("Raul.app/Contents/MacOS/")
+            .file("Raul.app/Contents/MacOS/raul", b"raul 2")
+            .file(&format!("Raul.app/{INVENTORY}"), list.as_bytes())
+            .bytes())
     }
 
     #[test]
