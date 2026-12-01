@@ -72,9 +72,13 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      # raul is built in the GUI workspace, whose target folder is crates/raul-gui/target: without `workspaces` the
+      # cache held only the umbrella's empty ./target, and every release compiled the engine and all crates again.
+      # The Components' crates lie outside that workspace, so the cache keeps them like registry crates.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ inputs.name }}
+          workspaces: crates/raul-gui -> target
 
       - name: Version from the tag
         run: |
