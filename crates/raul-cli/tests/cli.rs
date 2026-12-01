@@ -176,6 +176,7 @@ fn turning_update_checks_on_is_remembered() {
     assert!(stdout(&run(&["update", "auto"])).contains("off"));
     assert!(run(&["update", "auto", "on"]).status.success());
     assert!(stdout(&run(&["update", "auto"])).contains("on"));
+    assert!(stdout(&run(&["update", "auto", "--json"])).contains("\"check_for_updates\":true"));
 }
 
 /// `raul update check` finds `curl` on the `PATH` and runs it through the Runner; a fake one answers here.

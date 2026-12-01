@@ -23,9 +23,12 @@ use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save, State};
 use raul_ui_model::pages::setup::{detect_command, parse_detect};
+use raul_ui_model::pages::ttw;
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
+use raul_ui_service::parts::{Channel, FakeParts, Parts};
 use raul_ui_service::registry;
+use std::sync::Arc;
 
 crate::texts!(TEXTS {
     STATE_SAVES = "Changes save as you go";
@@ -36,29 +39,41 @@ crate::texts!(TEXTS {
     BROWSE = "Browse…";
     NO_DIALOG = "No file dialog can open here. Type the path in the field instead.";
     LABEL_TTW_MOD = "Tale of Two Wastelands";
-    MARK_ADDED = "Added";
-    SHOW_IN_MODS = "Show in Mods";
+    SHOW_IN_MODS = "Show in Installed";
+    INSTALL_TTW = "Install…";
+    MARK_INSTALLED = "Installed";
+    MARK_NOT_INSTALLED = "Not installed";
     NOT_FOUND = "No {game} folder found.";
     SECTION_GAMES = "Game installations";
     SECTION_STORAGE = "Toolbox storage";
     SECTION_NEXUS = "Nexus Mods";
-    SECTION_SETUP = "Setup";
+    SECTION_UPDATES = "Updates";
+    SECTION_ADVANCED = "Advanced";
+    LABEL_AUTO_CHECK = "Check for updates when System opens";
+    HINT_AUTO_CHECK = "At most once every 5 minutes.";
+    LABEL_ENGINE_CHANNEL = "Engine channel";
+    HINT_CHANNEL_STABLE = "Stable: only engines this Toolbox has tested.";
+    HINT_CHANNEL_ROLLING = "Rolling: the newest engine, dev and preview builds included. Not yet tested with this Toolbox.";
+    CHANNEL_STABLE = "Stable";
+    CHANNEL_ROLLING = "Rolling";
+    BUG_REPORT = "Bug report";
+    BUG_REPORT_NOTE = "One zip with versions, system and logs. Nothing is sent.";
+    BUG_REPORT_BUTTON = "Make a bug report…";
     SECTION_APPEARANCE = "Appearance";
     LABEL_HIGH_CONTRAST = "High contrast";
     HINT_HIGH_CONTRAST = "Black background, outlines on every block.";
     LABEL_LARGER_TEXT = "Larger text";
     LABEL_REDUCE_MOTION = "Reduce motion";
     HINT_REDUCE_MOTION = "Spinners pulse, bars stay still.";
-    SECTION_ABOUT = "About and notices";
     LABEL_NEW_VEGAS = "Fallout: New Vegas";
     LABEL_FALLOUT3 = "Fallout 3";
     LABEL_TTW_PACKAGE = "TTW installer";
     LABEL_STORAGE = "Storage folder";
     LABEL_INSTANCE = "Instance";
     HINT_REQUIRED = "Required";
-    HINT_FALLOUT3 = "Only for TTW";
+    HINT_FALLOUT3 = "For TTW";
     HINT_TTW_PACKAGE = "The package you downloaded";
-    HINT_STORAGE = "Holds everything the Toolbox makes";
+    HINT_STORAGE = "Mods, LOD and backups live here";
     HINT_INSTANCE = "Inside the storage folder";
     SAVED_NEW_VEGAS = "New Vegas folder saved.";
     SAVED_FALLOUT3 = "Fallout 3 folder saved.";
@@ -74,13 +89,13 @@ crate::texts!(TEXTS {
     MARK_NOT_SET = "Not set";
     MARK_SAVING = "Saving";
     MARK_NOT_SAVED = "Not saved";
-    RUN_SETUP = "Run setup again";
-    RUN_SETUP_NOTE = "Walks through the game folder, TTW, the engine and a quick check. Nothing in your game folder changes.";
+    RUN_SETUP = "Start setup again…";
+    RUN_SETUP_NOTE = "Forgets every choice and profile change, then runs setup from the start.";
     OPEN_ABOUT = "About and notices";
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
     LABEL_NEXUS_KEY = "Nexus key";
-    HINT_NEXUS_KEY = "Checks your account. Automatic downloads with Premium are planned.";
+    HINT_NEXUS_KEY = "Checks your account. Premium downloads automatically. Without it you download by hand.";
     NEXUS_KEY_HINT_TEXT = "Paste your key";
     NEXUS_GET_KEY = "Get your key";
     NEXUS_REPLACE = "Replace";
@@ -95,12 +110,12 @@ crate::texts!(TEXTS {
     NEXUS_PREMIUM = "Premium";
     NEXUS_FREE = "Free";
     NEXUS_KEY_SAVED = "Key saved";
-    NEXUS_PLANNED = "Planned";
     NEXUS_BY_HAND = "By hand";
     NEXUS_NOT_KNOWN = "Not known yet";
     NEXUS_ENV_HINT = "Change it where it is set";
     NEXUS_NO_KEYRING_HINT = "This computer has no keyring";
-    NEXUS_DOWNLOADS_PLANNED = "Planned: the Toolbox will download the files of a Mod list for you. Until then you download by hand.";
+    NEXUS_DOWNLOADS_PREMIUM = "The Toolbox downloads the files of a collection for you.";
+    NEXUS_AUTOMATIC = "Automatic";
     NEXUS_DOWNLOADS_HAND = "Free accounts download by hand. The Toolbox picks the file up.";
     NEXUS_REMOVE_TITLE = "Remove the Nexus key?";
     NEXUS_REMOVE_BODY = "The Toolbox forgets the key. Files you downloaded stay.";
@@ -183,6 +198,22 @@ pub struct Settings {
     pending: Pending<Job>,
     nexus_pending: Pending<Op>,
     visits: Visits,
+    /// The free bytes where the Toolbox storage is; `None` until read.
+    storage_free: Option<u64>,
+    /// The storage folder the free space was asked for, so one read runs per folder.
+    space_asked: Option<String>,
+    /// Whether the update check runs when System opens; `None` until read.
+    auto_check: Option<bool>,
+    /// Whether the update check was asked for since the configuration was read, so it is asked once.
+    auto_check_asked: bool,
+    /// The bug report dialog: its choices and what it is doing.
+    bug: super::bug_report::BugReport,
+    /// The parts the engine channel is read from; the page reads them when it loads.
+    parts: super::versions::PartsSource,
+    /// The channel the engine updates follow; `None` when the parts cannot be read.
+    channel: Option<Channel>,
+    /// The sections a fixture shows open; a person's own folds replace them.
+    open_sections: &'static [&'static str],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +223,12 @@ enum Job {
     Find(Key),
     /// The mod list, to know whether TTW is installed as a Mod.
     Mods,
+    /// The free space of the storage folder.
+    Space,
+    /// The update check setting, read.
+    AutoCheck,
+    /// The update check setting, written.
+    SetAutoCheck,
 }
 
 impl Settings {
@@ -209,7 +246,17 @@ impl Settings {
         }
     }
 
+    /// The page with `source` for its parts, read now: a fixture shows the same picture every time.
+    #[must_use]
+    pub fn with_parts(mut self, source: Arc<dyn Parts>) -> Settings {
+        self.parts = super::versions::PartsSource::new(source);
+        self.channel = self.parts.read().ok().map(|report| report.channel);
+        self
+    }
+
     fn load(&mut self, cx: &mut PageCx<'_>, first: bool) {
+        self.auto_check_asked = false;
+        self.channel = self.parts.read().ok().map(|report| report.channel);
         match start(cx, &Command::config_list()) {
             Ok(id) => {
                 self.pending.add(Job::List, id);
@@ -273,6 +320,23 @@ impl Settings {
                         }
                     }
                 }
+                Job::Space => {
+                    if let Ok(out) = &result
+                        && let Ok(bytes) = ttw::free_bytes_of(&out.stdout)
+                    {
+                        self.storage_free = Some(bytes);
+                    }
+                }
+                Job::AutoCheck => {
+                    if let Ok(out) = &result {
+                        self.auto_check = parse_auto_check(&out.stdout);
+                    }
+                }
+                Job::SetAutoCheck => {
+                    if let Ok(out) = &result {
+                        self.auto_check = parse_auto_check(&out.stdout).or(self.auto_check);
+                    }
+                }
                 Job::Mods => {
                     if let Ok(out) = &result
                         && let Ok((_, mods)) = parse_list(&out.stdout)
@@ -298,6 +362,10 @@ impl Settings {
                 }
                 Job::Save(key) => match config_answer(&result) {
                     Ok(answer) => {
+                        if key == Key::StorageRoot {
+                            self.space_asked = None;
+                            self.storage_free = None;
+                        }
                         self.state.saved(key, &answer);
                         if let Answer::Entries(c) = &answer {
                             cx.shell.status =
@@ -449,10 +517,7 @@ impl Page for Settings {
                     self.state.config = Fetch::Idle;
                 }
             }
-            Fetch::Ready(config) => {
-                let instance = config.get(Key::Instance).map(str::to_owned);
-                self.form(ui, cx, instance.as_deref());
-            }
+            Fetch::Ready(_) => self.form(ui, cx),
         }
     }
 
@@ -527,12 +592,17 @@ impl Settings {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: Option<&str>) {
+    fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let mut leave = None;
         let mut find = None;
         let mut browse = None;
         let dialog = cx.shell.picker.available();
         self.take_picked(cx);
+        seed_folds(ui.ctx(), self.open_sections);
+        self.read_space(cx);
+        if !self.auto_check_asked {
+            self.read_auto_check(cx);
+        }
         let ttw_added = self.ttw_installed == Some(true);
         section(ui, "games", SECTION_GAMES, |ui| {
             for key in [Key::NewVegas, Key::Fallout3] {
@@ -540,10 +610,13 @@ impl Settings {
                     let act = path_row(
                         ui,
                         f,
-                        label_of(key),
-                        hint_of(key),
-                        required(key),
-                        true,
+                        &PathRow {
+                            label: label_of(key),
+                            hint: hint_of(key),
+                            required: required(key),
+                            find: true,
+                            free: None,
+                        },
                         dialog,
                     );
                     if act.leave {
@@ -557,38 +630,28 @@ impl Settings {
                     }
                 }
             }
-            if ttw_added {
-                ttw_mod_row(ui, cx);
-            } else if let Some(f) = self.state.field_mut(Key::TtwPackage) {
-                let act = installer_row(ui, f, dialog);
-                if act.leave {
-                    leave = Some(Key::TtwPackage);
-                }
-                if act.browse {
-                    browse = Some(Key::TtwPackage);
-                }
-            }
+            ttw_row(ui, cx, ttw_added);
         });
-        self.path_errors(ui, &[Key::NewVegas, Key::Fallout3, Key::TtwPackage]);
+        self.path_errors(ui, &[Key::NewVegas, Key::Fallout3]);
         section(ui, "storage", SECTION_STORAGE, |ui| {
             if let Some(f) = self.state.field_mut(Key::StorageRoot) {
-                let act = path_row(ui, f, LABEL_STORAGE, HINT_STORAGE, true, false, dialog);
+                let act = path_row(
+                    ui,
+                    f,
+                    &PathRow {
+                        label: LABEL_STORAGE,
+                        hint: HINT_STORAGE,
+                        required: true,
+                        find: false,
+                        free: self.storage_free,
+                    },
+                    dialog,
+                );
                 if act.leave {
                     leave = Some(Key::StorageRoot);
                 }
                 if act.browse {
                     browse = Some(Key::StorageRoot);
-                }
-            }
-            value_row(ui, LABEL_INSTANCE, HINT_INSTANCE, instance, true);
-            // The installer path stays reachable once TTW is a Mod: it is only needed to install again.
-            if ttw_added && let Some(f) = self.state.field_mut(Key::TtwPackage) {
-                let act = installer_row(ui, f, dialog);
-                if act.leave {
-                    leave = Some(Key::TtwPackage);
-                }
-                if act.browse {
-                    browse = Some(Key::TtwPackage);
                 }
             }
         });
@@ -608,23 +671,42 @@ impl Settings {
             let mut now = before;
             switch_row(
                 ui,
+                LABEL_REDUCE_MOTION,
+                HINT_REDUCE_MOTION,
+                &mut now.reduce_motion,
+            );
+            switch_row(
+                ui,
                 LABEL_HIGH_CONTRAST,
                 HINT_HIGH_CONTRAST,
                 &mut now.high_contrast,
             );
             switch_row(ui, LABEL_LARGER_TEXT, "", &mut now.larger_text);
-            switch_row(
-                ui,
-                LABEL_REDUCE_MOTION,
-                HINT_REDUCE_MOTION,
-                &mut now.reduce_motion,
-            );
             // The shell saves the display in the state file after the frame.
             if now != before {
                 theme::apply(ui.ctx(), now);
             }
         });
-        section(ui, "setup", SECTION_SETUP, |ui| {
+        self.updates_section(ui, cx);
+        section(ui, "advanced", SECTION_ADVANCED, |ui| {
+            let mut report = false;
+            Row {
+                title: BUG_REPORT,
+                sub: Some(BUG_REPORT_NOTE),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                report = widgets::small_button_icon(
+                    ui,
+                    ButtonKind::Ghost,
+                    Some(Icon::Archive),
+                    BUG_REPORT_BUTTON,
+                )
+                .clicked();
+            });
+            if report {
+                self.bug.open();
+            }
             let mut go = false;
             Row {
                 title: RUN_SETUP,
@@ -632,15 +714,18 @@ impl Settings {
                 selected: false,
             }
             .show(ui, |ui| {
-                go = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), RUN_SETUP)
-                    .clicked();
+                go = widgets::small_button_icon(
+                    ui,
+                    ButtonKind::GhostDanger,
+                    Some(Icon::Refresh),
+                    RUN_SETUP,
+                )
+                .clicked();
             });
             if go {
                 cx.shell.restart_setup = true;
                 cx.shell.go_to = Some(View::Flow(Flow::Setup));
             }
-        });
-        section(ui, "about", SECTION_ABOUT, |ui| {
             let mut open = false;
             Row {
                 title: OPEN_ABOUT,
@@ -648,13 +733,130 @@ impl Settings {
                 selected: false,
             }
             .show(ui, |ui| {
-                open = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Info), OPEN_ABOUT)
-                    .clicked();
+                open =
+                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Info), OPEN_ABOUT)
+                        .clicked();
             });
             if open {
                 cx.dialogs.open(shell::about());
             }
         });
+        self.bug.show(ui.ctx(), cx);
+    }
+
+    /// The Updates card: whether the check runs when System opens, and the channel the engine updates follow.
+    fn updates_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        section(ui, "updates", SECTION_UPDATES, |ui| {
+            let mut on = self.auto_check.unwrap_or(false);
+            Row {
+                title: LABEL_AUTO_CHECK,
+                sub: Some(HINT_AUTO_CHECK),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                ui.add_enabled_ui(self.auto_check.is_some(), |ui| {
+                    widgets::switch(ui, &mut on, LABEL_AUTO_CHECK);
+                });
+            });
+            if self.auto_check.is_some() && on != self.auto_check.unwrap_or(false) {
+                self.set_auto_check(cx, on);
+            }
+            // The channel comes from the engine's parts; when they cannot be read, the control shows and is off.
+            let channel = self.channel;
+            Row {
+                title: LABEL_ENGINE_CHANNEL,
+                sub: Some(channel_hint(channel)),
+                selected: false,
+            }
+            .show(ui, |ui| {
+                ui.add_enabled_ui(channel.is_some(), |ui| {
+                    let labels = [CHANNEL_STABLE.to_owned(), CHANNEL_ROLLING.to_owned()];
+                    let selected = usize::from(channel == Some(Channel::Rolling));
+                    widgets::segmented(ui, &labels, selected);
+                });
+            });
+        });
+    }
+
+    /// Starts reading the free space where the Toolbox storage is, once the storage folder is known.
+    fn read_space(&mut self, cx: &mut PageCx<'_>) {
+        let Some(folder) = self
+            .state
+            .field(Key::StorageRoot)
+            .and_then(|f| f.saved.clone())
+        else {
+            return;
+        };
+        if self.space_asked.as_ref() == Some(&folder) {
+            return;
+        }
+        if let Ok(id) = start(cx, &ttw::space_command(&folder)) {
+            self.pending.add(Job::Space, id);
+            self.space_asked = Some(folder);
+        }
+    }
+
+    /// Starts reading the update-check setting that `raul update auto` keeps.
+    fn read_auto_check(&mut self, cx: &mut PageCx<'_>) {
+        self.auto_check_asked = true;
+        if let Ok(id) = start(cx, &update_auto_command(None)) {
+            self.pending.add(Job::AutoCheck, id);
+        }
+    }
+
+    /// Saves the update-check setting as the switch was set; the switch waits for the answer.
+    fn set_auto_check(&mut self, cx: &mut PageCx<'_>, on: bool) {
+        if self.pending.has(Job::SetAutoCheck) {
+            return;
+        }
+        if let Ok(id) = start(cx, &update_auto_command(Some(on))) {
+            self.pending.add(Job::SetAutoCheck, id);
+        }
+    }
+}
+
+/// `raul update auto` (read) or `raul update auto on|off` (write).
+fn update_auto_command(value: Option<bool>) -> Command {
+    match value {
+        None => Command::read("update-auto", 2, &["update", "auto"]),
+        Some(on) => Command::write(
+            "update-auto",
+            2,
+            &["update", "auto", if on { "on" } else { "off" }],
+        ),
+    }
+}
+
+/// The answer of `raul update auto`: `update check at start: on` or `off`.
+fn parse_auto_check(stdout: &str) -> Option<bool> {
+    match stdout.trim().rsplit_once(':').map(|(_, v)| v.trim()) {
+        Some("on") => Some(true),
+        Some("off") => Some(false),
+        _ => None,
+    }
+}
+
+/// What the engine channel row says under its title, for the channel the source reports.
+fn channel_hint(channel: Option<Channel>) -> &'static str {
+    match channel {
+        Some(Channel::Rolling) => HINT_CHANNEL_ROLLING,
+        Some(Channel::Stable) | None => HINT_CHANNEL_STABLE,
+    }
+}
+
+/// The folds a section starts with: the game installations card is open, the others start folded (the demo), and
+/// `open` names the ones a fixture shows open.
+fn seed_folds(ctx: &egui::Context, open: &[&str]) {
+    let mut all = folds(ctx);
+    let mut changed = false;
+    for id in ["storage", "nexus", "appearance", "updates", "advanced"] {
+        if !all.contains_key(id) {
+            all.insert(id.to_owned(), open.contains(&id));
+            changed = true;
+        }
+    }
+    if changed {
+        set_folds(ctx, all);
     }
 }
 
@@ -747,44 +949,6 @@ pub(crate) fn section_counted(
     }
 }
 
-/// A row with a muted, truncated value at its end (the instance, the settings file).
-fn value_row(ui: &mut egui::Ui, title: &str, sub: &str, value: Option<&str>, mono: bool) {
-    let t = theme::display(ui.ctx()).tokens();
-    Row {
-        title,
-        sub: (!sub.is_empty()).then_some(sub),
-        selected: false,
-    }
-    .show(ui, |ui| {
-        // The value ends where the title and its hint end, so a long path is elided instead of running over them.
-        let base = theme::base(ui.ctx());
-        let widest = [title, sub]
-            .iter()
-            .map(|s| {
-                ui.painter()
-                    .layout_no_wrap(
-                        (*s).to_owned(),
-                        egui::FontId::proportional(base),
-                        t.text.color(),
-                    )
-                    .size()
-                    .x
-            })
-            .fold(0.0_f32, f32::max);
-        let room = (ui.available_width() - widest - crate::layout::ROW_PARTS_GAP).max(80.0);
-        ui.set_max_width(room);
-        let text = value.unwrap_or(MARK_NOT_SET);
-        let rich = if value.is_some() {
-            let r = RichText::new(text).color(t.text.color());
-            if mono { r.monospace() } else { r }
-        } else {
-            RichText::new(text).color(t.muted.color())
-        };
-        ui.add(egui::Label::new(rich).truncate())
-            .on_hover_text(text);
-    });
-}
-
 /// The demo's field (`.inp`) is a dark inset without an outline; high contrast keeps the outline.
 fn quiet_edit(ui: &mut egui::Ui) {
     if !theme::display(ui.ctx()).high_contrast {
@@ -804,35 +968,44 @@ pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut boo
     });
 }
 
-/// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
-/// what leaving the field does are as before. Returns true when the field was left with a change to save.
-fn path_row(
-    ui: &mut egui::Ui,
-    f: &mut Field,
-    label: &str,
-    hint: &str,
+/// What one path row shows: its label and hint, whether it is required, whether it offers Find, and the free space
+/// of the storage folder when the row is the storage one.
+struct PathRow<'a> {
+    label: &'a str,
+    hint: &'a str,
     required: bool,
     find: bool,
-    dialog: bool,
-) -> PathAction {
+    free: Option<u64>,
+}
+
+/// Free space under this many GB is low (the same line the setup wizard draws).
+const LOW_SPACE_GB: u64 = 20;
+
+/// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
+/// what leaving the field does are as before. Returns true when the field was left with a change to save.
+fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -> PathAction {
     let mut act = PathAction::default();
     let mut browse = false;
     Row {
-        title: label,
-        sub: Some(hint),
+        title: row.label,
+        sub: Some(row.hint),
         selected: false,
     }
     .show(ui, |ui| {
         let t = theme::display(ui.ctx()).tokens();
         let (mark, word) = match &f.save {
-            Save::Saving => (Mark::Working, MARK_SAVING),
-            Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED),
-            Save::Idle if f.saved.is_some() => (Mark::Ok, MARK_FOUND),
-            Save::Idle if required => (Mark::Warning, MARK_NOT_SET),
-            Save::Idle => (Mark::Unset, MARK_NOT_SET),
+            Save::Saving => (Mark::Working, MARK_SAVING.to_owned()),
+            Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED.to_owned()),
+            Save::Idle if f.saved.is_some() => match row.free {
+                Some(bytes) => free_mark(bytes),
+                None => (Mark::Ok, MARK_FOUND.to_owned()),
+            },
+            Save::Idle if row.required => (Mark::Warning, MARK_NOT_SET.to_owned()),
+            Save::Idle => (Mark::Unset, MARK_NOT_SET.to_owned()),
         };
-        super::home::mark(ui, &t, mark, word);
-        if find {
+        // Right to left: the state comes first, then Find and Browse, and the path field takes what is left.
+        super::home::mark(ui, &t, mark, &word);
+        if row.find {
             let can = available(&detect_command());
             let go = ui.add_enabled_ui(can, |ui| {
                 widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
@@ -847,7 +1020,7 @@ fn path_row(
             .width((ui.available_width() - 200.0).clamp(80.0, 340.0))
             .enabled(!saving)
             .show(ui)
-            .accessible_name(label);
+            .accessible_name(row.label);
         act.browse = browse && dialog && !saving;
         if browse && !dialog && !saving {
             // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor in the
@@ -865,10 +1038,37 @@ fn path_row(
     act
 }
 
-/// The TTW installer path row.
-fn installer_row(ui: &mut egui::Ui, f: &mut Field, dialog: bool) -> PathAction {
-    let key = Key::TtwPackage;
-    path_row(ui, f, label_of(key), hint_of(key), false, false, dialog)
+/// The free space of the storage folder as its tag: "N GB free", and "low on space" under [`LOW_SPACE_GB`].
+fn free_mark(bytes: u64) -> (Mark, String) {
+    let gb = bytes / 1_000_000_000;
+    if gb < LOW_SPACE_GB {
+        (Mark::Warning, format!("{gb} GB free, low on space"))
+    } else {
+        (Mark::Ok, format!("{gb} GB free"))
+    }
+}
+
+/// The demo's Tale of Two Wastelands row in Game installations: TTW is a Mod, or it is not installed yet and the
+/// Install button starts the TTW flow.
+fn ttw_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>, added: bool) {
+    if added {
+        ttw_mod_row(ui, cx);
+        return;
+    }
+    let mut install = false;
+    Row {
+        title: LABEL_TTW_MOD,
+        sub: None,
+        selected: false,
+    }
+    .show(ui, |ui| {
+        install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
+        let t = theme::display(ui.ctx()).tokens();
+        super::home::mark(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
+    });
+    if install {
+        cx.shell.go_to = Some(View::Flow(Flow::Ttw));
+    }
 }
 
 /// The demo's Tale of Two Wastelands row: TTW is a Mod, with a link to it in the mod list.
@@ -882,7 +1082,7 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
     .show(ui, |ui| {
         show = widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_MODS).clicked();
         let t = theme::display(ui.ctx()).tokens();
-        super::home::mark(ui, &t, Mark::Ok, MARK_ADDED);
+        super::home::mark(ui, &t, Mark::Ok, MARK_INSTALLED);
     });
     if show {
         // The Mods page opens with the Tale of Two Wastelands row selected.
@@ -1125,13 +1325,12 @@ impl Settings {
         .show(ui, |ui| {
             widgets::tag_icon(ui, Tone::Neutral, Some(kept_icon), kept);
         });
-        // Automatic downloads are planned (#685): the page says so and nothing here pretends otherwise.
         let (sub, tag_text, tone, icon) = match premium {
             Some(true) => (
-                NEXUS_DOWNLOADS_PLANNED,
-                NEXUS_PLANNED,
-                Tone::Info,
-                Some(Icon::Clock),
+                NEXUS_DOWNLOADS_PREMIUM,
+                NEXUS_AUTOMATIC,
+                Tone::Ok,
+                Some(Icon::Bolt),
             ),
             Some(false) => (NEXUS_DOWNLOADS_HAND, NEXUS_BY_HAND, Tone::Info, None),
             None => ("", NEXUS_NOT_KNOWN, Tone::Neutral, None),
@@ -1551,6 +1750,24 @@ pub(crate) fn without_command_hints(said: &str) -> String {
 }
 
 /// The states the tests run.
+/// The configuration the demo shows in Settings: its own Windows paths and storage folder.
+fn demo_config() -> Config {
+    Config::with(
+        "C:\\Users\\Player\\AppData\\Roaming\\raul\\config.toml",
+        &[
+            (
+                Key::NewVegas,
+                "D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas",
+            ),
+            (Key::Fallout3, "C:\\GOG Games\\Fallout 3 GOTY"),
+            (Key::StorageRoot, "E:\\RaulsToolbox"),
+            (Key::Instance, "E:\\RaulsToolbox\\instance"),
+        ],
+    )
+}
+
+/// The Settings fixtures: the states the demo's pictures show, with the Nexus cards of each configuration.
+#[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let full = Config::with(
         "/users/player/.config/raul/config.toml",
@@ -1619,7 +1836,7 @@ pub fn fixtures() -> Vec<Fixture> {
         Fixture::new("partial", Settings::with(State::loaded(partial))),
         Fixture::new("full", Settings::with(State::loaded(full.clone()))),
         Fixture::new("ttw-added", {
-            let mut page = Settings::with(State::loaded(full));
+            let mut page = Settings::with(State::loaded(full.clone()));
             page.ttw_installed = Some(true);
             page
         }),
@@ -1635,6 +1852,39 @@ pub fn fixtures() -> Vec<Fixture> {
             }),
         ),
         Fixture::new("long-text", Settings::with(State::loaded(long))),
+        Fixture::new("default", {
+            let mut page = Settings::with(State::loaded(demo_config()));
+            page.ttw_installed = Some(true);
+            page.storage_free = Some(142_000_000_000);
+            page.auto_check = Some(true);
+            page
+        }),
+        Fixture::new("storage-nexus", {
+            let mut page = Settings::with(State::loaded(demo_config()));
+            page.ttw_installed = Some(true);
+            page.storage_free = Some(11_000_000_000);
+            page.open_sections = &["storage", "nexus"];
+            page
+        }),
+        Fixture::new("high-contrast", {
+            let mut page = Settings::with(State::loaded(demo_config()));
+            page.ttw_installed = Some(true);
+            page.storage_free = Some(11_000_000_000);
+            page.open_sections = &["appearance"];
+            page
+        }),
+        Fixture::new("engine-channel", {
+            let mut page = Settings::with(State::loaded(demo_config()));
+            page.ttw_installed = Some(true);
+            page.open_sections = &["updates", "advanced"];
+            page.with_parts(Arc::new(FakeParts::demo()))
+        }),
+        Fixture::new("bug-report", {
+            let mut page = Settings::with(State::loaded(demo_config()));
+            page.ttw_installed = Some(true);
+            page.bug.open();
+            page
+        }),
     ]
     .into_iter()
     .chain(nexus_fixtures(&partial_config()))
@@ -1763,13 +2013,31 @@ mod tests {
         h
     }
 
+    /// Opens a folded section by its header, as a person does.
+    fn expand(h: &mut Harness<'static, App>, title: &str) {
+        h.get_all_by_label(title).next().unwrap().click();
+        h.run_steps(8);
+    }
+
+    /// The calls that change something: the reads of free space and the update check are left out.
+    fn writes(exec: &Recording) -> Vec<Vec<String>> {
+        exec.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| !matches!(c.first().map(String::as_str), Some("space" | "update")))
+            .cloned()
+            .collect()
+    }
+
     #[test]
     fn a_path_row_has_browse_and_find_and_a_found_mark() {
-        let h = window("full");
+        let mut h = window("full");
+        expand(&mut h, SECTION_STORAGE);
         assert!(h.query_all_by_label(BROWSE).count() >= 3);
         assert_eq!(h.query_all_by_label(FIND).count(), 2);
         assert!(h.query_all_by_label(MARK_FOUND).count() >= 3);
-        assert!(h.query_by_label(LABEL_TTW_MOD).is_none());
+        assert!(h.query_by_label(INSTALL_TTW).is_some());
     }
 
     #[test]
@@ -1805,12 +2073,12 @@ mod tests {
     }
 
     #[test]
-    fn once_ttw_is_a_mod_the_games_list_shows_it_added_and_the_installer_stays_reachable() {
+    fn once_ttw_is_a_mod_the_games_list_shows_it_installed_and_links_to_the_mod_list() {
         let h = window("ttw-added");
         assert!(h.query_by_label(LABEL_TTW_MOD).is_some());
-        assert!(h.query_by_label(MARK_ADDED).is_some());
+        assert!(h.query_all_by_label(MARK_INSTALLED).count() > 0);
         assert!(h.query_by_label(SHOW_IN_MODS).is_some());
-        assert!(h.query_all_by_label(LABEL_TTW_PACKAGE).count() > 0);
+        assert!(h.query_by_label(INSTALL_TTW).is_none());
     }
 
     #[test]
@@ -1824,6 +2092,7 @@ mod tests {
                 app
             });
         h.run_steps(8);
+        expand(&mut h, SECTION_APPEARANCE);
         assert_eq!(theme::display(&h.ctx), theme::Display::default());
         h.get_by_role_and_label(egui::Role::Switch, LABEL_HIGH_CONTRAST)
             .click();
@@ -1878,7 +2147,7 @@ mod tests {
         // instead of until the window settles within the default four.
         h.run_steps(10);
         assert_eq!(
-            exec.calls.lock().unwrap().first().cloned(),
+            writes(&exec).first().cloned(),
             Some(
                 ["config", "set", "game.fallout3", "/g/fo3", "--json"]
                     .map(String::from)
@@ -1968,6 +2237,7 @@ mod tests {
                 app
             });
         h.run_steps(8);
+        expand(&mut h, SECTION_NEXUS);
         (h, dir)
     }
 
@@ -2139,7 +2409,7 @@ mod tests {
         h.state_mut().open(View::Page(PageId::Settings));
         h.run_steps(8);
         assert!(
-            exec.calls.lock().unwrap().is_empty(),
+            writes(&exec).is_empty(),
             "the old answer is not applied when the page comes back"
         );
     }
@@ -2159,6 +2429,310 @@ mod tests {
         });
         h.run_steps(4);
         assert!(h.query_by_label_contains(NO_DIALOG).is_some());
-        assert!(exec.calls.lock().unwrap().is_empty());
+        assert_eq!(writes(&exec), Vec::<Vec<String>>::new());
+    }
+
+    /// Answers `raul space`, `raul update auto` and `raul report bug` as the bug report and the free space need, and
+    /// any other command with the configuration document.
+    #[derive(Default)]
+    struct Reads {
+        calls: Mutex<Vec<Vec<String>>>,
+        fail_report: bool,
+    }
+
+    impl Exec for Reads {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            let first = args.first().map(String::as_str);
+            let (code, stdout, stderr) = match first {
+                Some("space") => (0, r#"{"free_bytes":11000000000}"#.to_owned(), String::new()),
+                Some("update") => (0, "update check at start: on\n".to_owned(), String::new()),
+                Some("report") if self.fail_report => (1, String::new(), "the folder is read only".to_owned()),
+                Some("report") => (0, String::new(), String::new()),
+                _ => (
+                    0,
+                    r#"{"schema_version":1,"contract":"raul-config","file":"/c","entries":[],"error":null}"#
+                        .to_owned(),
+                    String::new(),
+                ),
+            };
+            Ok(Output {
+                code: Some(code),
+                stdout,
+                stderr,
+            })
+        }
+    }
+
+    /// The `full` fixture on a window of its own, reading through `exec` and answering the picker with `picker`.
+    fn reads_window(exec: &Arc<Reads>, picker: crate::picker::Picker) -> Harness<'static, App> {
+        let mut fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
+        fixture.shell.picker = picker;
+        let app = App::fixture(fixture, Jobs::new(exec.clone()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        h
+    }
+
+    fn called(exec: &Reads, words: &[&str]) -> bool {
+        exec.calls.lock().unwrap().iter().any(|c| {
+            c.iter()
+                .map(String::as_str)
+                .take(words.len())
+                .eq(words.iter().copied())
+        })
+    }
+
+    #[test]
+    fn the_free_space_says_how_much_there_is_and_low_under_twenty_gigabytes() {
+        assert_eq!(
+            free_mark(142_000_000_000),
+            (Mark::Ok, "142 GB free".to_owned())
+        );
+        assert_eq!(
+            free_mark(11_000_000_000),
+            (Mark::Warning, "11 GB free, low on space".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_update_check_answer_is_on_or_off_and_nothing_else() {
+        assert_eq!(parse_auto_check("update check at start: on\n"), Some(true));
+        assert_eq!(parse_auto_check("update check at start: off"), Some(false));
+        assert_eq!(parse_auto_check("something else"), None);
+    }
+
+    #[test]
+    fn the_update_check_is_read_as_auto_and_written_as_auto_on_or_off() {
+        assert_eq!(update_auto_command(None).words, ["update", "auto"]);
+        assert_eq!(
+            update_auto_command(Some(false)).words,
+            ["update", "auto", "off"]
+        );
+        assert_eq!(
+            update_auto_command(Some(true)).words,
+            ["update", "auto", "on"]
+        );
+    }
+
+    #[test]
+    fn the_engine_channel_hint_follows_the_channel_the_source_reports() {
+        assert_eq!(channel_hint(None), HINT_CHANNEL_STABLE);
+        assert_eq!(channel_hint(Some(Channel::Stable)), HINT_CHANNEL_STABLE);
+        assert_eq!(channel_hint(Some(Channel::Rolling)), HINT_CHANNEL_ROLLING);
+    }
+
+    #[test]
+    fn the_sections_a_fixture_names_start_open_and_the_others_start_folded() {
+        let ctx = egui::Context::default();
+        seed_folds(&ctx, &["nexus"]);
+        let all = folds(&ctx);
+        assert_eq!(all.get("nexus"), Some(&true));
+        assert_eq!(all.get("storage"), Some(&false));
+        assert_eq!(all.get("advanced"), Some(&false));
+        assert!(
+            !all.contains_key("games"),
+            "the game installations card starts open"
+        );
+    }
+
+    #[test]
+    fn the_storage_row_shows_the_free_space_raul_space_reads() {
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_STORAGE);
+        until(&mut h, |h| {
+            h.query_by_label_contains("11 GB free, low on space")
+                .is_some()
+        });
+        assert!(called(
+            &exec,
+            &["space", "--folder", "/users/player/raul-storage"]
+        ));
+    }
+
+    #[test]
+    fn the_update_check_switch_reads_raul_update_auto_and_writes_the_change() {
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_UPDATES);
+        until(&mut h, |_| called(&exec, &["update", "auto"]));
+        h.get_by_role_and_label(egui::Role::Switch, LABEL_AUTO_CHECK)
+            .click();
+        until(&mut h, |_| called(&exec, &["update", "auto", "off"]));
+        assert!(called(&exec, &["update", "auto", "off"]));
+    }
+
+    #[test]
+    fn the_engine_channel_row_shows_its_control_off_until_a_source_reads_it() {
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_UPDATES);
+        assert!(h.query_by_label(LABEL_ENGINE_CHANNEL).is_some());
+        assert!(h.query_by_label(CHANNEL_ROLLING).is_some());
+    }
+
+    #[test]
+    fn the_start_again_row_leads_to_the_setup_flow() {
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_ADVANCED);
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP)
+            .last()
+            .unwrap()
+            .click();
+        h.run_steps(4);
+        assert_eq!(h.state_mut().view(), View::Flow(Flow::Setup));
+    }
+
+    #[test]
+    fn the_about_row_opens_the_about_dialog() {
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_ADVANCED);
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, OPEN_ABOUT)
+            .last()
+            .unwrap()
+            .click();
+        until(&mut h, |h| {
+            h.query_by_label(crate::catalogue::ABOUT_TITLE).is_some()
+        });
+        assert!(h.query_by_label(crate::catalogue::ABOUT_TITLE).is_some());
+    }
+
+    #[test]
+    fn the_install_row_starts_the_tale_of_two_wastelands_flow_when_it_is_not_installed() {
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        h.get_all_by_label(INSTALL_TTW).next().unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state_mut().view(), View::Flow(Flow::Ttw));
+    }
+
+    /// Opens the bug report from the Advanced card.
+    fn open_bug_report(h: &mut Harness<'static, App>) {
+        expand(h, SECTION_ADVANCED);
+        h.get_all_by_label(BUG_REPORT_BUTTON)
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(8);
+    }
+
+    #[test]
+    fn the_bug_report_saves_the_zip_the_person_picks_through_raul_report_bug() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads::default());
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen(
+            "/out/raul-bug-report.zip".into(),
+        ))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        assert!(h.query_by_label(crate::pages::bug_report::TITLE).is_some());
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        until(&mut h, |h| {
+            h.query_by_label(crate::pages::bug_report::SAVED_TITLE)
+                .is_some()
+        });
+        assert!(called(
+            &exec,
+            &["report", "bug", "-o", "/out/raul-bug-report.zip"]
+        ));
+        assert!(!called(
+            &exec,
+            &[
+                "report",
+                "bug",
+                "-o",
+                "/out/raul-bug-report.zip",
+                "--hide-names"
+            ]
+        ));
+    }
+
+    #[test]
+    fn the_bug_report_hides_mod_and_plugin_names_when_the_switch_is_on() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads::default());
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen("/out/r.zip".into()))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_role_and_label(egui::Role::Switch, crate::pages::bug_report::HIDE)
+            .click();
+        h.run_steps(4);
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        until(&mut h, |_| {
+            called(
+                &exec,
+                &["report", "bug", "-o", "/out/r.zip", "--hide-names"],
+            )
+        });
+        assert!(called(
+            &exec,
+            &["report", "bug", "-o", "/out/r.zip", "--hide-names"]
+        ));
+    }
+
+    #[test]
+    fn cancelling_the_save_dialog_keeps_the_bug_report_choices() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads::default());
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Cancelled)));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        h.run_steps(8);
+        assert!(h.query_by_label(crate::pages::bug_report::TITLE).is_some());
+        assert!(!called(&exec, &["report"]));
+    }
+
+    #[test]
+    fn a_bug_report_that_cannot_be_written_says_why() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads {
+            fail_report: true,
+            ..Reads::default()
+        });
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen("/out/r.zip".into()))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        until(&mut h, |h| {
+            h.query_by_label_contains("the folder is read only")
+                .is_some()
+        });
+        assert!(
+            h.query_by_label_contains("the folder is read only")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_save_dialog_that_cannot_open_says_so_in_the_bug_report() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads::default());
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Unavailable)));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        until(&mut h, |h| h.query_by_label_contains(NO_DIALOG).is_some());
+        assert!(h.query_by_label_contains(NO_DIALOG).is_some());
+    }
+
+    #[test]
+    fn closing_the_bug_report_hides_it_without_saving() {
+        use crate::picker::Picker;
+        let exec = Arc::new(Reads::default());
+        let mut h = reads_window(&exec, Picker::default());
+        open_bug_report(&mut h);
+        h.get_by_label(crate::pages::bug_report::CANCEL).click();
+        h.run_steps(8);
+        assert!(h.query_by_label(crate::pages::bug_report::TITLE).is_none());
+        assert!(!called(&exec, &["report"]));
     }
 }

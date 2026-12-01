@@ -5,6 +5,9 @@
 //! from an archive (the options, a stop, a damaged archive, Undo, leaving the page while it runs).
 #![cfg(unix)]
 
+mod common;
+
+use common::no_nexus;
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -202,38 +205,6 @@ impl Instance {
 
     fn exec(&self) -> Arc<dyn Exec + Send + Sync> {
         Arc::new(InProcessExec::with_context(self.context()))
-    }
-}
-
-/// Nexus with no key stored and no network: what a machine with nothing saved gives.
-fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
-    struct NoKey;
-    impl raul_core::nexus::KeyStore for NoKey {
-        fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
-            Ok(None)
-        }
-        fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
-            Err(raul_core::nexus::KeyError::Unavailable(
-                "no keyring in tests".into(),
-            ))
-        }
-        fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
-            Ok(())
-        }
-    }
-    struct Offline;
-    impl raul_core::nexus::Transport for Offline {
-        fn send(
-            &self,
-            _: &raul_core::nexus::Request,
-        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
-            Err(raul_core::nexus::TransportError("offline in tests".into()))
-        }
-    }
-    raul_ui_service::nexus::NexusDeps {
-        keyring: Arc::new(NoKey),
-        transport: Arc::new(Offline),
-        env: None,
     }
 }
 
@@ -1536,9 +1507,9 @@ fn show_in_mods_on_the_settings_page_opens_the_ttw_row() {
         .click();
     settle(&mut h);
     until(&mut h, "the TTW row of Settings", |h| {
-        has(h, "Show in Mods")
+        has(h, "Show in Installed")
     });
-    click(&mut h, "Show in Mods");
+    click(&mut h, "Show in Installed");
     settle(&mut h);
     assert_eq!(
         h.state().view(),

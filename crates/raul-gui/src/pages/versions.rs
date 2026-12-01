@@ -196,6 +196,21 @@ impl Default for PartsSource {
     }
 }
 
+impl PartsSource {
+    /// The parts read from `source`.
+    pub fn new(source: Arc<dyn Parts>) -> Self {
+        Self(source)
+    }
+
+    /// The parts as they read now.
+    ///
+    /// # Errors
+    /// The plain words of why they cannot be read.
+    pub fn read(&self) -> Result<PartsReport, String> {
+        self.0.read()
+    }
+}
+
 impl std::fmt::Debug for PartsSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PartsSource")

@@ -81,13 +81,15 @@ pub enum Action {
     /// `raul modlist install`: the Mods of a Mod list whose archive is in the downloads folder go into a Profile; with
     /// `--dry-run` it only says what would. The setup wizard's starting profile uses both.
     Modlist,
+    /// `raul report bug -o <file>`: the bug report zip; read only, it writes the file the person picks.
+    Report,
     /// `raul versions`: the saved versions of a profile (ADR-0025): list, save, update, revert, discard and delete.
     Versions,
 }
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 31] = [
+    pub const ALL: [Action; 32] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -118,6 +120,7 @@ impl Action {
         Action::Game,
         Action::Stable,
         Action::Modlist,
+        Action::Report,
         Action::Versions,
     ];
 
@@ -154,6 +157,7 @@ impl Action {
             Self::Game => "game",
             Self::Stable => "stable",
             Self::Modlist => "modlist",
+            Self::Report => "report",
             Self::Versions => "versions",
         }
     }
@@ -207,6 +211,7 @@ impl Action {
             Self::Game => "Game settings",
             Self::Stable => "Revert to last stable",
             Self::Modlist => "Install a Mod list",
+            Self::Report => "Make a bug report",
             Self::Versions => "Versions of the profile",
         }
     }
@@ -431,6 +436,38 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        id: "modlist-export",
+        action: Action::Modlist,
+        words: &["export"],
+        flags: &[
+            "--instance",
+            "--profile",
+            "--name",
+            "--id",
+            "--target",
+            "-o",
+            "--json",
+        ],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "modlist-nexus-check",
+        action: Action::Modlist,
+        words: &["nexus"],
+        flags: &["--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "modlist-nexus-save",
+        action: Action::Modlist,
+        words: &["nexus"],
+        flags: &["--save", "--all-enabled", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         // Takes in the archives a person downloaded by hand: they are copied into the Instance's downloads folder, never
         // into the Instance itself, so it does not hold the writer slot.
         id: "modlist-watch",
@@ -462,6 +499,22 @@ pub const COMMANDS: &[Command] = &[
             "--dry-run",
         ],
         writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "update-auto",
+        action: Action::Update,
+        words: &["auto"],
+        flags: &["--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "report-bug",
+        action: Action::Report,
+        words: &["bug"],
+        flags: &["-o", "--hide-names", "--json"],
+        writes: false,
         awaits: None,
     },
     Command {

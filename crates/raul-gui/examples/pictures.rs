@@ -42,11 +42,14 @@ fn jobs() -> Jobs {
     ])
 }
 
-fn harness(app: App) -> Harness<'static, App> {
+fn harness(app: App, display: Option<raul_gui::theme::Display>) -> Harness<'static, App> {
     Harness::builder()
         .with_size([1280.0, 720.0])
         .build_eframe(|cc| {
             raul_gui::set_up(&cc.egui_ctx);
+            if let Some(display) = display {
+                raul_gui::theme::apply(&cc.egui_ctx, display);
+            }
             app
         })
 }
@@ -99,7 +102,12 @@ fn main() -> Result<(), String> {
         let slug = fixture.page.view().slug();
         let name = format!("{slug}-{}", fixture.name);
         let nexus = fixture.name.starts_with("nexus-");
-        let mut h = harness(App::fixture(fixture, jobs()));
+        // The high contrast picture is the Settings page with the switch on, as the demo shows it.
+        let display = (fixture.name == "high-contrast").then(|| raul_gui::theme::Display {
+            high_contrast: true,
+            ..raul_gui::theme::Display::default()
+        });
+        let mut h = harness(App::fixture(fixture, jobs()), display);
         // A page with a moving progress bar never settles; take the frame after the allowed steps.
         let _ = h.try_run();
         if nexus {
@@ -118,7 +126,7 @@ fn main() -> Result<(), String> {
         "profile-rename",
         "profile-delete",
     ] {
-        let mut h = harness(App::new(jobs()));
+        let mut h = harness(App::new(jobs()), None);
         h.run();
         h.state_mut()
             .wait_for_jobs(std::time::Duration::from_secs(10));

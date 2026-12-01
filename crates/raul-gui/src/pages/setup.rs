@@ -298,6 +298,8 @@ pub struct Setup {
     visits: Visits,
     generate: Option<JobId>,
     ttw_job: Option<JobId>,
+    /// The install of the list's Mods, while it runs: its count of files and its last line are shown.
+    list_job: Option<JobId>,
     extras: Extras,
     /// The Nexus key section of the Mods step: the status read and the typed key.
     nexus: nexus::State,
@@ -772,6 +774,7 @@ impl Setup {
         match start(cx, &install_missing(list, &instance, &profile)) {
             Ok(id) => {
                 self.pending.add(Job::ListInstall, id);
+                self.list_job = Some(id);
                 self.state.list_install = Fetch::Loading;
             }
             Err(e) => {
@@ -921,9 +924,11 @@ impl Setup {
                     };
                 }
                 Job::ListInstall => {
+                    self.list_job = None;
                     self.state.list_install = match &result {
                         Ok(out) if out.code == Some(0) => {
-                            parse_list_plan(&out.stdout).map_or_else(Fetch::Failed, Fetch::Ready)
+                            let doc = raul_ui_model::pages::mod_lists::install_text(&out.stdout);
+                            parse_list_plan(&doc).map_or_else(Fetch::Failed, Fetch::Ready)
                         }
                         Ok(out) => Fetch::Failed(failure_of(out)),
                         Err(why) => Fetch::Failed(why.clone()),
@@ -1815,6 +1820,23 @@ impl Setup {
         }
         if self.state.list_install == Fetch::Loading {
             ui.label(RichText::new(MODS_INSTALLING).color(t.muted.color()));
+            // What the install reports so far: the files it fetches, and its last line.
+            if let Some(job) = self
+                .list_job
+                .and_then(|id| cx.jobs.table().get(id))
+                .cloned()
+            {
+                let last = job.log_tail.last().cloned().unwrap_or_default();
+                ui.label(
+                    RichText::new(format!("{} · {last}", job.progress_text()))
+                        .color(t.muted.color()),
+                );
+                #[allow(clippy::cast_precision_loss)] // counts of files, far below 2^24
+                let fraction = job
+                    .total
+                    .map(|of| (job.done as f32 / of.max(1) as f32).min(1.0));
+                widgets::progress(ui, fraction);
+            }
         }
         let Some(p) = self.mods_plan().cloned() else {
             if self.state.list_plan == Fetch::Loading || self.state.list_plan == Fetch::Idle {
@@ -3020,6 +3042,39 @@ mod tests {
         }
     }
 
+    /// Nexus with no key stored and no network: the wizard checks the Nexus key, and a test never reaches the real
+    /// keyring (which can block on a keychain) or the network.
+    fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
+        struct NoKey;
+        impl raul_core::nexus::KeyStore for NoKey {
+            fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+                Ok(None)
+            }
+            fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+                Err(raul_core::nexus::KeyError::Unavailable(
+                    "no keyring in tests".into(),
+                ))
+            }
+            fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+                Ok(())
+            }
+        }
+        struct Offline;
+        impl raul_core::nexus::Transport for Offline {
+            fn send(
+                &self,
+                _: &raul_core::nexus::Request,
+            ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+                Err(raul_core::nexus::TransportError("offline in tests".into()))
+            }
+        }
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(NoKey),
+            transport: Arc::new(Offline),
+            env: None,
+        }
+    }
+
     const SCRIPTED: &[&str] = &[
         "init",
         "target-nv-rs",
@@ -3041,7 +3096,9 @@ mod tests {
     fn harness_with(state: State, exec: &Arc<Script>, picker: Picker) -> Harness<'static, App> {
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(state)),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         app.shell_mut().picker = picker;
         let mut h = Harness::builder()
@@ -3548,7 +3605,9 @@ mod tests {
         );
         let app = App::fixture(
             Fixture::new("lod", page),
-            Jobs::new(exec.clone()).scripted(SCRIPTED),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])

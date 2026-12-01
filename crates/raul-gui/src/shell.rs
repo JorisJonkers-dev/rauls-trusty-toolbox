@@ -662,12 +662,16 @@ impl App {
         self.shell.versions_due = true;
     }
 
+    /// The number key of each page in `PageId::ALL` order: 1 to 9, then 0 for the tenth page.
+    const DIGITS: [u8; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+
     /// Number keys open the pages, unless a text field or a dialog has the keyboard (UI-RULES P1, K1).
     fn keys(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
-        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`): 1 to 9 for the first
+        // nine pages and 0 for the tenth; a page past the tenth has none.
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -685,7 +689,7 @@ impl App {
                 .position(|k| i.key_pressed(*k) && i.modifiers.is_none())
         });
         if let Some(index) = pressed
-            && let Some(page) = u8::try_from(index + 1).ok().and_then(PageId::from_key)
+            && let Some(page) = PageId::from_key(Self::DIGITS[index])
         {
             self.view = View::Page(page);
         }
@@ -1297,9 +1301,7 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            // The Profile picker lives in the top bar only; the Installed page does not repeat it in its header.
-                            profile: (icon != PageId::Home && icon != PageId::Mods)
-                                .then_some(profile.as_str()),
+                            profile: shows_profile_chip(icon).then_some(profile.as_str()),
                         },
                     );
                 }
@@ -1568,6 +1570,12 @@ pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'sta
 }
 
 /// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
+/// Whether a page header carries the Profile chip. The Profile picker lives in the top bar only; the Home, Installed
+/// and Settings pages do not repeat it in their headers.
+fn shows_profile_chip(page: PageId) -> bool {
+    !matches!(page, PageId::Home | PageId::Mods | PageId::Settings)
+}
+
 fn header_icon(view: View) -> PageId {
     match view {
         View::Page(page) => page,
@@ -1665,6 +1673,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::Stability => msg::PAGE_STABILITY,
         PageId::GameSettings => msg::PAGE_GAME_SETTINGS,
         PageId::Mods => msg::PAGE_MODS,
+        PageId::Collections => msg::PAGE_COLLECTIONS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
@@ -1758,6 +1767,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::Stability => Icon::Shield,
         PageId::GameSettings => Icon::Sliders,
         PageId::Mods => Icon::Mods,
+        PageId::Collections => Icon::Archive,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,

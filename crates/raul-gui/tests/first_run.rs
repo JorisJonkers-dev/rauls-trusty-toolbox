@@ -10,6 +10,8 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
+mod common;
+
 use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
@@ -90,7 +92,8 @@ impl Fixture {
         // (it fetches the pinned one itself) would not go through.
         let jobs = Jobs::new(Arc::new(exec))
             .with_context(self.context())
-            .scripted(&["sort-preview", "sort-apply"]);
+            .scripted(&["sort-preview", "sort-apply"])
+            .with_nexus(common::no_nexus());
         let app = App::new(jobs);
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])

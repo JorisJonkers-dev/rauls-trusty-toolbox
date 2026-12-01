@@ -23,6 +23,13 @@ pub enum Kind {
         /// The extensions offered, such as `7z` and `zip`.
         extensions: Vec<String>,
     },
+    /// A new file to save, named `file_name` by default; `extensions` narrow the list as for [`Kind::File`].
+    Save {
+        /// The name the dialog starts with.
+        file_name: String,
+        /// The extensions offered, such as `zip`.
+        extensions: Vec<String>,
+    },
 }
 
 /// One question for the person.
@@ -42,6 +49,23 @@ impl Ask {
         Ask {
             title: title.into(),
             kind: Kind::Folder,
+            start,
+        }
+    }
+
+    /// A place to save a new file named `file_name`, with one of `extensions`.
+    pub fn save(
+        title: impl Into<String>,
+        file_name: impl Into<String>,
+        extensions: &[&str],
+        start: Option<PathBuf>,
+    ) -> Ask {
+        Ask {
+            title: title.into(),
+            kind: Kind::Save {
+                file_name: file_name.into(),
+                extensions: extensions.iter().map(|e| (*e).to_owned()).collect(),
+            },
             start,
         }
     }
@@ -113,6 +137,17 @@ impl Native {
             dialog = dialog.set_directory(start);
         }
         match &ask.kind {
+            Kind::Save {
+                file_name,
+                extensions,
+            } => {
+                dialog = dialog.set_file_name(file_name);
+                if extensions.is_empty() {
+                    dialog
+                } else {
+                    dialog.add_filter("Files", extensions)
+                }
+            }
             Kind::File { extensions } if !extensions.is_empty() => {
                 dialog.add_filter("Files", extensions)
             }
@@ -128,10 +163,10 @@ impl Backend for Native {
         }
         let dialog = Self::dialog_for(ask);
         // The only lines that show a window, and so the only ones no test runs: they wait for the person.
-        let chosen = if ask.kind == Kind::Folder {
-            dialog.pick_folder()
-        } else {
-            dialog.pick_file()
+        let chosen = match ask.kind {
+            Kind::Folder => dialog.pick_folder(),
+            Kind::File { .. } => dialog.pick_file(),
+            Kind::Save { .. } => dialog.save_file(),
         };
         chosen.map_or(Reply::Cancelled, Reply::Chosen)
     }

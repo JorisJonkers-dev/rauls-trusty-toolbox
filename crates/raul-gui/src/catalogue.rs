@@ -73,6 +73,7 @@ texts!(SHELL {
     GROUP_SYSTEM = "System";
     PAGE_HOME = "Home";
     PAGE_MODS = "Installed";
+    PAGE_COLLECTIONS = "Collections";
     PAGE_BENCHMARKS = "Benchmarks";
     PAGE_STABILITY = "Stability tests";
     PAGE_GAME_SETTINGS = "Game settings";
