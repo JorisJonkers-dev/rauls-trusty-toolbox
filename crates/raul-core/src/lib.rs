@@ -23,5 +23,6 @@ pub mod setup;
 pub mod space;
 pub mod stability;
 pub mod stable_point;
+pub mod staging;
 pub mod update;
 pub mod versions;

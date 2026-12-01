@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use raul_core::instance_lock::InstanceGuard;
 use raul_core::pinned::{MasterlistPin, PinnedError, masterlist};
 
 /// The options that only said where nvmod fetched the masterlist from; they are the pin's now.
@@ -49,6 +50,38 @@ fn split(args: &[String]) -> Option<(PathBuf, MasterlistPin, Vec<String>)> {
         }
     }
     Some((instance?, pin, rest))
+}
+
+/// Builds the Staging tree of the profile a `raul sort` names when it has none, under the Instance lock, before
+/// nvmod sorts with it. Words that name no Instance are left to nvmod's own refusal.
+pub(crate) fn stage_first(args: &[String], err: &mut dyn Write) -> Result<(), u8> {
+    let Some(instance) = value_after(args, "--instance") else {
+        return Ok(());
+    };
+    let root = PathBuf::from(instance);
+    let profile = value_after(args, "--profile");
+    if raul_core::staging::is_staged(&root, profile.as_deref()) {
+        return Ok(());
+    }
+    let _guard = match InstanceGuard::acquire(&root, "sort") {
+        Ok(guard) => guard,
+        Err(why) => {
+            let _ = writeln!(err, "raul sort: refused: {why}");
+            return Err(crate::REFUSED);
+        }
+    };
+    raul_core::staging::ensure_staged(&root, profile.as_deref()).map_err(|why| {
+        let _ = writeln!(err, "raul sort: {why}");
+        crate::FAILED
+    })
+}
+
+/// The word after `flag` in `args`, if there is one.
+fn value_after(args: &[String], flag: &str) -> Option<String> {
+    args.iter()
+        .position(|w| w == flag)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
 }
 
 /// The refusal, verification and failure exit codes of the fetch, as nvmod's sort gave them.
