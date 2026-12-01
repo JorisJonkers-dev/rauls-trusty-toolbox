@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The Mod lists tab end to end (ADR-0023, #690): it reads the lists raul carries, opens the plan of the bundled list
+//! The Collections page end to end (ADR-0023, #690): it reads the lists raul carries, opens the plan of the bundled list
 //! against a synthetic Instance, narrows it with a filter, and installs the one archive the downloads folder holds,
 //! all through the release `raul` commands run in process. The archive is a synthetic file named as the list names it.
 #![cfg(unix)]
@@ -60,7 +60,7 @@ impl Fixture {
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
     }
 
-    /// The app on the Mod lists tab of the Installed page.
+    /// The app on the Collections page.
     fn app(&self) -> Harness<'static, App> {
         let app = App::new(Jobs::in_context(self.context()));
         let mut h = Harness::builder()
@@ -71,16 +71,14 @@ impl Fixture {
             });
         // The window reads its configuration first; under load the sidebar can come a few frames late.
         for _ in 0..200 {
-            if h.query_all_by_label("Installed").next().is_some() {
+            if h.query_all_by_label("Collections").next().is_some() {
                 break;
             }
             h.run_steps(2);
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         settle(&mut h);
-        h.get_all_by_label("Installed").next().unwrap().click();
-        settle(&mut h);
-        h.get_by_label("Mod lists").click();
+        h.get_all_by_label("Collections").next().unwrap().click();
         settle(&mut h);
         h
     }

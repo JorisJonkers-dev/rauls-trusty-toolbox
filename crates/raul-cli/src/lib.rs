@@ -15,6 +15,7 @@ mod modlist;
 mod modlist_export;
 mod modlist_fill;
 mod modlist_install;
+mod modlist_nexus;
 mod modlist_watch;
 mod stable;
 mod versions;
@@ -85,6 +86,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "loot",
     "nexus",
     "support-bundle",
+    "report",
     "target",
     "install-nv-rs",
     "help",
@@ -157,7 +159,7 @@ usage:
                               go back to the version before the last update
   raul update self-check [--expect <version>] [--json]
                               the check a new version runs on itself (used by install)
-  raul update auto [on|off]   show or set the GUI's update check at start (off until turned on)
+  raul update auto [on|off] [--json]   show or set the GUI's update check at start (off until turned on)
   raul config list|get <key>|set <key> <path>|unset <key> [--json]
                               the game folders, the TTW package and the storage folder (game.newvegas,
                               game.fallout3, ttw.package, storage.root; instance is derived)
@@ -239,7 +241,7 @@ usage:
                               what the Profile has of the list and what it lacks, where to download each missing Mod
                               (a Nexus page or another link, or what to do by hand) and the install order; nothing
                               is read from Nexus and nothing is written
-  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>]
+  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>] [--json]
                               write a Profile as a Mod list: the Mods in the order they go in, whether each is on, the
                               Plugins it brings and, from its meta.ini, the Nexus mod and file; a Mod with no Nexus id is
                               listed as by hand with a note. Without -o the list goes to standard output; the Instance
@@ -264,6 +266,11 @@ usage:
                               with modlist install. Finished files are not fetched again, so a run is safe to repeat.
                               --json prints one document at the end: what is in place, what is by hand, what failed, and
                               the install's own document. --dry-run fetches nothing and plans the install (install --dry-run)
+  raul modlist nexus <link> [--json] [--save] [--all-enabled]
+                              read a Nexus collection (a link to a New Vegas collection, with an optional /revisions/<n>)
+                              and say what it holds: its name, revision, mods, size and whether it needs Tale of Two
+                              Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
+                              collections folder, where modlist list and install find it; --all-enabled saves every Mod on
   raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
@@ -283,6 +290,11 @@ usage:
                               the Instance's Mods, plugins and Doctor report, and the last run logs. Without --apply
                               it prints the plan; nothing is sent and no game file's contents are read. The home
                               folder is written as `~`; --hide-names also replaces Mod and plugin names with hashes
+  raul report bug -o <file> [--hide-names] [--json]
+                              the bug report zip to attach to an issue: the versions of the Toolbox and its parts,
+                              the system, the Instance's Mods, plugins and Doctor report, and the last logs. Nothing
+                              is sent; game files and the Nexus key never go in; the home folder is `~`;
+                              --hide-names replaces Mod and plugin names with codes
   raul run --stop --instance <dir> [--profile <name>] [--json]
                               ask the running game to stop between two frames (the play mode's stop file)
   raul <nvmod command> ...    every nvmod command (install, sort, run, profile, doctor, ...);
@@ -323,6 +335,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
 
         Some("nexus") => nexus::run(ctx, &args[1..], out, err),
         Some("support-bundle") => support_bundle::run(ctx, &args[1..], out, err),
+        Some("report") => support_bundle::report_bug(ctx, &args[1..], out, err),
         Some("install-nv-rs") => gone_install_nv_rs(err),
         Some("target") => target::run(args, out, err),
         Some("run") if args.iter().any(|a| a == "--stop") => play::stop(&args[1..], out, err),

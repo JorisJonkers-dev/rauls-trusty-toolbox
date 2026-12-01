@@ -667,7 +667,8 @@ impl App {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
-        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`): 1 to 9; a page past
+        // the ninth has none.
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,
@@ -1303,9 +1304,7 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            // The Profile picker lives in the top bar only; the Installed page does not repeat it in its header.
-                            profile: (icon != PageId::Home && icon != PageId::Mods)
-                                .then_some(profile.as_str()),
+                            profile: shows_profile_chip(icon).then_some(profile.as_str()),
                         },
                     );
                 }
@@ -1574,6 +1573,12 @@ pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'sta
 }
 
 /// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
+/// Whether a page header carries the Profile chip. The Profile picker lives in the top bar only; the Home, Installed
+/// and Settings pages do not repeat it in their headers.
+fn shows_profile_chip(page: PageId) -> bool {
+    !matches!(page, PageId::Home | PageId::Mods | PageId::Settings)
+}
+
 fn header_icon(view: View) -> PageId {
     match view {
         View::Page(page) => page,
@@ -1670,6 +1675,7 @@ pub fn page_title(page: PageId) -> &'static str {
         PageId::Benchmarks => msg::PAGE_BENCHMARKS,
         PageId::Stability => msg::PAGE_STABILITY,
         PageId::Mods => msg::PAGE_MODS,
+        PageId::Collections => msg::PAGE_COLLECTIONS,
         PageId::LoadOrder => msg::PAGE_LOAD_ORDER,
         PageId::Lod => msg::PAGE_LOD,
         PageId::Versions => msg::PAGE_VERSIONS,
@@ -1762,6 +1768,7 @@ pub(crate) fn page_icon(page: PageId) -> Icon {
         PageId::Benchmarks => Icon::Bolt,
         PageId::Stability => Icon::Shield,
         PageId::Mods => Icon::Mods,
+        PageId::Collections => Icon::Archive,
         PageId::LoadOrder => Icon::Load,
         PageId::Lod => Icon::Lod,
         PageId::Versions => Icon::Versions,

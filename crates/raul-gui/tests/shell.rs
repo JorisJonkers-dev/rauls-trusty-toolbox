@@ -206,6 +206,9 @@ fn number_keys_open_the_pages_in_order() {
         egui::Key::Num0,
     ];
     for page in PageId::ALL.into_iter().rev() {
+        if page.key() == 0 {
+            continue;
+        }
         let key = keys[usize::from(page.key()) - 1];
         h.key_press(key);
         // A page that opens starts its reads, which keep repainting while they run: a fixed number of frames is
@@ -695,6 +698,9 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
     let mut first = Harness::builder()
         .with_size([1280.0, 1800.0])
         .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
+    first.run_steps(8);
+    // Appearance starts folded, as the demo does: open it to reach the switch.
+    first.get_all_by_label("Appearance").next().unwrap().click();
     first.run_steps(8);
     first
         .get_by_role_and_label(

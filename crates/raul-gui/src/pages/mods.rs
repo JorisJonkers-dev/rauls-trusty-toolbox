@@ -6,7 +6,6 @@
 //! Regenerate (on the LOD page) instead of Remove and Update, it is never checked for updates and its file conflicts
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
-use super::mod_lists::ModLists;
 use super::mods_install::{self as install_panel, Panel};
 use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
@@ -144,7 +143,6 @@ crate::texts!(TEXTS {
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
-    MOD_LISTS = "Mod lists";
     SIDE_BY_SIDE_STUB = "Side by side";
     BACK_TO_INSTALLED = "Installed";
     UNDO_HOVER = "Takes back the last change to the mod list.";
@@ -325,8 +323,6 @@ pub struct Mods {
     queue: VecDeque<(String, bool)>,
     /// The Test your setup tab and the tab strip's choice.
     pub(super) test: TestTab,
-    /// The Mod lists tab.
-    pub(super) lists: ModLists,
 }
 
 /// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
@@ -2970,29 +2966,20 @@ impl Page for Mods {
     /// The floating bar (A1, A3): "Install a Mod…" is the primary pill, "New group" sits beside it. Only the Mod list
     /// tab has them, and only once the Instance is known.
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if matches!(self.test.state.tab, Tab::ModLists | Tab::TestSetup)
+        let Some(instance) = self.state.instance.clone() else {
+            return;
+        };
+        if self.test.state.tab == Tab::TestSetup
             && widgets::bar_button(ui, true, ButtonKind::Ghost, None, BACK_TO_INSTALLED).clicked()
         {
             self.test.state.tab = Tab::ModList;
         }
-        if self.test.state.tab == Tab::ModLists {
-            self.lists.tools(ui, cx);
-            return;
-        }
-        if self.test.state.tab == Tab::ModList {
-            // Stub routes until Collections and Side by side have pages of their own: they are not tabs of this page.
-            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, SIDE_BY_SIDE_STUB).clicked() {
-                self.test.state.tab = Tab::TestSetup;
-            }
-            if widgets::bar_button(ui, true, ButtonKind::Ghost, None, MOD_LISTS).clicked() {
-                self.test.state.tab = Tab::ModLists;
-            }
-        }
-        let Some(instance) = self.state.instance.clone() else {
-            return;
-        };
         if self.test.state.tab != Tab::ModList {
             return;
+        }
+        // A stub route until Side by side has a page of its own: it is not a tab of this page.
+        if widgets::bar_button(ui, true, ButtonKind::Ghost, None, SIDE_BY_SIDE_STUB).clicked() {
+            self.test.state.tab = Tab::TestSetup;
         }
         // The layout runs right to left: the primary pill comes first.
         let install = widgets::bar_button(
@@ -3096,10 +3083,6 @@ impl Page for Mods {
             );
             return;
         }
-        if self.test.state.tab == Tab::ModLists {
-            self.lists.ui(ui, cx);
-            return;
-        }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
@@ -3166,7 +3149,6 @@ impl Page for Mods {
                 .iter()
                 .chain(install_panel::PANEL_TEXTS)
                 .chain(super::mods_test::TEXTS)
-                .chain(super::mod_lists::TEXTS)
                 .copied()
                 .collect()
         })
@@ -3178,7 +3160,6 @@ impl Page for Mods {
             ERRORS
                 .iter()
                 .chain(install_panel::PANEL_ERRORS)
-                .chain(super::mod_lists::ERRORS)
                 .copied()
                 .collect()
         })
