@@ -120,6 +120,8 @@ fn harness(app: App) -> Harness<'static, App> {
 
 /// Lets the jobs the page started finish and draws the frames that read their answers.
 fn settle(h: &mut Harness<'_, App>) {
+    // The click starts its job in the next frame, so draw first and then wait for the job it started.
+    h.run_steps(6);
     h.state_mut().wait_for_jobs(Duration::from_secs(10));
     h.run_steps(6);
     h.run_steps(6);

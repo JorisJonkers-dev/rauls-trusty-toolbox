@@ -1296,8 +1296,9 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            // The profile picker lives in the top bar; the demo's Settings header has no chip.
-                            profile: (icon != PageId::Home && icon != PageId::Settings).then_some(profile.as_str()),
+                            // The Profile picker lives in the top bar only; the Installed and Settings pages do not repeat it.
+                            profile: (icon != PageId::Home && icon != PageId::Mods && icon != PageId::Settings)
+                                .then_some(profile.as_str()),
                         },
                     );
                 }

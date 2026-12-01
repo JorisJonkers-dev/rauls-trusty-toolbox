@@ -674,7 +674,8 @@ fn every_page_header_but_homes_carries_the_profile_chip() {
     assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
     h.run_steps(8);
-    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 2);
+    // The Installed page does not repeat the Profile picker: the top bar's chip is the only one.
+    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
 }
 
 #[test]
