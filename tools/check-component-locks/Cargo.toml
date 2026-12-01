@@ -11,7 +11,7 @@ description = "Keeps the GUI workspace's lock and manifest consistent with nv-rs
 [workspace]
 
 [dependencies]
-toml = { version = "=1.2.1", default-features = false, features = ["std", "parse", "serde"] }
+toml = { version = "=1.2.2", default-features = false, features = ["std", "parse", "serde"] }
 
 [lints.rust]
 unsafe_code = "forbid"
