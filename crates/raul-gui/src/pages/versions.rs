@@ -1784,7 +1784,7 @@ mod tests {
         assert_eq!(call, ["update", "download", "--tag", "v0.6.0", "--json"]);
         wait_for_call(&mut h, &exec, "update install");
         // The install runs in its job after it starts: the page says it is updated only once that job has answered.
-        wait_for_text(&mut h, "Updated to 0.6.0");
+        wait_for_label(&mut h, "Updated to 0.6.0");
         assert!(
             h.query_by_label(UPDATE_ALL).is_some(),
             "the engine update is still out, so the primary action is still Update all"
@@ -1840,24 +1840,14 @@ mod tests {
         );
     }
 
-    /// Runs frames until `label` is on screen: a command's answer lands some frames after it was started.
+    /// Runs frames until a label holding `label` is on screen: a command's answer lands some frames after it was started.
     fn wait_for_label(h: &mut Harness<'static, App>, label: &str) {
         for _ in 0..200 {
             h.run_steps(2);
-            if h.query_by_label(label).is_some() {
+            if h.query_by_label_contains(label).is_some() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-
-    /// Runs frames until a label containing `text` is on screen: a job's answer lands some frames after it finished.
-    fn wait_for_text(h: &mut Harness<'static, App>, text: &str) {
-        let mut left = 200;
-        while h.query_by_label_contains(text).is_none() && left > 0 {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            left -= 1;
         }
     }
 
