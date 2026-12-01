@@ -612,7 +612,9 @@ fn the_shell_reads_the_instance_at_start_and_after_a_config_change() {
         "update-install",
         "update-rollback",
     ]));
-    // A window on Home: the Instance is read once setup is left (a first run opens the wizard, which reads none).
+    // A window on Home of a machine that has left setup: the Instance is read outside setup (a first run opens the
+    // wizard, which reads none until it is left).
+    app.shell_mut().setup = raul_gui::pages::SetupOffer::Left;
     app.open(View::Page(PageId::Home));
     let mut h = harness(1280.0, app);
     let settle = |h: &mut Harness<'static, App>| {
