@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
-use raul_gui::pages::versions::{CHECK_UPDATES, TOOLBOX_LABEL};
+use raul_gui::pages::versions::{CHECK_AGAIN, TOOLBOX_LABEL};
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_model::pages::{PageId, View};
@@ -316,7 +316,7 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
             "{tool} is a Component version and is not shown"
         );
     }
-    let button = h.get_by_role_and_label(egui::accesskit::Role::Button, CHECK_UPDATES);
+    let button = h.get_by_role_and_label(egui::accesskit::Role::Button, CHECK_AGAIN);
     button.click();
     // Wait for the check itself: other `update` words (the install's status) may be read first, and the call is made
     // on a worker thread, so on a slow machine it can arrive after the first one.
@@ -677,7 +677,8 @@ fn every_page_header_but_homes_carries_the_profile_chip() {
     assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
     h.get_all_by_label(msg::PAGE_MODS).next().unwrap().click();
     h.run_steps(8);
-    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 2);
+    // The Installed page does not repeat the Profile picker: the top bar's chip is the only one.
+    assert_eq!(h.query_all_by_label_contains("Profile Default").count(), 1);
 }
 
 #[test]
@@ -758,11 +759,11 @@ fn the_sidebar_badges_come_from_what_each_page_knows() {
     // System: the update arrow, only once a newer release is known.
     let h = fixture_app("versions", "update-available");
     assert!(
-        h.query_by_label(msg::UPDATE_AVAILABLE).is_some(),
+        h.query_all_by_label(msg::UPDATE_AVAILABLE).next().is_some(),
         "the update arrow shows"
     );
     let h = fixture_app("versions", "up-to-date");
-    assert!(h.query_by_label(msg::UPDATE_AVAILABLE).is_none());
+    assert!(h.query_all_by_label(msg::UPDATE_AVAILABLE).next().is_none());
 }
 
 #[test]
