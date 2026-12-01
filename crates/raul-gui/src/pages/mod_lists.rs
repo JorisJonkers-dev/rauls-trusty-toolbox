@@ -352,7 +352,7 @@ fn modal(
             spread: 0,
             color: egui::Color32::from_black_alpha(150),
         });
-    egui::Modal::new(egui::Id::new(id))
+    egui::Modal::new(egui::Id::unique(("mod-lists", id)))
         .frame(frame)
         .backdrop_color(egui::Color32::from_black_alpha(140))
         .show(ui.ctx(), |ui| {
@@ -2018,7 +2018,7 @@ impl ModLists {
                 }
                 Event::More(g) => self.more.push(g),
                 Event::Switch(on) => {
-                    self.switch_names(cx, std::slice::from_ref(&row.item.name), on)
+                    self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
                 }
             }
         }
@@ -2773,6 +2773,7 @@ fn page_of(name: &'static str, page: ModLists) -> super::Fixture {
 }
 
 /// The states of the tab the pictures and the layout test draw.
+#[allow(clippy::too_many_lines)] // one fixture per state the page draws
 pub fn fixtures() -> Vec<super::Fixture> {
     let mut choose = fixture_state(&[], &[]);
     choose.open = None;
@@ -2953,6 +2954,12 @@ mod tests {
             Ok(match args.get(1).map(String::as_str) {
                 Some("list") => ok(r#"{"lists":[{"id":"tiny","name":"Tiny","mods":3}]}"#),
                 Some("export") => ok(""),
+                Some("nexus") if args.iter().any(|a| a.contains("skyrim")) => Output {
+                    code: Some(2),
+                    stdout: String::new(),
+                    stderr: "raul modlist nexus: refused: This is not a link to a New Vegas collection on Nexus Mods"
+                        .to_owned(),
+                },
                 Some("nexus") => ok(NEXUS_CHECK),
                 Some("show") => ok(LIST),
                 Some("plan") => ok(PLAN),
@@ -3393,5 +3400,46 @@ mod tests {
         assert!(calls.contains("modlist export --instance"), "{calls}");
         assert!(calls.contains("--target vanilla"), "{calls}");
         assert!(calls.contains("-o /d/out/default.toml"), "{calls}");
+    }
+
+    #[test]
+    fn add_from_nexus_checks_the_link_and_shows_what_the_collection_holds() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.get_by_label(ML_ADD_NEXUS).click();
+        h.run_steps(4);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput)
+            .type_text("https://www.nexusmods.com/newvegas/collections/tiny-one");
+        h.get_by_label(ML_CHECK).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains(
+                "modlist nexus https://www.nexusmods.com/newvegas/collections/tiny-one --json"
+            ),
+            "{calls}"
+        );
+        assert!(h.query_by_label(ML_ADD_COLLECTION).is_some());
+        assert!(h.query_all_by_label("Tiny").count() >= 1);
+    }
+
+    #[test]
+    fn a_link_that_is_not_a_collection_says_so_and_adds_nothing() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.get_by_label(ML_ADD_NEXUS).click();
+        h.run_steps(4);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput)
+            .type_text("https://www.nexusmods.com/skyrimspecialedition/mods/1");
+        h.get_by_label(ML_CHECK).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(!calls.contains("--save"), "{calls}");
+        assert!(h.query_by_label(ML_ADD_COLLECTION).is_none());
+        assert!(h.query_by_label(ML_CHECK).is_some());
     }
 }
