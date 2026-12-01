@@ -173,7 +173,7 @@ crate::texts!(TEXTS {
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
     BAN_TTW_SPACE = "Not enough space for TTW";
-    BAN_TTW_SPACE_BODY = "TTW needs {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
+    BAN_TTW_SPACE_BODY = "TTW requires {need} GB; the storage folder has {free} GB free. Skip it, or install it later from Mods.";
     TTW_STOPPED = "Stopped. Nothing was installed; Install TTW starts again where it stopped.";
     PROFILE_EMPTY_ABOUT = "Every mod off. Build your own setup.";
     PROFILE_EMPTY_FACTS = "0 mods on";
@@ -1204,6 +1204,9 @@ impl Setup {
                 }
             }
             Step::Ttw => {
+                // TTW checks the room the storage folder has, so it reads the space too: a person who resumes here
+                // never saw the Storage step.
+                let room_unread = s.space == Fetch::Idle;
                 let looking = idle
                     && s.ttw == Choice::Undecided
                     && s.fallout3.saved.is_none()
@@ -1216,6 +1219,9 @@ impl Setup {
                 }
                 if package {
                     self.find_package(cx);
+                }
+                if room_unread {
+                    self.read_space(cx);
                 }
             }
             _ => {}

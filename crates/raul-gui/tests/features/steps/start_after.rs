@@ -75,7 +75,7 @@ fn finished_on(w: &mut World, active: &str) {
 /// The state file the window of this world reads and writes.
 fn state_of(w: &World) -> AppState {
     let path = w
-        .world
+        .scene
         .as_ref()
         .expect("the window is open")
         .path("state")

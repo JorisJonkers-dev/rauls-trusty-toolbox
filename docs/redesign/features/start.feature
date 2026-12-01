@@ -63,7 +63,11 @@ Feature: Start: setup wizard, Home and Play
     And the banner text reads "You can go on; TTW and a High LOD may not fit."
     And the "Next" button is enabled
 
-  @US-START-04
+  # @wip gap (spec conflict, owner decision): this scenario and the next say the engine is downloaded (182 MB, a
+  # progress card, "Download failed"). The app's Engine step makes the Instance on the engine built into raul and
+  # downloads nothing: its card reads "Runs the game · script extenders built in · no download" and a failure reads
+  # "Install failed". Demo: docs/design/demo/src/wizard.js (the Engine step).
+  @US-START-04 @wip
   Scenario: Engine installs with progress
     Given I am on the Engine step
     Then the Engine row reads "Not installed"
@@ -74,7 +78,8 @@ Feature: Start: setup wizard, Home and Play
     Then the Engine row reads "Installed"
     And the "Next" button is enabled
 
-  @US-START-04
+  # @wip gap: see "Engine installs with progress" above (no download in the app, so no 40 % and no "Download failed").
+  @US-START-04 @wip
   Scenario: Engine download fails and can be retried
     Given the test situation "Downloads fail" is on
     And I am on the Engine step
@@ -86,7 +91,9 @@ Feature: Start: setup wizard, Home and Play
     When I turn "Downloads fail" off and press "Try again"
     Then the Engine row reads "Installed"
 
-  @US-START-05
+  # @wip gap (page name): the app calls the page "Mods" (its banner and text say "from Mods", "in Mods now"); the
+  # demo and this feature say "Installed" (docs/design/demo/src/wizard.js, pages.js NAV). The rename is not made yet.
+  @US-START-05 @wip
   Scenario: Install Tale of Two Wastelands during setup
     Given I am on the TTW step with Fallout 3 found and the TTW installer file found
     Then the heading reads "Tale of Two Wastelands" with the tag "Optional"
@@ -99,7 +106,9 @@ Feature: Start: setup wizard, Home and Play
     And the banner text reads "It shows in Installed, pinned at the top."
     And the "Next" button is enabled
 
-  @US-START-05
+  # @wip gap (page name): the banner text says "Installed shows TTW as ..." in the demo; the app says "Home keeps
+  # TTW as an optional row" (see "Install Tale of Two Wastelands during setup").
+  @US-START-05 @wip
   Scenario: Skip TTW and undo the skip
     Given I am on the TTW step with Fallout 3 found
     When I press "Skip for now"
@@ -157,7 +166,9 @@ Feature: Start: setup wizard, Home and Play
     And the banner text reads "Import one of its profiles. MO2 is only read."
     And the button "Import a profile…" is shown
 
-  @US-START-07
+  # @wip gap: the Hardcore profile is not offered by the app's setup (its starting profiles are Beautiful and Empty:
+  # `Starting::ALL` in raul-ui-model). The demo offers Vanilla+, Beautiful, Hardcore, Empty and an import.
+  @US-START-07 @wip
   Scenario: Build the first LOD now
     Given I am on the LOD step with profile "Hardcore"
     Then the quality segment shows "Performance" selected

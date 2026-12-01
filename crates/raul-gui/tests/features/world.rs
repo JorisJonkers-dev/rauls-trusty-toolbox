@@ -6,6 +6,7 @@
 //! for the window (`Store::at`). Nothing reaches the owner's home, data folders or keychain: the Nexus key store is the
 //! stub of `common`, and the run log is switched off.
 
+use super::steps::start_jobs;
 use crate::common::no_nexus;
 use egui_kittest::Harness;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
@@ -13,7 +14,8 @@ use raul_core::context::{Context, SpaceSeam};
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
 use raul_gui::store::{AppState, Store};
-use raul_ui_service::{Exec, InProcessExec};
+use raul_ui_model::pages::setup::Step;
+use raul_ui_service::{Exec, Hold, InProcessExec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -143,6 +145,10 @@ pub struct World {
     pub preset: Option<AppState>,
     /// Whether the Instance of a finished setup has one Mod on (the profile then has a setup to test).
     pub mod_on: bool,
+    /// The wizard step the window opens on, once a Given step put the window there (the setup is then started).
+    pub at_step: Option<Step>,
+    /// Holds the TTW install where its first progress line is written, so a step acts while it stands still.
+    pub ttw_hold: Option<Arc<Hold>>,
 }
 
 impl std::fmt::Debug for World {
@@ -192,17 +198,32 @@ impl World {
             }
         }
         let state = Store::at(path);
+        let hold = Hold::at(start_jobs::TTW_HOLD);
+        let home = fixture.path("home");
         let jobs = Jobs::new(Arc::new(fixture.exec()))
             .with_context(fixture.context())
-            .with_nexus(no_nexus());
+            .with_nexus(no_nexus())
+            .holding_ttw(Arc::clone(&hold));
         let mut harness = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(move |cc| {
                 raul_gui::set_up(&cc.egui_ctx);
-                App::new(jobs).with_store(state, &cc.egui_ctx)
+                let mut app = App::new(jobs).with_store(state, &cc.egui_ctx);
+                // The Downloads folder of the synthetic home, never the owner's.
+                app.shell_mut().home = Some(home);
+                app
             });
         harness.run_steps(8);
+        self.ttw_hold = Some(hold);
         self.window = Some(Window { harness });
+    }
+
+    /// Drops the window and its world, so the next step that needs the window opens it again on the situations and
+    /// the wizard step set now. A Given step that changes the world after the window opened uses this.
+    pub fn reopen(&mut self) {
+        self.window = None;
+        self.scene = None;
+        self.ttw_hold = None;
     }
 
     /// This scenario's synthetic world, made on first use. The test situations decide it, so the first use comes after
@@ -210,7 +231,9 @@ impl World {
     pub fn fixture(&mut self) -> &Fixture {
         if self.scene.is_none() {
             let game_found = !self.situations.contains("Game folder missing");
-            self.scene = Some(Fixture::new(game_found));
+            let fixture = Fixture::new(game_found);
+            start_jobs::prepare(&fixture, &self.situations, self.at_step);
+            self.scene = Some(fixture);
         }
         self.scene.as_ref().expect("the world is made")
     }
