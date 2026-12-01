@@ -139,6 +139,11 @@ fn first_run(sandbox: &isolate::Sandbox, ttw: bool) -> Done {
         "a first run opens the wizard"
     );
     go(&mut h, START, "Find Fallout: New Vegas");
+    // On Windows the lookup reads the registry and Program Files, which a sandboxed home does not redirect, so the
+    // game folder is picked there as a person picks it.
+    if cfg!(windows) {
+        browse(&mut h, 0, world.game());
+    }
     go(&mut h, NEXT, "Toolbox storage");
     browse(&mut h, 0, &storage);
     go(&mut h, NEXT, "Install the engine");
