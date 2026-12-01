@@ -4,12 +4,12 @@
 # (release-please-config.json), and the release-please job pushes the tag vX.Y.Z at once. Everything then runs in
 # parallel from the tag, and no job waits for a system it does not need:
 #
-#   release-please ─┬─ package (linux-x64) ─────────────────────────┐
-#                   ├─ package (windows-x64) ───────────────────────┤
-#                   ├─ macos-raul (aarch64, x86_64) ─ package-macos ┼─ publish ─ release-has-assets
-#                   └─ components (ghcr.io packages, PARTS.json) ───┘
+#   release-please ─┬─ package (linux-x64) ──────────────────────┐
+#                   ├─ package (windows-x64) ────────────────────┤
+#                   ├─ package (macos-universal) ────────────────┼─ publish ─ release-has-assets
+#                   └─ components (ghcr.io packages, PARTS.json) ┘
 #
-# Each package job builds raul with the Components linked in (ADR-0016) and smoke-tests its files
+# Each package job builds raul once with the Components linked in (ADR-0016) and smoke-tests its files
 # (release-package.yml); the components job fetches and verifies every Component's ghcr.io package for every platform
 # (scripts/component-packages.sh). The publish job attaches everything with SHA256SUMS, a CycloneDX SBOM and build
 # provenance, checks the draft lists every installer, and only then publishes it: the download page and
@@ -99,66 +99,9 @@ jobs:
           manifest-file: .release-please-manifest.json
           skip-github-release: true
 
-  # raul for macOS, one processor per runner in parallel (x86_64 cross-compiled on Apple silicon), each with its own
-  # rust-cache; the macOS package job joins the two with lipo. Building both one after the other in the package job
-  # took as long as the Windows package.
-  macos-raul:
-    needs: release-please
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
-    name: raul for macOS (${{ matrix.target }})
-    strategy:
-      fail-fast: true
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
-    runs-on: macos-latest
-    timeout-minutes: 90
-    env:
-      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag || github.sha }}
-          submodules: recursive
-          persist-credentials: false
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: release-macos-${{ matrix.target }}
-
-      - name: Version from the tag
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          if [ -z "$version" ]; then version="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          perl -0pi -e "s/^version = \".*?\"$/version = \"$version\"/m" Cargo.toml crates/raul-gui/Cargo.toml
-          cargo update --workspace
-          # The GUI workspace's lock also names the umbrella crates it uses by path; resolving it again records their
-          # new version without touching any other entry.
-          cargo update --workspace --manifest-path crates/raul-gui/Cargo.toml
-          cargo metadata --format-version 1 --manifest-path crates/raul-gui/Cargo.toml >/dev/null
-          grep -m1 '^version' Cargo.toml crates/raul-gui/Cargo.toml
-
-      # The engine's crates are linked into raul (feature `engine`, ADR-0016).
-      - name: Build raul
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          rustup target add "$TARGET" >/dev/null
-          cargo build --release --locked --manifest-path crates/raul-gui/Cargo.toml -p raul-gui --target "$TARGET" --features engine
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: raul-macos-${{ matrix.target }}
-          path: crates/raul-gui/target/${{ matrix.target }}/release/raul
-          if-no-files-found: error
-          retention-days: 3
-
-  # Linux and Windows build and package in one job each, from the start of the run: they wait for nothing else.
+  # Every system builds raul once and packages it in the same job, from the start of the run: no job waits for another
+  # build. macOS builds both processors in one cargo run (cargo compiles the two targets in parallel) and joins them with
+  # lipo; one macOS runner per release instead of three, which also waited on each other.
   package:
     needs: release-please
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
@@ -173,22 +116,14 @@ jobs:
           - name: windows-x64
             os: windows-latest
             formats: nsis
+          - name: macos-universal
+            os: macos-latest
+            formats: app,dmg
     uses: ./.github/workflows/release-package.yml
     with:
       name: ${{ matrix.name }}
       os: ${{ matrix.os }}
       formats: ${{ matrix.formats }}
-      tag: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
-
-  # macOS packages as soon as its own two halves are built, whatever Linux and Windows are doing.
-  package-macos:
-    needs: [release-please, macos-raul]
-    if: ${{ !cancelled() && needs.macos-raul.result == 'success' }}
-    uses: ./.github/workflows/release-package.yml
-    with:
-      name: macos-universal
-      os: macos-latest
-      formats: app,dmg
       tag: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     secrets:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -250,8 +185,8 @@ jobs:
   # The release stays a draft, invisible to the download page and to /releases/latest, until every file is attached
   # and checked; only then is it published.
   publish:
-    needs: [release-please, package, package-macos, components]
-    if: ${{ !cancelled() && needs.package.result == 'success' && needs.package-macos.result == 'success' && needs.components.result == 'success' }}
+    needs: [release-please, package, components]
+    if: ${{ !cancelled() && needs.package.result == 'success' && needs.components.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -368,7 +303,7 @@ jobs:
   # a cancelled run. A draft is invisible to this job's read-only token, so it reads as not published.
   release-has-assets:
     name: Release has its installers
-    needs: [release-please, package, package-macos, components, publish]
+    needs: [release-please, package, components, publish]
     if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

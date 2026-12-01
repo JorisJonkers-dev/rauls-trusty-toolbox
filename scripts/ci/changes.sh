@@ -10,8 +10,10 @@
 #   platforms     a matrix (`{"include":[...]}`) of the Windows and macOS legs to run; empty when none
 #   allowed_skips the jobs `Pipeline Complete` accepts as skipped (what this script decided not to run)
 #
-# A push to main, a manual run, or a run with no base revision selects everything on every system. A pull request
-# selects by what it changes:
+# A push to main, a manual run, or a run with no base revision selects everything on every system, except a push that
+# changes only the release notes and version manifest ($RELEASE_ONLY, release-please's release commit): its tree was
+# built and tested on every system by the run of the commit before it, so nothing is built or tested again (code=false).
+# A pull request selects by what it changes:
 #   - a file inside a crate selects that crate and, through `cargo metadata`, every workspace member that depends on
 #     it (dev-dependencies included), in either workspace;
 #   - a Rust file of any crate, the GUI's too, also selects the crate whose tests scan every crate's sources ($GUARD):
@@ -37,6 +39,8 @@ touches_code() { grep -qvE '^(docs/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$)'; }
 IGNORED='^(docs/|site/|tools/motion-bench/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-packages|component-version|installed-files|measure-build|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|engine|installer-smoke|pages|release|release-package|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
 # Paths that decide the GUI workspace on its own: its manifest and lock (the umbrella never reads them).
 GUI_ONLY='^crates/raul-gui/(Cargo\.(toml|lock)|deny\.toml|\.config/)'
+# The files release-please's release commit changes: a push of only these builds and tests nothing.
+RELEASE_ONLY='^(CHANGELOG\.md|\.release-please-manifest\.json)$'
 # Platform-specific changes: these run Windows and macOS on a pull request.
 PLATFORM='^(packaging/|rust-toolchain\.toml$|Cargo\.lock$|crates/raul-gui/Cargo\.lock$|scripts/(check-deb-install|check-release-assets|component-packages|installed-files|release-contents)|\.github/(actions/|workflows/(ci|gui|release|release-package|installer-smoke)\.yml))'
 # The umbrella crate whose tests read the sources of every crate (crates/raul-runner/tests/no_command_elsewhere.rs).
@@ -87,6 +91,11 @@ args_for() {
   echo "true $(printf '%s\n' "$names" | sed 's/^/-p /' | paste -sd' ' -)"
 }
 
+# only_release <changed paths, one per line>: succeeds when there is at least one and every one is in $RELEASE_ONLY.
+only_release() {
+  [ -n "$1" ] && ! printf '%s\n' "$1" | grep -qvE "$RELEASE_ONLY"
+}
+
 # with_guard <paths-file> <run> <args>: the umbrella selection of args_for, plus $GUARD when a changed file is one that
 # its tests scan. Prints "<run> <args>" like args_for.
 with_guard() {
@@ -105,6 +114,16 @@ if [ "${1:-}" = --self-test ]; then
     [ "$got" = "$want" ] || { echo "FAIL expected code=$want for: $*"; fail=1; }
   }
   expect false docs/PLAN.md
+  release_only() { # release_only <true|false> <paths...>
+    local want="$1" got=false; shift
+    if only_release "$(printf '%s\n' "$@")"; then got=true; fi
+    [ "$got" = "$want" ] || { echo "FAIL expected release-only=$want for: $*"; fail=1; }
+  }
+  release_only true CHANGELOG.md .release-please-manifest.json
+  release_only true CHANGELOG.md
+  release_only false CHANGELOG.md Cargo.toml
+  release_only false crates/raul-core/CHANGELOG.md
+  release_only false ""
   expect false README.md crates/raul-core/README.md LICENSE LICENSE-THIRD-PARTY
   expect true crates/raul-core/src/lib.rs
   expect true docs/PLAN.md Cargo.lock
@@ -199,6 +218,10 @@ emit() { # emit <code> <umbrella> <umbrella_args> <gui> <gui_args> <all_os>
   echo "code=$code umbrella=$u ($ua) gui=$g ($ga) all-os=$aos platforms=${plat:-none}" >&2
 }
 
+if [ "$event" = push ] && [ -n "${BASE:-}" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
+  && only_release "$(git diff --name-only "$BASE" "$head")"; then
+  emit false false "" false "" false; echo "a release commit: its tree was tested by the run before it" >&2; exit 0
+fi
 if [ "$event" = push ] || [ "$event" = workflow_dispatch ] || [ "$event" = schedule ]; then
   emit true true --workspace true --workspace true; echo "a $event: building everything" >&2; exit 0
 fi

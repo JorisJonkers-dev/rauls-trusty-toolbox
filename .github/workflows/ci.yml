@@ -360,9 +360,10 @@ jobs:
           pattern: junit-*
           merge-multiple: true
           path: ${{ runner.temp }}/junit
+      # A release commit (code=false on a push) runs no tests, so it has no JUnit results to read.
       - name: Feature catalogue (tally)
         id: catalogue
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           JUNIT: ${{ runner.temp }}/junit
