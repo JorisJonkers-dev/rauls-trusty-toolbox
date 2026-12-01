@@ -111,8 +111,7 @@ fn sort_apply_writes_the_load_order_of_a_built_instance() {
             let world = World::new(&sandbox.work());
             let instance = instance_of(&world);
             let svc = CliService::new(InProcessExec::new());
-            let mut req =
-                SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
+            let req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
             svc.setup(&req)
                 .unwrap_or_else(|e| panic!("the first run failed: {e:?}"));
             let report = svc
@@ -173,7 +172,7 @@ fn doctor_passes_on_a_first_run_instance() {
         let world = World::new(&sandbox.work());
         let instance = instance_of(&world);
         let svc = CliService::new(InProcessExec::new());
-        let mut req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
+        let req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
         svc.setup(&req)
             .unwrap_or_else(|e| panic!("the first run failed: {e:?}"));
         svc.doctor(&DoctorRequest {
@@ -193,7 +192,7 @@ fn ttw_installs_into_a_built_instance() {
             .with_ttw_package();
         let instance = instance_of(&world);
         let svc = CliService::new(InProcessExec::new());
-        let mut req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
+        let req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
         svc.setup(&req)
             .unwrap_or_else(|e| panic!("the first run failed: {e:?}"));
         let report = svc
@@ -222,8 +221,7 @@ fn lod_generate_writes_the_lod_output_of_a_built_instance() {
             let world = World::new(&sandbox.work()).with_terrain_world();
             let instance = instance_of(&world);
             let svc = CliService::new(InProcessExec::new());
-            let mut req =
-                SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
+            let req = SetupRequest::fresh(&s(&instance), &s(world.game()), &s(world.masterlist()));
             svc.setup(&req)
                 .unwrap_or_else(|e| panic!("the first run failed: {e:?}"));
             let args: Vec<String> = ["lod", "generate", "--instance", &s(&instance), "--json"]
