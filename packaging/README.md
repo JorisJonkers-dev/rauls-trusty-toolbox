@@ -33,8 +33,8 @@ Debian and Ubuntu images in the release workflow and starts `raul --version` and
 `.tar.gz` carry no system libraries; the README lists them. `scripts/check-release-assets.sh` fails a release or a dry run
 that lacks an installer.
 
-Each system is built and packaged by its own call of `.github/workflows/release-package.yml`, all in parallel; macOS
-packages as soon as its two halves are built. The release is a draft until every file is attached and checked, and is
+Each system is built once and packaged in one job of `.github/workflows/release.yml`, all three in parallel; macOS
+builds both processors in one cargo run and joins them with lipo. The release is a draft until every file is attached and checked, and is
 published only then. The release also carries `PARTS.json`: the version of every Component and its standalone
 program package on ghcr.io for each system, by digest. `scripts/component-packages.sh` pulls each of those packages
 anonymously, checks its archive against the manifest and verifies its provenance attestation; a release with any

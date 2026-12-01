@@ -360,9 +360,10 @@ jobs:
           pattern: junit-*
           merge-multiple: true
           path: ${{ runner.temp }}/junit
+      # A release commit (code=false on a push) runs no tests, so it has no JUnit results to read.
       - name: Feature catalogue (tally)
         id: catalogue
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           JUNIT: ${{ runner.temp }}/junit
@@ -378,6 +379,25 @@ jobs:
         with:
           allowed-skips: ${{ needs.changes.outputs.allowed_skips }}
           jobs: ${{ toJSON(needs) }}
+
+  # Deletes the caches that only take room: those of other refs, and on main every older copy of a cache
+  # (scripts/ci/prune-caches.sh). Main's newest caches, the release build's included, then stay within the 10 GB budget.
+  prune-caches:
+    name: Prune caches
+    needs: [pipeline-complete]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/prune-caches.sh
 
   reports:
     name: Catalogue reports

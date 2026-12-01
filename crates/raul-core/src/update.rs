@@ -153,7 +153,7 @@ fn parse(version: &str) -> Option<Version> {
 }
 
 /// Whether `version` is the placeholder every build from the source tree carries: the workspace says `0.0.0`, and only
-/// a release workflow stamps the tag's version into it (`release.yml`, `release-package.yml`). Such a build is not a
+/// a release workflow stamps the tag's version into it (`release.yml`). Such a build is not a
 /// release, so it has no release to compare with and is never offered one.
 #[must_use]
 pub fn unstamped(version: &str) -> bool {
