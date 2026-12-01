@@ -282,7 +282,7 @@ function wizEnter() {
   if (w.step === 6 && wizHasMods(w)) { /* Mods: an imported collection's profile is made now, so its mods can go into it */
     if (w.prof === 'mimport' && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
     wizSetupEnter(w); const p = wizTargetOf(w), L = wizListOf(w); if (p) S.active = p.id;
-    UM.open = L ? L.id : null; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true; NX.hide = true;
+    UM.open = L ? L.id : null; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true;
   }
   if (w.step === 7 && SEED.some(x => x.id === w.prof) && !w.qSet) { w.q = SEED.find(x => x.id === w.prof).q; }
 }
@@ -301,7 +301,7 @@ A.wizFinish = () => {
   if (!g.modsLater && w.prof === 'beaut') seedBeautiful(); /* before the first LOD is recorded, so it matches the mods */
   const p = P(); p.far.q = w.q; const cv = p.versions.find(v => v.id === p.cur); if (cv) cv.snap.far.q = w.q; /* the quality picked in setup is part of the first version */
   if (w.far === 'built') p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now(), size: +farSize(p).toFixed(1), n: p.mods.filter(m => m.on).length };
-  w.done = true; U.page = 'home'; U.scrollTop = true; UM.open = null; NX.hide = false;
+  w.done = true; U.page = 'home'; U.scrollTop = true; UM.open = null;
   commit();
 };
 
