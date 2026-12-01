@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796117625161,
+  "lastUpdate": 1796119895063,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19746,6 +19746,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.661035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ba8cd84235be515c97ee2b2e5ff27cc8de925e7",
+          "message": "fix(profile): build the Staging tree before sort and LOD when it is missing (#881)\n\n* fix(profile): build the Staging tree before sort and LOD when it is missing\n\nA profile made by `profile create` has no Staging tree. The setup pipeline\nbuilds one, but the wizard makes the profile itself, so the Load order sort\nand the LOD commands refused with \"has no Staging tree; run nvmod stage first\".\n\nraul-core gains ensure_staged, which builds the tree the way `stage` does when\nit is missing and does nothing when it is there. The sort (command line and\nwindow job) and LOD plan, estimate and generate call it first; a window sort of\na profile with no tree takes the Instance lock like an apply does.\n\n* test(profile): cover the Staging tree build on sort, LOD and the window\n\nensure_staged takes the caller's cancel token, so a cancelled window job stops\nits staging and the command line passes a fresh one. The tests run the real\nbinary and the in-process command line on synthetic Instances in temporary\nfolders: sort (apply and proposal) and lod estimate build a missing tree, an\nunknown profile and a folder that is not an Instance build nothing, and a\nstaging that fails is refused with its reason and leaves no tree behind.\nrustfmt is applied to the GUI test file.\n\n* test(runner): allow-list the staging CLI test in the process guard\n\nIt starts the built raul binary as a black box, as the other raul-cli tests do.",
+          "timestamp": "2026-12-01T11:06:23+01:00",
+          "tree_id": "50efe9447c75580f0aaaadbe619f085e408d98ef",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7ba8cd84235be515c97ee2b2e5ff27cc8de925e7"
+        },
+        "date": 1796119893389,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.269087,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.673912000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.90063,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.081622,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.443023,
             "unit": "ms"
           }
         ]
