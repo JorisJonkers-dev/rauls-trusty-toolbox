@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796104176277,
+  "lastUpdate": 1796104488749,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19158,6 +19158,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.833342,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8bd9dbaf04ceaabdd1084d3e7869acc0c579b44e",
+          "message": "fix(ci): accept the zip 9.8.2 and toml_parser 1.1.6 lock drift (#871)",
+          "timestamp": "2026-12-01T06:52:39+01:00",
+          "tree_id": "d8f946ab2fcdf53871eb2a023e3950feedb5d5e0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8bd9dbaf04ceaabdd1084d3e7869acc0c579b44e"
+        },
+        "date": 1796104487452,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.220845,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.401587999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.85345,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5134,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.3238449999999995,
             "unit": "ms"
           }
         ]
