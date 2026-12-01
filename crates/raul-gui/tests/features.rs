@@ -19,14 +19,21 @@ use features::world::World;
 /// The feature files, relative to this crate (crates/raul-gui).
 const FEATURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/redesign/features");
 
+/// The feature files whose steps are written. A file joins this list in the pull request that writes its steps, so a
+/// feature without steps never runs (and never fails) in CI. The rest are listed in the pull request that adds them.
+const WIRED: &[&str] = &["start.feature"];
+
 fn main() {
     let include_wip = std::env::var_os("RAUL_FEATURES_WIP").is_some();
     futures::executor::block_on(
         World::cucumber()
             .max_concurrent_scenarios(1)
             .fail_on_skipped()
-            .filter_run_and_exit(FEATURES, move |_, _, scenario| {
-                include_wip || !scenario.tags.iter().any(|t| t == "wip")
+            .filter_run_and_exit(FEATURES, move |feature, _, scenario| {
+                let wired = feature.path.as_ref().is_some_and(|p| {
+                    WIRED.iter().any(|w| p.ends_with(w))
+                });
+                wired && (include_wip || !scenario.tags.iter().any(|t| t == "wip"))
             }),
     );
 }

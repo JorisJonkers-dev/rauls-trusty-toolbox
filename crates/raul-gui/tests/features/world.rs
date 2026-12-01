@@ -1,26 +1,78 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The state one scenario carries: the app window and what the steps have asked of it.
+//! The state one scenario carries: a synthetic world in its own temporary folder, and the app window on it.
 //!
-//! Every scenario gets a fresh window with no state file (`App::new` without a store), a job runner that answers
-//! from a script, and the keychain stub of `common`, so nothing reaches the owner's home, data or keychain.
+//! Every scenario gets its own folder: a Steam copy of Fallout: New Vegas (`nvmod-testkit`), a storage folder, a
+//! configuration folder for the real `raul` command line (run in process through `InProcessExec`), and a state file
+//! for the window (`Store::at`). Nothing reaches the owner's home, data folders or keychain: the Nexus key store is the
+//! stub of `common`, and the run log is switched off.
 
 use crate::common::no_nexus;
 use egui_kittest::Harness;
+use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
+use raul_core::context::Context;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
-use raul_ui_service::{Exec, Output};
+use raul_gui::store::Store;
+use raul_ui_service::{Exec, InProcessExec};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
-/// Answers every command with an empty success report, as a fixture with no setup does.
-struct Quiet;
+/// The synthetic world of one scenario. Dropping it removes its folder.
+pub struct Fixture {
+    root: TempDir,
+}
 
-impl Exec for Quiet {
-    fn run(&self, _args: &[String]) -> Result<Output, String> {
-        Ok(Output {
-            code: Some(0),
-            stdout: "{}".into(),
-            stderr: String::new(),
-        })
+impl Fixture {
+    /// A world with a game folder found by the lookup, unless `game_found` is false (the "Game folder missing"
+    /// situation: the game is not configured and no Steam folder holds it).
+    pub fn new(game_found: bool) -> Fixture {
+        let f = Fixture {
+            root: TempDir::new("gui-features"),
+        };
+        let base = f.path("base");
+        BaseBuilder::steam().write(&base);
+        write_file(&base, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+        if game_found {
+            f.raul(&["config", "set", "game.newvegas", &f.s("base")]);
+        }
+        f.raul(&["config", "set", "storage.root", &f.s("storage")]);
+        f
+    }
+
+    /// A path inside this world.
+    pub fn path(&self, p: &str) -> PathBuf {
+        self.root.path().join(p)
+    }
+
+    /// A path inside this world, as text.
+    pub fn s(&self, p: &str) -> String {
+        self.path(p).to_string_lossy().into_owned()
+    }
+
+    /// Runs the real `raul` command line on this world's configuration, and checks it succeeded.
+    pub fn raul(&self, args: &[&str]) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let out = self.exec().run(&args).expect("raul runs");
+        assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
+    }
+
+    /// The folders of this world's `raul` runs: its own configuration, and no run log.
+    pub fn context(&self) -> Context {
+        Context::new()
+            .with_config_folder(self.path("config"))
+            .without_run_log()
+    }
+
+    /// The real command line in this process, on this world's configuration.
+    pub fn exec(&self) -> InProcessExec {
+        InProcessExec::with_context(self.context())
+    }
+
+    /// The root folder, for steps that look at files a command wrote.
+    pub fn root(&self) -> &Path {
+        self.root.path()
     }
 }
 
@@ -31,7 +83,12 @@ pub struct Window {
 
 #[derive(Default, cucumber::World)]
 pub struct World {
+    /// The synthetic world, once a step has made it.
+    pub world: Option<Fixture>,
+    /// The window, once it is opened.
     pub window: Option<Window>,
+    /// The test situations the feature turned on (by their name in the feature file).
+    pub situations: BTreeSet<String>,
 }
 
 impl std::fmt::Debug for World {
@@ -43,29 +100,45 @@ impl std::fmt::Debug for World {
 }
 
 impl World {
-    /// Opens a fresh window on Home with its state cleared.
-    pub fn open_fresh(&mut self) {
-        let app = App::new(
-            Jobs::new(Arc::new(Quiet))
-                .scripted(&["config-list", "config-get", "config-set", "config-unset"])
-                .with_nexus(no_nexus()),
-        );
-        let harness = Harness::builder()
+    /// Opens the demo on a synthetic world, once: the Background only says the state is cleared, so the first step
+    /// that needs the window opens it, after the test situations are set.
+    fn open(&mut self) {
+        if self.window.is_some() {
+            return;
+        }
+        let game_found = !self.situations.contains("Game folder missing");
+        let fixture = Fixture::new(game_found);
+        let state = Store::at(fixture.path("state").join("state.json"));
+        let jobs = Jobs::new(Arc::new(fixture.exec()))
+            .with_context(fixture.context())
+            .with_nexus(no_nexus());
+        let mut harness = Harness::builder()
             .with_size([1280.0, 800.0])
-            .build_eframe(|cc| {
+            .build_eframe(move |cc| {
                 raul_gui::set_up(&cc.egui_ctx);
-                app
+                App::new(jobs).with_store(state, &cc.egui_ctx)
             });
+        harness.run_steps(8);
+        self.world = Some(fixture);
         self.window = Some(Window { harness });
     }
 
     /// The window, which a step needs open.
     ///
     /// # Panics
-    /// When no scenario step opened it; the feature's Background does that.
+    /// When no Background step opened it.
     pub fn win(&mut self) -> &mut Window {
-        self.window
-            .as_mut()
-            .expect("the Background opens the demo window first")
+        self.open();
+        self.window.as_mut().expect("the window is open")
+    }
+
+    /// Lets the window's jobs end and draws the frames that show their answers.
+    pub fn settle(&mut self) {
+        for _ in 0..6 {
+            let h = &mut self.win().harness;
+            h.run_steps(8);
+            assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
+        }
+        self.win().harness.run_steps(8);
     }
 }

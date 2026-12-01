@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The step definitions the feature files use. They drive the window through `egui_kittest` and check what is on
-//! screen. Text is matched the way the feature writes it: a label containing the text, or a button with that label.
+//! The step definitions. Each area of the features has a module here (`start`, and one more per feature file as they are
+//! wired); the steps every area uses are in this file. A step drives the window through `egui_kittest` and checks what
+//! is on screen, or what the real `raul` command line wrote, and never a private field of the app.
+
+pub mod start;
 
 use super::world::World;
 use cucumber::{given, then, when};
 use egui_kittest::kittest::{NodeT, Queryable};
 
-/// The quoted strings in a step's list, in order: `"Welcome", "Game"` gives `Welcome` and `Game`.
-fn quoted(list: &str) -> Vec<String> {
+/// The quoted strings in a list, in order: `"Welcome", "Game"` gives `Welcome` and `Game`.
+pub fn quoted(list: &str) -> Vec<String> {
     list.split('"')
         .enumerate()
         .filter(|(i, _)| i % 2 == 1)
@@ -16,14 +19,9 @@ fn quoted(list: &str) -> Vec<String> {
 }
 
 impl World {
-    /// Lets the window draw a few frames, so what the steps just did shows.
-    fn settle(&mut self) {
-        self.win().harness.run_steps(4);
-    }
-
     /// Asserts a label or text on screen contains `text`.
-    fn shows(&mut self, text: &str) {
-        self.settle();
+    pub fn shows(&mut self, text: &str) {
+        self.settle_frames();
         assert!(
             self.win().harness.query_by_label_contains(text).is_some(),
             "the window does not show {text:?}"
@@ -31,49 +29,64 @@ impl World {
     }
 
     /// Asserts no label on screen contains `text`.
-    fn hides(&mut self, text: &str) {
-        self.settle();
+    pub fn hides(&mut self, text: &str) {
+        self.settle_frames();
         assert!(
             self.win().harness.query_by_label_contains(text).is_none(),
             "the window shows {text:?}, and it should not"
         );
     }
 
-    /// Clicks the button or control labelled `label`.
-    fn press(&mut self, label: &str) {
-        self.settle();
+    /// Clicks the button or control labelled `label`, exactly when there is one, else the one that contains it.
+    pub fn press(&mut self, label: &str) {
+        self.settle_frames();
         let h = &mut self.win().harness;
         if let Some(node) = h.query_by_label(label) {
             node.click();
         } else {
             h.get_by_label_contains(label).click();
         }
-        self.settle();
+        self.settle_frames();
     }
 
     /// Whether the button labelled `label` is disabled.
-    fn disabled(&mut self, label: &str) -> bool {
-        self.settle();
+    pub fn disabled(&mut self, label: &str) -> bool {
+        self.settle_frames();
         self.win()
             .harness
             .get_by_label(label)
             .accesskit_node()
             .is_disabled()
     }
+
+    /// Draws frames and lets the window's jobs end, so what the last step did, and what the window started, shows.
+    pub fn settle_frames(&mut self) {
+        for _ in 0..3 {
+            let h = &mut self.win().harness;
+            h.run_steps(4);
+            assert!(h.state_mut().wait_for_jobs(std::time::Duration::from_secs(60)));
+        }
+        self.win().harness.run_steps(4);
+    }
 }
 
 #[given("the demo is open with its state cleared")]
-fn demo_open(w: &mut World) {
-    w.open_fresh();
+fn demo_open(_w: &mut World) {
+    // The window opens at the first step that needs it, after the test situations are set.
 }
 
-#[given("setup has not been finished")]
-fn setup_not_finished(_w: &mut World) {
-    // A fresh window has not finished setup: nothing to do.
+#[given(regex = r#"^the test situation "(.*)" is on$"#)]
+fn situation_on(w: &mut World, name: String) {
+    w.situations.insert(name);
 }
 
 #[then(regex = r#"^the header shows "(.*)"$"#)]
 fn header_shows(w: &mut World, text: String) {
+    w.shows(&text);
+}
+
+#[then(regex = r#"^the (.+) row (?:shows|reads) "(.*)"$"#)]
+fn row_shows(w: &mut World, _row: String, text: String) {
     w.shows(&text);
 }
 
@@ -103,5 +116,9 @@ fn i_press(w: &mut World, label: String) {
 #[then(regex = r#"^the "(.*)" button is (enabled|disabled)$"#)]
 fn button_state(w: &mut World, label: String, state: String) {
     let disabled = w.disabled(&label);
-    assert_eq!(disabled, state == "disabled", "the {label:?} button is {state} wrongly");
+    assert_eq!(
+        disabled,
+        state == "disabled",
+        "the {label:?} button is not {state}"
+    );
 }
