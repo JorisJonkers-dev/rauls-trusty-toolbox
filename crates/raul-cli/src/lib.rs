@@ -7,8 +7,10 @@ mod bench;
 mod config;
 mod detect;
 mod display;
+mod engine;
 mod lod;
 mod lod_settings;
+mod loot;
 mod modlist;
 mod modlist_export;
 mod modlist_fill;
@@ -79,6 +81,8 @@ pub const OWN_COMMANDS: &[&str] = &[
     "modlist",
     "stable",
     "versions",
+    "engine",
+    "loot",
     "nexus",
     "support-bundle",
     "report",
@@ -205,6 +209,14 @@ usage:
                               going back undoes, `revert` undoes every change since, newest first, with the
                               change journal's undo; it refuses when there is no point or the journal cannot
                               reach it
+  raul engine status [--check]|channel <stable|latest>|update [--to <version>]|rollback|remove <version> [--instance <dir>] [--json]
+                              the engine program that runs the game: `status` shows the engine in use and the channel,
+                              `update` installs the newest engine the channel offers after checking it against the
+                              Instance (it runs from the next play), `rollback` goes back to the one before, `remove`
+                              deletes an engine kept on this computer; the last three refuse while the game runs
+  raul loot rules update|status [--instance <dir>] [--json]
+                              the LOOT sorting rules: `update` fetches the pinned masterlist (checked against its
+                              checksum) and says how many of its messages are new; `status` says when it was updated
   raul versions list|save <name>|update|discard|revert <version>|delete <version> [--instance <dir>] [--profile <name>] [--json]
                               the saved versions of the profile (a version is made only when you save): `list`
                               says which one the profile is on and whether it changed since; `save` makes a new
@@ -312,6 +324,8 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         Some("modlist") => modlist::run(ctx, &args[1..], out, err),
         Some("stable") => stable::run(ctx, &args[1..], out, err),
         Some("versions") => versions::run(ctx, &args[1..], out, err),
+        Some("engine") => engine::run(ctx, &args[1..], out, err),
+        Some("loot") => loot::run(&args[1..], out, err),
 
         Some("nexus") => nexus::run(ctx, &args[1..], out, err),
         Some("support-bundle") => support_bundle::run(ctx, &args[1..], out, err),
