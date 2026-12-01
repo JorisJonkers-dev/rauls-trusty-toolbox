@@ -88,15 +88,32 @@ fn go(h: &mut Harness<'static, App>, label: &str, shows: &str) {
 }
 
 /// Presses the `nth` Browse of the page with `picker` answering `path`, and lets what it started finish.
+///
+/// Browse opens the picker dialog first: its "Other" row opens the system dialog, and the folder or file it answers is
+/// selected in the picker dialog, where its "Use" button saves it.
 fn browse(h: &mut Harness<'static, App>, nth: usize, path: &Path) {
     h.state_mut().shell_mut().picker = picks(path);
     h.get_all_by_label(BROWSE).nth(nth).unwrap().click();
     h.run_steps(2);
+    for other in ["Other folder…", "Other file…"] {
+        if h.query_by_label(other).is_some() {
+            h.get_by_label(other).click();
+            h.run_steps(2);
+            break;
+        }
+    }
     until_answered(|| {
         h.run_steps(1);
         h.state_mut().shell_mut().picker.is_open()
     });
     h.run_steps(4);
+    settle(h);
+    for use_it in ["Use this folder", "Use this file"] {
+        if h.query_by_label(use_it).is_some() {
+            h.get_by_label(use_it).click();
+            break;
+        }
+    }
     settle(h);
 }
 
