@@ -206,7 +206,7 @@ fn reload_page(w: &mut World) {
     w.settle_frames();
 }
 
-#[when(regex = r#"^I go to Home$"#)]
+#[when(regex = r"^I go to Home$")]
 fn go_home(w: &mut World) {
     w.press("Home");
 }
@@ -245,7 +245,7 @@ fn menu_heading(w: &mut World, heading: String) {
     w.shows(&heading.to_uppercase());
 }
 
-#[then(regex = r#"^the menu offers (.+)$"#)]
+#[then(regex = r"^the menu offers (.+)$")]
 fn menu_offers(w: &mut World, list: String) {
     for item in quoted(&list) {
         w.shows(&item);
@@ -263,7 +263,7 @@ fn top_bar_profile(w: &mut World, name: String) {
     );
 }
 
-#[then(regex = r#"^the search dialog is (shown|closed)$"#)]
+#[then(regex = r"^the search dialog is (shown|closed)$")]
 fn search_dialog(w: &mut World, state: String) {
     // The palette's search field is the one text field the open palette has; its name is the field's hint.
     const FIELD: &str = "Pages, actions, profiles, mods";
@@ -339,13 +339,13 @@ fn page_does_not_show(w: &mut World, text: String) {
     w.hides(&text);
 }
 
-#[then(regex = r#"^Home is shown normally$"#)]
+#[then(regex = r"^Home is shown normally$")]
 fn home_normal(w: &mut World) {
     w.settle_frames();
     w.shows("Play");
 }
 
-#[then(regex = r#"^the (Collections|Stability tests) page is shown$"#)]
+#[then(regex = r"^the (Collections|Stability tests) page is shown$")]
 fn page_is_shown(w: &mut World, page: String) {
     w.shows(&page);
 }

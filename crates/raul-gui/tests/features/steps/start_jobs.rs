@@ -31,7 +31,12 @@ pub fn prepare(f: &Fixture, situations: &BTreeSet<String>, at: Option<Step>) {
     let game_found = !situations.contains("Game folder missing");
     let library = f.steam_root().join("steamapps/common");
     if game_found {
-        f.raul(&["config", "set", "game.newvegas", &f.steam_game().to_string_lossy()]);
+        f.raul(&[
+            "config",
+            "set",
+            "game.newvegas",
+            &f.steam_game().to_string_lossy(),
+        ]);
     }
     if step >= Step::Ttw && game_found {
         let instance = f.s("storage/instance");
@@ -134,7 +139,7 @@ fn on_done(w: &mut World) {
 }
 
 /// `the summary rows include "Profile" and "LOD"`: each text is on screen.
-#[then(regex = r#"^the summary rows include (.+)$"#)]
+#[then(regex = r"^the summary rows include (.+)$")]
 fn summary_rows(w: &mut World, list: String) {
     for text in super::quoted(&list) {
         w.shows(&text);
@@ -210,12 +215,12 @@ fn named_button_state(w: &mut World, label: String, state: String) {
     );
 }
 
-#[when(regex = r#"^the install finishes$"#)]
+#[when(regex = r"^the install finishes$")]
 fn install_finishes(w: &mut World) {
     w.finish_jobs();
 }
 
-#[when(regex = r#"^the build finishes$"#)]
+#[when(regex = r"^the build finishes$")]
 fn build_finishes(w: &mut World) {
     w.finish_jobs();
 }
@@ -255,7 +260,7 @@ fn file_arrives(w: &mut World, toast: String) {
 
 /// The storage folder has less than the 25 GB TTW needs: the world reports 20 GB free for it (the space is a seam of
 /// the synthetic world, so the disk is not read).
-#[given(regex = r#"^the storage folder has less than 25 GB free$"#)]
+#[given(regex = r"^the storage folder has less than 25 GB free$")]
 fn storage_low(w: &mut World) {
     w.situations.insert(LOW_SPACE.to_owned());
     if w.window.is_some() {
@@ -268,4 +273,3 @@ fn banner_names_space(w: &mut World, text: String) {
     w.shows(&text);
     w.shows("GB free");
 }
-

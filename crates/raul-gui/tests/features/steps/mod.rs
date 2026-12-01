@@ -38,7 +38,11 @@ impl World {
             if start.elapsed() > std::time::Duration::from_secs(10) {
                 let shown: Vec<String> = h
                     .query_all_by_label_contains("")
-                    .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
+                    .filter_map(|n| {
+                        n.accesskit_node()
+                            .label()
+                            .or_else(|| n.accesskit_node().value())
+                    })
                     .take(80)
                     .collect();
                 panic!("the window does not show {text:?}; it shows {shown:?}");
@@ -75,7 +79,10 @@ impl World {
             node.click();
         } else {
             let contains: Vec<_> = h.query_all_by_label_contains(label).collect();
-            assert!(!contains.is_empty(), "no button or control labelled {label:?}");
+            assert!(
+                !contains.is_empty(),
+                "no button or control labelled {label:?}"
+            );
             contains.last().expect("one").click();
         }
         self.win().harness.run_steps(1);
@@ -181,7 +188,8 @@ pub fn file_text(text: &str) -> String {
 
 /// `the Engine row reads "Not installed"`; a row can name several texts: `the row reads "Found" and "Install"`.
 #[then(regex = r#"^(?:and )?(?:then )?the (.+) row (?:shows|reads) ("[^"]*"(?: and "[^"]*")*)$"#)]
-fn row_shows(w: &mut World, _row: String, texts: String) {
+fn row_shows(w: &mut World, row: String, texts: String) {
+    drop(row);
     for text in quoted(&texts) {
         w.shows(&file_text(&text));
     }
