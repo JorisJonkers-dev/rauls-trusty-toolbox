@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.10.1...v0.11.0) (2026-12-01)
+
+
+### Features
+
+* **update:** a Mac install of raul updates in place from its app bundle ([#876](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/876)) ([d548418](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d548418f5e9884ac1450ad169576b297f7eb837b))
+
+
+### Bug Fixes
+
+* **gui:** copying text and Copy details reach the system clipboard, and links open ([#877](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/877)) ([10d2456](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/10d24564f296d6c2586a6e89844c5376da39d5f6))
+* **gui:** the setup wizard's profile is the one every page works on ([#886](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/886)) ([5dc0e1a](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5dc0e1ad4819b9290b95c29c6f34425a676e561e))
+* **profile:** build the Staging tree before sort and LOD when it is missing ([#881](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/881)) ([7ba8cd8](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7ba8cd84235be515c97ee2b2e5ff27cc8de925e7))
+* **setup:** an Instance is made only from a game folder ([#879](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/879)) ([9c6788c](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9c6788cab197ab8df24725ef7cb47b87b48cda1c))
+* **test:** keep every test write inside the repository ([#885](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/885)) ([ac43a07](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ac43a0708ad4cb84421726959f12279c060339af))
+* **test:** the keyboard-focus badge test waits for every round of answers ([#873](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/873)) ([4d747d9](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4d747d94b8725525d353d7b7df55d5f077056569))
+* **update:** a build from the source tree is not compared with the releases ([#875](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/875)) ([e656239](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e656239dc83ccf0526076e96ff4415ca1885f5bf))
+
 ## [0.10.1](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.10.0...v0.10.1) (2026-12-01)
 
 
