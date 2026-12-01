@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796119895063,
+  "lastUpdate": 1796121675619,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19795,6 +19795,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.443023,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ad3e902af07e74851b275d4af3e64f5e2a2b342",
+          "message": "test(gui): the first run through the window, then Load order sort and LOD build (#884)\n\n* test(gui): system-test kit and first-run journey tests (WIP)\n\n* test(gui): fix the journey fixtures and allow the sandbox child spawn\n\n* style(gui): format the system-test kit\n\n* style(gui): drop unneeded mut bindings in the journey tests\n\n* test(gui): the journey compares the Instance base as a folder, not as text\n\n* test(gui): the first run through the window, then Load order sort and LOD build\n\nThe wizard's steps are clicked in the real App with the real job executor, on a synthetic\nNew Vegas copy in the Steam library of the sandbox home. The journey with TTW checks the\nInstance base, the TTW files, the sort and the LOD output. The journey without TTW names the\nprofile My profile and sorts; it is ignored with the bug it reproduces: the profile has no\nStaging tree. World::in_steam_library puts the game where the game lookup finds it.\n\n* style(test): the window journey follows clippy\n\n* test(gui): the journey without TTW runs again, now that sort builds the Staging tree\n\n* test(gui): on Windows the window journey picks the game folder, as the lookup reads the registry",
+          "timestamp": "2026-12-01T11:39:03+01:00",
+          "tree_id": "2a3b8352242fec6ee40c3121fa27b600e44118c1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8ad3e902af07e74851b275d4af3e64f5e2a2b342"
+        },
+        "date": 1796121674331,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.244869,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.620864000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.586326,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.084944999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.263929,
             "unit": "ms"
           }
         ]
