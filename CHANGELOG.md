@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.10.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.9.0...v0.10.0) (2026-12-01)
+
+
+### Features
+
+* **demo:** Mods step for every starting profile, one Beautiful card, Discard all restores the profile ([#847](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/847)) ([5bde501](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5bde5019b1a5d69e261202fb104cb15de8a94cd4))
+* **design:** the redesigned demo as the design standard, with tests, pictures and specs ([#826](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/826)) ([454b113](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/454b113385161939f31e9de01b2a3469343140fa))
+* **engine:** raul engine status, channel, update and rollback; raul loot rules; What's new per part ([#859](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/859)) ([fd4a253](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fd4a2535174597be18679957f424836b44edeaa9))
+* **gui:** Benchmarks is its own page under Play ([#862](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/862)) ([4232449](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4232449af4c8ecdaa83cb141804492c84f54ed53))
+* **gui:** Collections is its own page under Mods ([#853](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/853)) ([3a75fe9](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3a75fe9f626eeeb5dc3a00a30be0a40ba383dabb))
+* **gui:** Collections, Installed and TTW pages follow the demo ([#869](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/869)) ([abcd7ac](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/abcd7ac1723e5f90f34f73fd9a31eba15914e84d))
+* **gui:** Installed page wording as in the demo ([#830](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/830)) ([1e00fba](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1e00fba6716e5dbd57fd510cb2b79fd39c329a35))
+* **gui:** Side by side is its own page under Mods ([#866](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/866)) ([0d60303](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0d60303209037e4ffb687db154a1ef7818e99ce6))
+* **gui:** sidebar badges, Secondary row buttons and the header sub line follow the demo ([#868](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/868)) ([c2fd165](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c2fd165decafc5790d64ad033b8b2035e26373da))
+* **gui:** stability test wording and cells as in the demo ([#838](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/838)) ([251bff2](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/251bff29f90d8ce5a472b9118803369944d58ae7))
+* **gui:** Stability tests is its own page under Play ([#845](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/845)) ([7d29c74](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7d29c743146c9beaf439125807ed42f6c847a9e2))
+* **gui:** the changes bar and View changes dialog follow the demo (ADR-0025) ([#851](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/851)) ([f3c1309](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f3c1309dce59f7e42faa05b9338670aa241ee32e))
+* **gui:** the Doctor follows the demo ([#858](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/858)) ([e902753](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e9027538be09a54a1c965b3161a415212330ee2a))
+* **gui:** the Game settings page follows the demo, with the INI files view and one controller per option ([#865](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/865)) ([a0bf820](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a0bf82068864d7c5aa02abbe1875d0db54047cac))
+* **gui:** the Installed page as the demo draws it ([#854](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/854)) ([19fbca0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/19fbca0d6f54d137643d5a52e8f3443ac97b584a))
+* **gui:** the Mod list install fetches what the profile lacks ([#846](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/846)) ([3fc5831](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3fc5831d98fbf161be73970be8cdae3c015fe19c))
+* **gui:** the Settings page follows the demo ([#861](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/861)) ([a2bba8f](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a2bba8f9ee3ee7ef195b38393a6b9cbf9dd43809))
+* **gui:** the sidebar has the Play, Mods and System groups of the demo ([#831](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/831)) ([5c3ce30](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5c3ce30f7a633a0a911d0ac526bec347f60c66d8))
+* **gui:** the System page shows the engine, builds, LOOT rules and What's new ([#860](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/860)) ([306f89f](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/306f89fb375e16d688ada3b03e859909d4123eae))
+* **gui:** the Versions page lists the Profile's saved versions (ADR-0025) ([#855](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/855)) ([23daa70](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/23daa70183ff8e2694c71369364474b41806234d))
+* **modlist:** modlist fill --dry-run plans without fetching ([#849](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/849)) ([538bdf3](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/538bdf3e57735a9e53d54cbf15c7ecdbe8471b1f))
+* **nexus:** download queue with md5 and size checks, and modlist fill ([#843](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/843)) ([5611305](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/561130532b2a51cf4903257bfe2d21627f759936))
+* **nexus:** the key check says checked, refused or offline ([#833](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/833)) ([0d503b9](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0d503b9005b99077972fb7285448d7a01af96849))
+* **setup:** the Mods step for a Mod list, with the Nexus key, Install and Skip for now ([#841](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/841)) ([324a194](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/324a19406adc57dbc2971a18504cf94a344d31ed))
+* **setup:** the step bar, the Mods step for every starting profile with mods, install wording ([#857](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/857)) ([0bef8e3](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0bef8e3df78a7690baea9628c216447d678ed5fc))
+* **site:** the guided tour covers every page and feature of the redesigned demo ([#835](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/835)) ([5a98d66](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5a98d66a9ea78425e61cd4967f4e937d614f1bdd))
+
+
+### Bug Fixes
+
+* a TTW build and a collection install no longer need a profile to exist ([#842](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/842)) ([e8777ae](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e8777aecbdaf2673726c0191ef1cd283523a44af))
+* **ci:** accept the zip 9.8.2 and toml_parser 1.1.6 lock drift ([#871](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/871)) ([8bd9dba](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8bd9dbaf04ceaabdd1084d3e7869acc0c579b44e))
+* **deps:** update minor and patch dependencies ([#864](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/864)) ([8a4e471](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8a4e4710a8c83a0caba56c011d55dedcb555bc35))
+* **gui:** a Cancel that comes before the table has the job still stops it ([#848](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/848)) ([7a1e451](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7a1e45111b9105b0c6dfb43acd952501c9b8ded3))
+* **gui:** every text input is one field, centred in a 40 point box ([#840](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/840)) ([90e2235](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/90e22357a2a944390d166d0f65a4a40d23c1a738))
+* **gui:** the shell follows the demo's badges and toasts, and the pictures show the Nexus card ([#856](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/856)) ([239d961](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/239d961e8107b8c97e683ca79a0e21a4b7e58b26))
+* **gui:** Update all comes back once no job runs, and the failed-dialog test waits for its message ([#867](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/867)) ([17e184c](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/17e184c16d5d77118bebddc25b056ab3d9608b00))
+
 ## [0.9.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.8.0...v0.9.0) (2026-11-30)
 
 
