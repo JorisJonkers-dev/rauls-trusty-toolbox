@@ -12,7 +12,7 @@ use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_core::context::Context;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
-use raul_gui::store::Store;
+use raul_gui::store::{AppState, Store};
 use raul_ui_service::{Exec, InProcessExec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -59,7 +59,11 @@ impl Fixture {
             BaseBuilder::steam()
                 .exe_version([1, 4, 0, 525])
                 .write(&game);
-            write_file(&game, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+            write_file(
+                &game,
+                "Data/FalloutNV.esm",
+                &PluginBuilder::master().build(),
+            );
             for dlc in NV_DLC {
                 write_file(&game, &format!("Data/{dlc}"), b"synthetic");
             }
@@ -118,6 +122,8 @@ pub struct World {
     pub window: Option<Window>,
     /// The test situations the feature turned on (by their name in the feature file).
     pub situations: BTreeSet<String>,
+    /// The state the window opens with, when a step set one before the window opened (setup finished, a profile).
+    pub preset: Option<AppState>,
 }
 
 impl std::fmt::Debug for World {
@@ -137,7 +143,22 @@ impl World {
         }
         let game_found = !self.situations.contains("Game folder missing");
         let fixture = Fixture::new(game_found);
-        let state = Store::at(fixture.path("state").join("state.json"));
+        self.start(fixture, game_found);
+    }
+
+    /// Opens the window on `fixture`, on the state file the world keeps. A preset state (a finished setup) is written
+    /// first, and the game folder is configured as the wizard leaves it when the game was found.
+    fn start(&mut self, fixture: Fixture, game_found: bool) {
+        let path = fixture.path("state").join("state.json");
+        if let Some(preset) = self.preset.take() {
+            let mut store = Store::at(path.clone());
+            store.save(&preset);
+            if game_found {
+                let game = fixture.s("home/.local/share/Steam/steamapps/common/Fallout New Vegas");
+                fixture.raul(&["config", "set", "game.newvegas", &game]);
+            }
+        }
+        let state = Store::at(path);
         let jobs = Jobs::new(Arc::new(fixture.exec()))
             .with_context(fixture.context())
             .with_nexus(no_nexus());
@@ -150,6 +171,16 @@ impl World {
         harness.run_steps(8);
         self.world = Some(fixture);
         self.window = Some(Window { harness });
+    }
+
+    /// Closes the window and opens it again on the same world, as a reload of the page does: the state file carries
+    /// over.
+    pub fn reload(&mut self) {
+        self.win();
+        self.window = None;
+        let fixture = self.world.take().expect("the world is made");
+        let game_found = !self.situations.contains("Game folder missing");
+        self.start(fixture, game_found);
     }
 
     /// The window, which a step needs open.

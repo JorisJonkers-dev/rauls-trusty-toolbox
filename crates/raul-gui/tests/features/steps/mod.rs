@@ -4,6 +4,7 @@
 //! is on screen, or what the real `raul` command line wrote, and never a private field of the app.
 
 pub mod start;
+pub mod start_after;
 
 use super::world::World;
 use cucumber::{given, then, when};
@@ -22,7 +23,13 @@ impl World {
     /// Asserts a label or text on screen contains `text`.
     pub fn shows(&mut self, text: &str) {
         self.settle_frames();
-        if self.win().harness.query_by_label_contains(text).is_none() {
+        if self
+            .win()
+            .harness
+            .query_all_by_label_contains(text)
+            .next()
+            .is_none()
+        {
             let shown: Vec<String> = self
                 .win()
                 .harness
@@ -38,7 +45,11 @@ impl World {
     pub fn hides(&mut self, text: &str) {
         self.settle_frames();
         assert!(
-            self.win().harness.query_by_label_contains(text).is_none(),
+            self.win()
+                .harness
+                .query_all_by_label_contains(text)
+                .next()
+                .is_none(),
             "the window shows {text:?}, and it should not"
         );
     }
@@ -47,10 +58,14 @@ impl World {
     pub fn press(&mut self, label: &str) {
         self.settle_frames();
         let h = &mut self.win().harness;
-        if let Some(node) = h.query_by_label(label) {
+        // Where a label is on two controls (a row and its button), the last one drawn is the control.
+        if let Some(node) = h.query_all_by_label(label).last() {
             node.click();
         } else {
-            h.get_by_label_contains(label).click();
+            h.query_all_by_label_contains(label)
+                .next()
+                .unwrap_or_else(|| panic!("the window does not show {label:?}"))
+                .click();
         }
         self.settle_frames();
     }
@@ -70,7 +85,10 @@ impl World {
         for _ in 0..3 {
             let h = &mut self.win().harness;
             h.run_steps(4);
-            assert!(h.state_mut().wait_for_jobs(std::time::Duration::from_secs(60)));
+            assert!(
+                h.state_mut()
+                    .wait_for_jobs(std::time::Duration::from_secs(60))
+            );
         }
         self.win().harness.run_steps(4);
     }
@@ -114,7 +132,7 @@ fn only_action_is(w: &mut World, label: String) {
     w.hides("Next");
 }
 
-#[when(regex = r#"^I press "(.*)"$"#)]
+#[when(regex = r#"^I press "([^"]*)"$"#)]
 fn i_press(w: &mut World, label: String) {
     w.press(&label);
 }

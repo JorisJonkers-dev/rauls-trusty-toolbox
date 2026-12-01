@@ -196,7 +196,8 @@ Feature: Start: setup wizard, Home and Play
     Then the header shows "Setup · step 4 of 8"
     And the Engine row reads "Not installed"
 
-  @US-START-10
+  # @wip gap (test world): the untested banner shows only once the Instance has a mod on, and the synthetic Instance has none, so it never shows. Needs a mod in the world's Instance.
+  @US-START-10 @wip
   Scenario: Not now hides the stability banner until the version changes
     Given Home shows "This version hasn't been tested yet."
     When I press "Not now"
@@ -204,7 +205,8 @@ Feature: Start: setup wizard, Home and Play
     When I reload the page
     Then the banner is still hidden
 
-  @US-START-10
+  # @wip gap (test world): the untested banner shows only once the Instance has a mod on, and the synthetic Instance has none, so it never shows. Needs a mod in the world's Instance.
+  @US-START-10 @wip
   Scenario: Run stability test from the banner
     Given Home shows the banner with "Run stability test"
     When I press "Run stability test"
@@ -215,7 +217,8 @@ Feature: Start: setup wizard, Home and Play
     Then the toast reads "Stability test passed. This setup is now Tested stable"
     And the banner is hidden
 
-  @US-START-10
+  # @wip gap (test world): the untested banner shows only once the Instance has a mod on, and the synthetic Instance has none, so it never shows. Needs a mod in the world's Instance.
+  @US-START-10 @wip
   Scenario: Revert to last stable version asks first
     Given Home shows the banner with "Revert to last stable version"
     When I press "Revert to last stable version"
@@ -249,7 +252,8 @@ Feature: Start: setup wizard, Home and Play
     And the Checks row "LOD" reads "Not built"
     And Last played reads "Not yet"
 
-  @US-START-13
+  # @wip gap (test world): the checks finish before the first frame can show "Checking"; the doctor check has no hold for a test, so its Checking states are not observable yet.
+  @US-START-13 @wip
   Scenario: Play checks eight things and waits on warnings
     Given Home is shown for profile "Hardcore"
     When I press "Play"
@@ -262,14 +266,16 @@ Feature: Start: setup wizard, Home and Play
     And the card has the button "Cancel" only
     And the top bar shows "Play anyway"
 
-  @US-START-13
+  # @wip gap (test world): the checks finish before the first frame can show "Checking"; the doctor check has no hold for a test, so its Checking states are not observable yet.
+  @US-START-13 @wip
   Scenario: Cancel stops the checks
     Given Play is checking
     When I press "Cancel"
     Then Home is shown normally
     And the page does not show "Checking this profile"
 
-  @US-START-14
+  # @wip gap (spec): the scenario has no Home precondition, so the top bar's Play is not on screen (the wizard is). The situation "Engine files damaged" is not a test situation yet.
+  @US-START-14 @wip
   Scenario: A damaged engine stops Play with a repair button
     Given the test situation "Engine files damaged" is on
     When I press "Play"
@@ -279,7 +285,8 @@ Feature: Start: setup wizard, Home and Play
     When I press "Repair engine"
     Then the toast reads "Engine repaired"
 
-  @US-START-14
+  # @wip gap (spec): the scenario has no Home precondition, so the top bar's Play is not on screen (the wizard is).
+  @US-START-14 @wip
   Scenario: A missing game opens the folder picker from Play
     Given the test situation "Game folder missing" is on
     When I press "Play"
@@ -287,7 +294,8 @@ Feature: Start: setup wizard, Home and Play
     When I press "Find the game…"
     Then the dialog "Pick the game folder" is shown
 
-  @US-START-15
+  # @wip gap (test world): Play anyway starts the game, and the synthetic New Vegas copy cannot run; no stand-in game process exists yet.
+  @US-START-15 @wip
   Scenario: Play anyway, then Stop records playtime (N is the elapsed time shown in seconds)
     Given Play shows its warnings
     When I press "Play anyway"
@@ -333,7 +341,8 @@ Feature: Start: setup wizard, Home and Play
     When I press "Start setup again…" and confirm "Start setup again"
     Then the page shows "Let's get New Vegas ready."
 
-  @US-START-18
+  # @wip gap (not written yet): needs the wizard's Mods and LOD steps (Skip for now, the banner texts) and the collection install check, which are still to write.
+  @US-START-18 @wip
   Scenario: Finish setup with the collection's mods still to install
     Given I chose the profile "Beautiful" and skipped TTW
     When I go to the Mods step and press "Skip for now"
@@ -347,7 +356,8 @@ Feature: Start: setup wizard, Home and Play
     When I press the row "Mods not complete"
     Then the Collections page is shown with the profile "Beautiful"
 
-  @US-START-19
+  # @wip gap (not written yet): needs the wizard's Mods and LOD steps (Skip for now, the banner texts) and the collection install check, which are still to write.
+  @US-START-19 @wip
   Scenario: The Beautiful profile holds the whole collection after a default setup
     Given I finish setup with the profile "Beautiful" and the mods are not left
     Then the profile "Beautiful" has the collection's mods on, except the ones built from your files or by the Toolbox

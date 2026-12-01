@@ -224,6 +224,8 @@ fn search_field(ui: &mut egui::Ui, t: &Tokens, query: &mut String) {
             )
             .desired_width(width),
         );
+        // The field's name for the accessibility tree: the hint is only drawn, so a reader would not find it.
+        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, PLACEHOLDER));
         edit.request_focus();
     });
 }
