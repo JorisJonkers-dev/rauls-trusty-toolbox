@@ -6,6 +6,7 @@
 //! for the window (`Store::at`). Nothing reaches the owner's home, data folders or keychain: the Nexus key store is the
 //! stub of `common`, and the run log is switched off.
 
+use super::steps::start_jobs;
 use crate::common::no_nexus;
 use egui_kittest::Harness;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
@@ -13,7 +14,8 @@ use raul_core::context::Context;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
 use raul_gui::store::Store;
-use raul_ui_service::{Exec, InProcessExec};
+use raul_ui_model::pages::setup::Step;
+use raul_ui_service::{Exec, Hold, InProcessExec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +25,14 @@ use std::time::Duration;
 pub struct Fixture {
     root: TempDir,
 }
+
+/// The Steam folder inside the synthetic home, where the platform's game search looks for it (`raul`'s detection
+/// reads the Steam folder of each platform, and only that one).
+pub const STEAM: &str = if cfg!(target_os = "macos") {
+    "Library/Application Support/Steam"
+} else {
+    ".local/share/Steam"
+};
 
 /// The DLC of a New Vegas copy that reads as all found (the Game step's "all DLC found").
 const NV_DLC: [&str; 9] = [
@@ -45,10 +55,10 @@ impl Fixture {
             root: TempDir::new("gui-features"),
         };
         if game_found {
-            let library = f.path("home/.local/share/Steam");
+            let library = f.path(&format!("home/{STEAM}"));
             write_file(
                 &f.path("home"),
-                ".local/share/Steam/steamapps/libraryfolders.vdf",
+                &format!("{STEAM}/steamapps/libraryfolders.vdf"),
                 format!(
                     "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
                     library.display()
@@ -118,6 +128,10 @@ pub struct World {
     pub window: Option<Window>,
     /// The test situations the feature turned on (by their name in the feature file).
     pub situations: BTreeSet<String>,
+    /// The wizard step the window opens on, once a Given step put the window there (the setup is then started).
+    pub at_step: Option<Step>,
+    /// Holds the TTW install where its first progress line is written, so a step acts while it stands still.
+    pub ttw_hold: Option<Arc<Hold>>,
 }
 
 impl std::fmt::Debug for World {
@@ -137,19 +151,35 @@ impl World {
         }
         let game_found = !self.situations.contains("Game folder missing");
         let fixture = Fixture::new(game_found);
+        start_jobs::prepare(&fixture, &self.situations, self.at_step);
+        let hold = Hold::at(start_jobs::TTW_HOLD);
         let state = Store::at(fixture.path("state").join("state.json"));
+        let home = fixture.path("home");
         let jobs = Jobs::new(Arc::new(fixture.exec()))
             .with_context(fixture.context())
-            .with_nexus(no_nexus());
+            .with_nexus(no_nexus())
+            .holding_ttw(Arc::clone(&hold));
         let mut harness = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(move |cc| {
                 raul_gui::set_up(&cc.egui_ctx);
-                App::new(jobs).with_store(state, &cc.egui_ctx)
+                let mut app = App::new(jobs).with_store(state, &cc.egui_ctx);
+                // The Downloads folder of the synthetic home, never the owner's.
+                app.shell_mut().home = Some(home);
+                app
             });
         harness.run_steps(8);
         self.world = Some(fixture);
+        self.ttw_hold = Some(hold);
         self.window = Some(Window { harness });
+    }
+
+    /// Drops the window and its world, so the next step that needs the window opens it again on the situations and
+    /// the wizard step set now. A Given step that changes the world after the window opened uses this.
+    pub fn reopen(&mut self) {
+        self.window = None;
+        self.world = None;
+        self.ttw_hold = None;
     }
 
     /// The window, which a step needs open.

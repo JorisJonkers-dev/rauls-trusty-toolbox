@@ -4,6 +4,7 @@
 //! is on screen, or what the real `raul` command line wrote, and never a private field of the app.
 
 pub mod start;
+pub mod start_jobs;
 
 use super::world::World;
 use cucumber::{given, then, when};
@@ -19,18 +20,26 @@ pub fn quoted(list: &str) -> Vec<String> {
 }
 
 impl World {
-    /// Asserts a label or text on screen contains `text`.
+    /// Asserts a label or text on screen contains `text`. A page shows what a job wrote a moment after the job ends
+    /// (a file watcher, a toast), so the window is given a few seconds to show it.
     pub fn shows(&mut self, text: &str) {
         self.settle_frames();
-        if self.win().harness.query_by_label_contains(text).is_none() {
-            let shown: Vec<String> = self
-                .win()
-                .harness
-                .query_all_by_label_contains("")
-                .filter_map(|n| n.accesskit_node().label())
-                .take(60)
-                .collect();
-            panic!("the window does not show {text:?}; it shows {shown:?}");
+        let start = std::time::Instant::now();
+        loop {
+            let h = &mut self.win().harness;
+            h.run_steps(2);
+            if h.query_all_by_label_contains(text).next().is_some() {
+                return;
+            }
+            if start.elapsed() > std::time::Duration::from_secs(10) {
+                let shown: Vec<String> = h
+                    .query_all_by_label_contains("")
+                    .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
+                    .take(80)
+                    .collect();
+                panic!("the window does not show {text:?}; it shows {shown:?}");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 
@@ -38,19 +47,28 @@ impl World {
     pub fn hides(&mut self, text: &str) {
         self.settle_frames();
         assert!(
-            self.win().harness.query_by_label_contains(text).is_none(),
+            self.win()
+                .harness
+                .query_all_by_label_contains(text)
+                .next()
+                .is_none(),
             "the window shows {text:?}, and it should not"
         );
     }
 
-    /// Clicks the button or control labelled `label`, exactly when there is one, else the one that contains it.
+    /// Clicks the button or control labelled `label`: the one labelled exactly, else the first that contains it. When
+    /// several have the label (a Find on each row), the last one on the page: the rows that a feature names come
+    /// after the rows above them.
     pub fn press(&mut self, label: &str) {
         self.settle_frames();
         let h = &mut self.win().harness;
-        if let Some(node) = h.query_by_label(label) {
+        let exact: Vec<_> = h.query_all_by_label(label).collect();
+        if let Some(node) = exact.last() {
             node.click();
         } else {
-            h.get_by_label_contains(label).click();
+            let contains: Vec<_> = h.query_all_by_label_contains(label).collect();
+            assert!(!contains.is_empty(), "no button or control labelled {label:?}");
+            contains.last().expect("one").click();
         }
         self.settle_frames();
     }
@@ -66,13 +84,23 @@ impl World {
     }
 
     /// Draws frames and lets the window's jobs end, so what the last step did, and what the window started, shows.
+    /// A TTW install held at its line (see `start_jobs`) is not waited for: it ends when the feature lets it.
     pub fn settle_frames(&mut self) {
         for _ in 0..3 {
+            if self.ttw_held() {
+                self.win().harness.run_steps(4);
+                continue;
+            }
             let h = &mut self.win().harness;
             h.run_steps(4);
             assert!(h.state_mut().wait_for_jobs(std::time::Duration::from_secs(60)));
         }
         self.win().harness.run_steps(4);
+    }
+
+    /// Whether the TTW install stands at its held line.
+    pub fn ttw_held(&self) -> bool {
+        self.ttw_hold.as_ref().is_some_and(|h| h.is_parked())
     }
 }
 
@@ -84,6 +112,10 @@ fn demo_open(_w: &mut World) {
 #[given(regex = r#"^the test situation "(.*)" is on$"#)]
 fn situation_on(w: &mut World, name: String) {
     w.situations.insert(name);
+    // A window that is open has its world already: the next step opens it again on the situation.
+    if w.window.is_some() {
+        w.reopen();
+    }
 }
 
 #[then(regex = r#"^the header shows "(.*)"$"#)]
@@ -91,9 +123,22 @@ fn header_shows(w: &mut World, text: String) {
     w.shows(&text);
 }
 
-#[then(regex = r#"^the (.+) row (?:shows|reads) "(.*)"$"#)]
-fn row_shows(w: &mut World, _row: String, text: String) {
-    w.shows(&text);
+/// The text a row of a page shows for a text the feature writes. The demo writes a Windows path of its own
+/// (`C:\Users\Player\Downloads\...`); the app shows the path of the machine the test runs on, so the check is the
+/// part of the path the demo and the app share: the folder and the file name.
+pub fn file_text(text: &str) -> String {
+    match text.strip_prefix(r"C:\Users\Player\") {
+        Some(rest) => rest.replace('\\', "/"),
+        None => text.to_owned(),
+    }
+}
+
+/// `the Engine row reads "Not installed"`; a row can name several texts: `the row reads "Found" and "Install"`.
+#[then(regex = r#"^the (.+) row (?:shows|reads) (.+)$"#)]
+fn row_shows(w: &mut World, _row: String, texts: String) {
+    for text in quoted(&texts) {
+        w.shows(&file_text(&text));
+    }
 }
 
 #[then(regex = r#"^the page shows "(.*)"$"#)]
