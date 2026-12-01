@@ -241,4 +241,13 @@ mod tests {
         assert!(f.save && f.all_enabled && !f.json);
         assert!(parse(&["x".to_owned(), "--fast".to_owned()]).is_err());
     }
+
+    #[test]
+    fn a_saved_collection_reads_back_as_the_same_mod_list() {
+        let list = saved_list(&revision(), false);
+        let text = list.to_text();
+        let back =
+            raul_modlist::ModList::parse(&text).expect("the saved text parses as a Mod list");
+        assert_eq!(back, list);
+    }
 }

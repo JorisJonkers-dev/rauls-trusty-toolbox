@@ -667,7 +667,8 @@ impl App {
         if ctx.egui_wants_keyboard_input() || self.dialogs.is_open() || self.overlays.is_open() {
             return;
         }
-        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`).
+        // One key per page, in the sidebar order that `PageId::ALL` gives (see `PageId::key`): 1 to 9; a page past
+        // the ninth has none.
         let keys = [
             egui::Key::Num1,
             egui::Key::Num2,

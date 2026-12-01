@@ -90,15 +90,22 @@ impl PageId {
         }
     }
 
-    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order,
-    /// so a page added to the list takes the next number and the others do not move.
+    /// The number key that opens it: its place in the sidebar order (`ALL`), counted from 1. Keys follow the order, so
+    /// a page added to the list takes the next number and the others do not move. A page past the ninth has no number
+    /// key and gives 0.
     pub fn key(self) -> u8 {
         let index = PageId::ALL.iter().position(|p| *p == self).unwrap_or(0);
-        u8::try_from(index + 1).unwrap_or(u8::MAX)
+        match u8::try_from(index + 1) {
+            Ok(n) if n <= 9 => n,
+            _ => 0,
+        }
     }
 
     /// The page a number key opens.
     pub fn from_key(key: u8) -> Option<PageId> {
+        if key == 0 {
+            return None;
+        }
         PageId::ALL.into_iter().find(|p| p.key() == key)
     }
 
@@ -190,8 +197,12 @@ mod tests {
     #[test]
     fn keys_open_the_pages_in_sidebar_order() {
         for (i, page) in PageId::ALL.into_iter().enumerate() {
-            assert_eq!(usize::from(page.key()), i + 1);
-            assert_eq!(PageId::from_key(page.key()), Some(page));
+            if i < 9 {
+                assert_eq!(usize::from(page.key()), i + 1);
+                assert_eq!(PageId::from_key(page.key()), Some(page));
+            } else {
+                assert_eq!(page.key(), 0, "a page past the ninth has no number key");
+            }
         }
         assert_eq!(PageId::from_key(0), None);
         assert_eq!(PageId::from_key(10), None);
@@ -205,6 +216,7 @@ mod tests {
             [
                 Group::Play,
                 Group::Play,
+                Group::Mods,
                 Group::Mods,
                 Group::Mods,
                 Group::Mods,
