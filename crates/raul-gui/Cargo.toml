@@ -104,7 +104,9 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
 # The toolkit (ADR-0012): glow renders with OpenGL, which software rendering covers on a machine with no GPU.
-eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+# `clipboard` lets Cmd/Ctrl+C and the "Copy details" buttons reach the system clipboard; `links` opens web links in the
+# browser. Without them both silently do nothing.
+eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
 # The native file and folder dialogs (MIT). On Linux they go through the XDG desktop portal over D-Bus, so there is no
 # GTK to build or ship; on Windows and macOS they are the system dialogs.
 rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal"] }
