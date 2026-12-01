@@ -45,6 +45,9 @@ pub struct Dialog {
     pub error: Option<ErrorText>,
     /// The name field of a name dialog; its action stays disabled while the name is not acceptable.
     pub name: Option<NameField>,
+    /// Rows drawn under the text, each a label with a tag at its end (the demo's dialog rows, e.g. "This version"
+    /// with a red "Deleted").
+    pub tag_rows: Vec<(String, String)>,
 }
 
 /// The text field of a name dialog (F-OVERLAY-02): the value being typed and what it is checked against.
@@ -99,6 +102,7 @@ impl Dialog {
             busy: false,
             error: None,
             name: None,
+            tag_rows: Vec::new(),
         }
     }
 
@@ -142,6 +146,13 @@ impl Dialog {
         self
     }
 
+    /// The same dialog with a row of `label` and a red `tag` under its text.
+    #[must_use]
+    pub fn with_tag_row(mut self, label: impl Into<String>, tag: impl Into<String>) -> Dialog {
+        self.tag_rows.push((label.into(), tag.into()));
+        self
+    }
+
     /// The same dialog with a destructive action.
     #[must_use]
     pub fn danger(mut self) -> Dialog {
@@ -168,6 +179,20 @@ pub struct Dialogs {
     names: Vec<(&'static str, String)>,
     /// Whether the open dialog still has to put the keyboard focus on its name field.
     focus_pending: bool,
+}
+
+/// The rows of a dialog that carry a red tag at their end, such as "This version" with "Deleted".
+fn tag_rows(ui: &mut egui::Ui, rows: &[(String, String)]) {
+    for (label, tag) in rows {
+        crate::widgets::Row {
+            title: label,
+            sub: None,
+            selected: false,
+        }
+        .show(ui, |ui| {
+            crate::widgets::tag(ui, crate::widgets::Tone::Err, tag);
+        });
+    }
 }
 
 impl Dialogs {
@@ -284,6 +309,7 @@ impl Dialogs {
                         );
                     }
                 }
+                tag_rows(ui, &dialog.tag_rows);
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(action) = &dialog.action {

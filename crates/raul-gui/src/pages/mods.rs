@@ -109,10 +109,6 @@ crate::texts!(TEXTS {
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
     INSTALLED_TOAST = "Installed {name}";
     INSTALL_UNDONE = "Took back installing {name}.";
-    VERSIONS_SECTION = "Versions";
-    VERSIONS_COUNTS = "{n} Mods installed, {e} on";
-    VERSIONS_NONE = "No Mods are installed yet.";
-    VERSIONS_NOTE = "A Mod's own version is not read from its folder, and no earlier versions of the setup are kept yet, so there is nothing to revert to here. Undo takes back the last change to the mod list.";
     MOVE_UP = "Up";
     MOVE_DOWN = "Down";
     MOVE_HOVER = "A higher place wins file conflicts with the Mods below it.";
@@ -1031,30 +1027,6 @@ impl Mods {
         );
     }
 
-    /// Undo for the last change of the list, with what it would take back; not shown when there is nothing to undo.
-    fn undo_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        let Some(line) = self.state.undo.clone() else {
-            return;
-        };
-        let can = !self.state.busy();
-        let mut clicked = false;
-        ui.horizontal_wrapped(|ui| {
-            clicked = ui
-                .add_enabled_ui(can, |ui| {
-                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
-                })
-                .inner
-                .on_hover_text(UNDO_HOVER)
-                .on_hover_text(undo_command(instance).shown())
-                .clicked();
-            ui.add(egui::Label::new(RichText::new(&line).color(t.muted.color())).wrap());
-        });
-        ui.add_space(8.0);
-        if clicked {
-            self.run(cx, Job::Undo);
-        }
-    }
-
     /// The Mods as the groups model sees them. `changeable` keeps only the ones a switch can turn on or off; a
     /// search or a filter leaves out separators.
     fn model_rows(&self, changeable: bool) -> Vec<ModRow> {
@@ -1205,30 +1177,6 @@ impl Mods {
         self.test
             .stability
             .is_known_stable(&raul_core::stability::signature(&self.setup()))
-    }
-
-    /// The Versions tab: what is real. The installed Mods and their count, and Undo; the Profile's earlier versions and
-    /// a Mod's own version are not recorded anywhere yet, and nothing is invented for them.
-    fn versions_tab(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let Some(instance) = self.state.instance.clone() else {
-            ui.label(NO_INSTANCE);
-            return;
-        };
-        widgets::section_header(ui, VERSIONS_SECTION);
-        let line = if self.state.mods.is_empty() {
-            VERSIONS_NONE.to_owned()
-        } else {
-            VERSIONS_COUNTS
-                .replace("{n}", &self.state.mod_count().to_string())
-                .replace("{e}", &self.state.enabled_count().to_string())
-        };
-        widgets::card(ui, |ui| {
-            ui.label(line);
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(VERSIONS_NOTE).color(t.muted.color())).wrap());
-        });
-        ui.add_space(12.0);
-        self.undo_row(ui, cx, t, &instance);
     }
 
     /// The toolbar row: the search field and the filter (`blocks::search_bar`).
@@ -2832,10 +2780,6 @@ impl Page for Mods {
                 self.state.instance.clone().as_deref(),
                 profile.as_deref(),
             );
-            return;
-        }
-        if self.test.state.tab == Tab::Versions {
-            self.versions_tab(ui, cx, &t);
             return;
         }
         if self.test.state.tab == Tab::ModLists {

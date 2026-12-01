@@ -12,6 +12,14 @@ use serde::{Deserialize, Serialize};
 
 /// Free space below which the Toolbox storage check warns (the demo's 20 GB).
 pub const LOW_STORAGE_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+/// One gibibyte, the unit the storage check reads in.
+const GIB: u64 = 1024 * 1024 * 1024;
+/// What the game files check says while there is no game folder to check.
+pub const GAME_FILES_NEED_GAME: &str = "Requires the game folder";
+/// The distant land reason when it was never built (the Doctor says "Not built" for it).
+pub const LOD_NOT_BUILT: &str = "Far away looks flat";
+/// The Tale of Two Wastelands reason when it is added (the Doctor says "Installed" for it).
+pub const TTW_ADDED: &str = "Added";
 /// A load order with more plugins than this warns (the engine's limit is 255).
 pub const PLUGIN_WARN_ABOVE: usize = 230;
 /// The engine's plugin limit.
@@ -41,6 +49,27 @@ pub enum EngineState {
         /// How many files changed.
         files_changed: usize,
     },
+}
+
+/// The game's files, as the install check sees them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GameFiles {
+    /// Every file is as installed.
+    Intact,
+    /// Some files changed.
+    Changed {
+        /// How many files changed.
+        files_changed: usize,
+    },
+}
+
+/// Whether the script extender is in place. The engine carries it, so it is missing only when the engine is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScriptExtenders {
+    /// Built into the engine.
+    BuiltIn,
+    /// Not there.
+    Missing,
 }
 
 /// Tale of Two Wastelands, from the profile's point of view.
@@ -108,6 +137,12 @@ pub struct SetupState {
     pub storage_free_bytes: Option<u64>,
     /// The engine.
     pub engine: EngineState,
+    /// The engine's version, when known (shown beside its status).
+    pub engine_version: Option<String>,
+    /// The game's files.
+    pub game_files: GameFiles,
+    /// The script extender.
+    pub script_extenders: ScriptExtenders,
     /// Tale of Two Wastelands.
     pub ttw: TtwState,
     /// Mods in the profile.
@@ -128,6 +163,10 @@ pub struct SetupState {
     pub stable: bool,
     /// Whether a newer Toolbox is available.
     pub update_available: bool,
+    /// The Toolbox's own version, when known.
+    pub toolbox_version: Option<String>,
+    /// The newest Toolbox version, when known.
+    pub toolbox_newest: Option<String>,
 }
 
 impl Default for SetupState {
@@ -137,6 +176,9 @@ impl Default for SetupState {
             game: GameState::Found,
             storage_free_bytes: None,
             engine: EngineState::Ok,
+            engine_version: None,
+            game_files: GameFiles::Intact,
+            script_extenders: ScriptExtenders::BuiltIn,
             ttw: TtwState::NotUsed,
             mods_total: 0,
             mods_on: 0,
@@ -147,6 +189,8 @@ impl Default for SetupState {
             lod: LodState::UpToDate,
             stable: true,
             update_available: false,
+            toolbox_version: None,
+            toolbox_newest: None,
         }
     }
 }
@@ -300,8 +344,12 @@ pub enum Area {
 pub enum CheckId {
     /// The game folder.
     Game,
+    /// The game's files are as installed.
+    GameFiles,
     /// Toolbox storage.
     Storage,
+    /// The script extender.
+    ScriptExtenders,
     /// The engine.
     Engine,
     /// Tale of Two Wastelands.
@@ -379,15 +427,53 @@ pub fn checks(state: &SetupState) -> Vec<Check> {
         ),
     });
 
+    out.push(match state.game_files {
+        _ if state.game == GameState::NotFound => chk(
+            Id::GameFiles,
+            Area::Doctor,
+            Level::Ok,
+            0,
+            GAME_FILES_NEED_GAME,
+        ),
+        GameFiles::Intact => chk(Id::GameFiles, Area::Doctor, Level::Ok, 0, "Intact"),
+        GameFiles::Changed { files_changed } => chk(
+            Id::GameFiles,
+            Area::Doctor,
+            Level::Fail,
+            1,
+            format!("{} changed", plural(files_changed, "game file")),
+        ),
+    });
+
     out.push(match state.storage_free_bytes {
-        Some(b) if b < LOW_STORAGE_BYTES => {
-            chk(Id::Storage, Area::Settings, Level::Warn, 1, "Low on space")
+        Some(b) => {
+            let level = if b < LOW_STORAGE_BYTES {
+                Level::Warn
+            } else {
+                Level::Ok
+            };
+            chk(
+                Id::Storage,
+                Area::Settings,
+                level,
+                usize::from(level == Level::Warn),
+                format!("{} GB free", b / GIB),
+            )
         }
-        _ => chk(Id::Storage, Area::Settings, Level::Ok, 0, "OK"),
+        None => chk(Id::Storage, Area::Settings, Level::Ok, 0, "OK"),
     });
 
     out.push(match state.engine {
-        EngineState::Ok => chk(Id::Engine, Area::System, Level::Ok, 0, "OK"),
+        EngineState::Ok => chk(
+            Id::Engine,
+            Area::System,
+            Level::Ok,
+            0,
+            state
+                .engine_version
+                .as_ref()
+                .map_or_else(|| "OK".to_string(), |v| format!("{v} · OK")),
+        ),
         EngineState::Damaged { files_changed } => chk(
             Id::Engine,
             Area::System,
@@ -400,7 +486,7 @@ pub fn checks(state: &SetupState) -> Vec<Check> {
     out.push(match state.ttw {
         TtwState::NotUsed => chk(Id::Ttw, Area::Mods, Level::Ok, 0, "Not used"),
         TtwState::NotAdded => chk(Id::Ttw, Area::Mods, Level::Warn, 1, "This profile uses TTW"),
-        TtwState::Added => chk(Id::Ttw, Area::Mods, Level::Ok, 0, "Added"),
+        TtwState::Added => chk(Id::Ttw, Area::Mods, Level::Ok, 0, TTW_ADDED),
     });
 
     let attention = state.mods_attention.len();
@@ -475,10 +561,27 @@ pub fn checks(state: &SetupState) -> Vec<Check> {
         )
     });
 
+    out.push(match state.script_extenders {
+        ScriptExtenders::BuiltIn => chk(
+            Id::ScriptExtenders,
+            Area::Doctor,
+            Level::Ok,
+            0,
+            "Built into the engine",
+        ),
+        ScriptExtenders::Missing => chk(
+            Id::ScriptExtenders,
+            Area::Doctor,
+            Level::Fail,
+            1,
+            "Not found",
+        ),
+    });
+
     out.push(match state.lod {
         LodState::UpToDate => chk(Id::Lod, Area::Lod, Level::Ok, 0, "Up to date"),
         LodState::Building => chk(Id::Lod, Area::Lod, Level::Ok, 0, "Building"),
-        LodState::NotBuilt => chk(Id::Lod, Area::Lod, Level::Warn, 1, "Far away looks flat"),
+        LodState::NotBuilt => chk(Id::Lod, Area::Lod, Level::Warn, 1, LOD_NOT_BUILT),
         LodState::StaleQuality => chk(Id::Lod, Area::Lod, Level::Warn, 1, "Quality changed"),
         LodState::StaleMods => chk(
             Id::Lod,
@@ -504,7 +607,17 @@ pub fn checks(state: &SetupState) -> Vec<Check> {
     out.push(if state.update_available {
         chk(Id::Update, Area::System, Level::Ok, 1, "Update available")
     } else {
-        chk(Id::Update, Area::System, Level::Ok, 0, "Up to date")
+        let version = state
+            .toolbox_newest
+            .as_ref()
+            .or(state.toolbox_version.as_ref());
+        chk(
+            Id::Update,
+            Area::System,
+            Level::Ok,
+            0,
+            version.map_or_else(|| "Up to date".to_string(), |v| format!("{v} · newest")),
+        )
     });
 
     out
@@ -547,7 +660,7 @@ fn tip(c: &Check) -> String {
 ///   orange. The plugin count warning is not counted (it is a Doctor item).
 /// * LOD: 1 when not built or out of date; orange.
 /// * System: icon-only "Update available".
-/// * Doctor: failures, else warnings, over all checks; only when `doctor_ran`.
+/// * Doctor: failures, else warnings, over the Doctor's items; only when `doctor_ran`.
 #[must_use]
 pub fn badges(checks: &[Check], doctor_ran: bool) -> Vec<Badge> {
     let mut out = Vec::new();
@@ -606,8 +719,13 @@ pub fn badges(checks: &[Check], doctor_ran: bool) -> Vec<Badge> {
     }
 
     if doctor_ran {
-        let fails = checks.iter().filter(|c| c.level == Level::Fail).count();
-        let warns = checks.iter().filter(|c| c.level == Level::Warn).count();
+        // Only the items the Doctor lists count, so the badge never names a problem the page does not show.
+        let listed: Vec<&Check> = doctor_groups(checks)
+            .into_iter()
+            .flat_map(|(_, items)| items)
+            .collect();
+        let fails = listed.iter().filter(|c| c.level == Level::Fail).count();
+        let warns = listed.iter().filter(|c| c.level == Level::Warn).count();
         if fails > 0 {
             out.push(Badge {
                 area: Area::Doctor,
@@ -669,25 +787,42 @@ pub fn play_verdict(checks: &[Check]) -> PlayVerdict {
     }
 }
 
-/// The Doctor's groups (F-DOCTOR-02), each with its checks.
+/// The Doctor's groups in the demo's order and names (F-DOCTOR-02), each with the checks it lists in that order.
+/// The Mods check is not one of them: the Installed page shows it.
+const DOCTOR_GROUPS: [(&str, &[CheckId]); 4] = [
+    (
+        "Game and storage",
+        &[CheckId::Game, CheckId::GameFiles, CheckId::Storage],
+    ),
+    ("Engine and Toolbox", &[CheckId::Engine, CheckId::Update]),
+    (
+        "Mods and plugins",
+        &[
+            CheckId::MissingMasters,
+            CheckId::LoadOrder,
+            CheckId::PluginCount,
+            CheckId::ScriptExtenders,
+        ],
+    ),
+    (
+        "This profile",
+        &[CheckId::Lod, CheckId::ModSetup, CheckId::Ttw],
+    ),
+];
+
+/// The Doctor's groups (F-DOCTOR-02), each with its checks, in the order of [`DOCTOR_GROUPS`].
 #[must_use]
 pub fn doctor_groups(checks: &[Check]) -> Vec<(&'static str, Vec<&Check>)> {
-    use CheckId as Id;
-    let group = |name, ids: &[Id]| {
-        (
-            name,
-            checks.iter().filter(|c| ids.contains(&c.id)).collect(),
-        )
-    };
-    vec![
-        group("Game folder and files", &[Id::Game, Id::Storage]),
-        group("Engine and Toolbox", &[Id::Engine, Id::Update]),
-        group(
-            "Masters, load order and plugins",
-            &[Id::Mods, Id::MissingMasters, Id::LoadOrder, Id::PluginCount],
-        ),
-        group("LOD, mod setup and TTW", &[Id::Lod, Id::ModSetup, Id::Ttw]),
-    ]
+    DOCTOR_GROUPS
+        .iter()
+        .map(|(name, ids)| {
+            let items = ids
+                .iter()
+                .filter_map(|id| checks.iter().find(|c| c.id == *id))
+                .collect();
+            (*name, items)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -961,11 +1096,118 @@ mod tests {
     }
 
     #[test]
-    fn doctor_groups_cover_every_check_once() {
+    fn doctor_groups_cover_every_listed_check_once_in_the_demos_order() {
         let l = checks(&SetupState::default());
         let groups = doctor_groups(&l);
-        assert_eq!(groups.len(), 4);
-        assert_eq!(groups.iter().map(|(_, g)| g.len()).sum::<usize>(), l.len());
+        let names: Vec<&str> = groups.iter().map(|(n, _)| *n).collect();
+        assert_eq!(
+            names,
+            [
+                "Game and storage",
+                "Engine and Toolbox",
+                "Mods and plugins",
+                "This profile"
+            ]
+        );
+        let ids: Vec<CheckId> = groups
+            .iter()
+            .flat_map(|(_, g)| g.iter().map(|c| c.id))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                CheckId::Game,
+                CheckId::GameFiles,
+                CheckId::Storage,
+                CheckId::Engine,
+                CheckId::Update,
+                CheckId::MissingMasters,
+                CheckId::LoadOrder,
+                CheckId::PluginCount,
+                CheckId::ScriptExtenders,
+                CheckId::Lod,
+                CheckId::ModSetup,
+                CheckId::Ttw,
+            ]
+        );
+        assert!(!ids.contains(&CheckId::Mods));
+    }
+
+    #[test]
+    fn game_files_follow_the_game_folder_and_the_install_check() {
+        let none = with(|s| s.game = GameState::NotFound);
+        let c = get(&none, CheckId::GameFiles);
+        assert_eq!(
+            (c.level, c.reason.as_str()),
+            (Level::Ok, GAME_FILES_NEED_GAME)
+        );
+        let intact = with(|_| {});
+        assert_eq!(get(&intact, CheckId::GameFiles).reason, "Intact");
+        let changed = with(|s| {
+            s.game_files = GameFiles::Changed { files_changed: 2 };
+        });
+        let c = get(&changed, CheckId::GameFiles);
+        assert_eq!((c.level, c.count), (Level::Fail, 1));
+        assert_eq!(c.reason, "2 game files changed");
+        assert!(badge_of(&changed, Area::Doctor).is_none());
+        assert_eq!(
+            play_verdict(&changed),
+            PlayVerdict::Blocked(vec![c.clone()])
+        );
+    }
+
+    #[test]
+    fn script_extenders_are_built_in_or_missing() {
+        let built = with(|_| {});
+        let c = get(&built, CheckId::ScriptExtenders);
+        assert_eq!(
+            (c.level, c.reason.as_str()),
+            (Level::Ok, "Built into the engine")
+        );
+        let missing = with(|s| s.script_extenders = ScriptExtenders::Missing);
+        let c = get(&missing, CheckId::ScriptExtenders);
+        assert_eq!((c.level, c.count), (Level::Fail, 1));
+        assert_eq!(c.area, Area::Doctor);
+    }
+
+    #[test]
+    fn engine_and_toolbox_show_their_versions_when_known() {
+        let l = with(|s| {
+            s.engine_version = Some("0.24.0".into());
+            s.toolbox_version = Some("0.5.0".into());
+            s.toolbox_newest = Some("0.6.0".into());
+        });
+        assert_eq!(get(&l, CheckId::Engine).reason, "0.24.0 · OK");
+        assert_eq!(get(&l, CheckId::Update).reason, "0.6.0 · newest");
+        let newer = with(|s| {
+            s.update_available = true;
+            s.toolbox_version = Some("0.5.0".into());
+        });
+        let u = get(&newer, CheckId::Update);
+        assert_eq!(
+            (u.level, u.count, u.reason.as_str()),
+            (Level::Ok, 1, "Update available")
+        );
+        let unknown = with(|_| {});
+        assert_eq!(get(&unknown, CheckId::Update).reason, "Up to date");
+    }
+
+    #[test]
+    fn doctor_badge_counts_only_the_items_the_doctor_lists() {
+        let mods = with(|s| {
+            s.mods_attention = vec![ModAttention {
+                name: "A".into(),
+                reason: ModReason::Other("broken".into()),
+            }];
+        });
+        assert_eq!(get(&mods, CheckId::Mods).level, Level::Warn);
+        assert!(badges(&mods, true).iter().all(|b| b.area != Area::Doctor));
+        let script = with(|s| s.script_extenders = ScriptExtenders::Missing);
+        let b = badges(&script, true)
+            .into_iter()
+            .find(|b| b.area == Area::Doctor)
+            .unwrap();
+        assert_eq!((b.count, b.level), (1, Level::Fail));
     }
 
     #[test]

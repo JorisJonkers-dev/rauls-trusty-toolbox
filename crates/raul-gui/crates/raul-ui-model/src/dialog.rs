@@ -189,6 +189,8 @@ pub enum Named {
     Profile,
     /// A group of mods.
     Group,
+    /// A saved version of a Profile.
+    Version,
 }
 
 impl NameError {
@@ -199,6 +201,7 @@ impl NameError {
         match (self, named) {
             (Self::Duplicate, Named::Profile) => Some("A profile with that name exists."),
             (Self::Duplicate, Named::Group) => Some("A group with that name exists."),
+            (Self::Duplicate, Named::Version) => Some("A version with that name exists."),
             (Self::Empty | Self::TooLong, _) => None,
         }
     }
