@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796096847796,
+  "lastUpdate": 1796100175078,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19060,6 +19060,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.61799,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a0bf82068864d7c5aa02abbe1875d0db54047cac",
+          "message": "feat(gui): the Game settings page follows the demo, with the INI files view and one controller per option (#865)\n\n* feat(gui): the Game settings page follows the demo, with the INI files view and one controller per option\n\nThe Play group gets a Game settings page (demo pictures 141 to 148): five cards of options, one set for every\nProfile, written into the game's INI files on Save changes. Each option row folds open, and \"Edit in the INI file\ninstead\" hands the option to its INI text: its control turns off, the row says \"Edited in INI\", and turning it\nback asks first. The INI files tab lists Fallout.ini, FalloutPrefs.ini and FalloutCustom.ini in three groups\n(edited in INI, set in Options, other lines).\n\n- raul-core: the options and the INI lines each writes (`OPTIONS`, ADR 0029's per-key table). Resolution is in\n  FalloutPrefs.ini, the frame rate cap is `Display:iFrameLimit` in Fallout.ini, and the sensitivity key is\n  `fMouseHeadingSensitivity` (ADR 0030). iAdapter and bBorderless are shown read only and never written.\n- raul-cli: `raul game show|set`, with `--all-profiles` for the Save changes write.\n- raul-ui-model: the toolkit-free page state and the command builders; it does not depend on raul-core.\n- raul-ui-service: the `game` command runs in process.\n- The per-profile game display card is removed from Settings and the older display page is gone.\n- The demo's INI view follows the same keys, and its Borderless and display controls show disabled.\n\nThe match-sensitivity row offers its numbers and no result until the New Vegas constant is measured (ADR 0030).\n\n* test(gui): the Settings test opens with fake Nexus deps, and rustfmt on the Game settings files\n\nThe Settings page checks the Nexus key on its first visit. The mods parity test that opens Settings used the real\nkeyring and network, which hung for the full sixty seconds on a machine with a keychain. It now injects a keyring\nwith no key and an offline transport, as the Settings tests do.\n\nAlso formats the Game settings page model and its tests, and the direct game service test.\n\n* ci: run the checks\n\n* fix(ci): the site lock resolves playwright-core from the public registry\n\nThe dependency update of playwright-core (#864) recorded the tarball at the private package proxy, which CI cannot\nlog in to, so the Pages check failed at npm ci with a 401. The integrity hash is the same as the public tarball's.\n\n* fix(site): the tour's window step sets Windowed, since Borderless is not offered yet\n\nThe Game settings page shows Borderless disabled until its INI key is verified (ADR 0029), so the tour step that asked for\nit could not be done and the Pages check timed out on the disabled control.\n\n* ci: run the checks",
+          "timestamp": "2026-12-01T05:40:40+01:00",
+          "tree_id": "c650ddace246b9db83d49e26d39aa277368d3581",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a0bf82068864d7c5aa02abbe1875d0db54047cac"
+        },
+        "date": 1796100173310,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2454739999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.507631,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.27382,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.063113,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.036246,
             "unit": "ms"
           }
         ]
