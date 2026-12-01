@@ -3,8 +3,8 @@
 //! mod and plugin names, and "Save the zip", which asks where to save and runs `raul report bug -o <file>`. Nothing is
 //! sent: the player attaches the file to an issue. The dialog is drawn over the page, like the shell's dialogs.
 
-use super::settings::{NOT_SAVED, NO_DIALOG, Pending, error_block, start};
 use super::PageCx;
+use super::settings::{NO_DIALOG, NOT_SAVED, Pending, error_block, start};
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
 use crate::theme::{self, Tokens};
@@ -129,9 +129,7 @@ impl BugReport {
     /// Opens the save dialog at the file name the dialog proposes.
     fn ask(&mut self, cx: &mut PageCx<'_>, ctx: &egui::Context) {
         let ask = Ask::save(SAVE_TITLE, FILE_NAME, &["zip"], None);
-        cx.shell
-            .picker
-            .ask(PICK_TAG, ask, Some(ctx.clone()));
+        cx.shell.picker.ask(PICK_TAG, ask, Some(ctx.clone()));
         self.phase = Phase::Asking;
     }
 
@@ -194,13 +192,7 @@ impl BugReport {
             selected: false,
         }
         .show(ui, |ui| {
-            for label in [
-                IN_LOGS,
-                IN_DOCTOR,
-                IN_MODS,
-                IN_SYSTEM,
-                IN_VERSIONS,
-            ] {
+            for label in [IN_LOGS, IN_DOCTOR, IN_MODS, IN_SYSTEM, IN_VERSIONS] {
                 widgets::tag(ui, Tone::Neutral, label);
             }
         });
@@ -260,9 +252,10 @@ fn saved(
     show_folder: &mut Option<PathBuf>,
     close: &mut bool,
 ) {
-    let name = path
-        .file_name()
-        .map_or_else(|| FILE_NAME.to_owned(), |n| n.to_string_lossy().into_owned());
+    let name = path.file_name().map_or_else(
+        || FILE_NAME.to_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
     ui.add(
         egui::Label::new(
             egui::RichText::new(SAVED_TITLE)

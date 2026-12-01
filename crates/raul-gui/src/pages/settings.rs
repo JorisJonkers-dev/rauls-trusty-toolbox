@@ -21,9 +21,9 @@ use raul_ui_model::job::{JobError, JobId};
 use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
-use raul_ui_model::pages::ttw;
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save, State};
 use raul_ui_model::pages::setup::{detect_command, parse_detect};
+use raul_ui_model::pages::ttw;
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
 use raul_ui_service::parts::{Channel, Parts, Unavailable};
@@ -727,13 +727,9 @@ impl Settings {
                 selected: false,
             }
             .show(ui, |ui| {
-                open = widgets::small_button_icon(
-                    ui,
-                    ButtonKind::Ghost,
-                    Some(Icon::Info),
-                    OPEN_ABOUT,
-                )
-                .clicked();
+                open =
+                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Info), OPEN_ABOUT)
+                        .clicked();
             });
             if open {
                 cx.dialogs.open(shell::about());
@@ -1781,7 +1777,10 @@ fn demo_config() -> Config {
     Config::with(
         "C:\\Users\\Player\\AppData\\Roaming\\raul\\config.toml",
         &[
-            (Key::NewVegas, "D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas"),
+            (
+                Key::NewVegas,
+                "D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas",
+            ),
             (Key::Fallout3, "C:\\GOG Games\\Fallout 3 GOTY"),
             (Key::StorageRoot, "E:\\RaulsToolbox"),
             (Key::Instance, "E:\\RaulsToolbox\\instance"),
@@ -2563,16 +2562,20 @@ mod tests {
     }
 
     fn called(exec: &Reads, words: &[&str]) -> bool {
-        exec.calls
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|c| c.iter().map(String::as_str).take(words.len()).eq(words.iter().copied()))
+        exec.calls.lock().unwrap().iter().any(|c| {
+            c.iter()
+                .map(String::as_str)
+                .take(words.len())
+                .eq(words.iter().copied())
+        })
     }
 
     #[test]
     fn the_free_space_says_how_much_there_is_and_low_under_twenty_gigabytes() {
-        assert_eq!(free_mark(142_000_000_000), (Mark::Ok, "142 GB free".to_owned()));
+        assert_eq!(
+            free_mark(142_000_000_000),
+            (Mark::Ok, "142 GB free".to_owned())
+        );
         assert_eq!(
             free_mark(11_000_000_000),
             (Mark::Warning, "11 GB free, low on space".to_owned())
@@ -2593,7 +2596,10 @@ mod tests {
             update_auto_command(Some(false)).words,
             ["update", "auto", "off"]
         );
-        assert_eq!(update_auto_command(Some(true)).words, ["update", "auto", "on"]);
+        assert_eq!(
+            update_auto_command(Some(true)).words,
+            ["update", "auto", "on"]
+        );
     }
 
     #[test]
@@ -2611,7 +2617,10 @@ mod tests {
         assert_eq!(all.get("nexus"), Some(&true));
         assert_eq!(all.get("storage"), Some(&false));
         assert_eq!(all.get("advanced"), Some(&false));
-        assert!(!all.contains_key("games"), "the game installations card starts open");
+        assert!(
+            !all.contains_key("games"),
+            "the game installations card starts open"
+        );
     }
 
     #[test]
@@ -2619,8 +2628,14 @@ mod tests {
         let exec = Arc::new(Reads::default());
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_STORAGE);
-        until(&mut h, |h| h.query_by_label_contains("11 GB free, low on space").is_some());
-        assert!(called(&exec, &["space", "--folder", "/users/player/raul-storage"]));
+        until(&mut h, |h| {
+            h.query_by_label_contains("11 GB free, low on space")
+                .is_some()
+        });
+        assert!(called(
+            &exec,
+            &["space", "--folder", "/users/player/raul-storage"]
+        ));
     }
 
     #[test]
@@ -2649,7 +2664,10 @@ mod tests {
         let exec = Arc::new(Reads::default());
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_ADVANCED);
-        h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP).last().unwrap().click();
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP)
+            .last()
+            .unwrap()
+            .click();
         h.run_steps(4);
         assert_eq!(h.state_mut().view(), View::Flow(Flow::Setup));
     }
@@ -2659,8 +2677,13 @@ mod tests {
         let exec = Arc::new(Reads::default());
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_ADVANCED);
-        h.get_all_by_role_and_label(egui::accesskit::Role::Button, OPEN_ABOUT).last().unwrap().click();
-        until(&mut h, |h| h.query_by_label(crate::catalogue::ABOUT_TITLE).is_some());
+        h.get_all_by_role_and_label(egui::accesskit::Role::Button, OPEN_ABOUT)
+            .last()
+            .unwrap()
+            .click();
+        until(&mut h, |h| {
+            h.query_by_label(crate::catalogue::ABOUT_TITLE).is_some()
+        });
         assert!(h.query_by_label(crate::catalogue::ABOUT_TITLE).is_some());
     }
 
@@ -2676,7 +2699,10 @@ mod tests {
     /// Opens the bug report from the Advanced card.
     fn open_bug_report(h: &mut Harness<'static, App>) {
         expand(h, SECTION_ADVANCED);
-        h.get_all_by_label(BUG_REPORT_BUTTON).next().unwrap().click();
+        h.get_all_by_label(BUG_REPORT_BUTTON)
+            .next()
+            .unwrap()
+            .click();
         h.run_steps(8);
     }
 
@@ -2684,14 +2710,31 @@ mod tests {
     fn the_bug_report_saves_the_zip_the_person_picks_through_raul_report_bug() {
         use crate::picker::{Picker, Reply, fake::Answers};
         let exec = Arc::new(Reads::default());
-        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen("/out/raul-bug-report.zip".into()))));
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen(
+            "/out/raul-bug-report.zip".into(),
+        ))));
         let mut h = reads_window(&exec, picker);
         open_bug_report(&mut h);
         assert!(h.query_by_label(crate::pages::bug_report::TITLE).is_some());
         h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
-        until(&mut h, |h| h.query_by_label(crate::pages::bug_report::SAVED_TITLE).is_some());
-        assert!(called(&exec, &["report", "bug", "-o", "/out/raul-bug-report.zip"]));
-        assert!(!called(&exec, &["report", "bug", "-o", "/out/raul-bug-report.zip", "--hide-names"]));
+        until(&mut h, |h| {
+            h.query_by_label(crate::pages::bug_report::SAVED_TITLE)
+                .is_some()
+        });
+        assert!(called(
+            &exec,
+            &["report", "bug", "-o", "/out/raul-bug-report.zip"]
+        ));
+        assert!(!called(
+            &exec,
+            &[
+                "report",
+                "bug",
+                "-o",
+                "/out/raul-bug-report.zip",
+                "--hide-names"
+            ]
+        ));
     }
 
     #[test]
@@ -2705,8 +2748,16 @@ mod tests {
             .click();
         h.run_steps(4);
         h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
-        until(&mut h, |_| called(&exec, &["report", "bug", "-o", "/out/r.zip", "--hide-names"]));
-        assert!(called(&exec, &["report", "bug", "-o", "/out/r.zip", "--hide-names"]));
+        until(&mut h, |_| {
+            called(
+                &exec,
+                &["report", "bug", "-o", "/out/r.zip", "--hide-names"],
+            )
+        });
+        assert!(called(
+            &exec,
+            &["report", "bug", "-o", "/out/r.zip", "--hide-names"]
+        ));
     }
 
     #[test]
@@ -2733,8 +2784,14 @@ mod tests {
         let mut h = reads_window(&exec, picker);
         open_bug_report(&mut h);
         h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
-        until(&mut h, |h| h.query_by_label_contains("the folder is read only").is_some());
-        assert!(h.query_by_label_contains("the folder is read only").is_some());
+        until(&mut h, |h| {
+            h.query_by_label_contains("the folder is read only")
+                .is_some()
+        });
+        assert!(
+            h.query_by_label_contains("the folder is read only")
+                .is_some()
+        );
     }
 
     #[test]

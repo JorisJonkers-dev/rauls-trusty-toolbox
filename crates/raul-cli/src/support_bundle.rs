@@ -577,6 +577,43 @@ mod tests {
     }
 
     #[test]
+    fn report_bug_writes_the_bundle_at_once_to_the_file_it_is_given() {
+        let (ctx, root, _, dir) = fixture("report");
+        let i = root.to_string_lossy().into_owned();
+        let target = dir.join("report.zip");
+        let t = target.to_string_lossy().into_owned();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = report_bug(
+            &ctx,
+            &words(&["bug", "-o", &t, "--instance", &i, "--json"]),
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(code, crate::OK, "{}", String::from_utf8_lossy(&err));
+        let written: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(written["written"], serde_json::Value::String(t));
+        assert_ne!(read_zip(&std::fs::read(&target).unwrap()), Vec::new());
+        assert!(!dir.join("report.zip.part").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn report_bug_needs_bug_and_an_output_file() {
+        let (ctx, _, _, dir) = fixture("report-usage");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(
+            report_bug(&ctx, &words(&["-o", "x.zip"]), &mut out, &mut err),
+            crate::USAGE
+        );
+        assert_eq!(
+            report_bug(&ctx, &words(&["bug"]), &mut out, &mut err),
+            crate::USAGE
+        );
+        assert!(String::from_utf8_lossy(&err).contains("-o <file>"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_command_line_that_cannot_be_understood_is_a_usage_error_and_a_bad_target_fails() {
         let (ctx, _, _, dir) = fixture("usage");
         let (mut out, mut err) = (Vec::new(), Vec::new());

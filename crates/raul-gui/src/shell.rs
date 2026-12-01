@@ -1296,9 +1296,7 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            // The Profile picker lives in the top bar only; the Installed and Settings pages do not repeat it.
-                            profile: (icon != PageId::Home && icon != PageId::Mods && icon != PageId::Settings)
-                                .then_some(profile.as_str()),
+                            profile: shows_profile_chip(icon).then_some(profile.as_str()),
                         },
                     );
                 }
@@ -1567,6 +1565,12 @@ pub fn header_pill(view: View, facts: &NavFacts) -> Option<(widgets::Tone, &'sta
 }
 
 /// The page whose icon a view's header draws: a flow wears the icon of the page it belongs to.
+/// Whether a page header carries the Profile chip. The Profile picker lives in the top bar only; the Home, Installed
+/// and Settings pages do not repeat it in their headers.
+fn shows_profile_chip(page: PageId) -> bool {
+    !matches!(page, PageId::Home | PageId::Mods | PageId::Settings)
+}
+
 fn header_icon(view: View) -> PageId {
     match view {
         View::Page(page) => page,
