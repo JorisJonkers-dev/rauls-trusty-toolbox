@@ -22,7 +22,13 @@ impl World {
     /// Asserts a label or text on screen contains `text`.
     pub fn shows(&mut self, text: &str) {
         self.settle_frames();
-        if self.win().harness.query_by_label_contains(text).is_none() {
+        if self
+            .win()
+            .harness
+            .query_all_by_label_contains(text)
+            .next()
+            .is_none()
+        {
             let shown: Vec<String> = self
                 .win()
                 .harness
@@ -38,7 +44,11 @@ impl World {
     pub fn hides(&mut self, text: &str) {
         self.settle_frames();
         assert!(
-            self.win().harness.query_by_label_contains(text).is_none(),
+            self.win()
+                .harness
+                .query_all_by_label_contains(text)
+                .next()
+                .is_none(),
             "the window shows {text:?}, and it should not"
         );
     }
@@ -65,15 +75,9 @@ impl World {
 
     /// Makes the next folder dialog answer `path`, as if the person had chosen it.
     pub fn pick_next(&mut self, path: std::path::PathBuf) {
-        use raul_gui::picker::{
-            Picker, Reply,
-            fake::Answers,
-        };
-        self.win()
-            .harness
-            .state_mut()
-            .shell_mut()
-            .picker = Picker::with(std::sync::Arc::new(Answers::new(Reply::Chosen(path))));
+        use raul_gui::picker::{Picker, Reply, fake::Answers};
+        self.win().harness.state_mut().shell_mut().picker =
+            Picker::with(std::sync::Arc::new(Answers::new(Reply::Chosen(path))));
     }
 
     /// Presses Escape in the window.
@@ -97,7 +101,10 @@ impl World {
         for _ in 0..3 {
             let h = &mut self.win().harness;
             h.run_steps(4);
-            assert!(h.state_mut().wait_for_jobs(std::time::Duration::from_secs(60)));
+            assert!(
+                h.state_mut()
+                    .wait_for_jobs(std::time::Duration::from_secs(60))
+            );
         }
         self.win().harness.run_steps(4);
     }

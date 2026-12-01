@@ -22,7 +22,9 @@ Feature: Start: setup wizard, Home and Play
     And the page shows "Version 1.4.0.525 · all DLC found"
     And the "Next" button is enabled
 
-  @US-START-02
+  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
+  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
+  @US-START-02 @wip
   Scenario: Game folder is not found and a wrong folder is rejected
     Given the test situation "Game folder missing" is on
     When I press "Start"
@@ -37,7 +39,9 @@ Feature: Start: setup wizard, Home and Play
     And I press "Use this folder"
     Then the Game row shows "Found"
 
-  @US-START-02
+  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
+  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
+  @US-START-02 @wip
   Scenario: Cancel and Escape close the folder picker without a change
     Given I am on the Game step with the game not found
     When I press "Browse…"
@@ -54,7 +58,9 @@ Feature: Start: setup wizard, Home and Play
     And the page shows "Mods live here, never in the game folder."
     And no "Low on space" banner is shown
 
-  @US-START-03
+  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
+  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
+  @US-START-03 @wip
   Scenario: Low storage warns but does not block
     Given I am on the Storage step
     When I press "Browse…" and pick "USB stick"
@@ -115,7 +121,9 @@ Feature: Start: setup wizard, Home and Play
     Then the Fallout 3 row reads "Not found"
     And the "Install TTW" button is disabled
 
-  @US-START-05
+  # @wip gap F-OVERLAY-06 (docs/redesign/GAP-AUDIT.md): the app has no folder picker dialog ("Pick the game folder",
+  # rows, "Use this folder", Cancel, Escape); folders are plain text fields. Demo: docs/design/demo/src/overlays.js.
+  @US-START-05 @wip
   Scenario: The TTW installer file is found in Downloads or watched for
     Given I am on the TTW step
     Then the "TTW installer file" row shows the installer file found in Downloads and "Found"

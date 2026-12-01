@@ -72,9 +72,7 @@ impl Fixture {
 
     /// Writes a New Vegas copy (version 1.4.0.525, all DLC) into `dir`, the way a Steam install holds one.
     pub fn write_new_vegas(&self, dir: &Path) {
-        BaseBuilder::steam()
-            .exe_version([1, 4, 0, 525])
-            .write(dir);
+        BaseBuilder::steam().exe_version([1, 4, 0, 525]).write(dir);
         write_file(dir, "Data/FalloutNV.esm", &PluginBuilder::master().build());
         for dlc in NV_DLC {
             write_file(dir, &format!("Data/{dlc}"), b"synthetic");

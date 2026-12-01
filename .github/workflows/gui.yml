@@ -124,6 +124,12 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           mise exec -- cargo llvm-cov nextest $SELECT --locked --lcov --output-path lcov.info
+      # The Gherkin features (docs/redesign/features) run against the app, in their own target: nextest lists no tests
+      # from a harness-free binary, so this step runs it. Headless, no network: the world is synthetic.
+      - name: Gherkin features
+        if: ${{ !cancelled() }}
+        run: mise exec -- cargo test --locked --test features
+
       - name: Keep the JUnit results
         if: ${{ !cancelled() }}
         run: ../../scripts/ci/keep-junit.sh junit-linux-gui
