@@ -92,6 +92,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "a developer tool outside the product; it runs git to read the changed lines",
     ),
     (
+        "raul-gui/crates/raul-systest/src/isolate.rs",
+        "runs the test binary itself as a child process, filtered to one test, to give it a sandbox home",
+    ),
+    (
         "raul-gui/tests/first_run.rs",
         "silences the lint for the window test, which starts raul through ProcessExec and not itself",
     ),
