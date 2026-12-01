@@ -179,6 +179,7 @@ fn turning_update_checks_on_is_remembered() {
     assert!(stdout(&run(&["update", "auto", "--json"])).contains("\"check_for_updates\":true"));
 }
 
+#[test]
 fn a_development_build_offers_no_release_and_does_not_ask_curl() {
     // The test program is a build from the source tree (version 0.0.0): it is not compared with the releases, so curl
     // is never started. The `curl` on the PATH leaves a marker when it runs.

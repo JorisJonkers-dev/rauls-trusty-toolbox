@@ -198,11 +198,7 @@ fn download(rest: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 fn download_step(tag: Option<String>, allow_older: bool) -> Step {
-    let layout = layout_here();
-    // Say at once that this install cannot be updated, before anything is fetched.
-    if let Layout::NotHere(reason) = &layout {
-        return Err(failure("download", &flow::Error::NotHere(reason.plain())));
-    }
+    // A build from the source tree has no release to update to: say so before anything is fetched or looked up.
     if update::unstamped(RUNNING) && tag.is_none() {
         return Err(failure(
             "download",
@@ -210,6 +206,11 @@ fn download_step(tag: Option<String>, allow_older: bool) -> Step {
                 "This copy is a development build, not a release: there is no release to update to.",
             ),
         ));
+    }
+    let layout = layout_here();
+    // Say at once that this install cannot be updated, before anything is fetched.
+    if let Layout::NotHere(reason) = &layout {
+        return Err(failure("download", &flow::Error::NotHere(reason.plain())));
     }
     let tag = match tag {
         Some(t) => t,
