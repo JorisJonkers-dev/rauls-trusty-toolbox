@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796092202449,
+  "lastUpdate": 1796093429009,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -18913,6 +18913,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.425209000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a75fe9f626eeeb5dc3a00a30be0a40ba383dabb",
+          "message": "feat(gui): Collections is its own page under Mods (#853)\n\n* feat(gui): Collections is its own page under Mods\n\nThe Mod lists tab of Installed is the Collections page: its own sidebar entry after Installed, key 4, with the\nheader count (\"N collections\") and the bar of the demo (Import collection…, Add from Nexus…, Export profile…).\nThe page is the ModLists state, which now implements Page; Installed no longer has the tab.\n\n* test(gui): the Collections fixtures are named by their state\n\n* feat(gui): Collections page enables mods, imports, exports and adds from Nexus\n\n- Each present mod of a collection has an enabled switch, and Enable all for the profile enables the installed\n  ones in one change; the header counts what the profile enables.\n- Import collection… opens a Mod list file through the existing modlist commands; Export profile… writes the\n  profile as a Mod list into a folder.\n- Add from Nexus… checks a collection link through raul modlist nexus, then saves it and installs it with\n  modlist fill (into the profile, or a new one with everything enabled), then builds the LOD.\n- modlist fill --json streams one JSON line per event (start, progress, verified, retry, by_hand, failed,\n  paused, stopped, done); the job layer reads them, and the Collections page and the setup Mods step show them.\n- The Collections page no longer follows its lists while another page is open, so the TTW flow issues no\n  list read of its own.\n- Nexus collections are read through the GraphQL endpoint (ADR-0027) with a fake transport in the tests.\n\n* feat(gui): Collections dialogs follow the demo, and import explains what is wrong\n\n- Add from Nexus and Export profile are modals drawn as the app's dialogs are; the export dialog lists what goes\n  in and what stays out, and chooses New Vegas or With TTW and the folder to save into.\n- An imported file that is not a Mod list says which kind of failure it is: not TOML, another schema version, or\n  broken rules.\n- Accessible names on the dialogs' text fields.\n\n* test(gui): the Nexus add dialog checks a link and refuses one that is not a collection\n\nAlso keeps the JSON fill integration test to the streamed events and the done line.\n\n* fix(gui): pages past the ninth have no number key; the group order counts Collections\n\nThe sidebar has ten pages now, and the shell reads number keys 1 to 9, so the tenth page has no key. Keys follow\nPageId::ALL order. The Mods group lists Collections as well as Versions and Load order.\n\n* test(gui): cover the Collections flows and keep the export check platform neutral\n\nThe coverage gate on changed lines needs the add, import and dialog paths, and the export test no longer expects\na Unix path.\n\n* fix(gui): the Installed back button and Benchmarks stay on the Mods page after the merge\n\nThe Test tab's Installed button and the Benchmarks stub went with the Mod lists tab in the merge; both are restored.",
+          "timestamp": "2026-12-01T03:47:54+01:00",
+          "tree_id": "6950396138aebb9e57ef478d4d2d332bae63f88f",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3a75fe9f626eeeb5dc3a00a30be0a40ba383dabb"
+        },
+        "date": 1796093427830,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.629716,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.283867,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 32.734592,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.164062,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.475977,
             "unit": "ms"
           }
         ]
