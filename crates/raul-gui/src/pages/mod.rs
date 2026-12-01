@@ -9,7 +9,7 @@
 pub mod benchmarks;
 pub mod bug_report;
 pub mod doctor;
-pub mod game_display;
+pub mod game_settings;
 pub mod home;
 pub mod load_order;
 pub mod lod;
@@ -346,6 +346,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(home::Home::default()),
         Box::new(benchmarks::BenchmarksPage::default()),
         Box::new(stability::StabilityPage::default()),
+        Box::new(game_settings::GameSettings::default()),
         Box::new(mods::Mods::default()),
         Box::new(mod_lists::ModLists::default()),
         Box::new(profile_versions::ProfileVersions::default()),
@@ -372,6 +373,7 @@ pub fn fixtures() -> Vec<Fixture> {
         home::fixtures(),
         benchmarks::fixtures(),
         stability::fixtures(),
+        game_settings::fixtures(),
         mods::fixtures(),
         mod_lists::fixtures(),
         load_order::fixtures(),
