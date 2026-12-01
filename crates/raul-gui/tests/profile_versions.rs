@@ -3,6 +3,8 @@
 //! delete one (asked first, and only when confirmed) and create one under a typed name, and save or discard the
 //! changes. A recording stand-in for `raul` answers each command, so the test reads what the page asks for.
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

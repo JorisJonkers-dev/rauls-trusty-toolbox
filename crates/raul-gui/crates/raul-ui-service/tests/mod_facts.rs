@@ -3,6 +3,8 @@
 //! day of a Mod, which change is the last one, and the archives the install dialog lists.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, TempDir, ZipBuilder, write_file};
 use raul_ui_service::{Exec, InProcessExec, archives, mod_facts};
 use std::path::Path;

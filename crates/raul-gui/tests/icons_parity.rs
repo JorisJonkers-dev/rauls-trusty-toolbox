@@ -8,6 +8,8 @@
     clippy::cast_precision_loss
 )]
 
+use raul_testkit as _;
+
 use eframe::egui::{self, accesskit::Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT, Queryable};

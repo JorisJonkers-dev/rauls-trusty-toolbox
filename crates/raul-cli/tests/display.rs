@@ -2,6 +2,8 @@
 //! `raul display show|set` on a synthetic Instance: the settings come from the Profile's run folder files, `set`
 //! changes only the lines it is given, and a missing file is refused.
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_core::context::Context;
 use serde_json::Value;

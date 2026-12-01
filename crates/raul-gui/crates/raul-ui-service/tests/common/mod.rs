@@ -2,6 +2,8 @@
 //! A synthetic Instance for the tests of the direct jobs. No game data is used.
 #![allow(dead_code)]
 
+use raul_testkit as _;
+
 use nvmod_api::install::{InstallOutput, InstallRequest};
 use nvmod_api::{CancelToken, NoProgress, Outcome};
 use nvmod_testkit::{BaseBuilder, TempDir, ZipBuilder, write_file};

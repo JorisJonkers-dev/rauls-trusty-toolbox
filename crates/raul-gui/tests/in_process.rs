@@ -7,6 +7,8 @@
 //! could pass through one. Nothing here writes a wrapper script or names a process runner.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_gui::jobs::Jobs;
 use raul_ui_model::job::JobId;
@@ -84,6 +86,12 @@ impl Fixture {
             &["FalloutNV.esm", "Patch.esp", "Base.esp", "Other.esp"],
         );
         f.run(&["stage", "--instance", &f.s("storage/instance")]);
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            f.path("storage/instance/profiles/Default/raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         f
     }
 

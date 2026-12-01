@@ -35,6 +35,12 @@ impl Fixture {
             let out = f.raul(args);
             assert!(out.status.success(), "{args:?}: {out:?}");
         }
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            inst.join("profiles/Default/raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         f
     }
 

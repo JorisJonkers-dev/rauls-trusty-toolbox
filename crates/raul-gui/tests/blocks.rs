@@ -2,6 +2,8 @@
 //! The shared blocks (`raul_gui::blocks`): each is a rounded card of the layout constants, keeps its controls named and
 //! its text selectable, and sits `CARD_GAP` from the next block.
 
+use raul_testkit as _;
+
 use eframe::egui::{self, accesskit::Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

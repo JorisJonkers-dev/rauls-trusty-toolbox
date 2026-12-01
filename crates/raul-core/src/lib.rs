@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Orchestration of Raul's tRusty Toolbox. Terms follow the repository's `GLOSSARY.md`.
 
+#[cfg(test)]
+use raul_testkit as _;
+
 pub mod capabilities;
 pub mod checks;
 pub mod config;
@@ -19,6 +22,7 @@ pub mod journal;
 pub mod nexus;
 pub mod pinned;
 pub mod playtime;
+pub mod sandbox;
 pub mod selfupdate;
 pub mod setup;
 pub mod space;

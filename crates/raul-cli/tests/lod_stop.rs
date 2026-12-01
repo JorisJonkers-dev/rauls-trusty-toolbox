@@ -52,7 +52,7 @@ impl Fixture {
         }
         std::fs::write(
             f.instance().join("profiles/Default/raul-lod.toml"),
-            "threads = 1\n",
+            "threads = 1\nallow_in_repo = true\n",
         )
         .unwrap();
         f
@@ -87,7 +87,8 @@ impl Fixture {
             profile: None,
             worlds: Vec::new(),
             dry_run: false,
-            allow_in_repo: false,
+            // The test sandbox is inside the repository, where LOD is refused unless the caller allows it.
+            allow_in_repo: true,
             timeout: Duration::from_secs(600),
         }
     }
@@ -171,7 +172,7 @@ fn a_killed_run_leaves_the_existing_lod_mod_alone_and_the_next_run_finishes() {
     // Other settings make the LOD out of date, so the next run builds again.
     std::fs::write(
         f.instance().join("profiles/Default/raul-lod.toml"),
-        "threads = 1\n[output]\ntrees = false\n",
+        "threads = 1\nallow_in_repo = true\n[output]\ntrees = false\n",
     )
     .unwrap();
     let before = f.state();

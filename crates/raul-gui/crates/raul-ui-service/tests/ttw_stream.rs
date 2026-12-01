@@ -2,6 +2,8 @@
 //! `CliService::ttw` reads the published `raul-events` fixtures, and refuses a stream that is cut short, that
 //! disagrees with itself, or that is newer than this build.
 
+use raul_testkit as _;
+
 use raul_ui_model::events::Status;
 use raul_ui_service::dto::TtwReport;
 use raul_ui_service::{CliService, Output, ScriptedExec, Service, TtwRequest};

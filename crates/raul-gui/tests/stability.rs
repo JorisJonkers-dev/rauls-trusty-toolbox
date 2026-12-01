@@ -4,6 +4,8 @@
 //! sweep is a script: no game data, no engine.
 #![cfg(unix)]
 
+use raul_testkit as _;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};

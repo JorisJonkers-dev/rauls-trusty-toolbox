@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The wizard in the display settings the app has: high contrast and larger text.
 
+use raul_testkit as _;
+
 use raul_gui::pages;
 
 mod common;

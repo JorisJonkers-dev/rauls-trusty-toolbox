@@ -4,6 +4,8 @@
 //! `cargo run --locked --example make_app_icons`. `tests/app_icon_files.rs` fails when a committed file no longer
 //! matches what this makes.
 
+use raul_testkit as _;
+
 use raul_gui::app_icon;
 use std::path::Path;
 

@@ -2,6 +2,8 @@
 //! The wizard's type and spacing follow the demo's numbers in `raul_gui::layout`: the title's size, the step
 //! circles, the names of the steps to come, and the space under the step bar. Measured from what the frame draws.
 
+use raul_testkit as _;
+
 use eframe::egui::{self, Shape};
 use egui_kittest::Harness;
 use raul_gui::jobs::Jobs;

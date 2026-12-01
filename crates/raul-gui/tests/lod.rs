@@ -66,6 +66,12 @@ impl Fixture {
         f.raul(&["init", "--base", &f.s("base"), "--instance", &instance]);
         f.raul(&["profile", "create", "--instance", &instance]);
         f.raul(&["stage", "--instance", &instance, "--copy"]);
+        // The test sandbox is inside the repository, where LOD is refused unless the Profile allows it.
+        std::fs::write(
+            f.path("storage/instance/profiles/Default/raul-lod.toml"),
+            "allow_in_repo = true\n",
+        )
+        .unwrap();
         f
     }
 

@@ -3,6 +3,8 @@
 
 #![allow(clippy::assert_is_empty)]
 
+use raul_testkit as _;
+
 use raul_ui_model::error::{ExitClass, Retry, ViewError};
 use raul_ui_model::job::Outcome;
 use raul_ui_model::wizard::{

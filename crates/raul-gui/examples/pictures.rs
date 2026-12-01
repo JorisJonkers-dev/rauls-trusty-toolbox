@@ -3,6 +3,8 @@
 //! `cargo run --example pictures -- <folder>`. Nothing compares them and CI does not run this; what the pages do is
 //! tested by the tests.
 
+use raul_testkit as _;
+
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
