@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796121675619,
+  "lastUpdate": 1796127257499,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19844,6 +19844,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.263929,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a1f7eda203f354db934f617f47d0f3388c25be33",
+          "message": "test(gui): run the Gherkin features against the app (runner, synthetic world, start steps) (#878)\n\n* wip: run the Gherkin features against the app (runner and first steps)\n\n* docs(features): one Feature per file; later areas as Rule blocks so the Gherkin parser reads them\n\n* wip: synthetic world, wired-file allow-list and first start steps\n\n* wip: synthetic first-launch world (Steam library under a synthetic home, search home in the context), start steps begin\n\n* wip: wizard walk, Game and Storage steps; platform Steam root in the synthetic world; start.feature Welcome header matches the demo\n\n* fix(setup): a found game copy is saved as it is found, so the row reads Found and Next is enabled; the features run in CI\n\n* feat(raul): a free-space seam for tests (raul space reads the context); features run inside the coverage run\n\n* test(gui): steps for the after-setup scenarios of start.feature\n\nSteps for the stability banner, Play and its warnings, the profile menu, the search dialog and Start setup again.\nA finished setup is a preset state file written before the window opens; reload reopens the window on its state.\n\nStart setup again asks first, as the demo does: the Advanced row opens a confirmation (Cancel keeps the setup).\nThe search field has its name in the accessibility tree.\n\nScenarios the synthetic world cannot yet show are tagged @wip with the gap in a comment.\n\n* wip: TTW and Engine job steps, the Instance and Fallout 3 in the synthetic world; the nvmod run log in the checkout\n\n* wip: the shown-button step takes both spellings of the feature\n\n* feat(setup): the folder picker dialog (game copies, storage volumes, TTW files, Other folder); the demo gets its Other folder row\n\n* wip: the TTW step reads the free space it checks; the shown-button step takes the bare form\n\n* wip: clippy fixes in the features test code\n\n* wip(gui): synthetic Instance with one Mod on for finished setups (banner world option)\n\n* test(gui): the start scenarios that need the app's gaps are @wip; the job and after-setup steps join the runner\n\n* style(test): the feature steps follow clippy and fmt\n\n* test(gui): the setup journeys follow the picker dialog and the confirmed Start setup again; the free-space seam and the game lookup root have unit tests\n\n* Merge origin/main into cucumber-features; the system wizard browses through the picker dialog\n\n* ci(gui): the features run keeps the coverage of the tests before it without --no-clean",
+          "timestamp": "2026-12-01T13:12:00+01:00",
+          "tree_id": "6a6f8764e1caf6bc8ce9e8565fbc1bce19a768ed",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a1f7eda203f354db934f617f47d0f3388c25be33"
+        },
+        "date": 1796127256011,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.289393,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.736557000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.093166000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.109261,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.84204,
             "unit": "ms"
           }
         ]
