@@ -1853,12 +1853,11 @@ mod tests {
 
     /// Runs frames until a label containing `text` is on screen: a job's answer lands some frames after it finished.
     fn wait_for_text(h: &mut Harness<'static, App>, text: &str) {
-        for _ in 0..200 {
+        let mut left = 200;
+        while h.query_by_label_contains(text).is_none() && left > 0 {
             h.run_steps(2);
-            if h.query_by_label_contains(text).is_some() {
-                return;
-            }
             std::thread::sleep(std::time::Duration::from_millis(10));
+            left -= 1;
         }
     }
 
