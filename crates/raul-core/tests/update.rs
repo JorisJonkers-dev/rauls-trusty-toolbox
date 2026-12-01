@@ -193,6 +193,7 @@ mod through_the_runner {
 
     use raul_core::update::{RELEASES_URL, check, runner};
     use raul_runner::Runner;
+    use raul_testkit::{covers, ids};
 
     use super::RELEASES;
 
@@ -235,6 +236,7 @@ mod through_the_runner {
 
     #[test]
     fn a_failing_curl_is_reported() {
+        covers(&[ids::update::check::FAILURE_SAYS_WHY]);
         let dir = nvmod_testkit::TempDir::new("raul-update-fail");
         let curl = fake_curl(
             &dir,

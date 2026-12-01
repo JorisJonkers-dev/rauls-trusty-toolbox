@@ -179,15 +179,19 @@ fn turning_update_checks_on_is_remembered() {
     assert!(stdout(&run(&["update", "auto", "--json"])).contains("\"check_for_updates\":true"));
 }
 
-/// `raul update check` finds `curl` on the `PATH` and runs it through the Runner; a fake one answers here.
-#[cfg(unix)]
-#[test]
-fn the_update_check_runs_curl_from_the_path_through_the_runner() {
+fn a_development_build_offers_no_release_and_does_not_ask_curl() {
+    // The test program is a build from the source tree (version 0.0.0): it is not compared with the releases, so curl
+    // is never started. The `curl` on the PATH leaves a marker when it runs.
     let home = nvmod_testkit::TempDir::new("raul-cli-update-check");
     let bin = home.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    let releases = r#"[{"tag_name": "v999.0.0", "prerelease": false, "draft": false, "html_url": "https://example.invalid/999"},{"tag_name": "v1000.0.0-rc.1", "prerelease": false, "draft": false, "html_url": "https://example.invalid/rc"}]"#;
-    nvmod_testkit::write_script(&bin, "curl", &format!("echo '{releases}'"));
+    let marker = home.path().join("curl-ran");
+    let releases = r#"[{"tag_name": "v999.0.0", "prerelease": false, "draft": false, "html_url": "https://example.invalid/999"}]"#;
+    nvmod_testkit::write_script(
+        &bin,
+        "curl",
+        &format!("touch '{}'\necho '{releases}'", marker.display()),
+    );
     let out = Command::new(env!("CARGO_BIN_EXE_raul"))
         .args(["update", "check", "--json"])
         .env("PATH", &bin)
@@ -197,34 +201,11 @@ fn the_update_check_runs_curl_from_the_path_through_the_runner() {
         .unwrap();
     assert!(out.status.success(), "{out:?}");
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["newer"]["version"], "999.0.0", "{v}");
+    assert_eq!(v["newer"], serde_json::Value::Null, "{v}");
+    assert_eq!(v["stamped"], false, "{v}");
     assert_eq!(v["current"], env!("CARGO_PKG_VERSION"));
-}
-
-/// A `curl` that fails gives a message and a failing exit code, not a wrong answer.
-#[cfg(unix)]
-#[test]
-fn a_failing_update_check_says_why() {
-    covers(&[ids::update::check::FAILURE_SAYS_WHY]);
-    let home = nvmod_testkit::TempDir::new("raul-cli-update-fail");
-    let bin = home.path().join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    nvmod_testkit::write_script(
-        &bin,
-        "curl",
-        "echo 'curl: (6) Could not resolve host' >&2\nexit 6",
-    );
-    let out = Command::new(env!("CARGO_BIN_EXE_raul"))
-        .args(["update", "check"])
-        .env("PATH", &bin)
-        .env("HOME", home.path())
-        .env("XDG_CONFIG_HOME", home.path().join(".config"))
-        .output()
-        .unwrap();
-    assert!(!out.status.success());
-    let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("raul update check") && err.contains("Could not resolve host"),
-        "{err}"
+        !marker.exists(),
+        "curl must not run for a development build"
     );
 }
