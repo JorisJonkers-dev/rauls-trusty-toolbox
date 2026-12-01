@@ -1296,7 +1296,9 @@ impl App {
                             sub: &shown_line,
                             status: page.state_tone(),
                             pill: header_pill(view, &facts),
-                            profile: (icon != PageId::Home).then_some(profile.as_str()),
+                            // The Profile picker lives in the top bar only; the Installed page does not repeat it in its header.
+                            profile: (icon != PageId::Home && icon != PageId::Mods)
+                                .then_some(profile.as_str()),
                         },
                     );
                 }
