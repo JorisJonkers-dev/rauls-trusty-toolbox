@@ -10,8 +10,7 @@
 //! Where each setting lives:
 //! - `FalloutPrefs.ini`, `[Display]`: `iSize W` and `iSize H` (the size), `bFull Screen` (the window mode).
 //! - `Fallout.ini`, `[Display]`: `iPresentInterval` (1 waits for the display's refresh, V-sync on; 0 is off).
-//! - `Fallout.ini`, `[nv-rs Display]`: `iFrameLimit`, the engine's frames a second at most, 0 for no limit. The
-//!   engine reads it with the Fixes preset; the vanilla preset keeps the original's own limit.
+//! - `Fallout.ini`, `[Display]`: `iFrameLimit`, the frames a second at most, 0 for no limit.
 
 use std::path::{Path, PathBuf};
 
@@ -19,8 +18,6 @@ use crate::game_ini::{get, set};
 
 /// The section of the size and the window mode, in `FalloutPrefs.ini`, and of V-sync, in `Fallout.ini`.
 const DISPLAY: &str = "Display";
-/// The engine's own section of `Fallout.ini`.
-const ENGINE_DISPLAY: &str = "nv-rs Display";
 
 /// The smallest and the largest window side the model accepts, in pixels.
 pub const SIDE_RANGE: std::ops::RangeInclusive<u32> = 320..=16_384;
@@ -65,7 +62,7 @@ impl DisplaySettings {
             height: number(prefs, "iSize H", DISPLAY),
             fullscreen: flag(prefs, "bFull Screen", DISPLAY),
             vsync: number(ini, "iPresentInterval", DISPLAY).map(|n| n != 0),
-            frame_rate_cap: number(ini, "iFrameLimit", ENGINE_DISPLAY),
+            frame_rate_cap: number(ini, "iFrameLimit", DISPLAY),
         }
     }
 
@@ -125,7 +122,7 @@ impl DisplaySettings {
             ini = set(&ini, DISPLAY, "iPresentInterval", on(v));
         }
         if let Some(c) = self.frame_rate_cap {
-            ini = set(&ini, ENGINE_DISPLAY, "iFrameLimit", &c.to_string());
+            ini = set(&ini, DISPLAY, "iFrameLimit", &c.to_string());
         }
         (ini, prefs)
     }
@@ -294,7 +291,7 @@ mod tests {
         assert_eq!(
             ini,
             "; the game's settings\r\n[General]\r\nsLanguage=ENGLISH\r\n\r\n[Display]\r\n\
-             fGamma=1.0000 ; kept\r\niPresentInterval=0\r\nbShadows=1\r\n\r\n[nv-rs Display]\r\nbBorderless=1\r\niFrameLimit=60\r\n"
+             fGamma=1.0000 ; kept\r\niPresentInterval=0\r\nbShadows=1\r\niFrameLimit=60\r\n\r\n[nv-rs Display]\r\nbBorderless=1\r\n"
         );
         assert_eq!(
             prefs,
@@ -314,7 +311,7 @@ mod tests {
         let (ini, _) = change.apply("[General]\nsLanguage=ENGLISH\n", "");
         assert_eq!(
             ini,
-            "[General]\nsLanguage=ENGLISH\n[Display]\niPresentInterval=1\n[nv-rs Display]\niFrameLimit=0\n"
+            "[General]\nsLanguage=ENGLISH\n[Display]\niPresentInterval=1\niFrameLimit=0\n"
         );
     }
 

@@ -37,6 +37,8 @@ fn jobs() -> Jobs {
         "update-download",
         "update-install",
         "update-rollback",
+        "game-show",
+        "game-set",
     ])
 }
 

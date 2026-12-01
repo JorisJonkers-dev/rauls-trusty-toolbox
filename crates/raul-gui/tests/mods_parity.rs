@@ -5,6 +5,9 @@
 //! from an archive (the options, a stop, a damaged archive, Undo, leaving the page while it runs).
 #![cfg(unix)]
 
+mod common;
+
+use common::no_nexus;
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -190,7 +193,8 @@ impl Instance {
                 ..ShellState::default()
             },
         };
-        let app = App::fixture(fixture, jobs);
+        // Settings checks the Nexus key on its first visit: the test never reaches the real keyring or network.
+        let app = App::fixture(fixture, jobs.with_nexus(no_nexus()));
         Harness::builder()
             .with_size([1280.0, 1000.0])
             .build_eframe(|cc| {
