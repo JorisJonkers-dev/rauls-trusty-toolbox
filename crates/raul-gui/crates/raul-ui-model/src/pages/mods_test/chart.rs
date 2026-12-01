@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The numbers behind the benchmark history chart of the Test tab, without any drawing: the scale of the frame rate axis,
+//! The numbers behind the benchmark history chart of the Benchmarks page, without any drawing: the scale of the frame rate axis,
 //! the point the keyboard is on, and what a point says in words.
 
 /// How many runs the chart draws at most; the older runs stay in the history and are reached by the fold under it.

@@ -1922,7 +1922,7 @@ fn fixture_state(present: &[&str], ready: &[&str]) -> State {
 
 fn page(name: &'static str, state: State) -> super::Fixture {
     let mut mods = super::mods::Mods::with(raul_ui_model::pages::mods::State::default());
-    mods.test.state.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
+    mods.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
     mods.lists = ModLists::with(state);
     let mut f = super::Fixture::new(name, mods);
     f.shell.instance = Some(INSTANCE.to_owned());
@@ -2079,7 +2079,7 @@ mod tests {
 
     fn harness(exec: &Arc<Canned>) -> Harness<'static, App> {
         let mut mods = super::super::mods::Mods::with(raul_ui_model::pages::mods::State::default());
-        mods.test.state.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
+        mods.tab = raul_ui_model::pages::mods_test::Tab::ModLists;
         let mut fixture = super::super::Fixture::new("mod-lists", mods);
         fixture.shell.instance = Some(INSTANCE.to_owned());
         "Default".clone_into(&mut fixture.shell.active_profile);

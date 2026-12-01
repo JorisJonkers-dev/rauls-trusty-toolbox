@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The "Test your setup" tab of the Mods page: the location pictures and the log of their runs. The benchmark has its own
-//! page ([`super::benchmarks`]) and so does the stability test ([`super::stability`]).
-//!
-//! The pictures are taken by `raul scene run` and read from where the engine stored them ([`raul_ui_service::pictures`]).
-//! The log keeps the warnings and errors of these runs. The tab follows its jobs on every page ([`TestTab::background`]),
-//! so a run that ends elsewhere is recorded then.
+//! The helpers the Mods page's tabs and the Stability tests page share: the tab strip, the cards' headers and running panels,
+//! and the log of the Stability tests. The benchmark is on its own page ([`super::benchmarks`]), the location pictures on
+//! the Side by side page ([`super::side_by_side`]).
 
 pub(super) mod log;
-mod pictures;
-mod search;
+pub(super) mod search;
 
-use super::PageCx;
 use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{self, section_header_icon};
 use eframe::egui::{self, RichText};
-use raul_core::stability::Stability;
-use raul_ui_model::pages::mods_test::State;
 
 crate::texts!(TEXTS {
     STABILITY = "Stability test";
@@ -41,31 +34,6 @@ crate::texts!(TEXTS {
     PASSED = "Passed";
     CRASHED = "Crashed";
     SHOW_IN_LOG = "Show in log";
-    PICTURES = "Location pictures";
-    TAKE_PICTURES = "Take pictures";
-    NO_PICTURES = "No pictures yet.";
-    PICTURES_NOTE = "Same spot, same time of day, side by side";
-    TAKE_PICTURES_HOVER = "Another test is running.";
-    TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";
-    NO_DATA_FOLDER = "Raul has no data folder here, so it has nowhere to keep pictures.";
-    PICS_STARTED = "Taking pictures started";
-    PICS_RUNNING = "Taking pictures";
-    PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
-    PIC_NEW = "New pictures taken";
-    COULD_NOT_PICS = "The pictures could not be taken";
-    STOPPING_PICS = "Stopping the pictures";
-    SEARCH_PLACES = "Search places";
-    NO_PLACE_MATCH = "No place matches.";
-    ALL_PLACES = "All {n}";
-    FEWER_PLACES = "Fewer";
-    PIC_SETS = "{n} sets";
-    PIC_ZOOM_HINT = "Wheel zooms, drag pans, double-click resets";
-    PIC_LOADING = "Loading the picture";
-    PIC_MISSING = "This set has no picture of {place}.";
-    PIC_BROKEN = "This picture cannot be shown: {why}";
-    PIC_PICK_A = "Picture A";
-    PIC_PICK_B = "Picture B";
-    PIC_SINGLE_NAME = "Picture";
     LOG = "Log";
     LOG_CLEAN = "Clean";
     LOG_SCROLL = "Full log";
@@ -77,68 +45,6 @@ crate::texts!(TEXTS {
     NOTHING_MATCHES = "Nothing matches.";
     TAB_STRIP = "Mods page tabs";
 });
-
-/// The tab's state, and the Known stable record it reads.
-#[derive(Debug, Default)]
-pub struct TestTab {
-    /// Its toolkit-free state: the tab and the log of the pictures.
-    pub state: State,
-    /// The Known stable setups of the active profile, as the shell shares them.
-    pub stability: Stability,
-    /// The lines of the log that show.
-    shown: log::Shown,
-    /// The location pictures card.
-    pub pictures: pictures::PicturesTab,
-}
-
-impl TestTab {
-    /// A tab in `state`, as a fixture shows it.
-    pub fn with(state: State) -> TestTab {
-        TestTab {
-            state,
-            ..TestTab::default()
-        }
-    }
-
-    /// Whether a run of pictures goes on: its result or its log line belongs to the profile it started in.
-    pub fn running(&self) -> bool {
-        self.pictures.busy()
-    }
-
-    /// Takes the Known stable record the shell shares.
-    pub fn restore(&mut self, saved: &crate::store::AppState) {
-        self.stability = saved.stability();
-        self.state.revision += 1;
-        self.state.opened = None;
-    }
-
-    /// Follows the pictures whichever page is open: new pictures are taken in when they end, not when the tab is next
-    /// looked at.
-    pub fn background(&mut self, cx: &mut PageCx<'_>) {
-        let ctx = cx.repaint.clone();
-        self.pictures.follow(ctx.as_ref(), cx, &mut self.state);
-    }
-
-    /// Draws the tab's content for the Instance `instance` and its Profile `profile`.
-    pub fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        instance: Option<&str>,
-        profile: Option<&str>,
-    ) {
-        let t = *cx.tokens;
-        // The record has one owner; this is its latest state, for the chip.
-        if let Some(known) = &cx.shell.stability {
-            self.stability.clone_from(known);
-        }
-        self.background(cx);
-        let others = cx.jobs.in_flight() > 0;
-        self.pictures
-            .ui(ui, cx, &t, profile, instance, others, &mut self.state);
-        log::card(ui, &t, &mut self.state, &mut self.shown);
-    }
-}
 
 /// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
 /// technology), and the demo's round fold button at its right end: the chevron points right, and down when `open`.

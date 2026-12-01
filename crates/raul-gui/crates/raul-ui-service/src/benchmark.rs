@@ -3,7 +3,7 @@
 //! this process, with a Cancel that ends the game start and one result document.
 //!
 //! The job prints `raul-events` lines (a progress line, then `result` and `finished`) so the job table follows it like
-//! the stability test; the `result` line is a [`BenchmarkResult`]. The Test tab keeps the last result and the one before
+//! the stability test; the `result` line is a [`BenchmarkResult`]. The Benchmarks page keeps the last result and the one before
 //! it per profile ([`BenchmarkRecord`]), which is what "Against 23 Nov" compares.
 //!
 //! The run is behind [`BenchRunner`], so a test runs the job with a script and no game.
@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The suite the Test tab runs: a short walk over a few places.
+/// The suite the benchmark runs: a short walk over a few places.
 pub const SUITE: &str = "quick";
 
 /// What the benchmark is asked: which setup.

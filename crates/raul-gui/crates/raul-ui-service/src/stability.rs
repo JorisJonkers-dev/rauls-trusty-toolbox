@@ -45,7 +45,7 @@ impl StabilityRequest {
     }
 }
 
-/// A warning or an error the engine logged during the run, for the log of the Test tab.
+/// A warning or an error the engine logged during the run, for the log of the Stability tests page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineEntry {
     /// Seconds into the run.
