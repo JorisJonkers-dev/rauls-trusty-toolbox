@@ -74,7 +74,7 @@ Feature: Load order
     When I open the profile menu and press "Escape"
     Then the menu closes and the profile is still "Beautiful"
 
-Feature: LOD
+Rule: LOD
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore"
     And I am on the "LOD" page
@@ -154,7 +154,7 @@ Feature: LOD
     Then the Installed page is shown with the generated LOD row open
     And the "GENERATED LOD" group is open
 
-Feature: LOD settings
+Rule: LOD settings
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore"
     And I am on the "LOD settings" page
@@ -170,7 +170,7 @@ Feature: LOD settings
     When I click "Restore defaults" and confirm "Restore defaults"
     Then "Undo restore" brings the changed settings back
 
-Feature: Install Tale of Two Wastelands
+Rule: Install Tale of Two Wastelands
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore" and Tale of Two Wastelands is not installed
     And I am on the "Installed" page
@@ -229,7 +229,7 @@ Feature: Install Tale of Two Wastelands
     When I click "Done"
     Then I am on the "Installed" page
 
-Feature: System
+Rule: System
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore"
     And automatic update checks are on
@@ -301,7 +301,7 @@ Feature: System
     When I click "Go back to 0.24.0…" and confirm "Go back"
     Then the engine in use is 0.24.0
 
-Feature: Doctor
+Rule: Doctor
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore"
 
@@ -326,7 +326,7 @@ Feature: Doctor
     Then a toast reads "Engine repaired"
     And "Engine" reads "0.24.0 · OK"
 
-Feature: Settings
+Rule: Settings
   Background:
     Given Raul's Toolbox is set up with the profile "Hardcore"
     And I am on the "Settings" page

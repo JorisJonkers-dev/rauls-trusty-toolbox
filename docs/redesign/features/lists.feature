@@ -168,7 +168,7 @@ Feature: Collections
     Then every installed mod of the collection is enabled
     And "Enable all" is disabled because all of them are enabled
 
-Feature: The Nexus key
+Rule: The Nexus key
   Background:
     Given Raul's Toolbox is set up
 
@@ -234,7 +234,7 @@ Feature: The Nexus key
     Given the test situation "Download: Premium ends"
     Then a run says "Your Premium ended" and "download by hand"
 
-Feature: Import and export
+Rule: Import and export
   Background:
     Given Raul's Toolbox is set up
     And I am on the Collections page
@@ -296,7 +296,7 @@ Feature: Import and export
     When I click "Export"
     Then I see "Writing the collection" and then "my-share.toml" with "never a mod file"
 
-Feature: The extras
+Rule: The extras
   Background:
     Given Raul's Toolbox is set up
 
