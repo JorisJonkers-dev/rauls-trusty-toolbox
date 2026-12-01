@@ -22,6 +22,7 @@ pub mod profile_versions;
 pub mod settings;
 pub mod setup;
 mod setup_view;
+pub mod side_by_side;
 pub mod stability;
 pub mod ttw;
 pub mod versions;
@@ -171,7 +172,7 @@ pub enum Task {
     RunStabilityTest,
     /// Ask on the Home page to take the setup back to the last stable one.
     RevertToStable,
-    /// Open the Test your setup tab and start the benchmark.
+    /// Open the Benchmarks page and start the benchmark.
     RunBenchmark,
 }
 
@@ -351,6 +352,7 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(profile_versions::ProfileVersions::default()),
         Box::new(load_order::LoadOrder::default()),
         Box::new(lod::Lod::default()),
+        Box::new(side_by_side::SideBySidePage::default()),
         Box::new(versions::Versions::default()),
         Box::new(doctor::Doctor::default()),
         Box::new(settings::Settings::default()),
@@ -377,6 +379,7 @@ pub fn fixtures() -> Vec<Fixture> {
         load_order::fixtures(),
         lod::fixtures(),
         profile_versions::fixtures(),
+        side_by_side::fixtures(),
         versions::fixtures(),
         doctor::fixtures(),
         settings::fixtures(),

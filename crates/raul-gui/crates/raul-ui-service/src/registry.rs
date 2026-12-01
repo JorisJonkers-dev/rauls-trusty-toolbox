@@ -953,7 +953,7 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
-        // The Test your setup tab: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
+        // The Stability tests page: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
         id: "stability-sweep",
         action: Action::Scene,
         words: &["sweep"],

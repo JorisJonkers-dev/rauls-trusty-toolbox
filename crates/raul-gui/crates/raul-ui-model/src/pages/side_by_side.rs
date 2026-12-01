@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The toolkit-free state of the location pictures card of the Test tab: which place is shown, the search over the places,
-//! side by side or single, the two sets compared, and the zoom and pan the pictures share.
+//! The toolkit-free state of the Side by side page of the Mods group (demo: "Side by side", US-TESTS-07 to 09): which
+//! place is shown, the search over the places, side by side or single, the two pictures compared (a profile and one of its
+//! versions each, by id), and the zoom and pan the pictures share.
 
 /// The zooms the buttons give.
 pub const ZOOMS: [f32; 4] = [1.0, 2.0, 4.0, 8.0];

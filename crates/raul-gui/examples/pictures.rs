@@ -42,6 +42,57 @@ fn jobs() -> Jobs {
     ])
 }
 
+/// The jobs of a window whose data folder is `data`, where the pictures of the Side by side page are.
+fn jobs_in(data: &Path) -> Jobs {
+    jobs().with_data_folder(data.to_path_buf())
+}
+
+/// One synthetic picture of a place: a sky over the ground, shaded by `shade`. No game art.
+fn picture(folder: &Path, place: &str, shade: u8) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let (width, height) = (320_u32, 180_u32);
+    let mut rgb = Vec::with_capacity((width * height * 3) as usize);
+    for y in 0..height {
+        for _ in 0..width {
+            let ground = y > height * 2 / 3;
+            let (red, green, blue) = if ground {
+                (150_u8.saturating_add(shade / 4), 120, 80)
+            } else {
+                (
+                    90_u8.saturating_add(shade / 2),
+                    110,
+                    150_u8.saturating_add(shade / 3),
+                )
+            };
+            rgb.extend_from_slice(&[red, green, blue]);
+        }
+    }
+    let png = raul_cli::scene::write_picture(width, height, &rgb)?;
+    std::fs::write(folder.join(format!("{place}.png")), png).map_err(|e| e.to_string())
+}
+
+/// The data folder the Side by side states read: two sets of the profile, a version apart, and a set of one place.
+fn write_sets(data: &Path) -> Result<(), String> {
+    let set = |stamp: &str, variant: &str| {
+        data.join("scene")
+            .join("Default")
+            .join(stamp)
+            .join(variant)
+            .join("pictures")
+    };
+    for place in ["goodsprings", "novac", "freeside"] {
+        picture(&set("2024-11-27T100000Z", "profile"), place, 40)?;
+    }
+    for place in ["goodsprings", "novac", "freeside", "primm"] {
+        picture(&set("2024-11-28T100000Z", "profile"), place, 120)?;
+    }
+    picture(
+        &set("2024-11-29T100000Z", "without-lod"),
+        "goodsprings",
+        200,
+    )
+}
+
 fn harness(app: App, display: Option<raul_gui::theme::Display>) -> Harness<'static, App> {
     Harness::builder()
         .with_size([1280.0, 720.0])
@@ -187,6 +238,7 @@ fn main() -> Result<(), String> {
         save(&mut h, &out.join("shell"), &format!("shell-{name}"))?;
     }
     version_pictures(&out)?;
+    side_by_side_pictures(&out)?;
     brand_mark_pictures(&out)?;
     Ok(())
 }
@@ -258,4 +310,49 @@ fn brand_mark_pictures(out: &Path) -> Result<(), String> {
         image::ColorType::Rgba8,
     )
     .map_err(|e| e.to_string())
+}
+
+/// The Side by side page with pictures on disk: the two pictures side by side, the version menu open, and a zoom.
+fn side_by_side_pictures(out: &Path) -> Result<(), String> {
+    let data = out.join("data");
+    write_sets(&data)?;
+    for name in [
+        "side-by-side",
+        "side-by-side-version-menu",
+        "side-by-side-zoom",
+    ] {
+        let mut h = harness(App::new(jobs_in(&data)), None);
+        h.run();
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10));
+        h.get_all_by_label(msg::PAGE_SIDE_BY_SIDE)
+            .next()
+            .ok_or("no Side by side entry")?
+            .click();
+        h.run_steps(4);
+        // The pictures are decoded on threads: step until both show.
+        for _ in 0..200 {
+            h.run_steps(2);
+            let loading = h.query_all_by_label_contains("loading").next().is_some();
+            if !loading {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        match name {
+            "side-by-side-version-menu" => {
+                h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
+                    .click();
+                h.run_steps(4);
+            }
+            "side-by-side-zoom" => {
+                h.get_by_label("4x").click();
+                h.run_steps(4);
+            }
+            _ => {}
+        }
+        h.run_steps(4);
+        save(&mut h, &out.join("side-by-side"), name)?;
+    }
+    Ok(())
 }

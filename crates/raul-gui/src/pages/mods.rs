@@ -7,7 +7,6 @@
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
 use super::mods_install::{self as install_panel, Panel};
-use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
@@ -33,7 +32,6 @@ use raul_ui_model::pages::mods::{
     separator_command, undo_command, unlisted_command,
 };
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
-use raul_ui_model::pages::mods_test::Tab;
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{Attention, Flow, PageId, Severity, View};
 use raul_ui_model::toast::UndoTarget;
@@ -143,8 +141,6 @@ crate::texts!(TEXTS {
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
-    SIDE_BY_SIDE_STUB = "Side by side";
-    BACK_TO_INSTALLED = "Installed";
     UNDO_HOVER = "Takes back the last change to the mod list.";
     UNDO_ENABLED = "Undo turns {name} off again.";
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
@@ -321,8 +317,8 @@ pub struct Mods {
     asked_group: Option<String>,
     /// The enable changes a group switch still has to make, one command at a time.
     queue: VecDeque<(String, bool)>,
-    /// The Test your setup tab and the tab strip's choice.
-    pub(super) test: TestTab,
+    /// The Known stable setups of the active profile, as the shell shares them: the chip of the list reads them.
+    pub(super) stability: raul_core::stability::Stability,
 }
 
 /// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
@@ -1197,8 +1193,7 @@ impl Mods {
     /// The search field, the filter with its counts (F-MODS-02), and what they hide (UI-RULES T7).
     /// Whether the exact setup in the list passed a stability test, by the record the shell shares.
     fn known_stable(&self) -> bool {
-        self.test
-            .stability
+        self.stability
             .is_known_stable(&raul_core::stability::signature(&self.setup()))
     }
 
@@ -2901,7 +2896,6 @@ impl Page for Mods {
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
         match task {
             Task::InstallMod => {
-                self.test.state.tab = Tab::ModList;
                 if self.install.state.phase == InstallPhase::Closed
                     && let Some(instance) = self.state.instance.clone()
                 {
@@ -2910,7 +2904,6 @@ impl Page for Mods {
                 true
             }
             Task::OpenMod(name) => {
-                self.test.state.tab = Tab::ModList;
                 self.state.query.clear();
                 self.state.filter = raul_ui_model::pages::mods::Filter::All;
                 self.filter = GroupFilter::All;
@@ -2925,12 +2918,12 @@ impl Page for Mods {
     // The known stable setups are read here for the tab's chip, and not handed back: Home owns the record, a pass goes
     // to it through the shell, and a second copy written at the end of each frame would undo its changes.
     fn restore(&mut self, state: &crate::store::AppState) {
-        self.test.restore(state);
+        self.stability = state.stability();
     }
 
     fn holds_profile(&self) -> bool {
         // A run of the Test tab, or an install, belongs to the profile it started in until it ends.
-        self.test.running() || self.install.state.busy()
+        self.install.state.busy()
     }
 
     fn view(&self) -> View {
@@ -2969,18 +2962,6 @@ impl Page for Mods {
         let Some(instance) = self.state.instance.clone() else {
             return;
         };
-        if self.test.state.tab == Tab::TestSetup
-            && widgets::bar_button(ui, true, ButtonKind::Ghost, None, BACK_TO_INSTALLED).clicked()
-        {
-            self.test.state.tab = Tab::ModList;
-        }
-        if self.test.state.tab != Tab::ModList {
-            return;
-        }
-        // A stub route until Side by side has a page of its own: it is not a tab of this page.
-        if widgets::bar_button(ui, true, ButtonKind::Ghost, None, SIDE_BY_SIDE_STUB).clicked() {
-            self.test.state.tab = Tab::TestSetup;
-        }
         // The layout runs right to left: the primary pill comes first.
         let install = widgets::bar_button(
             ui,
@@ -3035,7 +3016,7 @@ impl Page for Mods {
         }
         self.take_answers(cx);
         if let Some(known) = &cx.shell.stability {
-            self.test.stability.clone_from(known);
+            self.stability.clone_from(known);
         }
         // The answer counts only for the Mod the dialog named (the generated LOD Mod too: its Delete asks here), and only
         // while nothing runs.
@@ -3070,18 +3051,6 @@ impl Page for Mods {
         self.run_queue(cx);
         if !self.queue.is_empty() {
             ui.ctx().request_repaint();
-        }
-        // The Installed page has no tabs. Versions is its own page; the benchmark and the Mod lists are stub routes
-        // from the bar until Benchmarks and Collections have pages of their own.
-        if self.test.state.tab == Tab::TestSetup {
-            let profile = self.state.profile.clone();
-            self.test.ui(
-                ui,
-                cx,
-                self.state.instance.clone().as_deref(),
-                profile.as_deref(),
-            );
-            return;
         }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
@@ -3130,7 +3099,6 @@ impl Page for Mods {
         // setup is handed over every frame.
         self.follow_instance(cx);
         cx.shell.mod_setup = Some(self.setup());
-        self.test.background(cx);
         self.take_answers(cx);
         self.take_facts(cx);
         self.install.follow_profile(self.wanted.clone());
@@ -3349,8 +3317,7 @@ fn hardcore() -> Mods {
 fn demo_list_tested() -> Mods {
     let mut page = demo_list();
     let sig = raul_core::stability::signature(&page.setup());
-    page.test
-        .stability
+    page.stability
         .record_pass(sig, "80 cells, 40 min, 0 hitches".to_owned(), 1_700_000_000);
     page
 }
@@ -3669,7 +3636,7 @@ mod tests {
         let mut page = grouped();
         assert_eq!(page.nav_facts().known_stable, Some(false));
         let sig = raul_core::stability::signature(&page.setup());
-        page.test.stability.record_pass(sig, "ok".into(), 1);
+        page.stability.record_pass(sig, "ok".into(), 1);
         assert_eq!(page.nav_facts().known_stable, Some(true));
         // Another switch makes it another setup: it is untested again.
         let name = page.state.mods[0].name.clone();
@@ -3760,7 +3727,7 @@ mod tests {
     fn a_group_that_moves_makes_the_setup_untested_and_moving_it_back_makes_it_tested_again() {
         let mut page = grouped();
         let sig = raul_core::stability::signature(&page.setup());
-        page.test.stability.record_pass(sig, "ok".into(), 1);
+        page.stability.record_pass(sig, "ok".into(), 1);
         assert_eq!(page.nav_facts().known_stable, Some(true));
         // The group Textures and its Mods go below the Mods that belong to none: the order of the Mods changes.
         let before = page.state.mods.clone();
