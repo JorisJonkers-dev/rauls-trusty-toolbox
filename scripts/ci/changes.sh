@@ -36,13 +36,13 @@ touches_code() { grep -qvE '^(docs/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$)'; }
 
 # Paths that select no Rust build or test: the site, release and repository tooling, and the other workflows (each has
 # its own path filters; the policy job lints all of them).
-IGNORED='^(docs/|site/|tools/motion-bench/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-packages|component-version|installed-files|measure-build|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|engine|installer-smoke|pages|release|release-package|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
+IGNORED='^(docs/|site/|tools/motion-bench/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-packages|component-version|installed-files|measure-build|prune-caches|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|engine|installer-smoke|pages|release|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
 # Paths that decide the GUI workspace on its own: its manifest and lock (the umbrella never reads them).
 GUI_ONLY='^crates/raul-gui/(Cargo\.(toml|lock)|deny\.toml|\.config/)'
 # The files release-please's release commit changes: a push of only these builds and tests nothing.
 RELEASE_ONLY='^(CHANGELOG\.md|\.release-please-manifest\.json)$'
 # Platform-specific changes: these run Windows and macOS on a pull request.
-PLATFORM='^(packaging/|rust-toolchain\.toml$|Cargo\.lock$|crates/raul-gui/Cargo\.lock$|scripts/(check-deb-install|check-release-assets|component-packages|installed-files|release-contents)|\.github/(actions/|workflows/(ci|gui|release|release-package|installer-smoke)\.yml))'
+PLATFORM='^(packaging/|rust-toolchain\.toml$|Cargo\.lock$|crates/raul-gui/Cargo\.lock$|scripts/(check-deb-install|check-release-assets|component-packages|installed-files|release-contents)|\.github/(actions/|workflows/(ci|gui|release|installer-smoke)\.yml))'
 # The umbrella crate whose tests read the sources of every crate (crates/raul-runner/tests/no_command_elsewhere.rs).
 GUARD=raul-runner
 GUARD_INPUT='^crates/.*\.rs$'

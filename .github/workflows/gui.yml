@@ -45,6 +45,8 @@ jobs:
       - uses: ./.github/actions/rust-setup
         with:
           workspaces: crates/raul-gui -> target
+          # Its own cache name: ci.yml has a job `lint` too, and scripts/ci/prune-caches.sh keeps one cache per name.
+          key: gui
 
       - name: Format
         run: cargo fmt --all --check
@@ -113,6 +115,8 @@ jobs:
       - uses: ./.github/actions/rust-setup
         with:
           workspaces: crates/raul-gui -> target
+          # Its own cache name: ci.yml has a job `lint` too, and scripts/ci/prune-caches.sh keeps one cache per name.
+          key: gui
 
       - name: Tests with coverage
         id: tests

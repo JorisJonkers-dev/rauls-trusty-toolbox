@@ -17,7 +17,7 @@ Linux and Windows, with the same steps (Check, Download, Install, Restart) and t
 1. **The unit is the app bundle's folder.** It is replaced inside the folder that holds it (normally `/Applications`).
    The bundle's files are listed in the bundle's `INSTALLED-FILES.sha256`, paths relative to the bundle.
 2. **The asset is a new release file: `raul-<v>-macos-universal.app.tar.gz`.** It holds the bundle's folder and nothing
-   beside it. It is built by `release-package.yml` from the bundle cargo-packager makes, after the dmg, and it is listed
+   beside it. It is built by the macOS package job of `release.yml` from the bundle cargo-packager makes, after the dmg, and it is listed
    with the other installers in `SHA256SUMS` and in the release's attestation. The dmg is not used for updates: opening
    it needs `hdiutil`, a process that asks the person to accept its licence, and it is not needed when the archive
    holds the same bundle.
