@@ -898,6 +898,13 @@ impl State {
         self.starting != Starting::Keep && !self.profile_has_mods()
     }
 
+    /// The wizard renamed the profile: the Mod list goes into the name it has now, not the one it had when read.
+    pub fn profile_renamed(&mut self, name: &str) {
+        if let Fetch::Ready(existing) = &mut self.existing {
+            name.clone_into(&mut existing.profile);
+        }
+    }
+
     /// The name the first profile has once the wizard is done, as the Done step and the top bar show it: the name
     /// the Profile step gave it when the wizard renames it, else the name the profile already has (`active_name`).
     #[must_use]

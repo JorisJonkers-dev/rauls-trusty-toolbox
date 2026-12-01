@@ -129,8 +129,9 @@ pub struct ShellState {
     pub mod_setup: Option<raul_core::stability::Setup>,
     /// The name of the active profile, which is the one the wizard names (it may keep its own name).
     pub active_profile: String,
-    /// A name the setup wizard gave the active profile; the shell renames it and saves the profiles.
-    pub rename_profile: Option<String>,
+    /// A name the setup wizard gave the active profile, with the Instance it is in; the shell renames it there and
+    /// saves the profiles.
+    pub rename_profile: Option<(String, String)>,
     /// Set by Settings when "Run setup again" is pressed: the wizard forgets its progress and starts at Welcome.
     pub restart_setup: bool,
     /// The native folder and file dialogs behind the Browse buttons; a shell that is not the real window has none.

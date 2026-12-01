@@ -1184,7 +1184,16 @@ impl Setup {
             if from == Step::Profile && self.state.renames_profile() {
                 // The profile the wizard names is the active one; the shell renames it and keeps it in the store.
                 // A profile that has Mods keeps its name.
-                cx.shell.rename_profile = self.state.profile_name().ok();
+                if let (Ok(name), Some(instance)) =
+                    (self.state.profile_name(), self.state.instance())
+                {
+                    self.state.profile_renamed(&name);
+                    cx.shell.rename_profile = Some((instance, name));
+                    // The preview names the profile the list goes into, the one the wizard renamed it to.
+                    if self.state.starting.list().is_some() {
+                        self.read_list_plan(cx);
+                    }
+                }
             }
         } else {
             self.state.advancing = false;
@@ -4059,10 +4068,19 @@ mod tests {
             .iter()
             .partition(|c| c.contains(&"--dry-run".to_owned()));
         assert!(!preview.is_empty() && install.len() == 1, "{runs:?}");
-        for c in preview.iter().chain(install.iter()) {
+        // The preview of the choice reads the profile the Instance had; the install, after the wizard named the
+        // profile, goes into the name it has now.
+        for c in &preview {
             assert!(
-                c.windows(2).any(|w| w == ["--profile", "Default"]),
-                "the preview and the install name the same profile: {c:?}"
+                c.windows(2).any(|w| w == ["--profile", "Default"])
+                    || c.windows(2).any(|w| w == ["--profile", "Beautiful"]),
+                "{c:?}"
+            );
+        }
+        for c in &install {
+            assert!(
+                c.windows(2).any(|w| w == ["--profile", "Beautiful"]),
+                "the install names the profile the wizard named: {c:?}"
             );
         }
         assert_eq!(name, "Beautiful");
@@ -4125,9 +4143,16 @@ mod tests {
         let (calls, _) = profile_walk(&exec, None);
         let runs = list_runs(&calls);
         assert!(runs.len() >= 2, "{runs:?}");
-        for c in runs {
+        // The preview of the choice reads the profile the Instance resolved; once the wizard has named that profile,
+        // the Mod list goes into the name it has now.
+        assert!(
+            runs[0].windows(2).any(|w| w == ["--profile", "Hardcore"]),
+            "{:?}",
+            runs[0]
+        );
+        for c in &runs[1..] {
             assert!(
-                c.windows(2).any(|w| w == ["--profile", "Hardcore"]),
+                c.windows(2).any(|w| w == ["--profile", "Beautiful"]),
                 "{c:?}"
             );
         }

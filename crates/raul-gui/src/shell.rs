@@ -478,8 +478,15 @@ impl App {
 
     /// Keeps [`ShellState::instance`] current (see [`InstanceLookup`]).
     fn track_instance(&mut self) {
+        // While setup runs the pages do not read the Instance: the wizard names its profile, and a read started now
+        // would name the profile the wizard renames a moment later. The lookup starts again once setup is left.
+        let in_setup = self.view == View::Flow(Flow::Setup);
         let lookup = &mut self.instance;
         if lookup.fixed {
+            return;
+        }
+        if in_setup {
+            lookup.again |= lookup.asked;
             return;
         }
         if let Some(id) = lookup.job
@@ -1058,6 +1065,22 @@ impl App {
         }
     }
 
+    /// Gives the active profile the name the setup wizard chose, in the window and in the Instance the wizard made. The
+    /// wizard names that Instance itself, since the window may not have looked it up yet.
+    fn apply_wizard_name(&mut self, profile: &str) {
+        let Some((instance, name)) = self.shell.rename_profile.take() else {
+            return;
+        };
+        if name == profile || self.profiles.rename(&name).is_err() {
+            return;
+        }
+        if let Err(why) =
+            raul_ui_service::profile_backing::rename(Path::new(&instance), profile, &name)
+        {
+            self.shell.toast(why);
+        }
+    }
+
     /// The toast layer (F-OVERLAY-01): the visible toasts stacked at the bottom centre, ticked by the frame's time.
     /// The next frame is asked for at the next deadline, so nothing repaints while the toasts are still.
     fn toast_layer(&mut self, ctx: &egui::Context) {
@@ -1248,15 +1271,7 @@ impl App {
             .iter()
             .map(|p| p.name.clone())
             .collect();
-        if let Some(name) = self.shell.rename_profile.take()
-            && name != profile
-        {
-            let old = profile.clone();
-            if self.profiles.rename(&name).is_ok() {
-                let new = name.clone();
-                self.in_instance(|root| raul_ui_service::profile_backing::rename(root, &old, &new));
-            }
-        }
+        self.apply_wizard_name(&profile);
         let Some(page) = self.pages.iter_mut().find(|p| p.view() == view) else {
             return;
         };
