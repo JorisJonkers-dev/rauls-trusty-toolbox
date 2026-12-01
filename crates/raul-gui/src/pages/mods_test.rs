@@ -19,6 +19,10 @@ crate::texts!(TEXTS {
     NOT_STABLE = "This version has no passed test yet.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_INSTANCE_HOVER = "There is no Instance to test.";
+    CANNOT_START = "The stability test cannot start";
+    BUSY_REASON = "A job is running. The test can start when it ends.";
+    BANNER_TESTING = "This version is being tested.";
+    TESTING_NOW = "Testing now";
     STABILITY_BUSY_HOVER = "Another test is running.";
     KNOWN_STABLE = "Known stable versions";
     KNOWN_NONE = "None yet. A passed test adds the setup here.";
