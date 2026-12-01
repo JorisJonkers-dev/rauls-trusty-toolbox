@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796132081592,
+  "lastUpdate": 1796146584600,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20040,6 +20040,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.769132,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5dc0e1ad4819b9290b95c29c6f34425a676e561e",
+          "message": "fix(gui): the setup wizard's profile is the one every page works on (#886)\n\n* fix(gui): the profile the setup wizard names is the Instance's profile, with or without TTW\n\nA TTW install during setup counted as a Mod the profile already had, so the\nProfile step kept the Instance's Default name while the Done step and the top\nbar showed the name typed in the wizard. The TTW this setup installs no longer\ncounts as a Mod the profile had before the wizard, and the Done step shows the\nname the profile has when the wizard does not rename it.\n\nThe TTW step says the TTW is in Installed, as the demo does.\n\n* style(gui): format the setup wizard's profile name helper and its tests\n\n* fix(gui): the setup wizard's profile is the one every page and step works on\n\nThe window looked up the Instance while the wizard ran, so pages read it with\nthe profile the wizard was about to rename, and the Profile step kept the Mod\nlist's target at the old name. After the rename those reads and the Mod list\ninstall named a profile that no longer existed (\"the Instance has no profile\").\n\n- The pages do not look the Instance up while setup is open; the lookup starts\n  again when setup is left.\n- The rename names the Instance the wizard made, not the one the window knows.\n- The Mod list's target and preview take the name the wizard gave the profile.\n- The wizard journeys check that no page shows a refusal after the wizard, and\n  that the page actions (mod install, sort, Doctor, TTW) run on the named profile.\n\n* test(gui): the shell reads the Instance on Home, where the window reads it\n\nA first run opens the setup wizard, which does not read the Instance while it runs; the test starts the window on Home, where the Instance is read.\n\n* test(gui): the shell test opens Home through App::open\n\n* test(gui): the shell's Instance test starts on a machine that has left setup",
+          "timestamp": "2026-12-01T18:31:24+01:00",
+          "tree_id": "745a38d477d2841bc223adae0aa6ca7784041b94",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5dc0e1ad4819b9290b95c29c6f34425a676e561e"
+        },
+        "date": 1796146583829,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.202053,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.41211,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.806528,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.532842,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.269129,
             "unit": "ms"
           }
         ]
