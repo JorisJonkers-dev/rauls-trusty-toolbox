@@ -198,6 +198,15 @@ fn download(rest: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 fn download_step(tag: Option<String>, allow_older: bool) -> Step {
+    // A build from the source tree has no release to update to: say so before anything is fetched or looked up.
+    if update::unstamped(RUNNING) && tag.is_none() {
+        return Err(failure(
+            "download",
+            &flow::Error::NotHere(
+                "This copy is a development build, not a release: there is no release to update to.",
+            ),
+        ));
+    }
     let layout = layout_here();
     // Say at once that this install cannot be updated, before anything is fetched.
     if let Layout::NotHere(reason) = &layout {
@@ -327,6 +336,15 @@ fn self_check(rest: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 
 fn check_step() -> Step {
     let current = env!("CARGO_PKG_VERSION");
+    // A build from the source tree is not a release: there is nothing to compare, so nothing is fetched or offered.
+    if update::unstamped(current) {
+        return Ok((
+            serde_json::json!({ "current": current, "newer": null, "releases": [], "stamped": false }),
+            format!(
+                "raul {current} is a development build, not a release: it is not compared with the releases"
+            ),
+        ));
+    }
     // `curl` is found on the `PATH`; the Runner passes only that, the proxy and certificate variables, and limits.
     match update::check(&update::runner(), Path::new("curl"), current) {
         Ok(releases) => {

@@ -318,7 +318,7 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 | A newer release is offered | `update.check.newer_offered` | tested on all OSes | `crates/raul-core/tests/update.rs::a_newer_release_is_offered` |
 | Drafts and pre-releases are never offered | `update.check.no_drafts` | tested on all OSes | `crates/raul-core/tests/update.rs::drafts_and_prereleases_are_never_offered` |
 | The check asks for HTTPS only and ignores the person's curlrc | `update.check.https_only` | tested on all OSes | `crates/raul-core/tests/update.rs::curl_is_asked_for_https_only_without_the_persons_curlrc` |
-| A failing check says why | `update.check.failure_says_why` | tested on some OSes | `crates/raul-cli/tests/cli.rs::a_failing_update_check_says_why` |
+| A failing check says why | `update.check.failure_says_why` | tested on some OSes | `crates/raul-core/tests/update.rs::a_failing_curl_is_reported` |
 | Turning checks on is remembered | `update.check.remembered` | tested on all OSes | `crates/raul-cli/tests/cli.rs::turning_update_checks_on_is_remembered` |
 
 ### Updating and going back (`update.install`)

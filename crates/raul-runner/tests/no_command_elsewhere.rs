@@ -64,6 +64,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "runs the built raul binary as a black box",
     ),
     (
+        "raul-cli/tests/staging.rs",
+        "runs the built raul binary as a black box",
+    ),
+    (
         "raul-cli/tests/lod_generate.rs",
         "runs the built raul binary as a black box",
     ),
@@ -90,6 +94,10 @@ const ALLOWED: &[(&str, &str)] = &[
     (
         "tools/coverage-gate/src/main.rs",
         "a developer tool outside the product; it runs git to read the changed lines",
+    ),
+    (
+        "raul-gui/crates/raul-systest/src/isolate.rs",
+        "runs the test binary itself as a child process, filtered to one test, to give it a sandbox home",
     ),
     (
         "raul-gui/tests/first_run.rs",

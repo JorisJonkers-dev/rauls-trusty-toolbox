@@ -999,14 +999,17 @@ fn sort_document(
 }
 
 /// `nvmod_api::loadorder::sort`: proposes the Load order of a profile with loot-rs, and with `apply` writes it. Its
-/// document is the one `raul sort --json` prints. A proposal only reads and takes no lock; an apply holds the
-/// Instance lock and takes the automatic snapshot first, as the command line does.
+/// document is the one `raul sort --json` prints. A proposal only reads and takes no lock, unless the profile has no
+/// Staging tree yet (it is built first, under the lock); an apply holds the Instance lock and takes the automatic
+/// snapshot first, as the command line does.
 pub fn sort(request: &nvmod_api::loadorder::SortRequest, source: &MasterlistSource) -> DirectJob {
     let mut request = request.clone();
     let source = source.clone();
     let instance = request.instance.clone();
     let profile = request.profile.clone();
     let apply = request.apply;
+    // A profile with no Staging tree gets one first, which writes: such a proposal runs under the Instance lock too.
+    let staged = raul_core::staging::is_staged(&instance, profile.as_deref());
     let run = move |progress: &mut dyn Progress, cancel: &CancelToken| {
         let mut stored = None;
         if let MasterlistSource::Pinned { lock, store } = &source {
@@ -1019,6 +1022,8 @@ pub fn sort(request: &nvmod_api::loadorder::SortRequest, source: &MasterlistSour
             request.masterlist = file;
             stored = note;
         }
+        raul_core::staging::ensure_staged(&request.instance, request.profile.as_deref(), cancel)
+            .map_err(|why| JobError::new(ErrorKind::Refused, "sort", why))?;
         Ok(
             match nvmod_api::loadorder::sort(&request, progress, cancel)? {
                 Outcome::Done(output) => Outcome::Done((output, stored)),
@@ -1031,8 +1036,10 @@ pub fn sort(request: &nvmod_api::loadorder::SortRequest, source: &MasterlistSour
     };
     if apply {
         DirectJob::writing_as(instance, "sort", run, render).snapshotting(profile)
-    } else {
+    } else if staged {
         DirectJob::reading_as(run, render)
+    } else {
+        DirectJob::writing_as(instance, "sort", run, render)
     }
 }
 
@@ -1132,7 +1139,13 @@ pub fn mods_change(request: &nvmod_api::mods::ChangeRequest) -> DirectJob {
 pub fn init(request: &nvmod_api::init::CreateRequest) -> DirectJob {
     let request = request.clone();
     DirectJob::creating_as(
-        move |progress, cancel| nvmod_api::init::create(&request, progress, cancel),
+        move |progress, cancel| {
+            // The base copy is recorded for good: a folder that is not the game is refused before anything is written.
+            if let Some(why) = raul_core::game_folder::refusal(&request.base) {
+                return Err(JobError::new(ErrorKind::Refused, "init.create", why));
+            }
+            nvmod_api::init::create(&request, progress, cancel)
+        },
         |made: &nvmod_api::init::CreateOutput| serde_json::to_value(made).map(Reply::ok),
     )
 }

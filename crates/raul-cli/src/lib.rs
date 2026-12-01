@@ -361,22 +361,40 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
             let mut err = program_name::Renamed::new(err);
             play::run_plain(args, ctx.run_log(), &mut out, &mut err)
         }
-        Some("sort") => match sort::prepare(&args[1..], err) {
-            Ok(None) => nvmod(ctx, args, out, err),
-            Ok(Some(rest)) => {
-                let mut words = vec!["sort".to_owned()];
-                words.extend(rest);
-                nvmod(ctx, &words, out, err)
+        Some("sort") => {
+            if let Err(code) = sort::stage_first(&args[1..], err) {
+                return code;
             }
-            Err(code) => code,
-        },
+            match sort::prepare(&args[1..], err) {
+                Ok(None) => nvmod(ctx, args, out, err),
+                Ok(Some(rest)) => {
+                    let mut words = vec!["sort".to_owned()];
+                    words.extend(rest);
+                    nvmod(ctx, &words, out, err)
+                }
+                Err(code) => code,
+            }
+        }
         Some("nvmod-help") => nvmod(ctx, &["--help".to_string()], out, err),
+        // The base copy is recorded for good: a folder that is not the game is refused before anything is written.
+        Some("init") if init_base_refusal(args).is_some() => {
+            let why = init_base_refusal(args).unwrap_or_default();
+            let _ = writeln!(err, "raul: {why}");
+            REFUSED
+        }
         Some(_) if route(args) == Route::Own => {
             let _ = writeln!(err, "raul: {} has no handler", args[0]);
             FAILED
         }
         Some(_) => nvmod(ctx, args, out, err),
     }
+}
+
+/// Why `raul init --base <folder>` is refused before nvmod makes anything: the folder is not a game folder.
+fn init_base_refusal(args: &[String]) -> Option<String> {
+    let at = args.iter().position(|a| a == "--base")?;
+    let base = args.get(at + 1)?;
+    raul_core::game_folder::refusal(std::path::Path::new(base))
 }
 
 /// An nvmod command, with its run log unless the context says none.

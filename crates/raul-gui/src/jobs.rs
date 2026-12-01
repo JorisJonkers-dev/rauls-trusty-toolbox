@@ -176,9 +176,10 @@ impl Jobs {
         self
     }
 
-    /// Raul's data folder: the one given, else the one the environment names (`None` when it names none).
+    /// The data folder the window was given (`Jobs::real` gives the person's own). `None` when none was given, so a
+    /// job that writes there is not run.
     pub fn data_folder(&self) -> Option<std::path::PathBuf> {
-        self.data_folder.clone().or_else(raul_core::data::folder)
+        self.data_folder.clone()
     }
 
     /// Takes the location pictures (`raul scene run` over the built-in places) as a job that runs in this process. Its
@@ -294,7 +295,11 @@ impl Jobs {
     /// command line is run by `raul`'s own entry point. No `raul` or nvmod process is started; the game, which the
     /// launcher starts, is the only program a job leaves running.
     pub fn real() -> Jobs {
-        Jobs::new(Arc::new(raul_ui_service::InProcessExec::new()))
+        let mut jobs = Jobs::new(Arc::new(raul_ui_service::InProcessExec::new()));
+        // Only the program's own window reads the person's data folder; a test or an example reaches it only when it
+        // names a folder with `with_data_folder`.
+        jobs.data_folder = raul_core::data::folder();
+        jobs
     }
 
     /// Asks `ctx` to repaint whenever a job reports.

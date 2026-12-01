@@ -701,6 +701,16 @@ impl Setup {
             return;
         };
         let has_instance = made || std::path::Path::new(&instance).exists();
+        // An Instance made earlier records its base copy for good: one made for another folder is not pointed at the engine.
+        if !made
+            && let Some(why) = raul_core::game_folder::mismatch(
+                std::path::Path::new(&instance),
+                std::path::Path::new(&game),
+            )
+        {
+            self.state.instance_step = InstanceStep::Failed(why);
+            return;
+        }
         let (job, started, step) = if has_instance {
             (
                 Job::Target,
@@ -3959,6 +3969,35 @@ mod tests {
                 format!("{storage}/instance")
             ]],
             "only the target is set: the Instance exists already"
+        );
+    }
+
+    #[test]
+    fn an_instance_made_for_another_folder_is_reported_and_not_pointed_at_the_engine() {
+        // An Instance whose record names a base copy other than the game folder: it is shown, and left alone.
+        let storage = nvmod_testkit::TempDir::new("gui-setup-other-folder");
+        let instance = storage.path().join("instance");
+        std::fs::create_dir_all(&instance).unwrap();
+        std::fs::write(
+            instance.join("nvmod-instance.json"),
+            r#"{"schema_version":2,"base":"/games/old","storefront":"steam","target":"vanilla"}"#,
+        )
+        .unwrap();
+        let storage = storage.path().to_string_lossy().into_owned();
+        let exec = Arc::new(Script::default());
+        let mut h = harness(configured(&storage), &exec);
+        for label in [START, NEXT, NEXT] {
+            press(&mut h, label);
+        }
+        h.get_by_label(SET_UP_ENGINE).click();
+        settle(&mut h);
+        assert!(
+            !calls(&exec).iter().any(|c| c[0] == "target"),
+            "the Instance is not pointed at the engine"
+        );
+        assert!(
+            h.query_by_label_contains("was made for /games/old")
+                .is_some()
         );
     }
 
