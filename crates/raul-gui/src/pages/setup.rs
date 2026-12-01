@@ -31,13 +31,13 @@ use raul_core::detect::Game;
 use raul_ui_model::dialog::{NAME_MAX, NameError, Named};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::lod::{
     Estimate, Progress as LodProgress, estimate_command, generate_command, parse_estimate,
     read_result, size_words,
 };
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
-use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};

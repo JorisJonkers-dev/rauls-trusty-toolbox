@@ -903,7 +903,8 @@ impl State {
     #[must_use]
     pub fn named_profile(&self, active_name: &str) -> String {
         if self.renames_profile() {
-            self.profile_name().unwrap_or_else(|_| FIRST_PROFILE.to_owned())
+            self.profile_name()
+                .unwrap_or_else(|_| FIRST_PROFILE.to_owned())
         } else {
             active_name.to_owned()
         }
@@ -1141,7 +1142,11 @@ mod tests {
             profile: "Default".into(),
             mods: 3,
         });
-        assert_eq!(s.named_profile("Default"), "Default", "a profile with Mods keeps its name");
+        assert_eq!(
+            s.named_profile("Default"),
+            "Default",
+            "a profile with Mods keeps its name"
+        );
     }
 
     #[test]
