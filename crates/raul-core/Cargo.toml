@@ -33,6 +33,9 @@ nvmod-pe = { workspace = true }
 nvmod-run = { workspace = true }
 nvmod-stage = { workspace = true }
 
+[build-dependencies]
+serde_json = { workspace = true }
+
 [dev-dependencies]
 raul-testkit = { workspace = true }
 nvmod-testkit = { workspace = true }
