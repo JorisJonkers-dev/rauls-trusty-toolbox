@@ -314,6 +314,7 @@ jobs:
               grep -qw arm64 <<<"$archs"; grep -qw x86_64 <<<"$archs"
               no_component_programs "$RUNNER_TEMP/dmg"
               mkdir -p "$RUNNER_TEMP/mac" && tar -xzf target/packages/*.tar.gz -C "$RUNNER_TEMP/mac"
+              check "$RUNNER_TEMP/mac/raul-$VERSION-${{ inputs.name }}/raul"
               scripts/installed-files.sh check "$RUNNER_TEMP/mac/raul-$VERSION-${{ inputs.name }}"
               no_component_programs "$RUNNER_TEMP/mac"
               hdiutil detach "$RUNNER_TEMP/dmg" ;;

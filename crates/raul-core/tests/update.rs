@@ -2,7 +2,7 @@
 //! The opt-in update check against the Toolbox's GitHub Releases (ADR-0005).
 
 use raul_core::update::{
-    FETCH_TIMEOUT_SECS, MAX_LIST_BYTES, Settings, curl_args, newer_release, runner,
+    FETCH_TIMEOUT_SECS, MAX_LIST_BYTES, Settings, curl_args, newer_release, runner, unstamped,
 };
 use raul_testkit::{covers, ids};
 
@@ -100,13 +100,7 @@ fn a_settings_file_that_does_not_parse_is_not_overwritten() {
 #[test]
 fn a_release_is_newer_than_its_own_pre_releases() {
     let json = r#"[{"tag_name": "v0.2.0", "prerelease": false, "draft": false, "html_url": "u"}]"#;
-    for running in [
-        "0.1.0-dev.7",
-        "0.2.0-dev.7",
-        "0.2.0-rc.1",
-        "0.2.0-rc.10",
-        "0.0.0-dev.123",
-    ] {
+    for running in ["0.1.0-dev.7", "0.2.0-dev.7", "0.2.0-rc.1", "0.2.0-rc.10"] {
         assert_eq!(
             newer_release(running, json).unwrap().unwrap().version,
             "0.2.0",
@@ -114,6 +108,15 @@ fn a_release_is_newer_than_its_own_pre_releases() {
         );
     }
     assert_eq!(newer_release("0.2.1-dev.1", json).unwrap(), None);
+}
+
+#[test]
+fn a_build_from_the_source_tree_is_unstamped_and_a_release_is_never_unstamped() {
+    assert!(unstamped("0.0.0"));
+    assert!(unstamped("0.0.0-dev.123"));
+    assert!(!unstamped("0.0.1"));
+    assert!(!unstamped("0.10.0"));
+    assert!(!unstamped("0.1.0-dev.7"));
 }
 
 #[test]
