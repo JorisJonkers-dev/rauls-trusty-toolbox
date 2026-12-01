@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796116372730,
+  "lastUpdate": 1796117625161,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -19697,6 +19697,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.25818,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8465236373ed74e6e6a10a7af197b80e5b1037d",
+          "message": "test(gui): system tests for the first run and page actions on a synthetic world (#880)\n\n* test(gui): system-test kit and first-run journey tests (WIP)\n\n* test(gui): fix the journey fixtures and allow the sandbox child spawn\n\n* style(gui): format the system-test kit\n\n* style(gui): drop unneeded mut bindings in the journey tests\n\n* test(gui): the journey compares the Instance base as a folder, not as text",
+          "timestamp": "2026-12-01T10:31:16+01:00",
+          "tree_id": "aeab4d30bd528ffd29b3ea5d7ea0e9193706613f",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d8465236373ed74e6e6a10a7af197b80e5b1037d"
+        },
+        "date": 1796117624235,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.658509,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.511218,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.210197,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.809755,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.661035,
             "unit": "ms"
           }
         ]
