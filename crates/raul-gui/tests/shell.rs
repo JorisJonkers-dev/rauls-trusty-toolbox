@@ -212,7 +212,13 @@ fn a_badge_that_appears_keeps_the_keyboard_focus_on_the_item_below_it() {
         h.state_mut()
             .wait_for_jobs(std::time::Duration::from_secs(10))
     );
-    h.run_steps(3);
+    // The badge's answers come in several rounds of jobs, each started by the frame after the last one answered.
+    for _ in 0..10 {
+        let _ = h
+            .state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10));
+        h.step();
+    }
     let order = side_item(&h, msg::PAGE_LOAD_ORDER);
     assert!(has_badge(&h, order), "the badge is there");
     h.key_press(egui::Key::Enter);
