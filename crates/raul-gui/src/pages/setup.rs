@@ -11,13 +11,15 @@
 
 use super::home::{Mark, mark};
 use super::lod::{FarState, hero, step_text};
+use super::mod_lists::{self as collections, Event, PlanView, RowMarks};
 use super::settings::{
-    Pending, Visits, WAITING, available, config_answer, error_block, failure_of, path_field,
-    read_config, settle, share_config, start, start_then,
+    NEXUS_REMOVE_DIALOG, Pending, Visits, WAITING, available, config_answer, error_block,
+    failure_of, nexus_account_rows, open_remove, path_field, read_config, saved_key, settle,
+    share_config, start, start_then,
 };
 use super::setup_view::{self, Card};
 use super::ttw::{phase_words, report_of};
-use super::{Fixture, Page, PageCx};
+use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Dialog, PickList, PickOutcome, PickRow};
 use crate::icons::Icon;
@@ -38,8 +40,11 @@ use raul_ui_model::pages::lod::{
 };
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
+use raul_ui_model::pages::mod_lists::{
+    self as lists_model, Counts, Install, ListDoc, Overlay, Plan, PlanRow,
+};
 use raul_ui_model::pages::mods::{list_command, parse_list};
-use raul_ui_model::pages::nexus::{self, KeyStatus};
+use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
 use raul_ui_model::pages::setup::{
     Choice, Existing, FIRST_PROFILE, Far, GB, GameInfo, InstanceStep, ListPlan, Missing, NEEDED_GB,
@@ -103,6 +108,8 @@ crate::texts!(TEXTS {
     NEXUS_PASTE = "Paste your key";
     NEXUS_SAVE = "Save";
     NEXUS_GET = "Get your key";
+    NEXUS_CANCEL = "Cancel";
+    NEXUS_SAVING = "Saving…";
     SUB_TTW = "Plays Fallout 3 inside New Vegas. You can install it later from Installed.";
     TITLE_PROFILE = "Pick a starting profile";
     SUB_PROFILE = "A profile is a whole setup: mods, load order, settings and LOD. Switch any time from the top bar.";
@@ -315,6 +322,47 @@ pub struct Setup {
     /// The Nexus key section of the Mods step: the status read and the typed key.
     nexus: nexus::State,
     nexus_pending: Pending<nexus::Op>,
+    /// Whether the saved key is being replaced: the field shows in its place while it is.
+    nexus_replacing: bool,
+    /// What the Mods step's plan of the list is read from.
+    list: ListReads,
+    /// The search, the filter and the folds of the Mods step's list of mods.
+    list_view: PlanView,
+}
+
+/// The three answers the Mods step's list of mods is built from, and the install's answer once it ran.
+#[derive(Debug, Default)]
+struct ListReads {
+    /// The Mods of the list, in order.
+    doc: Option<ListDoc>,
+    /// What the Profile has and lacks of the list.
+    plan: Option<Plan>,
+    /// What an install would put in.
+    preview: Option<Install>,
+    /// What the install that ran reported, which marks the Mods it did not put in.
+    install: Option<Install>,
+}
+
+impl ListReads {
+    /// The rows of the list, once all three answers are in.
+    fn rows(&self) -> Option<(ListDoc, Vec<PlanRow>)> {
+        let (doc, plan, preview) = (
+            self.doc.as_ref()?,
+            self.plan.as_ref()?,
+            self.preview.as_ref()?,
+        );
+        let overlay = self.install.as_ref().map_or(
+            Overlay {
+                failed: Vec::new(),
+                asking: Vec::new(),
+            },
+            Overlay::of,
+        );
+        Some((
+            doc.clone(),
+            raul_ui_model::pages::mod_lists::rows(doc, plan, preview, &overlay),
+        ))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -330,6 +378,8 @@ enum Job {
     Ttw,
     Existing,
     ListPlan,
+    ListShow,
+    ListPlanRead,
     ListInstall,
     Quality,
     Estimate,
@@ -896,15 +946,26 @@ impl Setup {
             return;
         };
         let profile = self.state.target_profile().map(str::to_owned);
-        match start(
-            cx,
-            &list_preview_command(list, &instance, profile.as_deref()),
-        ) {
-            Ok(id) => {
-                self.pending.add(Job::ListPlan, id);
-                self.state.list_plan = Fetch::Loading;
+        let reads = [
+            (
+                Job::ListPlan,
+                list_preview_command(list, &instance, profile.as_deref()),
+            ),
+            (Job::ListShow, lists_model::show_command(list)),
+            (
+                Job::ListPlanRead,
+                lists_model::plan_command(list, &instance, profile.as_deref()),
+            ),
+        ];
+        self.state.list_plan = Fetch::Loading;
+        for (job, command) in reads {
+            match start(cx, &command) {
+                Ok(id) => self.pending.add(job, id),
+                Err(e) => {
+                    self.state.list_plan = Fetch::Failed(e.what.to_owned());
+                    return;
+                }
             }
-            Err(e) => self.state.list_plan = Fetch::Failed(e.what.to_owned()),
         }
     }
 
@@ -1083,7 +1144,19 @@ impl Setup {
                         Ok(out) => Fetch::Failed(failure_of(out)),
                         Err(why) => Fetch::Failed(why.clone()),
                     };
+                    match collections::read(&result, lists_model::parse_install) {
+                        Ok(preview) => self.list.preview = Some(preview),
+                        Err(why) => self.state.list_plan = Fetch::Failed(why),
+                    }
                 }
+                Job::ListShow => match collections::read(&result, lists_model::parse_list) {
+                    Ok(doc) => self.list.doc = Some(doc),
+                    Err(why) => self.state.list_plan = Fetch::Failed(why),
+                },
+                Job::ListPlanRead => match collections::read(&result, lists_model::parse_plan) {
+                    Ok(plan) => self.list.plan = Some(plan),
+                    Err(why) => self.state.list_plan = Fetch::Failed(why),
+                },
                 Job::ListInstall => {
                     self.list_job = None;
                     self.state.list_install = match &result {
@@ -1096,6 +1169,15 @@ impl Setup {
                     };
                     if matches!(self.state.list_install, Fetch::Failed(_)) {
                         self.state.advancing = false;
+                    }
+                    // The Mods step reads the list again, so its rows show what the install left.
+                    if let Ok(out) = &result
+                        && out.code == Some(0)
+                        && let Ok(ran) =
+                            lists_model::parse_install(&lists_model::install_text(&out.stdout))
+                    {
+                        self.list.install = Some(ran);
+                        self.state.list_plan = Fetch::Idle;
                     }
                 }
                 Job::Quality => {
@@ -2060,68 +2142,144 @@ impl Setup {
                 });
             }
         });
+        self.list_of_mods(ui, cx, &t);
     }
 
-    /// The Nexus key row of the Mods step. The key is typed into a masked field and never drawn back.
+    /// Every Mod of the list with where it stands, under the tiles: the search and the filter, then the groups, drawn
+    /// by the Collections page's own list. A Mod's switch is not offered here; the Mods page has it.
+    fn list_of_mods(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        let Some((doc, rows)) = self.list.rows() else {
+            return;
+        };
+        let counts = Counts::of(&rows);
+        ui.add_space(12.0);
+        collections::filter_bar(ui, t, &mut self.list_view, &counts);
+        let marks: Vec<RowMarks> = rows.iter().map(|_| RowMarks::default()).collect();
+        for (event, i) in collections::plan_groups(ui, t, &mut self.list_view, &doc, &rows, &marks)
+        {
+            match event {
+                Event::Open => {
+                    if let Some(url) = rows[i].page.as_deref().filter(|u| lists_model::openable(u))
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    }
+                }
+                Event::Answer => {
+                    cx.shell.task = Some(Task::InstallMod);
+                    cx.shell.go_to = Some(View::Page(PageId::Mods));
+                }
+                Event::Toggle | Event::More(_) | Event::Switch(_) => {}
+            }
+        }
+    }
+
+    /// The Nexus key row of the Mods step, as the demo draws it: the words, and at the end of the row the key's
+    /// controls, the field taking the room they leave. Narrow, the words sit above the same controls across the card.
+    /// The key is typed into a masked field and never drawn back; a saved key shows its mask.
     fn nexus_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        if cx.dialogs.take_answer(NEXUS_REMOVE_DIALOG) == Some(crate::dialog::Answer::Confirmed) {
+            self.start_nexus(cx, nexus::Op::Clearing);
+        }
         let busy = self.nexus.busy();
-        let saved = self.nexus.status.ready().is_some_and(KeyStatus::key_set);
+        let status = self.nexus.status.ready().cloned();
+        let saved = status.as_ref().is_some_and(KeyStatus::key_set);
         let hint = if saved {
             NEXUS_HINT_SAVED
         } else {
             NEXUS_HINT_NEW
         };
-        let mut save = false;
+        let mut press = KeyPress::default();
+        let mut ask = None;
         widgets::card(ui, |ui| {
-            // Wide: the words beside the key field and its buttons, the words taking the room the controls leave. Narrow:
-            // the words on top, the field across the card and the buttons under it, so nothing reaches past the card.
-            // The controls' width is measured on a wide row and kept for the next frame, so a larger text size is
-            // judged on its own width.
-            let id = ui.scope_id().with("nexus-controls-width");
-            let controls = ui
-                .data(|d| d.get_temp::<f32>(id))
-                .unwrap_or(NEXUS_CONTROLS_GUESS);
-            let words = ui.available_width() - controls - NEXUS_ROW_GAP;
-            if words >= NEXUS_WORDS_MIN {
+            if ui.available_width() >= NEXUS_WIDE_MIN {
                 ui.horizontal(|ui| {
+                    let words = (ui.available_width() * NEXUS_WORDS_SHARE)
+                        .clamp(NEXUS_WORDS_MIN, NEXUS_WORDS_MAX);
                     ui.allocate_ui_with_layout(
                         egui::vec2(words, 0.0),
                         egui::Layout::top_down(egui::Align::LEFT),
                         |ui| nexus_words(ui, &t, hint),
                     );
-                    let row = ui.scope(|ui| {
-                        save = self.nexus_field(ui, busy, NEXUS_FIELD_WIDE);
-                        save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
-                    });
-                    ui.data_mut(|d| d.insert_temp(id, row.response.rect.width()));
+                    ui.add_space(NEXUS_ROW_GAP);
+                    press = self.nexus_controls(ui, &t, busy, saved);
                 });
             } else {
                 ui.vertical(|ui| {
                     nexus_words(ui, &t, hint);
-                    save = self.nexus_field(ui, busy, ui.available_width());
-                    ui.horizontal(|ui| {
-                        save |= nexus_buttons(ui, busy, self.nexus.draft.is_empty());
-                    });
+                    press = self.nexus_controls(ui, &t, busy, saved);
                 });
             }
-            if let Some(why) = &self.nexus.failed {
+            // The account and what the key is kept in, under the key once one is saved and not being replaced.
+            if let Some(status) = status.as_ref().filter(|_| saved && !self.nexus_replacing) {
+                nexus_account_rows(
+                    ui,
+                    &t,
+                    status,
+                    busy,
+                    self.nexus.op == Op::Checking,
+                    self.nexus.failed.as_deref(),
+                    &mut ask,
+                );
+            } else if let Some(why) = &self.nexus.failed {
                 ui.label(RichText::new(why).color(t.err.color()));
             }
         });
-        if save && !self.nexus.draft.is_empty() && !busy {
+        if press.remove {
+            open_remove(cx);
+        }
+        if let Some(on) = press.replace {
+            self.nexus_replacing = on;
+            self.nexus.draft.0.clear();
+        }
+        if (press.save || press.enter) && !self.nexus.draft.is_empty() && !busy {
             self.start_nexus(cx, nexus::Op::Saving);
+        }
+        if let Some(op) = ask {
+            self.start_nexus(cx, op);
         }
     }
 
-    /// The masked key field, `width` wide; true when Enter was pressed in it.
-    fn nexus_field(&mut self, ui: &mut egui::Ui, busy: bool, width: f32) -> bool {
-        let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-            .password(true)
-            .hint_text(NEXUS_PASTE)
-            .desired_width(width);
-        let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
-        response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+    /// The key's controls at the end of the row, right to left: the buttons first, then the field takes what is left.
+    /// A saved key that is not being replaced shows its mask with Replace and Remove… instead.
+    fn nexus_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Tokens,
+        busy: bool,
+        saved: bool,
+    ) -> KeyPress {
+        let mut press = KeyPress::default();
+        let outside = self
+            .nexus
+            .status
+            .ready()
+            .is_some_and(|s| s.source == Some(Source::Env));
+        let field = !saved || self.nexus_replacing;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if self.nexus.op == Op::Saving {
+                mark(ui, t, Mark::Working, NEXUS_SAVING);
+            } else if field {
+                if self.nexus_replacing
+                    && widgets::small_button(ui, ButtonKind::Ghost, NEXUS_CANCEL).clicked()
+                {
+                    press.replace = Some(false);
+                }
+                press.save = nexus_buttons(ui, busy, self.nexus.draft.is_empty());
+                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
+                    .password(true)
+                    .hint_text(NEXUS_PASTE)
+                    .desired_width(ui.available_width());
+                let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
+                press.enter =
+                    response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            } else {
+                let (replacing, removing) = saved_key(ui, t, outside, busy);
+                press.replace = replacing.then_some(true);
+                press.remove = removing;
+            }
+        });
+        press
     }
 
     /// Starts `op` on the Nexus key: a read, a save or a check (docs/adr/0024). The same jobs the Settings page runs.
@@ -2168,6 +2326,7 @@ impl Setup {
     }
 
     fn take_nexus_answers(&mut self, cx: &mut PageCx<'_>) {
+        let mut saved = false;
         for (op, result) in self.nexus_pending.finished(cx.jobs) {
             let answer = result.and_then(|out| {
                 if out.code == Some(0) {
@@ -2180,6 +2339,10 @@ impl Setup {
                 Ok(status) => {
                     self.nexus.failed = None;
                     self.nexus.status = Fetch::Ready(status);
+                    if op == nexus::Op::Saving {
+                        self.nexus_replacing = false;
+                        saved = true;
+                    }
                 }
                 Err(why) if op == nexus::Op::Idle => self.nexus.status = Fetch::Failed(why),
                 Err(why) => self.nexus.failed = Some(why),
@@ -2187,6 +2350,10 @@ impl Setup {
             if op != nexus::Op::Idle {
                 self.nexus.op = nexus::Op::Idle;
             }
+        }
+        // A saved key is checked at once, so the account and Premium show as they do on the Settings page.
+        if saved {
+            self.start_nexus(cx, nexus::Op::Checking);
         }
     }
 
@@ -2603,15 +2770,32 @@ fn runs_on_engine(instance: &str) -> bool {
 }
 
 /// The key field of the wide Nexus row.
-const NEXUS_FIELD_WIDE: f32 = 200.0;
-/// What the key field and its buttons take in a wide Nexus row before anything has been measured.
-const NEXUS_CONTROLS_GUESS: f32 = 420.0;
+/// Where the wide Nexus row starts: narrower, the words sit above the controls.
+const NEXUS_WIDE_MIN: f32 = 560.0;
+/// The share of the wide Nexus row the words take, within [`NEXUS_WORDS_MIN`] and [`NEXUS_WORDS_MAX`]; the controls
+/// take the rest.
+const NEXUS_WORDS_SHARE: f32 = 0.4;
+const NEXUS_WORDS_MAX: f32 = 320.0;
 /// The room between the words and the controls of the wide Nexus row.
 const NEXUS_ROW_GAP: f32 = 16.0;
-/// The least room the words of the wide Nexus row get; less than that and the row is stacked.
+/// The least room the words of the wide Nexus row get.
 const NEXUS_WORDS_MIN: f32 = 200.0;
 
-/// The Save and Get buttons of the Nexus key row; true when Save was pressed.
+/// What the key's controls were asked to do this frame.
+#[derive(Debug, Default)]
+struct KeyPress {
+    /// Save was pressed.
+    save: bool,
+    /// Enter was pressed in the field.
+    enter: bool,
+    /// Replace (true) or Cancel (false) was pressed.
+    replace: Option<bool>,
+    /// Remove… was pressed.
+    remove: bool,
+}
+
+/// The Save and Get buttons of the Nexus key row, in the order a right-to-left row takes them; true when Save was
+/// pressed.
 fn nexus_buttons(ui: &mut egui::Ui, busy: bool, empty: bool) -> bool {
     let mut save = false;
     if widgets::bar_button(ui, !busy && !empty, ButtonKind::Primary, None, NEXUS_SAVE).clicked() {
@@ -3199,6 +3383,10 @@ mod tests {
     /// The answer of `raul modlist install --dry-run --json` for a list of three Mods: one ready, two to download.
     /// What the install run answers once the Mods are in.
     const LIST_INSTALLED: &str = r#"{"list":"beautiful","profile":"Default","dry_run":false,"present":1,"steps":[{"position":0,"id":"a","name":"A","archive":"a.7z","place":"top","enabled":true,"result":"installed","why":null}],"missing":[],"elsewhere":[],"sort":null}"#;
+    /// `raul modlist show`: three Mods, the first two from Nexus and the third by hand.
+    const LIST_DOC: &str = r#"{"id":"beautiful","name":"Beautiful","description":"A test collection","requires":[],"groups":[],"mods":[{"id":"a","name":"Alpha Mod","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":1,"file":2,"file_name":"a.7z","size":100}},{"id":"b","name":"Bravo Mod","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":2,"file":3,"file_name":"b.7z","size":200}},{"id":"c","name":"Charlie Mod","enabled":true,"source":{"type":"manual","url":"https://example.org/c","file_name":"c.7z"}}]}"#;
+    /// `raul modlist plan`: Alpha and Bravo are missing, Charlie is present.
+    const LIST_STATE: &str = r#"{"items":[{"position":1,"id":"a","state":"missing","acquire":null},{"position":2,"id":"b","state":"missing","acquire":null},{"position":3,"id":"c","state":"present","acquire":null}]}"#;
     const LIST_PLAN: &str = r#"{"list":"beautiful","profile":"Default","dry_run":true,"present":0,"steps":[{"position":0,"id":"a","name":"A","archive":"a.7z","place":"top","enabled":true,"result":"would-install","why":null}],"missing":[{"id":"b"},{"id":"c"}],"elsewhere":[],"sort":null}"#;
 
     /// Answers each command as `raul` does on success and records them.
@@ -3258,6 +3446,12 @@ mod tests {
                     r#"{"folder":"/s","free_bytes":150000000000,"total_bytes":500000000000}"#
                         .to_owned()
                 }
+                Some("modlist") if args.get(1).map(String::as_str) == Some("show") => {
+                    LIST_DOC.to_owned()
+                }
+                Some("modlist") if args.get(1).map(String::as_str) == Some("plan") => {
+                    LIST_STATE.to_owned()
+                }
                 Some("modlist") if args.iter().any(|a| a == "--dry-run") => LIST_PLAN.to_owned(),
                 Some("modlist") => LIST_INSTALLED.to_owned(),
                 Some("mods") => {
@@ -3301,6 +3495,47 @@ mod tests {
 
     /// Nexus with no key stored and no network: the wizard checks the Nexus key, and a test never reaches the real
     /// keyring (which can block on a keychain) or the network.
+    /// A Nexus whose keyring keeps the key it is given, and whose account answers as a Premium member.
+    fn keyed_nexus(key: Option<&str>) -> raul_ui_service::nexus::NexusDeps {
+        struct KeyRing(std::sync::Mutex<Option<String>>);
+        impl raul_core::nexus::KeyStore for KeyRing {
+            fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+                let kept = self.0.lock().unwrap().clone();
+                Ok(kept.map(|k| raul_core::nexus::Secret::new(&k).unwrap()))
+            }
+            fn set(
+                &self,
+                key: &raul_core::nexus::Secret,
+            ) -> Result<(), raul_core::nexus::KeyError> {
+                *self.0.lock().unwrap() = Some(key.expose().to_owned());
+                Ok(())
+            }
+            fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+                *self.0.lock().unwrap() = None;
+                Ok(())
+            }
+        }
+        struct Premium;
+        impl raul_core::nexus::Transport for Premium {
+            fn send(
+                &self,
+                _: &raul_core::nexus::Request,
+            ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+                Ok(raul_core::nexus::Response {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: r#"{"user_id":7,"name":"Courier Six","is_premium":true,"is_supporter":false}"#
+                        .to_owned(),
+                })
+            }
+        }
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(KeyRing(std::sync::Mutex::new(key.map(str::to_owned)))),
+            transport: Arc::new(Premium),
+            env: None,
+        }
+    }
+
     fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
         struct NoKey;
         impl raul_core::nexus::KeyStore for NoKey {
@@ -3351,11 +3586,19 @@ mod tests {
     ];
 
     fn harness_with(state: State, exec: &Arc<Script>, picker: Picker) -> Harness<'static, App> {
+        harness_nexus(state, exec, picker, no_nexus())
+    }
+
+    /// A window whose Nexus answers with `nexus`.
+    fn harness_nexus(
+        state: State,
+        exec: &Arc<Script>,
+        picker: Picker,
+        nexus: raul_ui_service::nexus::NexusDeps,
+    ) -> Harness<'static, App> {
         let mut app = App::fixture(
             Fixture::new("flow", Setup::with(state)),
-            Jobs::new(exec.clone())
-                .scripted(SCRIPTED)
-                .with_nexus(no_nexus()),
+            Jobs::new(exec.clone()).scripted(SCRIPTED).with_nexus(nexus),
         );
         app.shell_mut().picker = picker;
         let mut h = Harness::builder()
@@ -3500,6 +3743,147 @@ mod tests {
         let json = serde_json::to_string(&out).unwrap();
         let read: crate::store::AppState = serde_json::from_str(&json).unwrap();
         assert_eq!(read.shared.setup, out.shared.setup);
+    }
+
+    /// The Mods step of a profile that was read, so the list of its Mods is read as it is in the wizard.
+    fn listed() -> State {
+        State {
+            existing: Fetch::Ready(Existing {
+                profile: "Default".to_owned(),
+                mods: 0,
+            }),
+            ..made(Step::Mods)
+        }
+    }
+
+    #[test]
+    fn the_mods_step_lists_every_mod_of_the_collection_with_its_state() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(listed(), &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        for name in ["Alpha Mod", "Bravo Mod", "Charlie Mod"] {
+            assert!(
+                h.query_by_label(name).is_some(),
+                "{name} is listed on the Mods step"
+            );
+        }
+        assert!(
+            h.query_by_label("Present 1").is_some(),
+            "the filter counts the Mods the Profile has"
+        );
+    }
+
+    #[test]
+    fn the_mods_step_filters_its_list_like_the_collections_page() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(listed(), &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        h.get_by_label("Present 1").click();
+        settle(&mut h);
+        assert!(h.query_by_label("Charlie Mod").is_some());
+        assert!(
+            h.query_by_label("Bravo Mod").is_none(),
+            "a Mod that is not present is filtered out"
+        );
+    }
+
+    #[test]
+    fn a_saved_key_shows_a_mask_with_replace_and_remove_and_no_empty_field() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(
+            made(Step::Mods),
+            &exec,
+            Picker::with(Arc::new(Answers::new(Reply::Cancelled))),
+            keyed_nexus(Some("saved-test-key-123456")),
+        );
+        h.run_steps(4);
+        settle(&mut h);
+        assert!(
+            h.query_by_role(eframe::egui::accesskit::Role::PasswordInput)
+                .is_none(),
+            "no empty key field while a key is saved"
+        );
+        assert!(h.query_by_label("Replace").is_some());
+        assert!(h.query_by_label("Remove…").is_some());
+    }
+
+    #[test]
+    fn replacing_a_saved_key_shows_the_field_and_cancel_brings_the_mask_back() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(
+            made(Step::Mods),
+            &exec,
+            Picker::with(Arc::new(Answers::new(Reply::Cancelled))),
+            keyed_nexus(Some("saved-test-key-123456")),
+        );
+        h.run_steps(4);
+        settle(&mut h);
+        h.get_by_label("Replace").click();
+        settle(&mut h);
+        assert!(
+            h.query_by_role(eframe::egui::accesskit::Role::PasswordInput)
+                .is_some(),
+            "Replace shows the field"
+        );
+        h.get_by_label("Cancel").click();
+        settle(&mut h);
+        assert!(
+            h.query_by_role(eframe::egui::accesskit::Role::PasswordInput)
+                .is_none(),
+            "Cancel shows the mask again"
+        );
+    }
+
+    #[test]
+    fn the_key_field_takes_the_rest_of_the_row_and_the_buttons_sit_at_its_end() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(made(Step::Mods), &exec);
+        h.run_steps(4);
+        settle(&mut h);
+        let field = h
+            .get_by_role(eframe::egui::accesskit::Role::PasswordInput)
+            .rect();
+        let save = h.get_by_label("Save").rect();
+        let get = h.get_by_label("Get your key").rect();
+        assert!(
+            field.width() >= 300.0,
+            "the field is {} points wide, not the old fixed width",
+            field.width()
+        );
+        assert!(
+            get.left() >= field.right(),
+            "the buttons are at the right of the field"
+        );
+        assert!(save.right() >= get.right(), "Save is the last button");
+    }
+
+    #[test]
+    fn saving_a_key_checks_the_account_so_premium_shows() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(
+            made(Step::Mods),
+            &exec,
+            Picker::with(Arc::new(Answers::new(Reply::Cancelled))),
+            keyed_nexus(None),
+        );
+        h.run_steps(4);
+        settle(&mut h);
+        h.get_by_role(eframe::egui::accesskit::Role::PasswordInput)
+            .click();
+        h.get_by_role(eframe::egui::accesskit::Role::PasswordInput)
+            .type_text("typed-test-key-123456");
+        press(&mut h, "Save");
+        assert!(
+            h.query_by_label("Replace").is_some(),
+            "after the save the key is shown as saved"
+        );
+        assert!(
+            h.query_by_label_contains("Courier Six").is_some(),
+            "the account of the key is checked after the save"
+        );
+        assert!(h.query_by_label("Premium").is_some());
     }
 
     #[test]
@@ -3887,7 +4271,7 @@ mod tests {
         assert!(
             !calls(&exec)
                 .iter()
-                .any(|c| c[0] == "modlist" && !c.contains(&"--dry-run".to_owned())),
+                .any(|c| c[0] == "modlist" && !is_read(c) && !c.contains(&"--dry-run".to_owned())),
             "nothing is put in for Empty"
         );
         assert_eq!(h.state().profiles().active().name, FIRST_PROFILE);
@@ -4056,7 +4440,15 @@ mod tests {
     }
 
     fn list_runs(calls: &[Vec<String>]) -> Vec<&Vec<String>> {
-        calls.iter().filter(|c| c[0] == "modlist").collect()
+        calls
+            .iter()
+            .filter(|c| c[0] == "modlist" && !is_read(c))
+            .collect()
+    }
+
+    /// The reads of a list (its text and its plan), which put nothing in.
+    fn is_read(c: &[String]) -> bool {
+        matches!(c.get(1).map(String::as_str), Some("show" | "plan"))
     }
 
     #[test]
@@ -4108,7 +4500,7 @@ mod tests {
         assert!(
             !calls
                 .iter()
-                .any(|c| c[0] == "modlist" && !c.contains(&"--dry-run".to_owned())),
+                .any(|c| c[0] == "modlist" && !is_read(c) && !c.contains(&"--dry-run".to_owned())),
             "no install ran: {calls:?}"
         );
         assert_eq!(h.state().profiles().active().name, "Default");

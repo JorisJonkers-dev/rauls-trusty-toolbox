@@ -35,8 +35,8 @@ const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Cha
 function nxSettings() {
   const o = U.secs; if (o.s_nexus === undefined) o.s_nexus = false;
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
-  const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end">${ctl}</span></div>`;
-  const field = `<input type="password" class="inp" style="width:250px" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn(S.g.scen.nxNoRing ? 'Save in a file' : 'Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
+  const row = (label, help, ctl, grow) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="${grow ? 'flex:0 1 260px' : 'flex:1'};min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end" style="${grow ? 'flex:1;min-width:280px;justify-content:flex-end' : ''}">${ctl}</span></div>`;
+  const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn(S.g.scen.nxNoRing ? 'Save in a file' : 'Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
   let keyCtl;
   if (ph === 'saving') keyCtl = stt('run', 'Saving…');
   else if (!has || NX.replacing) keyCtl = field;
@@ -51,7 +51,7 @@ function nxSettings() {
   }
   const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
   const open = o.s_nexus !== false;
-  return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Premium downloads automatically.', keyCtl)}${acct}</div>` : ''}</div>`;
+  return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Premium downloads automatically.', keyCtl, true)}${acct}</div>` : ''}</div>`;
 }
 
 /* a short prompt on a plan that needs the key */
