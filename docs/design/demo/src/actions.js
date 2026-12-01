@@ -217,6 +217,8 @@ A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () 
 
 /* folders, storage */
 A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
+// The row for a folder the list does not show: the system dialog opens in the app; the demo keeps the list as it is.
+A.folderOther = () => { U.focus = 'folder:other'; render(); };
 A.folderSel = a => { U.dlg.sel = +a; U.focus = 'folder:' + a; render(); };
 A.folderOk = () => {
   const d = U.dlg, k = d.kind, f = FOLDERS[k.replace(/^w/, '')][d.sel]; U.dlg = null; U.focus = U.ret;

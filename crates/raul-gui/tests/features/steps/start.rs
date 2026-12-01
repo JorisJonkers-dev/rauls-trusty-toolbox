@@ -69,25 +69,34 @@ fn game_row_while_searching(w: &mut World, text: String) {
 
 #[when(regex = r#"^I press "Browse…" and pick "([^"]*)"$"#)]
 fn browse_and_pick(w: &mut World, what: String) {
+    // The folder the person means: "Other folder…" opens the system dialog, which answers with it; the dialog then
+    // shows it selected, and "Use this folder" is the step that uses it.
+    let fixture = w.fixture();
     let path = match what.as_str() {
         "Downloads" => {
-            let p = w.world.as_ref().expect("a world").path("home/Downloads");
+            let p = fixture.path("home/Downloads");
             std::fs::create_dir_all(&p).expect("the Downloads folder");
             p
         }
         "Steam library" => {
-            let fixture = w.world.as_ref().expect("a world");
             let game = fixture.steam_game();
             if !game.exists() {
                 fixture.write_new_vegas(&game);
             }
             game
         }
-        "USB stick" => w.world.as_ref().expect("a world").path("usb"),
+        "USB stick" => {
+            let usb = fixture.path("usb");
+            std::fs::create_dir_all(&usb).expect("the USB stick folder");
+            // A small stick: it has less than the 25 GB TTW needs.
+            fixture.space.set(usb.clone(), 3_000_000_000);
+            usb
+        }
         other => panic!("no folder named {other:?} in this world"),
     };
     w.pick_next(path);
     w.press("Browse…");
+    w.press_other();
 }
 
 #[when(regex = r#"^I press Escape$"#)]
