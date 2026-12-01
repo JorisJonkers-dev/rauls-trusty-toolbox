@@ -43,7 +43,7 @@ fn a_source_that_fails_reads_with_its_own_error() {
 
 #[test]
 fn the_source_starts_with_no_calls_recorded() {
-    assert!(FakeParts::demo().calls().is_empty());
+    assert_eq!(FakeParts::demo().calls(), Vec::<String>::new());
 }
 
 #[test]
