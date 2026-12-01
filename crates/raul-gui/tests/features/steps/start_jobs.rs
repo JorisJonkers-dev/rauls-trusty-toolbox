@@ -159,9 +159,9 @@ fn banner_text_reads(w: &mut World, text: String) {
     w.shows(&text);
 }
 
-#[then(regex = r#"^the (?:button "(.*)"|"(.*)" button) is shown$"#)]
-fn button_shown(w: &mut World, first: Option<String>, second: Option<String>) {
-    w.shows(&first.or(second).expect("a button label"));
+#[then(regex = r#"^the (?:button )?"([^"]*)"(?: button)? is shown$"#)]
+fn button_shown(w: &mut World, label: String) {
+    w.shows(&label);
 }
 
 /// The LOD build of the feature is for a profile named Hardcore, which the setup does not offer (its starting profiles
