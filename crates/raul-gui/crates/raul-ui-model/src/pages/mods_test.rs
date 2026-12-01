@@ -9,7 +9,6 @@
 //! [`State::finish_passed`] returns.
 
 pub mod chart;
-pub mod pictures;
 
 /// Places the Mojave sweep loads.
 pub const MOJAVE_PLACES: u32 = 80;
@@ -28,29 +27,6 @@ pub fn place_count(ttw: bool) -> u32 {
 /// The estimate of a run over `places` places, in minutes (the demo's pace: two places a minute).
 pub fn estimate_minutes(places: u32) -> u32 {
     places.div_ceil(2)
-}
-
-/// The tabs of the Mods page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tab {
-    /// The Mods of the Profile.
-    #[default]
-    ModList,
-    /// Test your setup: the stability test and the log.
-    TestSetup,
-}
-
-impl Tab {
-    /// Every tab, left to right.
-    pub const ALL: [Tab; 2] = [Tab::ModList, Tab::TestSetup];
-
-    /// Its label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Tab::ModList => "Mod list",
-            Tab::TestSetup => "Test your setup",
-        }
-    }
 }
 
 /// How far a running stability test is.
@@ -278,8 +254,6 @@ pub fn clock(secs: u64) -> String {
 /// The state of the tab.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct State {
-    /// The tab open on the Mods page.
-    pub tab: Tab,
     /// The running test, if one runs.
     pub running: Option<Progress>,
     /// The last test that ended.
@@ -438,12 +412,6 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn the_tabs_are_the_demos_in_order() {
-        let labels: Vec<_> = super::Tab::ALL.iter().map(|t| t.label()).collect();
-        assert_eq!(labels, ["Mod list", "Test your setup"]);
-    }
-
     use super::*;
 
     fn log() -> Vec<LogLine> {

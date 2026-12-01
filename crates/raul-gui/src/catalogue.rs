@@ -78,6 +78,7 @@ texts!(SHELL {
     PAGE_STABILITY = "Stability tests";
     PAGE_LOAD_ORDER = "Load order";
     PAGE_LOD = "LOD";
+    PAGE_SIDE_BY_SIDE = "Side by side";
     LOD_HINT = "Render distance";
     PAGE_VERSIONS = "System";
     PAGE_PROFILE_VERSIONS = "Versions";

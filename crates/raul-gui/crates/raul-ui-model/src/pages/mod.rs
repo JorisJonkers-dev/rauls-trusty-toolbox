@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of the minimum viable Toolbox and their toolkit-free state (`docs/UI-RULES.md` P1).
 //!
-//! The sidebar has three groups: **Play** (Home, Stability tests), **Mods** (Installed, Collections, Load order, LOD) and
-//! **System** (Versions, Doctor, Settings). Keys 1 to 9 open them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
+//! The sidebar has three groups: **Play** (Home, Benchmarks, Stability tests), **Mods** (Installed, Collections, Load order,
+//! LOD, Side by side) and **System** (Versions, Doctor, Settings). Keys 1 to 9 open the first nine of them in this order. The setup wizard and the TTW flow are [`Flow`]s: they run on the same shell but are
 //! not sidebar pages.
 //!
 //! Each page and flow has a module of its own here. The shell owns this file; a page's module is its owner's to
@@ -23,6 +23,7 @@ pub mod nexus;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
+pub mod side_by_side;
 pub mod ttw;
 pub mod versions;
 
@@ -55,6 +56,8 @@ pub enum PageId {
     LoadOrder,
     /// Distant land: generate it and see which blocks are up to date.
     Lod,
+    /// The location pictures of the profiles and versions, side by side or single.
+    SideBySide,
     /// The Toolbox's own version and the update check, and the engine release.
     Versions,
     /// The saved versions of the Profile: the one it is on, revert, delete and what each takes on disk.
@@ -67,7 +70,7 @@ pub enum PageId {
 
 impl PageId {
     /// Every page, in sidebar order.
-    pub const ALL: [PageId; 11] = [
+    pub const ALL: [PageId; 12] = [
         PageId::Home,
         PageId::Benchmarks,
         PageId::Stability,
@@ -76,6 +79,7 @@ impl PageId {
         PageId::ProfileVersions,
         PageId::LoadOrder,
         PageId::Lod,
+        PageId::SideBySide,
         PageId::Versions,
         PageId::Doctor,
         PageId::Settings,
@@ -89,7 +93,8 @@ impl PageId {
             | PageId::Collections
             | PageId::ProfileVersions
             | PageId::LoadOrder
-            | PageId::Lod => Group::Mods,
+            | PageId::Lod
+            | PageId::SideBySide => Group::Mods,
             PageId::Versions | PageId::Doctor | PageId::Settings => Group::System,
         }
     }
@@ -123,6 +128,7 @@ impl PageId {
             PageId::Collections => "collections",
             PageId::LoadOrder => "load-order",
             PageId::Lod => "lod",
+            PageId::SideBySide => "side-by-side",
             PageId::Versions => "versions",
             PageId::ProfileVersions => "profile-versions",
             PageId::Doctor => "doctor",
@@ -222,6 +228,7 @@ mod tests {
                 Group::Play,
                 Group::Play,
                 Group::Play,
+                Group::Mods,
                 Group::Mods,
                 Group::Mods,
                 Group::Mods,
