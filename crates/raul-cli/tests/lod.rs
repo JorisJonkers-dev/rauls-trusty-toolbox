@@ -153,12 +153,10 @@ fn a_profile_that_cannot_give_a_request_is_refused() {
     assert_eq!(f.plan(&[]).0, Some(2));
     std::fs::remove_file(&settings).unwrap();
     std::fs::remove_dir_all(f.instance().join("staging")).unwrap();
+    // A profile with no Staging tree gets one when the plan needs it, as the window's and the command's own runs do.
     let out = f.raul(&["lod", "plan", "--instance", s(&f.instance())]);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("Staging tree"),
-        "{out:?}"
-    );
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(f.instance().join("staging/Default/data").is_dir());
     assert_eq!(f.plan(&["--profile", "Nope"]).0, Some(2));
     let out = f.raul(&["lod", "plan", "--instance", s(&f.path("nowhere"))]);
     assert_eq!(out.status.code(), Some(2));
