@@ -258,7 +258,6 @@ fn wizard_with_ttw_then_load_order_sort_and_lod_build() {
 }
 
 #[test]
-#[ignore = "bug: profile `My profile` has no Staging tree; run `nvmod stage --instance <instance> --profile My profile` first"]
 fn wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging() {
     isolate::run(
         "wizard_without_ttw_names_the_profile_and_load_order_sort_finds_its_staging",
