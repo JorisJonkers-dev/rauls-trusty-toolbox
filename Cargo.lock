@@ -2186,6 +2186,7 @@ dependencies = [
  "jsonschema",
  "lodwright-api",
  "lodwright-testkit",
+ "loot-rs",
  "nvmod-api",
  "nvmod-cli",
  "nvmod-core",

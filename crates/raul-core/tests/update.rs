@@ -208,7 +208,7 @@ mod through_the_runner {
                 args.display()
             ),
         );
-        let newer = check(&runner(), &curl, "0.1.0").unwrap().unwrap();
+        let newer = check(&runner(), &curl, "0.1.0").unwrap().remove(0);
         assert_eq!(newer.version, "0.2.0");
         let seen = std::fs::read_to_string(&args).unwrap();
         assert_eq!(seen.lines().next(), Some("--disable"), "{seen}");
@@ -220,7 +220,7 @@ mod through_the_runner {
         let dir = nvmod_testkit::TempDir::new("raul-update-env");
         let env = dir.path().join("env");
         let curl = fake_curl(&dir, &format!("env > '{}'\necho '[]'", env.display()));
-        assert_eq!(check(&runner(), &curl, "0.1.0").unwrap(), None);
+        assert_eq!(check(&runner(), &curl, "0.1.0").unwrap(), Vec::new());
         let text = std::fs::read_to_string(&env).unwrap();
         let names: Vec<&str> = text.lines().filter_map(|l| l.split('=').next()).collect();
         assert!(names.contains(&"PATH"), "{text}");

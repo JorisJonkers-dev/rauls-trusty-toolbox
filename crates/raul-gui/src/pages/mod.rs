@@ -6,6 +6,7 @@
 //! has its own file that its owner fills: the [`Page`] implementation, its strings and errors (with
 //! [`crate::texts!`] and [`crate::errors!`]) and its [`Fixture`]s. Nothing else needs an edit to change a page.
 
+pub mod benchmarks;
 pub mod doctor;
 pub mod game_display;
 pub mod home;
@@ -346,6 +347,7 @@ impl Fixture {
 pub fn registry() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(home::Home::default()),
+        Box::new(benchmarks::BenchmarksPage::default()),
         Box::new(stability::StabilityPage::default()),
         Box::new(mods::Mods::default()),
         Box::new(profile_versions::ProfileVersions::default()),
@@ -374,9 +376,9 @@ pub fn dialog_fixtures() -> Vec<Fixture> {
 pub fn fixtures() -> Vec<Fixture> {
     [
         home::fixtures(),
+        benchmarks::fixtures(),
         stability::fixtures(),
         mods::fixtures(),
-        mods_test::fixtures(),
         mod_lists::fixtures(),
         load_order::fixtures(),
         lod::fixtures(),
