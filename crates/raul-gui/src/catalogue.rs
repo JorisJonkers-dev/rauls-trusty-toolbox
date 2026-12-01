@@ -79,6 +79,7 @@ texts!(SHELL {
     PAGE_LOD = "LOD";
     LOD_HINT = "Render distance";
     PAGE_VERSIONS = "System";
+    PAGE_PROFILE_VERSIONS = "Versions";
     PAGE_DOCTOR = "Doctor";
     PAGE_SETTINGS = "Settings";
     FLOW_SETUP = "Setup";

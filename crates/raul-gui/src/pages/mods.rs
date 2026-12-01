@@ -11,6 +11,7 @@ use super::mods_test::TestTab;
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
+use crate::changes;
 use crate::dialog::{Answer, Dialog};
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
@@ -107,10 +108,6 @@ crate::texts!(TEXTS {
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
     INSTALLED_TOAST = "Installed {name}";
     INSTALL_UNDONE = "Took back installing {name}.";
-    VERSIONS_SECTION = "Versions";
-    VERSIONS_COUNTS = "{n} Mods installed, {e} on";
-    VERSIONS_NONE = "No Mods are installed yet.";
-    VERSIONS_NOTE = "A Mod's own version is not read from its folder, and no earlier versions of the setup are kept yet, so there is nothing to revert to here. Undo takes back the last change to the mod list.";
     MOVE_UP = "Up";
     MOVE_DOWN = "Down";
     MOVE_HOVER = "A higher place wins file conflicts with the Mods below it.";
@@ -1027,30 +1024,6 @@ impl Mods {
         );
     }
 
-    /// Undo for the last change of the list, with what it would take back; not shown when there is nothing to undo.
-    fn undo_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
-        let Some(line) = self.state.undo.clone() else {
-            return;
-        };
-        let can = !self.state.busy();
-        let mut clicked = false;
-        ui.horizontal_wrapped(|ui| {
-            clicked = ui
-                .add_enabled_ui(can, |ui| {
-                    widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Undo), UNDO)
-                })
-                .inner
-                .on_hover_text(UNDO_HOVER)
-                .on_hover_text(undo_command(instance).shown())
-                .clicked();
-            ui.add(egui::Label::new(RichText::new(&line).color(t.muted.color())).wrap());
-        });
-        ui.add_space(8.0);
-        if clicked {
-            self.run(cx, Job::Undo);
-        }
-    }
-
     /// The Mods as the groups model sees them. `changeable` keeps only the ones a switch can turn on or off; a
     /// search or a filter leaves out separators.
     fn model_rows(&self, changeable: bool) -> Vec<ModRow> {
@@ -1201,30 +1174,6 @@ impl Mods {
         self.test
             .stability
             .is_known_stable(&raul_core::stability::signature(&self.setup()))
-    }
-
-    /// The Versions tab: what is real. The installed Mods and their count, and Undo; the Profile's earlier versions and
-    /// a Mod's own version are not recorded anywhere yet, and nothing is invented for them.
-    fn versions_tab(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let Some(instance) = self.state.instance.clone() else {
-            ui.label(NO_INSTANCE);
-            return;
-        };
-        widgets::section_header(ui, VERSIONS_SECTION);
-        let line = if self.state.mods.is_empty() {
-            VERSIONS_NONE.to_owned()
-        } else {
-            VERSIONS_COUNTS
-                .replace("{n}", &self.state.mod_count().to_string())
-                .replace("{e}", &self.state.enabled_count().to_string())
-        };
-        widgets::card(ui, |ui| {
-            ui.label(line);
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(VERSIONS_NOTE).color(t.muted.color())).wrap());
-        });
-        ui.add_space(12.0);
-        self.undo_row(ui, cx, t, &instance);
     }
 
     /// The toolbar row: the search field and the filter (`blocks::search_bar`).
@@ -2826,10 +2775,6 @@ impl Page for Mods {
             );
             return;
         }
-        if self.test.state.tab == Tab::Versions {
-            self.versions_tab(ui, cx, &t);
-            return;
-        }
         let Some(instance) = self.state.instance.clone() else {
             ui.label(NO_INSTANCE);
             ui.add_space(8.0);
@@ -3032,6 +2977,19 @@ fn demo_fixture(name: &'static str, page: Mods) -> Fixture {
     }
 }
 
+/// [`fixture`] with the changes bar of [`changes::sample`] on it, and its dialog as `open` leaves it.
+fn changes_fixture(
+    name: &'static str,
+    state: State,
+    open: impl FnOnce(&mut changes::Unsaved),
+) -> Fixture {
+    let mut f = fixture(name, state);
+    let mut unsaved = changes::sample();
+    open(&mut unsaved);
+    f.shell.unsaved = Some(unsaved);
+    f
+}
+
 /// [`listed`] with its Mods in groups: one unfolded, one folded, one empty, and one Mod left over.
 fn grouped_fixture(name: &'static str, state: State) -> Fixture {
     let mut f = fixture(name, state);
@@ -3109,6 +3067,30 @@ fn out_of_date(state: &str, reason: &str) -> State {
 
 /// The states the tests run (UI-RULES S1).
 #[allow(clippy::too_many_lines)] // one list of named states
+/// The changes dialog and its name step open over the Installed page. They are kept apart from [`fixtures`]: an open
+/// dialog is not page content, so the layout check of the page's end does not read them.
+pub fn dialog_fixtures() -> Vec<Fixture> {
+    vec![
+        changes_fixture(
+            "changes-dialog",
+            selected_state(),
+            changes::Unsaved::open_list,
+        ),
+        changes_fixture("changes-create", selected_state(), |u| {
+            u.open_name("Without flora");
+        }),
+    ]
+}
+
+/// The state the changes fixtures show: the sample Installed page.
+fn selected_state() -> State {
+    let mut selected = listed();
+    selected.select("Sample Weapons");
+    selected
+}
+
+/// The states the tests run (UI-RULES S1).
+#[allow(clippy::too_many_lines)] // one list of named states
 pub fn fixtures() -> Vec<Fixture> {
     let mut empty = State::default();
     empty.listed("Default".to_owned(), Vec::new());
@@ -3125,10 +3107,12 @@ pub fn fixtures() -> Vec<Fixture> {
     off.select("Generated LOD (Default)");
     let mut filtered = listed();
     "sample".clone_into(&mut filtered.query);
+    let changed = selected.clone();
     let mut changing = selected.clone();
     changing.changing();
     let mut undoable = selected.clone();
     undoable.undoable(UNDO_DISABLED.replace("{name}", "Sample Weapons"));
+    let undo_changed = undoable.clone();
     let mut failed = selected.clone();
     failed.failed(Problem {
         id: REMOVE_FAILED.id,
@@ -3276,6 +3260,8 @@ pub fn fixtures() -> Vec<Fixture> {
         },
         grouped_fixture("groups", listed()),
         fixture("changing", changing),
+        changes_fixture("changes-bar", changed.clone(), |_| {}),
+        changes_fixture("changes-undo", undo_changed, |_| {}),
         fixture("undo-available", undoable),
         fixture("error", failed),
         fixture("long-text", long_text),

@@ -78,11 +78,13 @@ pub enum Action {
     /// `raul modlist install`: the Mods of a Mod list whose archive is in the downloads folder go into a Profile; with
     /// `--dry-run` it only says what would. The setup wizard's starting profile uses both.
     Modlist,
+    /// `raul versions`: the saved versions of a profile (ADR-0025): list, save, update, revert, discard and delete.
+    Versions,
 }
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 29] = [
+    pub const ALL: [Action; 30] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -112,6 +114,7 @@ impl Action {
         Action::Display,
         Action::Stable,
         Action::Modlist,
+        Action::Versions,
     ];
 
     /// The subcommand word of the command line.
@@ -146,6 +149,7 @@ impl Action {
             Self::Display => "display",
             Self::Stable => "stable",
             Self::Modlist => "modlist",
+            Self::Versions => "versions",
         }
     }
 
@@ -197,6 +201,7 @@ impl Action {
             Self::Display => "Game display settings",
             Self::Stable => "Revert to last stable",
             Self::Modlist => "Install a Mod list",
+            Self::Versions => "Versions of the profile",
         }
     }
 
@@ -710,6 +715,54 @@ pub const COMMANDS: &[Command] = &[
             "--apply",
             "--json",
         ],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "versions-list",
+        action: Action::Versions,
+        words: &["list"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        id: "versions-save",
+        action: Action::Versions,
+        words: &["save"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "versions-update",
+        action: Action::Versions,
+        words: &["update"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "versions-revert",
+        action: Action::Versions,
+        words: &["revert"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "versions-discard",
+        action: Action::Versions,
+        words: &["discard"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "versions-delete",
+        action: Action::Versions,
+        words: &["delete"],
+        flags: &["--instance", "--profile", "--json"],
         writes: true,
         awaits: None,
     },

@@ -569,6 +569,62 @@ pub fn discard(instance: &NvmodInstance, profile: &str, now: i64) -> Result<Plan
     revert(instance, profile, &current.id.clone(), now)
 }
 
+/// Deletes a saved version that is not the one the profile is on. Its snapshot is unpinned and removed; the files of
+/// the profile stay as they are.
+///
+/// # Errors
+/// `unknown_version`, `is_current` (the profile is on it: go to another version first), or `failed` when the list
+/// could not be written; then nothing is changed.
+pub fn delete(instance: &NvmodInstance, profile: &str, wanted: &str) -> Result<Version, Refusal> {
+    let mut store = load(&instance.root, profile)?;
+    let version = store.find(wanted).cloned().ok_or_else(|| {
+        refusal(
+            "unknown_version",
+            format!("There is no version \"{wanted}\"."),
+        )
+    })?;
+    if store.current.as_deref() == Some(version.id.as_str()) {
+        return Err(refusal(
+            "is_current",
+            format!(
+                "\"{}\" is the version the profile is on. Go to another version first.",
+                version.name
+            ),
+        ));
+    }
+    store.versions.retain(|v| v.id != version.id);
+    write(&instance.root, profile, &store)?;
+    drop_snapshot(instance, profile, &version.snapshot);
+    Ok(version)
+}
+
+/// The bytes a version's snapshot takes on disk, `0` when it cannot be read. Read only.
+#[must_use]
+pub fn snapshot_bytes(instance: &NvmodInstance, profile: &str, snapshot: &str) -> u64 {
+    fn walk(path: &Path) -> u64 {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return 0;
+        };
+        if meta.is_dir() {
+            fs::read_dir(path).map_or(0, |entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|e| walk(&e.path()))
+                    .sum()
+            })
+        } else {
+            meta.len()
+        }
+    }
+    walk(
+        &instance
+            .root
+            .join(".nvmod/backups")
+            .join(profile)
+            .join(snapshot),
+    )
+}
+
 /// How many saved versions of `profile` list the mod `name` (case-insensitive), by reading each snapshot's
 /// `modlist.txt`: what the delete dialog says.
 #[must_use]
@@ -595,6 +651,95 @@ pub fn versions_holding(instance: &NvmodInstance, profile: &str, name: &str) -> 
                 })
         })
         .count()
+}
+
+/// What a version holds of the profile that the Toolbox shows, read from its files (ADR-0025): the mods in priority
+/// order with their enabled state, the groups (a separator closes the group of the mods above it, back to the
+/// previous separator), which group each mod is in, the active plugins in load order and whether Tale of Two
+/// Wastelands is on. A group is named by its separator, so a group that is renamed is a new group.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Contents {
+    /// The mods, highest priority first, with whether each is enabled.
+    pub mods: Vec<(String, bool)>,
+    /// The groups in list order, as `(id, name)`; the id is the separator's name.
+    pub groups: Vec<(String, String)>,
+    /// Which group each mod is in, as `(mod, group id)`. A mod in no group has no entry.
+    pub membership: Vec<(String, String)>,
+    /// The plugins in load order, with whether each is active.
+    pub plugins: Vec<(String, bool)>,
+    /// Whether the profile enables Tale of Two Wastelands.
+    pub tale: bool,
+}
+
+impl Contents {
+    /// How many mods are enabled.
+    #[must_use]
+    pub fn enabled_mods(&self) -> usize {
+        self.mods.iter().filter(|(_, on)| *on).count()
+    }
+
+    /// How many plugins are active.
+    #[must_use]
+    pub fn active_plugins(&self) -> usize {
+        self.plugins.iter().filter(|(_, on)| *on).count()
+    }
+}
+
+/// The contents of a profile folder, or of a snapshot of one. A file that cannot be read counts as empty.
+#[must_use]
+pub fn contents_of(dir: &Path) -> Contents {
+    let text = |name: &str| {
+        fs::read(dir.join(name)).map_or_else(|_| String::new(), |b| nvmod_formats::text::decode(&b))
+    };
+    let modlist = Modlist::parse(&text("modlist.txt"));
+    let mut contents = Contents::default();
+    let mut pending: Vec<String> = Vec::new();
+    for entry in &modlist.entries {
+        if entry.state == ModState::Foreign {
+            continue;
+        }
+        match entry.kind {
+            EntryKind::Mod => {
+                contents
+                    .mods
+                    .push((entry.name.clone(), entry.state == ModState::Enabled));
+                pending.push(entry.name.clone());
+            }
+            EntryKind::Separator => {
+                let id = entry.name.clone();
+                let name = entry
+                    .name
+                    .strip_suffix("_separator")
+                    .unwrap_or(&entry.name)
+                    .to_owned();
+                contents
+                    .membership
+                    .extend(pending.drain(..).map(|mod_name| (mod_name, id.clone())));
+                contents.groups.push((id, name));
+            }
+        }
+    }
+    contents.tale = contents
+        .mods
+        .iter()
+        .any(|(name, on)| *on && name == TTW_MOD);
+    let names = |name: &str| {
+        fs::read(dir.join(name)).map_or_else(
+            |_| Vec::new(),
+            |b| nvmod_formats::plugins::parse_plugin_list(&b),
+        )
+    };
+    let active = names("plugins.txt");
+    let order = names("loadorder.txt");
+    contents.plugins = if order.is_empty() {
+        active.iter().map(|p| (p.clone(), true)).collect()
+    } else {
+        order
+            .iter()
+            .map(|p| (p.clone(), active.contains(p)))
+            .collect()
+    };
+    contents
 }
 
 #[cfg(test)]
@@ -654,6 +799,70 @@ mod tests {
 
     fn none() -> BTreeSet<String> {
         BTreeSet::new()
+    }
+
+    #[test]
+    fn contents_read_the_mods_groups_membership_plugins_and_tale_of_a_folder() {
+        let dir = TempDir::new("contents");
+        write_file(
+            dir.path(),
+            "modlist.txt",
+            b"+Alpha\r\n-Beta\r\nGameplay_separator\r\n*Foreign\r\n+Tale of Two Wastelands\r\nFixes_separator\r\nLoose\r\n",
+        );
+        write_file(dir.path(), "plugins.txt", b"Alpha.esp\r\n");
+        write_file(
+            dir.path(),
+            "loadorder.txt",
+            b"FalloutNV.esm\r\nAlpha.esp\r\nBeta.esp\r\n",
+        );
+        let c = contents_of(dir.path());
+        assert_eq!(
+            c.mods,
+            [
+                ("Alpha".to_owned(), true),
+                ("Beta".to_owned(), false),
+                ("Tale of Two Wastelands".to_owned(), true),
+                ("Loose".to_owned(), true),
+            ]
+        );
+        assert_eq!(
+            c.groups,
+            [
+                ("Gameplay_separator".to_owned(), "Gameplay".to_owned()),
+                ("Fixes_separator".to_owned(), "Fixes".to_owned()),
+            ]
+        );
+        assert_eq!(
+            c.membership,
+            [
+                ("Alpha".to_owned(), "Gameplay_separator".to_owned()),
+                ("Beta".to_owned(), "Gameplay_separator".to_owned()),
+                (
+                    "Tale of Two Wastelands".to_owned(),
+                    "Fixes_separator".to_owned()
+                ),
+            ]
+        );
+        assert_eq!(
+            c.plugins,
+            [
+                ("FalloutNV.esm".to_owned(), false),
+                ("Alpha.esp".to_owned(), true),
+                ("Beta.esp".to_owned(), false),
+            ]
+        );
+        assert!(c.tale);
+        assert_eq!((c.enabled_mods(), c.active_plugins()), (3, 1));
+    }
+
+    #[test]
+    fn a_folder_with_no_lists_holds_nothing_and_plugins_without_a_load_order_are_active() {
+        let dir = TempDir::new("contents-empty");
+        assert_eq!(contents_of(dir.path()), Contents::default());
+        write_file(dir.path(), "plugins.txt", b"Only.esp\r\n");
+        let c = contents_of(dir.path());
+        assert_eq!(c.plugins, [("Only.esp".to_owned(), true)]);
+        assert!(!c.tale);
     }
 
     #[test]
@@ -841,6 +1050,31 @@ mod tests {
         assert_eq!(versions_holding(&i, "Default", "alpha"), 2);
         assert_eq!(versions_holding(&i, "Default", "Beta"), 1);
         assert_eq!(versions_holding(&i, "Default", "Gamma"), 0);
+    }
+
+    #[test]
+    fn a_version_is_deleted_unless_the_profile_is_on_it() {
+        let f = Fixture::new();
+        let i = f.instance();
+        save(&i, "Default", "One", T0).unwrap();
+        f.modlist("+Alpha\n");
+        let two = save(&i, "Default", "Two", T0 + 60).unwrap();
+        let one = load(&f.root(), "Default")
+            .unwrap()
+            .find("One")
+            .unwrap()
+            .clone();
+        assert_eq!(delete(&i, "Default", "Two").unwrap_err().code, "is_current");
+        assert_eq!(
+            delete(&i, "Default", "Nope").unwrap_err().code,
+            "unknown_version"
+        );
+        assert!(snapshot_bytes(&i, "Default", &one.snapshot) > 0);
+        assert_eq!(delete(&i, "Default", "One").unwrap().name, "One");
+        let store = load(&f.root(), "Default").unwrap();
+        assert_eq!(store.versions.len(), 1);
+        assert_eq!(store.current.as_deref(), Some(two.id.as_str()));
+        assert_eq!(snapshot_bytes(&i, "Default", &one.snapshot), 0);
     }
 
     #[test]

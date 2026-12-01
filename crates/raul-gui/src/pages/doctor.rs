@@ -16,7 +16,12 @@ use crate::catalogue::ErrorText;
 use crate::icons::Icon;
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui;
-use raul_core::checks::{self, Area, Check, CheckId, GameState, Level, MissingMaster, SetupState};
+use raul_core::checks::{
+    self, Area, Check, CheckId, GameState, Level, MissingMaster, SetupState, TtwState,
+};
+
+/// One gibibyte, as the storage check reads it.
+const GIB: u64 = 1024 * 1024 * 1024;
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::home::doctor_command;
 use raul_ui_model::pages::{Attention, PageId, Severity, View};
@@ -39,21 +44,32 @@ crate::texts!(TEXTS {
     RUN_AGAIN = "Run all checks again";
     CANCEL = "Cancel";
     NOT_CHECKED = "Not checked";
-    CHECKING = "Checking";
+    CHECKING = "Checking…";
     FOUND = "Found";
     NOT_FOUND = "Not found";
+    DAMAGED = "Damaged";
+    SORTED = "Sorted";
+    OUT_OF_ORDER = "{n} out of order";
+    NOT_BUILT = "Not built";
+    OUT_OF_DATE = "Out of date";
+    NOT_TESTED = "Not tested yet";
+    NOT_INSTALLED = "Not installed";
+    INSTALLED = "Installed";
     UPDATE_AVAILABLE = "Update available";
     FIX_FIND_GAME = "Find the game…";
+    FIX_FREE_SPACE = "Free up space…";
+    FIX_REPAIR_ENGINE = "Repair engine";
     FIX_OPEN_SYSTEM = "Open System";
     FIX_SHOW_LOAD_ORDER = "Show load order";
-    PAGE_SYSTEM = "System";
-    PAGE_SETTINGS = "Settings";
-    PAGE_MODS = "Mods";
-    PAGE_LOAD_ORDER = "Load order";
-    PAGE_LOD = "LOD";
+    FIX_SORT = "Sort…";
+    FIX_BUILD_LOD = "Build LOD";
+    FIX_REBUILD_LOD = "Rebuild LOD";
+    FIX_RUN_TEST = "Run stability test";
+    FIX_INSTALL_TTW = "Install TTW…";
     NOTE_NO_READ = "The load order and the mods could not be read ({why}), so those items show what is known without it.";
     NOTE_NO_INSTANCE = "There is no Instance folder yet, so the load order and the mods were not read.";
     ITEM_GAME = "Game folder";
+    ITEM_GAME_FILES = "Game files";
     ITEM_STORAGE = "Toolbox storage";
     ITEM_ENGINE = "Engine";
     ITEM_UPDATE = "Raul's Toolbox";
@@ -61,8 +77,9 @@ crate::texts!(TEXTS {
     ITEM_MASTERS = "Masters";
     ITEM_LOAD_ORDER = "Load order";
     ITEM_PLUGINS = "Plugin count";
+    ITEM_SCRIPT = "Script extenders";
     ITEM_LOD = "LOD";
-    ITEM_MOD_SETUP = "Mod setup";
+    ITEM_MOD_SETUP = "This version";
     ITEM_TTW = "Tale of Two Wastelands";
 });
 
@@ -171,8 +188,8 @@ impl Doctor {
             let total = run
                 .found
                 .as_ref()
-                .map_or(checks::checks(&SetupState::default()).len(), |f| {
-                    checks::checks(&f.setup).len()
+                .map_or(listed(&SetupState::default()).len(), |f| {
+                    listed(&f.setup).len()
                 });
             return (
                 STATE_CHECKING
@@ -184,7 +201,7 @@ impl Doctor {
         let Some(done) = &self.done else {
             return (STATE_NOT_RUN.to_owned(), String::new());
         };
-        let (fails, warns) = counts(&checks::checks(&done.found.setup));
+        let (fails, warns) = counts(&listed(&done.found.setup));
         let mut parts = Vec::new();
         if fails > 0 {
             parts.push(if fails == 1 {
@@ -268,7 +285,7 @@ impl Doctor {
         let Some(found) = &run.found else {
             return;
         };
-        let total = checks::checks(&found.setup).len();
+        let total = listed(&found.setup).len();
         let now = Instant::now();
         if run
             .last
@@ -325,66 +342,90 @@ fn with_report(mut setup: SetupState, report: &DoctorReport) -> SetupState {
     setup
 }
 
+/// The Doctor's items of `setup`: the checks its groups list, in their order.
+fn listed(setup: &SetupState) -> Vec<Check> {
+    checks::doctor_groups(&checks::checks(setup))
+        .into_iter()
+        .flat_map(|(_, items)| items.into_iter().cloned())
+        .collect()
+}
+
 /// The name an item shows.
 fn item_name(id: CheckId) -> &'static str {
     match id {
         CheckId::Game => ITEM_GAME,
+        CheckId::GameFiles => ITEM_GAME_FILES,
         CheckId::Storage => ITEM_STORAGE,
         CheckId::Engine => ITEM_ENGINE,
         CheckId::Update => ITEM_UPDATE,
-        CheckId::Mods => ITEM_MODS,
         CheckId::MissingMasters => ITEM_MASTERS,
         CheckId::LoadOrder => ITEM_LOAD_ORDER,
         CheckId::PluginCount => ITEM_PLUGINS,
+        CheckId::ScriptExtenders => ITEM_SCRIPT,
         CheckId::Lod => ITEM_LOD,
         CheckId::ModSetup => ITEM_MOD_SETUP,
         CheckId::Ttw => ITEM_TTW,
+        CheckId::Mods => ITEM_MODS,
     }
 }
 
-/// The text and tone of a check's result.
+/// The text and tone of a check's result, in the words of the demo's Doctor.
 fn outcome(check: &Check) -> (Tone, String) {
+    let reason = check.reason.clone();
     match (check.id, check.level) {
         (CheckId::Update, _) if check.count > 0 => (Tone::Info, UPDATE_AVAILABLE.to_owned()),
         (CheckId::Game, Level::Ok) => (Tone::Ok, FOUND.to_owned()),
         (CheckId::Game, Level::Fail) => (Tone::Err, NOT_FOUND.to_owned()),
-        (_, Level::Ok) => (Tone::Ok, check.reason.clone()),
-        (_, Level::Warn) => (Tone::Warn, check.reason.clone()),
-        (_, Level::Fail) => (Tone::Err, check.reason.clone()),
+        (CheckId::GameFiles, Level::Ok) if reason == checks::GAME_FILES_NEED_GAME => {
+            (Tone::Neutral, reason)
+        }
+        (CheckId::Engine, Level::Fail) => (Tone::Err, DAMAGED.to_owned()),
+        (CheckId::LoadOrder, Level::Ok) => (Tone::Ok, SORTED.to_owned()),
+        (CheckId::LoadOrder, level) => (
+            tone_of_level(level),
+            OUT_OF_ORDER.replace("{n}", &check.count.to_string()),
+        ),
+        (CheckId::Lod, Level::Warn) if reason == checks::LOD_NOT_BUILT => {
+            (Tone::Warn, NOT_BUILT.to_owned())
+        }
+        (CheckId::Lod, Level::Warn) => (Tone::Warn, OUT_OF_DATE.to_owned()),
+        (CheckId::ModSetup, Level::Warn) => (Tone::Warn, NOT_TESTED.to_owned()),
+        (CheckId::Ttw, Level::Warn) => (Tone::Warn, NOT_INSTALLED.to_owned()),
+        (CheckId::Ttw, Level::Ok) if reason == checks::TTW_ADDED => {
+            (Tone::Ok, INSTALLED.to_owned())
+        }
+        (_, level) => (tone_of_level(level), reason),
     }
 }
 
-/// The page a check is fixed on, and the button's label. `None` when there is nothing to fix.
+/// The tone of a check's level.
+fn tone_of_level(level: Level) -> Tone {
+    match level {
+        Level::Ok => Tone::Ok,
+        Level::Warn => Tone::Warn,
+        Level::Fail => Tone::Err,
+    }
+}
+
+/// The fix a check offers and the page it opens, when the check is not fine. The label is the demo's.
 fn fix_of(check: &Check) -> Option<(&'static str, PageId)> {
-    let to = |area: Area| match area {
-        Area::Mods => Some((PAGE_MODS, PageId::Mods)),
-        Area::LoadOrder => Some((PAGE_LOAD_ORDER, PageId::LoadOrder)),
-        Area::Lod => Some((PAGE_LOD, PageId::Lod)),
-        Area::System => Some((PAGE_SYSTEM, PageId::Versions)),
-        Area::Settings => Some((PAGE_SETTINGS, PageId::Settings)),
-        Area::Doctor => None,
-    };
     if check.level == Level::Ok && !(check.id == CheckId::Update && check.count > 0) {
         return None;
     }
-    let (page, id) = to(check.area)?;
-    let label = match check.id {
-        CheckId::Game => FIX_FIND_GAME,
-        CheckId::Update => FIX_OPEN_SYSTEM,
-        CheckId::MissingMasters => FIX_SHOW_LOAD_ORDER,
-        _ => return Some((go_to_label(page), id)),
-    };
-    Some((label, id))
-}
-
-/// "Go to <page>" for the page named.
-fn go_to_label(page: &str) -> &'static str {
-    match page {
-        PAGE_MODS => "Go to Mods",
-        PAGE_LOAD_ORDER => "Go to Load order",
-        PAGE_LOD => "Go to LOD",
-        PAGE_SYSTEM => "Go to System",
-        _ => "Go to Settings",
+    match check.id {
+        CheckId::Game => Some((FIX_FIND_GAME, PageId::Settings)),
+        CheckId::Storage => Some((FIX_FREE_SPACE, PageId::Settings)),
+        CheckId::Engine => Some((FIX_REPAIR_ENGINE, PageId::Versions)),
+        CheckId::Update => Some((FIX_OPEN_SYSTEM, PageId::Versions)),
+        CheckId::MissingMasters => Some((FIX_SHOW_LOAD_ORDER, PageId::LoadOrder)),
+        CheckId::LoadOrder => Some((FIX_SORT, PageId::LoadOrder)),
+        CheckId::Lod if check.reason == checks::LOD_NOT_BUILT => Some((FIX_BUILD_LOD, PageId::Lod)),
+        CheckId::Lod => Some((FIX_REBUILD_LOD, PageId::Lod)),
+        CheckId::ModSetup => Some((FIX_RUN_TEST, PageId::Stability)),
+        CheckId::Ttw => Some((FIX_INSTALL_TTW, PageId::Mods)),
+        CheckId::GameFiles | CheckId::PluginCount | CheckId::ScriptExtenders | CheckId::Mods => {
+            None
+        }
     }
 }
 
@@ -461,7 +502,7 @@ impl Page for Doctor {
             return Some(widgets::Tone::Accent);
         }
         let done = self.done.as_ref()?;
-        let (fails, warns) = counts(&checks::checks(&done.found.setup));
+        let (fails, warns) = counts(&listed(&done.found.setup));
         Some(tone_of(fails, warns))
     }
 
@@ -636,8 +677,31 @@ pub fn fixtures() -> Vec<Fixture> {
         },
         note: None,
     };
+    // The demo's Hardcore profile: storage low, the LOD out of date and the setup not tested yet, so three warnings.
+    let demo = Findings {
+        setup: SetupState {
+            storage_free_bytes: Some(11 * GIB),
+            engine_version: Some("0.24.0".into()),
+            toolbox_version: Some("0.6.0".into()),
+            toolbox_newest: Some("0.6.0".into()),
+            ttw: TtwState::Added,
+            plugin_count: 23,
+            lod: checks::LodState::StaleMods,
+            stable: false,
+            ..SetupState::default()
+        },
+        note: None,
+    };
     vec![
         Fixture::new("not-run", Doctor::default().with_profile("Hardcore")),
+        Fixture::new(
+            "demo-running",
+            Doctor::with_run(demo.clone(), 6).with_profile("Hardcore"),
+        ),
+        Fixture::new(
+            "demo-results",
+            Doctor::with_results(demo).with_profile("Hardcore"),
+        ),
         Fixture::new(
             "running",
             Doctor::with_run(problems.clone(), 6).with_profile("Hardcore"),
@@ -694,7 +758,7 @@ mod tests {
     }
 
     fn total() -> usize {
-        checks::checks(&SetupState::default()).len()
+        listed(&SetupState::default()).len()
     }
 
     #[test]
@@ -719,7 +783,7 @@ mod tests {
         assert_eq!(h.query_all_by_label(CHECKING).count(), 1);
         assert_eq!(h.query_all_by_label(NOT_CHECKED).count(), total() - 7);
         assert!(h.query_all_by_label("Found").next().is_some());
-        assert!(h.query_by_label("Checking 7 of 11").is_some());
+        assert!(h.query_by_label("Checking 7 of 12").is_some());
     }
 
     #[test]
@@ -732,14 +796,14 @@ mod tests {
             h.query_by_label("Companion.esp needs DeadMoney.esm")
                 .is_some()
         );
-        assert!(h.query_by_label("Not sorted").is_some());
+        assert!(h.query_by_label("3 out of order").is_some());
         assert!(h.query_by_label("240 of 255").is_some());
         assert!(h.query_by_label(UPDATE_AVAILABLE).is_some());
         for fix in [
             FIX_SHOW_LOAD_ORDER,
             FIX_OPEN_SYSTEM,
-            "Go to LOD",
-            "Go to Load order",
+            FIX_REBUILD_LOD,
+            FIX_SORT,
         ] {
             assert!(h.query_all_by_label(fix).next().is_some(), "{fix}");
         }
@@ -851,6 +915,185 @@ mod tests {
             .find(|f| f.name == "not-run")
             .unwrap();
         assert!(none.page.attention().is_none());
+    }
+
+    fn item(id: CheckId, level: Level, count: usize, reason: &str) -> Check {
+        Check {
+            id,
+            area: Area::Doctor,
+            level,
+            count,
+            reason: reason.into(),
+        }
+    }
+
+    #[test]
+    fn each_result_reads_in_the_demos_words() {
+        let word = |c: Check| outcome(&c);
+        assert_eq!(
+            word(item(CheckId::Game, Level::Ok, 0, "Found")),
+            (Tone::Ok, FOUND.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Game, Level::Fail, 1, "x")),
+            (Tone::Err, NOT_FOUND.into())
+        );
+        let needs_game = item(
+            CheckId::GameFiles,
+            Level::Ok,
+            0,
+            checks::GAME_FILES_NEED_GAME,
+        );
+        assert_eq!(
+            word(needs_game),
+            (Tone::Neutral, checks::GAME_FILES_NEED_GAME.into())
+        );
+        assert_eq!(
+            word(item(
+                CheckId::GameFiles,
+                Level::Fail,
+                1,
+                "2 game files changed"
+            )),
+            (Tone::Err, "2 game files changed".into())
+        );
+        assert_eq!(
+            word(item(
+                CheckId::Engine,
+                Level::Fail,
+                1,
+                "3 engine files changed"
+            )),
+            (Tone::Err, DAMAGED.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Engine, Level::Ok, 0, "0.24.0 · OK")),
+            (Tone::Ok, "0.24.0 · OK".into())
+        );
+        assert_eq!(
+            word(item(CheckId::LoadOrder, Level::Ok, 0, "OK")),
+            (Tone::Ok, SORTED.into())
+        );
+        assert_eq!(
+            word(item(CheckId::LoadOrder, Level::Warn, 4, "Not sorted")),
+            (Tone::Warn, "4 out of order".into())
+        );
+        assert_eq!(
+            word(item(CheckId::Lod, Level::Warn, 1, checks::LOD_NOT_BUILT)),
+            (Tone::Warn, NOT_BUILT.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Lod, Level::Warn, 1, "Quality changed")),
+            (Tone::Warn, OUT_OF_DATE.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Lod, Level::Ok, 0, "Up to date")),
+            (Tone::Ok, "Up to date".into())
+        );
+        assert_eq!(
+            word(item(CheckId::ModSetup, Level::Warn, 1, "x")),
+            (Tone::Warn, NOT_TESTED.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Ttw, Level::Warn, 1, "This profile uses TTW")),
+            (Tone::Warn, NOT_INSTALLED.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Ttw, Level::Ok, 0, checks::TTW_ADDED)),
+            (Tone::Ok, INSTALLED.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Ttw, Level::Ok, 0, "Not used")),
+            (Tone::Ok, "Not used".into())
+        );
+        assert_eq!(
+            word(item(CheckId::Update, Level::Ok, 1, "Update available")),
+            (Tone::Info, UPDATE_AVAILABLE.into())
+        );
+        assert_eq!(
+            word(item(CheckId::Storage, Level::Warn, 1, "11 GB free")),
+            (Tone::Warn, "11 GB free".into())
+        );
+        assert_eq!(
+            word(item(CheckId::ScriptExtenders, Level::Fail, 1, "Not found")),
+            (Tone::Err, "Not found".into())
+        );
+    }
+
+    #[test]
+    fn each_fix_opens_the_page_the_demo_names() {
+        let fix = |c: Check| fix_of(&c);
+        let warn = |id, reason: &str| item(id, Level::Warn, 1, reason);
+        assert_eq!(
+            fix(item(CheckId::Game, Level::Fail, 1, "")),
+            Some((FIX_FIND_GAME, PageId::Settings))
+        );
+        assert_eq!(
+            fix(warn(CheckId::Storage, "11 GB free")),
+            Some((FIX_FREE_SPACE, PageId::Settings))
+        );
+        assert_eq!(
+            fix(item(CheckId::Engine, Level::Fail, 1, "")),
+            Some((FIX_REPAIR_ENGINE, PageId::Versions))
+        );
+        assert_eq!(
+            fix(item(CheckId::Update, Level::Ok, 1, "")),
+            Some((FIX_OPEN_SYSTEM, PageId::Versions))
+        );
+        assert_eq!(
+            fix(item(CheckId::MissingMasters, Level::Fail, 1, "")),
+            Some((FIX_SHOW_LOAD_ORDER, PageId::LoadOrder))
+        );
+        assert_eq!(
+            fix(warn(CheckId::LoadOrder, "")),
+            Some((FIX_SORT, PageId::LoadOrder))
+        );
+        assert_eq!(
+            fix(warn(CheckId::Lod, checks::LOD_NOT_BUILT)),
+            Some((FIX_BUILD_LOD, PageId::Lod))
+        );
+        assert_eq!(
+            fix(warn(CheckId::Lod, "Quality changed")),
+            Some((FIX_REBUILD_LOD, PageId::Lod))
+        );
+        assert_eq!(
+            fix(warn(CheckId::ModSetup, "")),
+            Some((FIX_RUN_TEST, PageId::Stability))
+        );
+        assert_eq!(
+            fix(warn(CheckId::Ttw, "")),
+            Some((FIX_INSTALL_TTW, PageId::Mods))
+        );
+        assert_eq!(fix(warn(CheckId::PluginCount, "")), None);
+        assert_eq!(fix(item(CheckId::GameFiles, Level::Fail, 1, "")), None);
+        assert_eq!(
+            fix(item(CheckId::ScriptExtenders, Level::Fail, 1, "")),
+            None
+        );
+        assert_eq!(fix(item(CheckId::Storage, Level::Ok, 0, "OK")), None);
+        assert_eq!(fix(warn(CheckId::Mods, "")), None);
+    }
+
+    #[test]
+    fn the_demo_results_read_three_warnings_and_the_running_one_seven_of_twelve() {
+        let mut h = harness("demo-results");
+        h.run_steps(2);
+        assert!(h.query_by_label("3 warnings").is_some());
+        assert!(h.query_by_label("0.24.0 · OK").is_some());
+        assert!(h.query_by_label("0.6.0 · newest").is_some());
+        assert!(h.query_by_label("11 GB free").is_some());
+        assert!(h.query_by_label(FIX_FREE_SPACE).is_some());
+        assert!(h.query_by_label("Game files").is_some());
+        assert!(h.query_by_label("Script extenders").is_some());
+        assert!(h.query_by_label("This version").is_some());
+        assert!(h.query_by_label(NOT_TESTED).is_some());
+        assert!(h.query_by_label("Ran just now · Hardcore").is_some());
+        let mut running = harness("demo-running");
+        running.run_steps(2);
+        assert!(running.query_by_label("Checking 7 of 12").is_some());
+        assert_eq!(running.query_all_by_label(CHECKING).count(), 1);
+        assert_eq!(running.query_all_by_label(NOT_CHECKED).count(), total() - 7);
+        assert!(running.query_by_label(CANCEL).is_some());
     }
 
     #[test]
