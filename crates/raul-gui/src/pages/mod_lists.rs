@@ -3671,31 +3671,13 @@ mod tests {
         assert!(h.query_by_label("0 of 0 present").is_none());
     }
 
-    /// Nexus answers nothing and the keyring is empty: the key a test needs comes in as the shell's status.
+    /// No key of the person's is reached: the key a test needs comes in as the shell's status, and the only Nexus
+    /// job these tests start reads a status, which asks neither the transport nor the keyring. So the real
+    /// transport and a key file at an empty path stand in for the dependencies, and neither is ever used.
     fn no_key_deps() -> raul_ui_service::nexus::NexusDeps {
-        use raul_core::nexus::key::{KeyError, KeyStore};
-        use raul_core::nexus::{Request, Response, Secret, Transport, TransportError};
-        struct Offline;
-        impl Transport for Offline {
-            fn send(&self, _: &Request) -> Result<Response, TransportError> {
-                Err(TransportError("offline in a test".into()))
-            }
-        }
-        struct NoKeyring;
-        impl KeyStore for NoKeyring {
-            fn get(&self) -> Result<Option<Secret>, KeyError> {
-                Ok(None)
-            }
-            fn set(&self, _: &Secret) -> Result<(), KeyError> {
-                Ok(())
-            }
-            fn clear(&self) -> Result<(), KeyError> {
-                Ok(())
-            }
-        }
         raul_ui_service::nexus::NexusDeps {
-            keyring: Arc::new(NoKeyring),
-            transport: Arc::new(Offline),
+            keyring: Arc::new(raul_core::nexus::key::FileStore::at("")),
+            transport: Arc::new(raul_core::nexus::curl::CurlTransport::default()),
             env: None,
         }
     }
