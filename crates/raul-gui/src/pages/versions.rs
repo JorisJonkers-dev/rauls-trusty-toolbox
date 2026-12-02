@@ -28,6 +28,7 @@ use raul_ui_service::cli_parts::CliParts;
 use raul_ui_service::parts::{EnginePart, FakeParts, Parts, PartsReport, Unavailable, demo_report};
 use raul_ui_service::{InProcessExec, Output};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 crate::texts!(TEXTS {

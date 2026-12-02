@@ -387,7 +387,7 @@ const updLine = () => { const l = [updAvail() ? `Raul's Toolbox ${TB().nw}` : ''
 PAGES.system = () => {
   const chk = J.check, up = J.update, ml = J.ml, avail = updAvail();
   const checked = chk ? '' : S.g.lastCheck ? `<span class="muted" style="margin-left:8px">Checked ${ago(S.g.lastCheck)}</span>` : '';
-  const status = (chk ? stt('run', 'Checking for updates…') : up ? stt('run', 'Updating') : avail ? stt('info', 'Update available') : stt('ok', 'Up to date')) + checked;
+  const status = (chk ? stt('run', 'Checking for updates…') : up ? stt('run', 'Updating') : U.updErr ? stt('warn', 'The update check could not finish') : avail ? stt('info', 'Update available') : stt('ok', 'Up to date')) + checked;
   let top = '';
   if (chk) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Checking for updates…</div><div style="margin-top:8px">${pbar(0, 'ind')}</div></div></div>`;
   else if (up) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating to ${TB().nw} · ${Math.round(up.p * 100)} %</div><div class="bs">${['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][Math.min(3, Math.floor(up.p * 4))]}</div><div style="margin-top:8px">${pbar(up.p)}</div></div></div>`;
