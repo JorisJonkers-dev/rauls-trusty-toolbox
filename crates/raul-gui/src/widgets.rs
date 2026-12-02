@@ -504,6 +504,17 @@ impl Row<'_> {
                     y + title_h + sizes::ROW_SUB_GAP,
                 )
             };
+            // The sub line is painted by hand, so it names itself for assistive technology (B24, B26):
+            // the whole text is named, also where it is cut with an ellipsis.
+            let mut named = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_size(pos, sub.size()))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            let (_, named_response) = named.allocate_exact_size(sub.size(), egui::Sense::hover());
+            named_response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Label, true, self.sub.unwrap_or_default())
+            });
             p.galley(pos, sub, t.muted.color());
         }
         // The trailing content runs in a child ui over the row's right end, laid out right to left.

@@ -72,7 +72,7 @@ crate::texts!(TEXTS {
     STOP_WATCH = "Stop watching";
     STATUS_WAITING = "Waiting for the file";
     GET_NOTE = "Download the TTW installer file. The Toolbox picks it up from your Downloads folder when it arrives.";
-    FALLOUT3_HELP = "TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.";
+    FALLOUT3_HELP = "TTW requires Fallout 3 GOTY installed. Steam and GOG copies both work.";
     STATUS_FOUND = "Found";
     STATUS_NOT_FOUND = "Not found";
     STATUS_NOT_SET = "Not set";
