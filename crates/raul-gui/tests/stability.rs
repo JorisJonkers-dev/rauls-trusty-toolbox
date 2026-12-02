@@ -14,8 +14,10 @@ use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
+use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
-    CANCEL_RUN, CRASHED, FORGET, KNOWN_STABLE, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW,
+    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, FORGET, KNOWN_STABLE,
+    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW, TESTING_NOW,
 };
 use raul_gui::shell::App;
 use raul_ui_service::benchmark::BenchRunner;
@@ -166,6 +168,23 @@ impl Fixture {
         self.app_with(script, None)
     }
 
+    /// The window on Home, as a person starts it, with the sweep `script` in place of the engine.
+    fn app_on_home(&self, script: Script) -> (Harness<'static, App>, Arc<Sweep>) {
+        let sweep = Arc::new(Sweep {
+            script,
+            lists: Mutex::new(Vec::new()),
+        });
+        let jobs = Jobs::in_context(self.context()).with_sweep(sweep.clone());
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                raul_gui::set_up(&cc.egui_ctx);
+                App::new(jobs)
+            });
+        settle(&mut h);
+        (h, sweep)
+    }
+
     /// [`Fixture::app`] with a scripted benchmark too.
     fn app_with(
         &self,
@@ -245,6 +264,111 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         record.is_known_stable(&signature(&setup())),
         "the pass reached the record"
     );
+}
+
+#[test]
+fn the_launcher_button_starts_the_test_on_the_stability_page() {
+    let f = Fixture::new();
+    let (mut h, sweep) = f.app_on_home(Script::Pass);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label(CANNOT_START).is_none(),
+        "the start was refused"
+    );
+    assert_eq!(
+        *sweep.lists.lock().unwrap(),
+        [SweepList::Mojave],
+        "the click runs the sweep"
+    );
+    assert!(
+        h.query_by_label(PASSED).is_some(),
+        "the Stability tests page shows the run it started"
+    );
+}
+
+#[test]
+fn a_start_with_no_instance_says_why_and_runs_nothing() {
+    let f = Fixture::new();
+    let (mut h, sweep) = f.app(Script::Pass);
+    h.state_mut().shell_mut().instance = None;
+    h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(CANNOT_START).is_some(),
+        "the page says the test cannot start"
+    );
+    assert!(
+        h.query_by_label(NO_INSTANCE_HOVER).is_some(),
+        "and gives the reason"
+    );
+    assert!(sweep.lists.lock().unwrap().is_empty(), "no sweep runs");
+}
+
+#[test]
+fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
+    let f = Fixture::new();
+    let hold = Arc::new(AtomicBool::new(false));
+    let (mut h, sweep) = f.app(Script::Hold(hold.clone()));
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    h.run_steps(8);
+    h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(CANNOT_START).is_some(),
+        "the page says the test cannot start"
+    );
+    assert!(
+        h.query_by_label(BUSY_REASON).is_some(),
+        "and gives the reason"
+    );
+    assert_eq!(sweep.lists.lock().unwrap().len(), 1, "no second run starts");
+    hold.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    assert!(
+        h.query_by_label(PASSED).is_some(),
+        "the first run still finishes"
+    );
+}
+
+#[test]
+fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested() {
+    let f = Fixture::new();
+    let hold = Arc::new(AtomicBool::new(false));
+    let (mut h, _) = f.app(Script::Hold(hold.clone()));
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    h.run_steps(8);
+    for page in [
+        msg::PAGE_STABILITY,
+        msg::PAGE_HOME,
+        msg::PAGE_MODS,
+        msg::PAGE_LOAD_ORDER,
+    ] {
+        h.get_all_by_label(page).next().unwrap().click();
+        h.run_steps(8);
+        assert!(
+            h.query_by_label(BANNER_TESTING).is_some(),
+            "{page}: the banner says the test is being run"
+        );
+        assert!(
+            h.query_by_label_contains("hasn't been tested").is_none(),
+            "{page}: no page says the version has not been tested while a test runs"
+        );
+    }
+    h.get_all_by_label(msg::PAGE_HOME).next().unwrap().click();
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(TESTING_NOW).is_some(),
+        "the Home status says it is being tested"
+    );
+    hold.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    h.get_all_by_label(msg::PAGE_STABILITY)
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    assert!(h.query_by_label(PASSED).is_some(), "the run still finishes");
 }
 
 #[test]
