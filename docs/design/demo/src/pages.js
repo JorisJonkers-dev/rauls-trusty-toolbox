@@ -98,7 +98,7 @@ function footHTML() {
 function recCard(p, where) {
   if (stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
-  return `<div class="banner warn rec" role="note"><span class="bi">${ic('flask', 22)}</span><div><div class="bt">This version hasn't been tested yet.</div><div class="bs">${running ? `Stability test running · ${Math.round(running.p * 100)} %` : 'A 20-minute test checks these mods in this order.'}</div></div><div class="ba">${running ? btn('Show test', { k: 'sec', act: 'stabShow', arg: '' }) : btn('Not now', { k: 'ghost', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', icon: 'play', act: 'stabGo', arg: where })}</div></div>`;
+  return `<div class="banner warn rec" role="note"><span class="bi">${ic('flask', 22)}</span><div><div class="bt">${running ? 'This version is being tested.' : 'This version hasn\'t been tested yet.'}</div><div class="bs">${running ? `Stability test running · ${Math.round(running.p * 100)} %` : 'A 20-minute test checks these mods in this order.'}</div></div><div class="ba">${running ? btn('Show test', { k: 'sec', act: 'stabShow', arg: '' }) : btn('Not now', { k: 'ghost', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', icon: 'play', act: 'stabGo', arg: where })}</div></div>`;
 }
 const homeRows = p => {
   /* short list: game, TTW, mods, load order, LOD; storage, engine and version rows only when they need attention */
@@ -148,7 +148,7 @@ PAGES.mods = () => {
   const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} enabled`, stableChip(p));
   return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
-PAGES.vers = () => { const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
+PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
 PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
 PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
 PAGES.pics = () => { const p = P(), j = J['pics:' + p.id]; abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '' })); return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`)}${testParts(p).pics}</div>`; };

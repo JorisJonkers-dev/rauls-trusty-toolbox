@@ -10,11 +10,13 @@
 //! saved with the profile. The page follows its run whichever page is open ([`Page::background`]), so a run that ends
 //! elsewhere is recorded then.
 
+use super::home::Mark;
 use super::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED, FORGET, KNOWN_NONE,
-    KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW, NO_INSTANCE_HOVER, NOT_STABLE, PASSED, RUN_STABILITY,
-    SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN,
-    STOPPING_TEST, TEXTS, card_header, fold_title, now_secs, run_panel,
+    BUSY_REASON, CANCEL_RUN, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
+    FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
+    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
+    STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
+    TESTING_NOW, TEXTS, card_header, fold_title, now_secs, run_panel,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
 use crate::icons::Icon;
@@ -54,6 +56,8 @@ pub struct StabilityPage {
     forgotten: Vec<String>,
     /// The lines of the full log that show.
     shown: super::mods_test::log::Shown,
+    /// Why the last start did not run, shown above the card until a run starts or the test ends.
+    refused: Option<&'static str>,
 }
 
 impl StabilityPage {
@@ -87,6 +91,12 @@ impl StabilityPage {
         )
     }
 
+    /// Says why a run cannot start, so a start that did nothing is never silent.
+    fn refuse(&mut self, ui: &egui::Ui, why: &'static str) {
+        self.refused = Some(why);
+        ui.ctx().request_repaint();
+    }
+
     /// Whether a run that needs the game can start: none of this page's and no other job runs.
     fn idle(cx: &PageCx<'_>) -> bool {
         cx.jobs.in_flight() == 0
@@ -97,7 +107,7 @@ impl StabilityPage {
         if cx.shell.untested != Untested::Shown {
             return;
         }
-        let running = self.state.running.map(|p| p.fraction());
+        let running = cx.shell.stability_running;
         match super::home::untested_banner(ui, cx.tokens, cx.shell.can_revert_stable, running) {
             Some(super::home::BannerAction::Run) => self.autostart = true,
             Some(super::home::BannerAction::Revert) => super::home::revert_to_stable(cx),
@@ -119,11 +129,13 @@ impl StabilityPage {
         request: StabilityRequest,
     ) {
         if !Self::idle(cx) || !self.state.start(place_count(request.ttw)) {
+            self.refuse(ui, BUSY_REASON);
             return;
         }
         match cx.jobs.start_stability(request) {
             Ok(id) => {
                 self.job = Some(id);
+                self.refused = None;
                 self.started = Some(Instant::now());
                 self.run_setup = Some(setup.clone());
                 self.stopping = false;
@@ -136,6 +148,7 @@ impl StabilityPage {
                 ui.ctx().request_repaint();
             }
             Err(e) => {
+                self.refuse(ui, COULD_NOT_RUN);
                 self.state.cancel();
                 self.state.push_log(LogLine::new(
                     Level::Error,
@@ -178,6 +191,7 @@ impl StabilityPage {
         }
         self.job = None;
         self.started = None;
+        self.refused = None;
         let setup = self.run_setup.take();
         if std::mem::take(&mut self.stopping) {
             return;
@@ -280,6 +294,7 @@ impl StabilityPage {
         has_instance: bool,
     ) -> Click {
         let chip = self.chip(setup);
+        let testing = cx.shell.stability_running.is_some();
         let mut show_in_log = false;
         let mut click = Click::None;
         let any_on = setup.mods.iter().any(|(_, on)| *on);
@@ -288,6 +303,7 @@ impl StabilityPage {
             card_header(ui, STABILITY, Some(Icon::Shield), |ui| {
                 match chip {
                     Some(Chip::TestedStable) => tag(ui, Tone::Ok, Chip::TestedStable.label()),
+                    Some(Chip::NotTested) if testing => tag(ui, Tone::Warn, TESTING_NOW),
                     Some(Chip::NotTested) => tag(ui, Tone::Warn, Chip::NotTested.label()),
                     None => return,
                 };
@@ -439,6 +455,10 @@ impl Page for StabilityPage {
             self.stability.clone_from(known);
         }
         self.banner(ui, cx);
+        if let Some(why) = self.refused {
+            crate::blocks::notice_card(ui, &t, Mark::Warning, CANNOT_START, why, |_| {});
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
+        }
         // Until the Mods page has been drawn there is no list, so there is no setup to test.
         let setup = cx.shell.mod_setup.clone().unwrap_or(Setup {
             mods: Vec::new(),
@@ -452,15 +472,14 @@ impl Page for StabilityPage {
         });
         let mut run = self.stability_card(ui, cx, &t, &setup, request.is_some());
         cx.shell.stability_forgets.append(&mut self.forgotten);
-        if std::mem::take(&mut self.autostart) && request.is_some() {
+        if std::mem::take(&mut self.autostart) {
             run = Click::Run;
         }
         match run {
-            Click::Run => {
-                if let Some(request) = request {
-                    self.start_run(ui, cx, &setup, request);
-                }
-            }
+            Click::Run => match request {
+                Some(request) => self.start_run(ui, cx, &setup, request),
+                None => self.refuse(ui, NO_INSTANCE_HOVER),
+            },
             Click::Cancel => self.stop_run(cx),
             Click::None => {}
         }
@@ -485,6 +504,7 @@ impl Page for StabilityPage {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         let ctx = cx.repaint.clone();
         self.follow_run(ctx.as_ref(), cx);
+        cx.shell.stability_running = self.state.running.map(|p| p.fraction());
     }
 
     fn palette_task(&mut self, task: &Task, _cx: &mut PageCx<'_>) -> bool {

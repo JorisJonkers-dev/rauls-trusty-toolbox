@@ -42,6 +42,7 @@ crate::texts!(TEXTS {
     STATE_PREVIEW = "Preview · {n} moves · nothing changes until Apply";
     STATE_PREVIEW_ONE = "Preview · 1 move · nothing changes until Apply";
     STATE_SORTED = "Already sorted";
+    STATE_IN_ORDER = "sorted";
     STATE_APPLYING = "Applying the sorted order";
     STATE_APPLIED = "Applied · Undo restores the old order";
     STATE_UNDOING = "Restoring the old order";
@@ -206,6 +207,9 @@ impl LoadOrder {
                 ];
                 if ooo > 0 {
                     v.push((format!("{ooo} out of order"), Some(Tone::Warn)));
+                } else if s.unsorted().is_none() {
+                    // As the demo: a list with nothing out of order says so, so Sort is not taken for a needed step.
+                    v.push((STATE_IN_ORDER.to_owned(), Some(Tone::Ok)));
                 }
                 v
             }
@@ -226,6 +230,11 @@ impl LoadOrder {
             parts.push((STATE_UNTESTED.to_owned(), Some(Tone::Warn)));
         }
         parts
+    }
+
+    /// Whether the list has a plugin out of order, or a sort the last read said is required.
+    fn sort_is_needed(&self) -> bool {
+        !self.state.out_of_order().is_empty() || self.state.unsorted().is_some()
     }
 
     /// The page in `state`, as a fixture shows it; it reads nothing by itself until its Instance changes.
@@ -846,10 +855,17 @@ impl Page for LoadOrder {
                 }
             }
             Phase::Listed | Phase::Applied => {
+                // The primary action only when something is out of order; a list in order keeps Sort as a quiet
+                // button, as the demo does.
+                let kind = if self.sort_is_needed() {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Ghost
+                };
                 let sort = widgets::bar_button(
                     ui,
                     !self.state.current.is_empty(),
-                    ButtonKind::Primary,
+                    kind,
                     Some(Icon::Load),
                     SORT,
                 );
@@ -914,7 +930,12 @@ impl Page for LoadOrder {
         if cx.shell.untested == Untested::Shown {
             // The banner brings its own gap below it.
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-            let answer = untested_banner(ui, &t, cx.shell.can_revert_stable, None);
+            let answer = untested_banner(
+                ui,
+                &t,
+                cx.shell.can_revert_stable,
+                cx.shell.stability_running,
+            );
             ui.spacing_mut().item_spacing.y = gap;
             match answer {
                 Some(BannerAction::Run) => run_stability_test(cx),
@@ -1709,6 +1730,32 @@ mod tests {
                 .any(|(t, tone)| t.ends_with("out of order") && *tone == Some(Tone::Warn))
         );
         assert_eq!(LoadOrder::with(State::default()).parts().len(), 0);
+    }
+
+    #[test]
+    fn a_list_in_order_says_sorted_and_keeps_sort_quiet() {
+        let page = LoadOrder::with(listed(CURRENT));
+        assert!(
+            page.parts()
+                .contains(&(STATE_IN_ORDER.to_owned(), Some(Tone::Ok))),
+            "{:?}",
+            page.parts()
+        );
+        assert!(!page.sort_is_needed());
+        let mut s = listed(CURRENT);
+        s.current[0].masters = vec![Master {
+            name: CURRENT[1].to_owned(),
+            present: true,
+            active: true,
+        }];
+        let page = LoadOrder::with(s);
+        assert!(page.sort_is_needed());
+        assert!(!page.parts().iter().any(|(t, _)| t == STATE_IN_ORDER));
+        let mut s = listed(CURRENT);
+        s.order_errors = Some(2);
+        let page = LoadOrder::with(s);
+        assert!(page.sort_is_needed());
+        assert!(!page.parts().iter().any(|(t, _)| t == STATE_IN_ORDER));
     }
 
     #[test]

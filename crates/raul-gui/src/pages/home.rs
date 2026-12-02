@@ -10,6 +10,7 @@
 //! The status mark at the end of this file (colour, icon and word, UI-RULES C3) is shared with Settings, Versions
 //! and the wizard.
 
+use super::mods_test::{BANNER_TESTING, TESTING_NOW};
 use super::settings::{
     Pending, UNREADABLE, Visits, error_block, failure_of, read_config, settle, share_config, start,
 };
@@ -897,6 +898,7 @@ impl Home {
         };
         let profile = self.profile_name().to_owned();
         let untested = self.stable_tag();
+        let testing = cx.shell.stability_running.is_some();
         let last_played = self.last_played_line(now_secs());
         let playtime = self.playtime_line();
         widgets::card(ui, |ui| {
@@ -913,20 +915,28 @@ impl Home {
                                 Some(Icon::User),
                                 &profile,
                             );
-                            match untested {
-                                Some(true) => widgets::tag_icon(
+                            match (untested, testing) {
+                                (Some(true), _) => widgets::tag_icon(
                                     ui,
                                     widgets::Tone::Ok,
                                     Some(Icon::Shield),
                                     TAG_STABLE,
                                 ),
-                                Some(false) => widgets::tag_icon(
+                                // A test runs: the card says so even while the mod list is read again, so no page
+                                // says the setup is untested under a run.
+                                (_, true) => widgets::tag_icon(
+                                    ui,
+                                    widgets::Tone::Warn,
+                                    Some(Icon::Warn),
+                                    TESTING_NOW,
+                                ),
+                                (Some(false), false) => widgets::tag_icon(
                                     ui,
                                     widgets::Tone::Warn,
                                     Some(Icon::Warn),
                                     TAG_UNTESTED,
                                 ),
-                                None => ui.label(""),
+                                (None, false) => ui.label(""),
                             };
                         });
                         ui.end_row();
@@ -1036,7 +1046,12 @@ impl Home {
                     .map(|r| (row_title(r.id), mark_word(r).to_owned()))
                     .collect();
                 if self.stable_tag() == Some(false) {
-                    rows.push((ROW_MOD_SETUP, TAG_UNTESTED.to_owned()));
+                    let tag = if cx.shell.stability_running.is_some() {
+                        TESTING_NOW
+                    } else {
+                        TAG_UNTESTED
+                    };
+                    rows.push((ROW_MOD_SETUP, tag.to_owned()));
                 }
                 rows
             }
@@ -1386,16 +1401,19 @@ impl Home {
     }
 
     /// The untested-setup banner (F-HOME-02): shown while the exact mod set and order has no test. "Not now" hides
-    /// it until the setup changes; "Run stability test" opens the Stability tests page and starts the run.
+    /// it until the setup changes; "Run stability test" opens the Stability tests page and starts the run. While a
+    /// test runs, it says so even while Home's own reads (the mod list among them) are still on their way: the page
+    /// has not read its setup yet, and the running banner must not blink off under the run (as on the other pages,
+    /// which draw it from the shell's state alone).
     fn banner_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if !self.banner_shows() {
+        if !self.banner_shows() && cx.shell.stability_running.is_none() {
             return;
         }
         match untested_banner(
             ui,
             cx.tokens,
             revert_offered(self.can_revert, self.pending_revert()),
-            None,
+            cx.shell.stability_running,
         ) {
             Some(BannerAction::Run) => run_stability_test(cx),
             Some(BannerAction::Revert) => {
@@ -1447,7 +1465,7 @@ fn revert_failure(out: &Output) -> String {
 
 /// Asks the shell to open the Stability tests page and start the run.
 pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
-    cx.shell.go_to = Some(View::Page(PageId::Mods));
+    cx.shell.go_to = Some(View::Page(PageId::Stability));
     cx.shell.task = Some(Task::RunStabilityTest);
 }
 
@@ -1497,8 +1515,12 @@ pub(super) fn untested_banner(
                 );
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(BANNER_TITLE)
-                            .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                        RichText::new(if running.is_some() {
+                            BANNER_TESTING
+                        } else {
+                            BANNER_TITLE
+                        })
+                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                     );
                     let sub = running.map_or_else(
                         || BANNER_SUB.to_owned(),
@@ -2840,7 +2862,7 @@ mod tests {
         let mut h = show_home(ready_home(&[("A", true)]));
         h.get_by_label(RUN_STABILITY_TEST).click();
         h.run_steps(3);
-        assert_eq!(h.state().view(), View::Page(PageId::Mods));
+        assert_eq!(h.state().view(), View::Page(PageId::Stability));
     }
 
     #[test]

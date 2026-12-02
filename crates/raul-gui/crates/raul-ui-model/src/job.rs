@@ -139,6 +139,14 @@ pub struct JobView {
 }
 
 impl JobView {
+    /// The share of the job done, when its total is known and above zero: what the progress bar fills.
+    #[must_use]
+    pub fn progress_fraction(&self) -> Option<f32> {
+        let total = self.total.filter(|t| *t > 0)?;
+        #[allow(clippy::cast_precision_loss)]
+        Some(self.done.min(total) as f32 / total as f32)
+    }
+
     /// "12 of 63", or "no estimate yet": the text form of the progress.
     pub fn progress_text(&self) -> String {
         match self.total {
@@ -259,8 +267,12 @@ impl JobTable {
                 minutes_left,
             } => self.with_live(id, seq, |j| {
                 j.phase = phase;
-                j.done = done;
-                j.total = total;
+                // An event without a total says nothing about the count: the last known count and total stand, so a
+                // bar that has had a fraction stays determinate (a phase that starts, a message-only line).
+                if total.is_some() {
+                    j.done = done;
+                    j.total = total;
+                }
                 // A phase that starts has no estimate of its own: the last one stands until a new one comes.
                 if minutes_left.is_some() {
                     j.minutes_left = minutes_left;
@@ -385,6 +397,45 @@ mod tests {
         );
         t.apply(with(3, Some(11)));
         assert_eq!(t.get(JobId(1)).unwrap().minutes_left, Some(11));
+    }
+
+    #[test]
+    fn a_known_fraction_is_not_dropped_by_an_event_without_a_total() {
+        let mut t = JobTable::default();
+        started(&mut t, 1);
+        t.apply(progress(1, 1, 2));
+        assert_eq!(t.get(JobId(1)).unwrap().progress_fraction(), Some(0.4));
+        // A phase starting, and a message-only line, carry no total: the bar must stay determinate.
+        t.apply(JobEvent::Progress {
+            id: JobId(1),
+            seq: 2,
+            phase: "init".into(),
+            done: 0,
+            total: None,
+            message: Some("Building".into()),
+            minutes_left: None,
+        });
+        let j = t.get(JobId(1)).unwrap();
+        assert_eq!(j.total, Some(5), "the total the job reported stays");
+        assert_eq!(j.done, 2, "the last count stays");
+        assert_eq!(j.progress_fraction(), Some(0.4));
+        assert_eq!(j.progress_text(), "2 of 5");
+    }
+
+    #[test]
+    fn a_job_without_any_total_has_no_fraction() {
+        let mut t = JobTable::default();
+        started(&mut t, 1);
+        t.apply(JobEvent::Progress {
+            id: JobId(1),
+            seq: 1,
+            phase: "init".into(),
+            done: 0,
+            total: None,
+            message: None,
+            minutes_left: None,
+        });
+        assert_eq!(t.get(JobId(1)).unwrap().progress_fraction(), None);
     }
 
     #[test]

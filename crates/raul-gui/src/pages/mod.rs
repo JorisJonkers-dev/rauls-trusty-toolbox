@@ -77,9 +77,13 @@ pub struct ShellState {
     /// The Known stable record of the active profile as its owner holds it, for the pages that show it; `None` while no
     /// page owns one (a fixture). Read only: a pass goes to the owner through [`ShellState::stability_passes`].
     pub stability: Option<raul_core::stability::Stability>,
-    /// The untested-setup banner: the shell sets `Shown` while the mod setup has no stability test and the person has not
-    /// hidden the banner for it, so any page can show it; a page sets `Dismissed` on "Not now" for the shell to pass on.
+    /// The untested-setup banner: the shell sets `Shown` while the mod setup has no stability test, or a test of it runs
+    /// now, and the person has not hidden the banner for it, so any page can show it; a page sets `Dismissed` on "Not
+    /// now" for the shell to pass on.
     pub untested: Untested,
+    /// The stability test that runs, as its fraction, `None` while none runs. The Stability tests page sets it every
+    /// frame; every page that shows the test state reads it, so they all agree.
+    pub stability_running: Option<f32>,
     /// Passed stability tests the shell has not handed to the owner of the record yet.
     pub stability_passes: Vec<StabilityPass>,
     /// Setups the person forgot as known stable, by signature, not yet handed to the owner of the record.

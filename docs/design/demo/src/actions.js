@@ -462,6 +462,8 @@ A.vcFold = a => { const d = U.dlg; d.open[a] = !(d.open[a] !== false); render();
 A.vDiscard = () => { const p = P(), v = vchanges(p).cur; applySnap(p, v.snap); syncShared(p); recordVersion(p); U.undo[p.id] = []; U.sortPrev = null; if (vchanges(p).groups.length) U.dlgFresh = true; else U.dlg = null; commit(); };
 A.vSaveCur = () => { U.dlg = null; saveVersion(P(), null); commit(); };
 A.vCreateStart = () => { U.dlg.step = 'name'; U.dlgFresh = true; render(); };
+/* The Versions page's own Create version…: straight to the name step, changes or not. */
+A.vCreateNew = () => openDlg({ t: 'changes', step: 'name', name: '', err: '' });
 A.vCreateBack = () => { U.dlg.step = 'list'; U.dlgFresh = true; render(); };
 A.vCreateOk = () => { const d = U.dlg, p = P(), v = d.name.trim(); if (!v) return; if (p.versions.some(x => vName(x).toLowerCase() === v.toLowerCase())) { d.err = 'A version with that name exists.'; return render(); } U.dlg = null; saveVersion(p, v); commit(); };
 IN.vcName = v => { U.dlg.name = v; U.dlg.err = ''; render(); };
