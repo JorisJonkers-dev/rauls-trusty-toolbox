@@ -228,6 +228,29 @@ fn settle(h: &mut Harness<'static, App>) {
         h.key_press(eframe::egui::Key::Num1);
         h.run_steps(8);
     }
+    // The page under the wizard reads once it is shown, and a page starts a job again each time it is read again: run
+    // frames and wait for the jobs they start until a round starts none, so a click that starts the test finds no job
+    // in flight (a start is refused while one runs) and the shell has taken what the reads found.
+    for _ in 0..4 {
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
+        h.run_steps(8);
+    }
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
+}
+
+/// Runs frames until the running banner is up, or panics when a frame budget runs out. A page the test opens starts
+/// reads of its own, and the frames those take depend on how fast the runner is, so the wait is on what the run
+/// itself holds up (the banner) instead of on a fixed number of frames; the assertions after it stay as they are.
+/// It cannot wait on the jobs a page starts, as `settle` does: the run this test holds open is a job too, and
+/// `wait_for_jobs` waits for every job, so it would wait out the run.
+fn wait_for_the_running_banner(h: &mut Harness<'static, App>, page: &str) {
+    for _ in 0..32 {
+        h.run_steps(8);
+        if h.query_by_label(BANNER_TESTING).is_some() {
+            return;
+        }
+    }
+    panic!("{page}: the banner says the test is being run");
 }
 
 fn setup() -> Setup {
@@ -345,7 +368,7 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
         msg::PAGE_LOAD_ORDER,
     ] {
         h.get_all_by_label(page).next().unwrap().click();
-        h.run_steps(8);
+        wait_for_the_running_banner(&mut h, page);
         assert!(
             h.query_by_label(BANNER_TESTING).is_some(),
             "{page}: the banner says the test is being run"

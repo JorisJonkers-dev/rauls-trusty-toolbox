@@ -526,11 +526,8 @@ pub struct ModLists {
     showing: Option<String>,
     problem: Option<(ErrorText, String)>,
     rows: Vec<PlanRow>,
-    query: String,
-    filter: Filter,
-    folded: Vec<(String, bool)>,
-    more: Vec<String>,
-    expanded: Vec<String>,
+    /// The search, the filter and the folds of the plan view.
+    view: PlanView,
     /// Mods found a moment ago, with when.
     found: Vec<(String, f64)>,
     next_watch: f64,
@@ -625,10 +622,7 @@ impl ModLists {
 
     fn open_list(&mut self, cx: &mut PageCx<'_>, id: &str) {
         self.state.open = Some(id.to_owned());
-        self.query.clear();
-        self.filter = Filter::All;
-        self.more.clear();
-        self.expanded.clear();
+        self.view.reset();
         self.reload(cx);
     }
 
@@ -1660,7 +1654,7 @@ impl ModLists {
             }
         }
         Self::tiles(ui, t, &counts);
-        self.search(ui, t, &counts);
+        filter_bar(ui, t, &mut self.view, &counts);
         self.groups(ui, cx, t, &doc);
     }
 
@@ -1845,8 +1839,8 @@ impl ModLists {
             );
         });
         if show_missing {
-            self.filter = Filter::ToDownload;
-            self.query.clear();
+            self.view.filter = Filter::ToDownload;
+            self.view.query.clear();
         }
         if answer {
             cx.shell.task = Some(Task::InstallMod);
@@ -1900,33 +1894,6 @@ impl ModLists {
         ui.add_space((layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0));
     }
 
-    fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, c: &Counts) {
-        let labels: Vec<String> = Filter::ALL
-            .iter()
-            .map(|f| format!("{} {}", f.label(), f.count(c)))
-            .collect();
-        let at = Filter::ALL
-            .iter()
-            .position(|f| *f == self.filter)
-            .unwrap_or(0);
-        // The five chips as one control need about 450 points; a narrower window wraps them as buttons.
-        let wide = ui.available_width() >= 760.0;
-        let picked = blocks::search_bar(ui, t, &mut self.query, ML_SEARCH, 240.0, |ui| {
-            if wide {
-                widgets::segmented(ui, &labels, at)
-            } else {
-                chips(ui, &labels, at)
-            }
-        });
-        if let Some(i) = picked {
-            self.filter = Filter::ALL[i];
-            if matches!(self.filter, Filter::Ready | Filter::ToDownload) {
-                self.query.clear();
-            }
-        }
-    }
-
-    #[allow(clippy::too_many_lines)] // the groups, each a card with its rows
     /// Whether the Profile enables the Mod of a present row, when the Profile's Mods are known.
     fn profile_on(&self, row: &PlanRow) -> Option<bool> {
         if row.row != Row::Present {
@@ -1959,137 +1926,27 @@ impl ModLists {
 
     #[allow(clippy::too_many_lines)] // the groups, their rows and the events they send
     fn groups(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, doc: &ListDoc) {
-        let filtered = !self.query.is_empty() || self.filter != Filter::All;
-        let groups: Vec<(String, String)> = if doc.groups.is_empty() {
-            vec![(String::new(), ML_UNGROUPED.to_owned())]
-        } else {
-            doc.groups
-                .iter()
-                .map(|g| (g.id.clone(), g.title.clone()))
-                .collect()
-        };
-        if doc.mods.is_empty() {
-            blocks::empty_state(ui, t, ML_NO_MODS);
-            return;
-        }
-        if filtered
-            && !self
-                .rows
-                .iter()
-                .any(|r| model::matches(r, &self.query, self.filter))
-        {
-            let text = if self.query.is_empty() {
-                ML_NO_MATCH.to_owned()
-            } else {
-                ML_NO_MATCH_FOR.replace("{q}", &self.query)
-            };
-            let clear = blocks::notice_card(ui, t, Mark::Info, &text, "", |ui| {
-                widgets::button(ui, ButtonKind::Ghost, ML_CLEAR).clicked()
-            });
-            if clear {
-                self.query.clear();
-                self.filter = Filter::All;
-            }
-            return;
-        }
-        let mut shown = 0;
-        let mut events: Vec<(Event, usize)> = Vec::new();
-        for (gi, (gid, title)) in groups.iter().enumerate() {
-            let rows: Vec<usize> = self
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(_, r)| r.item.group.clone().unwrap_or_default() == *gid)
-                .map(|(i, _)| i)
-                .collect();
-            let visible: Vec<usize> = rows
-                .iter()
-                .copied()
-                .filter(|i| model::matches(&self.rows[*i], &self.query, self.filter))
-                .collect();
-            if filtered && visible.is_empty() {
-                continue;
-            }
-            let open = filtered
-                || self
-                    .folded
-                    .iter()
-                    .find(|(g, _)| g == gid)
-                    .map_or(gi == 0, |(_, o)| *o);
-            let cap = model::shown(visible.len(), filtered, self.more.contains(gid), shown);
-            let part: &[usize] = if open { &visible[..cap] } else { &[] };
-            shown += part.len();
-            let present = rows
-                .iter()
-                .filter(|i| self.rows[**i].row == Row::Present)
-                .count();
-            let counted = if filtered {
-                ML_GROUP_FILTERED
-                    .replace("{n}", &visible.len().to_string())
-                    .replace("{m}", &rows.len().to_string())
-            } else {
-                ML_GROUP_PRESENT
-                    .replace("{n}", &present.to_string())
-                    .replace("{m}", &rows.len().to_string())
-            };
-            let mut fold = false;
-            widgets::card(ui, |ui| {
-                let head = widgets::section_header_open(ui, title, Some(open));
-                count_at(ui, t, &head.rect, &counted);
-                fold = head.clicked();
-                for i in part {
-                    let row = &self.rows[*i];
-                    let key = row.item.id.clone();
-                    let open_row = self.expanded.contains(&key);
-                    let state = RowView {
-                        on: self.profile_on(row),
-                        waiting: self.state.waiting.contains(&key),
-                        found: self.found.iter().any(|(f, _)| *f == key),
-                        wrong: self
-                            .state
-                            .wrong
-                            .iter()
-                            .find(|(w, _)| *w == key)
-                            .map(|(_, why)| why.clone()),
-                        open: open_row,
-                        list_len: doc.mods.len(),
-                        group: title.clone(),
-                        query: self.query.clone(),
-                    };
-                    if let Some(ev) = plan_row(ui, t, row, &state) {
-                        events.push((ev, *i));
-                    }
+        let marks: Vec<RowMarks> = self
+            .rows
+            .iter()
+            .map(|row| {
+                let key = &row.item.id;
+                RowMarks {
+                    on: self.profile_on(row),
+                    waiting: self.state.waiting.contains(key),
+                    found: self.found.iter().any(|(f, _)| f == key),
+                    wrong: self
+                        .state
+                        .wrong
+                        .iter()
+                        .find(|(w, _)| w == key)
+                        .map(|(_, why)| why.clone()),
                 }
-                if part.len() < visible.len() {
-                    let rest = visible.len() - part.len();
-                    if tall_click_row(
-                        ui,
-                        t,
-                        &ML_SHOW_MORE.replace("{n}", &rest.to_string()),
-                        "",
-                        |_| {},
-                    ) {
-                        events.push((Event::More(gid.clone()), 0));
-                    }
-                }
-            });
-            if fold {
-                let now = !open;
-                self.folded.retain(|(g, _)| g != gid);
-                self.folded.push((gid.clone(), now));
-            }
-        }
-        for (ev, i) in events {
+            })
+            .collect();
+        for (ev, i) in plan_groups(ui, t, &mut self.view, doc, &self.rows, &marks) {
             let row = self.rows[i].clone();
             match ev {
-                Event::Toggle => {
-                    let id = row.item.id.clone();
-                    if let Some(at) = self.expanded.iter().position(|e| *e == id) {
-                        self.expanded.remove(at);
-                    } else {
-                        self.expanded.push(id);
-                    }
-                }
                 Event::Open => {
                     let watch = row.item.from != Where::ByHand && row.row == Row::ToDownload;
                     self.open_page(cx, ui, &row, watch);
@@ -2098,19 +1955,226 @@ impl ModLists {
                     cx.shell.task = Some(Task::InstallMod);
                     cx.shell.go_to = Some(View::Page(PageId::Mods));
                 }
-                Event::More(g) => self.more.push(g),
                 Event::Switch(on) => {
                     self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
                 }
+                Event::Toggle | Event::More(_) => {}
             }
         }
     }
 }
 
-enum Event {
+/// What the plan view keeps between frames: the search, the filter, the groups folded or shown in full, and the rows
+/// opened. The Collections page and the setup wizard's Mods step show the same plan with it.
+#[derive(Debug, Default)]
+pub(super) struct PlanView {
+    query: String,
+    filter: Filter,
+    folded: Vec<(String, bool)>,
+    more: Vec<String>,
+    expanded: Vec<String>,
+}
+
+impl PlanView {
+    /// The view of a list that was just opened: nothing searched or filtered, the groups as they start.
+    pub(super) fn reset(&mut self) {
+        self.query.clear();
+        self.filter = Filter::All;
+        self.more.clear();
+        self.expanded.clear();
+    }
+}
+
+/// What the page knows of one row beside its facts: the Profile's switch, and what an install did with it.
+#[derive(Debug, Default)]
+pub(super) struct RowMarks {
+    /// Whether the Profile enables the Mod, when it has it; no switch is drawn for None.
+    pub(super) on: Option<bool>,
+    /// Whether the page waits for the file of the Mod.
+    pub(super) waiting: bool,
+    /// Whether a file of the Mod was found a moment ago.
+    pub(super) found: bool,
+    /// Why the file of the Mod was refused.
+    pub(super) wrong: Option<String>,
+}
+
+/// The search field and the filter, as chips in a wide window and as buttons in a narrow one.
+pub(super) fn filter_bar(ui: &mut egui::Ui, t: &Tokens, view: &mut PlanView, c: &Counts) {
+    let labels: Vec<String> = Filter::ALL
+        .iter()
+        .map(|f| format!("{} {}", f.label(), f.count(c)))
+        .collect();
+    let at = Filter::ALL
+        .iter()
+        .position(|f| *f == view.filter)
+        .unwrap_or(0);
+    // The five chips as one control need about 450 points; a narrower window wraps them as buttons.
+    let wide = ui.available_width() >= 760.0;
+    let picked = blocks::search_bar(ui, t, &mut view.query, ML_SEARCH, 240.0, |ui| {
+        if wide {
+            widgets::segmented(ui, &labels, at)
+        } else {
+            chips(ui, &labels, at)
+        }
+    });
+    if let Some(i) = picked {
+        view.filter = Filter::ALL[i];
+        if matches!(view.filter, Filter::Ready | Filter::ToDownload) {
+            view.query.clear();
+        }
+    }
+}
+
+/// The groups of the plan, each a card with its rows: `rows` is the list's Mods in order and `marks` has one entry per
+/// row. Folding, showing more and opening a row are kept in `view`; the events a row asks the page for come back.
+#[allow(clippy::too_many_lines)] // the groups, each a card with its rows, shared by both plan views
+pub(super) fn plan_groups(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    view: &mut PlanView,
+    doc: &ListDoc,
+    rows: &[PlanRow],
+    marks: &[RowMarks],
+) -> Vec<(Event, usize)> {
+    let filtered = !view.query.is_empty() || view.filter != Filter::All;
+    let groups: Vec<(String, String)> = if doc.groups.is_empty() {
+        vec![(String::new(), ML_UNGROUPED.to_owned())]
+    } else {
+        doc.groups
+            .iter()
+            .map(|g| (g.id.clone(), g.title.clone()))
+            .collect()
+    };
+    if doc.mods.is_empty() {
+        blocks::empty_state(ui, t, ML_NO_MODS);
+        return Vec::new();
+    }
+    if filtered
+        && !rows
+            .iter()
+            .any(|r| model::matches(r, &view.query, view.filter))
+    {
+        let text = if view.query.is_empty() {
+            ML_NO_MATCH.to_owned()
+        } else {
+            ML_NO_MATCH_FOR.replace("{q}", &view.query)
+        };
+        let clear = blocks::notice_card(ui, t, Mark::Info, &text, "", |ui| {
+            widgets::button(ui, ButtonKind::Ghost, ML_CLEAR).clicked()
+        });
+        if clear {
+            view.query.clear();
+            view.filter = Filter::All;
+        }
+        return Vec::new();
+    }
+    let mut shown = 0;
+    let mut events: Vec<(Event, usize)> = Vec::new();
+    for (gi, (gid, title)) in groups.iter().enumerate() {
+        let members: Vec<usize> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.item.group.clone().unwrap_or_default() == *gid)
+            .map(|(i, _)| i)
+            .collect();
+        let visible: Vec<usize> = members
+            .iter()
+            .copied()
+            .filter(|i| model::matches(&rows[*i], &view.query, view.filter))
+            .collect();
+        if filtered && visible.is_empty() {
+            continue;
+        }
+        let open = filtered
+            || view
+                .folded
+                .iter()
+                .find(|(g, _)| g == gid)
+                .map_or(gi == 0, |(_, o)| *o);
+        let cap = model::shown(visible.len(), filtered, view.more.contains(gid), shown);
+        let part: &[usize] = if open { &visible[..cap] } else { &[] };
+        shown += part.len();
+        let present = members
+            .iter()
+            .filter(|i| rows[**i].row == Row::Present)
+            .count();
+        let counted = if filtered {
+            ML_GROUP_FILTERED
+                .replace("{n}", &visible.len().to_string())
+                .replace("{m}", &members.len().to_string())
+        } else {
+            ML_GROUP_PRESENT
+                .replace("{n}", &present.to_string())
+                .replace("{m}", &members.len().to_string())
+        };
+        let mut fold = false;
+        widgets::card(ui, |ui| {
+            let head = widgets::section_header_open(ui, title, Some(open));
+            count_at(ui, t, &head.rect, &counted);
+            fold = head.clicked();
+            for i in part {
+                let row = &rows[*i];
+                let key = row.item.id.clone();
+                let mark = &marks[*i];
+                let state = RowView {
+                    on: mark.on,
+                    waiting: mark.waiting,
+                    found: mark.found,
+                    wrong: mark.wrong.clone(),
+                    open: view.expanded.contains(&key),
+                    list_len: doc.mods.len(),
+                    group: title.clone(),
+                    query: view.query.clone(),
+                };
+                if let Some(ev) = plan_row(ui, t, row, &state) {
+                    events.push((ev, *i));
+                }
+            }
+            if part.len() < visible.len() {
+                let rest = visible.len() - part.len();
+                if tall_click_row(
+                    ui,
+                    t,
+                    &ML_SHOW_MORE.replace("{n}", &rest.to_string()),
+                    "",
+                    |_| {},
+                ) {
+                    events.push((Event::More(gid.clone()), 0));
+                }
+            }
+        });
+        if fold {
+            let now = !open;
+            view.folded.retain(|(g, _)| g != gid);
+            view.folded.push((gid.clone(), now));
+        }
+    }
+    let mut asked = Vec::new();
+    for (ev, i) in events {
+        match ev {
+            Event::Toggle => {
+                let id = rows[i].item.id.clone();
+                if let Some(at) = view.expanded.iter().position(|e| *e == id) {
+                    view.expanded.remove(at);
+                } else {
+                    view.expanded.push(id);
+                }
+            }
+            Event::More(g) => view.more.push(g),
+            other => asked.push((other, i)),
+        }
+    }
+    asked
+}
+
+pub(super) enum Event {
+    /// Folds the row open or shut.
     Toggle,
+    /// Opens the page the row names.
     Open,
+    /// Goes to the Mods page to answer the install questions of the row.
     Answer,
+    /// Shows more rows of the group.
     More(String),
     /// The row's switch: enable (true) or disable (false) this Mod in the Profile.
     Switch(bool),
@@ -2137,7 +2201,7 @@ fn mods_words(n: usize) -> String {
 }
 
 /// What a finished command printed, read by `parse`, or why it could not be read.
-fn read<T>(
+pub(super) fn read<T>(
     result: &Result<Output, String>,
     parse: impl Fn(&str) -> Result<T, String>,
 ) -> Result<T, String> {

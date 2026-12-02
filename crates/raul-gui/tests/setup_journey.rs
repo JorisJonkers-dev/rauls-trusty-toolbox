@@ -314,6 +314,12 @@ fn browse(h: &mut Harness<'static, App>, nth: usize) {
     settle(h);
 }
 
+/// A `raul modlist` call that changes nothing: the dry run of an install, or the reads that list the Mods.
+fn read_only_modlist(c: &[String]) -> bool {
+    c.contains(&"--dry-run".to_owned())
+        || matches!(c.get(1).map(String::as_str), Some("show" | "plan"))
+}
+
 /// The first line of the Mods step of a Mod list: it is there after Next on the Profile step.
 const MODS_HEAD: &str = "Raul gets the mods of";
 
@@ -492,7 +498,7 @@ fn j1_ttw_skipped_empty_profile_and_lod_later() {
     assert!(
         m.calls()
             .iter()
-            .all(|c| c[0] != "modlist" || c.contains(&"--dry-run".to_owned()))
+            .all(|c| c[0] != "modlist" || read_only_modlist(c))
     );
     assert_eq!(h.state().profiles().active().name, "My profile");
 }
@@ -714,7 +720,7 @@ fn j1_the_choices_made_so_far_come_back_with_the_step() {
     assert!(
         m.calls()
             .iter()
-            .all(|c| c[0] != "modlist" || c.contains(&"--dry-run".to_owned()))
+            .all(|c| c[0] != "modlist" || read_only_modlist(c))
     );
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
