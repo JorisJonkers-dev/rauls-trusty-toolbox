@@ -114,6 +114,8 @@ struct InstanceLookup {
 /// its current version, and a Profile with no version yet is offered one. Before, only the Versions page read it.
 #[derive(Debug, Default)]
 struct VersionsWatch {
+    /// The versions are given, as in a fixture: nothing reads them again behind the shell state the fixture shows.
+    fixed: bool,
     /// The read that runs.
     job: Option<JobId>,
     /// Writing jobs already seen to end.
@@ -282,8 +284,9 @@ impl App {
         app.shell
             .engine_version
             .get_or_insert_with(|| FIXTURE_ENGINE.to_owned());
-        // A fixture's shell state is given; nothing looks the Instance up behind it.
+        // A fixture's shell state is given; nothing looks the Instance or the versions up behind it.
         app.instance.fixed = true;
+        app.versions.fixed = true;
         app
     }
 
@@ -550,8 +553,12 @@ impl App {
         }
     }
 
-    /// Keeps the changes bar true: see [`VersionsWatch`]. An open changes dialog is never replaced under the person.
+    /// Keeps the changes bar true: see [`VersionsWatch`]. An open changes dialog is never replaced under the person,
+    /// and a fixture's shell state is left as it was given.
     fn track_versions(&mut self) {
+        if self.versions.fixed {
+            return;
+        }
         if self.view == View::Flow(Flow::Setup) {
             return;
         }

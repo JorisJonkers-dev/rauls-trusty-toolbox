@@ -359,8 +359,7 @@ pub fn offer(listed: &Listed) -> Unsaved {
         listed
             .current
             .as_ref()
-            .map(|c| c.name.clone())
-            .unwrap_or_default(),
+            .map_or_else(String::new, |c| c.name.clone()),
         listed.versions.iter().map(|v| v.name.clone()).collect(),
         current_snapshot,
         listed
