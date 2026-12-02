@@ -198,6 +198,7 @@ crate::texts!(TEXTS {
     PROFILE_NEEDS_TTW = "Needs TTW";
     PROFILE_ADD_TTW_LATER = "install later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
+    PROFILE_TOO_LONG = "The name is too long. A profile name holds up to {n} characters.";
     PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
     LATER = "Later";
     BUILD_NOW = "Build now";
@@ -470,6 +471,27 @@ fn ttw_rows(cx: &PageCx<'_>) -> Vec<PickRow> {
 /// A volume's free space as the picker draws it: `142 GB free`.
 fn free_gb(bytes: u64) -> String {
     format!("{} GB free", bytes / 1_000_000_000)
+}
+
+/// The answer of the TTW installer file's search, once it has one.
+#[derive(Debug, PartialEq, Eq)]
+enum PackageAnswer {
+    /// The scan still runs.
+    Waiting,
+    /// It found this file.
+    Found(PathBuf),
+    /// It found nothing, or its thread is gone without an answer: a scan whose channel is disconnected cannot be
+    /// waited for, so it says nothing was found and the step's `Looking…` ends.
+    NotFound,
+}
+
+/// The answer of the TTW installer file's search so far.
+fn package_answer(rx: &Receiver<Option<PathBuf>>) -> PackageAnswer {
+    match rx.try_recv() {
+        Ok(Some(path)) => PackageAnswer::Found(path),
+        Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => PackageAnswer::NotFound,
+        Err(std::sync::mpsc::TryRecvError::Empty) => PackageAnswer::Waiting,
+    }
 }
 
 fn tag_of(key: Key) -> &'static str {
@@ -750,17 +772,14 @@ impl Setup {
         let Some(rx) = &self.extras.package_search else {
             return;
         };
-        // A scan whose thread is gone without an answer cannot be waited for: it says nothing was found, so
-        // Looking… ends whatever happened to it.
-        let found = match rx.try_recv() {
-            Ok(found) => Some(found),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return,
-        };
+        let answer = package_answer(rx);
+        if let PackageAnswer::Waiting = answer {
+            return;
+        }
         self.extras.package_search = None;
         self.state.package_search = PackageSearch::Idle;
-        match found {
-            Some(path) => {
+        match answer {
+            PackageAnswer::Found(path) => {
                 let f = &mut self.state.ttw_package;
                 if !f.changed() && f.save != Save::Saving {
                     f.draft = path.to_string_lossy().into_owned();
@@ -770,7 +789,8 @@ impl Setup {
                     self.save(cx, Key::TtwPackage);
                 }
             }
-            None => self.state.package_search = PackageSearch::NotFound,
+            PackageAnswer::NotFound => self.state.package_search = PackageSearch::NotFound,
+            PackageAnswer::Waiting => {}
         }
     }
 
@@ -925,9 +945,9 @@ impl Setup {
         if let Ok(id) = start(cx, &show_command(&instance)) {
             self.pending.add(Job::Quality, id);
         } else {
-            // The read could not be started: it is tried again the next time the step is shown, and the choice
-            // stays unknown instead of waiting for an answer that never comes.
-            self.extras.quality_asked = false;
+            // The read could not be started: the reason is said, and the read is asked again the next time the
+            // step opens, instead of being asked again on every frame.
+            self.extras.quality_error = true;
         }
         self.read_estimate(cx);
     }
@@ -1249,10 +1269,10 @@ impl Setup {
                         && doc.error.is_none()
                     {
                         self.extras.preset = Quality::of(preset_of(&doc));
+                        self.extras.quality_error = false;
                     } else {
-                        // The read failed: it is tried again the next time the step is shown, and the reason is
-                        // said where the choice would be.
-                        self.extras.quality_asked = false;
+                        // The read failed: the reason is said where the choice would be, and the read is asked
+                        // again the next time the step opens (entered_step), not on every frame.
                         self.extras.quality_error = true;
                     }
                 }
@@ -1398,6 +1418,9 @@ impl Setup {
                     self.read_space(cx);
                 }
             }
+            // The quality is read again when the LOD step opens: a read that failed this visit is not asked on
+            // every frame while the step is shown.
+            Step::Lod => self.extras.quality_asked = false,
             _ => {}
         }
     }
@@ -1761,6 +1784,9 @@ impl Setup {
         }
         if let Some(line) = info {
             note(ui, &t, &line);
+        } else if ok && self.extras.info_error {
+            // The version read failed this visit: it is said, muted, so "Found" alone never hides it.
+            note(ui, &t, INFO_FAILED);
         }
     }
 
@@ -1770,11 +1796,17 @@ impl Setup {
         let s = &self.state;
         let low = s.low_space();
         let free = s.free_gb();
-        let (m, word) = match (&s.space, free) {
-            (Fetch::Loading, _) => (Mark::Working, ST_READING.to_owned()),
-            (_, Some(g)) if low => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
-            (_, Some(g)) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
-            _ => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
+        // While the folder is being saved, the row says so (the Game step does the same): the space of a folder
+        // that is not there yet is not what the row stands for.
+        let (m, word) = if s.storage.save == Save::Saving {
+            (Mark::Working, ST_SAVING.to_owned())
+        } else {
+            match (&s.space, free) {
+                (Fetch::Loading, _) => (Mark::Working, ST_READING.to_owned()),
+                (_, Some(g)) if low => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
+                (_, Some(g)) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
+                _ => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
+            }
         };
         let sub = path_or(&s.storage, NO_FOLDER);
         self.path_row(
@@ -2104,10 +2136,10 @@ impl Setup {
                 }
             }
             Err(NameError::TooLong) => {
-                // The name is too long, not taken: the error says what is wrong with it.
-                if let Some(text) = NameError::TooLong.text(Named::Profile) {
-                    ui.label(RichText::new(text).color(t.err.color()));
-                }
+                // The name is too long, not taken: the error says what is wrong with it. The name dialog has no
+                // words for it (the demo's name field takes no more than NAME_MAX characters), so the step says it.
+                let text = PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string());
+                ui.label(RichText::new(text).color(t.err.color()));
             }
             Err(_) | Ok(_) => {}
         }
@@ -4787,24 +4819,49 @@ mod tests {
         );
     }
 
-    /// B56: a version read that failed is said, and the read is asked again the next time the step shows.
+    /// B56: a version read that failed is said under the row, and the read is asked again the next time the step
+    /// opens. `raul detect --folder` answers nothing readable, so the read fails.
     #[test]
     fn a_failed_version_read_is_said_and_asked_again() {
-        let mut page = Setup::with(State::opened(Config::with("", &[]), None));
-        // The step read the folder once: the read's answer is in.
-        page.extras.info_for = Some("/games/nv".to_owned());
-        assert!(
-            page.extras.info_for.is_some(),
-            "the row says the version is not known"
+        struct NoInfo(Arc<Script>);
+        impl Exec for NoInfo {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                if args.first().map(String::as_str) == Some("detect")
+                    && args.iter().any(|a| a == "--folder")
+                {
+                    return Ok(Output {
+                        code: Some(1),
+                        stdout: String::new(),
+                        stderr: "the version could not be read\n".into(),
+                    });
+                }
+                self.0.run(args)
+            }
+        }
+        let exec = Arc::new(NoInfo(Arc::new(Script::default())));
+        let state = State {
+            step: Step::Game,
+            ..configured("/s")
+        };
+        let app = App::fixture(
+            Fixture::new("flow", Setup::with(state)),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
         );
-        // The read failed: the error is said, and nothing blocks the next read.
-        page.extras.info_error = true;
-        assert!(page.extras.info_error, "the row says the version is not known");
-        page.extras.info_error = false;
-        page.extras.info_for = None;
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        // Leave the step and come back: the read is asked again, and it fails again, so the error is said.
+        press(&mut h, BACK);
+        press(&mut h, START);
         assert!(
-            page.extras.info_for.is_none(),
-            "nothing blocks the next read"
+            h.query_by_label_contains(INFO_FAILED).is_some(),
+            "the row says the version could not be read"
         );
     }
 
@@ -4830,14 +4887,17 @@ mod tests {
         assert_eq!(waiting, FIND_WAITING);
     }
 
-    /// D5: a name that is too long says what is wrong with it, not that it is taken.
+    /// D5: a name that is too long says what is wrong with it, not that it is taken. The name dialog has no words
+    /// for a too-long name (the demo's name field takes no more than NAME_MAX characters), so the step says it.
     #[test]
     fn a_name_that_is_too_long_says_so() {
         assert!(
-            NameError::TooLong
-                .text(Named::Profile)
-                .is_some_and(|t| t.contains("too long")),
+            PROFILE_TOO_LONG.contains("too long"),
             "the error of a too-long name says the name is too long"
+        );
+        assert_eq!(
+            PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string()),
+            "The name is too long. A profile name holds up to 40 characters."
         );
     }
 
@@ -4848,5 +4908,141 @@ mod tests {
         assert_eq!(page.state_line(), page.top_line(), "one counter");
         page.state.step = Step::Welcome;
         assert_eq!(page.top_line(), String::new(), "Welcome has no count");
+    }
+
+    /// B54: a search whose thread is gone without an answer is not waited for — the channel is disconnected, so it
+    /// says nothing was found and `Looking…` ends instead of holding the step forever.
+    #[test]
+    fn a_package_search_that_loses_its_thread_ends_as_not_found() {
+        let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+        assert!(
+            matches!(package_answer(&rx), PackageAnswer::Waiting),
+            "an answer that is not there yet is waited for"
+        );
+        drop(tx);
+        assert!(
+            matches!(package_answer(&rx), PackageAnswer::NotFound),
+            "a search whose channel is gone found nothing"
+        );
+        let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+        let found = PathBuf::from("/users/player/Downloads/TTW_3.4.7z");
+        tx.send(Some(found.clone())).unwrap();
+        assert_eq!(package_answer(&rx), PackageAnswer::Found(found), "the file is taken");
+    }
+
+    /// The `raul lod settings …` calls the script has recorded so far.
+    fn settings_calls(exec: &Arc<Script>) -> usize {
+        calls(exec)
+            .iter()
+            .filter(|c| c.get(1).map(String::as_str) == Some("settings"))
+            .count()
+    }
+
+    /// B50: a quality read that failed is said where the choice would be, and the read is asked again when the
+    /// step opens again — not on every frame while the step is shown.
+    #[test]
+    fn a_failed_quality_read_is_said_and_read_again_when_the_step_reopens() {
+        let exec = Arc::new(Script::default());
+        // `raul lod settings show` answers nothing readable, so the read of the quality fails.
+        let mut h = harness(made(Step::Lod), &exec);
+        assert!(
+            h.query_by_label_contains(QUALITY_READ_FAILED).is_some(),
+            "the step says the quality could not be read"
+        );
+        let after_first = settings_calls(&exec);
+        // Leave the step and come back: Skip for now moves the Mods out of the way, and the LOD step reads again.
+        press(&mut h, BACK);
+        press(&mut h, MODS_SKIP);
+        let after_reentry = settings_calls(&exec);
+        assert!(
+            after_reentry > after_first,
+            "the read was asked again when the step opened: {:?}",
+            calls(&exec)
+        );
+        h.run_steps(10);
+        assert_eq!(settings_calls(&exec), after_reentry, "the read is not asked on every frame");
+        assert!(h.query_by_label_contains(QUALITY_READ_FAILED).is_some());
+    }
+
+    /// B55: while the list is being put in, the step has Cancel, and Back and Next wait.
+    #[test]
+    fn the_mods_step_can_be_stopped_while_its_install_runs() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_install: Fetch::Loading,
+            ..made(Step::Mods)
+        };
+        let mut h = harness(state, &exec);
+        assert!(h.query_by_label(MODS_CANCEL).is_some(), "the install can be stopped");
+        assert!(h.get_by_label(BACK).accesskit_node().is_disabled(), "Back waits");
+        assert!(h.get_by_label(NEXT).accesskit_node().is_disabled(), "Next waits");
+    }
+
+    /// B57: a free-space read that failed is read again when the Storage step shows, and Done does not say Found
+    /// for a space it never read.
+    #[test]
+    fn a_failed_space_read_is_read_again_and_done_does_not_say_found() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            step: Step::Engine,
+            space: Fetch::Failed("the folder could not be read".into()),
+            ..configured("/s")
+        };
+        let mut h = harness(state, &exec);
+        assert!(
+            !calls(&exec).iter().any(|c| c[0] == "space"),
+            "nothing read the space yet: {:?}",
+            calls(&exec)
+        );
+        press(&mut h, BACK);
+        assert!(
+            calls(&exec).iter().any(|c| c[0] == "space"),
+            "the Storage step read the space again: {:?}",
+            calls(&exec)
+        );
+
+        let exec = Arc::new(Script::default());
+        let done = State {
+            step: Step::Done,
+            ttw: Choice::Chosen,
+            far: Far::Built,
+            space: Fetch::Failed("the folder could not be read".into()),
+            ..configured("/s")
+        };
+        let mut h = harness(done, &exec);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label_contains(ST_FREE_UNKNOWN).is_some(),
+            "the storage row does not say Found"
+        );
+    }
+
+    /// D3: with nothing ready to install, Install is off and says why on hover.
+    #[test]
+    fn the_install_button_says_why_when_nothing_is_ready_to_install() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness(made(Step::Mods), &exec);
+        h.run_steps(4);
+        assert!(
+            h.get_by_label(MODS_INSTALL_NONE)
+                .accesskit_node()
+                .is_disabled(),
+            "Install is off while nothing is ready"
+        );
+    }
+
+    /// D9: Install TTW is off while a path the configuration refused is on the step.
+    #[test]
+    fn install_ttw_waits_while_a_path_the_config_refused_is_on_the_step() {
+        let mut state = ttw_state();
+        state.ttw_package.save =
+            Save::Refused("/users/player/Downloads is not a folder TTW can use".into());
+        let exec = Arc::new(Script::default());
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        assert!(
+            h.get_by_label(TTW_ADD).accesskit_node().is_disabled(),
+            "Install TTW is off while the save was refused"
+        );
     }
 }

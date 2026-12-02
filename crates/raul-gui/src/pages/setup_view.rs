@@ -239,8 +239,14 @@ pub fn profile_card(
         egui::pos2(left, y),
         egui::vec2(chip_width, chip_height(ui, t, card, width)),
     )));
-    ui.add(
-        egui::Label::new(RichText::new(card.facts).color(t.muted.color())).wrap(),
+    // The label is drawn into the chip's room, at the size that room was measured with, so the card holds it.
+    chip.add(
+        egui::Label::new(
+            RichText::new(card.facts)
+                .size(crate::widgets::sizes::TAG_TEXT_SIZE)
+                .color(t.muted.color()),
+        )
+        .wrap(),
     );
     enabled && response.clicked()
 }
