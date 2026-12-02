@@ -4,7 +4,7 @@
 //! sent: the player attaches the file to an issue. The dialog is drawn over the page, like the shell's dialogs.
 
 use super::PageCx;
-use super::settings::{NO_DIALOG, NOT_SAVED, Pending, error_block, start};
+use super::settings::{NOT_SAVED, Pending, error_block, start};
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
 use crate::theme::{self, Tokens};
@@ -42,6 +42,7 @@ crate::texts!(TEXTS {
     DONE = "Done";
     FAILED_TITLE = "The bug report was not saved";
     CLOSE = "Close";
+    NO_DIALOG_HERE = "No file dialog can open here. The zip was not saved.";
 });
 
 /// What the dialog is doing.
@@ -97,12 +98,13 @@ impl BugReport {
             .backdrop_color(egui::Color32::from_black_alpha(140))
             .show(ctx, |ui| {
                 ui.set_width(760.0_f32.min(ui.ctx().content_rect().width() - 70.0));
+                let asking = self.phase == Phase::Asking;
                 match self.phase.clone() {
                     Phase::Form | Phase::Asking => {
-                        self.form(ui, &mut save, &mut close);
+                        self.form(ui, &mut save, &mut close, asking);
                     }
                     Phase::Making(_) => {
-                        busy(ui, &t);
+                        busy(ui, &t, &mut close);
                     }
                     Phase::Saved(path) => {
                         saved(ui, &t, &path, &mut show_folder, &mut close);
@@ -115,7 +117,9 @@ impl BugReport {
         if modal.should_close() {
             close = true;
         }
-        if close && !matches!(self.phase, Phase::Making(_) | Phase::Asking) {
+        // Closing works at every point of the dialog: a Making that is closed leaves its job to finish in the
+        // background, and an Asking that is closed drops the answer with it (B31).
+        if close {
             self.open = false;
         }
         if save {
@@ -139,7 +143,8 @@ impl BugReport {
             match cx.shell.picker.take(PICK_TAG) {
                 Some(Reply::Chosen(path)) => self.make(cx, path),
                 Some(Reply::Unavailable) => {
-                    self.phase = Phase::Failed(NO_DIALOG.to_owned());
+                    // The dialog's own words: the report is not written, not a pointer to a field (B32).
+                    self.phase = Phase::Failed(NO_DIALOG_HERE.to_owned());
                 }
                 Some(Reply::Cancelled) => self.phase = Phase::Form,
                 None => {}
@@ -175,7 +180,8 @@ impl BugReport {
         }
     }
 
-    fn form(&mut self, ui: &mut egui::Ui, save: &mut bool, close: &mut bool) {
+    /// The choices. While the save dialog is open, the form is read-only, so a second ask cannot start (B49).
+    fn form(&mut self, ui: &mut egui::Ui, save: &mut bool, close: &mut bool, asking: bool) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(TITLE)
@@ -217,20 +223,22 @@ impl BugReport {
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Archive), SAVE_ZIP)
-                    .clicked()
-                {
-                    *save = true;
-                }
-                if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
-                    *close = true;
-                }
+                ui.add_enabled_ui(!asking, |ui| {
+                    if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Archive), SAVE_ZIP)
+                        .clicked()
+                    {
+                        *save = true;
+                    }
+                    if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
+                        *close = true;
+                    }
+                });
             });
         });
     }
 }
 
-fn busy(ui: &mut egui::Ui, t: &Tokens) {
+fn busy(ui: &mut egui::Ui, t: &Tokens, close: &mut bool) {
     ui.add(
         egui::Label::new(
             egui::RichText::new(BUSY_TITLE)
@@ -240,8 +248,16 @@ fn busy(ui: &mut egui::Ui, t: &Tokens) {
         .selectable(true),
     );
     ui.add_space(12.0);
+    // The working card's turning mark shows the save is on its way, not frozen (B31).
+    crate::blocks::working_card(ui, t, BUSY_NOTE, None);
+    // A save that takes a while can be left: Cancel closes the dialog, the save goes on unseen (B31).
+    ui.add_space(14.0);
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(BUSY_NOTE).color(t.text.color()));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
+                *close = true;
+            }
+        });
     });
 }
 
@@ -303,7 +319,47 @@ fn failed(ui: &mut egui::Ui, t: &Tokens, why: &str, close: &mut bool) {
     });
 }
 
-/// The address of a folder as the browser or file manager opens it.
+/// The address of a folder as the browser or file manager opens it: each part of the path percent-encoded, so a
+/// space or a `#` in a folder name survives; a Windows drive keeps its colon and becomes `file:///C:/…` (B44).
 fn folder_url(folder: &std::path::Path) -> String {
-    format!("file://{}", folder.display())
+    let text = folder.to_string_lossy().replace('\\', "/");
+    let mut url = String::from("file://");
+    if !text.starts_with('/') {
+        url.push('/');
+    }
+    for ch in text.chars() {
+        match ch {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' | '/' | ':' => url.push(ch),
+            _ => {
+                let mut part = [0_u8; 4];
+                for byte in ch.encode_utf8(&mut part).as_bytes() {
+                    url.push_str(&format!("%{byte:02X}"));
+                }
+            }
+        }
+    }
+    url
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A path the person chose can hold anything: what the browser would misread is encoded (B44).
+    #[test]
+    fn the_folder_address_encodes_the_marks_a_browser_misreads() {
+        assert_eq!(
+            folder_url(std::path::Path::new("/users/a b/raul")),
+            "file:///users/a%20b/raul"
+        );
+        assert_eq!(
+            folder_url(std::path::Path::new("/users/x#y/folder (1)")),
+            "file:///users/x%23y/folder%20(1)"
+        );
+        assert_eq!(folder_url(std::path::Path::new("C:\\Users\\Player")), "file:///C:/Users/Player");
+        assert_eq!(
+            folder_url(std::path::Path::new("/users/pla\u{e9}yer")),
+            "file:///users/pla%C3%A9yer"
+        );
+    }
 }

@@ -789,8 +789,7 @@ impl Settings {
                         label: LABEL_STORAGE,
                         hint: HINT_STORAGE,
                         required: true,
-                        find: false,
-                        finding: false,
+                        find: Finding::No,
                         free,
                         retry: true,
                     },
@@ -3049,8 +3048,11 @@ mod tests {
         let mut h = reads_window(&exec, picker);
         open_bug_report(&mut h);
         h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
-        until(&mut h, |h| h.query_by_label_contains(NO_DIALOG).is_some());
-        assert!(h.query_by_label_contains(NO_DIALOG).is_some());
+        // The dialog has its own words now (B32): it names no field, because the failed view has none.
+        until(&mut h, |h| {
+            h.query_by_label_contains(crate::pages::bug_report::NO_DIALOG_HERE).is_some()
+        });
+        assert!(h.query_by_label_contains(crate::pages::bug_report::NO_DIALOG_HERE).is_some());
     }
 
     #[test]
@@ -3063,6 +3065,49 @@ mod tests {
         h.run_steps(8);
         assert!(h.query_by_label(crate::pages::bug_report::TITLE).is_none());
         assert!(!called(&exec, &["report"]));
+    }
+
+    /// Answers `raul report bug` slowly, so the Making state of the dialog can be seen and left.
+    struct SlowReport(Arc<Reads>);
+
+    impl Exec for SlowReport {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if args.first().map(String::as_str) == Some("report") {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+            self.0.run(args)
+        }
+    }
+
+    /// The Making dialog shows that it works and can be left: Cancel closes it while the report runs (B31).
+    #[test]
+    fn the_making_bug_report_says_it_works_and_can_be_left() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let reads = Arc::new(Reads::default());
+        let exec = Arc::new(SlowReport(reads.clone()));
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen("/out/r.zip".into()))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        until(&mut h, |h| h.query_by_label(crate::pages::bug_report::BUSY_TITLE).is_some());
+        h.get_by_label(crate::pages::bug_report::CANCEL).click();
+        // The report goes on for its 400 ms; while it does, the dialog stays closed and the Saved view,
+        // which the job's answer would bring, is never shown.
+        let mut seen = Vec::new();
+        for _ in 0..100 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            if h.query_by_label(crate::pages::bug_report::TITLE).is_some()
+                || h.query_by_label(crate::pages::bug_report::SAVED_TITLE).is_some()
+            {
+                seen.push(true);
+            }
+        }
+        assert!(
+            seen.is_empty(),
+            "the closed dialog came back while the report ran"
+        );
+        assert!(called(&reads, &["report"]), "the report itself went on");
     }
 
     /// A Nexus whose key is refused, or that cannot be reached, is not a success: the footer and the account row
