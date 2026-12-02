@@ -1401,9 +1401,12 @@ impl Home {
     }
 
     /// The untested-setup banner (F-HOME-02): shown while the exact mod set and order has no test. "Not now" hides
-    /// it until the setup changes; "Run stability test" opens the Stability tests page and starts the run.
+    /// it until the setup changes; "Run stability test" opens the Stability tests page and starts the run. While a
+    /// test runs, it says so even while Home's own reads (the mod list among them) are still on their way: the page
+    /// has not read its setup yet, and the running banner must not blink off under the run (as on the other pages,
+    /// which draw it from the shell's state alone).
     fn banner_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if !self.banner_shows() {
+        if !self.banner_shows() && cx.shell.stability_running.is_none() {
             return;
         }
         match untested_banner(
