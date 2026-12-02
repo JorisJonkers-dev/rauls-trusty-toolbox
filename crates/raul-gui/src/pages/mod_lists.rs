@@ -3364,7 +3364,12 @@ mod tests {
     impl Gate {
         /// Waits for the release, and for thirty seconds at most, so a test that fails does not hang.
         fn wait(&self) {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            self.wait_for(std::time::Duration::from_secs(30));
+        }
+
+        /// Waits for the release, for `limit` at most, so a test of the waiting itself does not wait long.
+        fn wait_for(&self, limit: std::time::Duration) {
+            let deadline = std::time::Instant::now() + limit;
             let mut open = self.open.lock().unwrap();
             while !*open {
                 let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -3392,6 +3397,12 @@ mod tests {
         calls: Mutex<Vec<String>>,
         /// What `modlist show` prints; the tiny list unless a test sets another.
         show: Mutex<String>,
+        /// The download's command is refused.
+        fail_fill: AtomicBool,
+        /// The watch's answer cannot be read.
+        unread: AtomicBool,
+        /// Every watch answers that the list wants nothing more.
+        all_in: AtomicBool,
     }
 
     impl Canned {
@@ -3404,6 +3415,9 @@ mod tests {
                 install: Mutex::new(install),
                 calls: Mutex::new(Vec::new()),
                 show: Mutex::new(LIST.to_owned()),
+                fail_fill: AtomicBool::new(false),
+                unread: AtomicBool::new(false),
+                all_in: AtomicBool::new(false),
             }
         }
     }
@@ -3444,6 +3458,11 @@ mod tests {
                     stderr: "raul modlist show: refused: /d/bad.toml: the Mod list could not be read: expected `=`"
                         .to_owned(),
                 },
+                Some("fill" | "generate") if self.fail_fill.load(Ordering::SeqCst) => Output {
+                    code: Some(2),
+                    stdout: String::new(),
+                    stderr: "raul modlist fill: refused: the downloads folder is gone".to_owned(),
+                },
                 Some("fill" | "generate") => ok("{}"),
                 Some("nexus") if args.iter().any(|a| a == "--save") => ok(
                     r#"{"slug":"tiny-one","name":"Tiny","revision":3,"mods":2,"total_size":3072,"target":"vanilla","files":[],"saved":"/c/tiny-one.toml"}"#,
@@ -3457,6 +3476,10 @@ mod tests {
                 Some("nexus") => ok(NEXUS_CHECK),
                 Some("show") => ok(&self.show.lock().unwrap()),
                 Some("plan") => ok(PLAN),
+                Some("watch") if self.unread.load(Ordering::SeqCst) => ok("not a watch report"),
+                Some("watch") if self.all_in.load(Ordering::SeqCst) => {
+                    ok(r#"{"found":[],"refused":[],"imported":0,"wanted":0}"#)
+                }
                 Some("watch") if self.never.load(Ordering::SeqCst) => {
                     ok(r#"{"found":[],"refused":[],"imported":0,"wanted":1}"#)
                 }
@@ -3604,28 +3627,6 @@ mod tests {
         assert!(h.query_by_label(ML_BUNDLED).is_some());
     }
 
-    /// Draws the open collection at a wide and a narrow width into `target/collections-review`, for a person to look at.
-    /// Run with `--ignored`; the pictures are not compared with anything.
-    #[test]
-    #[ignore = "writes pictures for a review"]
-    fn render_the_collections_plan_for_review() {
-        let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/collections-review");
-        std::fs::create_dir_all(&dir).unwrap();
-        for (width, name) in [(1280.0, "wide"), (640.0, "narrow")] {
-            let exec = Arc::new(Canned::new(ok("{}")));
-            *exec.show.lock().unwrap() = SECTIONS.to_owned();
-            let mut h = harness_keyed(&exec, width, KEY_PREMIUM);
-            open_tiny(&mut h);
-            h.run_steps(4);
-            h.run_steps(4);
-            h.render()
-                .unwrap()
-                .save(dir.join(format!("collections-{name}.png")))
-                .unwrap();
-        }
-    }
-
     #[test]
     fn a_wait_runs_out_after_its_ten_minutes_and_not_before() {
         let mut page = ModLists::default();
@@ -3644,6 +3645,9 @@ mod tests {
             page.expire_waits(1000.0 + WAIT_FOR - 1.0),
             Vec::<String>::new()
         );
+        // A wait for a mod that is waited for already does not start again: the first time it began stays.
+        page.begin_wait("alpha", 2000.0);
+        assert_eq!(page.watch_since, [("alpha".to_owned(), 1000.0)]);
     }
 
     #[test]
@@ -3669,36 +3673,53 @@ mod tests {
 
     /// Nexus answers nothing and the keyring is empty: the key a test needs comes in as the shell's status.
     fn no_key_deps() -> raul_ui_service::nexus::NexusDeps {
-        struct Empty;
-        impl raul_core::nexus::Transport for Empty {
-            fn send(
-                &self,
-                _: &raul_core::nexus::Request,
-            ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
-                Err(raul_core::nexus::TransportError("offline in a test".into()))
+        use raul_core::nexus::key::{KeyError, KeyStore};
+        use raul_core::nexus::{Request, Response, Secret, Transport, TransportError};
+        struct Offline;
+        impl Transport for Offline {
+            fn send(&self, _: &Request) -> Result<Response, TransportError> {
+                Err(TransportError("offline in a test".into()))
             }
         }
         struct NoKeyring;
-        impl raul_core::nexus::key::KeyStore for NoKeyring {
-            fn get(
-                &self,
-            ) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::key::KeyError>
-            {
+        impl KeyStore for NoKeyring {
+            fn get(&self) -> Result<Option<Secret>, KeyError> {
                 Ok(None)
             }
-            fn set(
-                &self,
-                _: &raul_core::nexus::Secret,
-            ) -> Result<(), raul_core::nexus::key::KeyError> {
+            fn set(&self, _: &Secret) -> Result<(), KeyError> {
                 Ok(())
             }
-            fn clear(&self) -> Result<(), raul_core::nexus::key::KeyError> {
+            fn clear(&self) -> Result<(), KeyError> {
                 Ok(())
             }
         }
         raul_ui_service::nexus::NexusDeps {
             keyring: Arc::new(NoKeyring),
-            transport: Arc::new(Empty),
+            transport: Arc::new(Offline),
+            env: None,
+        }
+    }
+
+    /// A key store that is gone: the job that reads the key ends as an error, and the page keeps a problem. No
+    /// store is asked before the keyring, so nothing of the person's is read.
+    fn gone_key_deps() -> raul_ui_service::nexus::NexusDeps {
+        use raul_core::nexus::key::{KeyError, KeyStore};
+        use raul_core::nexus::Secret;
+        struct Gone;
+        impl KeyStore for Gone {
+            fn get(&self) -> Result<Option<Secret>, KeyError> {
+                panic!("the key store is gone in this test")
+            }
+            fn set(&self, _: &Secret) -> Result<(), KeyError> {
+                panic!("the key store is gone in this test")
+            }
+            fn clear(&self) -> Result<(), KeyError> {
+                panic!("the key store is gone in this test")
+            }
+        }
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(Gone),
+            transport: no_key_deps().transport,
             env: None,
         }
     }
@@ -4482,5 +4503,207 @@ mod tests {
             h.query_by_label(&ML_ENABLE_ALL.replace("{profile}", "Default"))
                 .is_some()
         );
+    }
+
+    /// A list whose every mod that is downloaded gives its size, so the header can give the size of them all.
+    const SIZED: &str = r#"{"id":"tiny","name":"Tiny","description":"A made-up list.","requires":[],
+        "groups":[{"id":"g","title":"Things"}],
+        "mods":[
+          {"id":"alpha","name":"Alpha","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":1,"file":2,"file_name":"alpha.7z","size":2000000}},
+          {"id":"beta","name":"Beta","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":3,"file_name":"beta.7z","size":300}},
+          {"id":"gamma","name":"Gamma","group":"g","enabled":false,"why_off":"Replaced","source":{"type":"nexus","game":"newvegas","mod":5,"file_name":"gamma.7z","size":500}}]}"#;
+
+    #[test]
+    fn the_key_reason_names_why_the_download_is_not_offered() {
+        // A key that is set but that Nexus refused says so with its own heading.
+        let refused = key_status(
+            r#"{"source":"keyring","keyring_available":true,"env_set":false,"user_name":"Courier6","is_premium":true,"check":"refused"}"#,
+        );
+        assert_eq!(
+            key_reason(Some(&refused)),
+            Err((ML_KEY_REFUSED_TITLE, ML_KEY_REFUSED_BODY))
+        );
+        // A key that is set but was never checked against Nexus says so too.
+        let unchecked = key_status(
+            r#"{"source":"keyring","keyring_available":true,"env_set":false,"user_name":"Courier6"}"#,
+        );
+        assert_eq!(
+            key_reason(Some(&unchecked)),
+            Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY))
+        );
+        // A Premium key that was checked downloads; no key at all, a Free one and one still being read keep theirs.
+        assert_eq!(
+            key_reason(Some(&key_status(KEY_PREMIUM))),
+            Ok(())
+        );
+        assert_eq!(
+            key_reason(Some(&key_status(KEY_NONE))),
+            Err((ML_NEXUS_TITLE, ML_NEXUS_BODY))
+        );
+        assert_eq!(
+            key_reason(Some(&key_status(KEY_FREE))),
+            Err((ML_KEY_FREE_TITLE, ML_KEY_FREE_BODY))
+        );
+        assert_eq!(key_reason(None), Err((ML_KEY_CHECKING, "")));
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_read_is_kept_as_a_problem_and_not_asked_for_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        // No key in the shell: the page reads it itself, and the job that reads it ends as an error.
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(gone_key_deps()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        let key = h
+            .state_mut()
+            .shell_mut()
+            .nexus_key
+            .clone()
+            .expect("the status that could not be read is kept");
+        assert!(key.problem.is_some(), "the job's error is the problem");
+        assert!(!key.key_set(), "no key came in");
+        assert!(
+            h.query_by_label(ML_NEXUS_TITLE).is_some(),
+            "the page still says a key is needed"
+        );
+    }
+
+    #[test]
+    fn a_download_that_is_refused_says_why_and_installs_nothing() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.fail_fill.store(true, Ordering::SeqCst);
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_DOWNLOAD_FAILED.what).is_some(),
+            "the reason the download did not run"
+        );
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.starts_with("modlist install") && !c.contains("--dry-run")),
+            "a refused download installs nothing"
+        );
+    }
+
+    #[test]
+    fn a_watch_whose_answer_cannot_be_read_ends_the_waits_and_says_why() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.unread.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_WATCH_FAILED.what).is_some(),
+            "the reason the watch failed"
+        );
+        assert!(
+            h.query_by_label(ML_WATCH_TITLE).is_none(),
+            "nothing is waited for any more"
+        );
+    }
+
+    #[test]
+    fn a_watch_that_wants_nothing_more_ends_the_wait() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.all_in.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_WATCH_TITLE).is_none(),
+            "the list wants nothing more, so the wait ends"
+        );
+        assert!(h.query_by_label(ML_WATCH_FAILED.what).is_none());
+        assert!(h.query_all_by_label(ML_OPEN_PAGE).count() > 0);
+    }
+
+    #[test]
+    fn adding_a_collection_says_it_is_adding_until_the_save_answers() {
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        check_nexus(
+            &mut h,
+            "https://www.nexusmods.com/newvegas/collections/tiny-one",
+        );
+        // The save is held at the gate, so the dialog says it is adding while the job runs.
+        *exec.hold.lock().unwrap() = Some(("nexus", gate.clone()));
+        h.get_by_label(ML_ADD_COLLECTION).click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(ML_ADDING).is_some(),
+            "the dialog says the collection is being added"
+        );
+        gate.release();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_ADD_COLLECTION).is_none(),
+            "the dialog is gone once the collection is saved"
+        );
+    }
+
+    #[test]
+    fn the_header_shows_the_size_of_the_archives_together() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = SIZED.to_owned();
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label(&model::size_words(2_000_800)).is_some(),
+            "the size the list gives is on the page"
+        );
+    }
+
+    #[test]
+    fn a_download_without_an_open_list_or_an_instance_starts_nothing() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut jobs = Jobs::new(exec.clone());
+        let mut shell = crate::pages::ShellState::default();
+        shell.instance = Some(INSTANCE.to_owned());
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut page = ModLists::default();
+        {
+            let mut cx = crate::pages::PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            // No list is open: there is nothing to download.
+            page.start_download(&mut cx);
+            // An open list with no Instance: the download does not start either.
+            page.state.open = Some("tiny".to_owned());
+            cx.shell.instance = None;
+            page.start_download(&mut cx);
+        }
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.is_empty(), "no command ran: {calls}");
+    }
+
+    #[test]
+    fn a_gate_whose_time_has_run_out_lets_its_waiter_go_at_once() {
+        let gate = Arc::new(Gate::default());
+        // A wait whose time is up ends at once, and a gate that is already open does not wait at all.
+        gate.wait_for(std::time::Duration::ZERO);
+        gate.release();
+        gate.wait_for(std::time::Duration::ZERO);
     }
 }
