@@ -5,7 +5,7 @@
 use super::home::Mark;
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
-use eframe::egui::{self, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 
 #[allow(clippy::many_single_char_names)] // one drawing in the demo's own coordinates
 /// The Welcome art (`welcomeMark`): a round disc with a wave line and a ridge of mountains, and the brand's wrench
@@ -133,7 +133,8 @@ fn card_text(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> CardText
     }
 }
 
-/// The height one card needs at `width`: its padding, the name row, the sentence and the chip, with the gaps.
+/// The height one card needs at `width`: its padding, the name row, the sentence and the chip, with the gaps. The
+/// chip wraps, so its height is the height its text takes at the width the card leaves it.
 pub fn card_height(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> f32 {
     let text = card_text(ui, t, card, width);
     2.0 * CARD_PAD.y
@@ -141,17 +142,34 @@ pub fn card_height(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> f3
         + CARD_GAP
         + text.about.size().y
         + CARD_GAP
-        + crate::widgets::sizes::TAG_HEIGHT
+        + chip_height(ui, t, card, width)
+}
+
+/// The height the facts of a card take at `width`: the wrapped text, at least the tag's own height.
+fn chip_height(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> f32 {
+    let chip_width = width - 2.0 * CARD_PAD.x;
+    ui.painter()
+        .layout(
+            card.facts.to_owned(),
+            egui::FontId::proportional(crate::widgets::sizes::TAG_TEXT_SIZE),
+            t.muted.color(),
+            chip_width,
+        )
+        .size()
+        .y
+        .max(crate::widgets::sizes::TAG_HEIGHT)
 }
 
 /// A starting-profile card (`.pcard`): a radio button exactly `width` by `height`, so every card of the page has the
 /// same size whatever its text. The chosen one has the 2 px accent outline drawn inside its edge (the demo's inset
-/// shadow), so choosing it never changes its size. Returns whether it was pressed.
+/// shadow), so choosing it never changes its size. `enabled: false` (the Mods step is installing) draws the card
+/// without its hover and takes no press. Returns whether it was pressed.
 pub fn profile_card(
     ui: &mut egui::Ui,
     t: &Tokens,
     card: &Card<'_>,
     (width, height): (f32, f32),
+    enabled: bool,
 ) -> bool {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     // The card's id comes from its name, not from its place on the page: a card that appears before it (the Keep
@@ -162,9 +180,11 @@ pub fn profile_card(
         egui::Sense::click(),
     );
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::RadioButton, true, card.chosen, card.title)
+        egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, card.chosen, card.title)
     });
-    let fill = if card.chosen {
+    let fill = if !enabled {
+        t.raise2
+    } else if card.chosen {
         t.sel
     } else if response.hovered() {
         t.hover
@@ -212,12 +232,17 @@ pub fn profile_card(
     ui.painter()
         .galley(egui::pos2(left, y), text.about, t.muted.color());
     y += about_height + CARD_GAP;
+    // The chip wraps: a tag that cannot wrap runs out of the card, so the facts are drawn as text at the chip's
+    // width, and the chip's room is the height that text takes.
+    let chip_width = width - 2.0 * CARD_PAD.x;
     let mut chip = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
         egui::pos2(left, y),
-        egui::vec2(width - 2.0 * CARD_PAD.x, crate::widgets::sizes::TAG_HEIGHT),
+        egui::vec2(chip_width, chip_height(ui, t, card, width)),
     )));
-    let _ = crate::widgets::tag(&mut chip, crate::widgets::Tone::Neutral, card.facts);
-    response.clicked()
+    ui.add(
+        egui::Label::new(RichText::new(card.facts).color(t.muted.color())).wrap(),
+    );
+    enabled && response.clicked()
 }
 
 /// The large tick of the last step (`ic('ok', 56)` in `.okc`): the demo's `ok` icon in the colour of success.
