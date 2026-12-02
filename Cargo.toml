@@ -67,5 +67,5 @@ serde_json = "=1.0.154"
 # md5 only to recognise a download by the hash a Mod list or Nexus gives (not a security use); already in the lock file.
 md-5 = { version = "=0.11.0", default-features = false }
 sha2 = "=0.11.1"
-toml = "=1.2.2"
+toml = "=1.2.3"
 tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
