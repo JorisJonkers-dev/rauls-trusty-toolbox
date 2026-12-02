@@ -465,6 +465,7 @@ impl Jobs {
                     if self.writer == Some(id) {
                         self.writer = None;
                     }
+                    self.results_order.push(id);
                     match result {
                         Ok(out) => {
                             self.outputs.insert(id, out);
