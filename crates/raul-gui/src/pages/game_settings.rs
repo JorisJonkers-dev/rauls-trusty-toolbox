@@ -267,7 +267,7 @@ impl GameSettings {
                     self.read = Fetch::Ready(values);
                 }
                 (Job::Read(tag), Err(why)) if tag == self.read_tag => {
-                    self.read = Fetch::Failed(why)
+                    self.read = Fetch::Failed(why);
                 }
                 (Job::Read(_), _) => {}
                 (Job::Save, Ok(_)) => {

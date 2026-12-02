@@ -321,7 +321,7 @@ pub fn header_count(ui: &mut egui::Ui, header: &egui::Rect, count: usize, t: &th
 
 /// `text` cut with an ellipsis so it fits in `width` points in `font`, measured with `ui`'s painter (the
 /// demo's `text-overflow: ellipsis`). Nothing is cut when the text already fits.
-fn elided(ui: &egui::Ui, text: &str, width: f32, font: egui::FontId) -> String {
+fn elided(ui: &egui::Ui, text: &str, width: f32, font: &egui::FontId) -> String {
     if width <= 0.0 {
         return String::new();
     }
@@ -338,7 +338,7 @@ fn elided(ui: &egui::Ui, text: &str, width: f32, font: egui::FontId) -> String {
     let chars: Vec<char> = text.chars().collect();
     let (mut low, mut high) = (0_usize, chars.len());
     while low < high {
-        let mid = (low + high + 1) / 2;
+        let mid = (low + high + 1).div_ceil(2);
         let candidate: String = chars[..mid].iter().copied().collect();
         if fits(&format!("{candidate}…")) {
             low = mid;
@@ -434,7 +434,7 @@ impl Row<'_> {
         let room = (width - 2.0 * sizes::ROW_PADDING_X).max(0.0);
         let title_font = egui::FontId::proportional(base);
         let title = ui.painter().layout_no_wrap(
-            elided(ui, self.title, room, title_font),
+            elided(ui, self.title, room, &title_font),
             egui::FontId::proportional(base),
             t.text.color(),
         );
@@ -447,7 +447,7 @@ impl Row<'_> {
                 room
             };
             ui.painter().layout_no_wrap(
-                elided(ui, s, sub_room, font),
+                elided(ui, s, sub_room, &font),
                 egui::FontId::proportional(sizes::ROW_SUB_SIZE),
                 t.muted.color(),
             )
@@ -2447,12 +2447,12 @@ mod tests {
                 .with_context_setup(crate::set_up)
                 .build_ui(move |ui| {
                     let font = egui::FontId::proportional(14.0);
-                    let whole = elided(ui, "Short", 500.0, font.clone());
+                    let whole = elided(ui, "Short", 500.0, &font);
                     let cut = elided(
                         ui,
                         "A row title far too long for the little room this narrow window leaves",
                         80.0,
-                        font,
+                        &font,
                     );
                     *seen.lock().unwrap() = Some((whole, cut));
                 })

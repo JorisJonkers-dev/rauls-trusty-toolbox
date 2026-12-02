@@ -329,6 +329,8 @@ impl Settings {
         }
     }
 
+    /// Hands each finished job's answer to the part of the page that asked for it.
+    #[allow(clippy::too_many_lines)]
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         let mut found = Vec::new();
         for (job, result) in self.pending.finished(cx.jobs) {
@@ -765,13 +767,13 @@ impl Settings {
                     if act.find {
                         find = Some(key);
                     }
-                    if act.browse {
+                    if act.browse == Browse::Open {
                         browse = Some(key);
                     }
                     if act.retry {
                         retry_space = true;
                     }
-                    if act.no_dialog {
+                    if act.browse == Browse::NoDialog {
                         no_dialog = true;
                     }
                 }
@@ -798,13 +800,13 @@ impl Settings {
                 if act.leave {
                     leave = Some(Key::StorageRoot);
                 }
-                if act.browse {
+                if act.browse == Browse::Open {
                     browse = Some(Key::StorageRoot);
                 }
                 if act.retry {
                     retry_space = true;
                 }
-                if act.no_dialog {
+                if act.browse == Browse::NoDialog {
                     no_dialog = true;
                 }
             }
@@ -996,7 +998,7 @@ impl Settings {
         } else if self.space_failed.is_some() {
             Free::Failed
         } else {
-            self.storage_free.map(Free::Read).unwrap_or(Free::Idle)
+            self.storage_free.map_or(Free::Idle, Free::Read)
         }
     }
 
@@ -1261,12 +1263,15 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
             .enabled(!saving)
             .show(ui)
             .accessible_name(row.label);
-        act.browse = browse && dialog && !saving;
-        if browse && !dialog && !saving {
-            // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor in
-            // the field, and the row says so.
-            response.request_focus();
-            act.no_dialog = true;
+        if browse && !saving {
+            if dialog {
+                act.browse = Browse::Open;
+            } else {
+                // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor
+                // in the field, and the row says so.
+                response.request_focus();
+                act.browse = Browse::NoDialog;
+            }
         }
         if !f.draft.is_empty() {
             response.clone().on_hover_text(f.draft.clone());
@@ -1321,6 +1326,19 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
     }
 }
 
+/// What Browse was pressed for this frame: the page asks the shell's picker, or the field takes the typed path
+/// when no dialog can open (B45).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Browse {
+    /// Browse was not pressed.
+    #[default]
+    Nothing,
+    /// Browse was pressed and a dialog can open: the page asks the shell's picker.
+    Open,
+    /// Browse was pressed and no dialog can open: the page says so.
+    NoDialog,
+}
+
 /// What a path row asks for this frame.
 #[derive(Debug, Default, Clone, Copy)]
 struct PathAction {
@@ -1328,12 +1346,10 @@ struct PathAction {
     leave: bool,
     /// Find was pressed.
     find: bool,
-    /// Browse was pressed and a dialog can open: the page asks the shell's picker.
-    browse: bool,
+    /// What Browse was pressed for: nothing yet, a dialog, or a row without one.
+    browse: Browse,
     /// The retry of the free-space read was pressed.
     retry: bool,
-    /// Browse was pressed and no dialog can open: the page says so.
-    no_dialog: bool,
 }
 
 impl Settings {
@@ -3291,7 +3307,9 @@ mod tests {
                 Reads::default().run(args)
             }
         }
-        let exec = Arc::new(Broken);
+        let exec = Arc::new(Broken {
+            calls: Mutex::new(Vec::new()),
+        });
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_UPDATES);
         until(&mut h, |h| {
@@ -3347,20 +3365,18 @@ mod tests {
         });
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_UPDATES);
-        until(&mut h, |_| called_failing_write(&exec));
+        until(&mut h, |_| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.first().map(String::as_str) == Some("update"))
+        });
         h.get_by_role_and_label(egui::Role::Switch, LABEL_AUTO_CHECK)
             .click();
         until(&mut h, |h| {
             h.query_by_label(AUTO_CHECK_NOT_SAVED.what).is_some()
         });
-    }
-
-    fn called_failing_write(exec: &Arc<BrokenWrite>) -> bool {
-        exec.calls
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|c| c.first().map(String::as_str) == Some("update"))
     }
 
     #[test]

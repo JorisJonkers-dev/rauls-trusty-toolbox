@@ -11,6 +11,7 @@ use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind, Row, Tone};
 use eframe::egui;
 use raul_ui_model::pages::settings::Command;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 /// The id the picker answers under.
@@ -336,7 +337,7 @@ fn folder_url(folder: &std::path::Path) -> String {
             _ => {
                 let mut part = [0_u8; 4];
                 for byte in ch.encode_utf8(&mut part).as_bytes() {
-                    url.push_str(&format!("%{byte:02X}"));
+                    let _ = write!(url, "%{byte:02X}");
                 }
             }
         }
