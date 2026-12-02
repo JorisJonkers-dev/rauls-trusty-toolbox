@@ -7,7 +7,7 @@
 //! Profile; a new run replaces that Mod. The run keeps going when the page is left, and Stop asks it to end, which
 //! leaves the Instance as it was. The output folder is shown read only; its home is Settings.
 
-use super::home::{Mark, icon};
+use super::home::{Mark, icon, mark};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
@@ -17,7 +17,7 @@ use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
-use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
     BlockStatus, Estimate, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
     elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
@@ -116,6 +116,12 @@ crate::texts!(TEXTS {
     PRESET_COST = "Your own texture size is replaced by the {name} preset. Fine-tune shows it again; the next build uses it.";
     PRESET_ACTION = "Replace";
     PRESET_SET = "Quality set to {name}. Rebuild LOD to use it.";
+    RETRY = "Try again";
+    QUALITY_FAILED = "The quality settings could not be read.";
+    APPLYING = "Applying…";
+    MANAGE = "Manage in Installed";
+    COST_UNKNOWN = "The cost is not known.";
+    BUILD_NOT_NOW = "The LOD cannot be built right now.";
 });
 
 crate::errors!(ERRORS {
@@ -149,6 +155,10 @@ const GENERATE_DIALOG: &str = "lod-generate";
 const PRESET_DIALOG: &str = "lod-preset";
 const STOP_DIALOG: &str = "lod-stop";
 
+/// The reads a return to the page runs again: the plan, the mod list, the settings and the estimate, so a change
+/// made on another page (Fine-tune, the Installed page) shows when the person comes back.
+const REFRESH: [Job; 4] = [Job::Plan, Job::Existing, Job::Settings, Job::Estimate];
+
 /// The LOD page.
 #[derive(Debug, Default)]
 pub struct Lod {
@@ -180,6 +190,11 @@ pub struct Lod {
     /// The size and time lodwright's plan expects, once it has been read; `None` while it is being read or when it
     /// cannot be (terrain switched off, no plan).
     estimate: Option<Estimate>,
+    /// Why the quality settings could not be read, when they could not; `None` while they load and once they are
+    /// read.
+    settings_problem: Option<String>,
+    /// Set when the last read of the mod list failed, so how up to date the built LOD is is not known.
+    existing_stale: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,9 +262,12 @@ impl Lod {
             Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
         }
         if matches!(job, Job::Existing | Job::Settings | Job::Estimate) {
-            // A read for the page's note: when it cannot be made the note is simply not shown.
-            if let Ok(id) = start(cx, &command) {
-                self.pending.add(job, id);
+            // A read for the page's note: when it cannot be made the note is simply not shown. The settings are
+            // the exception: their failure the quality card shows, with a way to try again.
+            match start(cx, &command) {
+                Ok(id) => self.pending.add(job, id),
+                Err(e) if job == Job::Settings => self.settings_problem = Some(e.what.to_owned()),
+                Err(_) => {}
             }
             return;
         }
@@ -288,12 +306,20 @@ impl Lod {
         let Some(id) = self.generate else {
             return;
         };
+        // Already stopping or over: the answer arrives on its own, and a second ask would only report a failure
+        // for a run there is nothing left to stop.
+        if matches!(
+            cx.jobs.table().get(id).map(|j| j.state),
+            Some(JobState::Cancelling) | Some(JobState::Finished(_))
+        ) {
+            return;
+        }
         match cx.jobs.cancel(id) {
             Ok(()) => self.state.stopping(),
-            Err(_) => {
+            Err(e) => {
                 self.state.problem = Some(Problem {
                     id: STOP_FAILED.id,
-                    cause: String::new(),
+                    cause: stop_failed_cause(&e),
                     command: None,
                 });
             }
@@ -313,10 +339,9 @@ impl Lod {
         self.settings = None;
         self.estimate = None;
         self.built_preset = None;
-        self.run(cx, Job::Plan);
-        self.run(cx, Job::Existing);
-        self.run(cx, Job::Settings);
-        self.run(cx, Job::Estimate);
+        for job in REFRESH {
+            self.run(cx, *job);
+        }
     }
 
     /// Whether the quality settings are being written.
@@ -384,21 +409,27 @@ impl Lod {
         }
     }
 
-    /// What the mod list says about the generated LOD Mod: the Mod itself, or that it is gone.
+    /// What the mod list says about the generated LOD Mod: the Mod itself, or that it is gone. A read that failed
+    /// leaves the last Mod standing, but marks it: how up to date it is is not known until a read succeeds.
     fn read_existing(&mut self, result: &Result<Output, String>) {
-        if let Ok(out) = result
-            && let Ok(list) = parse_generated(&out.stdout)
-        {
-            self.existing = list
-                .mods
-                .iter()
-                .find(|m| m.own)
-                .or_else(|| list.mods.first())
-                .cloned();
-            // A Mod deleted on the Mods page takes the result of this session's run with it.
-            if self.existing.is_none() {
-                self.state.mod_gone();
-            }
+        let read = result
+            .as_ref()
+            .ok()
+            .and_then(|out| parse_generated(&out.stdout).ok());
+        let Some(list) = read else {
+            self.existing_stale = true;
+            return;
+        };
+        self.existing_stale = false;
+        self.existing = list
+            .mods
+            .iter()
+            .find(|m| m.own)
+            .or_else(|| list.mods.first())
+            .cloned();
+        // A Mod deleted on the Mods page takes the result of this session's run with it.
+        if self.existing.is_none() {
+            self.state.mod_gone();
         }
     }
 
@@ -408,11 +439,21 @@ impl Lod {
             match job {
                 Job::Existing => self.read_existing(&result),
                 Job::Settings => {
-                    if let Ok(out) = &result
-                        && let Ok(doc) = parse_settings(&out.stdout)
-                        && doc.error.is_none()
-                    {
-                        self.settings = Some(doc);
+                    let read = match &result {
+                        Ok(out) => parse_settings(&out.stdout)
+                            .map_err(|_| failure_of(out))
+                            .and_then(|doc| match doc.error {
+                                None => Ok(doc),
+                                Some(e) => Err(e.said()),
+                            }),
+                        Err(why) => Err(why.clone()),
+                    };
+                    match read {
+                        Ok(doc) => {
+                            self.settings = Some(doc);
+                            self.settings_problem = None;
+                        }
+                        Err(why) => self.settings_problem = Some(why),
                     }
                 }
                 Job::Estimate => {
@@ -531,10 +572,16 @@ impl Lod {
     }
 
     /// The Quality card: the presets as one segmented control with what the chosen one means. Settings that stand
-    /// for no preset show as Custom, with none selected.
+    /// for no preset show as Custom, with none selected. A read that failed says so, with a way to try again, and
+    /// the presets stay usable: the last build's quality stands in for the one that could not be read.
     fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let chosen = self.settings.as_ref().map(preset_of);
+        let chosen = self
+            .settings
+            .as_ref()
+            .map(preset_of)
+            .or(Some(self.built_preset));
         let mut clicked = None;
+        let mut retry = false;
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_QUALITY);
             ui.add_space(6.0);
@@ -543,13 +590,16 @@ impl Lod {
                 .flatten()
                 .and_then(|p| PRESETS.iter().position(|r| r.preset == p))
                 .unwrap_or(usize::MAX);
-            let enabled = chosen.is_some() && !self.state.busy() && !self.applying_now();
+            let enabled = !self.state.busy() && !self.applying_now();
             // The demo's one line: the choice, what the chosen quality costs, and Fine-tune at the right. A narrow
             // window stacks them.
             let estimate = self
                 .estimate
                 .as_ref()
                 .map(|e| ESTIMATE.replace("{words}", &e.words()));
+            let applying = self.applying_now();
+            let problem = self.settings_problem.clone();
+            let loading = self.settings.is_none() && problem.is_none();
             let choose = |ui: &mut egui::Ui| {
                 ui.add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
                     .inner
@@ -563,6 +613,8 @@ impl Lod {
                 if let Some(text) = &estimate {
                     ui.label(RichText::new(text).color(t.muted.color()))
                         .on_hover_text(ESTIMATE_HOVER);
+                } else {
+                    ui.label(RichText::new(COST_UNKNOWN).color(t.muted.color()));
                 }
                 if chosen == Some(None) {
                     widgets::tag(ui, Tone::Info, CUSTOM);
@@ -578,21 +630,39 @@ impl Lod {
                 });
             } else {
                 clicked = choose(ui);
-                ui.horizontal_wrapped(|ui| {
-                    cost(ui);
+                // Fine-tune stays at the right end, as in the wide row.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     tune(ui, cx);
+                    cost(ui);
                 });
             }
-            let blurb = match chosen {
-                None => QUALITY_UNKNOWN,
-                Some(None) => QUALITY_CUSTOM,
-                Some(Some(Preset::Performance)) => QUALITY_PERFORMANCE,
-                Some(Some(Preset::Balanced)) => QUALITY_BALANCED,
-                Some(Some(Preset::High)) => QUALITY_HIGH,
-            };
             ui.add_space(6.0);
-            ui.label(RichText::new(blurb).color(t.muted.color()));
+            if applying {
+                mark(ui, t, Mark::Working, APPLYING);
+            } else if let Some(why) = &problem {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(QUALITY_FAILED).color(t.muted.color()));
+                    if widgets::small_button(ui, ButtonKind::Quiet, RETRY).clicked() {
+                        retry = true;
+                    }
+                });
+                ui.label(RichText::new(why.as_str()).color(t.muted.color()));
+            } else if loading {
+                ui.label(RichText::new(QUALITY_UNKNOWN).color(t.muted.color()));
+            } else {
+                let blurb = match chosen.flatten() {
+                    None => QUALITY_CUSTOM,
+                    Some(Preset::Performance) => QUALITY_PERFORMANCE,
+                    Some(Preset::Balanced) => QUALITY_BALANCED,
+                    Some(Preset::High) => QUALITY_HIGH,
+                };
+                ui.label(RichText::new(blurb).color(t.muted.color()));
+            }
         });
+        if retry {
+            self.settings_problem = None;
+            self.run(cx, Job::Settings);
+        }
         if let Some(i) = clicked
             && let Some(row) = PRESETS.get(i)
             && chosen != Some(Some(row.preset))
@@ -602,13 +672,13 @@ impl Lod {
     }
 
     /// The Details section: one card whose header folds the rows open, as the demo's Details.
-    fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, profile: &str) {
+    fn details(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, profile: &str) {
         let open = self.details_open;
         let mut toggled = false;
         widgets::card(ui, |ui| {
             toggled = widgets::section_header_open(ui, SECTION_DETAILS, Some(open)).clicked();
             if open {
-                self.detail_rows(ui, t, profile);
+                self.detail_rows(ui, cx, t, profile);
             }
         });
         if toggled {
@@ -618,7 +688,7 @@ impl Lod {
 
     /// The facts of the built LOD (`dl.kv`): which profile it is for, when it was built, with what quality, how big
     /// it is, which worlds it covers and how many plugins went in.
-    fn detail_rows(&self, ui: &mut egui::Ui, t: &Tokens, profile: &str) {
+    fn detail_rows(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, profile: &str) {
         let facts = self.facts();
         let dash = |v: Option<String>| v.unwrap_or_else(|| DETAIL_NONE.to_owned());
         let built = facts.built.clone().unwrap_or_else(|| {
@@ -632,11 +702,20 @@ impl Lod {
             Some(w) if !w.is_empty() => w,
             _ => DETAIL_WORLDS_ALL.to_owned(),
         };
-        let mods = match self.state.plan.as_ref().map(|p| p.plugins) {
-            Some(1) => DETAIL_MODS_ONE.to_owned(),
-            Some(n) => DETAIL_MODS_VALUE.replace("{n}", &n.to_string()),
-            None => DETAIL_NONE.to_owned(),
+        // "Mods in it" describes the build, not the plan as it stands now: the plan's count only while the build
+        // is current with it, a dash otherwise (the demo's Details).
+        let mods = match self.far_state() {
+            FarState::Done => match self.state.plan.as_ref().map(|p| p.plugins) {
+                Some(1) => DETAIL_MODS_ONE.to_owned(),
+                Some(n) => DETAIL_MODS_VALUE.replace("{n}", &n.to_string()),
+                None => DETAIL_NONE.to_owned(),
+            },
+            _ => DETAIL_NONE.to_owned(),
         };
+        let mod_name = (mods != DETAIL_NONE)
+            .then(|| self.built_mod())
+            .flatten();
+        let mut opened = false;
         let rows = [
             (
                 DETAIL_PROFILE,
@@ -646,7 +725,6 @@ impl Lod {
             (DETAIL_QUALITY, dash(facts.quality.map(str::to_owned))),
             (DETAIL_SIZE, dash(facts.size)),
             (DETAIL_WORLDS, worlds),
-            (DETAIL_MODS, mods),
         ];
         ui.horizontal(|ui| {
             ui.add_space(crate::layout::DETAILS_INSET);
@@ -660,21 +738,45 @@ impl Lod {
                         ui.add(egui::Label::new(value).wrap());
                         ui.end_row();
                     }
+                    ui.label(RichText::new(DETAIL_MODS).color(t.muted.color()));
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Label::new(mods).wrap());
+                        if let Some(name) = &mod_name
+                            && widgets::small_button_icon(
+                                ui,
+                                ButtonKind::Ghost,
+                                Some(Icon::Mods),
+                                MANAGE,
+                            )
+                            .clicked()
+                        {
+                            opened = true;
+                        }
+                    });
+                    ui.end_row();
                 });
         });
+        if opened
+            && let Some(name) = mod_name
+        {
+            manage(cx, &name);
+        }
     }
 }
 
 impl Page for Lod {
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
-        if *task == Task::BuildLod
-            && self.state.phase == Phase::Planned
-            && self.state.plan.is_some()
-            && !self.applying_now()
-            && let Some(instance) = self.state.instance.clone()
-        {
-            self.ask_generate(cx, &instance);
-            return true;
+        if *task == Task::BuildLod {
+            if self.state.phase == Phase::Planned
+                && self.state.plan.is_some()
+                && !self.applying_now()
+                && let Some(instance) = self.state.instance.clone()
+            {
+                self.ask_generate(cx, &instance);
+                return true;
+            }
+            // Said, not dropped: the palette asked for something the page cannot do right now.
+            cx.shell.status = Some(BUILD_NOT_NOW.to_owned());
         }
         false
     }
@@ -743,7 +845,7 @@ impl Page for Lod {
                     ));
                 }
             }
-            Phase::Planned if self.state.plan.is_some() => {
+            Phase::Planning | Phase::Planned if self.state.plan.is_some() => {
                 let never = self.far_state() == FarState::Never;
                 let current = self.far_state() == FarState::Done;
                 let (label, icon) = if never {
@@ -756,7 +858,10 @@ impl Page for Lod {
                 } else {
                     ButtonKind::Primary
                 };
-                if widgets::bar_button(ui, !self.applying_now(), kind, Some(icon), label)
+                // While the page re-plans (on a return) the last plan still stands: the button stays, disabled,
+                // instead of blinking out with the old numbers still showing.
+                let enabled = self.state.phase == Phase::Planned && !self.applying_now();
+                if widgets::bar_button(ui, enabled, kind, Some(icon), label)
                     .on_hover_text(GENERATE_HOVER)
                     .clicked()
                 {
@@ -777,20 +882,24 @@ impl Page for Lod {
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         if back && self.state.phase == Phase::Planned {
-            self.run(cx, Job::Plan);
-            self.run(cx, Job::Existing);
-            self.run(cx, Job::Settings);
+            for job in REFRESH {
+                self.run(cx, *job);
+            }
         }
         self.take_answers(cx);
         // The answer counts only for the Instance the dialog named, and only while nothing runs.
         if let Some(answer) = cx.dialogs.take_answer(GENERATE_DIALOG) {
             let asked = self.asked.take();
-            if answer == Answer::Confirmed
-                && self.state.phase == Phase::Planned
-                && asked.is_some()
-                && asked == self.state.instance
-            {
-                self.run(cx, Job::Generate);
+            if answer == Answer::Confirmed {
+                if self.state.phase == Phase::Planned
+                    && asked.is_some()
+                    && asked == self.state.instance
+                {
+                    self.run(cx, Job::Generate);
+                } else if asked.is_some() {
+                    // The page re-plans or changed Instance while the dialog was open: said, not dropped.
+                    cx.shell.status = Some(BUILD_NOT_NOW.to_owned());
+                }
             }
         }
         if cx.dialogs.take_answer(STOP_DIALOG) == Some(Answer::Confirmed)
@@ -827,13 +936,19 @@ impl Page for Lod {
                 (!p.cause.is_empty()).then_some(p.cause.as_str()),
             );
         }
+        if self.state.phase == Phase::Planned && self.state.plan.is_none() {
+            // A plan that could not be read is not a dead end: the page reads it again.
+            if widgets::button(ui, ButtonKind::Ghost, RETRY).clicked() {
+                self.run(cx, Job::Plan);
+            }
+        }
         if self.state.phase == Phase::Planning && self.state.plan.is_none() {
             waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
             return;
         }
         let running = matches!(self.state.phase, Phase::Generating | Phase::Stopping);
         if running || self.state.problem.is_none() {
-            self.status_card(ui, &t);
+            self.status_card(ui, cx, &t);
         }
         if running {
             // The time on screen moves once a second.
@@ -843,7 +958,7 @@ impl Page for Lod {
         if self.state.plan.is_some() {
             self.quality(ui, cx, &t);
             let profile = cx.shell.active_profile.clone();
-            self.details(ui, &t, &profile);
+            self.details(ui, cx, &t, &profile);
         }
     }
 
@@ -876,6 +991,8 @@ impl Lod {
             {
                 Some("must") => FarState::Stale,
                 Some("may") => FarState::MayBeStale,
+                // The last read of the mod list failed: whether the build is current is not known.
+                _ if self.existing_stale => FarState::MayBeStale,
                 _ => FarState::Done,
             };
         }
@@ -888,7 +1005,7 @@ impl Lod {
 
     /// The status card (`.card.farhero`): the picture of near detail and the LOD on the left, the state, why, and
     /// the build or its progress on the right.
-    fn status_card(&self, ui: &mut egui::Ui, t: &Tokens) {
+    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let state = self.far_state();
         // The picture draws more trees for a better quality: the settings now, else the last build's.
         let quality = self
@@ -902,17 +1019,17 @@ impl Lod {
             if wide {
                 ui.columns(2, |cols| {
                     hero_with(&mut cols[0], t, state, quality);
-                    self.status_text(&mut cols[1], t, state);
+                    self.status_text(&mut cols[1], cx, t, state);
                 });
             } else {
                 hero_with(ui, t, state, quality);
                 ui.add_space(8.0);
-                self.status_text(ui, t, state);
+                self.status_text(ui, cx, t, state);
             }
         });
     }
 
-    fn status_text(&self, ui: &mut egui::Ui, t: &Tokens, state: FarState) {
+    fn status_text(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, state: FarState) {
         let s = &self.state;
         let stopping = s.phase == Phase::Stopping;
         let (mark, title) = match state {
@@ -958,7 +1075,7 @@ impl Lod {
                 plugins,
             ) {
                 (Some(o), _) if o.up_to_date => DONE_CURRENT.to_owned(),
-                (Some(o), _) => DONE_BUILT.replace("{n}", &o.files.unwrap_or_default().to_string()),
+                (Some(o), _) => done_line(o),
                 (None, Some(1)) => SUB_MATCHES_ONE.to_owned(),
                 (None, Some(n)) => SUB_MATCHES.replace("{n}", &n.to_string()),
                 (None, None) => CURRENT_STATUS.to_owned(),
@@ -979,6 +1096,25 @@ impl Lod {
         };
         ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
         self.chips(ui);
+        // The demo's "Manage in Installed": the way to the Mod the built LOD lives in, once there is one.
+        if let Some(name) = self.built_mod() {
+            ui.add_space(10.0);
+            if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Mods), MANAGE).clicked()
+            {
+                manage(cx, &name);
+            }
+        }
+    }
+
+    /// The Mod the built LOD lives in, when there is one: the Mod this session's run made, else the one the mod
+    /// list holds.
+    fn built_mod(&self) -> Option<String> {
+        self.state
+            .outcome
+            .as_ref()
+            .filter(|o| o.status == Status::Success && !o.dry_run)
+            .and_then(|o| o.mod_name.clone())
+            .or_else(|| self.existing.as_ref().map(|e| e.name.clone()))
     }
 
     /// What is known of the built LOD: when it was built, how big it is and the quality it was built with. What is
@@ -1260,6 +1396,35 @@ fn plan_answer(result: &Result<Output, String>) -> Result<Plan, String> {
         return Err(failure_of(out));
     }
     parse_plan(&out.stdout).map_err(|_| UNREADABLE.to_owned())
+}
+
+/// The sub line of a finished run: what it wrote, counted from the result and, when it said no count, from the
+/// files it wrote; never a "0 files" for a run that said nothing.
+fn done_line(o: &Outcome) -> String {
+    let files = o
+        .files
+        .or_else(|| Some(o.written.iter().map(|w| w.files).sum()));
+    match files {
+        Some(n) if n > 0 => DONE_BUILT.replace("{n}", &n.to_string()),
+        _ => DONE_STATUS.to_owned(),
+    }
+}
+
+/// Why a stop could not be asked for, in the words of the job table's refusal.
+fn stop_failed_cause(e: &JobError) -> String {
+    match e {
+        JobError::Busy(_) => "Another command that writes to the Instance is running.".to_owned(),
+        JobError::Unknown(_) | JobError::NotCancellable(_) => {
+            "The run is already stopping or has ended.".to_owned()
+        }
+    }
+}
+
+/// Opens the Installed page on the Mod the built LOD lives in (the demo's "Manage in Installed"); the shell hands
+/// the Mod to that page once it is open.
+fn manage(cx: &mut PageCx<'_>, mod_name: &str) {
+    cx.shell.go_to = Some(View::Page(PageId::Mods));
+    cx.shell.task = Some(Task::OpenMod(mod_name.to_owned()));
 }
 
 const INSTANCE: &str = "/users/player/raul-storage/instance";
@@ -1776,5 +1941,378 @@ mod tests {
             page.existing = Some(row(state));
             assert_eq!(page.state_line(), line, "{state:?}");
         }
+    }
+
+    /// Records what it was asked and fails every command, so a page's reads are visible and fail.
+    #[derive(Default)]
+    struct Recording {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for Recording {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            Err("no answer".to_owned())
+        }
+    }
+
+    /// Answers `lod plan` with the fixture plan and fails every other command, so the settings read is the one
+    /// that fails.
+    #[derive(Default)]
+    struct PlanButNoSettings {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for PlanButNoSettings {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            if args.get(1).is_some_and(|w| w == "plan") {
+                let p = plan(&["NorthRidge"]);
+                let document = serde_json::json!({
+                    "contract": "lodwright-request",
+                    "schema_version": 1,
+                    "data_folder": p.data_folder,
+                    "plugins": vec!["A"; 14],
+                    "worlds": p.worlds,
+                    "output_dir": p.output_dir,
+                    "terrain": { "enabled": true },
+                    "objects": { "enabled": true },
+                    "trees": { "enabled": true },
+                });
+                return Ok(Output {
+                    code: Some(0),
+                    stdout: document.to_string(),
+                    stderr: String::new(),
+                });
+            }
+            Err("no answer".to_owned())
+        }
+    }
+
+    /// Waits until `found` says the thing waited for has happened.
+    fn wait_for(mut found: impl FnMut() -> bool) -> bool {
+        for _ in 0..50 {
+            if found() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        found()
+    }
+
+    #[test]
+    fn a_failed_settings_read_says_so_and_keeps_the_presets_usable() {
+        let rec = std::sync::Arc::new(PlanButNoSettings::default());
+        // The page's own Instance is not set, so its first frame reads everything; the plan arrives, the
+        // settings read fails.
+        let mut fixture = Fixture::new("lod-quality-failed", Lod::with(planned(&["NorthRidge"])));
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(fixture, crate::jobs::Jobs::new(rec.clone()));
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        let shown = wait_for(|| h.query_by_label(QUALITY_FAILED).is_some());
+        assert!(
+            shown,
+            "the failed read is named, not an endless 'Reading the quality settings.'"
+        );
+        assert!(h.query_by_label(RETRY).is_some(), "there is a way to try again");
+        assert!(
+            h.query_by_label(COST_UNKNOWN).is_some(),
+            "without an estimate the cost line says so"
+        );
+        // The presets stay usable: choosing one starts its writes, which fail here and are reported.
+        h.get_by_label("Balanced").click();
+        let called = wait_for(|| {
+            rec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(2).is_some_and(|w| w == "set"))
+        });
+        assert!(
+            called,
+            "the presets stay usable: {:?}",
+            rec.calls.lock().unwrap()
+        );
+    }
+
+    #[test]
+    fn returning_to_the_page_reads_the_estimate_again() {
+        let rec = std::sync::Arc::new(Recording::default());
+        let app = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "never-built")
+                .unwrap(),
+            crate::jobs::Jobs::new(rec.clone()),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        // Away to another page and back (the number keys of the sidebar order): the page re-reads.
+        h.key_press(egui::Key::Num1);
+        h.run_steps(3);
+        h.key_press(egui::Key::Num9);
+        let called = wait_for(|| {
+            rec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(1).is_some_and(|w| w == "estimate"))
+        });
+        assert!(
+            called,
+            "the estimate is read again on the return: {:?}",
+            rec.calls.lock().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_failed_plan_read_offers_try_again() {
+        let rec = std::sync::Arc::new(Recording::default());
+        let app = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "plan-error")
+                .unwrap(),
+            crate::jobs::Jobs::new(rec.clone()),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        h.get_by_label(RETRY).click();
+        let called = wait_for(|| {
+            rec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(1).is_some_and(|w| w == "plan"))
+        });
+        assert!(
+            called,
+            "the plan is read again: {:?}",
+            rec.calls.lock().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_built_lod_offers_manage_in_installed_and_a_never_built_one_does_not() {
+        let built = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "generated")
+                .unwrap(),
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                built
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(MANAGE).is_some(),
+            "the built LOD offers Manage in Installed"
+        );
+        h.get_by_label(MANAGE).click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(MANAGE).is_none(),
+            "the app moved to the Installed page"
+        );
+
+        let never = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "never-built")
+                .unwrap(),
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                never
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(MANAGE).is_none(),
+            "nothing built, nothing to manage"
+        );
+    }
+
+    #[test]
+    fn the_details_count_the_plugins_of_a_current_build_only() {
+        let app = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "far-details")
+                .unwrap(),
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("14 plugins").is_some(),
+            "the current build's count comes from the plan it was built with"
+        );
+
+        // The same plan with nothing built: no count.
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        page.details_open = true;
+        let mut fixture = Fixture::new("lod-details-nothing-built", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("14 plugins").is_none(),
+            "nothing built, no count"
+        );
+    }
+
+    #[test]
+    fn applying_a_preset_says_so() {
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        page.applying = Some(Preset::Balanced);
+        let mut fixture = Fixture::new("lod-applying", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(h.query_by_label(APPLYING).is_some(), "the apply is named");
+    }
+
+    #[test]
+    fn a_failed_mod_list_read_is_not_known_to_be_current() {
+        let list = |mods: &str| {
+            Ok(Output {
+                code: Some(0),
+                stdout: format!(
+                    r#"{{"contract":"raul-lod-mods","schema_version":1,"own_name":"{FIXTURE_MOD}","mods":[{mods}]}}"#
+                ),
+                stderr: String::new(),
+            })
+        };
+        let mod_row = r#"{"name":"Generated LOD (Default)","own":true,"legacy":false,"lodwright_version":"0.8.0","stale":{"state":"current","reason":""}}"#;
+        let mut s = planned(&["A"]);
+        s.generated(outcome(Status::Success, false, &["A"]));
+        let mut page = Lod::with(s);
+        page.read_existing(&list(mod_row));
+        assert_eq!(page.state_line(), STATUS_CURRENT);
+        page.read_existing(&Err("no answer".to_owned()));
+        assert_eq!(
+            page.state_line(),
+            STATUS_STALE,
+            "a read that failed is not 'Up to date'"
+        );
+        page.read_existing(&list(mod_row));
+        assert_eq!(page.state_line(), STATUS_CURRENT, "a read that works clears it");
+    }
+
+    #[test]
+    fn the_build_button_stays_disabled_while_the_page_re_plans() {
+        let mut state = planned(&["NorthRidge"]);
+        state.phase = Phase::Planning;
+        let mut fixture = Fixture::new(
+            "lod-replanning",
+            Lod::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..state
+            }),
+        );
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(BUILD_LOD).is_some(),
+            "the build button stays while the page re-plans"
+        );
+        h.get_by_label(BUILD_LOD).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(CONFIRM_TITLE).is_none(),
+            "the button is disabled while the page re-plans"
+        );
+    }
+
+    #[test]
+    fn a_failed_stop_says_why() {
+        assert_eq!(
+            stop_failed_cause(&JobError::Unknown(JobId(7))),
+            "The run is already stopping or has ended."
+        );
+        assert_eq!(
+            stop_failed_cause(&JobError::NotCancellable(JobId(7))),
+            "The run is already stopping or has ended."
+        );
+        assert_eq!(
+            stop_failed_cause(&JobError::Busy(JobId(7))),
+            "Another command that writes to the Instance is running."
+        );
+    }
+
+    #[test]
+    fn the_done_line_never_counts_zero_files_when_the_run_said_none() {
+        let mut o = outcome(Status::Success, false, &["A"]);
+        assert_eq!(done_line(&o), "LOD generated: 26 files in the Mod.");
+        o.files = None;
+        assert_eq!(
+            done_line(&o),
+            "LOD generated: 13 files in the Mod.",
+            "the files the run wrote stand in"
+        );
+        o.written.clear();
+        assert_eq!(done_line(&o), DONE_STATUS, "no count anywhere, no number");
     }
 }

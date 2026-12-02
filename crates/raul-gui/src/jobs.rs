@@ -18,6 +18,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+/// How many finished jobs' results (outputs and failures) are kept: a page reads a result the frame its job
+/// ends, so the oldest over this are forgotten and a long session's memory stays flat.
+const KEPT_RESULTS: usize = 64;
+
 /// An [`Exec`] that threads can share.
 #[derive(Clone)]
 pub struct SharedExec(pub Arc<dyn Exec + Send + Sync>);
@@ -64,6 +68,8 @@ pub struct Jobs {
     early_cancels: HashSet<JobId>,
     outputs: HashMap<JobId, Output>,
     failures: HashMap<JobId, ViewError>,
+    /// The finished jobs whose result is kept, oldest first, so the oldest over [`KEPT_RESULTS`] can be dropped.
+    results_order: Vec<JobId>,
     /// The writing job started but not ended yet; the table learns of it only when its first event arrives.
     writer: Option<JobId>,
     repaint: Option<egui::Context>,
@@ -107,6 +113,7 @@ impl Jobs {
             early_cancels: HashSet::new(),
             outputs: HashMap::new(),
             failures: HashMap::new(),
+            results_order: Vec::new(),
             writer: None,
             repaint: None,
             scripted: Vec::new(),
@@ -461,9 +468,11 @@ impl Jobs {
                     match result {
                         Ok(out) => {
                             self.outputs.insert(id, out);
+                            self.forget_old_results();
                         }
                         Err(e) => {
                             self.failures.insert(id, e.view_error());
+                            self.forget_old_results();
                         }
                     }
                 }
@@ -488,22 +497,34 @@ impl Jobs {
         self.cancels.len()
     }
 
+    /// Forgets the results of the oldest finished jobs over [`KEPT_RESULTS`]: a page reads a result the frame its
+    /// job ends, so an old one is never needed again and a long session's memory stays flat.
+    fn forget_old_results(&mut self) {
+        while self.results_order.len() > KEPT_RESULTS {
+            let old = self.results_order.remove(0);
+            self.outputs.remove(&old);
+            self.failures.remove(&old);
+        }
+    }
+
     /// The table of the jobs' reported state.
     pub fn table(&self) -> &JobTable {
         &self.table
     }
 
-    /// What the finished job `id` printed, once it has ended.
+    /// What the finished job `id` printed, once it has ended. Kept for the most recent [`KEPT_RESULTS`] finished
+    /// jobs; a page reads a result the frame its job ends.
     pub fn output(&self, id: JobId) -> Option<&Output> {
         self.outputs.get(&id)
     }
 
-    /// Why the job `id` could not be started, if it could not.
+    /// Why the job `id` could not be started, if it could not. Kept like [`Jobs::output`].
     pub fn failure(&self, id: JobId) -> Option<&ViewError> {
         self.failures.get(&id)
     }
 
-    /// Whether the job `id` has ended: it finished, or it could not be started.
+    /// Whether the job `id` has ended: it finished, or it could not be started. A result forgotten by the
+    /// [`KEPT_RESULTS`] bound reads as not ended.
     pub fn is_over(&self, id: JobId) -> bool {
         self.outputs.contains_key(&id) || self.failures.contains_key(&id)
     }
@@ -726,5 +747,23 @@ mod tests {
             "the writer slot was freed"
         );
         assert!(jobs.wait_all(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn the_results_of_old_jobs_are_forgotten_so_the_memory_stays_flat() {
+        let mut jobs = Jobs::new(Arc::new(Answering::default()));
+        let mut ids = Vec::new();
+        for _ in 0..KEPT_RESULTS + 8 {
+            ids.push(jobs.start(Action::Doctor, vec![], false).unwrap());
+        }
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        let kept = ids
+            .iter()
+            .filter(|id| jobs.output(**id).is_some())
+            .count();
+        assert_eq!(kept, KEPT_RESULTS, "only the most recent results are kept");
+        let last = *ids.last().unwrap();
+        assert!(jobs.output(last).is_some(), "the newest results are kept");
+        assert!(jobs.is_over(last));
     }
 }
