@@ -4552,6 +4552,8 @@ mod tests {
             .expect("the status that could not be read is kept");
         assert!(key.problem.is_some(), "the job's error is the problem");
         assert!(!key.key_set(), "no key came in");
+        // The reason a key is needed is named on the plan of an open list, so open one.
+        open_tiny(&mut h);
         assert!(
             h.query_by_label(ML_NEXUS_TITLE).is_some(),
             "the page still says a key is needed"
