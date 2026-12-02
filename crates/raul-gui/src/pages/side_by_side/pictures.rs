@@ -9,13 +9,14 @@
 
 use super::{
     COULD_NOT_PICS, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH, PIC_BROKEN, PIC_LOADING,
-    PIC_MISSING, PIC_NEW, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_ZOOM_HINT, PICS_RUNNING,
-    PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
+    PIC_MISSING, PIC_NEW, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_ZOOM_HINT, PICS_BUSY_TOAST,
+    PICS_RUNNING, PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
     TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS,
 };
 use crate::icons::Icon;
 use crate::pages::PageCx;
-use crate::pages::mods_test::{CANCEL_RUN, run_panel, search};
+use crate::pages::mods_test::{CANCEL_RUN, REASON_UNKNOWN, refused_reason, run_panel, search};
+use crate::pages::settings::Visits;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone, segmented};
 use eframe::egui::{self, RichText};
@@ -36,9 +37,6 @@ pub const BUDGET: u64 = 96 * 1024 * 1024;
 
 /// How many pictures are decoded at once.
 const DECODING: usize = 2;
-
-/// How often the folders of the sets are looked at again while the card is open.
-const RESCAN: Duration = Duration::from_secs(5);
 
 /// What the threads send back.
 enum Msg {
@@ -236,11 +234,14 @@ pub struct PicturesTab {
     pending: usize,
     /// The sets must be listed again.
     stale: bool,
-    last_scan: Option<Instant>,
+    /// Notices when the card is shown again: its folders are read then, not on a timer.
+    visits: Visits,
     loader: Loader,
     job: Option<JobId>,
     started: Option<Instant>,
     stopping: bool,
+    /// The profile the run under way takes pictures for, until it ends: the one the frame asked about, not the active one.
+    taken_for: Option<String>,
     /// Why the last run that takes pictures could not start or finish, until the next one starts.
     pub error: Option<String>,
     /// How many sets the card lists, for the page's header.
@@ -261,6 +262,12 @@ fn places_of(listed: &[Listed]) -> Vec<String> {
 /// "28 Nov · profile": how a set is named in the pickers.
 fn set_name(set: &PictureSet) -> String {
     format!("{} · {}", short_date(set.taken_at), set.variant)
+}
+
+/// The profile a press in a frame asks a run for: the frame's own, which the pickers above it may have set to a set of a
+/// profile other than the active one.
+fn asked_profile(entry: &Listed, clicked: bool) -> Option<String> {
+    clicked.then(|| entry.profile.clone())
 }
 
 /// The size of a picture of `aspect` (height over width) in a frame `width` wide and `room` high at most: it keeps its
@@ -306,8 +313,8 @@ impl PicturesTab {
         all
     }
 
-    /// Takes the listings that came back, and starts new ones when the profiles' folders changed, were never read, or are
-    /// due to be read again while the card is open.
+    /// Takes the listings that came back, and starts new ones when the profiles' folders changed, were never read, or
+    /// the card is shown again. Nothing is polled: the folders are not walked while the page sits open.
     fn sync(&mut self, ui: &egui::Ui, data: Option<&Path>, profiles: &[String]) {
         let scenes: Vec<PathBuf> = data.map_or_else(Vec::new, |d| {
             profiles.iter().map(|p| scene_folder(d, p)).collect()
@@ -323,17 +330,12 @@ impl PicturesTab {
                 self.found.insert(scene, sets);
             }
         }
-        let due = self.last_scan.is_none_or(|at| at.elapsed() >= RESCAN);
-        if !self.scenes.is_empty() {
-            if self.pending == 0 && (self.stale || due) {
-                for scene in &self.scenes {
-                    self.loader.scan(ui.ctx(), scene);
-                    self.pending += 1;
-                }
-                self.stale = false;
-                self.last_scan = Some(Instant::now());
+        if !self.scenes.is_empty() && self.pending == 0 && self.stale {
+            for scene in &self.scenes {
+                self.loader.scan(ui.ctx(), scene);
+                self.pending += 1;
             }
-            ui.ctx().request_repaint_after(RESCAN);
+            self.stale = false;
         }
     }
 
@@ -351,6 +353,7 @@ impl PicturesTab {
         self.job = None;
         self.started = None;
         if std::mem::take(&mut self.stopping) {
+            self.taken_for = None;
             self.stale = true;
             return;
         }
@@ -360,7 +363,11 @@ impl PicturesTab {
             .filter(|o| o.code == Some(0))
             .and_then(|o| parse_result(&o.stdout));
         if done.is_some() {
-            let name = cx.shell.active_profile.clone();
+            // The run names the profile it took pictures for: the frame that asked may show another one.
+            let name = self
+                .taken_for
+                .take()
+                .unwrap_or_else(|| cx.shell.active_profile.clone());
             cx.shell.toast(PIC_NEW.replace("{name}", &name));
             self.stale = true;
             self.error = None;
@@ -373,19 +380,22 @@ impl PicturesTab {
             || {
                 cx.jobs
                     .failure(id)
-                    .map_or_else(String::new, |f| f.what.clone())
+                    .map_or_else(|| REASON_UNKNOWN.to_owned(), |f| f.what.clone())
             },
             super::super::settings::failure_of,
         );
         self.error = Some(why);
+        self.taken_for = None;
     }
 
-    /// Starts the run that takes pictures of `profile` at `instance`.
+    /// Starts the run that takes pictures of `profile` at `instance`. A press that starts nothing says why.
     fn take(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>, profile: &str, instance: &str) {
         if self.job.is_some() {
+            cx.shell.toast(PICS_BUSY_TOAST);
             return;
         }
         let Some(data) = cx.jobs.data_folder() else {
+            cx.shell.toast(NO_DATA_FOLDER);
             return;
         };
         let out = new_run_folder(&scene_folder(&data, profile), now_secs());
@@ -399,10 +409,11 @@ impl PicturesTab {
                 self.job = Some(id);
                 self.started = Some(Instant::now());
                 self.stopping = false;
+                self.taken_for = Some(profile.to_owned());
                 self.error = None;
                 ui.ctx().request_repaint();
             }
-            Err(e) => self.error = Some(format!("{e:?}")),
+            Err(e) => self.error = Some(refused_reason(&e).to_owned()),
         }
     }
 
@@ -453,8 +464,11 @@ impl PicturesTab {
     pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let data = cx.jobs.data_folder();
         let profiles = cx.shell.profile_names.clone();
-        let profile = cx.shell.active_profile.clone();
         let instance = cx.shell.instance.clone();
+        // Shown again after another page: the folders may have changed while the card was away.
+        if self.visits.returned(ui.ctx()) {
+            self.stale = true;
+        }
         self.sync(ui, data.as_deref(), &profiles);
         let listed = self.listed(data.as_deref(), &profiles);
         self.count = listed.len();
@@ -485,12 +499,13 @@ impl PicturesTab {
         }
         let can_take = data.is_some() && instance.is_some() && cx.jobs.in_flight() == 0;
         let take = self.browser(ui, t, &listed, &profiles, &places, can_take);
-        if let (true, Some(instance)) = (take, instance) {
+        // The frame that asked carries its own profile: the active one is not always the one on screen.
+        if let (Some(profile), Some(instance)) = (take, instance) {
             self.take(ui, cx, &profile, &instance);
         }
     }
 
-    /// The place menu and the controls, then the pictures. Returns whether a missing picture asked for a run.
+    /// The place menu and the controls, then the pictures. Returns the profile of the frame that asked for a run.
     fn browser(
         &mut self,
         ui: &mut egui::Ui,
@@ -499,7 +514,7 @@ impl PicturesTab {
         profiles: &[String],
         places: &[String],
         can_take: bool,
-    ) -> bool {
+    ) -> Option<String> {
         let shown: Vec<String> = self
             .state
             .places_shown(places)
@@ -533,7 +548,7 @@ impl PicturesTab {
         }
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
         let Some(place) = self.state.place.clone() else {
-            return false;
+            return None;
         };
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(place_name(&place)).strong());
@@ -555,8 +570,8 @@ impl PicturesTab {
         self.pictures(ui, t, listed, profiles, &place, can_take)
     }
 
-    /// The picture of the place from set A and from set B (or from B alone). Returns whether a missing picture asked for a
-    /// run.
+    /// The picture of the place from set A and from set B (or from B alone). Returns the profile of the frame that asked
+    /// for a run.
     #[allow(clippy::too_many_arguments)]
     fn pictures(
         &mut self,
@@ -566,7 +581,7 @@ impl PicturesTab {
         profiles: &[String],
         place: &str,
         can_take: bool,
-    ) -> bool {
+    ) -> Option<String> {
         let both = self.state.compare == Compare::SideBySide && self.state.a.is_some();
         let gap = crate::layout::CARD_GAP;
         let width = if both {
@@ -582,7 +597,7 @@ impl PicturesTab {
         }
         picks.push(('B', self.state.b.clone()));
         let mut changed: Vec<(char, String)> = Vec::new();
-        let mut take = false;
+        let mut take: Option<String> = None;
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (which, key) in &picks {
@@ -597,7 +612,7 @@ impl PicturesTab {
                     egui::Layout::top_down(egui::Align::LEFT),
                     |ui| {
                         ui.set_width(width);
-                        take |= self.one(
+                        if let Some(profile) = self.one(
                             ui,
                             t,
                             (*which, entry),
@@ -605,7 +620,9 @@ impl PicturesTab {
                             (width, room),
                             (listed, profiles, can_take),
                             &mut changed,
-                        );
+                        ) {
+                            take = Some(profile);
+                        }
                     },
                 );
             }
@@ -620,8 +637,8 @@ impl PicturesTab {
         take
     }
 
-    /// One picture with its caption (the letter, the profile and the version) above it; returns whether the frame asked
-    /// for a run to take the picture it lacks.
+    /// One picture with its caption (the letter, the profile and the version) above it; returns the frame's profile when
+    /// it asked for a run to take the picture it lacks.
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     fn one(
         &mut self,
@@ -632,7 +649,7 @@ impl PicturesTab {
         (width, room): (f32, f32),
         (listed, profiles, can_take): (&[Listed], &[String], bool),
         changed: &mut Vec<(char, String)>,
-    ) -> bool {
+    ) -> Option<String> {
         let set = &entry.set;
         let single = self.state.compare == Compare::Single;
         let letter = if single { 'B' } else { which };
@@ -716,7 +733,7 @@ impl PicturesTab {
             .rect_filled(rect, widgets::sizes::ROW_RADIUS, t.sunk.color());
         let painter = ui.painter_at(rect);
         let view = self.state.view;
-        let mut take = false;
+        let mut take: Option<String> = None;
         if has {
             match self.loader.get(&file) {
                 Slot::Loading => {
@@ -768,13 +785,14 @@ impl PicturesTab {
             );
             if can_take {
                 inner.add_space(8.0);
-                take = widgets::button_icon(
+                let clicked = widgets::button_icon(
                     &mut inner,
                     ButtonKind::Ghost,
                     Some(Icon::Camera),
                     TAKE_PICTURES_OF_THIS,
                 )
                 .clicked();
+                take = asked_profile(entry, clicked);
             }
         }
         if response.has_focus() {
@@ -896,6 +914,23 @@ mod tests {
             folder: PathBuf::new(),
             places: vec![],
         })
+    }
+
+    #[test]
+    fn a_frame_takes_pictures_for_the_profile_it_shows() {
+        let entry = Listed {
+            key: "Other/x".into(),
+            profile: "Other".into(),
+            set: PictureSet {
+                id: "x".into(),
+                taken_at: 0,
+                variant: "Default".into(),
+                folder: PathBuf::new(),
+                places: vec![],
+            },
+        };
+        assert_eq!(asked_profile(&entry, true), Some("Other".to_owned()));
+        assert_eq!(asked_profile(&entry, false), None);
     }
 
     #[test]

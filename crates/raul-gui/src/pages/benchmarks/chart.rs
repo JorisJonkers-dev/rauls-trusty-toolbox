@@ -296,15 +296,16 @@ fn history(
         let spot = egui::pos2(x, plot.area.top() - 6.0);
         painter.circle_filled(spot, 4.5, t.info.color());
         let text = change.text();
+        // A marker says what changed; it does nothing when pressed, so it is not announced as a button.
         let response = ui.interact(
             egui::Rect::from_center_size(spot, egui::vec2(24.0, 24.0)),
             ui.scope_id().with(("setup-change", change.at)),
-            egui::Sense::click(),
+            egui::Sense::hover(),
         );
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Setup changed: {text}"))
+            egui::WidgetInfo::labeled(egui::Role::Label, true, format!("Setup changed: {text}"))
         });
-        if response.hovered() || response.has_focus() {
+        if response.hovered() {
             marker_hit = Some(format!("Setup changed: {text}"));
             painter.circle_stroke(spot, 8.0, egui::Stroke::new(1.5, t.text.color()));
         }

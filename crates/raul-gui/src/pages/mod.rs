@@ -96,6 +96,9 @@ pub struct ShellState {
     /// When the game that Home started began, while it runs: the top bar turns Play into Stop with the minutes,
     /// and the status bar says what is playing. Home sets and clears it.
     pub playing_since: Option<std::time::Instant>,
+    /// Set by Home while `raul run` starts the game and has not returned: the top bar's Play shows a disabled
+    /// "Starting…" instead of a Play that would do nothing (UI-RULES G3: a press is never silent).
+    pub starting_game: bool,
     /// Set by the top bar's Stop; Home asks the running game to end and clears it.
     pub stop_requested: bool,
     /// The LOD build that runs, so the status bar can say how far it is. The LOD page sets and clears it.

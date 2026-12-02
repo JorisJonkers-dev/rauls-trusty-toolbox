@@ -12,11 +12,12 @@
 
 use super::home::Mark;
 use super::mods_test::{
-    BUSY_REASON, CANCEL_RUN, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
+    BUSY_REASON, CANCEL_RUN, CANNOT_START, CANCELLED, COULD_NOT_RUN, CRASHED, Click, FINISHED,
     FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
-    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
-    STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
-    TESTING_NOW, TEXTS, card_header, fold_title, now_secs, run_panel,
+    NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY,
+    SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED,
+    STOPPED_IN, STOPPING_TEST, TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs,
+    refused_reason, run_panel,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
 use crate::icons::Icon;
@@ -154,7 +155,7 @@ impl StabilityPage {
                     Level::Error,
                     "00:00",
                     COULD_NOT_RUN,
-                    &format!("{e:?}"),
+                    refused_reason(&e),
                 ));
             }
         }
@@ -181,7 +182,9 @@ impl StabilityPage {
             let place = u32::try_from(job.done)
                 .unwrap_or(u32::MAX)
                 .saturating_add(1);
-            self.state.advance(place, minutes, 0);
+            // The job reports the place and the time, never the hitches: what the run counted stays, and a run that
+            // counted none does not have "hitches 0" put in its mouth.
+            self.state.advance_place(place, minutes);
         }
         if !cx.jobs.is_over(id) {
             if let Some(ctx) = ctx {
@@ -194,6 +197,9 @@ impl StabilityPage {
         self.refused = None;
         let setup = self.run_setup.take();
         if std::mem::take(&mut self.stopping) {
+            // The run was cancelled: the log says it ended, so no start stands without an end.
+            self.state
+                .push_log(LogLine::new(Level::Info, &clock(elapsed), CANCELLED, ""));
             return;
         }
         let at = now_secs();
@@ -216,7 +222,7 @@ impl StabilityPage {
                     || {
                         cx.jobs
                             .failure(id)
-                            .map_or_else(String::new, |f| f.what.clone())
+                            .map_or_else(|| REASON_UNKNOWN.to_owned(), |f| f.what.clone())
                     },
                     super::settings::failure_of,
                 );
@@ -369,6 +375,9 @@ impl StabilityPage {
                         let can = idle && any_on && has_instance;
                         let hover = if !has_instance {
                             NO_INSTANCE_HOVER
+                        } else if !any_on {
+                            // Disabled for a reason of its own, so the hover says that one.
+                            NO_MOD_HOVER
                         } else if !idle {
                             STABILITY_BUSY_HOVER
                         } else {
@@ -445,8 +454,20 @@ impl Page for StabilityPage {
     }
 
     fn state_line(&self) -> String {
-        let runs = self.state.log.iter().filter(|l| l.text == FINISHED).count();
-        format!("{runs} runs")
+        // Every way a run ends counts, so a crash or a start that was refused is not "0 runs" beside its own log line.
+        let stopped = STOPPED_IN
+            .split("{place}")
+            .next()
+            .unwrap_or(STOPPED_IN);
+        let runs = self
+            .state
+            .log
+            .iter()
+            .filter(|l| {
+                l.text == FINISHED || l.text == COULD_NOT_RUN || l.text.starts_with(stopped)
+            })
+            .count();
+        count(runs, "run")
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {

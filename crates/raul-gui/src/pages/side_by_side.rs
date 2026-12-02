@@ -30,6 +30,7 @@ crate::texts!(TEXTS {
     COULD_NOT_PICS = "The pictures could not be taken";
     STOPPING_PICS = "Stopping the pictures";
     PICS_RUNNING = "Taking pictures";
+    PICS_BUSY_TOAST = "Pictures are already being taken.";
     PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
     TAKE_PICTURES = "Take pictures";
     TAKE_PICTURES_HOVER = "Another test is running.";

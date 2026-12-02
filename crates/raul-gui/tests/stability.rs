@@ -406,6 +406,14 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     );
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
+    assert!(
+        h.query_by_label("1 run").is_some(),
+        "the header counts the run that stopped the game"
+    );
+    assert!(
+        h.query_by_label("0 runs").is_none(),
+        "a crash is a run, not none"
+    );
 }
 
 #[test]

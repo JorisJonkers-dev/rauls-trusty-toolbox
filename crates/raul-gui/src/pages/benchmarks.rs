@@ -9,7 +9,9 @@
 
 mod chart;
 
-use super::mods_test::{CANCEL_RUN, Click, card_header, count, run_panel};
+use super::mods_test::{
+    CANCEL_RUN, Click, REASON_UNKNOWN, card_header, count, refused_reason, run_panel,
+};
 use super::{Page, PageCx, Task};
 use crate::icons::Icon;
 use crate::theme::Tokens;
@@ -108,7 +110,7 @@ impl BenchmarksPage {
                 self.state.error = None;
                 ui.ctx().request_repaint();
             }
-            Err(e) => self.state.error = Some(format!("{e:?}")),
+            Err(e) => self.state.error = Some(refused_reason(&e).to_owned()),
         }
     }
 
@@ -117,6 +119,8 @@ impl BenchmarksPage {
         if let Some(id) = self.job {
             let _ = cx.jobs.cancel(id);
             self.stopping = true;
+            // The card stops counting the seconds and offers Run again, as the Stability tests card does.
+            self.state.running = false;
             cx.shell.status = Some(STOPPING_BENCH.to_owned());
         }
     }
@@ -152,7 +156,7 @@ impl BenchmarksPage {
             || {
                 cx.jobs
                     .failure(id)
-                    .map_or_else(String::new, |f| f.what.clone())
+                    .map_or_else(|| REASON_UNKNOWN.to_owned(), |f| f.what.clone())
             },
             super::settings::failure_of,
         );
