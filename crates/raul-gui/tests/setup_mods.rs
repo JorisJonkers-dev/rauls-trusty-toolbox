@@ -45,7 +45,22 @@ fn harness(name: &str) -> Harness<'static, App> {
             app
         });
     h.run_steps(12);
+    settle(&mut h);
     h
+}
+
+/// Runs frames until the jobs the step starts have ended and the page has taken their answers: the Nexus key is read,
+/// saved and checked off the UI thread, so a fixed count of frames races the job and would catch the row mid-flight
+/// (the status still being read, or the key still being saved).
+fn settle(h: &mut Harness<'static, App>) {
+    for _ in 0..4 {
+        h.run_steps(4);
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(30))
+        );
+    }
+    h.run_steps(4);
 }
 
 /// Types `key` into the masked Nexus key field, the way a person would: the field is clicked first.
@@ -98,7 +113,9 @@ fn save_is_off_until_a_key_is_typed_and_takes_the_key_when_pressed() {
         "Save is on once a key is typed"
     );
     h.get_by_label("Save").click();
-    h.run_steps(4);
+    // The key is taken out of the field at the press, and the row shows the save off the UI thread: wait for it, or
+    // the row is still saying it saves and has no Save to look at.
+    settle(&mut h);
     assert!(
         h.get_by_label("Save").accesskit_node().is_disabled(),
         "Save takes the key out of the field, so nothing is left to save"

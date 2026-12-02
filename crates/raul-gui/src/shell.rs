@@ -441,12 +441,15 @@ impl App {
         if self.shell.untested == Untested::Dismissed {
             self.untested_pinned = false;
         }
-        self.shell.untested =
-            if self.untested_pinned || self.pages.iter().any(|p| p.untested_setup()) {
-                Untested::Shown
-            } else {
-                Untested::Hidden
-            };
+        let running = self.shell.stability_running.is_some();
+        let untested = self.untested_pinned || self.pages.iter().any(|p| p.untested_setup());
+        // While a test runs every page says it is being tested, whatever the page's own read is doing: a page that
+        // reads again as it is drawn has not read its setup yet, and the banner must not blink off under the run.
+        self.shell.untested = if running || untested {
+            Untested::Shown
+        } else {
+            Untested::Hidden
+        };
     }
 
     /// Notices setup being left or shown: leaving it by any way but Go to Home is leaving on purpose, and the state file

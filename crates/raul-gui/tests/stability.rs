@@ -228,6 +228,14 @@ fn settle(h: &mut Harness<'static, App>) {
         h.key_press(eframe::egui::Key::Num1);
         h.run_steps(8);
     }
+    // The page under the wizard reads once it is shown, and a page starts a job again each time it is read again: run
+    // frames and wait for the jobs they start until a round starts none, so a click that starts the test finds no job
+    // in flight (a start is refused while one runs) and the shell has taken what the reads found.
+    for _ in 0..4 {
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
+        h.run_steps(8);
+    }
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
 }
 
 fn setup() -> Setup {

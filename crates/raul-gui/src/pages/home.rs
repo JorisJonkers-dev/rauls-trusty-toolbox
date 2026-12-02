@@ -915,20 +915,28 @@ impl Home {
                                 Some(Icon::User),
                                 &profile,
                             );
-                            match untested {
-                                Some(true) => widgets::tag_icon(
+                            match (untested, testing) {
+                                (Some(true), _) => widgets::tag_icon(
                                     ui,
                                     widgets::Tone::Ok,
                                     Some(Icon::Shield),
                                     TAG_STABLE,
                                 ),
-                                Some(false) => widgets::tag_icon(
+                                // A test runs: the card says so even while the mod list is read again, so no page
+                                // says the setup is untested under a run.
+                                (_, true) => widgets::tag_icon(
                                     ui,
                                     widgets::Tone::Warn,
                                     Some(Icon::Warn),
-                                    if testing { TESTING_NOW } else { TAG_UNTESTED },
+                                    TESTING_NOW,
                                 ),
-                                None => ui.label(""),
+                                (Some(false), false) => widgets::tag_icon(
+                                    ui,
+                                    widgets::Tone::Warn,
+                                    Some(Icon::Warn),
+                                    TAG_UNTESTED,
+                                ),
+                                (None, false) => ui.label(""),
                             };
                         });
                         ui.end_row();
