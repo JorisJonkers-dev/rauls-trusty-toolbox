@@ -48,6 +48,8 @@ crate::texts!(TEXTS {
     NO_TEST = "No test";
     STABLE = "Stable";
     NOT_TESTED = "Not tested";
+    CREATE_VERSION = "Create version…";
+    CREATE_VERSION_HOVER = "Saves the profile as it is now as a new version, under a name.";
 });
 
 crate::errors!(ERRORS {
@@ -331,27 +333,42 @@ fn set_bar(cx: &mut PageCx<'_>, listed: &Listed) {
 }
 
 /// The changes bar's state for a Profile read from `raul versions`: the changes against the current version, mod by
-/// mod. No bar when there is no version to compare with or nothing has changed.
+/// mod. A Profile with no version yet that holds anything is offered its first version (no "Save to", no "Discard").
+/// No bar when nothing has changed.
 pub fn bar_of(listed: &Listed) -> Option<Unsaved> {
-    let (Some(current), Some(live)) = (listed.current.as_ref(), listed.live.as_ref()) else {
-        return None;
-    };
-    if listed.changed != Some(true) || listed.changes().is_none_or(|c| c.is_empty()) {
-        return None;
+    let live = listed.live.as_ref()?;
+    match listed.current.as_ref() {
+        Some(_)
+            if listed.changed != Some(true) || listed.changes().is_none_or(|c| c.is_empty()) =>
+        {
+            None
+        }
+        None if live.snapshot() == Snapshot::default() => None,
+        _ => Some(offer(listed)),
     }
+}
+
+/// The changes dialog's state for `listed`, changed or not: the bar's, or the Versions page's "Create version…".
+pub fn offer(listed: &Listed) -> Unsaved {
     let current_snapshot = listed
         .current_contents
         .as_ref()
         .map_or_else(Snapshot::default, ContentsDoc::snapshot);
     let mut unsaved = Unsaved::new(
         listed.profile.clone(),
-        current.name.clone(),
+        listed
+            .current
+            .as_ref()
+            .map_or_else(String::new, |c| c.name.clone()),
         listed.versions.iter().map(|v| v.name.clone()).collect(),
         current_snapshot,
-        live.snapshot(),
+        listed
+            .live
+            .as_ref()
+            .map_or_else(Snapshot::default, ContentsDoc::snapshot),
     );
     unsaved.real = true;
-    Some(unsaved)
+    unsaved
 }
 
 /// The details of an opened version: what it lists and whether it passed a test (the demo's `.mdet`).
@@ -427,6 +444,35 @@ impl Page for ProfileVersions {
             Load::NoInstance => NO_INSTANCE.to_owned(),
             Load::Waiting => LOADING.to_owned(),
             Load::Failed(_) => LIST_FAILED.what.to_owned(),
+        }
+    }
+
+    /// "Create version…": the name step of the changes dialog, whether or not anything changed (the demo's
+    /// `vCreateNew`). Busy while the versions are read.
+    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let Load::Read(listed) = &self.load else {
+            widgets::bar_button(
+                ui,
+                false,
+                ButtonKind::Ghost,
+                Some(Icon::Plus),
+                CREATE_VERSION,
+            );
+            return;
+        };
+        if widgets::bar_button(
+            ui,
+            true,
+            ButtonKind::Ghost,
+            Some(Icon::Plus),
+            CREATE_VERSION,
+        )
+        .on_hover_text(CREATE_VERSION_HOVER)
+        .clicked()
+        {
+            let mut unsaved = offer(listed);
+            unsaved.open_name("");
+            cx.shell.unsaved = Some(unsaved);
         }
     }
 
