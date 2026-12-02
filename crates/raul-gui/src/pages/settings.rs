@@ -521,10 +521,11 @@ impl Settings {
                         cx.shell.status = Some(nexus_text(op, &status));
                     }
                     self.nexus.failed = None;
+                    let set = status.key_set();
                     self.nexus.status = Fetch::Ready(status);
                     // A saved key is checked as soon as it is in (the demo does): the account shows without a
                     // second click.
-                    if op == Op::Saving && status.key_set() {
+                    if op == Op::Saving && set {
                         self.start_nexus(cx, Op::Checking);
                     }
                 }
@@ -685,7 +686,7 @@ impl Settings {
                     cx.shell.go_to = Some(View::Flow(Flow::Ttw));
                 }
             }
-            None => {
+            Some(false) | None => {
                 let mut again = false;
                 Row {
                     title: LABEL_TTW_MOD,
@@ -748,8 +749,11 @@ impl Settings {
                             label: label_of(key),
                             hint: hint_of(key),
                             required: required(key),
-                            find: true,
-                            finding: self.pending.has(Job::Find(key)),
+                            find: if self.pending.has(Job::Find(key)) {
+                                Finding::Running
+                            } else {
+                                Finding::Can
+                            },
                             free: Free::Idle,
                             retry: false,
                         },
@@ -1169,14 +1173,24 @@ pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut boo
     });
 }
 
-/// What a path row shows: its label and hint, whether it is required, whether it offers Find, whether that Find
-/// runs, what it knows about the free space of its folder, and whether it offers a retry of that read.
+/// Whether a row offers Find, and whether that Find runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Finding {
+    /// The row does not offer Find.
+    No,
+    /// Find is offered and can be pressed.
+    Can,
+    /// Find is offered and runs; the row says so and the button waits.
+    Running,
+}
+
+/// What a path row shows: its label and hint, whether it is required, whether it offers Find (and whether that
+/// Find runs), what it knows about the free space of its folder, and whether it offers a retry of that read.
 struct PathRow<'a> {
     label: &'a str,
     hint: &'a str,
     required: bool,
-    find: bool,
-    finding: bool,
+    find: Finding,
     free: Free,
     retry: bool,
 }
@@ -1209,7 +1223,7 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
     }
     .show(ui, |ui| {
         let t = theme::display(ui.ctx()).tokens();
-        let (mark, word) = if row.finding {
+        let (mark, word) = if row.find == Finding::Running {
             (Mark::Working, MARK_LOOKING.to_owned())
         } else {
             match &f.save {
@@ -1228,8 +1242,8 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
         // The status has a fixed column (the demo's `min-width:110px`), so the buttons beside it do not move
         // when the word changes.
         status_cell(ui, &t, mark, &word);
-        if row.find {
-            let can = available(&detect_command()) && !row.finding;
+        if row.find != Finding::No {
+            let can = available(&detect_command()) && row.find == Finding::Can;
             let go = ui.add_enabled_ui(can, |ui| {
                 widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
             });
