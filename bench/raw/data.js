@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796178923176,
+  "lastUpdate": 1796190296148,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20334,6 +20334,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.250149,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b376c6630ef530309e57eeefad60b075b2ce2c5a",
+          "message": "fix(gui): progress bars stay determinate and the launcher's stability test starts (#892)\n\n* fix(gui): progress bars stay determinate and the launcher's stability test starts\n\nProgress bars flipped between the indeterminate sliding block and a filling\nbar while a job ran. A progress event without a total (a phase starting, a\nmessage-only line, a count of zero) overwrote the job's known total with\nnone, so the bar fell back to indeterminate until the next event with a total.\nThe job table now keeps the last known count and total when an event carries\nno total. A bar that has had a fraction stays determinate; indeterminate shows\nonly when no total is known yet.\n\nThe Play launcher's \"Run stability test\" sent the task to the Mods page, which\nignores it, so the click changed the page and nothing ran. It now opens the\nStability tests page, which starts the run.\n\nTests: a job table test for an event without a total keeping the fraction, and\nan integration test that starts the run from Home and expects the sweep and\nthe Stability tests page to show it.\n\n* fix(gui): a stability test that cannot start says why, and every page says when a test runs\n\nA start that did nothing was silent: with no Instance, or while another job\nran, the Stability tests page returned without a word. The page now shows a\nwarn card above the test with the reason, and the card clears when a run starts\nor the test ends.\n\nWhile a stability test runs, the untested-setup banner (Home, Installed, Load\norder and Stability tests), the Home status tag and the play check row said\n\"This version hasn't been tested yet\" or \"Not tested yet\". They now say the\nversion is being tested, with the run's progress in the banner. The running\nstate is one shared source on the shell (set by the Stability tests page every\nframe), so every page agrees. The demo's banner title follows the same rule.\n\nTests: a start with no Instance and a start while a job runs each show their\nreason and start nothing; a test held open shows the in-progress wording on\nStability tests, Home, Installed and Load order, and never the untested wording.",
+          "timestamp": "2026-12-02T06:42:59+01:00",
+          "tree_id": "82f9a15659c661a4f5264c96d3558a6d704304ac",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b376c6630ef530309e57eeefad60b075b2ce2c5a"
+        },
+        "date": 1796190294807,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.0176209999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 9.515218,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.470666,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.383476,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.176679,
             "unit": "ms"
           }
         ]
