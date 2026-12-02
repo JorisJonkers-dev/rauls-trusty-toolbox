@@ -53,6 +53,7 @@ crate::texts!(TEXTS {
     STATUS_STALE = "Out of date";
     STATUS_UNFINISHED = "Not finished";
     STATUS_STOPPING = "Stopping";
+    STOP_AGAIN = "Stop again";
     SUB_NEVER = "Far away looks flat until you build it.";
     SUB_MATCHES = "Matches your {n} active plugins.";
     SUB_MATCHES_ONE = "Matches your 1 active plugin.";
@@ -121,6 +122,7 @@ crate::texts!(TEXTS {
     APPLYING = "Applying…";
     MANAGE = "Manage in Installed";
     COST_UNKNOWN = "The cost is not known.";
+    LOD_BUSY = "The LOD is busy. Try again when it is done.";
     BUILD_NOT_NOW = "The LOD cannot be built right now.";
 });
 
@@ -310,7 +312,7 @@ impl Lod {
         // for a run there is nothing left to stop.
         if matches!(
             cx.jobs.table().get(id).map(|j| j.state),
-            Some(JobState::Cancelling) | Some(JobState::Finished(_))
+            Some(JobState::Cancelling | JobState::Finished(_))
         ) {
             return;
         }
@@ -340,7 +342,7 @@ impl Lod {
         self.estimate = None;
         self.built_preset = None;
         for job in REFRESH {
-            self.run(cx, *job);
+            self.run(cx, job);
         }
     }
 
@@ -355,6 +357,8 @@ impl Lod {
             return;
         };
         if self.state.busy() || self.applying_now() {
+            // Said, not dropped: a click that slips through in the frame a change starts.
+            cx.shell.status = Some(LOD_BUSY.to_owned());
             return;
         }
         self.queue = preset_commands(&instance, preset).into();
@@ -741,7 +745,7 @@ impl Lod {
                     ui.label(RichText::new(DETAIL_MODS).color(t.muted.color()));
                     ui.horizontal(|ui| {
                         ui.add(egui::Label::new(mods).wrap());
-                        if let Some(name) = &mod_name
+                        if mod_name.is_some()
                             && widgets::small_button_icon(
                                 ui,
                                 ButtonKind::Ghost,
@@ -843,6 +847,12 @@ impl Page for Lod {
                         STOP_COST,
                         STOP_ACTION,
                     ));
+                }
+            }
+            Phase::Stopping => {
+                // The run ends at its next safe point; until it does, the ask can be repeated.
+                if widgets::bar_button(ui, true, ButtonKind::Ghost, None, STOP_AGAIN).clicked() {
+                    self.stop(cx);
                 }
             }
             Phase::Planning | Phase::Planned if self.state.plan.is_some() => {
@@ -2314,5 +2324,64 @@ mod tests {
         );
         o.written.clear();
         assert_eq!(done_line(&o), DONE_STATUS, "no count anywhere, no number");
+    }
+
+    #[test]
+    fn a_stopping_run_names_its_state_and_keeps_a_way_to_ask_again() {
+        let mut state = planned(&["NorthRidge"]);
+        state.generating();
+        state.stopping();
+        assert_eq!(state.phase, Phase::Stopping);
+        let mut fixture = Fixture::new(
+            "lod-stopping",
+            Lod::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..state
+            }),
+        );
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(STOP_AGAIN).is_some(),
+            "a stopping run keeps a way to ask again"
+        );
+    }
+
+    #[test]
+    fn a_preset_click_while_a_quality_change_is_running_says_so() {
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        page.applying = Some(Preset::Balanced);
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Silent));
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.apply_preset(&mut cx, Preset::High);
+        assert_eq!(
+            cx.shell.status.as_deref(),
+            Some(LOD_BUSY),
+            "said, not dropped"
+        );
     }
 }

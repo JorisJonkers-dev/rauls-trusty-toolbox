@@ -1443,7 +1443,7 @@ mod tests {
             });
         h.run_steps(4);
         assert!(
-            h.query_by_label(TEXTURE_FAILED).is_some(),
+            h.query_by_label(TEXTURE_FAILED.what).is_some(),
             "the error stays while nothing succeeds"
         );
 
@@ -1472,7 +1472,7 @@ mod tests {
             "the settings were read"
         );
         assert!(
-            h.query_by_label(TEXTURE_FAILED).is_none(),
+            h.query_by_label(TEXTURE_FAILED.what).is_none(),
             "a read that works clears the last texture error"
         );
     }
@@ -1511,6 +1511,33 @@ mod tests {
         assert!(
             h.query_by_label(PREFS_NOT_SAVED).is_some(),
             "the preference that could not be saved is noted"
+        );
+    }
+
+    #[test]
+    fn a_save_does_not_start_while_the_shell_moved_to_another_instance() {
+        let exec = Arc::new(Recording::default());
+        let mut page = LodSettings::with(State::loaded(INSTANCE, doc(&[])));
+        if let Some(f) = page.state.field_mut("threads") {
+            "4".clone_into(&mut f.draft);
+        }
+        let mut shell = crate::pages::ShellState {
+            instance: Some("/users/player/raul-storage/other".to_owned()),
+            ..crate::pages::ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(exec.clone());
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.save(&mut cx, 0, INSTANCE);
+        assert!(
+            exec.calls.lock().unwrap().is_empty(),
+            "the save would land in the old Instance, so it did not start"
         );
     }
 }
