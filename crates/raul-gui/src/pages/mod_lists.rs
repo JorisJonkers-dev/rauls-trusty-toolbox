@@ -1009,12 +1009,8 @@ impl ModLists {
 
     /// When the download folders of the person and of the Instance last changed, as the folders say.
     fn folder_marks(cx: &PageCx<'_>) -> Vec<Option<std::time::SystemTime>> {
-        let mut folders: Vec<std::path::PathBuf> = cx
-            .shell
-            .home
-            .iter()
-            .map(|h| h.join("Downloads"))
-            .collect();
+        let mut folders: Vec<std::path::PathBuf> =
+            cx.shell.home.iter().map(|h| h.join("Downloads")).collect();
         if let Some(instance) = &cx.shell.instance {
             folders.push(std::path::Path::new(instance).join("downloads"));
         }
@@ -1108,10 +1104,7 @@ impl ModLists {
         if self.fixed || cx.shell.nexus_key.is_some() || self.pending.has(Job::Key) {
             return;
         }
-        if let Ok(id) = cx
-            .jobs
-            .start_nexus(raul_ui_service::nexus::NexusOp::Status)
-        {
+        if let Ok(id) = cx.jobs.start_nexus(raul_ui_service::nexus::NexusOp::Status) {
             self.pending.add(Job::Key, id);
         }
     }
@@ -1555,7 +1548,11 @@ impl ModLists {
                 match add.check.clone() {
                     None => {
                         let ready = !add.link.trim().is_empty() && !add.checking;
-                        let label = if add.checking { ML_CHECKING_BUTTON } else { ML_CHECK };
+                        let label = if add.checking {
+                            ML_CHECKING_BUTTON
+                        } else {
+                            ML_CHECK
+                        };
                         ui.add_enabled_ui(ready, |ui| {
                             if widgets::button(ui, ButtonKind::Primary, label).clicked() {
                                 action = Some(NexusAct::Check);
@@ -1566,7 +1563,11 @@ impl ModLists {
                         let name_ok = !add.new_profile
                             || validate_name(&add.profile_name, &names, None).is_ok();
                         let ready = name_ok && !add.saving && (!c.needs_ttw || ttw_ready);
-                        let label = if add.saving { ML_ADDING } else { ML_ADD_COLLECTION };
+                        let label = if add.saving {
+                            ML_ADDING
+                        } else {
+                            ML_ADD_COLLECTION
+                        };
                         ui.add_enabled_ui(ready, |ui| {
                             if widgets::button(ui, ButtonKind::Primary, label).clicked() {
                                 action = Some(NexusAct::Add);
@@ -1801,9 +1802,7 @@ impl ModLists {
                             .strong(),
                     ));
                     if let Some(d) = &doc.description {
-                        ui.add(
-                            egui::Label::new(RichText::new(d).color(t.muted.color())).wrap(),
-                        );
+                        ui.add(egui::Label::new(RichText::new(d).color(t.muted.color())).wrap());
                     }
                     // The tags have a row of their own under the name and the description (the demo's header), so
                     // they wrap instead of sitting on the words.
@@ -3610,7 +3609,8 @@ mod tests {
     #[test]
     #[ignore = "writes pictures for a review"]
     fn render_the_collections_plan_for_review() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/collections-review");
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/collections-review");
         std::fs::create_dir_all(&dir).unwrap();
         for (width, name) in [(1280.0, "wide"), (640.0, "narrow")] {
             let exec = Arc::new(Canned::new(ok("{}")));
@@ -3630,14 +3630,20 @@ mod tests {
     fn a_wait_runs_out_after_its_ten_minutes_and_not_before() {
         let mut page = ModLists::default();
         page.begin_wait("alpha", 100.0);
-        assert_eq!(page.expire_waits(100.0 + WAIT_FOR - 1.0), Vec::<String>::new());
+        assert_eq!(
+            page.expire_waits(100.0 + WAIT_FOR - 1.0),
+            Vec::<String>::new()
+        );
         assert_eq!(page.expire_waits(100.0 + WAIT_FOR), ["alpha".to_owned()]);
         assert_eq!(page.state.waiting, Vec::<String>::new());
         assert_eq!(page.state.timed_out, ["alpha".to_owned()]);
         // A Retry starts the wait from the time it is pressed, and takes the mark of the time-out away.
         page.begin_wait("alpha", 1000.0);
         assert_eq!(page.state.timed_out, Vec::<String>::new());
-        assert_eq!(page.expire_waits(1000.0 + WAIT_FOR - 1.0), Vec::<String>::new());
+        assert_eq!(
+            page.expire_waits(1000.0 + WAIT_FOR - 1.0),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -3652,7 +3658,10 @@ mod tests {
         // A search opens every section, so the mod of no group is there to be found.
         h.get_by_role(egui::Role::TextInput).type_text("Tool");
         h.run_steps(3);
-        assert!(h.query_by_label_contains("Tool").is_some(), "no mod is dropped");
+        assert!(
+            h.query_by_label_contains("Tool").is_some(),
+            "no mod is dropped"
+        );
         // A group the list gives no mods to is not a section: it would only say "0 of 0".
         assert!(h.query_by_label("Nothing here").is_none());
         assert!(h.query_by_label("0 of 0 present").is_none());
@@ -3671,7 +3680,10 @@ mod tests {
         }
         struct NoKeyring;
         impl raul_core::nexus::key::KeyStore for NoKeyring {
-            fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::key::KeyError> {
+            fn get(
+                &self,
+            ) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::key::KeyError>
+            {
                 Ok(None)
             }
             fn set(
@@ -3758,7 +3770,10 @@ mod tests {
                     .query_by_label_contains(tag)
                     .unwrap_or_else(|| panic!("{tag} is on the page at {width} points"))
                     .rect();
-                assert!(!t.intersects(d) && !t.intersects(n), "{tag} {t:?} at {width} points");
+                assert!(
+                    !t.intersects(d) && !t.intersects(n),
+                    "{tag} {t:?} at {width} points"
+                );
             }
         }
     }
@@ -3773,13 +3788,21 @@ mod tests {
         h.get_by_label("Download 2 mods").click();
         h.run_steps(3);
         assert!(
-            h.get_by_label(ML_DOWNLOADING).accesskit_node().is_disabled(),
+            h.get_by_label(ML_DOWNLOADING)
+                .accesskit_node()
+                .is_disabled(),
             "the button is busy and cannot be pressed again"
         );
-        assert!(h.query_by_label(&ML_DOWNLOADING_TITLE.replace("{n}", "2")).is_some());
+        assert!(
+            h.query_by_label(&ML_DOWNLOADING_TITLE.replace("{n}", "2"))
+                .is_some()
+        );
         gate.release();
         settle(&mut h);
-        assert!(h.query_by_label("Download 2 mods").is_some(), "the job answered");
+        assert!(
+            h.query_by_label("Download 2 mods").is_some(),
+            "the job answered"
+        );
     }
 
     #[test]
@@ -3796,7 +3819,11 @@ mod tests {
             .type_text("https://www.nexusmods.com/newvegas/collections/tiny-one");
         h.get_by_label(ML_CHECK).click();
         h.run_steps(3);
-        assert!(h.get_by_label(ML_CHECKING_BUTTON).accesskit_node().is_disabled());
+        assert!(
+            h.get_by_label(ML_CHECKING_BUTTON)
+                .accesskit_node()
+                .is_disabled()
+        );
         gate.release();
         settle(&mut h);
         assert!(h.query_by_label(ML_CHECK).is_none(), "the check answered");
@@ -3812,7 +3839,10 @@ mod tests {
             "a key that is saved is not asked for again"
         );
         let download = h.get_by_label("Download 2 mods");
-        assert!(!download.accesskit_node().is_disabled(), "a Premium key downloads");
+        assert!(
+            !download.accesskit_node().is_disabled(),
+            "a Premium key downloads"
+        );
         download.click();
         settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
@@ -3833,13 +3863,27 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_keyed(&exec, 1280.0, KEY_NONE);
         open_tiny(&mut h);
-        assert!(h.get_by_label("Download 2 mods").accesskit_node().is_disabled());
-        assert!(h.query_by_label(ML_NEXUS_TITLE).is_some(), "the reason is on the page");
+        assert!(
+            h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
+        assert!(
+            h.query_by_label(ML_NEXUS_TITLE).is_some(),
+            "the reason is on the page"
+        );
         assert!(
             h.query_by_label(ML_NOT_NOW).is_none(),
             "the reason has no Not now to put it away"
         );
-        assert!(!exec.calls.lock().unwrap().join("\n").contains("modlist fill"));
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .join("\n")
+                .contains("modlist fill")
+        );
     }
 
     #[test]
@@ -3847,7 +3891,11 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_keyed(&exec, 1280.0, KEY_FREE);
         open_tiny(&mut h);
-        assert!(h.get_by_label("Download 2 mods").accesskit_node().is_disabled());
+        assert!(
+            h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
         assert!(h.query_by_label(ML_KEY_FREE_TITLE).is_some());
         assert!(h.query_by_label(ML_NOT_NOW).is_none());
     }
@@ -3877,9 +3925,19 @@ mod tests {
         h.run_steps(2400);
         settle(&mut h);
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none(), "the wait stops");
-        assert!(h.query_by_label(ML_NOT_FOUND_YET).is_some(), "the row says it ran out");
-        assert!(h.query_by_label_contains("No file came in for 10 minutes").is_some());
-        assert_eq!(looks(&exec), first, "nothing changed in the folders, so nothing is read again");
+        assert!(
+            h.query_by_label(ML_NOT_FOUND_YET).is_some(),
+            "the row says it ran out"
+        );
+        assert!(
+            h.query_by_label_contains("No file came in for 10 minutes")
+                .is_some()
+        );
+        assert_eq!(
+            looks(&exec),
+            first,
+            "nothing changed in the folders, so nothing is read again"
+        );
         // Retry waits for the file again and looks once more.
         h.get_by_label(ML_RETRY).click();
         settle(&mut h);
@@ -3889,7 +3947,10 @@ mod tests {
         h.get_by_label(ML_STOP_WATCHING).click();
         // A toast lasts 3.5 seconds of the clock, so it is looked for before the frames of a settle pass it.
         h.run_steps(2);
-        assert!(h.query_by_label(ML_STOPPED_WATCHING).is_some(), "the cancel says what it did");
+        assert!(
+            h.query_by_label(ML_STOPPED_WATCHING).is_some(),
+            "the cancel says what it did"
+        );
         settle(&mut h);
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none());
         assert!(h.query_by_label(ML_NOT_FOUND_YET).is_none());
