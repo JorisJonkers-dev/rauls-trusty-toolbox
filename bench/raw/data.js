@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796190296148,
+  "lastUpdate": 1796194714657,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20383,6 +20383,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.176679,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ce3bc32a1dc7648aec731fc171224538f80e89b3",
+          "message": "fix(gui): Load order says when it is sorted, and versions can be made from every page (#897)\n\n* fix(gui): Load order says when it is sorted, and versions can be made from every page\n\n- Load order: a list with nothing out of order says \"sorted\" and keeps Sort a quiet button, as the\n  demo does; Sort is the primary action only when something is out of order.\n- The shell reads the Profile's versions at start and after every job that wrote something, so the\n  changes bar shows on every page as soon as the Profile differs from its current version. Before,\n  only the Versions page set it.\n- A Profile with no version yet is offered its first one; the changes dialog then offers only\n  Create new version (no Save to, no Discard).\n- The Versions page has Create version… (demo first: the same button and action in the demo).\n\n* fix(gui): fixtures keep their versions, and clippy's map_or_else\n\nA fixture's shell state is given, so the shell's read of the Profile's versions does not replace\nthe changes bar a fixture sets, as the Instance lookup already does not. clippy's pedantic\nmap_unwrap_or in offer().",
+          "timestamp": "2026-12-02T07:55:59+01:00",
+          "tree_id": "0905b6759d7786ddffcbf9acece2bea724549922",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ce3bc32a1dc7648aec731fc171224538f80e89b3"
+        },
+        "date": 1796194713263,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.618015,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.383591,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.444363,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.169632,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.205297999999999,
             "unit": "ms"
           }
         ]
