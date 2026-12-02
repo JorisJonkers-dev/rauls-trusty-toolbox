@@ -471,17 +471,21 @@ impl Ttw {
     }
 
     /// Takes in a package the watch found: it is offered as the one found and saved at once, as if the user had
-    /// pressed "Use this file".
+    /// pressed "Use this file". A watch thread that is gone (it died) is not waited for either (B38's rule).
     fn take_watch(&mut self, cx: &mut PageCx<'_>) {
         let Some(watch) = &self.watch else {
             return;
         };
-        if let Ok(answer) = watch.found.try_recv() {
-            self.watch = None;
-            let info = answer;
-            let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
-            self.state.searched_package(&folder, Some(&info));
-            self.use_found(cx);
+        match watch.found.try_recv() {
+            Ok(answer) => {
+                self.watch = None;
+                let info = answer;
+                let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
+                self.state.searched_package(&folder, Some(&info));
+                self.use_found(cx);
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.watch = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
     }
 
@@ -2568,6 +2572,36 @@ mod tests {
             "a search thread that died counts as nothing found"
         );
         assert!(page.search.is_none());
+    }
+
+    /// A watch whose thread is gone (it died) is not waited for either: the row stops saying the folder is watched
+    /// (B38's rule, for the watch).
+    #[test]
+    fn a_watch_that_ends_without_an_answer_is_not_waited_for_forever() {
+        let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
+        let (tx, rx) = std::sync::mpsc::channel::<PackageInfo>();
+        drop(tx);
+        page.watch = Some(Watch {
+            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            found: rx,
+        });
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Recording::default()));
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.take_watch(&mut cx);
+        assert!(page.watch.is_none(), "the dead watch is dropped");
+        assert!(
+            !page.state.busy(),
+            "nothing is on its way, so the row is not waiting"
+        );
     }
 
     #[test]

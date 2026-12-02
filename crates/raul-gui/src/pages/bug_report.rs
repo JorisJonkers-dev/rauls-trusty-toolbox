@@ -217,7 +217,10 @@ impl BugReport {
             selected: false,
         }
         .show(ui, |ui| {
-            widgets::switch(ui, &mut hide, HIDE);
+            // Read-only while the save dialog is open, so the form cannot change under the answer (B49).
+            ui.add_enabled_ui(!asking, |ui| {
+                widgets::switch(ui, &mut hide, HIDE);
+            });
         });
         self.hide = hide;
         ui.add_space(14.0);

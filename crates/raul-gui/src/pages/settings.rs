@@ -2514,7 +2514,7 @@ mod tests {
     fn check_window(
         keyring: Arc<Memory>,
         name: &str,
-        transport: Arc<dyn raul_core::nexus::Transport>,
+        transport: Arc<dyn raul_core::nexus::Transport + Send + Sync>,
     ) -> (egui_kittest::Harness<'static, App>, std::path::PathBuf) {
         let dir =
             std::env::temp_dir().join(format!("raul-gui-nexus-{name}-{}", std::process::id()));
@@ -2783,7 +2783,7 @@ mod tests {
     }
 
     /// The `full` fixture on a window of its own, reading through `exec` and answering the picker with `picker`.
-    fn reads_window<E: Exec + 'static>(
+    fn reads_window<E: Exec + 'static + Send + Sync>(
         exec: &Arc<E>,
         picker: crate::picker::Picker,
     ) -> Harness<'static, App> {
@@ -3116,12 +3116,12 @@ mod tests {
     fn a_refused_or_unreachable_check_is_not_a_success() {
         for (transport, toast, why) in [
             (
-                Arc::new(Refused) as Arc<dyn raul_core::nexus::Transport>,
+                Arc::new(Refused) as Arc<dyn raul_core::nexus::Transport + Send + Sync>,
                 NEXUS_REFUSED_TOAST,
                 NEXUS_REFUSED_ROW,
             ),
             (
-                Arc::new(Down) as Arc<dyn raul_core::nexus::Transport>,
+                Arc::new(Down) as Arc<dyn raul_core::nexus::Transport + Send + Sync>,
                 NEXUS_OFFLINE_TOAST,
                 NEXUS_OFFLINE_ROW,
             ),
@@ -3258,7 +3258,7 @@ mod tests {
     #[test]
     fn the_status_column_is_fixed_so_the_buttons_do_not_move_between_rows() {
         use egui_kittest::kittest::NodeT;
-        let mut h = window("partial");
+        let h = window("partial");
         let x1s: Vec<f64> = h
             .query_all_by_label(BROWSE)
             .filter_map(|b| b.accesskit_node().raw_bounds().map(|r| r.x1))
@@ -3273,9 +3273,14 @@ mod tests {
 
     #[test]
     fn a_failed_update_check_setting_is_said_and_can_be_read_again() {
-        struct Broken;
+        use egui_kittest::kittest::NodeT;
+        /// Records every call, so the retry can be counted (B35: the setting can be read again).
+        struct Broken {
+            calls: Mutex<Vec<Vec<String>>>,
+        }
         impl Exec for Broken {
             fn run(&self, args: &[String]) -> Result<Output, String> {
+                self.calls.lock().unwrap().push(args.to_vec());
                 if args.first().map(String::as_str) == Some("update") {
                     return Ok(Output {
                         code: Some(1),
@@ -3313,20 +3318,33 @@ mod tests {
 
     #[test]
     fn a_failed_write_of_the_update_check_says_so_instead_of_flipping_back_silently() {
-        struct BrokenWrite;
+        /// Records every call (B35). The read of the setting goes through; only the write is refused.
+        struct BrokenWrite {
+            calls: Mutex<Vec<Vec<String>>>,
+        }
         impl Exec for BrokenWrite {
             fn run(&self, args: &[String]) -> Result<Output, String> {
-                if args.get(2).map(String::as_str) == Some("off") {
+                self.calls.lock().unwrap().push(args.to_vec());
+                if args.first().map(String::as_str) == Some("update") {
+                    if args.len() > 2 {
+                        return Ok(Output {
+                            code: Some(1),
+                            stdout: String::new(),
+                            stderr: "the setting file is read only".to_owned(),
+                        });
+                    }
                     return Ok(Output {
-                        code: Some(1),
-                        stdout: String::new(),
-                        stderr: "the setting file is read only".to_owned(),
+                        code: Some(0),
+                        stdout: "update check at start: on\n".to_owned(),
+                        stderr: String::new(),
                     });
                 }
                 Reads::default().run(args)
             }
         }
-        let exec = Arc::new(BrokenWrite);
+        let exec = Arc::new(BrokenWrite {
+            calls: Mutex::new(Vec::new()),
+        });
         let mut h = reads_window(&exec, crate::picker::Picker::default());
         expand(&mut h, SECTION_UPDATES);
         until(&mut h, |_| called_failing_write(&exec));
@@ -3337,7 +3355,7 @@ mod tests {
         });
     }
 
-    fn called_failing_write(exec: &Arc<impl Exec>) -> bool {
+    fn called_failing_write(exec: &Arc<BrokenWrite>) -> bool {
         exec.calls
             .lock()
             .unwrap()

@@ -327,7 +327,7 @@ fn elided(ui: &egui::Ui, text: &str, width: f32, font: egui::FontId) -> String {
     }
     let fits = |candidate: &str| {
         ui.painter()
-            .layout_no_wrap(candidate.to_owned(), font, egui::Color32::WHITE)
+            .layout_no_wrap(candidate.to_owned(), font.clone(), egui::Color32::WHITE)
             .size()
             .x
             <= width

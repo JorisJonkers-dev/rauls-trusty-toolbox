@@ -1718,10 +1718,28 @@ mod tests {
                 repaint: None,
             };
             page.load(&mut cx, "instance-a");
-            assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        }
+        assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
             // The Instance changed while the first read was on its way; the page reads the new one too.
             page.load(&mut cx, "instance-b");
-            assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        }
+        assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
             page.take_answers(&mut cx);
         }
         assert_eq!(
