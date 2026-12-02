@@ -189,6 +189,9 @@ pub struct Home {
     /// Why the mod list could not be read, once a read was asked for and failed: the Mods row says it instead of
     /// vanishing, and the TTW row stops calling what it has not read "Not installed".
     mods_error: Option<String>,
+    /// Why the generated LOD could not be read, once a read was asked for and failed: the LOD row says it instead of
+    /// a "Not checked" that a read nobody asked for says too.
+    lod_error: Option<String>,
 }
 
 /// The wait for the end of a game that was started from Home.
@@ -304,14 +307,16 @@ impl Home {
         self.state.lod_generated = None;
         self.mod_list = None;
         self.mods_error = None;
+        self.lod_error = None;
         match start(cx, &list_command(instance)) {
             Ok(id) => self.pending.add(Job::Mods, id),
             // A read that could not even be asked for is a read that failed, and the Mods row says so.
             Err(e) => self.mods_error = Some(e.what.to_owned()),
         }
-        // The LOD row reads "Not checked" until a list says otherwise, which is true whether or not this was asked for.
-        if let Ok(id) = start(cx, &generated_command(instance)) {
-            self.pending.add(Job::Generated, id);
+        match start(cx, &generated_command(instance)) {
+            Ok(id) => self.pending.add(Job::Generated, id),
+            // As with the mod list: the LOD row says the read failed rather than leaving "Not checked" to mean both.
+            Err(e) => self.lod_error = Some(e.what.to_owned()),
         }
     }
 
@@ -367,10 +372,20 @@ impl Home {
                     }
                 }
                 Job::Generated => {
-                    if let Ok(out) = &result
-                        && let Ok(g) = parse_generated(&out.stdout)
-                    {
-                        self.state.lod_generated = Some(!g.mods.is_empty());
+                    // An answer that said no is a failed read, not an empty LOD: the LOD row says so.
+                    let read = match &result {
+                        Ok(out) if out.code == Some(0) => {
+                            parse_generated(&out.stdout).map_err(|_| failure_of(out))
+                        }
+                        Ok(out) => Err(failure_of(out)),
+                        Err(why) => Err(why.clone()),
+                    };
+                    match read {
+                        Ok(g) => {
+                            self.state.lod_generated = Some(!g.mods.is_empty());
+                            self.lod_error = None;
+                        }
+                        Err(why) => self.lod_error = Some(why),
                     }
                 }
                 Job::Revert => self.reverted(cx, &result),
@@ -1272,25 +1287,8 @@ impl Home {
                         cx.shell.go_to = Some(View::Page(PageId::Versions));
                     }
                 }
-                // A mod list that could not be read says nothing about TTW: the row says it was not read, instead of
-                // claiming the Mod is not installed.
-                let unread = self.mods_error.is_some() && row.id == RowId::Ttw;
-                let m = if unread {
-                    Mark::Unset
-                } else {
-                    mark_of(row.level)
-                };
-                let detail = if unread {
-                    self.mods_error.clone().unwrap_or_default()
-                } else {
-                    row_detail(row)
-                };
-                let word = if unread {
-                    MARK_NOT_CHECKED.to_owned()
-                } else {
-                    self.out_of_order_word(row)
-                        .unwrap_or_else(|| mark_word(row).to_owned())
-                };
+                // A read that failed says so on its own row, instead of the mark of a read nobody asked for.
+                let (m, detail, word) = self.row_view(row);
                 let clicked = widgets::Row {
                     title: row_title(row.id),
                     sub: None,
@@ -1299,13 +1297,13 @@ impl Home {
                 .show(ui, |ui| {
                     chevron(ui, &t);
                     ui.label(
-                        RichText::new(&word)
+                        RichText::new(word.as_str())
                             .color(m.colour(&t))
                             .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                     );
                     icon(ui, &t, m);
                 })
-                .on_hover_text(&detail)
+                .on_hover_text(detail.as_str())
                 .clicked();
                 if clicked {
                     cx.shell.go_to = Some(row.id.home());
@@ -1321,13 +1319,13 @@ impl Home {
                     .show(ui, |ui| {
                         chevron(ui, &t);
                         ui.label(
-                            RichText::new(word)
+                            RichText::new(word.as_str())
                                 .color(m.colour(&t))
                                 .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                         );
                         icon(ui, &t, m);
                     })
-                    .on_hover_text(&sub)
+                    .on_hover_text(sub.as_str())
                     .clicked();
                     if clicked {
                         cx.shell.go_to = Some(View::Page(PageId::Mods));
@@ -1442,6 +1440,29 @@ impl Home {
             checks::Level::Fail => (Mark::Problem, check.reason),
         };
         Some((sub, m, word))
+    }
+
+    /// A readiness row's mark, hover detail and status word, as the Setup card draws them. A read that failed says so
+    /// on its own row: the LOD row would otherwise say "Not checked", which is what a read nobody asked for says too.
+    fn row_view(&self, row: &Row) -> (Mark, String, String) {
+        let failed = if row.id == RowId::Lod {
+            self.lod_error.as_deref()
+        } else {
+            None
+        };
+        if let Some(why) = failed {
+            return (Mark::Warning, why.to_owned(), WHY_UNREADABLE.to_owned());
+        }
+        // A mod list that could not be read says nothing about TTW: the row says it was not read, instead of claiming
+        // the Mod is not installed.
+        if row.id == RowId::Ttw && self.mods_error.is_some() {
+            let detail = self.mods_error.clone().unwrap_or_default();
+            return (Mark::Unset, detail, MARK_NOT_CHECKED.to_owned());
+        }
+        let word = self
+            .out_of_order_word(row)
+            .unwrap_or_else(|| mark_word(row).to_owned());
+        (mark_of(row.level), row_detail(row), word)
     }
 
     /// "N out of order" for the Load order row when the checks say so.
@@ -2928,6 +2949,34 @@ mod tests {
             h.query_all_by_label(MARK_NOT_CHECKED).count() >= 1,
             "the TTW row does not call what it has not read Not installed"
         );
+    }
+
+    #[test]
+    fn a_generated_lod_read_that_failed_says_so_on_its_row() {
+        // The generated LOD could not be read: the LOD row says that, instead of a "Not checked" that a read nobody
+        // asked for says as well (A53).
+        let mut home = ready_home(&[("A", true)]);
+        home.lod_error = Some("the generated LOD could not be read".to_owned());
+        let lod = |home: &Home| {
+            home.state
+                .rows()
+                .into_iter()
+                .find(|r| r.id == RowId::Lod)
+                .unwrap()
+        };
+        let (m, detail, word) = home.row_view(&lod(&home));
+        assert_eq!(m, Mark::Warning);
+        assert_eq!(detail, "the generated LOD could not be read");
+        assert_eq!(word, WHY_UNREADABLE);
+        let h = show_home(home);
+        let said = h.query_all_by_label(WHY_UNREADABLE).count();
+        assert_eq!(said, 1, "the LOD row says the read failed");
+        // With nothing wrong, the row stays the one its own page answers for.
+        let plain = ready_home(&[("A", true)]);
+        let (m, detail, word) = plain.row_view(&lod(&plain));
+        assert_eq!(m, Mark::Unset);
+        assert_eq!(detail, DETAIL_LOD);
+        assert_eq!(word, MARK_NOT_CHECKED);
     }
 
     #[test]

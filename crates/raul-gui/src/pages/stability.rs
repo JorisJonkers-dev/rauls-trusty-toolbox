@@ -455,10 +455,7 @@ impl Page for StabilityPage {
 
     fn state_line(&self) -> String {
         // Every way a run ends counts, so a crash or a start that was refused is not "0 runs" beside its own log line.
-        let stopped = STOPPED_IN
-            .split("{place}")
-            .next()
-            .unwrap_or(STOPPED_IN);
+        let stopped = STOPPED_IN.strip_suffix("{place}").unwrap_or(STOPPED_IN);
         let runs = self
             .state
             .log
