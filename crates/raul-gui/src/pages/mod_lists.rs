@@ -4674,8 +4674,10 @@ mod tests {
     fn a_download_without_an_open_list_or_an_instance_starts_nothing() {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut jobs = Jobs::new(exec.clone());
-        let mut shell = crate::pages::ShellState::default();
-        shell.instance = Some(INSTANCE.to_owned());
+        let shell = crate::pages::ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..crate::pages::ShellState::default()
+        };
         let mut dialogs = crate::dialog::Dialogs::default();
         let tokens = crate::theme::DARK;
         let mut page = ModLists::default();
