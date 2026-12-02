@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796194714657,
+  "lastUpdate": 1796202429468,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20432,6 +20432,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.205297999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90b0dbd256bb0ca70fc4073e16c571acccaeb9a7",
+          "message": "fix(gui): the setup wizard's Mods step lists the mods and shows a saved Nexus key (#893)\n\n* fix(gui): the setup wizard's Mods step lists the mods and shows a saved Nexus key\n\nThe Mods step showed only the four counts of the collection. It now lists\nevery mod of the collection with its state, with the search and filter, drawn\nby the same list the Collections page uses (the plan view is shared, not\ncopied).\n\nAfter a Nexus key is saved, the step showed an empty key field, so it looked\nas if the key was not saved. A saved key now shows the mask with Replace and\nRemove…, and the account is checked at once, as on the Settings page. The\nmask, Remove confirmation and account rows are shared with the Settings page.\n\nThe key field now takes the room left in the row and the buttons sit at its\nright end, as in the demo. A narrow window still stacks the words above the\ncontrols.\n\nChecked: the setup, Settings and Collections unit tests pass, clippy passes\nwith warnings as errors on the GUI workspace, and the demo's lists and flows\ntests pass with 0 failed checks.\n\n* fix(gui): a failed read of the list of Mods no longer fails the setup Mods step\n\nThe Mods step read the list and the plan beside the dry run, and a failed read of either, or a dry-run\nanswer that is not an install document, marked the whole step as failed: Install and Next were lost.\nThe list is extra to the step: its failure now shows as a line under the tiles and stops nothing.\nThe setup journey tests accept the two read-only modlist calls (show, plan) the step now makes.\n\n* fix(gui): the tests wait for the jobs a page starts, and the banner stays up while a test runs\n\nThe setup Mods step and the pages under it start reads off the UI thread, so a fixed count of frames\nraced them: a click on Run stability test could find a read in flight and be refused, and the key\nrow was caught mid-save. The tests now wait for the jobs to end. The untested banner is shown while a\nstability test runs, so it does not blink off when a page reads its setup again.\n\n* fix(gui): Home keeps the running test's banner while it reads its mods\n\nHome drew the untested-setup banner only once its own mod-list read had ended, so on opening Home\nduring a stability test the \"being tested\" banner was missing for as long as that read took. It now\nshows while a test runs, as the other pages do. The test waits for the banner instead of a fixed\nnumber of frames.",
+          "timestamp": "2026-12-02T10:04:40+01:00",
+          "tree_id": "7eac793b8634ea49c9f90f37aaf8ba8b5b774a00",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/90b0dbd256bb0ca70fc4073e16c571acccaeb9a7"
+        },
+        "date": 1796202428072,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.56573,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.107541,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 31.973841000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.05986,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.129728999999999,
             "unit": "ms"
           }
         ]
