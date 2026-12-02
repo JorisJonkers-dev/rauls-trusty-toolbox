@@ -515,7 +515,8 @@ impl Row<'_> {
             named_response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Label, true, self.sub.unwrap_or_default())
             });
-            p.galley(pos, sub, t.muted.color());
+            // A fresh painter: the one above still borrows `ui`, and `new_child` needs it mutably.
+            ui.painter().galley(pos, sub, t.muted.color());
         }
         // The trailing content runs in a child ui over the row's right end, laid out right to left.
         let inner = egui::Rect::from_min_max(
