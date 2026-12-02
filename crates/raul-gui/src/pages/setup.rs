@@ -273,6 +273,8 @@ impl Quality {
 }
 
 /// The wizard's own state beside [`State`]: what only the window knows.
+// The flags are separate because each is set by its own read or step, and none can stand for another.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Default)]
 struct Extras {
     /// The folders whose path is typed instead of picked, because no dialog can open.
@@ -430,7 +432,7 @@ fn copy_rows(cx: &PageCx<'_>, game: Game, label: &str) -> Vec<PickRow> {
     let copies = COPIES.get_or_init(|| {
         raul_core::detect::detect(&cx.jobs.context().search_roots())
             .into_iter()
-            .map(|copy| (copy.game, copy.storefront.to_string(), copy.path))
+            .map(|copy| (copy.game, copy.storefront, copy.path))
             .collect()
     });
     copies
@@ -4888,7 +4890,7 @@ mod tests {
     }
 
     /// D5: a name that is too long says what is wrong with it, not that it is taken. The name dialog has no words
-    /// for a too-long name (the demo's name field takes no more than NAME_MAX characters), so the step says it.
+    /// for a too-long name (the demo's name field takes no more than `NAME_MAX` characters), so the step says it.
     #[test]
     fn a_name_that_is_too_long_says_so() {
         assert!(
@@ -4972,7 +4974,7 @@ mod tests {
             list_install: Fetch::Loading,
             ..made(Step::Mods)
         };
-        let mut h = harness(state, &exec);
+        let h = harness(state, &exec);
         assert!(h.query_by_label(MODS_CANCEL).is_some(), "the install can be stopped");
         assert!(h.get_by_label(BACK).accesskit_node().is_disabled(), "Back waits");
         assert!(h.get_by_label(NEXT).accesskit_node().is_disabled(), "Next waits");
