@@ -85,6 +85,10 @@ pub struct Staleness {
     pub reason: String,
 }
 
+/// What a change of the settings or the worlds is reported as. The GUI tells the reason apart by it, so the
+/// wording stays what `classify` says and a rewording cannot pass for another reason.
+pub const REASON_SETTINGS: &str = "The LOD settings changed since the last run.";
+
 fn settings_digest(request: &Value) -> String {
     let parts = json!({
         "worlds": request["worlds"],
@@ -220,7 +224,7 @@ fn answer(state: State, reason: impl Into<String>) -> Staleness {
 #[must_use]
 pub fn classify(then: &Fingerprint, now: &Fingerprint) -> Staleness {
     if then.settings_digest != now.settings_digest {
-        return answer(State::Must, "The LOD settings changed since the last run.");
+        return answer(State::Must, REASON_SETTINGS);
     }
     if then.pack != now.pack {
         return answer(
@@ -367,7 +371,7 @@ mod tests {
         now.settings_digest = "t".to_owned();
         let s = classify(&base(), &now);
         assert_eq!(s.state, State::Must);
-        assert!(s.reason.contains("settings"));
+        assert_eq!(s.reason, REASON_SETTINGS);
     }
 
     #[test]

@@ -354,6 +354,33 @@ mod tests {
         assert_eq!(Status::Cancelled.outcome(false), Outcome::Cancelled);
     }
 
+    #[test]
+    fn a_started_line_carries_whether_the_run_writes() {
+        let line = |dry_run: bool| {
+            let tool = r#""tool":{"name":"lodwright","path":"/t","sha256":"abc","version":"1"}"#;
+            parse_line(&format!(
+                r#"{{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"started","dry_run":{dry_run},"resume":false,"instance":"/i","profile":"Default",{tool}}}"#
+            ))
+            .unwrap()
+        };
+        assert!(matches!(
+            to_job_event(JobId(3), &line(false), false),
+            Some(JobEvent::Started {
+                writes: true,
+                cancellable: true,
+                ..
+            })
+        ));
+        assert!(matches!(
+            to_job_event(JobId(3), &line(true), false),
+            Some(JobEvent::Started {
+                writes: false,
+                cancellable: false,
+                ..
+            })
+        ));
+    }
+
     /// The published fixtures of the Contract: every line parses, the last one is `finished`, and the outcome
     /// follows its status.
     #[test]

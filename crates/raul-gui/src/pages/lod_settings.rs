@@ -10,7 +10,10 @@
 //! puts back until the next change.
 
 use super::home::{Mark, mark};
-use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
+use super::settings::{
+    NO_ANSWER, Pending, READ_TIMEOUT, Visits, error_block, failure_of, read_timed_out, start,
+    waiting,
+};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
@@ -162,6 +165,9 @@ pub struct LodSettings {
     texture_problem: Option<String>,
     /// Set when the "I understand" preference could not be written; the box stays ticked for this visit only.
     prefs_note: bool,
+    /// When the wait for the read of the settings started, so a read that never answers becomes the error state
+    /// instead of an endless spinner.
+    waiting_since: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +222,20 @@ impl LodSettings {
         if self.run(cx, Job::Show, &show_command(instance)) {
             self.state.doc = Fetch::Loading;
         }
+    }
+
+    /// A read that outlives [`READ_TIMEOUT`] becomes the error state, whose Try again starts a new read; a late
+    /// answer still lands and mends the page. Reports whether the timeout fired just now.
+    fn read_timeout(&mut self, now: std::time::Instant) -> bool {
+        let Some(started) = self.waiting_since else {
+            return false;
+        };
+        if !read_timed_out(started, now) {
+            return false;
+        }
+        self.waiting_since = None;
+        self.state.doc = Fetch::Failed(NO_ANSWER.to_owned());
+        true
     }
 
     fn save(&mut self, cx: &mut PageCx<'_>, i: usize, instance: &str) {
@@ -506,6 +526,7 @@ impl Page for LodSettings {
                 understood: self.state.understood,
                 ..State::default()
             };
+            self.waiting_since = None;
         }
         let Some(instance) = self.state.instance.clone() else {
             crate::blocks::notice_card(ui, &t, Mark::Info, TITLE, NO_INSTANCE, |ui| {
@@ -519,6 +540,19 @@ impl Page for LodSettings {
             self.load(cx, &instance);
         }
         self.take_answers(cx);
+        if self.state.doc.is_pending() {
+            if self.waiting_since.is_none() {
+                self.waiting_since = Some(std::time::Instant::now());
+            }
+            if self.read_timeout(std::time::Instant::now()) {
+                ui.ctx().request_repaint();
+            } else if let Some(started) = self.waiting_since {
+                ui.ctx()
+                    .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+            }
+        } else {
+            self.waiting_since = None;
+        }
         if cx.dialogs.take_answer(RESTORE_DIALOG) == Some(Answer::Confirmed)
             && self.state.busy == Busy::Idle
             // The shell moved to another Instance: the reset would land in the old one.
@@ -1539,5 +1573,27 @@ mod tests {
             exec.calls.lock().unwrap().is_empty(),
             "the save would land in the old Instance, so it did not start"
         );
+    }
+
+    #[test]
+    fn a_read_that_never_answers_becomes_the_error_state_after_the_timeout() {
+        let mut page = LodSettings::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            doc: Fetch::Loading,
+            ..State::default()
+        });
+        let now = std::time::Instant::now();
+        // A fresh wait keeps the page reading.
+        page.waiting_since = Some(now);
+        assert!(!page.read_timeout(now));
+        assert_eq!(page.state.doc, Fetch::Loading);
+        // A read that outlives the timeout becomes the error state, whose Try again starts a new read.
+        page.waiting_since = Some(
+            now.checked_sub(READ_TIMEOUT)
+                .expect("an instant half a minute back"),
+        );
+        assert!(page.read_timeout(now));
+        assert_eq!(page.state.doc, Fetch::Failed(NO_ANSWER.to_owned()));
+        assert!(page.waiting_since.is_none());
     }
 }

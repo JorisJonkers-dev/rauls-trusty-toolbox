@@ -8,7 +8,10 @@
 //! leaves the Instance as it was. The output folder is shown read only; its home is Settings.
 
 use super::home::{Mark, icon, mark};
-use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
+use super::settings::{
+    NO_ANSWER, Pending, READ_TIMEOUT, Visits, error_block, failure_of, read_timed_out, start,
+    waiting,
+};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
@@ -197,6 +200,9 @@ pub struct Lod {
     settings_problem: Option<String>,
     /// Set when the last read of the mod list failed, so how up to date the built LOD is is not known.
     existing_stale: bool,
+    /// When the wait for the plan's read started, so a read that never answers becomes the error state instead
+    /// of an endless spinner.
+    waiting_since: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,7 +261,10 @@ impl Lod {
             return;
         };
         match job {
-            Job::Plan => self.state.planning(),
+            Job::Plan => {
+                self.state.planning();
+                self.waiting_since = Some(std::time::Instant::now());
+            }
             Job::Generate => {
                 self.state.generating();
                 self.run_preset = self.settings.as_ref().and_then(preset_of);
@@ -328,6 +337,24 @@ impl Lod {
         }
     }
 
+    /// A plan read that outlives [`READ_TIMEOUT`] becomes the error state, whose Try again starts a new read;
+    /// a late answer still lands and mends the page. Reports whether the timeout fired just now.
+    fn plan_timeout(&mut self, instance: &str, now: std::time::Instant) -> bool {
+        let Some(started) = self.waiting_since else {
+            return false;
+        };
+        if !read_timed_out(started, now) {
+            return false;
+        }
+        self.waiting_since = None;
+        self.state.failed(Problem {
+            id: PLAN_FAILED.id,
+            cause: NO_ANSWER.to_owned(),
+            command: Some(plan_command(instance).shown()),
+        });
+        true
+    }
+
     /// Follows the Instance the shell knows: a new one is planned, none clears the page. A running command ends
     /// first.
     fn follow_instance(&mut self, cx: &mut PageCx<'_>) {
@@ -341,6 +368,7 @@ impl Lod {
         self.settings = None;
         self.estimate = None;
         self.built_preset = None;
+        self.waiting_since = None;
         for job in REFRESH {
             self.run(cx, job);
         }
@@ -893,7 +921,7 @@ impl Page for Lod {
         self.follow_instance(cx);
         if back && self.state.phase == Phase::Planned {
             for job in REFRESH {
-                self.run(cx, *job);
+                self.run(cx, job);
             }
         }
         self.take_answers(cx);
@@ -953,9 +981,19 @@ impl Page for Lod {
             }
         }
         if self.state.phase == Phase::Planning && self.state.plan.is_none() {
+            if self.waiting_since.is_none() {
+                self.waiting_since = Some(std::time::Instant::now());
+            }
+            if self.plan_timeout(&instance, std::time::Instant::now()) {
+                ui.ctx().request_repaint();
+            } else if let Some(started) = self.waiting_since {
+                ui.ctx()
+                    .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+            }
             waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
             return;
         }
+        self.waiting_since = None;
         let running = matches!(self.state.phase, Phase::Generating | Phase::Stopping);
         if running || self.state.problem.is_none() {
             self.status_card(ui, cx, &t);
@@ -1090,16 +1128,7 @@ impl Lod {
                 (None, Some(n)) => SUB_MATCHES.replace("{n}", &n.to_string()),
                 (None, None) => CURRENT_STATUS.to_owned(),
             },
-            FarState::Stale
-                if self
-                    .existing
-                    .as_ref()
-                    .and_then(|e| e.stale.as_ref())
-                    .is_some_and(|st| st.state == "must" && st.reason.contains("settings")) =>
-            {
-                SUB_STALE_QUALITY.to_owned()
-            }
-            FarState::Stale => SUB_STALE_MUST.to_owned(),
+            FarState::Stale => self.stale_line(),
             FarState::MayBeStale => SUB_STALE_MAY.to_owned(),
             FarState::Unfinished => SUB_UNFINISHED.to_owned(),
             FarState::Building => String::new(),
@@ -1125,6 +1154,21 @@ impl Lod {
             .filter(|o| o.status == Status::Success && !o.dry_run)
             .and_then(|o| o.mod_name.clone())
             .or_else(|| self.existing.as_ref().map(|e| e.name.clone()))
+    }
+
+    /// The line under the title of a stale LOD: the quality when the settings or the worlds changed, the plain
+    /// words otherwise.
+    fn stale_line(&self) -> String {
+        if self
+            .existing
+            .as_ref()
+            .and_then(|e| e.stale.as_ref())
+            .is_some_and(stale_from_settings)
+        {
+            SUB_STALE_QUALITY.to_owned()
+        } else {
+            SUB_STALE_MUST.to_owned()
+        }
     }
 
     /// What is known of the built LOD: when it was built, how big it is and the quality it was built with. What is
@@ -1428,6 +1472,12 @@ fn stop_failed_cause(e: &JobError) -> String {
             "The run is already stopping or has ended.".to_owned()
         }
     }
+}
+
+/// Whether the mod list's staleness is the one a change of the settings or the worlds is reported with: the
+/// driver's own words for it, matched whole, so a rewording cannot pass for it.
+fn stale_from_settings(st: &raul_ui_model::pages::mods::StaleRow) -> bool {
+    st.state == "must" && st.reason == raul_drivers::lod::stale::REASON_SETTINGS
 }
 
 /// Opens the Installed page on the Mod the built LOD lives in (the demo's "Manage in Installed"); the shell hands
@@ -2382,6 +2432,54 @@ mod tests {
             cx.shell.status.as_deref(),
             Some(LOD_BUSY),
             "said, not dropped"
+        );
+    }
+
+    #[test]
+    fn a_plan_read_that_never_answers_becomes_the_error_state_after_the_timeout() {
+        let mut page = Lod::with(planned(&["NorthRidge"]));
+        page.state.phase = Phase::Planning;
+        let now = std::time::Instant::now();
+        // A fresh wait keeps the page waiting.
+        page.waiting_since = Some(now);
+        assert!(!page.plan_timeout(INSTANCE, now));
+        assert_eq!(page.state.phase, Phase::Planning);
+        assert!(page.state.problem.is_none());
+        // A read that outlives the timeout becomes the error state, whose Try again starts a new read.
+        page.waiting_since = Some(
+            now.checked_sub(READ_TIMEOUT)
+                .expect("an instant half a minute back"),
+        );
+        assert!(page.plan_timeout(INSTANCE, now));
+        assert_eq!(page.state.phase, Phase::Planned);
+        let problem = page.state.problem.as_ref().unwrap();
+        assert_eq!(problem.cause, NO_ANSWER);
+        assert_eq!(problem.command, Some(plan_command(INSTANCE).shown()));
+        assert!(page.waiting_since.is_none());
+    }
+
+    #[test]
+    fn a_stale_lod_names_the_quality_only_when_the_settings_changed() {
+        let row = |reason: &str| GeneratedRow {
+            name: FIXTURE_MOD.to_owned(),
+            own: true,
+            legacy: false,
+            lodwright_version: None,
+            stale: Some(raul_ui_model::pages::mods::StaleRow {
+                state: "must".to_owned(),
+                reason: reason.to_owned(),
+            }),
+            generated_at: None,
+            files: None,
+        };
+        let mut page = Lod::with(planned(&["A"]));
+        page.existing = Some(row(raul_drivers::lod::stale::REASON_SETTINGS));
+        assert_eq!(page.stale_line(), SUB_STALE_QUALITY);
+        page.existing = Some(row("A plugin with world data changed: a.esm."));
+        assert_eq!(
+            page.stale_line(),
+            SUB_STALE_MUST,
+            "another must keeps the plain words"
         );
     }
 }
