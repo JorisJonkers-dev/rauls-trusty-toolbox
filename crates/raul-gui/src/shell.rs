@@ -1404,10 +1404,10 @@ impl App {
                 .jobs()
                 .iter()
                 .any(|j| matches!(j.state, JobState::Cancelling));
-            if stopping {
-                if let Some(note) = &self.shell.status {
-                    return note.clone();
-                }
+            if stopping
+                && let Some(note) = &self.shell.status
+            {
+                return note.clone();
             }
             msg::WORKING.to_owned()
         })

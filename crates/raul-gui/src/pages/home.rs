@@ -2359,7 +2359,7 @@ mod tests {
 
     #[test]
     fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays()
-     {
+    {
         let dir = scratch("play-journey");
         let exec = Arc::new(Recording::default());
         let h = start_game(&dir, &exec, [1280.0, 800.0]);

@@ -547,9 +547,7 @@ impl PicturesTab {
             self.state.choose_place(&place);
         }
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
-        let Some(place) = self.state.place.clone() else {
-            return None;
-        };
+        let place = self.state.place.clone()?;
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(place_name(&place)).strong());
             ui.label(RichText::new(PIC_ZOOM_HINT).color(t.muted.color()));
