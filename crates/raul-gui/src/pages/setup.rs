@@ -195,8 +195,8 @@ crate::texts!(TEXTS {
     PROFILE_EMPTY_FACTS = "0 mods on";
     PROFILE_BEAUTIFUL_ABOUT = "The bundled Beautiful list: TTW with new textures, lighting, flora and a generated LOD.";
     PROFILE_READING = "Reading the list…";
-    PROFILE_NEEDS_TTW = "Needs TTW";
-    PROFILE_ADD_TTW_LATER = "install later";
+    PROFILE_NEEDS_TTW = "Requires TTW";
+    PROFILE_ADD_TTW_LATER = "install it later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
     PROFILE_TOO_LONG = "The name is too long. A profile name holds up to {n} characters.";
     PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
@@ -1682,8 +1682,10 @@ impl Setup {
         let (mut browse, mut found) = (false, false);
         wrow(ui, &t, name, Some(sub), |ui| {
             if let Some(enabled) = find {
-                // The tooltip says why Find is off: another find is running, or this build cannot find at all.
-                let waiting = if self.state.finding.is_some() {
+                // The tooltip says why Find is off: another find runs (the TTW package search is one too), or this
+                // build cannot find at all.
+                let running = self.state.finding.is_some() || self.extras.package_search.is_some();
+                let waiting = if running {
                     FIND_RUNNING
                 } else {
                     FIND_WAITING
@@ -5045,6 +5047,19 @@ mod tests {
         assert!(
             h.get_by_label(TTW_ADD).accesskit_node().is_disabled(),
             "Install TTW is off while the save was refused"
+        );
+    }
+
+    /// D2: the Storage row says Saving while the folder is being saved, not "Not checked".
+    #[test]
+    fn the_storage_row_says_saving_while_the_folder_is_saved() {
+        let mut state = made(Step::Storage);
+        state.storage.save = Save::Saving;
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        assert!(
+            h.query_by_label(ST_SAVING).is_some(),
+            "the row says Saving while the save runs"
         );
     }
 }
