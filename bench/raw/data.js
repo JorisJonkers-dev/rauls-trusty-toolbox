@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796202429468,
+  "lastUpdate": 1796209384545,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20481,6 +20481,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.129728999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d17108e8fabcdb4e0a5ba432db671de194f41d77",
+          "message": "test(gui): cover the shell's versions read, Create version and a first version (#899)\n\nTests for the code #897 added: the shell reads raul versions list once an Instance is known, again\nafter a writing job and on a new Instance, sets the changes bar from it and never replaces an open\ndialog; bar_of offers a first version and none for an unchanged profile; the Versions page's Create\nversion opens the name step; the dialog shows only Create new version when there is no version yet.",
+          "timestamp": "2026-12-02T12:00:21+01:00",
+          "tree_id": "f1750515c1b0e7ecdc87fa4a3b89ac802a62b2b6",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d17108e8fabcdb4e0a5ba432db671de194f41d77"
+        },
+        "date": 1796209382798,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.736672,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.984849,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 55.322024,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.158592,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.153642,
             "unit": "ms"
           }
         ]
