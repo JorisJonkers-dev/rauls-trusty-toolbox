@@ -97,6 +97,7 @@ crate::texts!(TEXTS {
     MODS_TILE_HELD = "Needs a choice";
     MODS_INSTALL = "Install {n} mods…";
     MODS_INSTALL_NONE = "Install";
+    MODS_LIST_UNREAD = "The list of Mods could not be read: {why}";
     MODS_SKIP = "Skip for now";
     MODS_WAIT = "Next waits until the Mods are in, or Skip for now.";
     NEXT_TO_GO = "Next: {n} mods missing";
@@ -341,6 +342,9 @@ struct ListReads {
     preview: Option<Install>,
     /// What the install that ran reported, which marks the Mods it did not put in.
     install: Option<Install>,
+    /// Why the list of Mods could not be read. The list is extra to the step: the dry run alone decides Install
+    /// and Next, so a failed read of the list says so under the tiles and stops nothing.
+    failed: Option<String>,
 }
 
 impl ListReads {
@@ -958,13 +962,15 @@ impl Setup {
             ),
         ];
         self.state.list_plan = Fetch::Loading;
+        self.list.failed = None;
         for (job, command) in reads {
             match start(cx, &command) {
                 Ok(id) => self.pending.add(job, id),
-                Err(e) => {
+                Err(e) if job == Job::ListPlan => {
                     self.state.list_plan = Fetch::Failed(e.what.to_owned());
                     return;
                 }
+                Err(e) => self.list.failed = Some(e.what.to_owned()),
             }
         }
     }
@@ -1144,18 +1150,21 @@ impl Setup {
                         Ok(out) => Fetch::Failed(failure_of(out)),
                         Err(why) => Fetch::Failed(why.clone()),
                     };
-                    match collections::read(&result, lists_model::parse_install) {
-                        Ok(preview) => self.list.preview = Some(preview),
-                        Err(why) => self.state.list_plan = Fetch::Failed(why),
+                    // The same answer read as an install preview marks the rows; it is extra to the step, as the list is.
+                    if matches!(self.state.list_plan, Fetch::Ready(_)) {
+                        match collections::read(&result, lists_model::parse_install) {
+                            Ok(preview) => self.list.preview = Some(preview),
+                            Err(why) => self.list.failed = Some(why),
+                        }
                     }
                 }
                 Job::ListShow => match collections::read(&result, lists_model::parse_list) {
                     Ok(doc) => self.list.doc = Some(doc),
-                    Err(why) => self.state.list_plan = Fetch::Failed(why),
+                    Err(why) => self.list.failed = Some(why),
                 },
                 Job::ListPlanRead => match collections::read(&result, lists_model::parse_plan) {
                     Ok(plan) => self.list.plan = Some(plan),
-                    Err(why) => self.state.list_plan = Fetch::Failed(why),
+                    Err(why) => self.list.failed = Some(why),
                 },
                 Job::ListInstall => {
                     self.list_job = None;
@@ -2149,6 +2158,12 @@ impl Setup {
     /// by the Collections page's own list. A Mod's switch is not offered here; the Mods page has it.
     fn list_of_mods(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let Some((doc, rows)) = self.list.rows() else {
+            if let Some(why) = &self.list.failed {
+                ui.add_space(12.0);
+                ui.label(
+                    RichText::new(MODS_LIST_UNREAD.replace("{why}", why)).color(t.muted.color()),
+                );
+            }
             return;
         };
         let counts = Counts::of(&rows);
