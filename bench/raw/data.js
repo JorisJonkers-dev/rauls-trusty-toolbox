@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796178704836,
+  "lastUpdate": 1796178923176,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20285,6 +20285,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.942296,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2c088e9b32e05976a5e8e470077b8727397bcb85",
+          "message": "chore(deps): update jorisjonkers-dev/github-workflows action to v0.51.2 (#894)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-02T02:33:04Z",
+          "tree_id": "b09f39526830c4002e9d5ead2524569f383ce2cc",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/2c088e9b32e05976a5e8e470077b8727397bcb85"
+        },
+        "date": 1796178921774,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.547864,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.471935,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 49.485409000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.776146000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.250149,
             "unit": "ms"
           }
         ]
