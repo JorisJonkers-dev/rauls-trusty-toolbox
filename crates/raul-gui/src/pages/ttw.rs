@@ -1899,7 +1899,13 @@ mod tests {
             .lock()
             .unwrap()
             .iter()
-            .filter(|c| !matches!(c.first().map(String::as_str), Some("addons" | "mods")))
+            // The pages' own lists, and the shell's read of the Profile's versions (the changes bar).
+            .filter(|c| {
+                !matches!(
+                    c.first().map(String::as_str),
+                    Some("addons" | "mods" | "versions")
+                )
+            })
             .cloned()
             .collect()
     }

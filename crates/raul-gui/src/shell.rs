@@ -70,6 +70,8 @@ pub struct App {
     styled: bool,
     smoke: Option<u32>,
     instance: InstanceLookup,
+    /// The read of the Profile's versions that keeps the changes bar true on every page.
+    versions: VersionsWatch,
     /// The profiles; [`App::with_store`] reads them and every change is saved.
     profiles: Profiles,
     /// The data of every profile. The entry of `page_profile` is what the pages held when it was last taken from them.
@@ -107,6 +109,21 @@ struct InstanceLookup {
     again: bool,
 }
 
+/// Reads the Profile's versions (`raul versions list`) when the window starts and again after every job that wrote
+/// something, so the changes bar ("You have unsaved changes") shows on every page as soon as the Profile differs from
+/// its current version, and a Profile with no version yet is offered one. Before, only the Versions page read it.
+#[derive(Debug, Default)]
+struct VersionsWatch {
+    /// The read that runs.
+    job: Option<JobId>,
+    /// Writing jobs already seen to end.
+    seen: HashSet<JobId>,
+    /// The Instance the last read was for; a new Instance reads again.
+    instance: Option<String>,
+    /// A write ended while a read ran: read again once it ends.
+    again: bool,
+}
+
 impl std::fmt::Debug for App {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("App")
@@ -132,6 +149,7 @@ impl App {
             styled: false,
             smoke: None,
             instance: InstanceLookup::default(),
+            versions: VersionsWatch::default(),
             profiles: default_profiles(),
             per_profile: BTreeMap::new(),
             page_profile: DEFAULT_PROFILE.to_owned(),
@@ -343,6 +361,7 @@ impl App {
         self.jobs.poll();
         self.pages_in_background(&ctx);
         self.track_instance();
+        self.track_versions();
         let narrow = ctx.content_rect().width() < NARROW;
         let t = self.tokens;
         let page_bg = egui::Frame::new().fill(t.bg.color());
@@ -528,6 +547,59 @@ impl App {
                     .start(cmd.action, cmd.args(["instance".to_owned()]), cmd.writes)
                     .ok();
             }
+        }
+    }
+
+    /// Keeps the changes bar true: see [`VersionsWatch`]. An open changes dialog is never replaced under the person.
+    fn track_versions(&mut self) {
+        if self.view == View::Flow(Flow::Setup) {
+            return;
+        }
+        let Some(instance) = self.shell.instance.clone() else {
+            return;
+        };
+        let watch = &mut self.versions;
+        if let Some(id) = watch.job
+            && self.jobs.is_over(id)
+        {
+            watch.job = None;
+            let listed = self
+                .jobs
+                .output(id)
+                .filter(|o| o.code == Some(0))
+                .and_then(|o| raul_ui_model::pages::profile_versions::parse_list(&o.stdout).ok());
+            if let Some(listed) = listed
+                && !self
+                    .shell
+                    .unsaved
+                    .as_ref()
+                    .is_some_and(crate::changes::Unsaved::dialog_open)
+            {
+                self.shell.unsaved = crate::pages::profile_versions::bar_of(&listed);
+            }
+        }
+        let wrote = self
+            .jobs
+            .table()
+            .jobs()
+            .iter()
+            .filter(|j| j.writes && matches!(j.state, JobState::Finished(_)))
+            .filter(|j| watch.seen.insert(j.id))
+            .count()
+            > 0;
+        if wrote || watch.instance.as_deref() != Some(instance.as_str()) {
+            watch.again = true;
+        }
+        if watch.job.is_none() && watch.again {
+            watch.again = false;
+            watch.instance = Some(instance.clone());
+            watch.job = crate::pages::settings::start_job(
+                &mut self.jobs,
+                &self.shell.active_profile,
+                &raul_ui_model::pages::profile_versions::list_command(&instance),
+                None,
+            )
+            .ok();
         }
     }
 

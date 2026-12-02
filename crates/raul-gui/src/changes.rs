@@ -27,6 +27,7 @@ crate::texts!(TEXTS {
     CLOSE = "Close";
     NAME_TITLE = "Create new version";
     NAME_TEXT = "The current mods and order are kept under this name. {version} stays as it was.";
+    NAME_TEXT_FIRST = "The current mods and order are kept under this name.";
     NAME_LABEL = "Name";
     BACK = "Back";
     CREATE = "Create";
@@ -437,6 +438,13 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
             }
             return;
         }
+        // A Profile with no version yet has nothing to save into or discard back to: only a new version.
+        if u.version.is_empty() {
+            if widgets::button(ui, ButtonKind::Primary, CREATE_NEW).clicked() {
+                *act = Some(Act::ToName);
+            }
+            return;
+        }
         let save = SAVE_TO.replace("{version}", &u.version);
         if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Check), &save).clicked() {
             *act = Some(Act::SaveCurrent);
@@ -479,7 +487,11 @@ fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
 }
 
 fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Act>) {
-    let text = NAME_TEXT.replace("{version}", &u.version);
+    let text = if u.version.is_empty() {
+        NAME_TEXT_FIRST.to_owned()
+    } else {
+        NAME_TEXT.replace("{version}", &u.version)
+    };
     ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
     ui.add_space(12.0);
     ui.label(RichText::new(NAME_LABEL).family(egui::FontFamily::Name(theme::SEMIBOLD.into())));
