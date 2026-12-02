@@ -2180,6 +2180,20 @@ mod tests {
     }
 
     #[test]
+    fn the_engine_row_sits_second_in_the_setup_card() {
+        // No engine version: the row shows second, as the demo orders the checks (A72).
+        let mut h = harness("no-storage", Arc::new(Recording::default()));
+        h.state_mut().shell_mut().engine_version = None;
+        h.run_steps(4);
+        let engine = h.get_all_by_label(ROW_ENGINE).last().unwrap().rect().top();
+        let storage = h.get_by_label(ROW_STORAGE).rect().top();
+        assert!(
+            engine < storage,
+            "the Engine row comes after the game folder and before Toolbox storage"
+        );
+    }
+
+    #[test]
     fn a_failed_launch_never_says_ready() {
         let exec = Arc::new(Recording::default());
         let mut h = harness("run-failed", exec);
@@ -2886,6 +2900,34 @@ mod tests {
         assert_eq!(m, Mark::Ok);
         assert_eq!(word, MARK_OK);
         assert!(Home::default().mods_row().is_none());
+    }
+
+    #[test]
+    fn a_mod_list_that_could_not_be_read_says_so_instead_of_a_list_of_nothing() {
+        // The read failed: the Mods row stays and says it was not read, instead of vanishing (A53).
+        let mut home = ready_home(&[("A", true)]);
+        home.mods_error = Some("the mod list could not be read".to_owned());
+        let (sub, m, word) = home.mods_row().unwrap();
+        assert_eq!(sub, "the mod list could not be read");
+        assert_eq!(m, Mark::Warning);
+        assert_eq!(word, WHY_UNREADABLE);
+        // A page that never had a list draws the row too.
+        let mut none = Home::with(State::default());
+        assert!(none.mods_row().is_none());
+        none.mods_error = Some("no answer".to_owned());
+        assert!(none.mods_row().is_some());
+        // On the card the Mods row is drawn, and the TTW fact the same read would have answered is not claimed
+        // either way: the row says "Not checked", never "Not installed".
+        let h = show_home(home);
+        assert_eq!(h.query_all_by_label(ROW_MODS).count(), 1, "the Mods row");
+        assert!(
+            h.query_all_by_label(WHY_UNREADABLE).count() >= 1,
+            "the Mods row says the list was not read"
+        );
+        assert!(
+            h.query_all_by_label(MARK_NOT_CHECKED).count() >= 1,
+            "the TTW row does not call what it has not read Not installed"
+        );
     }
 
     #[test]
