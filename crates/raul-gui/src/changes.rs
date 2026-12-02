@@ -539,6 +539,8 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     fn row(name: &str, enabled: bool) -> ModRow {
         ModRow {
@@ -622,5 +624,48 @@ mod tests {
         assert_eq!(u.version, "Without flora");
         assert_eq!(u.versions, ["First version", "Without flora"]);
         assert!(u.changes().is_empty());
+    }
+
+    /// A Profile with no version yet that holds one enabled mod.
+    fn first_version() -> Unsaved {
+        let live = Snapshot {
+            mods: vec![row("Wasteland Flora Overhaul", true)],
+            ..Snapshot::default()
+        };
+        Unsaved::new("Mine", "", Vec::new(), Snapshot::default(), live)
+    }
+
+    #[test]
+    fn a_profile_without_a_version_offers_only_a_new_one() {
+        let mut unsaved = first_version();
+        unsaved.open_list();
+        let mut h = Harness::builder()
+            .with_size([900.0, 700.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        assert!(h.query_by_label(CREATE_NEW).is_some());
+        assert!(h.query_all_by_label(DISCARD_ALL).next().is_none());
+        assert!(h.query_all_by_label_contains("Save to").next().is_none());
+    }
+
+    #[test]
+    fn the_name_step_of_a_profile_without_a_version_keeps_none_as_it_was() {
+        let mut unsaved = first_version();
+        unsaved.open_name("");
+        let mut h = Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        assert!(h.query_by_label(NAME_TEXT_FIRST).is_some());
+        let stays = "stays as it was";
+        assert!(h.query_all_by_label_contains(stays).next().is_none());
     }
 }
