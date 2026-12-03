@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796217392126,
+  "lastUpdate": 1796273066715,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20579,6 +20579,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.856339,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a192812c3029a905640a9e19a3074310c8d5d5b",
+          "message": "fix(deps): update minor and patch dependencies (#901)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-03T04:42:20Z",
+          "tree_id": "cb4f8c6431905b2d627e79172c8ed7cf3a4f3ccc",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/2a192812c3029a905640a9e19a3074310c8d5d5b"
+        },
+        "date": 1796273065318,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.33372,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.562224,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 42.474204,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.854486,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.802224,
             "unit": "ms"
           }
         ]
