@@ -3561,6 +3561,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzma-rust2"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c7861572250348d13073a9035c6a83f3e583ec9a76a65ce92f338fe1107d8f5"
+
+[[package]]
 name = "lzzzz"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3662,7 +3668,7 @@ dependencies = [
 name = "mod-archive"
 version = "0.1.0"
 dependencies = [
- "sevenz-rust2",
+ "sevenz-rust2 0.25.0",
  "unicode-normalization",
  "zip",
 ]
@@ -4162,7 +4168,7 @@ version = "0.22.1"
 dependencies = [
  "bzip2",
  "flate2",
- "lzma-rust2",
+ "lzma-rust2 0.25.0",
  "nvmod-core",
  "nvmod-formats",
  "nvmod-instance",
@@ -4173,7 +4179,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sevenz-rust2",
+ "sevenz-rust2 0.25.0",
  "tar",
  "zip",
 ]
@@ -5231,7 +5237,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sevenz-rust2",
+ "sevenz-rust2 0.26.0",
  "sha2",
  "toml",
  "ttwright-contract",
@@ -5343,7 +5349,7 @@ dependencies = [
  "raul-ui-model",
  "serde",
  "serde_json",
- "sevenz-rust2",
+ "sevenz-rust2 0.26.0",
  "ttwright-testkit",
  "zip",
 ]
@@ -5885,7 +5891,22 @@ dependencies = [
  "crc32fast",
  "flate2",
  "js-sys",
- "lzma-rust2",
+ "lzma-rust2 0.25.0",
+ "ppmd-rust",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "sevenz-rust2"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44b708f5f09d8b9330e7660acab5d2a4a2a6a485724459ccfc15bca976d1688d"
+dependencies = [
+ "bzip2",
+ "crc32fast",
+ "flate2",
+ "js-sys",
+ "lzma-rust2 0.26.0",
  "ppmd-rust",
  "wasm-bindgen",
 ]
