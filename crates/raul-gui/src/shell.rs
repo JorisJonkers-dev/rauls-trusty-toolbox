@@ -1697,7 +1697,17 @@ impl App {
                 raul_core::playtime::duration_text(since.elapsed().as_secs())
             ));
         }
-        if let Some(line) = footer_line(self.jobs.table().jobs(), self.shell.lod_job) {
+        let jobs = self.jobs.table().jobs();
+        // A LOD build that started but has not reported yet is not in the table; it is named all the same, rather than
+        // left as unnamed work or hidden behind another job's line.
+        if let Some(id) = self.shell.lod_job
+            && self.jobs.table().get(id).is_none()
+            && !self.jobs.is_over(id)
+        {
+            let line = format!("{}…", msg::BUILDING_LOD);
+            return Some(with_more(line, running_jobs(jobs).len()));
+        }
+        if let Some(line) = footer_line(jobs, self.shell.lod_job) {
             return Some(line);
         }
         // A job that started but whose first event is not in the table yet.
@@ -2632,6 +2642,38 @@ mod tests {
         fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
             Err("not asked".to_owned())
         }
+    }
+
+    /// A command that prints nothing and does not end until the test drops the sender.
+    struct Silent(std::sync::Mutex<std::sync::mpsc::Receiver<()>>);
+
+    impl raul_ui_service::Exec for Silent {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            let _ = self.0.lock().unwrap().recv();
+            Err("released".to_owned())
+        }
+    }
+
+    #[test]
+    fn the_footer_names_a_lod_build_that_has_not_reported_yet() {
+        let (release, held) = std::sync::mpsc::channel();
+        let exec = std::sync::Arc::new(Silent(std::sync::Mutex::new(held)));
+        let mut app = App::new(Jobs::new(exec).scripted(&[]));
+        let id = app
+            .jobs
+            .start(
+                raul_ui_service::registry::Action::Lod,
+                vec!["generate".to_owned()],
+                true,
+            )
+            .unwrap();
+        app.shell.lod_job = Some(id);
+        app.jobs.poll();
+        assert!(app.jobs.table().get(id).is_none(), "nothing reported yet");
+        assert_eq!(app.live_status().as_deref(), Some("Building LOD…"));
+        drop(release);
+        assert!(app.jobs.wait_all(std::time::Duration::from_secs(30)));
+        assert_eq!(app.live_status(), None, "a build that ended is not named");
     }
 
     fn warn(count: u32) -> Attention {
