@@ -2554,7 +2554,9 @@ mod tests {
                 .find(|f| f.name == name)
                 .unwrap_or_else(|| panic!("the {name} fixture"));
             let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-            h.run();
+            // Fixed frames: the loading state's spinner turns for as long as it shows, as the demo's `.spin`, so
+            // the window never settles.
+            h.run_steps(4);
             assert!(
                 h.query_by_label(CLOSE).is_some(),
                 "{name}: the flow has a way out"

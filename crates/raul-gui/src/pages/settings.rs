@@ -714,10 +714,13 @@ impl Settings {
 
     /// Reads the mod list of the Instance again, to learn whether TTW is installed as a Mod.
     fn read_ttw(&mut self, cx: &mut PageCx<'_>) {
+        // The Instance is derived from the storage folder, so it is no editable field: the configuration holds it.
         let Some(instance) = self
             .state
-            .field(Key::Instance)
-            .and_then(|f| f.saved.clone())
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(str::to_owned)
         else {
             return;
         };

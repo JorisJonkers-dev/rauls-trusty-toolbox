@@ -71,6 +71,9 @@ pub struct BugReport {
     hide: bool,
     phase: Phase,
     job: Pending<()>,
+    /// The height of the choices as last drawn. The later views keep at least this height, so the centred dialog
+    /// does not move when the view changes and a press on Cancel lands where the button was seen.
+    form_height: f32,
 }
 
 impl BugReport {
@@ -100,9 +103,13 @@ impl BugReport {
             .show(ctx, |ui| {
                 ui.set_width(760.0_f32.min(ui.ctx().content_rect().width() - 70.0));
                 let asking = self.phase == Phase::Asking;
+                if !matches!(self.phase, Phase::Form | Phase::Asking) {
+                    ui.set_min_height(self.form_height);
+                }
                 match self.phase.clone() {
                     Phase::Form | Phase::Asking => {
                         self.form(ui, &mut save, &mut close, asking);
+                        self.form_height = ui.min_rect().height();
                     }
                     Phase::Making(_) => {
                         busy(ui, &t, &mut close);
@@ -333,7 +340,9 @@ fn folder_url(folder: &std::path::Path) -> String {
     }
     for ch in text.chars() {
         match ch {
-            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' | '/' | ':' => url.push(ch),
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' | '/' | ':' | '(' | ')' => {
+                url.push(ch);
+            }
             _ => {
                 let mut part = [0_u8; 4];
                 for byte in ch.encode_utf8(&mut part).as_bytes() {
