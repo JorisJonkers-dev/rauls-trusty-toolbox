@@ -27,7 +27,7 @@ pub struct JobSpec {
     pub writes: bool,
     /// Whether the command only plans (`--dry-run`): a successful run ends as a dry run.
     pub dry_run: bool,
-    /// Whether Cancel is offered ([`Action::cancellable`] for the actions that can be stopped).
+    /// Whether Cancel is offered ([`Action::cancellable_run`] for the runs that can be stopped).
     pub cancellable: bool,
     /// The complete arguments of a second command (its name, words and flags), run right after the first one when it
     /// succeeded, as one job: the setup
@@ -38,13 +38,14 @@ pub struct JobSpec {
 impl JobSpec {
     /// A job of `action` with its arguments.
     pub fn new(id: JobId, action: Action, args: Vec<String>) -> Self {
+        let cancellable = action.cancellable_run(&args);
         Self {
             id,
             action,
             args,
             writes: false,
             dry_run: false,
-            cancellable: action.cancellable(),
+            cancellable,
             then: None,
         }
     }

@@ -209,7 +209,7 @@ function mlRowHTML(L, m, st, p) {
   if (r && r.state === 'running') box = box.replace('<button ', '<button disabled ');
   let act = '', sub = '';
   if (st === 'failed') { act = btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: m.id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mlSkip', arg: m.id }); sub = esc(r.fail && r.fail[m.id] || 'The archive is damaged: it ends too early.'); }
-  else if (st === 'asks') act = btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: m.id });
+  /* a mod that asks questions only says so: no “Answer…” until the Toolbox has a questions dialog */
   else if (st === 'missing') {
     const nx = typeof nxRowState === 'function' ? nxRowState(k) : null;
     if (nx) { act = nx.html; }
@@ -237,8 +237,8 @@ function mlPlanParts(p, L) {
   const secs = groups.map((g, gi) => {
     const gm = L.mods.filter(m => (m.g || '') === g.id), vis = gm.filter(match);
     if (filtered && !vis.length) return '';
-    const open = filtered || UM.g[g.id] === true || (UM.g[g.id] === undefined && gi === 0), cap = filtered ? Math.max(0, CAP - shown) : UM.more[g.id] ? vis.length : 40;
-    const part = open ? vis.slice(0, cap) : []; shown += part.length;
+    const open = filtered || UM.g[g.id] === true || (UM.g[g.id] === undefined && gi === 0), cap = UM.more[g.id] ? vis.length : filtered ? Math.max(0, CAP - shown) : 40;
+    const part = open ? vis.slice(0, cap) : []; if (open) shown += Math.min(vis.length, filtered ? Math.max(0, CAP - shown) : 40);
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}${part.length < vis.length ? `<div class="r click" role="button" tabindex="0" data-act="mlMore" data-arg="${esc(g.id)}" data-k="mlmore:${esc(g.id)}"><span class="nm">Show ${vis.length - part.length} more</span></div>` : ''}</div>` : ''}</div>`;
   }).join('');
@@ -272,7 +272,7 @@ function mlRunCard(L, p, r, c) {
   }
   const v = Object.values(r.done), ok = v.filter(x => x === 'ok').length, fl = v.filter(x => x === 'failed').length, as = v.filter(x => x === 'asks').length, off = L.mods.filter(m => !m.on && r.done[m.id] === 'ok').length;
   const row = (n, t, b) => `<div class="r"><span class="nm">${n}</span><span class="end">${t}${b || ''}</span></div>`;
-  return `<div class="card" role="status"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic(fl ? 'warn' : 'ok', 24, fl ? 'warnc' : 'okc')}<h2 style="margin:0;font-size:1.15rem">${plural(ok, 'mod')} installed${off ? `, ${off} disabled as the collection says` : ''}</h2></div><div class="rows">${row('Still to download', stt(c.missing ? 'warn' : 'ok', String(c.missing)), c.missing ? btn('Show', { k: 'sec', cls: 'sm', act: 'mlFilt', arg: 'missing' }) : '')}${as ? row('Waiting for your answers', stt('info', String(as)), btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: '' })) : ''}${fl ? row('Failed', stt('fail', String(fl)), btn('Retry all', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: '' })) : ''}${row('Plugins', stt('ok', 'Sorted'))}</div><div class="cca">${btn('Done', { k: 'primary', act: 'mlDiscard', arg: '' })}</div></div>`;
+  return `<div class="card" role="status"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic(fl ? 'warn' : 'ok', 24, fl ? 'warnc' : 'okc')}<h2 style="margin:0;font-size:1.15rem">${plural(ok, 'mod')} installed${off ? `, ${off} disabled as the collection says` : ''}</h2></div><div class="rows">${row('Still to download', stt(c.missing ? 'warn' : 'ok', String(c.missing)), c.missing ? btn('Show', { k: 'sec', cls: 'sm', act: 'mlFilt', arg: 'missing' }) : '')}${as ? row('Waiting for your answers', stt('info', String(as))) : ''}${fl ? row('Failed', stt('fail', String(fl)), btn('Retry all', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: '' })) : ''}${r.sort === 'moves' ? row('Plugins', stt('warn', 'Not sorted yet'), btn('Sort…', { k: 'sec', cls: 'sm', act: 'sortGo', arg: '' })) : r.sort === 'unknown' ? row('Plugins', stt('wait', 'Not checked'), btn('Sort…', { k: 'sec', cls: 'sm', act: 'sortGo', arg: '' })) : ''/* a sorted order needs no row */}</div><div class="cca">${btn('Done', { k: 'primary', act: 'mlDiscard', arg: '' })}</div></div>`;
 }
 
 /* ---- dialogs ---- */

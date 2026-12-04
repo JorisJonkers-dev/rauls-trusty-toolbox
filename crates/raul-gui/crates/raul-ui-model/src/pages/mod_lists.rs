@@ -668,6 +668,35 @@ impl Overlay {
     }
 }
 
+/// What a run left, with the list it ran on: two lists can name a Mod by the same id, so what one run left says
+/// nothing about another list.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunOverlay {
+    /// The id of the list the run was of.
+    pub list: String,
+    /// What it left.
+    pub left: Overlay,
+}
+
+impl RunOverlay {
+    /// What a finished run of `list` leaves.
+    pub fn of(list: &str, run: &Install) -> RunOverlay {
+        RunOverlay {
+            list: list.to_owned(),
+            left: Overlay::of(run),
+        }
+    }
+
+    /// What the rows of `list` take: what the run left when it was a run of that list, else nothing.
+    pub fn on(&self, list: &str) -> Overlay {
+        if self.list == list {
+            self.left.clone()
+        } else {
+            Overlay::default()
+        }
+    }
+}
+
 /// The plan view's rows: the list's Mods with where each stands, from the three answers.
 pub fn rows(list: &ListDoc, plan: &Plan, preview: &Install, overlay: &Overlay) -> Vec<PlanRow> {
     list.mods
@@ -806,12 +835,13 @@ pub fn matches(row: &PlanRow, query: &str, filter: Filter) -> bool {
         && (query.is_empty() || row.item.name.to_lowercase().contains(&query.to_lowercase()))
 }
 
-/// How many rows of a group show: `cap` of what is left of the filtered cap, or all when "Show more" was pressed.
+/// How many rows of a group show: all when "Show more" was pressed; else what is left of the filtered cap while a
+/// search or a filter is on, and the group's cap otherwise.
 pub fn shown(visible: usize, filtered: bool, more: bool, so_far: usize) -> usize {
-    if filtered {
-        visible.min(FILTER_CAP.saturating_sub(so_far))
-    } else if more {
+    if more {
         visible
+    } else if filtered {
+        visible.min(FILTER_CAP.saturating_sub(so_far))
     } else {
         visible.min(GROUP_CAP)
     }
@@ -1032,6 +1062,31 @@ mod tests {
         assert_eq!(r[2].row, Row::Asks);
         let c = Counts::of(&r);
         assert_eq!((c.ready, c.failed, c.asking, c.installable()), (2, 1, 1, 0));
+    }
+
+    #[test]
+    fn what_a_run_left_marks_only_the_list_it_ran_on() {
+        let d = doc();
+        let run = parse_install(
+            r#"{"profile":"Default","present":0,"dry_run":false,"steps":[
+              {"id":"one","archive":"one.7z","result":"failed","why":"The archive ends too early."},
+              {"id":"three","archive":"three.7z","result":"needs-answers"}]}"#,
+        )
+        .unwrap();
+        let left = RunOverlay::of("synthetic", &run);
+        assert_eq!(left.on("synthetic"), Overlay::of(&run));
+        assert_eq!(left.on("another"), Overlay::default());
+        let plan = plan_of(["missing", "missing", "missing", "missing"]);
+        let other = rows(&d, &plan, &preview(&["one", "three"]), &left.on("another"));
+        assert_eq!((&other[0].row, &other[2].row), (&Row::Ready, &Row::Ready));
+        assert_eq!(RunOverlay::default().on("synthetic"), Overlay::default());
+    }
+
+    #[test]
+    fn show_more_raises_the_cap_of_a_searched_or_filtered_group_too() {
+        assert_eq!(shown(130, true, false, 0), FILTER_CAP);
+        assert_eq!(shown(130, true, true, 0), 130);
+        assert_eq!(shown(30, true, true, FILTER_CAP), 30);
     }
 
     #[test]
