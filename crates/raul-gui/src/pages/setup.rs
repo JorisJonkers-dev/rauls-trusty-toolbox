@@ -1854,6 +1854,11 @@ impl Page for Setup {
             }
         }
         self.take_answers(cx);
+        // The state may have been started over (Run setup again) while the list's install runs: the job is still
+        // there, so the step still says so, offers Cancel and no second install.
+        if self.list_job.is_some() {
+            self.state.list_install = Fetch::Loading;
+        }
         self.take_picked(cx);
         self.take_copies(cx);
         self.take_package_search(cx);
@@ -2967,9 +2972,9 @@ impl Setup {
         let (m, word) = match (s.free_gb(), s.low_space()) {
             (Some(g), true) => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
             (Some(g), false) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
-            // A space read that failed is not a green "Found": the row says the space is not known.
-            _ if matches!(s.space, Fetch::Failed(_)) => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
-            _ => (Mark::Ok, ST_FOUND.to_owned()),
+            // A space that was not read is not a green "Found": the row says it is being read, or not known.
+            (None, _) if s.space == Fetch::Loading => (Mark::Working, ST_READING.to_owned()),
+            (None, _) => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
         };
         done_row(ui, &t, ROW_DONE_STORAGE, |ui| mark(ui, &t, m, &word));
         let engine = cx
@@ -5873,6 +5878,107 @@ mod tests {
         assert_eq!(
             PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string()),
             "The name is too long. A profile name holds up to 40 characters."
+        );
+        // What the person sees on the Profile step with such a name.
+        let state = State {
+            starting: Starting::Empty,
+            profile: "x".repeat(NAME_MAX + 1),
+            existing: Fetch::Ready(Existing {
+                profile: "Default".to_owned(),
+                mods: 0,
+            }),
+            ..made(Step::Profile)
+        };
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        assert!(
+            h.query_by_label("The name is too long. A profile name holds up to 40 characters.")
+                .is_some(),
+            "the step says the name is too long"
+        );
+        let taken = NameError::Duplicate.text(Named::Profile).unwrap();
+        assert!(!shows(&h, taken), "a long name is not said to be taken");
+        assert!(!enabled(&h, NEXT), "Next waits for a name that fits");
+    }
+
+    /// Run setup again while the list is put in keeps the install: the Mods step still says it runs and offers
+    /// Cancel, no second one starts, and what it answers is taken.
+    #[test]
+    fn run_setup_again_keeps_the_list_install_that_runs() {
+        let storage = nvmod_testkit::TempDir::new("gui-setup-restart-install");
+        let instance = storage.path().join("instance");
+        std::fs::create_dir_all(&instance).unwrap();
+        std::fs::write(
+            instance.join("nvmod-instance.json"),
+            r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+        )
+        .unwrap();
+        let exec = Arc::new(Staged {
+            held: &["modlist", "fill"],
+            storage: Some(storage.path().to_string_lossy().into_owned()),
+            ..Staged::default()
+        });
+        let mut h = window(listed(), exec.clone(), cancelling_picker(), no_nexus());
+        wait_until(&mut h, INSTALL_ONE, |h| enabled(h, INSTALL_ONE));
+        click_nth(&mut h, INSTALL_ONE, 0);
+        wait_for_label(&mut h, MODS_INSTALLING);
+
+        h.state_mut().shell_mut().restart_setup = true;
+        h.run_steps(2);
+        for label in [START, NEXT, NEXT, NEXT, TTW_SKIP, NEXT_NO_TTW] {
+            wait_until(&mut h, label, |h| enabled(h, label));
+            click_nth(&mut h, label, 0);
+        }
+        wait_until(&mut h, "the Beautiful list is read", |h| {
+            shows(h, "ready in your downloads") && enabled(h, NEXT)
+        });
+        click_nth(&mut h, NEXT, 0);
+
+        wait_for_label(&mut h, MODS_INSTALLING);
+        assert!(enabled(&h, MODS_CANCEL), "the install can still be stopped");
+        assert!(!enabled(&h, BACK), "Back waits for it");
+        assert!(!enabled(&h, INSTALL_ONE), "no second install is offered");
+        exec.release();
+        wait_until(&mut h, "the install's answer is taken", |h| {
+            !shows(h, MODS_INSTALLING) && h.query_all_by_label(MODS_INSTALL_NONE).next().is_some()
+        });
+        let fills = calls_of(&exec.inner)
+            .iter()
+            .filter(|c| starts(c, &["modlist", "fill"]))
+            .count();
+        assert_eq!(fills, 1, "the list was put in once");
+    }
+
+    /// Leaving the wizard and opening it again keeps the list install that runs.
+    #[test]
+    fn opening_the_wizard_again_keeps_the_list_install_that_runs() {
+        let (mut h, exec) = installing();
+        click_nth(&mut h, msg::LEAVE_SETUP, 0);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        h.run_steps(4);
+        assert!(shows(&h, MODS_INSTALLING), "the install is still shown");
+        assert!(enabled(&h, MODS_CANCEL), "and can be stopped");
+        assert!(!enabled(&h, INSTALL_ONE), "no second install is offered");
+        exec.release();
+    }
+
+    /// The Done step does not say Found for a space that is still being read.
+    #[test]
+    fn done_says_the_space_is_being_read_while_it_is() {
+        let state = State {
+            step: Step::Done,
+            ttw: Choice::Chosen,
+            far: Far::Built,
+            space: Fetch::Loading,
+            ..configured("/s")
+        };
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        assert!(shows(&h, ST_READING), "the storage row says it is reading");
+        assert_eq!(
+            h.query_all_by_label_contains(ST_FOUND).count(),
+            1,
+            "only the game row says Found"
         );
     }
 

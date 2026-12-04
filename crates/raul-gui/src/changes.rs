@@ -131,12 +131,6 @@ impl Unsaved {
         !self.requests.is_empty()
     }
 
-    /// Drops what the dialog asked for, for a caller that cannot start it at all (no Instance): the person is told
-    /// and the dialog comes back, so nothing is left waiting for a change that will not come.
-    pub fn forget_requests(&mut self) {
-        self.requests.clear();
-    }
-
     /// Whether the dialog is open.
     pub fn dialog_open(&self) -> bool {
         self.step.is_some()

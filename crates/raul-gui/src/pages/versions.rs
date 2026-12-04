@@ -156,6 +156,10 @@ pub struct Versions {
     source: PartsSource,
     /// The read of the parts that runs on a thread of its own, until its answer lands.
     reading: Option<Receiver<Answer>>,
+    /// When that read started.
+    reading_since: Option<Instant>,
+    /// How long that read is waited for.
+    limits: Limits,
     /// Why the last change to a part did not happen.
     parts_error: Option<String>,
     /// Why starting the Toolbox again did not work, when it did not.
@@ -178,6 +182,27 @@ pub struct Versions {
     changing_build: Option<String>,
     /// The header's status and the time since the check, computed once a frame for [`Page::state_parts`].
     header: Vec<(String, Option<Tone>)>,
+}
+
+/// How long a read of the parts is waited for: a `raul` that hangs must not hold the page's buttons for good.
+const READ_TIMEOUT: Duration = Duration::from_mins(1);
+/// How long a change to a part, with the read after it, is waited for: an engine update downloads the engine.
+const CHANGE_TIMEOUT: Duration = Duration::from_mins(15);
+
+/// The waits of the page: a test's own are short.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    read: Duration,
+    change: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            read: READ_TIMEOUT,
+            change: CHANGE_TIMEOUT,
+        }
+    }
 }
 
 /// A part of the page whose change list opens under its row.
@@ -346,6 +371,7 @@ impl Versions {
         let source = Arc::clone(&self.source.0);
         let (tx, rx) = channel();
         self.reading = Some(rx);
+        self.reading_since = Some(Instant::now());
         let _ = std::thread::spawn(move || {
             let _ = tx.send((None, source.read()));
         });
@@ -363,6 +389,7 @@ impl Versions {
         self.under = change.pace();
         self.changing_build = change.build().map(str::to_owned);
         self.reading = Some(rx);
+        self.reading_since = Some(Instant::now());
         let _ = std::thread::spawn(move || {
             let done = change.run(source.as_ref());
             let _ = tx.send((Some((change, done)), source.read()));
@@ -376,7 +403,21 @@ impl Versions {
         };
         let answer = match rx.try_recv() {
             Ok(answer) => answer,
-            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Empty) => {
+                let limit = if self.under == Under::default() {
+                    self.limits.read
+                } else {
+                    self.limits.change
+                };
+                if self
+                    .reading_since
+                    .is_none_or(|since| since.elapsed() < limit)
+                {
+                    return;
+                }
+                // The wait is over: the thread is left behind and its answer goes nowhere. A press reads again.
+                (None, Err(READ_STOPPED.to_owned()))
+            }
             // The thread ended without an answer: it stopped unexpectedly, and the parts are read again on a press.
             Err(TryRecvError::Disconnected) => (None, Err(READ_STOPPED.to_owned())),
         };
@@ -440,7 +481,10 @@ impl Versions {
                 self.pending.add(Job::Update, id);
                 self.state.update = Update::Checking;
             }
-            Err(e) => self.state.update = Update::Failed(e.what.to_owned()),
+            Err(e) => {
+                self.checked_at = None;
+                self.state.update = Update::Failed(e.what.to_owned());
+            }
         }
     }
 
@@ -504,8 +548,10 @@ impl Versions {
     }
 
     /// Reads what the update check answered, or why there is none. The time of a check that answered is kept for the
-    /// header; a check that failed stamps nothing, so the header never claims a check that found nothing.
+    /// header; a check that failed stamps nothing and drops the time of an earlier one, so the header never shows an
+    /// old check's age beside a failure.
     fn take_update(&mut self, result: &Result<Output, String>) {
+        self.checked_at = None;
         self.state.update = match result {
             Ok(out) => match update_answer(out) {
                 Ok((running, newer)) => {
@@ -2510,6 +2556,125 @@ mod tests {
         }));
         assert!(page.checked_at.is_some(), "an answer is stamped");
         assert_eq!(page.header_words()[0].0, STATE_NEWEST);
+    }
+
+    /// A check that fails after one that answered shows no time: the old check's age is not the failure's.
+    #[test]
+    fn a_check_that_failed_drops_the_time_of_the_check_before() {
+        let mut page = checked_page(Arc::new(FakeParts::demo()));
+        page.checked_at = Some(Instant::now());
+        let app = App::fixture(
+            Fixture::new("parts", page),
+            Jobs::new(Arc::new(Recording::failing())).scripted(&["update-check", "update-status"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1100.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(
+            h.query_all_by_label(CHECKED_NOW).next().is_some(),
+            "the header says when the check answered"
+        );
+        h.get_by_label(CHECK_AGAIN).click();
+        wait_for_label(&mut h, UPDATE_FAILED.what);
+        h.run_steps(4);
+        assert!(h.query_all_by_label(STATE_FAILED).next().is_some());
+        assert!(
+            h.query_all_by_label(CHECKED_NOW).next().is_none(),
+            "no time of an earlier check beside the failure"
+        );
+    }
+
+    /// A source whose first read never answers in a test's time; the later ones answer the demo's report.
+    #[derive(Default)]
+    struct HangsOnce {
+        reads: Mutex<usize>,
+    }
+
+    impl Parts for HangsOnce {
+        fn read(&self) -> Result<PartsReport, String> {
+            let first = {
+                let mut reads = self.reads.lock().unwrap();
+                *reads += 1;
+                *reads == 1
+            };
+            if first {
+                std::thread::sleep(Duration::from_mins(2));
+            }
+            Ok(demo_report())
+        }
+
+        fn update_engine(&self, _to: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn use_build(&self, _version: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn remove_build(&self, _version: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn update_loot(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_read_that_hangs_ends_with_a_message_and_can_be_tried_again() {
+        let mut page = checked_page(Arc::new(Unavailable));
+        page.source = PartsSource::new(Arc::new(HangsOnce::default()));
+        page.parts = Fetch::Idle;
+        page.limits.read = Duration::from_millis(500);
+        let mut h = page_harness(page);
+        wait_for_label(&mut h, READ_STOPPED);
+        assert!(
+            h.query_by_label_contains(READ_STOPPED).is_some(),
+            "the page says the read stopped"
+        );
+        h.get_by_label(TRY_AGAIN).click();
+        wait_for_label(&mut h, SECTION_BUILDS);
+        assert!(
+            h.query_by_label(SECTION_BUILDS).is_some(),
+            "the next read answers and the parts show"
+        );
+    }
+
+    #[test]
+    fn a_change_that_hangs_gives_the_buttons_back() {
+        let slow = Arc::new(Slow::new(Duration::from_mins(2)));
+        let mut page = checked_page(slow.clone());
+        page.limits.change = Duration::from_secs(1);
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        h.get_by_label(UPDATE_LOOT).click();
+        h.run_steps(2);
+        assert!(
+            h.get_by_label(UPDATE_ALL).accesskit_node().is_disabled(),
+            "the primary action waits while the change runs"
+        );
+        wait_for_label(&mut h, READ_STOPPED);
+        h.run_steps(2);
+        assert!(
+            h.query_by_label_contains(READ_STOPPED).is_some(),
+            "the page says the wait ended"
+        );
+        assert!(
+            h.query_by_label(LOOT_UPDATING).is_none(),
+            "nothing is shown as under way"
+        );
+        assert!(
+            !h.get_by_label(UPDATE_ALL).accesskit_node().is_disabled(),
+            "the primary action can be pressed again"
+        );
+        assert!(
+            !h.get_by_label(TRY_AGAIN).accesskit_node().is_disabled(),
+            "the parts can be read again"
+        );
     }
 
     #[test]

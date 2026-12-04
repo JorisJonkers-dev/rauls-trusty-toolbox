@@ -131,6 +131,14 @@ fn reopen(unsaved: &mut Unsaved, request: &Request) {
     }
 }
 
+/// [`reopen`] for several requests at once: one with a typed name wins, so the name is not lost.
+fn reopen_for(unsaved: &mut Unsaved, requests: &[&Request]) {
+    let typed = requests.iter().find(|r| matches!(r, Request::Create(_)));
+    if let Some(request) = typed.or_else(|| requests.first()) {
+        reopen(unsaved, request);
+    }
+}
+
 /// How the shell keeps [`ShellState::instance`] current: one `raul config get instance` at start, and another after
 /// each `raul config set` or `unset` job ends. A lookup that fails says why once and is tried again after a wait that
 /// doubles with each failure, so one bad answer does not leave every page without an Instance for the session.
@@ -807,9 +815,9 @@ impl App {
 
     /// Starts the `raul versions` commands the changes dialog asked for. The Instance is checked before the dialog's
     /// requests are taken: with none there is nothing to run them against, so that is said and the dialog stays. Every
-    /// command that starts is kept in [`App::changes`], also when another is refused. A command that could not start
-    /// reopens the dialog for another try, and one that ran and failed does so from its job (see
-    /// [`App::track_changes`]).
+    /// command that starts is kept in [`App::changes`], also when another is refused. Every command that could not
+    /// start is said and the dialog reopens for another try, with a typed name kept; one that ran and failed does so
+    /// from its job (see [`App::track_changes`]).
     fn run_changes_requests(&mut self) {
         let asked = self
             .shell
@@ -821,8 +829,9 @@ impl App {
         }
         let Some(instance) = self.shell.instance.clone() else {
             if let Some(unsaved) = self.shell.unsaved.as_mut() {
-                unsaved.forget_requests();
-                unsaved.open_list();
+                // Nothing waits for a change that cannot run: the dialog comes back where it was asked from.
+                let requests = unsaved.take_requests();
+                reopen_for(unsaved, &requests.iter().collect::<Vec<_>>());
             }
             self.shell.toast(CHANGES_NO_INSTANCE);
             return;
@@ -833,7 +842,7 @@ impl App {
         let requests = unsaved.take_requests();
         let from = unsaved.clone();
         let before = self.changes.len();
-        let mut refused = None;
+        let mut refused = Vec::new();
         for request in requests {
             let command = match &request {
                 Request::Discard => discard_command(&instance),
@@ -852,20 +861,21 @@ impl App {
                     from: from.clone(),
                     profile: self.shell.active_profile.clone(),
                 }),
-                Err(said) => {
-                    refused.get_or_insert((request, said));
-                }
+                Err(said) => refused.push((request, said)),
             }
         }
         if self.changes.len() > before {
             self.shell.versions_due = true;
         }
-        if let Some((request, said)) = refused {
-            // The dialog comes back, so the person can try again once the other change has ended.
-            reopen(unsaved, &request);
-            self.shell.toast(said.what.to_owned());
-        } else {
+        if refused.is_empty() {
             self.shell.unsaved = None;
+        } else {
+            // The dialog comes back, so the person can try again once the other change has ended.
+            let again: Vec<&Request> = refused.iter().map(|(request, _)| request).collect();
+            reopen_for(unsaved, &again);
+            for (_, said) in &refused {
+                self.shell.toast(said.what.to_owned());
+            }
         }
     }
 
@@ -2893,6 +2903,52 @@ mod tests {
                 .any(|toast| toast.text == CHANGES_NO_INSTANCE),
             "the person is told why nothing happened"
         );
+        assert_eq!(
+            name_shown(unsaved.clone()).as_deref(),
+            Some("Without flora"),
+            "the typed name is still in its field"
+        );
+    }
+
+    /// What the name field of the dialog of `unsaved` holds; `None` when the dialog shows no such field.
+    fn name_shown(mut unsaved: Unsaved) -> Option<String> {
+        use eframe::egui::accesskit::Role;
+        use egui_kittest::kittest::NodeT;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                crate::changes::dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        h.query_by_role_and_label(Role::TextInput, crate::changes::NAME_LABEL)
+            .and_then(|field| field.accesskit_node().value())
+    }
+
+    #[test]
+    fn every_refused_change_is_said_and_a_typed_name_is_kept() {
+        let mut app =
+            App::new(Jobs::new(std::sync::Arc::new(Refusing)).scripted(&["versions-save"]));
+        app.shell.instance = Some("/synthetic/instance".to_owned());
+        // Three versions asked for at once: the first takes the writer's place, so the other two are refused.
+        let thrice = create_in_dialog(
+            create_in_dialog(asked_to_create("First"), "Second"),
+            "Third",
+        );
+        app.shell.unsaved = Some(thrice);
+        app.run_changes_requests();
+        let said = app
+            .shell
+            .toasts
+            .visible()
+            .iter()
+            .filter(|toast| toast.text == msg::JOB_BUSY.what)
+            .count();
+        assert_eq!(said, 2, "each refused change is said");
+        let unsaved = app.shell.unsaved.clone().expect("the dialog comes back");
+        assert_eq!(name_shown(unsaved).as_deref(), Some("Second"));
+        assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
     }
 
     #[test]
