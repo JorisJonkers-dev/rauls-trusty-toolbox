@@ -999,7 +999,11 @@ impl Setup {
         }
         let active = cx.shell.active_profile.clone();
         self.state.choose_starting(starting, &active);
-        self.read_list_plan(cx);
+        // What the list comes to does not depend on the card pressed: a plan that was read stays on its card, so
+        // pressing a card changes no card's words, and with them no card's height.
+        if !matches!(self.state.list_plan, Fetch::Ready(_)) {
+            self.read_list_plan(cx);
+        }
     }
 
     /// Reads the Instance's Profile and its Mods, so the Mod list goes into the profile named, never another one.
@@ -4489,6 +4493,31 @@ mod tests {
     }
 
     #[test]
+    fn pressing_a_profile_card_keeps_the_list_that_was_read() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_plan: Fetch::Ready(beautiful_plan()),
+            ..made(Step::Profile)
+        };
+        let mut h = harness(state, &exec);
+        for card in ["Empty", "Beautiful"] {
+            h.get_by_role_and_label(egui::accesskit::Role::RadioButton, card)
+                .click();
+            settle(&mut h);
+        }
+        assert!(
+            h.query_by_label_contains("332 mods · 330 to download")
+                .is_some(),
+            "the Beautiful card says what it said before"
+        );
+        assert!(
+            !calls(&exec).iter().any(|c| c[0] == "modlist"),
+            "the list was not read again: {:?}",
+            calls(&exec)
+        );
+    }
+
+    #[test]
     fn a_taken_profile_name_holds_next_and_says_so() {
         let exec = Arc::new(Script::default());
         let mut taken = State {
@@ -4950,16 +4979,26 @@ mod tests {
     #[test]
     fn a_failed_quality_read_is_said_and_read_again_when_the_step_reopens() {
         let exec = Arc::new(Script::default());
-        // `raul lod settings show` answers nothing readable, so the read of the quality fails.
-        let mut h = harness(made(Step::Lod), &exec);
+        // `raul lod settings show` answers nothing readable, so the read of the quality fails. The Profile is the
+        // Empty one: it has no Mods step, so the LOD step never waits for Mods and always shows the quality.
+        let empty = State {
+            starting: Starting::Empty,
+            profile: FIRST_PROFILE.into(),
+            ..made(Step::Lod)
+        };
+        let mut h = harness(empty, &exec);
         assert!(
             h.query_by_label_contains(QUALITY_READ_FAILED).is_some(),
             "the step says the quality could not be read"
         );
         let after_first = settings_calls(&exec);
-        // Leave the step and come back: Skip for now moves the Mods out of the way, and the LOD step reads again.
+        // Leave the step and come back: Back goes to the Profile step, Next opens the LOD step, which reads again.
         press(&mut h, BACK);
-        press(&mut h, MODS_SKIP);
+        assert!(
+            h.query_by_label_contains(QUALITY_READ_FAILED).is_none(),
+            "the LOD step was left"
+        );
+        press(&mut h, NEXT);
         let after_reentry = settings_calls(&exec);
         assert!(
             after_reentry > after_first,

@@ -715,8 +715,14 @@ mod tests {
 
     #[test]
     fn the_bar_is_placed_with_its_own_width_after_the_frame_it_first_shows() {
+        use std::cell::Cell;
+        use std::rc::Rc;
         let mut unsaved = state();
         let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 700.0));
+        // Building the harness runs frames until nothing asks for another, so the bar is held back until after that:
+        // the first step below is then the frame it first shows.
+        let shown = Rc::new(Cell::new(false));
+        let gate = Rc::clone(&shown);
         let mut h = Harness::builder()
             .with_size([900.0, 700.0])
             .with_accessibility_check(false)
@@ -727,10 +733,15 @@ mod tests {
                     area,
                     &crate::theme::DARK,
                     None,
-                    Some(&mut unsaved),
+                    gate.get().then_some(&mut unsaved),
                     View::Page(PageId::Lod),
                 );
             });
+        assert!(
+            h.query_by_label(NOTE).is_none(),
+            "the bar has not shown yet"
+        );
+        shown.set(true);
         h.run_steps(1);
         let first = h.get_by_label(NOTE).rect().left();
         h.run_steps(1);
@@ -738,6 +749,13 @@ mod tests {
         assert!(
             (first - second).abs() > 0.5,
             "the first frame places the bar with the width it guesses ({first} then {second})"
+        );
+        // The bar's edges are its margins around the note and the button (18 left, 6 right).
+        let left = second - 18.0;
+        let right = h.get_by_label(VIEW).rect().right() + 6.0;
+        assert!(
+            (f32::midpoint(left, right) - area.center().x).abs() <= 1.0,
+            "with no action bar the bar is centred by its own width ({left} to {right})"
         );
         h.run_steps(1);
         let third = h.get_by_label(NOTE).rect().left();
