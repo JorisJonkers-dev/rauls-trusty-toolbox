@@ -85,23 +85,24 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
   ok(await has('Installing mods') && /\d+ of 28/.test(await text()) && /min left/.test(await text()), 'progress: stage, n of N and minutes left');
   ok(await pg.locator(act('mlCancel')).count() === 1, 'progress has Cancel');
+  ok(await ev(() => { const all = [...document.querySelectorAll('.mrow .cb')]; return all.length > 0 && all.every(b => b.disabled); }), 'the row switches are off while the install runs');
   ok((await pg.locator('[role=progressbar]').count()) >= 1, 'progress has a progress bar with a role');
   ok(/Installing/.test(await pg.locator('.foot').innerText()), 'the status line shows the run');
   await crop('installing');
   await click(act('nav', 'home')); await w(1200); await click(act('nav', 'colls')); ok(await has('Installing mods') || await has('mods installed'), 'the player can leave and come back while it runs');
   await waitText('mods installed', 25000); await w(300);
   ok((await modsOn()) === 15 + 25, `the profile got the 25 installed mods (${await modsOn()})`);
-  ok(await has('Waiting for your answers') && await has('Still to download') && await has('Sorted'), 'done: summary with what is still missing');
+  ok(await has('Waiting for your answers') && await has('Still to download'), 'done: summary with what is still missing');
+  ok(await ev(() => ![...document.querySelectorAll('.card[role=status] .r .nm')].some(n => n.textContent === 'Plugins')), 'done: a sorted order needs no Plugins row');
   await crop('install-done');
   ok(await ev(() => P().groups.some(g => g.name === 'Fixes')), 'the list groups became groups in the profile');
   ok(await ev(() => !!P().pending), 'the install is a change to save, not a version by itself');
 
-  // ---------- installer questions, one mod after another ----------
-  await click(act('mlAsk', '')); ok(await has('install options') && await has('more mod'), 'questions: the install options dialog says how many mods are left');
-  await crop('questions');
-  const before = await modsOn();
-  for (let i = 0; i < 12 && await ev(() => !!U.dlg); i++) { await pg.keyboard.press('Enter'); await w(150); }
-  ok(await ev(() => !U.dlg), 'Enter walks through every page and mod'); ok((await modsOn()) === before + 3, 'all three mods that asked are installed now');
+  // ---------- installer questions: the mods that ask only say so, until the Toolbox has a questions dialog ----------
+  ok((await pg.locator(act('mlAsk')).count()) === 0 && !(await has('Answer…')), 'questions: no Answer… button, on the summary or on a row');
+  await click(act('mlFilt', 'ready')); ok(await has('Asks questions'), 'questions: a mod that asks says so on its row');
+  ok((await pg.locator(act('mlAsk')).count()) === 0, 'questions: its row offers no Answer…');
+  await crop('questions'); await click(act('mlFilt', 'all'));
   await click(act('mlDiscard')); ok(!(await has('Waiting for your answers')), 'Done clears the summary');
 
   // ---------- by-hand downloads ----------
@@ -120,6 +121,9 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await ev(() => { UM.row['beautiful:' + document.querySelector('.mrow .nm').dataset.arg] = false; }); await ev(() => { const m = mlBeautiful().mods.find(x => x.src === 'manual'); UM.q = ''; UM.filt = 'all'; UM.g.hand = true; UM.row['beautiful:' + m.id] = true; render(); });
   await w(200); ok(await has('A cut of a larger mod') && await has('Source link'), 'a manual mod shows its note and a source link'); await crop('manual-mod');
 
+  await ready(); await openBeautiful(); await click(act('mlOpenTen')); await click(act('mlBack')); await openBeautiful();
+  ok(!(await has('Watching your Downloads folder')) && !(await has('Waiting for the file')), 'leaving the collection drops its waits');
+
   // ---------- errors ----------
   await ready(); await openBeautiful();
   await scen('mlDisk'); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await waitText('Not enough space to go on', 8000);
@@ -133,6 +137,9 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('mlResume')); await waitText('mods installed', 25000); ok(true, 'Try again works once the game has stopped');
 
   // ---------- cancel, resume and restart ----------
+  await ready(); await openBeautiful(); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
+  ok(await ev(() => { A.mlCancel(); return document.querySelector('#app').innerText.includes('Stopping…') && document.querySelector('[data-act="mlCancel"]').disabled; }), 'cancel is acknowledged with Stopping…');
+  await waitText('Install stopped at', 3000);
   await ready(); await openBeautiful(); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(1500); await click(act('mlCancel'));
   ok(await has('Install stopped at') && await has('You cancelled it') && await has('Resume'), 'cancel: a stopped run can be resumed'); await crop('stopped');
   const stoppedAt = await ev(() => S.g.ml.run.i);

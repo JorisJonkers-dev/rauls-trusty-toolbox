@@ -88,15 +88,18 @@ pub struct ShellState {
     pub stability_passes: Vec<StabilityPass>,
     /// Setups the person forgot as known stable, by signature, not yet handed to the owner of the record.
     pub stability_forgets: Vec<String>,
-    /// Whether the active profile has a stable point the journal can take it back to; Home reads it from the Instance,
-    /// the Mods page sets it when a test passes. It decides whether the untested-setup banner offers "Revert to last
-    /// stable".
+    /// Whether the active Profile of the Instance has a stable point the journal can take it back to. Home alone sets it, from its
+    /// [`Page::background`], whichever page is open; every page only reads it. It decides whether the untested-setup
+    /// banner offers "Revert to last stable".
     pub can_revert_stable: bool,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
     /// When the game that Home started began, while it runs: the top bar turns Play into Stop with the minutes,
     /// and the status bar says what is playing. Home sets and clears it.
     pub playing_since: Option<std::time::Instant>,
+    /// Set by Home while `raul run` starts the game and has not returned: the top bar's Play shows a disabled
+    /// "Starting…" instead of a Play that would do nothing (UI-RULES G3: a press is never silent).
+    pub starting_game: bool,
     /// Set by the top bar's Stop; Home asks the running game to end and clears it.
     pub stop_requested: bool,
     /// The LOD build that runs, so the status bar can say how far it is. The LOD page sets and clears it.
