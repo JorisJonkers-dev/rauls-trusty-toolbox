@@ -373,6 +373,14 @@ impl Lod {
         }
     }
 
+    /// Whether the problem on the page is a plan that could not be read.
+    fn plan_unread(&self) -> bool {
+        self.state
+            .problem
+            .as_ref()
+            .is_some_and(|p| p.id == PLAN_FAILED.id)
+    }
+
     /// A plan read that outlives [`READ_TIMEOUT`] becomes the error state, whose Try again starts a new read;
     /// a late answer still lands and mends the page. Reports whether the timeout fired just now.
     fn plan_timeout(&mut self, instance: &str, now: std::time::Instant) -> bool {
@@ -519,6 +527,27 @@ impl Lod {
         }
     }
 
+    /// What a plan read answered. One that timed out and answers during a run must not end the run on screen.
+    fn read_plan(&mut self, result: &Result<Output, String>, command: Option<String>) {
+        if matches!(self.state.phase, Phase::Generating | Phase::Stopping) {
+            return;
+        }
+        match plan_answer(result) {
+            Ok(plan) => {
+                // A late answer mends the page: the timeout it outlived is over.
+                if self.plan_unread() {
+                    self.state.problem = None;
+                }
+                self.state.planned(plan);
+            }
+            Err(cause) => self.state.failed(Problem {
+                id: PLAN_FAILED.id,
+                cause,
+                command,
+            }),
+        }
+    }
+
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             let command = self.command(job).map(|c| c.shown());
@@ -577,14 +606,7 @@ impl Lod {
                         self.run(cx, Job::Settings);
                     }
                 },
-                Job::Plan => match plan_answer(&result) {
-                    Ok(plan) => self.state.planned(plan),
-                    Err(cause) => self.state.failed(Problem {
-                        id: PLAN_FAILED.id,
-                        cause,
-                        command,
-                    }),
-                },
+                Job::Plan => self.read_plan(&result, command),
                 Job::Generate => {
                     self.generate = None;
                     let stopped = self.state.phase == Phase::Stopping;
@@ -988,6 +1010,21 @@ impl Page for Lod {
             ui.ctx()
                 .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
         }
+        // Every plan read is timed, the first one and a re-read over an earlier plan alike.
+        match self.state.instance.clone() {
+            Some(instance) if self.state.phase == Phase::Planning => {
+                let started = *self
+                    .waiting_since
+                    .get_or_insert_with(std::time::Instant::now);
+                if self.plan_timeout(&instance, std::time::Instant::now()) {
+                    ui.ctx().request_repaint();
+                } else {
+                    ui.ctx()
+                        .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+                }
+            }
+            _ => self.waiting_since = None,
+        }
         // The answer counts only for the Instance the dialog named, and only while nothing runs.
         if let Some(answer) = cx.dialogs.take_answer(GENERATE_DIALOG) {
             let asked = self.asked.take();
@@ -1037,26 +1074,16 @@ impl Page for Lod {
                 (!p.cause.is_empty()).then_some(p.cause.as_str()),
             );
         }
-        if self.state.phase == Phase::Planned && self.state.plan.is_none() {
+        if self.state.phase == Phase::Planned && (self.state.plan.is_none() || self.plan_unread()) {
             // A plan that could not be read is not a dead end: the page reads it again.
             if widgets::button(ui, ButtonKind::Ghost, RETRY).clicked() {
                 self.run(cx, Job::Plan);
             }
         }
         if self.state.phase == Phase::Planning && self.state.plan.is_none() {
-            if self.waiting_since.is_none() {
-                self.waiting_since = Some(std::time::Instant::now());
-            }
-            if self.plan_timeout(&instance, std::time::Instant::now()) {
-                ui.ctx().request_repaint();
-            } else if let Some(started) = self.waiting_since {
-                ui.ctx()
-                    .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
-            }
             waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
             return;
         }
-        self.waiting_since = None;
         let running = matches!(self.state.phase, Phase::Generating | Phase::Stopping);
         if running || self.state.problem.is_none() {
             self.status_card(ui, cx, &t);
@@ -2687,6 +2714,121 @@ mod tests {
         assert_eq!(problem.cause, NO_ANSWER);
         assert_eq!(problem.command, Some(plan_command(INSTANCE).shown()));
         assert!(page.waiting_since.is_none());
+    }
+
+    #[test]
+    fn a_hung_plan_re_read_over_an_earlier_plan_times_out_to_try_again() {
+        let exec = std::sync::Arc::new(Hung::default());
+        let reads = |exec: &Hung| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.get(1).is_some_and(|w| w == "plan"))
+                .count()
+        };
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        // The window names its active Profile on every command, so the first read names it too.
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec.clone());
+        page.run(
+            &mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            },
+            Job::Plan,
+        );
+        assert!(page.state.plan.is_some(), "the earlier plan is on record");
+        // As if it had started half a minute ago.
+        page.waiting_since = std::time::Instant::now().checked_sub(READ_TIMEOUT);
+        let mut fixture = Fixture::new("lod-replan-hung", page);
+        fixture.shell = shell;
+        let app = crate::shell::App::fixture(fixture, jobs);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        assert!(
+            wait_for(&mut h, |h| h.query_by_label(PLAN_FAILED.what).is_some()),
+            "the hung re-read is named"
+        );
+        assert!(h.query_by_label(NO_ANSWER).is_some(), "and why");
+        h.get_by_label(RETRY).click();
+        assert!(
+            wait_for(&mut h, |h| {
+                reads(&exec) == 2 && h.query_by_label(PLAN_FAILED.what).is_none()
+            }),
+            "Try again reads the plan again: {:?}",
+            exec.calls.lock().unwrap()
+        );
+        let plans: Vec<Vec<String>> = exec
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.get(1).is_some_and(|w| w == "plan"))
+            .cloned()
+            .collect();
+        assert_eq!(plans[0], plans[1], "the same command");
+    }
+
+    #[test]
+    fn a_late_plan_answer_mends_the_page_and_never_ends_a_run() {
+        let rec = std::sync::Arc::new(PlanButNoSettings::default());
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(rec);
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        for generating in [false, true] {
+            let mut page = Lod::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..planned(&["NorthRidge"])
+            });
+            page.run(&mut cx, Job::Plan);
+            let later = std::time::Instant::now() + READ_TIMEOUT;
+            assert!(page.plan_timeout(INSTANCE, later));
+            if generating {
+                page.state.generating();
+            }
+            for _ in 0..500 {
+                page.take_answers(&mut cx);
+                if page.pending.is_empty() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                cx.jobs.poll();
+            }
+            assert!(page.pending.is_empty(), "the late answer arrived");
+            let expected = if generating {
+                Phase::Generating
+            } else {
+                Phase::Planned
+            };
+            assert_eq!(page.state.phase, expected);
+            assert!(page.state.problem.is_none(), "{generating}");
+        }
     }
 
     /// The window of `page` at `size`, its commands scripted through `exec`.

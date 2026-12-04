@@ -2584,16 +2584,57 @@ mod tests {
     /// The count at a section header's right end takes the width its digits need (B42).
     #[test]
     fn a_section_count_takes_the_width_its_digits_need() {
-        let mut h = Harness::builder()
-            .with_size([600.0, 200.0])
-            .with_context_setup(crate::set_up)
-            .build_ui(|ui| {
-                let header =
-                    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, 40.0));
-                header_count(ui, &header, 123, &crate::theme::DARK);
-            });
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Vec2)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let header = section_header_open(ui, "A section", Some(false)).rect;
+                    header_count(ui, &header, 1_234_567, &crate::theme::DARK);
+                    let digits = ui
+                        .painter()
+                        .layout_no_wrap(
+                            "1234567".to_owned(),
+                            egui::TextStyle::Body.resolve(ui.style()),
+                            egui::Color32::WHITE,
+                        )
+                        .size();
+                    *seen.lock().unwrap() = Some((header, digits));
+                })
+        };
         h.run();
-        assert!(h.query_by_label("123").is_some(), "the count shows");
+        let (header, digits) = drawn(&seen);
+        let count = h.get_by_label("1234567").rect();
+        assert!(
+            count.width() >= digits.x - 0.5,
+            "the count {count:?} is narrower than its digits, {digits:?}"
+        );
+        let title = h
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "A SECTION" => {
+                    Some(clipped.shape.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .expect("the title is drawn");
+        assert!(
+            title.right() <= count.left(),
+            "the count {count:?} runs into the title {title:?}"
+        );
+        let fold = header.right() - sizes::SECTION_PADDING - sizes::FOLD_SIZE;
+        assert!(
+            count.right() <= fold,
+            "the count {count:?} runs into the fold button at {fold}"
+        );
+        assert!(
+            count.height() < 2.0 * digits.y,
+            "the digits stay on one line: {count:?}"
+        );
     }
 
     /// A long sub line stops where the row's trailing content begins, instead of running under it (B42).
