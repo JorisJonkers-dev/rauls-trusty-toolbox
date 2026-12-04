@@ -1616,9 +1616,9 @@ fn far_outcome(result: &Result<Output, String>) -> Far {
     };
     match outcome {
         Ok(o) if o.status == Status::Success => Far::Built,
-        // A run that was stopped on purpose is not a failure: the LOD page says the same, and the step goes on
-        // as if Later had been chosen.
-        Ok(o) if o.status == Status::Cancelled => Far::Later,
+        // A run that was stopped on purpose is not a failure: the step is undecided again, with Later and Build
+        // now, as the demo's wizard is while nothing is built or put off.
+        Ok(o) if o.status == Status::Cancelled => Far::Undecided,
         Ok(o) => Far::Failed(
             o.error
                 .map_or_else(|| LOD_NOT_BUILT.to_owned(), |(_, message)| message),
@@ -3877,6 +3877,21 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_build_leaves_the_step_undecided() {
+        let stopped = far_outcome(&Ok(Output {
+            code: Some(4),
+            stdout: r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"result","result":{"schema_version":1,"contract":"raul-lod-result","status":"cancelled","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{"code":"cancelled","message":"stopped"}}}"#
+                .into(),
+            stderr: String::new(),
+        }));
+        assert_eq!(
+            stopped,
+            Far::Undecided,
+            "Later and Build now are offered again"
+        );
+    }
+
+    #[test]
     fn what_the_wizard_remembers_goes_to_the_state_file_and_comes_back() {
         let mut stored = crate::store::AppState::default();
         stored.shared.setup = Progress {
@@ -4837,7 +4852,8 @@ mod tests {
         assert_eq!(refusal_of(&field), None, "no refusal, nothing said");
     }
 
-    /// B52: a far-view build that was stopped is not a failure, and Next stays open.
+    /// B52: Later holds Next back no more, while a build that runs does. What a stopped build leaves is in
+    /// `a_stopped_build_leaves_the_step_undecided`.
     #[test]
     fn a_stopped_far_view_leaves_next_open() {
         let mut page = Setup::with(made(Step::Lod));

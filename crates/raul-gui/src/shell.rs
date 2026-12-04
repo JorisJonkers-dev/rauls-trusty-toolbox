@@ -566,8 +566,10 @@ impl App {
                 lookup.at = 0.0;
             } else {
                 // A lookup that did not answer says why once, then looks again after a growing wait: without one,
-                // a single bad `raul config get` left every page without an Instance for the whole session.
-                if lookup.failures == 0 {
+                // a single bad `raul config get` left every page without an Instance for the whole session. A command
+                // that ended well but named nothing readable gave no reason to say, so it only looks again.
+                let failed = self.jobs.output(id).is_none_or(|o| o.code != Some(0));
+                if failed && lookup.failures == 0 {
                     let why = self.jobs.output(id).map_or_else(
                         || {
                             self.jobs
@@ -2940,6 +2942,29 @@ mod tests {
             Some("Sorting · 42 %"),
             "only the sort still runs"
         );
+    }
+
+    /// Ends well and names nothing.
+    struct Empty;
+
+    impl raul_ui_service::Exec for Empty {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            Ok(raul_ui_service::Output {
+                code: Some(0),
+                stdout: "{}".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn a_lookup_that_ends_well_but_names_nothing_raises_no_toast() {
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(Empty)).scripted(&["config-get"]));
+        app.track_instance();
+        assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
+        app.track_instance();
+        assert!(app.shell.instance.is_none());
+        assert!(app.shell.toasts.visible().is_empty());
     }
 
     #[test]
