@@ -92,17 +92,17 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('nav', 'home')); await w(1200); await click(act('nav', 'colls')); ok(await has('Installing mods') || await has('mods installed'), 'the player can leave and come back while it runs');
   await waitText('mods installed', 25000); await w(300);
   ok((await modsOn()) === 15 + 25, `the profile got the 25 installed mods (${await modsOn()})`);
-  ok(await has('Waiting for your answers') && await has('Still to download') && await has('Sorted'), 'done: summary with what is still missing');
+  ok(await has('Waiting for your answers') && await has('Still to download'), 'done: summary with what is still missing');
+  ok(await ev(() => ![...document.querySelectorAll('.card[role=status] .r .nm')].some(n => n.textContent === 'Plugins')), 'done: a sorted order needs no Plugins row');
   await crop('install-done');
   ok(await ev(() => P().groups.some(g => g.name === 'Fixes')), 'the list groups became groups in the profile');
   ok(await ev(() => !!P().pending), 'the install is a change to save, not a version by itself');
 
-  // ---------- installer questions, one mod after another ----------
-  await click(act('mlAsk', '')); ok(await has('install options') && await has('more mod'), 'questions: the install options dialog says how many mods are left');
-  await crop('questions');
-  const before = await modsOn();
-  for (let i = 0; i < 12 && await ev(() => !!U.dlg); i++) { await pg.keyboard.press('Enter'); await w(150); }
-  ok(await ev(() => !U.dlg), 'Enter walks through every page and mod'); ok((await modsOn()) === before + 3, 'all three mods that asked are installed now');
+  // ---------- installer questions: the mods that ask only say so, until the Toolbox has a questions dialog ----------
+  ok((await pg.locator(act('mlAsk')).count()) === 0 && !(await has('Answer…')), 'questions: no Answer… button, on the summary or on a row');
+  await click(act('mlFilt', 'ready')); ok(await has('Asks questions'), 'questions: a mod that asks says so on its row');
+  ok((await pg.locator(act('mlAsk')).count()) === 0, 'questions: its row offers no Answer…');
+  await crop('questions'); await click(act('mlFilt', 'all'));
   await click(act('mlDiscard')); ok(!(await has('Waiting for your answers')), 'Done clears the summary');
 
   // ---------- by-hand downloads ----------

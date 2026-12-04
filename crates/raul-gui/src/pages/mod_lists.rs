@@ -5781,8 +5781,15 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
+        // The search takes what is typed once it has the focus, as a person clicks into it first.
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
         h.get_by_role(egui::Role::TextInput).type_text("Mod");
         h.run_steps(4);
+        let all = ML_GROUP_FILTERED
+            .replace("{n}", "125")
+            .replace("{m}", "125");
+        assert!(h.query_by_label(&all).is_some(), "the search is on");
         assert!(h.query_by_label("Mod 119").is_some());
         assert!(h.query_by_label("Mod 120").is_none(), "the cap holds");
         let more = ML_SHOW_MORE.replace("{n}", "5");

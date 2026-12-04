@@ -268,8 +268,5 @@ fn every_action_has_a_label_and_the_mod_list_install_is_named() {
     }
     assert_eq!(Action::Modlist.label(), "Install a Mod list");
     assert_eq!(Action::Modlist.invocation(), "raul modlist");
-    assert!(
-        Action::Modlist.cancellable(),
-        "a download or an install of a Mod list can be stopped"
-    );
+    assert!(!Action::Modlist.cancellable());
 }

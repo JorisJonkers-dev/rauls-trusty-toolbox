@@ -220,15 +220,12 @@ fn draw_line(
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
     paint_line(ui, t, rect, line, open, response.hovered());
     if let Some(galley) = detail {
-        let at = egui::Rect::from_min_size(
+        // The detail is painted, not a widget of its own.
+        ui.painter().galley(
             egui::pos2(rect.left() + 40.0, rect.top() + ROW_H),
-            galley.size(),
+            Arc::clone(galley),
+            t.muted.color(),
         );
-        ui.painter()
-            .galley(at.min, Arc::clone(galley), t.muted.color());
-        // Read out as text, over the room it is painted in.
-        ui.interact(at, id.with("detail"), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &line.detail));
     }
     response
 }
@@ -335,6 +332,20 @@ mod tests {
         h
     }
 
+    /// Where the text `text` was painted in the last frame, if it was.
+    fn painted_text(h: &Harness<'static, (State, Shown)>, text: &str) -> Option<egui::Rect> {
+        fn find(shape: &egui::Shape, text: &str) -> Option<egui::Rect> {
+            match shape {
+                egui::Shape::Text(shape) if shape.galley.job.text == text => {
+                    Some(shape.galley.rect.translate(shape.pos.to_vec2()))
+                }
+                egui::Shape::Vec(all) => all.iter().find_map(|s| find(s, text)),
+                _ => None,
+            }
+        }
+        h.output().shapes.iter().find_map(|c| find(&c.shape, text))
+    }
+
     #[test]
     fn a_long_detail_wraps_inside_the_card() {
         let detail = "a made-up detail that goes on "
@@ -347,7 +358,11 @@ mod tests {
         state.toggle_line(0);
         let h = harness(state);
         let list = h.get_by_label(LOG_SCROLL).rect();
-        let said = h.get_by_label(&detail).rect();
+        assert!(
+            h.query_by_label(&detail).is_none(),
+            "the detail is drawn, not a node"
+        );
+        let said = painted_text(&h, &detail).expect("the detail is painted");
         assert!(said.height() > 30.0, "{said:?} takes several lines");
         assert!(
             said.left() >= list.left() && said.right() <= list.right(),
