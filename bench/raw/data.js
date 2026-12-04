@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796394479884,
+  "lastUpdate": 1796397368355,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20726,6 +20726,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.031372,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ce40d554f73316074abd9b9fe54dc8306e30e36",
+          "message": "fix(gui): LOD, Settings and TTW repairs from the UI audit (#904)\n\n* wip: settings repairs (gateway)\n\n* wip: partial repair before the connection dropped\n\n* wip(r3-settings): attempt 1\n\n* wip(r3-settings): attempt 2\n\n* wip(r3-settings): attempt 3\n\n* wip(r1-lod): attempt 3\n\n* wip(r1-lod): attempt 2\n\n* wip(r3-settings): attempt 4\n\n* wip(r1-lod): attempt 3\n\n* wip(r3-settings): attempt 5\n\n* wip(r1-lod): attempt 4\n\n* fix(gui): the bug report dialog keeps its place, folder links keep parentheses, and the TTW row reads the configured Instance\n\n* fix(gui): finish the LOD, Settings and TTW repairs; status words and LOD details fit narrow windows; update auto sends no --json\n\n* fix(gui): an update-check answer that is not understood is said in words under both rows\n\n* fix(gui): LOD details describe the build that was made, a refused build is said aloud, and stopping shows its time (A28, A33, A34, A37)\n\n* fix(gui): LOD settings and job table repairs (A40, A45, A46, A47, A50)\n\n* fix(gui): Settings, TTW, game settings and bug report repairs (B25, B28, B42, B44, C2, A40)\n\n* fix(gui): the Settings key test, a deterministic LOD status test, and the benchmark gets its own action (A48)\n\n* fix(gui): Settings shows its reading card at once, and the shell test waits for the first read (A40)\n\n* docs(design): rebuild the demo page from its sources\n\n* fix(gui): a hung LOD plan re-read times out to Try again, and the section-count test checks its width",
+          "timestamp": "2026-12-04T16:13:52+01:00",
+          "tree_id": "61bad7ffdfa403d4e71198fe8d29195e64376974",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6ce40d554f73316074abd9b9fe54dc8306e30e36"
+        },
+        "date": 1796397363763,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.331138,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.815140000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.959514999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.115015,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.166639,
             "unit": "ms"
           }
         ]
