@@ -392,7 +392,13 @@ fn play_without_a_game_explains_why_and_offers_the_fix() {
         .last()
         .unwrap()
         .click();
-    h.run();
+    // Settings spins while its first read runs, so `run` cannot settle until the read has landed.
+    h.run_steps(4);
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.run_steps(4);
     assert!(!h.state().dialogs().is_open());
     assert_eq!(h.state().view(), View::Page(PageId::Settings));
 }

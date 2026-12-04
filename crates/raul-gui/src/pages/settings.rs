@@ -213,9 +213,6 @@ const RUN_SETUP_DIALOG: &str = "settings-run-setup";
 /// The page of Nexus Mods where a person makes an API key.
 const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api";
 
-/// How long a read of the configuration goes on before its card shows a spinner.
-const SPINNER_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
-
 /// The Settings page.
 #[derive(Debug, Default)]
 pub struct Settings {
@@ -241,8 +238,6 @@ pub struct Settings {
     auto_check: Option<bool>,
     /// Whether the update check was asked for since the configuration was read, so it is asked once.
     auto_check_asked: bool,
-    /// When the read of the configuration on its way was started; `None` when this page started none.
-    reading_since: Option<std::time::Instant>,
     /// The update-check value the write on its way will leave, shown until the answer comes.
     auto_check_pending: Option<bool>,
     /// Why the update-check setting could not be read or written, with the headline for it.
@@ -306,7 +301,6 @@ impl Settings {
             Ok(id) => {
                 self.pending.add(Job::List, id);
                 self.state.config = Fetch::Loading;
-                self.reading_since = Some(std::time::Instant::now());
             }
             Err(e) => self.state.config = Fetch::Failed(e.what.to_owned()),
         }
@@ -595,17 +589,7 @@ impl Page for Settings {
         }
         match &self.state.config {
             Fetch::Idle | Fetch::Loading => {
-                // A read that has only just started gets a still card: a spinner repaints without pause, for what
-                // is usually over before it is seen. The repaint asked for here starts it on a slow read.
-                if self
-                    .reading_since
-                    .is_some_and(|since| since.elapsed() < SPINNER_AFTER)
-                {
-                    ui.ctx().request_repaint_after(SPINNER_AFTER);
-                    crate::blocks::empty_state(ui, &t, STATE_READING);
-                } else {
-                    waiting(ui, &t, STATE_READING, &Command::config_list());
-                }
+                waiting(ui, &t, STATE_READING, &Command::config_list());
             }
             Fetch::Failed(why) => {
                 error_block(ui, &t, &UNREADABLE, Some(why));
@@ -3314,6 +3298,46 @@ mod tests {
         );
         assert_eq!(page.state_line(), STATE_READING);
         assert!(jobs.wait_all(std::time::Duration::from_secs(10)));
+    }
+
+    /// The waiting card of the first read has its spinner from the start: it asks for the next frame at once.
+    #[test]
+    fn the_waiting_card_of_the_first_read_spins_at_once() {
+        /// Answers only once the test releases it, or after ten seconds.
+        struct Unanswered(Arc<std::sync::atomic::AtomicBool>);
+        impl Exec for Unanswered {
+            fn run(&self, _: &[String]) -> Result<Output, String> {
+                for _ in 0..2000 {
+                    if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err("late".to_owned())
+            }
+        }
+        let release = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let jobs = Jobs::new(Arc::new(Unanswered(Arc::clone(&release)))).scripted(&["config-list"]);
+        let mut app = App::new(jobs);
+        app.open(View::Page(PageId::Settings));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_all_by_label(STATE_READING).count() > 0);
+        assert_eq!(
+            h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+            std::time::Duration::ZERO,
+            "the spinner turns"
+        );
+        release.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(10))
+        );
     }
 
     #[test]
