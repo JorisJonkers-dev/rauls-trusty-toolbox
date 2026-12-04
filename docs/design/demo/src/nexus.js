@@ -61,8 +61,9 @@ function nxPrompt(L, c, mine) {
   const n = nxState(), ck = n.check;
   let h = '';
   if (n.run && n.run.list === L.id) h += nxCard(L, n.run);
-  if (!nxHas()) { if (NX.hide) return h; return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download by hand.</div></div><div class="ba">${btn('Not now', { k: 'ghost', act: 'nxHide', arg: '' })}${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`; }
-  if (ck === 'free' && !NX.hideFree) h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div><div class="ba">${btn('Got it', { k: 'ghost', act: 'nxHideFree', arg: '' })}</div></div>`;
+  /* the reason is not dismissable: it stays until the key changes */
+  if (!nxHas()) return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download by hand.</div></div><div class="ba">${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`;
+  if (ck === 'free') h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div></div>`;
   if (ck === 'refused') h += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nexus refused your key</div><div class="bs">Replace it in Settings. You can still download by hand.</div></div><div class="ba">${btn('Open Settings', { k: 'primary', act: 'nxGo', arg: '' })}</div></div>`;
   if (ck === 'offline') h += `<div class="banner warn" role="note"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Your key could not be checked</div><div class="bs">No connection to Nexus. The key is kept.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxCheck', arg: '' })}</div></div>`;
   return h;
@@ -72,9 +73,12 @@ function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
   if (running) return btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
   if (r && r.list === L.id && (r.state === 'paused' || r.state === 'stopped' || r.state === 'limit')) return btn('Cancel download', { k: 'ghost', act: 'nxCancel', arg: '' }) + btn('Resume download', { k: 'sec', icon: 'play', act: 'nxResume', arg: '' });
-  if (!nxPremium()) return '';
-  const k = Math.min(20, nxMissing(L, c).length);
-  return k ? btn(`Download ${plural(k, 'mod')}`, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' }) : '';
+  /* shown while mods are missing, never dismissed: without a Premium key it is disabled and the notice says why */
+  const k = nxMissing(L, c).length;
+  if (!k) return '';
+  const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
+  if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
+  return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
 }
 /* the card of a download run, over the list */
 function nxCard(L, r) {
@@ -120,10 +124,9 @@ function nxHooks(A, IN) {
     nxReplace: a => { NX.replacing = a === 'yes'; if (a === 'yes') U.focus = 'nxkey'; else { nxClearField(); U.focus = 'nxreplace'; } render(); },
     nxRemove: () => confirmDlg('Remove the Nexus key?', 'The Toolbox forgets the key. Files you downloaded stay.', 'Remove key', 'nxRemoveOk', '', true),
     nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; commit(); },
-    nxHide: () => { NX.hide = true; render(); }, nxHideFree: () => { NX.hideFree = true; render(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
     nxKeyDlg: () => openDlg({ t: 'ml', k: 'key' }),
-    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).slice(0, 20).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); commit(); },
+    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); commit(); },
     nxPause: () => { const r = nxState().run; if (r) { r.state = 'paused'; nxStop(); commit(); } },
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; nxKick(); commit(); },
     nxCancel: () => { nxState().run = null; nxStop(); U.focus = 'mlback'; commit(); }

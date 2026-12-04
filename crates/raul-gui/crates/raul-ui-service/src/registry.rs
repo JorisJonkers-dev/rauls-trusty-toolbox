@@ -495,6 +495,7 @@ pub const COMMANDS: &[Command] = &[
             "--instance",
             "--profile",
             "--downloads",
+            "--no-install",
             "--json",
             "--dry-run",
         ],

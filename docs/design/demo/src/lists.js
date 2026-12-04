@@ -211,6 +211,7 @@ function mlRowHTML(L, m, st, p) {
     const nx = typeof nxRowState === 'function' ? nxRowState(k) : null;
     if (nx) { act = nx.html; }
     else if (w === 'waiting') act = stt('run', 'Waiting for the file');
+    else if (w && w.timeout) { act = stt('warn', 'Not found yet') + btn('Retry', { k: 'sec', cls: 'sm', act: 'mlOpenPage', arg: m.id }); sub = 'No file came in for 10 minutes. Download it, then retry.'; }
     else if (w === 'found') act = stt('ok', 'Found the file');
     else if (w && w.wrong) { act = btn('Open page again', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }); sub = `<span class="errc">${ic('err', 14)} ${esc(w.wrong)}</span>`; }
     else if (m.src === 'manual') { act = btn('Source link', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }); sub = esc(m.note || ''); }
@@ -314,7 +315,7 @@ function mlHooks(A, IN) {
     mlAskSkip: () => { const d = U.dlg, L = mlGet(d.list), m = L.mods.find(x => x.id === d.ids[0]); mlAnswered(d, L, m, false); },
     mlOpenPage: a => { const L = mlGet(UM.open), m = L.mods.find(x => x.id === a), k = L.id + ':' + a; toast(m.src === 'manual' ? 'The source link opened in your browser' : `The page for ${m.name} opened in your browser`); if (m.src === 'manual' || MLS().dl[k] === 'ready') return R(); mlWatch(L, m); },
     mlOpenTen: () => { const L = mlGet(UM.open), c = mlCounts(L, P()); const ms = L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).slice(0, 10); toast(`${plural(ms.length, 'page')} opened in your browser`); ms.forEach(m => mlWatch(L, m)); },
-    mlUnwatch: () => { Object.keys(UM.wait).forEach(k => { if (UM.wait[k] === 'waiting') delete UM.wait[k]; }); R(); },
+    mlUnwatch: () => { Object.keys(UM.wait).forEach(k => { const w = UM.wait[k]; if (w === 'waiting' || (w && w.timeout)) delete UM.wait[k]; }); toast('Stopped watching. Open the page again to wait for the file.'); R(); },
     mlRemove: a => openDlg({ t: 'ml', k: 'remove', list: a, name: mlGet(a).name }),
     mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; commit(); },
     mlGoLists: () => { UM.open = null; nav('colls'); }
@@ -332,6 +333,8 @@ function mlAnswered(d, L, m, ok) {
 /* a by-hand download: the Toolbox watches the downloads folder; about every fifth file is the wrong one the first time */
 function mlWatch(L, m) {
   const k = L.id + ':' + m.id; UM.wait[k] = 'waiting'; UM.tried[k] = (UM.tried[k] || 0) + 1; render();
+  /* the wait runs out after ten minutes without a file: it stops, says so, and Retry waits again */
+  setTimeout(() => { if (UM.wait[k] === 'waiting') { UM.wait[k] = { timeout: true }; store.save(); render(); } }, 600000);
   setTimeout(() => {
     if (UM.wait[k] !== 'waiting') return;
     if (hash(m.id) % 5 === 0 && UM.tried[k] === 1) UM.wait[k] = { wrong: hash(m.id) % 2 ? `The file ${m.file} has the right name but the wrong size (${mlSz(m.size * 0.92)}, the collection says ${mlSz(m.size)}). It was not used.` : `The file ${m.file} does not match the collection’s checksum. It was not used.` };

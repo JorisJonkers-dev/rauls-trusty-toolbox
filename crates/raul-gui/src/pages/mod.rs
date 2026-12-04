@@ -150,6 +150,9 @@ pub struct ShellState {
     pub unsaved: Option<crate::changes::Unsaved>,
     /// Set when a change ran from the changes dialog, so the Versions page reads the Profile again when it is shown.
     pub versions_due: bool,
+    /// The Nexus Mods key as it was last read, by any page: Settings writes it after every read, save, clear and
+    /// check, and the Collections page reads it when nothing has read it yet. `None` until something read it.
+    pub nexus_key: Option<raul_ui_model::pages::nexus::KeyStatus>,
 }
 
 impl ShellState {

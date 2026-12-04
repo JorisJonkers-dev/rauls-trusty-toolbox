@@ -459,6 +459,7 @@ impl Settings {
                     if op != Op::Idle {
                         cx.shell.status = Some(nexus_text(op, &status));
                     }
+                    cx.shell.nexus_key = Some(status.clone());
                     self.nexus.failed = None;
                     self.nexus.status = Fetch::Ready(status);
                 }
