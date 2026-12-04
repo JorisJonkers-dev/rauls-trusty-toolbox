@@ -1482,7 +1482,10 @@ mod tests {
         );
 
         // A read that works clears it.
-        let mut f = Fixture::new("lod-settings-texture-error-cleared", with_texture_error(false));
+        let mut f = Fixture::new(
+            "lod-settings-texture-error-cleared",
+            with_texture_error(false),
+        );
         f.shell.instance = Some(INSTANCE.to_owned());
         let app = App::fixture(
             f,

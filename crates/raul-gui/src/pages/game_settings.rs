@@ -82,7 +82,7 @@ crate::texts!(TEXTS {
     MATCH_GAME = "Game";
     MATCH_SENSITIVITY = "Sensitivity";
     MATCH_DPI = "Mouse DPI";
-    MATCH_NEEDS_MEASURE = "Matching needs a measured New Vegas value";
+    MATCH_NEEDS_MEASURE = "Matching requires a measured New Vegas value";
     INI_GAME_FILES = "Game files";
     INI_EDITED = "Edited in INI";
     INI_SET = "Set in Options";
@@ -119,10 +119,18 @@ crate::errors!(ERRORS {
 /// The dialog that asks before an option goes back from its INI text to its control.
 const HAND_DIALOG: &str = "game-settings-hand-off";
 
+/// Reading again after a read failed.
+const READ_AGAIN: &str = "Try again";
+
+/// A save on its way.
+const SAVING: &str = "Saving…";
+
 /// What a running job is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
-    Read,
+    /// Reading the settings; the tag pairs the answer with the `load` that asked for it, so a read of an
+    /// Instance that has since changed is not applied (B47).
+    Read(u64),
     Save,
 }
 
@@ -168,6 +176,8 @@ pub struct GameSettings {
     match_dpi: String,
     /// The Instance the options were read from.
     instance: Option<String>,
+    /// The tag of the read on its way: the count of the `load` that started it.
+    read_tag: u64,
 }
 
 impl GameSettings {
@@ -211,7 +221,8 @@ impl GameSettings {
         let first = self.pending.is_empty();
         match start(cx, &show_command(instance)) {
             Ok(id) => {
-                self.pending.add(Job::Read, id);
+                self.read_tag += 1;
+                self.pending.add(Job::Read(self.read_tag), id);
                 self.read = Fetch::Loading;
                 if first {
                     settle(cx.jobs);
@@ -219,6 +230,15 @@ impl GameSettings {
             }
             Err(e) => self.read = Fetch::Failed(e.what.to_owned()),
         }
+    }
+
+    /// Asks for the settings once more after a read failed: the read runs again, as a fresh one (B29).
+    fn read_again(&mut self, cx: &mut PageCx<'_>) {
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        self.instance = None;
+        self.load(cx, &instance);
     }
 
     /// Writes the draft into every Profile.
@@ -240,13 +260,18 @@ impl GameSettings {
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             match (job, answer(&result)) {
-                (Job::Read, Ok(values)) => {
+                // A read only applies while it is the latest one: an answer that arrives after the Instance
+                // changed belongs to the read of the Instance that is gone (B47).
+                (Job::Read(tag), Ok(values)) if tag == self.read_tag => {
                     if self.saved.is_none() {
                         self.saved = Some(values.clone());
                     }
                     self.read = Fetch::Ready(values);
                 }
-                (Job::Read, Err(why)) => self.read = Fetch::Failed(why),
+                (Job::Read(tag), Err(why)) if tag == self.read_tag => {
+                    self.read = Fetch::Failed(why);
+                }
+                (Job::Read(_), _) => {}
                 (Job::Save, Ok(_)) => {
                     self.saved = self.saving.take();
                     self.draft =
@@ -322,9 +347,11 @@ impl Page for GameSettings {
         if !self.unsaved() {
             return;
         }
-        // Right to left: Save changes is the primary button, Discard beside it, the words at the left.
+        // Right to left: Save changes is the primary button, Discard beside it, the words at the left. The save
+        // waits while a job runs, and is not offered without an Instance to write into (B46).
         let idle = self.pending.is_empty();
-        if widgets::bar_button(ui, idle, ButtonKind::Primary, Some(Icon::Check), SAVE).clicked()
+        let can_save = idle && cx.shell.instance.is_some();
+        if widgets::bar_button(ui, can_save, ButtonKind::Primary, Some(Icon::Check), SAVE).clicked()
             && let Some(instance) = cx.shell.instance.clone()
         {
             self.save(cx, &instance);
@@ -334,7 +361,10 @@ impl Page for GameSettings {
             self.cap_custom = false;
             self.cap_error = false;
         }
-        ui.label(RichText::new(UNSAVED).color(theme::display(ui.ctx()).tokens().muted.color()));
+        // The save says it is on its way; a save without an Instance is not offered (nothing would run).
+        let saving = self.saving.is_some();
+        let line = if saving { SAVING } else { UNSAVED };
+        ui.label(RichText::new(line).color(theme::display(ui.ctx()).tokens().muted.color()));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -345,9 +375,18 @@ impl Page for GameSettings {
         self.take_hand_off(cx);
         let t = *cx.tokens;
         let busy = !self.pending.is_empty();
+        let read_failed = match &self.read {
+            Fetch::Failed(why) => Some(why.clone()),
+            _ => None,
+        };
+        let mut read_again = false;
         match (&self.read, cx.shell.instance.is_some()) {
-            (Fetch::Failed(why), _) if self.saved.is_none() => {
-                error_block(ui, &t, &UNREADABLE, Some(why));
+            (Fetch::Failed(_), _) => {
+                // The failure is said whatever the page has, and Try again reads the settings once more (B29).
+                error_block(ui, &t, &UNREADABLE, read_failed.as_deref());
+                if widgets::small_button(ui, ButtonKind::Ghost, READ_AGAIN).clicked() {
+                    read_again = true;
+                }
             }
             (_, false) if self.saved.is_none() => {
                 ui.label(RichText::new(NO_INSTANCE).color(t.muted.color()));
@@ -358,6 +397,9 @@ impl Page for GameSettings {
                 return;
             }
             _ => {}
+        }
+        if read_again {
+            self.read_again(cx);
         }
         if let Some(why) = self.failed.clone() {
             error_block(ui, &t, &NOT_SAVED, Some(&why));
@@ -1094,7 +1136,11 @@ fn frame_cap_control(
         if field.changed() {
             page.cap_text.clone_from(&typed);
         }
-        if field.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        // Enter commits the cap only while the field itself is focused: Enter elsewhere (a dialog, another
+        // control) must not raise "Use 20 to 500" for a cap the person never left half-typed (B41).
+        if field.lost_focus()
+            || (ui.input(|i| i.key_pressed(egui::Key::Enter)) && field.has_focus())
+        {
             match model::parse_cap(&typed) {
                 Ok(cap) => {
                     page.cap_error = false;
@@ -1146,19 +1192,11 @@ fn match_row(page: &mut GameSettings, ui: &mut egui::Ui, t: &Tokens) {
                 page.match_game = i;
             }
             ui.horizontal(|ui| {
+                // The two numbers are shown, but no control writes them yet (ADR 0030): they are read-only.
                 ui.label(RichText::new(MATCH_SENSITIVITY).color(t.muted.color()));
-                let sensitivity = ui.add(
-                    egui::TextEdit::singleline(&mut page.match_sensitivity).desired_width(90.0),
-                );
-                sensitivity.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, MATCH_SENSITIVITY)
-                });
+                ui.label(RichText::new(page.match_sensitivity.as_str()).color(t.text.color()));
                 ui.label(RichText::new(MATCH_DPI).color(t.muted.color()));
-                let dpi =
-                    ui.add(egui::TextEdit::singleline(&mut page.match_dpi).desired_width(90.0));
-                dpi.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, MATCH_DPI)
-                });
+                ui.label(RichText::new(page.match_dpi.as_str()).color(t.text.color()));
             });
             ui.label(RichText::new(MATCH_NEEDS_MEASURE).color(t.muted.color()));
         });
@@ -1445,6 +1483,296 @@ mod tests {
                 "edit-in-ini",
                 "ini-line",
             ]
+        );
+    }
+
+    // ---- Window tests for the read, the save and the controls. ----
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// The window of `fixture`, with the game commands scripted as command lines through `exec`.
+    fn harness(
+        fixture: Fixture,
+        exec: Arc<dyn raul_ui_service::Exec + Send + Sync>,
+    ) -> egui_kittest::Harness<'static, crate::shell::App> {
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(exec).scripted(&["game-show", "game-set"]),
+        );
+        egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            })
+    }
+
+    /// Records every command; the `game show` read fails the first time it runs with a line of its own, then
+    /// answers the settings document.
+    #[derive(Default)]
+    struct FlakyShow {
+        shows: AtomicUsize,
+        calls: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for FlakyShow {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            if args.first().map(String::as_str) == Some("game")
+                && args.get(1).map(String::as_str) == Some("show")
+                && self.shows.fetch_add(1, Ordering::SeqCst) == 0
+            {
+                return Ok(Output {
+                    code: Some(1),
+                    stdout: String::new(),
+                    stderr: "the settings file is locked".to_owned(),
+                });
+            }
+            Ok(game_answer())
+        }
+    }
+
+    /// The answer of a `game` command that went through: the defaults.
+    fn game_answer() -> Output {
+        Output {
+            code: Some(0),
+            stdout: r#"{"contract":"raul-game","settings":{},"changed":true,"error":null}"#
+                .to_owned(),
+            stderr: String::new(),
+        }
+    }
+
+    /// A page state by name, from the page's fixtures.
+    fn state(name: &str) -> Fixture {
+        fixtures()
+            .into_iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("the {name} fixture"))
+    }
+
+    /// Steps the window until `done` holds, for up to about ten seconds.
+    fn until(
+        h: &mut egui_kittest::Harness<'static, crate::shell::App>,
+        done: impl Fn(&egui_kittest::Harness<'static, crate::shell::App>) -> bool,
+    ) {
+        for _ in 0..1000 {
+            h.run_steps(2);
+            if done(h) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the window never got there");
+    }
+
+    /// A read that fails is said, and the page asks for the settings again on "Try again" (B29).
+    #[test]
+    fn a_read_that_failed_is_said_and_can_be_asked_again() {
+        use egui_kittest::kittest::Queryable;
+        let exec = Arc::new(FlakyShow::default());
+        let mut h = harness(
+            fixture("game-read-failed", GameSettings::default()),
+            exec.clone(),
+        );
+        until(&mut h, |h| {
+            exec.shows.load(Ordering::SeqCst) >= 1 && h.query_by_label(UNREADABLE.what).is_some()
+        });
+        assert!(
+            h.query_by_label(READ_AGAIN).is_some(),
+            "the page offers to read again"
+        );
+        h.get_by_label(READ_AGAIN).click();
+        until(&mut h, |_h| exec.shows.load(Ordering::SeqCst) >= 2);
+        until(&mut h, |h| h.query_by_label(UNREADABLE.what).is_none());
+        assert!(
+            h.query_by_label(UNREADABLE.what).is_none(),
+            "the failure is gone once the read went through"
+        );
+    }
+
+    /// Enter elsewhere does not commit the custom frame-rate cap of a field nobody typed in (B41).
+    #[test]
+    fn enter_elsewhere_does_not_commit_the_frame_rate_cap() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness(state("custom-frame-cap"), Arc::new(FlakyShow::default()));
+        h.run();
+        assert!(
+            h.query_by_label(CAP_FIELD).is_some(),
+            "the custom cap field shows"
+        );
+        h.key_press(eframe::egui::Key::Enter);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(CAP_FIELD).is_some(),
+            "Enter elsewhere did not commit the cap: the field is still there"
+        );
+    }
+
+    /// The match-sensitivity numbers are read-only (B39): no field takes input, the row explains itself.
+    #[test]
+    fn the_match_sensitivity_numbers_take_no_input() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness(state("match-sensitivity"), Arc::new(FlakyShow::default()));
+        h.run();
+        assert!(h.query_by_label(MATCH_SENSITIVITY).is_some());
+        assert!(h.query_by_label(MATCH_DPI).is_some());
+        assert!(
+            h.query_by_label(MATCH_NEEDS_MEASURE).is_some(),
+            "the row says why there is no result"
+        );
+        assert!(
+            h.query_by_role(eframe::egui::accesskit::Role::TextInput)
+                .is_none(),
+            "the two numbers take no input"
+        );
+    }
+
+    /// A save on its way says so in the unsaved bar (B34).
+    #[test]
+    fn a_save_on_its_way_says_so_in_the_unsaved_bar() {
+        use egui_kittest::kittest::Queryable;
+        let draft = Values {
+            vsync: false,
+            ..Values::default()
+        };
+        let mut h = harness(
+            fixture(
+                "game-saving",
+                GameSettings::with(Values::default(), Some(draft)),
+            ),
+            Arc::new(SlowSet),
+        );
+        h.run();
+        assert!(h.query_by_label(UNSAVED).is_some());
+        h.get_by_label(SAVE).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(SAVING).is_some(),
+            "the bar says the save runs"
+        );
+    }
+
+    /// Answers the save slowly, so a save on its way can be seen; the read is quick.
+    struct SlowSet;
+
+    impl raul_ui_service::Exec for SlowSet {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if args.get(1).map(String::as_str) == Some("set") {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            Ok(game_answer())
+        }
+    }
+
+    /// A save without an Instance is not offered: the button waits and nothing runs (B46).
+    #[test]
+    fn a_save_without_an_instance_waits_and_starts_nothing() {
+        use egui_kittest::kittest::NodeT;
+        use egui_kittest::kittest::Queryable;
+        let exec = Arc::new(FlakyShow::default());
+        let draft = Values {
+            vsync: false,
+            ..Values::default()
+        };
+        let mut h = harness(
+            Fixture::new(
+                "game-no-instance",
+                GameSettings::with(Values::default(), Some(draft)),
+            ),
+            exec.clone(),
+        );
+        h.run();
+        assert!(
+            h.get_by_label(SAVE).accesskit_node().is_disabled(),
+            "the save waits for an Instance"
+        );
+        h.get_by_label(SAVE).click();
+        h.run_steps(4);
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(1).map(String::as_str) == Some("set")),
+            "no save was started"
+        );
+    }
+
+    /// A read of an Instance that changed while it ran is not applied: the answer of the read that is gone is
+    /// dropped, and the one of the read that runs now is kept (B47).
+    #[test]
+    fn a_read_answer_of_an_instance_that_changed_is_not_applied() {
+        /// Answers each read with its own number in the frame cap, so the two reads differ.
+        struct Counting {
+            reads: AtomicUsize,
+        }
+
+        impl raul_ui_service::Exec for Counting {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                if args.first().map(String::as_str) == Some("game") {
+                    let n = self.reads.fetch_add(1, Ordering::SeqCst) + 1;
+                    return Ok(Output {
+                        code: Some(0),
+                        stdout: format!(
+                            r#"{{"contract":"raul-game","settings":{{"frame_cap":{n}}},"changed":false,"error":null}}"#
+                        ),
+                        stderr: String::new(),
+                    });
+                }
+                Ok(Output {
+                    code: Some(0),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                })
+            }
+        }
+        let mut jobs = crate::jobs::Jobs::new(Arc::new(Counting {
+            reads: AtomicUsize::new(0),
+        }))
+        .scripted(&["game-show"]);
+        let mut page = GameSettings::default();
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            page.load(&mut cx, "instance-a");
+        }
+        assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            // The Instance changed while the first read was on its way; the page reads the new one too.
+            page.load(&mut cx, "instance-b");
+        }
+        assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            page.take_answers(&mut cx);
+        }
+        assert_eq!(
+            page.saved.as_ref().map(|v| v.frame_cap),
+            Some(2),
+            "the answer of the read that is gone is not applied"
         );
     }
 }

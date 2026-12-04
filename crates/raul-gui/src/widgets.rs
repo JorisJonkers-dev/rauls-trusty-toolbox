@@ -301,15 +301,56 @@ pub fn fold_button(ui: &mut egui::Ui, header: &egui::Rect, open: bool) {
 }
 
 /// The count at the right end of a section header, left of the chevron the caller draws (the demo's `sech` count).
+/// The box takes the count's own width, so a three-digit count does not touch the fold button.
 pub fn header_count(ui: &mut egui::Ui, header: &egui::Rect, count: usize, t: &theme::Tokens) {
-    let area = egui::Rect::from_center_size(
-        egui::pos2(header.right() - 44.0 - 10.0, header.center().y),
-        egui::vec2(20.0, 24.0),
+    let galley = ui.painter().layout_no_wrap(
+        count.to_string(),
+        egui::FontId::proportional(theme::base(ui.ctx())),
+        t.muted.color(),
+    );
+    let width = galley.size().x.max(20.0);
+    let area = egui::Rect::from_min_max(
+        egui::pos2(header.right() - 44.0 - width, header.center().y - 12.0),
+        egui::pos2(header.right() - 44.0, header.center().y + 12.0),
     );
     ui.put(
         area,
         egui::Label::new(egui::RichText::new(count.to_string()).color(t.muted.color())),
     );
+}
+
+/// `text` cut with an ellipsis so it fits in `width` points in `font`, measured with `ui`'s painter (the
+/// demo's `text-overflow: ellipsis`). Nothing is cut when the text already fits.
+fn elided(ui: &egui::Ui, text: &str, width: f32, font: &egui::FontId) -> String {
+    if width <= 0.0 {
+        return String::new();
+    }
+    let fits = |candidate: &str| {
+        ui.painter()
+            .layout_no_wrap(candidate.to_owned(), font.clone(), egui::Color32::WHITE)
+            .size()
+            .x
+            <= width
+    };
+    if fits(text) {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut low, mut high) = (0_usize, chars.len());
+    while low < high {
+        let mid = (low + high + 1).div_ceil(2);
+        let candidate: String = chars[..mid].iter().copied().collect();
+        if fits(&format!("{candidate}…")) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    if low == 0 {
+        "…".to_owned()
+    } else {
+        format!("{}…", chars[..low].iter().collect::<String>())
+    }
 }
 
 /// A small info icon at the right end of a section header, with `hover` as its hover text (the demo's `sech` hint).
@@ -387,14 +428,26 @@ impl Row<'_> {
         let display = theme::display(ui.ctx());
         let t = display.tokens();
         let base = theme::base(ui.ctx());
+        let width = ui.available_width();
+        // The row's inner width is the room the title and the sub line take; a longer one is cut with an
+        // ellipsis, so it never pushes past the row's right end (the demo's `text-overflow`).
+        let room = (width - 2.0 * sizes::ROW_PADDING_X).max(0.0);
+        let title_font = egui::FontId::proportional(base);
         let title = ui.painter().layout_no_wrap(
-            self.title.to_owned(),
+            elided(ui, self.title, room, &title_font),
             egui::FontId::proportional(base),
             t.text.color(),
         );
         let sub = self.sub.map(|s| {
+            let font = egui::FontId::proportional(sizes::ROW_SUB_SIZE);
+            let sub_room = if icon.is_some() {
+                // A part's sub line sits after its title on the same line, in the room that is left.
+                (room - title.size().x - ROW_PART_GAP).max(0.0)
+            } else {
+                room
+            };
             ui.painter().layout_no_wrap(
-                s.to_owned(),
+                elided(ui, s, sub_room, &font),
                 egui::FontId::proportional(sizes::ROW_SUB_SIZE),
                 t.muted.color(),
             )
@@ -406,7 +459,6 @@ impl Row<'_> {
                 .as_ref()
                 .map_or(0.0, |g| sizes::ROW_SUB_GAP + g.size().y);
         let height = (block_h + 2.0 * sizes::ROW_PADDING_Y).max(sizes::ROW_MIN_HEIGHT);
-        let width = ui.available_width();
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
         response.widget_info(|| {
@@ -452,7 +504,19 @@ impl Row<'_> {
                     y + title_h + sizes::ROW_SUB_GAP,
                 )
             };
-            p.galley(pos, sub, t.muted.color());
+            // The sub line is painted by hand, so it names itself for assistive technology (B24, B26):
+            // the whole text is named, also where it is cut with an ellipsis.
+            let mut named = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_size(pos, sub.size()))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            let (_, named_response) = named.allocate_exact_size(sub.size(), egui::Sense::hover());
+            named_response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Label, true, self.sub.unwrap_or_default())
+            });
+            // A fresh painter: the one above still borrows `ui`, and `new_child` needs it mutably.
+            ui.painter().galley(pos, sub, t.muted.color());
         }
         // The trailing content runs in a child ui over the row's right end, laid out right to left.
         let inner = egui::Rect::from_min_max(
@@ -2382,5 +2446,49 @@ mod tests {
             "the frame spans {rect:?}, the available width is {width}"
         );
         assert!(h.query_by_label("Up 2").is_some(), "a tag names its text");
+    }
+
+    /// A row's title and sub line are cut with an ellipsis when they do not fit (B42); a short one is untouched.
+    #[test]
+    fn a_row_text_that_does_not_fit_is_cut_with_an_ellipsis() {
+        let seen = Arc::new(Mutex::new(None::<(String, String)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([300.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let font = egui::FontId::proportional(14.0);
+                    let whole = elided(ui, "Short", 500.0, &font);
+                    let cut = elided(
+                        ui,
+                        "A row title far too long for the little room this narrow window leaves",
+                        80.0,
+                        &font,
+                    );
+                    *seen.lock().unwrap() = Some((whole, cut));
+                })
+        };
+        h.run();
+        let (whole, cut) = seen.lock().unwrap().clone().expect("the texts were taken");
+        assert_eq!(whole, "Short");
+        let full = "A row title far too long for the little room this narrow window leaves";
+        assert!(cut.ends_with('…'), "{cut}");
+        assert!(cut.len() < full.len(), "{cut}");
+    }
+
+    /// The count at a section header's right end takes the width its digits need (B42).
+    #[test]
+    fn a_section_count_takes_the_width_its_digits_need() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 200.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                let header =
+                    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, 40.0));
+                header_count(ui, &header, 123, &crate::theme::DARK);
+            });
+        h.run();
+        assert!(h.query_by_label("123").is_some(), "the count shows");
     }
 }

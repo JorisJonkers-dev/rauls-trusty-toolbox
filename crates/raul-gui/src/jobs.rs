@@ -758,10 +758,7 @@ mod tests {
             ids.push(jobs.start(Action::Doctor, vec![], false).unwrap());
         }
         assert!(jobs.wait_all(Duration::from_secs(10)));
-        let kept = ids
-            .iter()
-            .filter(|id| jobs.output(**id).is_some())
-            .count();
+        let kept = ids.iter().filter(|id| jobs.output(**id).is_some()).count();
         assert_eq!(kept, KEPT_RESULTS, "only the most recent results are kept");
         let last = *ids.last().unwrap();
         assert!(jobs.output(last).is_some(), "the newest results are kept");

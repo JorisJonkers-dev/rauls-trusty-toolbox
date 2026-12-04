@@ -744,9 +744,7 @@ impl Lod {
             },
             _ => DETAIL_NONE.to_owned(),
         };
-        let mod_name = (mods != DETAIL_NONE)
-            .then(|| self.built_mod())
-            .flatten();
+        let mod_name = (mods != DETAIL_NONE).then(|| self.built_mod()).flatten();
         let mut opened = false;
         let rows = [
             (
@@ -788,9 +786,7 @@ impl Lod {
                     ui.end_row();
                 });
         });
-        if opened
-            && let Some(name) = mod_name
-        {
+        if opened && let Some(name) = mod_name {
             manage(cx, &name);
         }
     }
@@ -2080,7 +2076,10 @@ mod tests {
             shown,
             "the failed read is named, not an endless 'Reading the quality settings.'"
         );
-        assert!(h.query_by_label(RETRY).is_some(), "there is a way to try again");
+        assert!(
+            h.query_by_label(RETRY).is_some(),
+            "there is a way to try again"
+        );
         assert!(
             h.query_by_label(COST_UNKNOWN).is_some(),
             "without an estimate the cost line says so"
@@ -2308,7 +2307,11 @@ mod tests {
             "a read that failed is not 'Up to date'"
         );
         page.read_existing(&list(mod_row));
-        assert_eq!(page.state_line(), STATUS_CURRENT, "a read that works clears it");
+        assert_eq!(
+            page.state_line(),
+            STATUS_CURRENT,
+            "a read that works clears it"
+        );
     }
 
     #[test]
