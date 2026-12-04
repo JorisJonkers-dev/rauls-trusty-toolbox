@@ -99,6 +99,18 @@ pub enum JobEvent {
     },
 }
 
+impl JobEvent {
+    /// The event as it counts for a command that `command_writes`, or only reads. A stream's `started` line says only
+    /// whether the run is a dry run, so for a read it must not take the single writer slot.
+    #[must_use]
+    pub fn of_command(mut self, command_writes: bool) -> Self {
+        if let Self::Started { writes, .. } = &mut self {
+            *writes &= command_writes;
+        }
+        self
+    }
+}
+
 /// The state of a job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JobState {
@@ -536,6 +548,24 @@ mod tests {
             exit: ExitClass::Ok,
         });
         assert!(t.check_can_start_writer().is_ok());
+    }
+
+    #[test]
+    fn only_a_command_that_writes_can_start_as_a_writer() {
+        let started = |writes| JobEvent::Started {
+            id: JobId(1),
+            op: "lod".into(),
+            writes,
+            cancellable: true,
+        };
+        assert_eq!(started(true).of_command(false), started(false));
+        assert_eq!(started(true).of_command(true), started(true));
+        assert_eq!(
+            started(false).of_command(true),
+            started(false),
+            "a dry run of a writing command writes nothing"
+        );
+        assert_eq!(progress(1, 1, 1).of_command(false), progress(1, 1, 1));
     }
 
     #[test]

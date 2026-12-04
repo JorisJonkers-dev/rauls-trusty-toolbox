@@ -224,6 +224,9 @@ pub struct Lod {
     /// When the wait for the plan's read started, so a read that never answers becomes the error state instead
     /// of an endless spinner.
     waiting_since: Option<std::time::Instant>,
+    /// When the latest read of the quality settings started, while none has answered since, so a read that never
+    /// does becomes the failed read with its Try again.
+    settings_since: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,7 +307,12 @@ impl Lod {
             // A read for the page's note: when it cannot be made the note is simply not shown. The settings are
             // the exception: their failure the quality card shows, with a way to try again.
             match start(cx, &command) {
-                Ok(id) => self.pending.add(job, id),
+                Ok(id) => {
+                    if job == Job::Settings {
+                        self.settings_since = Some(std::time::Instant::now());
+                    }
+                    self.pending.add(job, id);
+                }
                 Err(e) if job == Job::Settings => self.settings_problem = Some(e.what.to_owned()),
                 Err(_) => {}
             }
@@ -383,6 +391,20 @@ impl Lod {
         true
     }
 
+    /// A settings read that outlives [`READ_TIMEOUT`] counts as failed: the quality card says so and offers Try
+    /// again; a late answer still lands and mends the card. Reports whether the timeout fired just now.
+    fn settings_timeout(&mut self, now: std::time::Instant) -> bool {
+        let Some(started) = self.settings_since else {
+            return false;
+        };
+        if !read_timed_out(started, now) {
+            return false;
+        }
+        self.settings_since = None;
+        self.settings_problem = Some(NO_ANSWER.to_owned());
+        true
+    }
+
     /// Follows the Instance the shell knows: a new one is planned, none clears the page. A running command ends
     /// first.
     fn follow_instance(&mut self, cx: &mut PageCx<'_>) {
@@ -398,6 +420,7 @@ impl Lod {
         self.built_preset = None;
         self.built = None;
         self.waiting_since = None;
+        self.settings_since = None;
         for job in REFRESH {
             self.run(cx, job);
         }
@@ -502,6 +525,7 @@ impl Lod {
             match job {
                 Job::Existing => self.read_existing(&result),
                 Job::Settings => {
+                    self.settings_since = None;
                     let read = match &result {
                         Ok(out) => parse_settings(&out.stdout)
                             .map_err(|_| failure_of(out))
@@ -958,6 +982,12 @@ impl Page for Lod {
             }
         }
         self.take_answers(cx);
+        if self.settings_timeout(std::time::Instant::now()) {
+            ui.ctx().request_repaint();
+        } else if let Some(started) = self.settings_since {
+            ui.ctx()
+                .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+        }
         // The answer counts only for the Instance the dialog named, and only while nothing runs.
         if let Some(answer) = cx.dialogs.take_answer(GENERATE_DIALOG) {
             let asked = self.asked.take();
@@ -1304,8 +1334,12 @@ pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
 pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality: Preset) {
     const W: f32 = 560.0;
     const H: f32 = 140.0;
+    /// The narrowest picture drawn with the full line widths.
+    const FULL_STROKES: f32 = 450.0;
     let width = ui.available_width().min(W);
     let k = width / W;
+    // Below that the lines thin with the drawing.
+    let thin = (width / FULL_STROKES).min(1.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, H * k), egui::Sense::hover());
     let p = ui.painter_at(rect);
     let at = |x: f32, y: f32| rect.min + egui::vec2(x * k, y * k);
@@ -1313,7 +1347,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
         let pts: Vec<egui::Pos2> = pts.iter().map(|&(x, y)| at(x, y)).collect();
         p.add(egui::Shape::line(pts, stroke));
     };
-    let near = egui::Stroke::new(2.0, t.text.color());
+    let near = egui::Stroke::new(2.0 * thin, t.text.color());
     let far_colour = match state {
         FarState::Done => t.accent,
         FarState::Never => t.ctl,
@@ -1321,8 +1355,9 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
         _ => t.warn,
     }
     .color();
-    let far = egui::Stroke::new(2.0, far_colour);
-    let small = egui::FontId::proportional(12.0 * k.max(0.8));
+    let far = egui::Stroke::new(2.0 * thin, far_colour);
+    // The labels shrink with the drawing, down to half its full size.
+    let small = egui::FontId::proportional(12.0 * k.max(0.5));
     p.text(
         at(22.0, 22.0),
         egui::Align2::LEFT_CENTER,
@@ -1387,7 +1422,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
     while y < 128.0 {
         line(
             &[(276.0, y), (276.0, (y + 4.0).min(128.0))],
-            egui::Stroke::new(1.0, t.muted.color()),
+            egui::Stroke::new(thin, t.muted.color()),
         );
         y += 9.0;
     }
@@ -1448,7 +1483,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
             Preset::Performance => 1,
         };
         let count = dense * 3;
-        let tree = egui::Stroke::new(2.0, far_colour.gamma_multiply(0.8));
+        let tree = egui::Stroke::new(2.0 * thin, far_colour.gamma_multiply(0.8));
         for i in 0..count {
             let x = 306.0 + f32::from(i) * (210.0 / f32::from(count));
             let lift = f32::from(i % 3);
@@ -1465,7 +1500,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
     }
     line(
         &[(14.0, 120.0), (546.0, 120.0)],
-        egui::Stroke::new(2.0, t.line.color()),
+        egui::Stroke::new(2.0 * thin, t.line.color()),
     );
 }
 
@@ -2499,6 +2534,136 @@ mod tests {
             Some(LOD_BUSY),
             "said, not dropped"
         );
+    }
+
+    /// Records what it was asked and never answers.
+    #[derive(Default)]
+    struct Hung {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for Hung {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+
+    #[test]
+    fn a_hung_settings_read_times_out_to_try_again() {
+        let exec = std::sync::Arc::new(Hung::default());
+        let reads = |exec: &Hung| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.get(2).is_some_and(|w| w == "show"))
+                .count()
+        };
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec.clone());
+        page.run(
+            &mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            },
+            Job::Settings,
+        );
+        assert!(
+            page.settings_since.is_some(),
+            "the read is timed from its start"
+        );
+        // As if it had started half a minute ago.
+        page.settings_since = std::time::Instant::now().checked_sub(READ_TIMEOUT);
+        let mut fixture = Fixture::new("lod-settings-hung", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(fixture, jobs);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        assert!(
+            wait_for(&mut h, |h| h.query_by_label(QUALITY_FAILED).is_some()),
+            "the hung read is named"
+        );
+        assert!(h.query_by_label(NO_ANSWER).is_some(), "and why");
+        h.get_by_label(RETRY).click();
+        assert!(
+            wait_for(&mut h, |_| reads(&exec) == 2),
+            "Try again reads the settings again: {:?}",
+            exec.calls.lock().unwrap()
+        );
+        assert!(
+            wait_for(&mut h, |h| h.query_by_label(QUALITY_UNKNOWN).is_some()),
+            "and the card is reading again"
+        );
+    }
+
+    /// The line widths and the size of the near label of the status picture drawn `width` points wide.
+    fn hero_drawn(width: f32) -> (Vec<f32>, f32) {
+        fn walk(shape: &egui::Shape, strokes: &mut Vec<f32>, font: &mut Option<f32>) {
+            match shape {
+                egui::Shape::Vec(inner) => {
+                    for s in inner {
+                        walk(s, strokes, font);
+                    }
+                }
+                egui::Shape::Path(p) => strokes.push(p.stroke.width),
+                egui::Shape::Circle(c) => strokes.push(c.stroke.width),
+                egui::Shape::Text(text) if text.galley.job.text == HERO_NEAR => {
+                    *font = Some(text.galley.job.sections[0].format.font_id.size);
+                }
+                _ => {}
+            }
+        }
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([800.0, 300.0])
+            .build_ui(move |ui| {
+                ui.set_max_width(width);
+                hero_with(ui, &crate::theme::DARK, FarState::Done, Preset::Balanced);
+            });
+        h.run_steps(2);
+        let (mut strokes, mut font) = (Vec::new(), None);
+        for clipped in &h.output().shapes {
+            walk(&clipped.shape, &mut strokes, &mut font);
+        }
+        (strokes, font.expect("the near label is drawn"))
+    }
+
+    #[test]
+    fn a_narrow_status_picture_draws_thinner_lines_and_smaller_labels() {
+        let (strokes, font) = hero_drawn(560.0);
+        assert!((font - 12.0).abs() < 0.01, "{font}");
+        assert!(
+            strokes.iter().any(|w| (w - 2.0).abs() < 0.01),
+            "{strokes:?}"
+        );
+        let (strokes, font) = hero_drawn(280.0);
+        assert!(
+            (font - 6.0).abs() < 0.01,
+            "half the width, half the label: {font}"
+        );
+        let thinned = 2.0 * 280.0 / 450.0;
+        assert!(
+            strokes.iter().any(|w| (w - thinned).abs() < 0.01),
+            "{strokes:?}"
+        );
+        assert!(strokes.iter().all(|w| *w <= thinned + 0.01), "{strokes:?}");
     }
 
     #[test]

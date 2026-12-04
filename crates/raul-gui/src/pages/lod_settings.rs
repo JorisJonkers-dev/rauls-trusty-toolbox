@@ -930,8 +930,8 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
             } else {
                 ""
             };
+            // The field fills the row.
             let mut response = crate::widgets::TextField::new(&mut f.draft, hint)
-                .width(ui.available_width().min(420.0))
                 .enabled(editable && !saving)
                 .show(ui);
             if let Some(id) = label_id {
@@ -1600,6 +1600,78 @@ mod tests {
         assert_eq!(cx.shell.status.as_deref(), Some(TEXTURE_RUNNING));
         assert!(!cx.shell.toasts.visible().is_empty(), "and a toast says it");
         assert_eq!(page.texture, Some(512), "the running change is left alone");
+    }
+
+    #[test]
+    fn the_first_visit_draws_the_reading_state_on_the_first_frame_without_waiting() {
+        let mut page = LodSettings::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..State::default()
+        });
+        let mut shell = crate::pages::ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..crate::pages::ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        // The answer is there at once, and nothing here polls the jobs: only a page that waits for it in the frame
+        // could show it.
+        let mut jobs = Jobs::new(Arc::new(Recording::default())).scripted(&["lod-settings-show"]);
+        let first = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let seen = first.clone();
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .build_ui(move |ui| {
+                if !crate::is_set_up(ui.ctx()) {
+                    crate::set_up(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                page.ui(
+                    ui,
+                    &mut PageCx {
+                        tokens: &crate::theme::DARK,
+                        shell: &mut shell,
+                        dialogs: &mut dialogs,
+                        jobs: &mut jobs,
+                        repaint: None,
+                    },
+                );
+                seen.borrow_mut().get_or_insert_with(|| page.state_line());
+            });
+        h.run_steps(2);
+        assert_eq!(first.borrow().as_deref(), Some(STATE_READING));
+        assert!(h.query_by_label(STATE_READING).is_some());
+    }
+
+    #[test]
+    fn a_fine_tune_text_field_fills_its_row_at_900_points() {
+        let fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "advanced-locked")
+            .unwrap();
+        let app = App::fixture(
+            fixture,
+            Jobs::new(Arc::new(Recording::default())).scripted(&["lod-settings-show"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([900.0, 3200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        let field = h
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, LABEL_THREADS)
+            .rect();
+        // A switch sits at the right end of its row.
+        let switch = h
+            .get_by_role_and_label(egui::accesskit::Role::Switch, LABEL_ALLOW_IN_REPO)
+            .rect();
+        assert!(field.width() > 420.0, "{field:?}");
+        assert!(
+            (switch.right() - field.right()).abs() <= 24.0,
+            "the field ends where the row does: {field:?} {switch:?}"
+        );
     }
 
     #[test]
