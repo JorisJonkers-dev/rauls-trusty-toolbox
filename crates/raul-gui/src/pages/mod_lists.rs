@@ -261,6 +261,11 @@ const INSTALL_DIALOG: &str = "mod-list-install";
 const WAIT_MINUTES: u32 = 10;
 /// The same in seconds, on the clock of the shell.
 const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
+/// Seconds before a key status that could not be read is read again.
+const KEY_AGAIN: f64 = 30.0;
+/// What is seen of the download folders: each folder that is there, and the size and time of change of each archive in
+/// them.
+type Marks = std::collections::BTreeMap<std::path::PathBuf, (u64, Option<std::time::SystemTime>)>;
 /// Seconds "Found the file" stays on a row.
 const FOUND_FOR: f64 = 2.0;
 /// The height of a row of the plan with its one line (`min-height:52px`).
@@ -305,6 +310,9 @@ fn key_reason(key: Option<&KeyStatus>) -> Result<(), (&'static str, &'static str
     let Some(key) = key else {
         return Err((ML_KEY_CHECKING, ""));
     };
+    if key_unread(key) {
+        return Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY));
+    }
     if !key.key_set() {
         return Err((ML_NEXUS_TITLE, ML_NEXUS_BODY));
     }
@@ -316,6 +324,11 @@ fn key_reason(key: Option<&KeyStatus>) -> Result<(), (&'static str, &'static str
         Some(false) => Err((ML_KEY_FREE_TITLE, ML_KEY_FREE_BODY)),
         None => Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY)),
     }
+}
+
+/// Whether the status could not be read, so it does not say whether there is a key.
+fn key_unread(key: &KeyStatus) -> bool {
+    !key.key_set() && key.problem.is_some()
 }
 
 /// The Add from Nexus dialog: the link, what Nexus says about it, and how it is added.
@@ -585,8 +598,12 @@ pub struct ModLists {
     found: Vec<(String, f64)>,
     /// When each file that is waited for started to be waited for, on the shell's clock.
     watch_since: Vec<(String, f64)>,
-    /// The times the download folders were last changed, as of the last look; `None` asks for a look now.
-    watch_marks: Option<Vec<Option<std::time::SystemTime>>>,
+    /// The download folders as of the last look; `None` asks for a look once they hold steady.
+    watch_marks: Option<Marks>,
+    /// The download folders as of the last check, to tell whether a file is still being written.
+    marks_seen: Option<Marks>,
+    /// When the key status last could not be read, on the shell's clock.
+    key_failed: Option<f64>,
     /// When the folders are next checked for a change: once a second is enough while a file is waited for.
     marks_due: f64,
     install_job: Option<JobId>,
@@ -850,8 +867,9 @@ impl ModLists {
                     Err(why) => self.problem = Some((ML_EXPORT_FAILED, why)),
                 },
                 Job::Key => {
-                    // A key status that cannot be read is kept as a problem, so the page does not ask again each frame.
-                    cx.shell.nexus_key = Some(match read(&result, nexus_status::parse) {
+                    // A key status that cannot be read is kept as a problem: the page says the key is not checked and
+                    // reads it again later, not each frame.
+                    let key = match read(&result, nexus_status::parse) {
                         Ok(key) => key,
                         Err(why) => KeyStatus {
                             source: None,
@@ -863,7 +881,9 @@ impl ModLists {
                             checked_at: None,
                             check: None,
                         },
-                    });
+                    };
+                    self.key_failed = key_unread(&key).then_some(cx.shell.now);
+                    cx.shell.nexus_key = Some(key);
                 }
                 Job::Download => match read(&result, |_| Ok(())) {
                     Ok(()) => self.reload(cx),
@@ -943,6 +963,9 @@ impl ModLists {
                 return;
             }
         };
+        // A file that changed while the look ran may have been read half written: a refusal waits for the next look,
+        // which is made once the folders hold steady again.
+        let moved = self.watch_marks.as_ref() != Some(&Self::folder_marks(cx));
         let now = cx.shell.now;
         let mut changed = false;
         for (_, name) in &report.found {
@@ -956,7 +979,7 @@ impl ModLists {
                 changed = true;
             }
         }
-        for (id, why) in report.refused {
+        for (id, why) in report.refused.into_iter().filter(|_| !moved) {
             self.end_wait(&id);
             self.state.wrong.retain(|(w, _)| *w != id);
             self.state.wrong.push((id, why));
@@ -977,12 +1000,14 @@ impl ModLists {
             self.watch_since.push((id.to_owned(), now));
         }
         self.watch_marks = None;
+        self.marks_seen = None;
     }
 
     /// Stops waiting for the file of `id`.
     fn end_wait(&mut self, id: &str) {
         self.state.waiting.retain(|w| w != id);
         self.watch_since.retain(|(w, _)| w != id);
+        self.state.timed_out.retain(|t| t != id);
     }
 
     /// Stops waiting for every file: what was waited for is no longer waited for, and a timed-out one is not shown either.
@@ -1007,22 +1032,38 @@ impl ModLists {
         expired
     }
 
-    /// When the download folders of the person and of the Instance last changed, as the folders say.
-    fn folder_marks(cx: &PageCx<'_>) -> Vec<Option<std::time::SystemTime>> {
+    /// The download folders of the person and of the Instance, as they are now. A file written in place changes its own
+    /// size and time but not its folder's, so each archive (what a watch takes in) is seen by itself.
+    fn folder_marks(cx: &PageCx<'_>) -> Marks {
         let mut folders: Vec<std::path::PathBuf> =
             cx.shell.home.iter().map(|h| h.join("Downloads")).collect();
         if let Some(instance) = &cx.shell.instance {
             folders.push(std::path::Path::new(instance).join("downloads"));
         }
-        folders
-            .iter()
-            .map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())
-            .collect()
+        let mut marks = Marks::new();
+        for folder in folders {
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                let archive = path.extension().is_some_and(|e| {
+                    ["7z", "zip", "rar"]
+                        .iter()
+                        .any(|a| e.eq_ignore_ascii_case(a))
+                });
+                if let Some(meta) = archive.then(|| entry.metadata().ok()).flatten() {
+                    marks.insert(path, (meta.len(), meta.modified().ok()));
+                }
+            }
+            marks.insert(folder, (0, None));
+        }
+        marks
     }
 
-    /// While files are waited for: a wait that ran out stops with a message, and the download folders are looked at
-    /// only when one of them changed since the last look. Each look is a command that reads the folders, so an
-    /// unchanged folder is not read again and a file that never comes costs no further access.
+    /// While files are waited for: a wait that ran out stops with a message, and a look is made only when the download
+    /// folders differ from the last look and have held steady since the check before, so a file that is still being
+    /// written is not judged. Each look is a command, so a file that never comes costs no further ones.
     fn tick_watch(&mut self, cx: &mut PageCx<'_>) {
         self.found.retain(|(_, at)| cx.shell.now - at < FOUND_FOR);
         for id in self.expire_waits(cx.shell.now) {
@@ -1048,6 +1089,10 @@ impl ModLists {
         }
         self.marks_due = cx.shell.now + 1.0;
         let marks = Self::folder_marks(cx);
+        if self.marks_seen.as_ref() != Some(&marks) {
+            self.marks_seen = Some(marks);
+            return;
+        }
         if self.watch_marks.as_ref() == Some(&marks) {
             return;
         }
@@ -1099,10 +1144,21 @@ impl ModLists {
         });
     }
 
-    /// Reads the Nexus key once, when no page has read it yet: Settings keeps it up to date after that.
+    /// Reads the Nexus key when no page has read it yet: Settings keeps it up to date after that. A status that could
+    /// not be read is read again after a while.
     fn read_key(&mut self, cx: &mut PageCx<'_>) {
-        if self.fixed || cx.shell.nexus_key.is_some() || self.pending.has(Job::Key) {
+        let known = cx.shell.nexus_key.as_ref().is_some_and(|k| !key_unread(k));
+        if self.fixed || known || self.pending.has(Job::Key) {
             return;
+        }
+        if let Some(at) = self.key_failed {
+            let left = at + KEY_AGAIN - cx.shell.now;
+            if left > 0.0 {
+                if let Some(ctx) = &cx.repaint {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+                }
+                return;
+            }
         }
         if let Ok(id) = cx.jobs.start_nexus(raul_ui_service::nexus::NexusOp::Status) {
             self.pending.add(Job::Key, id);
@@ -3336,7 +3392,7 @@ mod tests {
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
     use raul_ui_service::Exec;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     /// A Premium account and a Free one, as the status job prints them.
@@ -3785,7 +3841,7 @@ mod tests {
             let mut fixture = super::super::Fixture::new("collections", ModLists::with(state));
             fixture.shell.instance = Some(INSTANCE.to_owned());
             "Default".clone_into(&mut fixture.shell.active_profile);
-            let app = App::fixture(fixture, Jobs::new(exec.clone()));
+            let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(no_key_deps()));
             let mut h = Harness::builder()
                 .with_size([width, 1400.0])
                 .build_eframe(|cc| {
@@ -4049,6 +4105,151 @@ mod tests {
         let after = looks(&exec);
         std::fs::remove_dir_all(&home).unwrap();
         assert_eq!(after, 2, "one change, one look");
+    }
+
+    /// A home of its own with a `Downloads` folder holding a few bytes of `alpha.7z`.
+    fn home_with_a_part_of_alpha(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let home = std::env::temp_dir().join(format!("raul-gui-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Downloads")).unwrap();
+        let file = home.join("Downloads").join("alpha.7z");
+        std::fs::write(&file, b"part").unwrap();
+        (home, file)
+    }
+
+    fn write_more(file: &std::path::Path) {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(file).unwrap();
+        f.write_all(b"more").unwrap();
+    }
+
+    #[test]
+    fn a_file_written_in_place_after_a_look_is_looked_at_again() {
+        let (home, file) = home_with_a_part_of_alpha("watch-in-place");
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        let first = looks(&exec);
+        // Only the file changes: its folder keeps its time of change.
+        write_more(&file);
+        settle(&mut h);
+        let after = looks(&exec);
+        // A file that is no archive is not what is waited for, so it costs no look.
+        std::fs::write(home.join("Downloads").join("alpha.7z.part"), b"x").unwrap();
+        settle(&mut h);
+        let other = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(first, 1);
+        assert_eq!(after, 2, "the grown file is looked at");
+        assert_eq!(other, 2);
+    }
+
+    #[test]
+    fn a_file_still_being_written_is_looked_at_once_its_size_holds_steady() {
+        let (home, file) = home_with_a_part_of_alpha("watch-growing");
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        // Three seconds of the clock, with more of the file in every half second.
+        for _ in 0..6 {
+            write_more(&file);
+            h.run_steps(2);
+        }
+        let during = looks(&exec);
+        settle(&mut h);
+        let after = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(during, 0, "a growing file is not judged");
+        assert_eq!(after, 1);
+        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+    }
+
+    #[test]
+    fn a_refusal_of_a_file_that_grew_during_the_look_waits_for_the_next_look() {
+        let (home, file) = home_with_a_part_of_alpha("watch-refused-growing");
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.refuse.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        *exec.hold.lock().unwrap() = Some(("watch", gate.clone()));
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        wait_for_looks(&mut h, &exec, 1);
+        write_more(&file);
+        gate.release();
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(60))
+        );
+        h.run_steps(1);
+        let early = h.query_by_label(ML_OPEN_AGAIN).is_some();
+        let waiting = h.query_by_label(ML_WATCH_TITLE).is_some();
+        settle(&mut h);
+        let after = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert!(!early, "a half written file is not refused");
+        assert!(waiting);
+        assert_eq!(after, 2, "it is looked at again once steady");
+        assert!(
+            h.query_by_label(ML_OPEN_AGAIN).is_some(),
+            "a steady file that is wrong is refused"
+        );
+    }
+
+    /// Frames until `n` looks were asked for; a look that is held does not end, so the jobs are not waited for.
+    fn wait_for_looks(h: &mut Harness<'static, App>, exec: &Arc<Canned>, n: usize) {
+        let started = std::time::Instant::now();
+        while looks(exec) < n {
+            assert!(started.elapsed().as_secs() < 30, "no look was made");
+            h.run_steps(1);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_file_found_after_its_wait_ran_out_is_not_said_to_be_missing_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.run_steps(2400);
+        settle(&mut h);
+        assert!(h.query_by_label(ML_NOT_FOUND_YET).is_some());
+        // The wait for another mod looks again, and that look takes in the file of the one that ran out.
+        exec.never.store(false, Ordering::SeqCst);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        // Past the moment "Found the file" stays.
+        h.run_steps(20);
+        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+        assert!(h.query_by_label(ML_NOT_FOUND_YET).is_none());
+        assert!(h.query_by_label(ML_RETRY).is_none());
+    }
+
+    #[test]
+    fn a_key_saved_in_settings_takes_the_request_for_a_key_away() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_some());
+        // Settings puts the status of the saved key in the shell.
+        h.state_mut().shell_mut().nexus_key = Some(key_status(KEY_PREMIUM));
+        h.run_steps(3);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_none());
+        assert!(
+            !h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
     }
 
     #[test]
@@ -4640,12 +4841,69 @@ mod tests {
             .expect("the status that could not be read is kept");
         assert!(key.problem.is_some(), "the job's error is the problem");
         assert!(!key.key_set(), "no key came in");
-        // The reason a key is needed is named on the plan of an open list, so open one.
+        // The reason a download is held is named on the plan of an open list, so open one.
         open_tiny(&mut h);
         assert!(
-            h.query_by_label(ML_NEXUS_TITLE).is_some(),
-            "the page still says a key is needed"
+            h.query_by_label(ML_KEY_UNCHECKED_TITLE).is_some(),
+            "the page says the key is not checked"
         );
+        assert!(
+            h.query_by_label(ML_NEXUS_TITLE).is_none(),
+            "a status that cannot be read does not say there is no key"
+        );
+        assert!(
+            h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
+    }
+
+    #[test]
+    fn a_key_status_that_could_not_be_read_is_read_again_after_a_while() {
+        use raul_core::nexus::Secret;
+        use raul_core::nexus::key::{KeyError, KeyStore};
+        /// A key store that fails the first time it is asked and holds a made-up key after that.
+        struct Flaky(Arc<AtomicUsize>);
+        impl KeyStore for Flaky {
+            fn get(&self) -> Result<Option<Secret>, KeyError> {
+                assert!(self.0.fetch_add(1, Ordering::SeqCst) > 0, "not yet");
+                Ok(Some(Secret::new("madeUpKey123").unwrap()))
+            }
+            fn set(&self, _: &Secret) -> Result<(), KeyError> {
+                Ok(())
+            }
+            fn clear(&self) -> Result<(), KeyError> {
+                Ok(())
+            }
+        }
+        let asked = Arc::new(AtomicUsize::new(0));
+        let deps = raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(Flaky(asked.clone())),
+            ..no_key_deps()
+        };
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(deps));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_KEY_UNCHECKED_TITLE).is_some());
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "not asked each frame");
+        h.run_steps(130);
+        settle(&mut h);
+        assert!(asked.load(Ordering::SeqCst) > 1, "asked again later");
+        let key = h.state_mut().shell_mut().nexus_key.clone().unwrap();
+        assert!(key.key_set(), "the second read found the key");
+        assert_eq!(key.problem, None);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_none());
     }
 
     #[test]
@@ -4792,9 +5050,14 @@ mod tests {
     #[test]
     fn a_gate_whose_time_has_run_out_lets_its_waiter_go_at_once() {
         let gate = Arc::new(Gate::default());
+        // Far below the thirty seconds a wait on a closed gate takes.
+        let at_once = std::time::Duration::from_secs(5);
+        let started = std::time::Instant::now();
         // A wait whose time is up ends at once, and a gate that is already open does not wait at all.
         gate.wait_for(std::time::Duration::ZERO);
+        assert!(started.elapsed() < at_once, "the time was up");
         gate.release();
-        gate.wait_for(std::time::Duration::ZERO);
+        gate.wait();
+        assert!(started.elapsed() < at_once, "the gate was open");
     }
 }
