@@ -105,6 +105,7 @@ crate::texts!(TEXTS {
     SPACE_ENOUGH = "{need} GB of {free} GB free";
     SPACE_SHORT = "{need} GB, only {free} GB free";
     SPACE_UNKNOWN = "The free space could not be read. Make sure {need} GB are free.";
+    FREE_SPACE = "Free up space…";
     CHANGE_STORAGE = "Change storage";
     REFRESH_FAILED = "The sources could not be read again; what is shown may be out of date.";
     CHECKING = "Checking the files";
@@ -236,8 +237,9 @@ pub struct Ttw {
     refresh_failed: Option<String>,
     /// The folder the search for the package looks in, kept for the answer of a search thread that is gone.
     searching_in: Option<PathBuf>,
-    /// The frame the flow was last drawn on, so the watch of the Downloads folder stops when another page is shown.
-    last_drawn: Option<u64>,
+    /// Whether the flow was drawn since the shell last called [`Page::background`], so the watch of the Downloads
+    /// folder stops when the flow is left.
+    drawn: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1041,18 +1043,8 @@ impl Ttw {
                 ui.label(RichText::new(value).color(t.text.color()));
             });
         }
-        let _ = instance;
         if short {
-            // The demo's notice offers "Free up space…" and "Change storage"; the clean-up of a cache has no
-            // command yet (ADR-0003), so only the way to the storage folder is here.
-            let mut storage = false;
-            crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |ui| {
-                storage =
-                    widgets::small_button(ui, ButtonKind::Secondary, CHANGE_STORAGE).clicked();
-            });
-            if storage {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
+            space_notice(ui, t, instance, cx);
         }
     }
 
@@ -1089,7 +1081,8 @@ impl Ttw {
         } else {
             format!("{} {line}", phase_words(&p.phase))
         };
-        crate::blocks::working_card(ui, t, &what, Some(Some(p.fraction().unwrap_or(0.0))));
+        // A phase without a total has no share to show: the bar slides.
+        crate::blocks::working_card(ui, t, &what, Some(p.fraction()));
     }
 
     /// Whole minutes the install still needs, from the time it took so far; none before it has run a while.
@@ -1230,24 +1223,18 @@ impl Page for Ttw {
         self.buttons(ui, cx);
     }
 
-    fn background(&mut self, cx: &mut PageCx<'_>) {
+    fn background(&mut self, _cx: &mut PageCx<'_>) {
         // The watch of the Downloads folder only runs while the flow is on the screen: another page stops it, and
-        // coming back offers the watch again.
-        if self.watch.is_some() {
-            let now = cx.repaint.as_ref().map(egui::Context::cumulative_frame_nr);
-            let shown = match (self.last_drawn, now) {
-                (Some(last), Some(now)) => last + 1 >= now,
-                _ => true,
-            };
-            if !shown {
-                self.watch = None;
-            }
+        // coming back offers the watch again. The shell calls this before it draws the open page, so a flow that
+        // was not drawn since the last call has been left.
+        if !std::mem::take(&mut self.drawn) {
+            self.watch = None;
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        self.last_drawn = Some(ui.ctx().cumulative_frame_nr());
+        self.drawn = true;
         let back = self.visits.returned(ui.ctx());
         self.take_search();
         self.take_watch(cx);
@@ -1329,6 +1316,37 @@ impl Page for Ttw {
 
     fn errors(&self) -> &'static [ErrorText] {
         ERRORS
+    }
+}
+
+/// The least width at which the low-space notice has its buttons beside its words; below it they go under them.
+const NOTICE_SIDE_BY_SIDE: f32 = 560.0;
+
+/// The notice that there is not enough space, with the demo's two ways out. No `raul` command cleans the download
+/// cache (ADR-0003), so "Free up space…" opens the folder that keeps the downloaded archives.
+fn space_notice(ui: &mut egui::Ui, t: &Tokens, instance: &str, cx: &mut PageCx<'_>) {
+    let button = |ui: &mut egui::Ui, label: &str| {
+        widgets::small_button(ui, ButtonKind::Secondary, label).clicked()
+    };
+    let (mut free, mut storage) = (false, false);
+    if ui.available_width() >= NOTICE_SIDE_BY_SIDE {
+        crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |ui| {
+            // Laid out right to left.
+            storage = button(ui, CHANGE_STORAGE);
+            free = button(ui, FREE_SPACE);
+        });
+    } else {
+        crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |_| ());
+        ui.horizontal_wrapped(|ui| {
+            free = button(ui, FREE_SPACE);
+            storage = button(ui, CHANGE_STORAGE);
+        });
+    }
+    if free {
+        super::bug_report::open_folder(ui.ctx(), &super::settings::download_cache(instance));
+    }
+    if storage {
+        cx.shell.go_to = Some(View::Page(PageId::Settings));
     }
 }
 
@@ -2675,6 +2693,88 @@ mod tests {
             h.state_mut().view(),
             View::Page(PageId::Settings),
             "the notice leads to the storage folder"
+        );
+    }
+
+    /// A phase without a total slides the bar; one with a total fills it (B25).
+    #[test]
+    fn a_phase_without_a_total_shows_a_sliding_bar() {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        for (total, known) in [(None, false), (Some(10), true)] {
+            let mut h = harness(
+                Fixture {
+                    page: Box::new(Ttw::with(installing(5, total))),
+                    ..fixture("fallout3-missing", State::default())
+                },
+                std::sync::Arc::new(Recording::default()),
+            );
+            // Fixed frames: the sliding bar asks for frames for as long as it shows.
+            h.run_steps(4);
+            let bar = h.get_by_role(eframe::egui::accesskit::Role::ProgressIndicator);
+            assert_eq!(
+                bar.accesskit_node().numeric_value().is_some(),
+                known,
+                "total {total:?}"
+            );
+        }
+    }
+
+    /// The low-space notice has both of the demo's buttons; "Free up space…" opens the download cache (B28).
+    #[test]
+    fn the_low_space_notice_offers_to_free_up_space() {
+        use egui_kittest::kittest::Queryable;
+        let page = fixtures()
+            .into_iter()
+            .find(|f| f.name == "install-space-short")
+            .expect("the short-space fixture");
+        let mut h = harness(page, std::sync::Arc::new(Recording::default()));
+        h.run_steps(20);
+        let free = h.get_by_label(FREE_SPACE).rect();
+        let storage = h.get_by_label(CHANGE_STORAGE).rect();
+        assert!(free.right() <= storage.left(), "in the demo's order");
+        h.get_by_label(FREE_SPACE).click();
+        h.step();
+        let opened = h
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                eframe::egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            });
+        assert_eq!(opened, Some(format!("file://{INSTANCE}/downloads")));
+    }
+
+    /// The watch ends in [`Page::background`] as soon as the flow was not drawn since the last call (B36).
+    #[test]
+    fn the_watch_stops_in_the_background_once_the_flow_is_not_drawn() {
+        let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
+        let (_tx, rx) = std::sync::mpsc::channel::<PackageInfo>();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        page.watch = Some(Watch {
+            stop: stop.clone(),
+            found: rx,
+        });
+        page.drawn = true;
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Recording::default()));
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.background(&mut cx);
+        assert!(page.watch.is_some(), "the flow is on the screen");
+        page.background(&mut cx);
+        assert!(page.watch.is_none(), "the flow was left");
+        assert!(
+            stop.load(std::sync::atomic::Ordering::SeqCst),
+            "the thread that polls the folder is told to end"
         );
     }
 

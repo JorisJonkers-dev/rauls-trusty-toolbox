@@ -69,6 +69,8 @@ crate::texts!(TEXTS {
     LABEL_FALLOUT3 = "Fallout 3";
     LABEL_TTW_PACKAGE = "TTW installer";
     LABEL_STORAGE = "Storage folder";
+    LABEL_DOWNLOAD_CACHE = "Download cache";
+    OPEN_FOLDER = "Open folder";
     LABEL_INSTANCE = "Instance";
     HINT_REQUIRED = "Required";
     HINT_FALLOUT3 = "For TTW";
@@ -290,16 +292,15 @@ impl Settings {
         self
     }
 
-    fn load(&mut self, cx: &mut PageCx<'_>, first: bool) {
+    fn load(&mut self, cx: &mut PageCx<'_>) {
         self.auto_check_asked = false;
         self.channel = self.parts.read().ok().map(|report| report.channel);
+        // No settle, as in LOD settings: the first frame shows the waiting card and the read lands a frame later,
+        // instead of holding the UI thread for up to 200 ms.
         match start(cx, &Command::config_list()) {
             Ok(id) => {
                 self.pending.add(Job::List, id);
                 self.state.config = Fetch::Loading;
-                if first {
-                    settle(cx.jobs);
-                }
             }
             Err(e) => self.state.config = Fetch::Failed(e.what.to_owned()),
         }
@@ -570,9 +571,7 @@ impl Page for Settings {
             }
         }
         if self.state.config == Fetch::Idle {
-            let first = !self.visits.loaded;
-            self.visits.loaded = true;
-            self.load(cx, first);
+            self.load(cx);
         }
         self.take_answers(cx);
         let t = *cx.tokens;
@@ -786,6 +785,12 @@ impl Settings {
         });
         self.path_errors(ui, &[Key::NewVegas, Key::Fallout3]);
         let free = self.free_state();
+        let cache = self
+            .state
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(download_cache);
         section(ui, "storage", SECTION_STORAGE, |ui| {
             if let Some(f) = self.state.field_mut(Key::StorageRoot) {
                 let act = path_row(
@@ -814,6 +819,7 @@ impl Settings {
                     no_dialog = true;
                 }
             }
+            download_cache_row(ui, cache.as_deref());
         });
         self.path_errors(ui, &[Key::StorageRoot]);
         if let Some(key) = browse {
@@ -1900,6 +1906,39 @@ pub(crate) fn available(command: &Command) -> bool {
     registry::command(command.id).is_some_and(|c| c.awaits.is_none())
 }
 
+/// The folder of `instance` that keeps the archives the Toolbox downloaded.
+pub(super) fn download_cache(instance: &str) -> std::path::PathBuf {
+    std::path::Path::new(instance).join("downloads")
+}
+
+/// The demo's "Download cache" row: where the archives are, and the way into that folder. No `raul` command cleans
+/// the cache (ADR-0003: the window does nothing the command line cannot), so the row offers no clean-up.
+fn download_cache_row(ui: &mut egui::Ui, folder: Option<&std::path::Path>) {
+    let shown = folder.map(|f| f.display().to_string());
+    let mut open = false;
+    let row = Row {
+        title: LABEL_DOWNLOAD_CACHE,
+        sub: Some(shown.as_deref().unwrap_or(MARK_NOT_SET)),
+        selected: false,
+    };
+    let button = |ui: &mut egui::Ui| {
+        ui.add_enabled_ui(folder.is_some(), |ui| {
+            open =
+                widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), OPEN_FOLDER)
+                    .clicked();
+        });
+    };
+    // The path is named for assistive technology; "Not set" is already said by the storage row.
+    if folder.is_some() {
+        row.show_named_sub(ui, button);
+    } else {
+        row.show(ui, button);
+    }
+    if open && let Some(folder) = folder {
+        super::bug_report::open_folder(ui.ctx(), folder);
+    }
+}
+
 /// Waits a moment for the reads a page just started, so its first frame shows what they found rather than a
 /// flash of "Checking". Only a page's first read waits; a slow read just keeps loading.
 pub(crate) fn settle(jobs: &mut Jobs) {
@@ -2536,6 +2575,24 @@ mod tests {
         }
     }
 
+    /// [`Premium`] that answers only once the test opens the gate, or after ten seconds.
+    struct Held(Arc<std::sync::atomic::AtomicBool>);
+
+    impl raul_core::nexus::Transport for Held {
+        fn send(
+            &self,
+            request: &raul_core::nexus::Request,
+        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+            for _ in 0..2000 {
+                if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Premium.send(request)
+        }
+    }
+
     /// Nexus answering `validate` with a refusal (B24: the key does not work).
     struct Refused;
 
@@ -2640,7 +2697,8 @@ mod tests {
     #[test]
     fn the_key_is_saved_checked_and_cleared_without_ever_being_shown() {
         let keyring = Arc::new(Memory::default());
-        let (mut h, dir) = nexus_window(keyring.clone(), "flow");
+        let gate = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (mut h, dir) = check_window(keyring.clone(), "flow", Arc::new(Held(gate.clone())));
         // The status is read when the section first shows: no key, so Clear and Check wait.
         until(&mut h, |h| h.query_by_label(NEXUS_NO_KEY).is_some());
         h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
@@ -2664,10 +2722,12 @@ mod tests {
         };
         assert!(!leaks(&h), "the typed key is on screen");
         h.get_by_label(NEXUS_SAVE).click();
+        // The check that follows the save is held at Nexus, so the footer still says the key was saved.
+        until(&mut h, |h| h.query_by_label(NEXUS_SAVED).is_some());
         until(&mut h, |h| h.query_by_label(NEXUS_IN_KEYRING).is_some());
         assert_eq!(keyring.value.lock().unwrap().as_deref(), Some(TYPED));
         // The save checks the key by itself now (the demo does, B43): the account shows without a second click.
-        // The "Key saved" footer is not waited for: the check that follows it replaces it within a frame or two.
+        gate.store(true, std::sync::atomic::Ordering::SeqCst);
         until(&mut h, |h| h.query_by_label("Courier6").is_some());
         assert!(h.query_all_by_label(NEXUS_PREMIUM).count() > 0, "premium");
         let settings = std::fs::read_to_string(dir.join("settings.toml")).unwrap();
@@ -3122,6 +3182,116 @@ mod tests {
             h.query_by_label_contains(crate::pages::bug_report::NO_DIALOG_HERE)
                 .is_some()
         );
+    }
+
+    /// While the save dialog is open the form takes nothing, so no second dialog is asked for (B49).
+    #[test]
+    fn the_bug_report_form_is_read_only_while_the_save_dialog_is_open() {
+        use crate::pages::bug_report::{CANCEL, HIDE, SAVE_ZIP, SAVED_TITLE};
+        use crate::picker::{Picker, Reply, fake::Answers};
+        use egui_kittest::kittest::NodeT;
+        let exec = Arc::new(Reads::default());
+        let backend = Arc::new(Answers::held(Reply::Chosen("/out/r.zip".into())));
+        let mut h = reads_window(&exec, Picker::with(backend.clone()));
+        open_bug_report(&mut h);
+        h.get_by_label(SAVE_ZIP).click();
+        until(&mut h, |h| {
+            h.get_by_label(SAVE_ZIP).accesskit_node().is_disabled()
+        });
+        assert!(h.get_by_label(CANCEL).accesskit_node().is_disabled());
+        assert!(
+            h.get_by_role_and_label(egui::accesskit::Role::Switch, HIDE)
+                .accesskit_node()
+                .is_disabled(),
+            "the choices cannot change under the answer"
+        );
+        h.get_by_label(SAVE_ZIP).click();
+        h.run_steps(4);
+        backend.release();
+        until(&mut h, |h| h.query_by_label(SAVED_TITLE).is_some());
+        assert_eq!(backend.asked.lock().unwrap().len(), 1, "asked once");
+    }
+
+    /// "Show in folder" hands the system the folder of the zip, its spaces encoded (B44).
+    #[test]
+    fn show_in_folder_opens_the_folder_of_the_zip() {
+        use crate::pages::bug_report::{SAVE_ZIP, SAVED_TITLE, SHOW_FOLDER};
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads::default());
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen(
+            "/out/my reports/r.zip".into(),
+        ))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(SAVE_ZIP).click();
+        until(&mut h, |h| h.query_by_label(SAVED_TITLE).is_some());
+        h.run_steps(4);
+        h.get_by_label(SHOW_FOLDER).click();
+        assert_eq!(opened(&mut h), Some("file:///out/my%20reports".to_owned()));
+    }
+
+    /// The address the next frame asks the system to open.
+    fn opened(h: &mut Harness<'static, App>) -> Option<String> {
+        h.step();
+        h.output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            })
+    }
+
+    /// The demo's Download cache row names the Instance's downloads folder and opens it. There is no clean-up: no
+    /// command does one.
+    #[test]
+    fn the_download_cache_row_names_the_folder_and_opens_it() {
+        let mut h = window("full");
+        expand(&mut h, SECTION_STORAGE);
+        assert!(h.query_by_label(LABEL_DOWNLOAD_CACHE).is_some());
+        let folder = download_cache("/users/player/raul-storage/instance");
+        assert!(
+            h.query_by_label(&folder.display().to_string()).is_some(),
+            "the row says where the archives are"
+        );
+        assert!(h.query_by_label_contains("Clean up").is_none());
+        h.get_by_label(OPEN_FOLDER).click();
+        assert_eq!(
+            opened(&mut h),
+            Some("file:///users/player/raul-storage/instance/downloads".to_owned())
+        );
+    }
+
+    /// The first read of the settings does not hold the window: the load returns while the read is still on its way,
+    /// and the page shows that it is reading (A40, as LOD settings do).
+    #[test]
+    fn the_first_read_of_the_settings_does_not_hold_the_window() {
+        struct Slow;
+        impl Exec for Slow {
+            fn run(&self, _: &[String]) -> Result<Output, String> {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                Err("late".to_owned())
+            }
+        }
+        let mut jobs = Jobs::new(Arc::new(Slow)).scripted(&["config-list"]);
+        let mut page = Settings::default();
+        let mut shell = crate::pages::ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        page.load(&mut PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        });
+        assert!(
+            !jobs.wait_all(std::time::Duration::ZERO),
+            "the load returned before the read ended"
+        );
+        assert_eq!(page.state_line(), STATE_READING);
+        assert!(jobs.wait_all(std::time::Duration::from_secs(10)));
     }
 
     #[test]

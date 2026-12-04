@@ -134,7 +134,7 @@ impl BugReport {
             self.ask(cx, ctx);
         }
         if let Some(folder) = show_folder {
-            ctx.open_url(egui::OpenUrl::new_tab(folder_url(&folder)));
+            open_folder(ctx, &folder);
         }
     }
 
@@ -328,6 +328,12 @@ fn failed(ui: &mut egui::Ui, t: &Tokens, why: &str, close: &mut bool) {
             }
         });
     });
+}
+
+/// Opens `folder` in the file manager, through the system's opener for addresses. Every "open this folder" button
+/// goes through here, so a path is always encoded the same way.
+pub(super) fn open_folder(ctx: &egui::Context, folder: &std::path::Path) {
+    ctx.open_url(egui::OpenUrl::new_tab(folder_url(folder)));
 }
 
 /// The address of a folder as the browser or file manager opens it: each part of the path percent-encoded, so a

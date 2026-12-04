@@ -506,27 +506,33 @@ impl GameSettings {
             }
             Owner::Hand(_) | Owner::Other => {
                 let mut text = line.text.clone();
-                let owner = line.owner;
+                let hand = matches!(line.owner, Owner::Hand(_));
                 let mut edited = false;
-                Row {
-                    title: &key,
-                    sub: None,
-                    selected: false,
-                }
-                .show(ui, |ui| {
-                    if matches!(owner, Owner::Hand(_)) {
-                        widgets::tag(ui, Tone::Warn, INI_EDITED);
-                    }
-                    let field = ui.add(
-                        egui::TextEdit::singleline(&mut text)
-                            .font(egui::TextStyle::Monospace)
-                            .desired_width(240.0),
-                    );
-                    field.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::TextInput, true, line.key)
+                // The demo's order: the section, the key, the field, then the tag at the right end. A narrow window
+                // moves what does not fit to the next line.
+                widgets::row_frame(ui, false, |ui| {
+                    let wide = ui.available_width() >= INI_COLUMNS_WIDE;
+                    ui.horizontal_wrapped(|ui| {
+                        let section = RichText::new(head).monospace().color(t.muted.color());
+                        ini_column(ui, section, wide.then_some(INI_SECTION_WIDTH));
+                        let name = RichText::new(key).monospace().color(t.text.color());
+                        ini_column(ui, name, wide.then_some(INI_KEY_WIDTH));
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut text)
+                                .font(egui::TextStyle::Monospace)
+                                .desired_width(INI_FIELD_WIDTH.min(ui.max_rect().width())),
+                        );
+                        field.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::TextInput, true, line.key)
+                        });
+                        edited = field.changed();
+                        if hand && wide {
+                            let end = egui::Layout::right_to_left(egui::Align::Center);
+                            ui.with_layout(end, |ui| widgets::tag(ui, Tone::Warn, INI_EDITED));
+                        } else if hand {
+                            widgets::tag(ui, Tone::Warn, INI_EDITED);
+                        }
                     });
-                    edited = field.changed();
-                    ui.label(RichText::new(head).monospace().color(t.muted.color()));
                 });
                 if edited {
                     let line = line.clone();
@@ -534,6 +540,21 @@ impl GameSettings {
                 }
             }
         }
+    }
+}
+
+/// The columns of an editable INI line (the demo's `min-width` of the section and the key, and its field).
+const INI_SECTION_WIDTH: f32 = 76.0;
+const INI_KEY_WIDTH: f32 = 150.0;
+const INI_FIELD_WIDTH: f32 = 240.0;
+/// The least row width at which an INI line stands in columns on one line.
+const INI_COLUMNS_WIDE: f32 = 620.0;
+
+/// One word of an INI line, kept whole, in a column at least `width` wide.
+fn ini_column(ui: &mut egui::Ui, text: RichText, width: Option<f32>) {
+    let used = ui.add(egui::Label::new(text).extend()).rect.width();
+    if let Some(width) = width {
+        ui.add_space((width - used).max(0.0));
     }
 }
 
@@ -1564,6 +1585,34 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         panic!("the window never got there");
+    }
+
+    /// An editable INI line reads as the demo's: the section, the key, the field and then the tag (B42).
+    #[test]
+    fn an_ini_line_reads_section_key_field_tag() {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let mut h = harness(state("ini-line"), Arc::new(FlakyShow::default()));
+        h.run_steps(8);
+        let field = h
+            .get_by_role_and_label(eframe::egui::accesskit::Role::TextInput, "fShadowDistance")
+            .rect();
+        let key = h.get_by_label("fShadowDistance=").rect();
+        let on_the_line = |r: &eframe::egui::Rect| r.y_range().contains(key.center().y);
+        let section = h
+            .query_all_by_label("[Display]")
+            .map(|n| n.rect())
+            .find(on_the_line)
+            .expect("the section of the line");
+        let tag = h
+            .query_all_by_label(INI_EDITED)
+            .filter(|n| n.accesskit_node().role() != eframe::egui::accesskit::Role::Button)
+            .map(|n| n.rect())
+            .find(on_the_line)
+            .expect("the tag of the line");
+        assert!(on_the_line(&field), "{field:?} {key:?}");
+        assert!(section.right() <= key.left(), "{section:?} {key:?}");
+        assert!(key.right() <= field.left(), "{key:?} {field:?}");
+        assert!(field.right() <= tag.left(), "{field:?} {tag:?}");
     }
 
     /// A read that fails is said, and the page asks for the settings again on "Try again" (B29).
