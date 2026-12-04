@@ -4963,11 +4963,14 @@ mod tests {
         storage: Option<String>,
     }
 
-    /// A `raul lod generate` stream of a run that was stopped.
+    /// The line a `raul lod generate` run opens its stream with, before it builds anything.
+    const LOD_STARTED: &str = r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"started","dry_run":false,"resume":false,"instance":"/s/instance","profile":"Default","tool":{"name":"lodwright","path":"/s/lodwright","sha256":"00","version":null}}"#;
+
+    /// What that stream goes on with when the run is stopped.
     const LOD_STOPPED: &str = concat!(
-        r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"result","result":{"schema_version":1,"contract":"raul-lod-result","status":"cancelled","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{"code":"cancelled","message":"the build was halted"}}}"#,
+        r#"{"schema_version":1,"contract":"raul-events","seq":2,"command":"lod","event":"result","result":{"schema_version":1,"contract":"raul-lod-result","status":"cancelled","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{"code":"cancelled","message":"the build was halted"}}}"#,
         "\n",
-        r#"{"schema_version":1,"contract":"raul-events","seq":2,"command":"lod","event":"finished","status":"cancelled","exit_code":4,"code":"cancelled","message":"the build was halted","resumable":false,"changed":false}"#,
+        r#"{"schema_version":1,"contract":"raul-events","seq":3,"command":"lod","event":"finished","status":"cancelled","exit_code":4,"code":"cancelled","message":"the build was halted","resumable":false,"changed":false}"#,
     );
 
     impl Staged {
@@ -5051,6 +5054,8 @@ mod tests {
                 return self.run_streaming(args, on_line);
             }
             self.record(args);
+            // The job table learns of the job, and that it can be cancelled, from this line.
+            on_line(LOD_STARTED);
             let start = std::time::Instant::now();
             while !cancel.is_requested() {
                 if start.elapsed() > Duration::from_secs(30) {
@@ -5061,7 +5066,7 @@ mod tests {
             for line in LOD_STOPPED.lines() {
                 on_line(line);
             }
-            Ok(said(LOD_STOPPED.to_owned(), 4))
+            Ok(said(format!("{LOD_STARTED}\n{LOD_STOPPED}"), 4))
         }
     }
 
