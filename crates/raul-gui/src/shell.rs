@@ -560,29 +560,26 @@ impl App {
                 .output(id)
                 .filter(|o| o.code == Some(0))
                 .and_then(|o| instance_of(&o.stdout));
-            match answer {
-                Some(found) => {
-                    self.shell.instance = found;
-                    lookup.failures = 0;
-                    lookup.at = 0.0;
+            if let Some(found) = answer {
+                self.shell.instance = found;
+                lookup.failures = 0;
+                lookup.at = 0.0;
+            } else {
+                // A lookup that did not answer says why once, then looks again after a growing wait: without one,
+                // a single bad `raul config get` left every page without an Instance for the whole session.
+                if lookup.failures == 0 {
+                    let why = self.jobs.output(id).map_or_else(
+                        || {
+                            self.jobs
+                                .failure(id)
+                                .map_or_else(String::new, |f| f.what.clone())
+                        },
+                        crate::pages::settings::failure_of,
+                    );
+                    self.shell
+                        .toast(INSTANCE_UNREAD.replace("{why}", without_command(&why)));
                 }
-                None => {
-                    // A lookup that did not answer says why once, then looks again after a growing wait: without one,
-                    // a single bad `raul config get` left every page without an Instance for the whole session.
-                    if lookup.failures == 0 {
-                        let why = self.jobs.output(id).map_or_else(
-                            || {
-                                self.jobs
-                                    .failure(id)
-                                    .map_or_else(String::new, |f| f.what.clone())
-                            },
-                            crate::pages::settings::failure_of,
-                        );
-                        self.shell
-                            .toast(INSTANCE_UNREAD.replace("{why}", without_command(&why)));
-                    }
-                    lookup.retry(now);
-                }
+                lookup.retry(now);
             }
         }
         let changed = self
@@ -1488,6 +1485,39 @@ impl App {
         let t = self.tokens;
         let view = self.view;
         let facts = self.facts();
+        self.sync_active_profile();
+        let Some(page) = self.pages.iter_mut().find(|p| p.view() == view) else {
+            return;
+        };
+        let page: &mut dyn Page = page.as_mut();
+        let mut cx = PageCx {
+            tokens: &t,
+            shell: &mut self.shell,
+            dialogs: &mut self.dialogs,
+            jobs: &mut self.jobs,
+            repaint: Some(ui.ctx().clone()),
+        };
+        Self::take_task(&mut self.task_wait, ui, page, view, &mut cx);
+        let full = ui.max_rect();
+        let (shown_line, chip) = Self::page_header(ui, page, view, &facts, &mut cx);
+        // The body starts under the header, so the page draws there.
+        let side = egui::vec2(gutter(full, view), 0.0);
+        Self::page_body(ui, shown_line.bottom, page, side, &mut cx);
+        let action = widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
+        let unsaved = cx.shell.unsaved.as_mut();
+        crate::changes::bar(ui, full, &t, action, unsaved, view);
+        // The header is drawn before the page, so a state the page changed while drawing shows in the next frame:
+        // ask for it, or the line under the title keeps the old state until the person moves the mouse.
+        if page.state_line() != shown_line.line {
+            ui.ctx().request_repaint();
+        }
+        if let Some(chip) = chip {
+            self.profile_menu(&chip);
+        }
+    }
+
+    /// Keeps [`ShellState`]'s names of the active profile current, and the wizard's name with it.
+    fn sync_active_profile(&mut self) {
         let profile = self.profiles.active().name.clone();
         self.shell.active_profile.clone_from(&profile);
         self.shell.profile_names = self
@@ -1497,55 +1527,65 @@ impl App {
             .map(|p| p.name.clone())
             .collect();
         self.apply_wizard_name(&profile);
-        let Some(page) = self.pages.iter_mut().find(|p| p.view() == view) else {
+    }
+
+    /// The palette's task goes to the page it opened. A page that is still reading takes it a frame or two later;
+    /// one that still cannot run it says so, so the action never vanishes without a word.
+    fn take_task(
+        task_wait: &mut Option<(View, u32)>,
+        ui: &mut egui::Ui,
+        page: &mut dyn Page,
+        view: View,
+        cx: &mut PageCx<'_>,
+    ) {
+        let Some(task) = cx.shell.task.clone() else {
             return;
         };
-        let mut cx = PageCx {
-            tokens: &t,
-            shell: &mut self.shell,
-            dialogs: &mut self.dialogs,
-            jobs: &mut self.jobs,
-            repaint: Some(ui.ctx().clone()),
-        };
-        // The palette's task goes to the page it opened. A page that is still reading takes it a frame or two later;
-        // one that still cannot run it says so, so the action never vanishes without a word.
-        if let Some(task) = cx.shell.task.clone() {
-            if page.palette_task(&task, &mut cx) {
+        if page.palette_task(&task, cx) {
+            cx.shell.task = None;
+            *task_wait = None;
+        } else {
+            let waited = match task_wait {
+                Some((for_view, frames)) if *for_view == view => (*frames).saturating_add(1),
+                _ => 1,
+            };
+            if waited > TASK_WAIT_FRAMES {
                 cx.shell.task = None;
-                self.task_wait = None;
+                *task_wait = None;
+                cx.shell.toast(TASK_NOT_NOW);
             } else {
-                let waited = match &self.task_wait {
-                    Some((for_view, frames)) if *for_view == view => (*frames).saturating_add(1),
-                    _ => 1,
-                };
-                if waited > TASK_WAIT_FRAMES {
-                    cx.shell.task = None;
-                    self.task_wait = None;
-                    cx.shell.toast(TASK_NOT_NOW);
-                } else {
-                    self.task_wait = Some((view, waited));
-                    ui.ctx().request_repaint();
-                }
+                *task_wait = Some((view, waited));
+                ui.ctx().request_repaint();
             }
         }
+    }
+
+    /// Draws the page's header: its state line, and the chip of the profile menu when there is one. Answers with the
+    /// state line it showed, so a later change asks for a repaint, and the chip to open the profile menu on.
+    fn page_header(
+        ui: &mut egui::Ui,
+        page: &mut dyn Page,
+        view: View,
+        facts: &NavFacts,
+        cx: &mut PageCx<'_>,
+    ) -> (HeaderLine, Option<egui::Response>) {
         let full = ui.max_rect();
-        // The wizard's column is centred, at most `WIZARD_WIDTH` wide (the demo's `.wiz .inner`).
-        let gutter = if view == View::Flow(Flow::Setup) {
-            ((full.width() - WIZARD_WIDTH) / 2.0).max(CONTENT_SIDE)
-        } else {
-            CONTENT_SIDE
-        };
-        let side = egui::vec2(gutter, 0.0);
+        let side = egui::vec2(gutter(full, view), 0.0);
         // The header (product rule 7): title and one status phrase; the page's buttons are in the action bar.
-        let mut shown_line = String::new();
+        let mut line = HeaderLine {
+            line: String::new(),
+            bottom: full.top(),
+        };
         let mut chip = None;
-        let header =
-            egui::Rect::from_min_max(full.min + egui::vec2(gutter, CONTENT_TOP), full.max - side);
+        let header = egui::Rect::from_min_max(
+            full.min + egui::vec2(gutter(full, view), CONTENT_TOP),
+            full.max - side,
+        );
         let used = ui
             .scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
                 // The gap below the header is exactly `HEADER_GAP`: no item spacing is added to it.
                 ui.spacing_mut().item_spacing.y = 0.0;
-                shown_line = page.state_line();
+                line.line = page.state_line();
                 let parts = page.state_parts();
                 let icon = header_icon(view);
                 // The wizard has no page header: its step is in the top bar and the step bar is its own.
@@ -1562,9 +1602,9 @@ impl App {
                             },
                             parts: &parts,
                             title: page.title(),
-                            sub: &shown_line,
+                            sub: &line.line,
                             status: page.state_tone(),
-                            pill: header_pill(view, &facts),
+                            pill: header_pill(view, facts),
                             profile: None,
                         },
                     );
@@ -1574,33 +1614,35 @@ impl App {
                 } else {
                     crate::layout::HEADER_GAP
                 });
-                page.pinned(ui, &mut cx);
+                page.pinned(ui, cx);
             })
             .response
             .rect;
-        let body = egui::Rect::from_min_max(egui::pos2(full.left(), used.bottom()), full.max);
+        line.bottom = used.bottom();
+        (line, chip)
+    }
+
+    /// Draws the page's own view under its header, which ended at `top`.
+    fn page_body(
+        ui: &mut egui::Ui,
+        top: f32,
+        page: &mut dyn Page,
+        side: egui::Vec2,
+        cx: &mut PageCx<'_>,
+    ) {
+        let full = ui.max_rect();
+        let body = egui::Rect::from_min_max(egui::pos2(full.left(), top), full.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let inner = ui.max_rect().shrink2(side);
                     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-                        page.ui(ui, &mut cx);
+                        page.ui(ui, cx);
                     });
                     ui.add_space(CONTENT_BOTTOM);
                 });
         });
-        let action = widgets::action_bar(ui, full, &t, |ui| page.tools(ui, &mut cx));
-        crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut(), view);
-
-        // The header is drawn before the page, so a state the page changed while drawing shows in the next frame:
-        // ask for it, or the line under the title keeps the old state until the person moves the mouse.
-        if page.state_line() != shown_line {
-            ui.ctx().request_repaint();
-        }
-        if let Some(chip) = chip {
-            self.profile_menu(&chip);
-        }
     }
 
     /// The status bar's live text, from what really runs: the game Home started, the LOD build with its share
@@ -1845,6 +1887,24 @@ pub fn nav_badge(
                 .map(|n| NavBadge::Count(widgets::Tone::Warn, n))
         }),
         _ => count,
+    }
+}
+
+/// The state line a page's header showed, and where the header ended, so the body starts under it and a change the
+/// page made while drawing can be seen on the next frame.
+struct HeaderLine {
+    /// The state line the header showed.
+    line: String,
+    /// The bottom of the header, where the page's body starts.
+    bottom: f32,
+}
+
+/// The wizard's column is centred, at most `WIZARD_WIDTH` wide (the demo's `.wiz .inner`).
+fn gutter(full: egui::Rect, view: View) -> f32 {
+    if view == View::Flow(Flow::Setup) {
+        ((full.width() - WIZARD_WIDTH) / 2.0).max(CONTENT_SIDE)
+    } else {
+        CONTENT_SIDE
     }
 }
 

@@ -120,7 +120,7 @@ crate::texts!(TEXTS {
 
 crate::errors!(ERRORS {
     UPDATE_FAILED = (
-        "The update check could not finish",
+        "The check for updates did not finish",
         "Nothing changed. The line below says why."
     );
     APPLY_FAILED = (
@@ -388,6 +388,20 @@ impl Versions {
         let back = self.last_frame.is_some_and(|last| frame > last + 1);
         self.last_frame = Some(frame);
         back
+    }
+
+    /// Reads the parts when they have not been read yet, or reads them again when the page is shown anew after a
+    /// read that failed: a failure is not for good, and the person coming back should see the parts.
+    fn first_look(&mut self, frame: u64) {
+        // Parts not read yet are read at once; the frames are only counted once a read has answered.
+        if matches!(self.parts, Fetch::Idle) {
+            self.reread();
+            return;
+        }
+        // A read that failed is not for good: the page shown anew after being away reads the parts again.
+        if self.returned(frame) && matches!(self.parts, Fetch::Failed(_)) {
+            self.reread();
+        }
     }
 
     fn read_version(&mut self, cx: &mut PageCx<'_>) {
@@ -675,13 +689,7 @@ impl Page for Versions {
         }
         // The parts are read on a thread of its own, so the window keeps drawing while `raul` runs: at the first
         // look, and again when the page is shown anew after a read that failed, which is not for good.
-        if matches!(self.parts, Fetch::Idle) {
-            self.reread();
-        } else if self.returned(ui.ctx().cumulative_frame_nr())
-            && matches!(self.parts, Fetch::Failed(_))
-        {
-            self.reread();
-        }
+        self.first_look(ui.ctx().cumulative_frame_nr());
         self.take_read();
         if self.reading.is_some()
             && let Some(ctx) = &cx.repaint
@@ -1132,7 +1140,7 @@ impl Versions {
                     widgets::section_header(ui, SECTION_LOOT);
                     Row {
                         title: LOOT_ROW,
-                        sub: Some(&why),
+                        sub: None,
                         selected: false,
                     }
                     .show(ui, |ui| {
@@ -1144,6 +1152,8 @@ impl Versions {
                         )
                         .clicked();
                     });
+                    // A label rather than the row's painted sub line, so the reason wraps and is read out.
+                    note(ui, &t, &why);
                 });
             } else {
                 // The read is on its way: the builds and the rules show when it lands.
@@ -1518,6 +1528,8 @@ fn banner(
     /// The width the right end of a banner keeps for what it draws.
     const TRAILING: f32 = 200.0;
     widgets::card(ui, |ui| {
+        let mut full = ui.available_rect_before_wrap();
+        full.max.y = full.min.y + 40.0;
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             crate::blocks::tile(ui, t, mark);
@@ -1544,8 +1556,15 @@ fn banner(
                     widgets::progress(ui, fraction);
                 }
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), trailing);
         });
+        // The right end is a child of its own that takes no room: a centred layout inside the row would make the
+        // banner far taller than its words and push the cards under it out of the window.
+        let mut right = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(full)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        trailing(&mut right);
     });
 }
 
@@ -2240,7 +2259,7 @@ mod tests {
             "the engine's update is named"
         );
         h.get_by_label("Update to 0.25.0").click();
-        wait_for_part_call(&mut h, &|| fake.calls(), "update-engine 0.25.0");
+        wait_for_part_call(&mut h, || fake.calls(), "update-engine 0.25.0");
         assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
     }
 
@@ -2349,7 +2368,7 @@ mod tests {
             h.query_by_label_contains(STATE_ENGINE).is_some(),
             "the status bar says the engine updates"
         );
-        wait_for_part_call(&mut h, &|| slow.calls(), "update-engine 0.25.0");
+        wait_for_part_call(&mut h, || slow.calls(), "update-engine 0.25.0");
     }
 
     #[test]
@@ -2363,7 +2382,7 @@ mod tests {
             h.query_by_label(LOOT_UPDATING).is_some(),
             "the rules card says the rules update while they do"
         );
-        wait_for_part_call(&mut h, &|| slow.calls(), "update-loot");
+        wait_for_part_call(&mut h, || slow.calls(), "update-loot");
         wait_for_label(&mut h, &LOOT_UPDATED.replace("{days}", "2"));
         assert!(
             h.query_by_label(LOOT_UPDATING).is_none(),
@@ -2389,6 +2408,34 @@ mod tests {
         assert!(
             h.query_by_label(SECTION_BUILDS).is_some(),
             "the builds are back, and so are the rules: the failed read hid them"
+        );
+    }
+
+    #[test]
+    fn a_page_shown_again_after_a_failed_read_reads_the_parts_again() {
+        // A read that failed is not for good: coming back to the page reads the parts again, without a press,
+        // but a failure on screen is not read on every frame.
+        // The page was drawn on frame 0; frame 1 is the next one, so the page was not away.
+        let mut page = Versions {
+            parts: Fetch::Failed("The engine could not be read.".to_owned()),
+            last_frame: Some(0),
+            ..Versions::default()
+        };
+        page.first_look(1);
+        assert!(
+            page.reading.is_none(),
+            "a failure on screen is not read again on every frame"
+        );
+        // Frame 5 is at least one frame after frame 3 was the last: the page was away and is shown anew.
+        page.last_frame = Some(3);
+        page.first_look(5);
+        assert!(
+            page.reading.is_some(),
+            "coming back to the page reads the parts again, without a press"
+        );
+        assert!(
+            !matches!(page.parts, Fetch::Idle),
+            "the failed parts stay shown until the new read lands"
         );
     }
 
@@ -2501,11 +2548,11 @@ mod tests {
         h.get_by_label(SECTION_BUILDS).click();
         h.run_steps(4);
         h.get_by_label(USE_BUILD).click();
-        wait_for_part_call(&mut h, &|| fake.calls(), "use-build 0.23.0");
+        wait_for_part_call(&mut h, || fake.calls(), "use-build 0.23.0");
         // The answer lands, and the page reads the parts again before the next press.
         settle(&mut h);
         h.get_by_label(UPDATE_LOOT).click();
-        wait_for_part_call(&mut h, &|| fake.calls(), "update-loot");
+        wait_for_part_call(&mut h, || fake.calls(), "update-loot");
         assert_eq!(fake.calls(), ["use-build 0.23.0", "update-loot"]);
     }
 
@@ -2728,6 +2775,20 @@ mod tests {
         h.get_by_label(SECTION_BUILDS).click();
         h.run_steps(4);
         assert!(h.query_by_label(BUILDS_NOTE).is_none());
+    }
+
+    #[test]
+    fn a_banner_takes_only_the_room_of_its_words() {
+        let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
+        h.run_steps(4);
+        let words = h
+            .get_by_label("Raul's Toolbox 0.6.0 and engine 0.25.0 are ready")
+            .rect();
+        let next = h.get_by_label(SECTION_TOOLBOX).rect();
+        assert!(
+            next.top() - words.bottom() < 80.0,
+            "the Toolbox card follows the banner: {words:?} then {next:?}"
+        );
     }
 
     #[test]
