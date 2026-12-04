@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.1](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.11.0...v0.11.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update minor and patch dependencies ([#895](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/895)) ([82e3594](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/82e3594766442aa0ef5c0248aabc5603db1cb3f4))
+* **deps:** update minor and patch dependencies ([#901](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/901)) ([2a19281](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/2a192812c3029a905640a9e19a3074310c8d5d5b))
+* **deps:** update minor and patch dependencies ([#902](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/902)) ([0233e98](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0233e98f4b79803893bae210ee2dbeff826c28c7))
+* **gui:** Load order says when it is sorted, and versions can be made from every page ([#897](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/897)) ([ce3bc32](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ce3bc32a1dc7648aec731fc171224538f80e89b3))
+* **gui:** LOD, Settings and TTW repairs from the UI audit ([#904](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/904)) ([6ce40d5](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6ce40d554f73316074abd9b9fe54dc8306e30e36))
+* **gui:** progress bars stay determinate and the launcher's stability test starts ([#892](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/892)) ([b376c66](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b376c6630ef530309e57eeefad60b075b2ce2c5a))
+* **gui:** the Collections page sees the Nexus key and says why downloads wait ([#898](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/898)) ([ec1786b](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ec1786b75d72e21864eb5cdfd98d41e639f270af))
+* **gui:** the setup wizard's Mods step lists the mods and shows a saved Nexus key ([#893](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/893)) ([90b0dbd](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/90b0dbd256bb0ca70fc4073e16c571acccaeb9a7))
+* **nexus:** read the keyring once per run, so the key is asked for once ([#891](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/891)) ([7147b94](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7147b94daeed8f724a8295bb7a7c80da9303cfa9))
+
 ## [0.11.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.10.1...v0.11.0) (2026-12-01)
 
 
