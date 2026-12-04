@@ -861,7 +861,7 @@ impl Settings {
                 sub: Some(BUG_REPORT_NOTE),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 report = widgets::small_button_icon(
                     ui,
                     ButtonKind::Ghost,
@@ -884,7 +884,7 @@ impl Settings {
                 sub: Some(RUN_SETUP_NOTE),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 go = widgets::small_button_icon(
                     ui,
                     ButtonKind::GhostDanger,
@@ -910,7 +910,7 @@ impl Settings {
                 sub: Some(ABOUT_NOTE),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 open =
                     widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Info), OPEN_ABOUT)
                         .clicked();
@@ -935,7 +935,7 @@ impl Settings {
                 sub: Some(HINT_AUTO_CHECK),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 ui.add_enabled_ui(shown.is_some(), |ui| {
                     widgets::switch(ui, &mut on, LABEL_AUTO_CHECK);
                 });
@@ -966,7 +966,7 @@ impl Settings {
                 sub: Some(sub.as_str()),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 ui.add_enabled_ui(false, |ui| {
                     let labels = [CHANNEL_STABLE.to_owned(), CHANNEL_ROLLING.to_owned()];
                     let selected = usize::from(self.channel == Some(Channel::Rolling));
@@ -1172,7 +1172,7 @@ pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut boo
         sub: (!sub.is_empty()).then_some(sub),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         widgets::switch(ui, on, title);
     });
 }
@@ -1225,7 +1225,7 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
         sub: Some(row.hint),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         let t = theme::display(ui.ctx()).tokens();
         let (mark, word) = if row.find == Finding::Running {
             (Mark::Working, MARK_LOOKING.to_owned())
@@ -1287,10 +1287,20 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
     act
 }
 
-/// The status mark in a fixed-width column at the row's right end (the demo's `min-width:110px` status): the word
-/// changes, the buttons beside it do not move.
+/// The status mark in a column of a least width at the row's right end (the demo's `min-width:110px` status): the
+/// buttons beside it do not move between short words, and a longer word widens the column instead of reaching past
+/// the row.
 fn status_cell(ui: &mut egui::Ui, t: &Tokens, mark: Mark, word: &str) {
-    let (cell, _) = ui.allocate_exact_size(egui::vec2(110.0, 24.0), egui::Sense::hover());
+    let font = egui::FontId::new(
+        theme::base(ui.ctx()),
+        egui::FontFamily::Name(theme::SEMIBOLD.into()),
+    );
+    let text = ui
+        .painter()
+        .layout_no_wrap(word.to_owned(), font, mark.colour(t));
+    // The mark's icon and its gap come before the word.
+    let width = (16.0 + 6.0 + text.size().x).max(110.0);
+    let (cell, _) = ui.allocate_exact_size(egui::vec2(width, 24.0), egui::Sense::hover());
     let mut inner = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(cell)
@@ -1399,7 +1409,7 @@ impl Settings {
                 sub: Some(HINT_NEXUS_KEY),
                 selected: false,
             }
-            .show(ui, |ui| match (self.nexus.op, field) {
+            .show_named_sub(ui, |ui| match (self.nexus.op, field) {
                 (Op::Saving, _) => super::home::mark_truncated(
                     ui,
                     &t,
@@ -1520,7 +1530,7 @@ pub(super) fn nexus_account_rows(
         sub,
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         ui.add_enabled_ui(!busy, |ui| {
             if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), NEXUS_CHECK)
                 .clicked()
@@ -1563,7 +1573,7 @@ pub(super) fn nexus_account_rows(
         sub: (!hint.is_empty()).then_some(hint),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         widgets::tag_icon(ui, Tone::Neutral, Some(kept_icon), kept);
     });
     let (sub, tag_text, tone, icon) = match premium {
@@ -1581,7 +1591,7 @@ pub(super) fn nexus_account_rows(
         sub: (!sub.is_empty()).then_some(sub),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         widgets::tag_icon(ui, tone, icon, tag_text);
     });
 }

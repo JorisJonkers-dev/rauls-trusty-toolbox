@@ -164,6 +164,9 @@ const STOP_DIALOG: &str = "lod-stop";
 /// made on another page (Fine-tune, the Installed page) shows when the person comes back.
 const REFRESH: [Job; 4] = [Job::Plan, Job::Existing, Job::Settings, Job::Estimate];
 
+/// The least width of the Details card at which "Manage in Installed" fits beside the plugin count.
+const MANAGE_BESIDE_WIDTH: f32 = 520.0;
+
 /// The LOD page.
 #[derive(Debug, Default)]
 pub struct Lod {
@@ -756,6 +759,12 @@ impl Lod {
             (DETAIL_SIZE, dash(facts.size)),
             (DETAIL_WORLDS, worlds),
         ];
+        // Beside the count the button needs more width than a narrow card has: there it goes under the rows.
+        let narrow = ui.available_width() < MANAGE_BESIDE_WIDTH;
+        let manageable = mod_name.is_some();
+        let manage_button = |ui: &mut egui::Ui| {
+            widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Mods), MANAGE).clicked()
+        };
         ui.horizontal(|ui| {
             ui.add_space(crate::layout::DETAILS_INSET);
             egui::Grid::new("lod-details")
@@ -771,21 +780,19 @@ impl Lod {
                     ui.label(RichText::new(DETAIL_MODS).color(t.muted.color()));
                     ui.horizontal(|ui| {
                         ui.add(egui::Label::new(mods).wrap());
-                        if mod_name.is_some()
-                            && widgets::small_button_icon(
-                                ui,
-                                ButtonKind::Ghost,
-                                Some(Icon::Mods),
-                                MANAGE,
-                            )
-                            .clicked()
-                        {
+                        if manageable && !narrow && manage_button(ui) {
                             opened = true;
                         }
                     });
                     ui.end_row();
                 });
         });
+        if manageable && narrow {
+            ui.horizontal(|ui| {
+                ui.add_space(crate::layout::DETAILS_INSET);
+                opened |= manage_button(ui);
+            });
+        }
         if opened && let Some(name) = mod_name {
             manage(cx, &name);
         }
@@ -2045,15 +2052,34 @@ mod tests {
         }
     }
 
-    /// Waits until `found` says the thing waited for has happened.
-    fn wait_for(mut found: impl FnMut() -> bool) -> bool {
-        for _ in 0..50 {
-            if found() {
+    /// The jobs of a page test: the page's commands run as command lines through `exec`, so the test sees and
+    /// answers them.
+    fn scripted(
+        exec: std::sync::Arc<impl raul_ui_service::Exec + Send + Sync + 'static>,
+    ) -> crate::jobs::Jobs {
+        crate::jobs::Jobs::new(exec).scripted(&[
+            "lod-plan",
+            "lod-mods",
+            "lod-estimate",
+            "lod-settings-show",
+            "lod-settings-set",
+        ])
+    }
+
+    /// Steps the window until `found` says the thing waited for has happened (a job answers from a thread of its
+    /// own, and the page takes the answer on a later frame), for up to about ten seconds.
+    fn wait_for(
+        h: &mut egui_kittest::Harness<'static, crate::shell::App>,
+        found: impl Fn(&egui_kittest::Harness<'static, crate::shell::App>) -> bool,
+    ) -> bool {
+        for _ in 0..500 {
+            if found(h) {
                 return true;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
         }
-        found()
+        found(h)
     }
 
     #[test]
@@ -2063,7 +2089,7 @@ mod tests {
         // settings read fails.
         let mut fixture = Fixture::new("lod-quality-failed", Lod::with(planned(&["NorthRidge"])));
         fixture.shell.instance = Some(INSTANCE.to_owned());
-        let app = crate::shell::App::fixture(fixture, crate::jobs::Jobs::new(rec.clone()));
+        let app = crate::shell::App::fixture(fixture, scripted(rec.clone()));
         let mut h = egui_kittest::Harness::builder()
             .with_size([1280.0, 1400.0])
             .build_eframe(|cc| {
@@ -2071,7 +2097,7 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        let shown = wait_for(|| h.query_by_label(QUALITY_FAILED).is_some());
+        let shown = wait_for(&mut h, |h| h.query_by_label(QUALITY_FAILED).is_some());
         assert!(
             shown,
             "the failed read is named, not an endless 'Reading the quality settings.'"
@@ -2086,7 +2112,7 @@ mod tests {
         );
         // The presets stay usable: choosing one starts its writes, which fail here and are reported.
         h.get_by_label("Balanced").click();
-        let called = wait_for(|| {
+        let called = wait_for(&mut h, |_| {
             rec.calls
                 .lock()
                 .unwrap()
@@ -2108,7 +2134,7 @@ mod tests {
                 .into_iter()
                 .find(|f| f.name == "never-built")
                 .unwrap(),
-            crate::jobs::Jobs::new(rec.clone()),
+            scripted(rec.clone()),
         );
         let mut h = egui_kittest::Harness::builder()
             .with_size([1280.0, 900.0])
@@ -2121,7 +2147,7 @@ mod tests {
         h.key_press(egui::Key::Num1);
         h.run_steps(3);
         h.key_press(egui::Key::Num9);
-        let called = wait_for(|| {
+        let called = wait_for(&mut h, |_| {
             rec.calls
                 .lock()
                 .unwrap()
@@ -2143,7 +2169,7 @@ mod tests {
                 .into_iter()
                 .find(|f| f.name == "plan-error")
                 .unwrap(),
-            crate::jobs::Jobs::new(rec.clone()),
+            scripted(rec.clone()),
         );
         let mut h = egui_kittest::Harness::builder()
             .with_size([1280.0, 900.0])
@@ -2153,7 +2179,7 @@ mod tests {
             });
         h.run_steps(3);
         h.get_by_label(RETRY).click();
-        let called = wait_for(|| {
+        let called = wait_for(&mut h, |_| {
             rec.calls
                 .lock()
                 .unwrap()

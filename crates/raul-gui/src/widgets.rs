@@ -379,6 +379,17 @@ pub fn header_hint(ui: &mut egui::Ui, header: &egui::Rect, hover: &str) -> egui:
     response.on_hover_text(hover)
 }
 
+/// Names `text`, painted by hand over `area`, as a label for assistive technology.
+fn name_painted_text(ui: &mut egui::Ui, area: egui::Rect, text: &str) {
+    let mut named = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(area)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let (_, response) = named.allocate_exact_size(area.size(), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+}
+
 /// A row of a card: a title, an optional muted sub line under it, and trailing content at the right end, over
 /// a `raise2` fill (`.r`).
 ///
@@ -403,7 +414,17 @@ impl Row<'_> {
     /// Draws the row with `trailing` right-aligned inside it, laid out right to left, and returns the row's
     /// click response.
     pub fn show(self, ui: &mut egui::Ui, trailing: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-        self.draw(ui, None, trailing)
+        self.draw(ui, None, false, trailing)
+    }
+
+    /// [`Row::show`] with the sub line named as a label for assistive technology (B24, B26): for a row whose sub
+    /// line says something no other label on the page says, such as why a control is off.
+    pub fn show_named_sub(
+        self,
+        ui: &mut egui::Ui,
+        trailing: impl FnOnce(&mut egui::Ui),
+    ) -> egui::Response {
+        self.draw(ui, None, true, trailing)
     }
 
     /// [`Row::show`] for a part of the page: the icon before the title, and the sub line after the title on the same
@@ -414,13 +435,14 @@ impl Row<'_> {
         icon: Icon,
         trailing: impl FnOnce(&mut egui::Ui),
     ) -> egui::Response {
-        self.draw(ui, Some(icon), trailing)
+        self.draw(ui, Some(icon), false, trailing)
     }
 
     fn draw(
         self,
         ui: &mut egui::Ui,
         icon: Option<Icon>,
+        name_sub: bool,
         trailing: impl FnOnce(&mut egui::Ui),
     ) -> egui::Response {
         // The icon's width and the gap after it push the title and the sub line in.
@@ -504,17 +526,12 @@ impl Row<'_> {
                     y + title_h + sizes::ROW_SUB_GAP,
                 )
             };
-            // The sub line is painted by hand, so it names itself for assistive technology (B24, B26):
-            // the whole text is named, also where it is cut with an ellipsis.
-            let mut named = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(egui::Rect::from_min_size(pos, sub.size()))
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            let (_, named_response) = named.allocate_exact_size(sub.size(), egui::Sense::hover());
-            named_response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Label, true, self.sub.unwrap_or_default())
-            });
+            // The sub line is painted by hand, so a row that asks for it names it for assistive technology
+            // (B24, B26): the whole text is named, also where it is cut with an ellipsis.
+            if name_sub {
+                let area = egui::Rect::from_min_size(pos, sub.size());
+                name_painted_text(ui, area, self.sub.unwrap_or_default());
+            }
             // A fresh painter: the one above still borrows `ui`, and `new_child` needs it mutably.
             ui.painter().galley(pos, sub, t.muted.color());
         }
@@ -2475,6 +2492,33 @@ mod tests {
         let full = "A row title far too long for the little room this narrow window leaves";
         assert!(cut.ends_with('…'), "{cut}");
         assert!(cut.len() < full.len(), "{cut}");
+    }
+
+    /// A row's sub line is a label of its own only where the row asks for it, so a text another label already says
+    /// is not found twice (B24, B26).
+    #[test]
+    fn a_row_names_its_sub_line_only_when_asked() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 200.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                let row = |title, sub| Row {
+                    title,
+                    sub: Some(sub),
+                    selected: false,
+                };
+                row("Plain row", "A quiet sub line").show(ui, |_| {});
+                row("Named row", "A named sub line").show_named_sub(ui, |_| {});
+            });
+        h.run();
+        assert!(
+            h.query_by_label("A quiet sub line").is_none(),
+            "a plain row adds no label for its sub line"
+        );
+        assert!(
+            h.query_by_label("A named sub line").is_some(),
+            "a named row says its sub line"
+        );
     }
 
     /// The count at a section header's right end takes the width its digits need (B42).

@@ -2620,7 +2620,8 @@ mod tests {
                 Err("no raul".into())
             }
         }
-        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Failing));
+        let mut jobs =
+            crate::jobs::Jobs::new(std::sync::Arc::new(Failing)).scripted(&["config-list"]);
         let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), Some(PACKAGE))));
         let mut shell = ShellState::default();
         let mut dialogs = crate::dialog::Dialogs::default();
