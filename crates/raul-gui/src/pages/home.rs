@@ -47,6 +47,7 @@ crate::texts!(TEXTS {
     STATE_STARTING = "Starting the game";
     STATE_STOPPED = "Play stopped";
     STATE_STARTING_HEADER = "Starting";
+    PLAY_STARTING = "Starting…";
     STATE_STOPPED_HEADER = "Play stopped by a check";
     LINE_STARTING = "Loading your mods";
     LINE_WARNINGS = "Play shows them before it starts";
@@ -185,8 +186,12 @@ pub struct Home {
     pub playtime: Playtime,
     /// The Instance's mods in order with their enabled state, once read.
     mod_list: Option<Vec<(String, bool)>>,
-    /// Whether a stable point exists that the journal can take the setup back to; read from the Instance.
-    can_revert: bool,
+    /// Why the mod list could not be read, once a read was asked for and failed: the Mods row says it instead of
+    /// vanishing, and the TTW row stops calling what it has not read "Not installed".
+    mods_error: Option<String>,
+    /// Why the generated LOD could not be read, once a read was asked for and failed: the LOD row says it instead of
+    /// a "Not checked" that a read nobody asked for says too.
+    lod_error: Option<String>,
 }
 
 /// The wait for the end of a game that was started from Home.
@@ -279,7 +284,9 @@ impl Home {
             return;
         }
         self.state.instance_exists = Some(true);
-        self.can_revert =
+        // The shell owns whether a stable point exists: the test that passes beside it sets the same fact, and two
+        // owners meant the banner hid "Revert to last stable" after a pass Home had not seen.
+        cx.shell.can_revert_stable =
             raul_core::stable_point::reachable_default(std::path::Path::new(instance));
         match start(cx, &load_order_command(instance)) {
             Ok(id) => {
@@ -299,13 +306,17 @@ impl Home {
         self.state.ttw_installed = None;
         self.state.lod_generated = None;
         self.mod_list = None;
-        for (job, command) in [
-            (Job::Mods, list_command(instance)),
-            (Job::Generated, generated_command(instance)),
-        ] {
-            if let Ok(id) = start(cx, &command) {
-                self.pending.add(job, id);
-            }
+        self.mods_error = None;
+        self.lod_error = None;
+        match start(cx, &list_command(instance)) {
+            Ok(id) => self.pending.add(Job::Mods, id),
+            // A read that could not even be asked for is a read that failed, and the Mods row says so.
+            Err(e) => self.mods_error = Some(e.what.to_owned()),
+        }
+        match start(cx, &generated_command(instance)) {
+            Ok(id) => self.pending.add(Job::Generated, id),
+            // As with the mod list: the LOD row says the read failed rather than leaving "Not checked" to mean both.
+            Err(e) => self.lod_error = Some(e.what.to_owned()),
         }
     }
 
@@ -338,23 +349,43 @@ impl Home {
                     };
                 }
                 Job::Mods => {
-                    if let Ok(out) = &result
-                        && let Ok((_, mods)) = parse_list(&out.stdout)
-                    {
-                        self.state.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
-                        self.mod_list = Some(
-                            mods.iter()
-                                .filter(|m| !m.separator && !m.foreign)
-                                .map(|m| (m.name.clone(), m.enabled))
-                                .collect(),
-                        );
+                    // An answer that said no is a failed read, not a mod list of nothing: the Mods row says so.
+                    let read = match &result {
+                        Ok(out) if out.code == Some(0) => {
+                            parse_list(&out.stdout).map_err(|_| failure_of(out))
+                        }
+                        Ok(out) => Err(failure_of(out)),
+                        Err(why) => Err(why.clone()),
+                    };
+                    match read {
+                        Ok((_, mods)) => {
+                            self.state.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
+                            self.mod_list = Some(
+                                mods.iter()
+                                    .filter(|m| !m.separator && !m.foreign)
+                                    .map(|m| (m.name.clone(), m.enabled))
+                                    .collect(),
+                            );
+                            self.mods_error = None;
+                        }
+                        Err(why) => self.mods_error = Some(why),
                     }
                 }
                 Job::Generated => {
-                    if let Ok(out) = &result
-                        && let Ok(g) = parse_generated(&out.stdout)
-                    {
-                        self.state.lod_generated = Some(!g.mods.is_empty());
+                    // An answer that said no is a failed read, not an empty LOD: the LOD row says so.
+                    let read = match &result {
+                        Ok(out) if out.code == Some(0) => {
+                            parse_generated(&out.stdout).map_err(|_| failure_of(out))
+                        }
+                        Ok(out) => Err(failure_of(out)),
+                        Err(why) => Err(why.clone()),
+                    };
+                    match read {
+                        Ok(g) => {
+                            self.state.lod_generated = Some(!g.mods.is_empty());
+                            self.lod_error = None;
+                        }
+                        Err(why) => self.lod_error = Some(why),
                     }
                 }
                 Job::Revert => self.reverted(cx, &result),
@@ -449,7 +480,6 @@ impl Home {
         if let Some(config) = self.state.config.ready() {
             share_config(cx, config);
         }
-        cx.shell.can_revert_stable = self.can_revert;
     }
 
     /// The Instance of the game that runs: the one it was started in, else the one in the settings.
@@ -473,7 +503,7 @@ impl Home {
         let Some(instance) = self.instance_folder() else {
             return false;
         };
-        if !revert_offered(self.can_revert, self.pending_revert()) {
+        if !revert_offered(cx.shell.can_revert_stable, self.pending_revert()) {
             return false;
         }
         cx.dialogs.open(
@@ -523,8 +553,9 @@ impl Home {
             self.play_waiting = true;
             return;
         }
-        if let Some((name, why, fix)) = self.failed_check() {
-            self.check = Some(PlayCheck::Stopped { name, why, fix });
+        let failed = self.failed_checks();
+        if !failed.is_empty() {
+            self.check = Some(PlayCheck::Stopped { rows: failed });
             return;
         }
         if !self.state.can_play() {
@@ -570,20 +601,23 @@ impl Home {
         }
     }
 
-    /// What stands between this press and a game that starts: the row it names, what is wrong with it and the
-    /// view whose control fixes it; `None` when nothing does.
-    fn failed_check(&self) -> Option<(&'static str, &'static str, View)> {
+    /// What stands between this press and a game that starts: every check that failed, each as the row it names, what
+    /// is wrong with it and the view whose control fixes it. The demo lists them all, so the card's count is the number
+    /// of rows under it; the first one is the step readiness names first.
+    fn failed_checks(&self) -> Vec<(&'static str, &'static str, View)> {
         if let Some(block) = self.state.block() {
             let (name, why) = match block {
                 Block::Unreadable => (ROW_SETTINGS, WHY_UNREADABLE),
                 Block::NoGame => (ROW_NEW_VEGAS, WHY_NOT_SET),
                 Block::NoStorage => (ROW_STORAGE, WHY_NOT_SET),
             };
-            return Some((name, why, block.fix()));
+            // Nothing else can be read or fixed before this one, so there is nothing else to list.
+            return vec![(name, why, block.fix())];
         }
+        let mut rows: Vec<(&'static str, &'static str, View)> = Vec::new();
         match self.state.readiness() {
             // Checking is not reached: a press during the reads waits in `play` instead.
-            Readiness::Ready | Readiness::Checking => None,
+            Readiness::Ready | Readiness::Checking => {}
             Readiness::Next(step) => {
                 let (name, why) = match step {
                     Step::Game => (ROW_NEW_VEGAS, WHY_NOT_SET),
@@ -591,9 +625,22 @@ impl Home {
                     Step::Instance => (ROW_STORAGE, WHY_INSTANCE),
                     Step::LoadOrder => (ROW_LOAD_ORDER, WHY_ORDER),
                 };
-                Some((name, why, step.fix()))
+                rows.push((name, why, step.fix()));
             }
         }
+        for row in self.state.attention() {
+            rows.push((row_title(row.id), mark_word(&row), row.id.home()));
+        }
+        // One row per check: the step readiness names and the row that marks it are the same check.
+        let mut seen: Vec<&'static str> = Vec::new();
+        rows.retain(|(name, _, _)| {
+            let first = !seen.contains(name);
+            if first {
+                seen.push(name);
+            }
+            first
+        });
+        rows
     }
 }
 
@@ -611,6 +658,8 @@ impl Page for Home {
         self.take_answers(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
+        // The top bar's Play has nothing to start while `raul run` is on its way: it shows a busy Starting… then.
+        cx.shell.starting_game = self.state.launch == Launch::Starting;
         // The top bar's Stop is sent from here, so it works from every page and is answered once.
         // A Stop that failed leaves the game running, so the next click sends another.
         if std::mem::take(&mut cx.shell.stop_requested)
@@ -751,11 +800,10 @@ impl Page for Home {
 /// What a press on Play found that the person should see first, shown as a card above the status card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PlayCheck {
-    /// A check failed: the game does not start. The row it names, what is wrong with it and the view that fixes it.
+    /// Checks failed: the game does not start. Every failed check, each with the row it names, what is wrong with it
+    /// and the view that fixes it.
     Stopped {
-        name: &'static str,
-        why: &'static str,
-        fix: View,
+        rows: Vec<(&'static str, &'static str, View)>,
     },
     /// The game can start, but something is worth a look first.
     Warned,
@@ -1036,7 +1084,7 @@ impl Home {
             return;
         };
         let t = *cx.tokens;
-        let revert = revert_offered(self.can_revert, self.pending_revert());
+        let revert = revert_offered(cx.shell.can_revert_stable, self.pending_revert());
         let warned_rows: Vec<(&'static str, String)> = match &check {
             PlayCheck::Warned => {
                 let mut rows: Vec<(&'static str, String)> = self
@@ -1058,10 +1106,15 @@ impl Home {
             PlayCheck::Stopped { .. } => Vec::new(),
         };
         let (mark, title) = match &check {
-            PlayCheck::Stopped { .. } => (
-                Mark::Problem,
-                CHECK_STOPPED.replace("{n}", CHECK_STOPPED_ONE),
-            ),
+            PlayCheck::Stopped { rows } => {
+                let n = rows.len();
+                let count = if n == 1 {
+                    CHECK_STOPPED_ONE.to_owned()
+                } else {
+                    CHECK_STOPPED_MANY.replace("{n}", &n.to_string())
+                };
+                (Mark::Problem, CHECK_STOPPED.replace("{n}", &count))
+            }
             PlayCheck::Warned => {
                 let n = warned_rows.len();
                 let count = if n == 1 {
@@ -1085,18 +1138,22 @@ impl Home {
             });
             ui.add_space(layout::SECTION_HEADER_GAP);
             match &check {
-                PlayCheck::Stopped { name, why, fix } => {
-                    widgets::Row {
-                        title: name,
-                        sub: None,
-                        selected: false,
-                    }
-                    .show(ui, |ui| {
-                        if widgets::small_button(ui, widgets::ButtonKind::Ghost, FIX).clicked() {
-                            action = Some(CheckAction::Fix(*fix));
+                PlayCheck::Stopped { rows } => {
+                    for (name, why, fix) in rows {
+                        widgets::Row {
+                            title: name,
+                            sub: None,
+                            selected: false,
                         }
-                        widgets::tag_icon(ui, widgets::Tone::Err, Some(Icon::Err), why);
-                    });
+                        .show(ui, |ui| {
+                            if widgets::small_button(ui, widgets::ButtonKind::Ghost, FIX).clicked()
+                            {
+                                action = Some(CheckAction::Fix(*fix));
+                            }
+                            widgets::tag_icon(ui, widgets::Tone::Err, Some(Icon::Err), why);
+                        });
+                        ui.add_space(layout::ROWS_GAP);
+                    }
                 }
                 PlayCheck::Warned => {
                     for (name, why) in &warned_rows {
@@ -1138,9 +1195,12 @@ impl Home {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = layout::ABAR_GAP;
                 match &check {
-                    PlayCheck::Stopped { fix, .. } => {
-                        if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked() {
-                            action = Some(CheckAction::Fix(*fix));
+                    PlayCheck::Stopped { rows } => {
+                        let first = rows.first().map(|(_, _, fix)| *fix);
+                        if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked()
+                            && let Some(fix) = first
+                        {
+                            action = Some(CheckAction::Fix(fix));
                         }
                         if widgets::button_icon(
                             ui,
@@ -1208,8 +1268,10 @@ impl Home {
         let engine = cx.shell.engine_version.clone();
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_SETUP);
-            for row in &rows {
-                if row.id == RowId::Ttw && engine.is_none() {
+            for (index, row) in rows.iter().enumerate() {
+                // The Engine row is a row of the card in its own right, second, where the demo puts it: it used to
+                // hang off the Tale of Two Wastelands row, so its place depended on that row being drawn.
+                if index == 1 && engine.is_none() {
                     // The engine is linked into raul; its version is the top bar's. Without one it could not be
                     // read, and the row says so (its hover names the version when there is one).
                     let m = Mark::Unset;
@@ -1233,11 +1295,8 @@ impl Home {
                         cx.shell.go_to = Some(View::Page(PageId::Versions));
                     }
                 }
-                let m = mark_of(row.level);
-                let detail = row_detail(row);
-                let word = self
-                    .out_of_order_word(row)
-                    .unwrap_or_else(|| mark_word(row).to_owned());
+                // A read that failed says so on its own row, instead of the mark of a read nobody asked for.
+                let (m, detail, word) = self.row_view(row);
                 let clicked = widgets::Row {
                     title: row_title(row.id),
                     sub: None,
@@ -1246,13 +1305,13 @@ impl Home {
                 .show(ui, |ui| {
                     chevron(ui, &t);
                     ui.label(
-                        RichText::new(&word)
+                        RichText::new(word.as_str())
                             .color(m.colour(&t))
                             .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                     );
                     icon(ui, &t, m);
                 })
-                .on_hover_text(&detail)
+                .on_hover_text(detail.as_str())
                 .clicked();
                 if clicked {
                     cx.shell.go_to = Some(row.id.home());
@@ -1268,13 +1327,13 @@ impl Home {
                     .show(ui, |ui| {
                         chevron(ui, &t);
                         ui.label(
-                            RichText::new(word)
+                            RichText::new(word.as_str())
                                 .color(m.colour(&t))
                                 .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
                         );
                         icon(ui, &t, m);
                     })
-                    .on_hover_text(&sub)
+                    .on_hover_text(sub.as_str())
                     .clicked();
                     if clicked {
                         cx.shell.go_to = Some(View::Page(PageId::Mods));
@@ -1370,8 +1429,11 @@ impl Home {
     }
 
     /// The Mods row of the Setup card: its detail, mark and status word, built from the checks. `None` until the
-    /// mod list was read.
+    /// mod list was read; a read that failed says so, so the row does not simply go away.
     fn mods_row(&self) -> Option<(String, Mark, String)> {
+        if let Some(why) = &self.mods_error {
+            return Some((why.clone(), Mark::Warning, WHY_UNREADABLE.to_owned()));
+        }
         self.mod_list.as_ref()?;
         let state = self.setup_state();
         let check = checks::checks(&state)
@@ -1386,6 +1448,29 @@ impl Home {
             checks::Level::Fail => (Mark::Problem, check.reason),
         };
         Some((sub, m, word))
+    }
+
+    /// A readiness row's mark, hover detail and status word, as the Setup card draws them. A read that failed says so
+    /// on its own row: the LOD row would otherwise say "Not checked", which is what a read nobody asked for says too.
+    fn row_view(&self, row: &Row) -> (Mark, String, String) {
+        let failed = if row.id == RowId::Lod {
+            self.lod_error.as_deref()
+        } else {
+            None
+        };
+        if let Some(why) = failed {
+            return (Mark::Warning, why.to_owned(), WHY_UNREADABLE.to_owned());
+        }
+        // A mod list that could not be read says nothing about TTW: the row says it was not read, instead of claiming
+        // the Mod is not installed.
+        if row.id == RowId::Ttw && self.mods_error.is_some() {
+            let detail = self.mods_error.clone().unwrap_or_default();
+            return (Mark::Unset, detail, MARK_NOT_CHECKED.to_owned());
+        }
+        let word = self
+            .out_of_order_word(row)
+            .unwrap_or_else(|| mark_word(row).to_owned());
+        (mark_of(row.level), row_detail(row), word)
     }
 
     /// "N out of order" for the Load order row when the checks say so.
@@ -1412,7 +1497,7 @@ impl Home {
         match untested_banner(
             ui,
             cx.tokens,
-            revert_offered(self.can_revert, self.pending_revert()),
+            revert_offered(cx.shell.can_revert_stable, self.pending_revert()),
             cx.shell.stability_running,
         ) {
             Some(BannerAction::Run) => run_stability_test(cx),
@@ -1965,6 +2050,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_top_bar_says_starting_and_offers_no_play_while_raul_run_is_on_its_way() {
+        let exec = Arc::new(Recording::default());
+        let mut h = harness("starting", exec.clone());
+        h.run();
+        assert!(
+            h.query_by_label(PLAY_STARTING).is_some(),
+            "the top bar says the game is starting"
+        );
+        assert!(
+            h.query_by_label("Play").is_none(),
+            "Play would start nothing while the run is on its way, so it is not offered"
+        );
+        assert_eq!(runs(&exec), 0, "no game was started by looking at it");
+    }
+
     fn click_stop(name_answer: Option<Result<Output, String>>) -> (Vec<Vec<String>>, bool, bool) {
         let exec = Arc::new(Recording::default());
         *exec.answer.lock().unwrap() = name_answer;
@@ -2108,6 +2209,20 @@ mod tests {
         let mut h = harness("no-storage", Arc::new(Recording::default()));
         h.run_steps(4);
         assert!(h.query_all_by_label(ROW_STORAGE).count() >= 1);
+    }
+
+    #[test]
+    fn the_engine_row_sits_second_in_the_setup_card() {
+        // No engine version: the row shows second, as the demo orders the checks (A72).
+        let mut h = harness("no-storage", Arc::new(Recording::default()));
+        h.state_mut().shell_mut().engine_version = None;
+        h.run_steps(4);
+        let engine = h.get_all_by_label(ROW_ENGINE).last().unwrap().rect().top();
+        let storage = h.get_by_label(ROW_STORAGE).rect().top();
+        assert!(
+            engine < storage,
+            "the Engine row comes after the game folder and before Toolbox storage"
+        );
     }
 
     #[test]
@@ -2276,7 +2391,7 @@ mod tests {
 
     #[test]
     fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays()
-     {
+    {
         let dir = scratch("play-journey");
         let exec = Arc::new(Recording::default());
         let h = start_game(&dir, &exec, [1280.0, 800.0]);
@@ -2820,6 +2935,62 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_list_that_could_not_be_read_says_so_instead_of_a_list_of_nothing() {
+        // The read failed: the Mods row stays and says it was not read, instead of vanishing (A53).
+        let mut home = ready_home(&[("A", true)]);
+        home.mods_error = Some("the mod list could not be read".to_owned());
+        let (sub, m, word) = home.mods_row().unwrap();
+        assert_eq!(sub, "the mod list could not be read");
+        assert_eq!(m, Mark::Warning);
+        assert_eq!(word, WHY_UNREADABLE);
+        // A page that never had a list draws the row too.
+        let mut none = Home::with(State::default());
+        assert!(none.mods_row().is_none());
+        none.mods_error = Some("no answer".to_owned());
+        assert!(none.mods_row().is_some());
+        // On the card the Mods row is drawn, and the TTW fact the same read would have answered is not claimed
+        // either way: the row says "Not checked", never "Not installed".
+        let h = show_home(home);
+        assert_eq!(h.query_all_by_label(ROW_MODS).count(), 1, "the Mods row");
+        assert!(
+            h.query_all_by_label(WHY_UNREADABLE).count() >= 1,
+            "the Mods row says the list was not read"
+        );
+        assert!(
+            h.query_all_by_label(MARK_NOT_CHECKED).count() >= 1,
+            "the TTW row does not call what it has not read Not installed"
+        );
+    }
+
+    #[test]
+    fn a_generated_lod_read_that_failed_says_so_on_its_row() {
+        // The generated LOD could not be read: the LOD row says that, instead of a "Not checked" that a read nobody
+        // asked for says as well (A53).
+        let mut home = ready_home(&[("A", true)]);
+        home.lod_error = Some("the generated LOD could not be read".to_owned());
+        let lod = |home: &Home| {
+            home.state
+                .rows()
+                .into_iter()
+                .find(|r| r.id == RowId::Lod)
+                .unwrap()
+        };
+        let (m, detail, word) = home.row_view(&lod(&home));
+        assert_eq!(m, Mark::Warning);
+        assert_eq!(detail, "the generated LOD could not be read");
+        assert_eq!(word, WHY_UNREADABLE);
+        let h = show_home(home);
+        let said = h.query_all_by_label(WHY_UNREADABLE).count();
+        assert_eq!(said, 1, "the LOD row says the read failed");
+        // With nothing wrong, the row stays the one its own page answers for.
+        let plain = ready_home(&[("A", true)]);
+        let (m, detail, word) = plain.row_view(&lod(&plain));
+        assert_eq!(m, Mark::Unset);
+        assert_eq!(detail, DETAIL_LOD);
+        assert_eq!(word, MARK_NOT_CHECKED);
+    }
+
+    #[test]
     fn the_load_order_row_says_how_many_are_out_of_order() {
         let mut home = ready_home(&[("A", true)]);
         let row = Row {
@@ -2902,12 +3073,11 @@ mod tests {
     #[test]
     fn revert_asks_first_then_runs_raul_stable_revert_and_toasts() {
         let exec = Arc::new(Recording::default());
-        let mut home = ready_home(&[("A", true)]);
-        home.can_revert = true;
-        let app = App::fixture(
-            Fixture::new("wire", home),
-            Jobs::new(exec.clone()).scripted(&["stable-revert"]),
-        );
+        let home = ready_home(&[("A", true)]);
+        let mut fixture = Fixture::new("wire", home);
+        // The shell owns whether a stable point exists; Home reads it.
+        fixture.shell.can_revert_stable = true;
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).scripted(&["stable-revert"]));
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(|cc| {
@@ -2949,9 +3119,10 @@ mod tests {
     #[test]
     fn cancelling_the_revert_dialog_runs_nothing() {
         let exec = Arc::new(Recording::default());
-        let mut home = ready_home(&[("A", true)]);
-        home.can_revert = true;
-        let app = App::fixture(Fixture::new("wire", home), Jobs::new(exec.clone()));
+        let home = ready_home(&[("A", true)]);
+        let mut fixture = Fixture::new("wire", home);
+        fixture.shell.can_revert_stable = true;
+        let app = App::fixture(fixture, Jobs::new(exec.clone()));
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(|cc| {

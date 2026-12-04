@@ -18,6 +18,7 @@ crate::texts!(TEXTS {
     STABLE_NOW = "This version passed a stability test.";
     NOT_STABLE = "This version has no passed test yet.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
+    NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
     NO_INSTANCE_HOVER = "There is no Instance to test.";
     CANNOT_START = "The stability test cannot start";
     BUSY_REASON = "A job is running. The test can start when it ends.";
@@ -48,6 +49,10 @@ crate::texts!(TEXTS {
     SEARCH_LOG = "Search the log";
     NOTHING_MATCHES = "Nothing matches.";
     TAB_STRIP = "Mods page tabs";
+    REASON_UNKNOWN = "The run ended before it said why.";
+    JOB_UNKNOWN = "The Toolbox lost track of that job. Try again.";
+    JOB_ENDED = "That job had already ended.";
+    CANCELLED = "Cancelled";
 });
 
 /// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
@@ -98,6 +103,15 @@ pub(super) fn now_secs() -> u64 {
 /// "3 warnings", "1 error".
 pub(super) fn count(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// Why a start was refused, in words: a job error's Rust `Debug` form says nothing to the person reading it.
+pub(super) fn refused_reason(e: &raul_ui_model::job::JobError) -> &'static str {
+    match e {
+        raul_ui_model::job::JobError::Busy(_) => BUSY_REASON,
+        raul_ui_model::job::JobError::Unknown(_) => JOB_UNKNOWN,
+        raul_ui_model::job::JobError::NotCancellable(_) => JOB_ENDED,
+    }
 }
 
 /// A card's header: the section bar with its icon and title, and `trailing` at its right end.
