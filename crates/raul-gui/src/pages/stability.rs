@@ -12,12 +12,12 @@
 
 use super::home::Mark;
 use super::mods_test::{
-    BUSY_REASON, CANCEL_RUN, CANNOT_START, CANCELLED, COULD_NOT_RUN, CRASHED, Click, FINISHED,
+    BUSY_REASON, CANCEL_RUN, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
     FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
     NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY,
-    SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED,
-    STOPPED_IN, STOPPING_TEST, TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs,
-    refused_reason, run_panel,
+    SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN,
+    STOPPING_TEST, TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason,
+    run_panel,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
 use crate::icons::Icon;
@@ -269,11 +269,10 @@ impl StabilityPage {
             label,
             at_secs: at,
         });
-        // The journal position of this setup is what "Revert to last stable" goes back to.
-        if let Some(instance) = &cx.shell.instance
-            && raul_core::stable_point::record_default(std::path::Path::new(instance), at).is_ok()
-        {
-            cx.shell.can_revert_stable = true;
+        // The journal position of this setup is what "Revert to last stable" goes back to. Home, which owns whether
+        // that is on offer, looks again when it takes the pass; a point that could not be saved is then not offered.
+        if let Some(instance) = &cx.shell.instance {
+            let _ = raul_core::stable_point::record_default(std::path::Path::new(instance), at);
         }
     }
 

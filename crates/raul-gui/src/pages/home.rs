@@ -26,6 +26,7 @@ use eframe::egui::{self, RichText};
 use raul_core::checks::{self, CheckId, SetupState};
 use raul_core::playtime::{Playtime, duration_text, last_played_text};
 use raul_core::stability::{Banner, Setup, Stability, signature};
+use raul_ui_model::job::JobState;
 use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
     load_order_command, parse_order_errors, stop_command,
@@ -192,6 +193,10 @@ pub struct Home {
     /// Why the generated LOD could not be read, once a read was asked for and failed: the LOD row says it instead of
     /// a "Not checked" that a read nobody asked for says too.
     lod_error: Option<String>,
+    /// A stability test passed or the settings were read again, so "Revert to last stable" is looked up anew.
+    revert_stale: bool,
+    /// The shell's Instance and the number of finished writing jobs at the last such look.
+    revert_seen: (Option<String>, usize),
 }
 
 /// The wait for the end of a game that was started from Home.
@@ -275,6 +280,7 @@ impl Home {
 
     /// Reads the load order once the Instance is known: an Instance that does not exist yet has none.
     fn load_instance(&mut self, cx: &mut PageCx<'_>, config: &Config) {
+        self.revert_stale = true;
         let Some(instance) = config.get(Key::Instance) else {
             self.settle_without_instance();
             return;
@@ -284,10 +290,6 @@ impl Home {
             return;
         }
         self.state.instance_exists = Some(true);
-        // The shell owns whether a stable point exists: the test that passes beside it sets the same fact, and two
-        // owners meant the banner hid "Revert to last stable" after a pass Home had not seen.
-        cx.shell.can_revert_stable =
-            raul_core::stable_point::reachable_default(std::path::Path::new(instance));
         match start(cx, &load_order_command(instance)) {
             Ok(id) => {
                 self.pending.add(Job::LoadOrder, id);
@@ -348,46 +350,8 @@ impl Home {
                         Err(why) => Fetch::Failed(why.clone()),
                     };
                 }
-                Job::Mods => {
-                    // An answer that said no is a failed read, not a mod list of nothing: the Mods row says so.
-                    let read = match &result {
-                        Ok(out) if out.code == Some(0) => {
-                            parse_list(&out.stdout).map_err(|_| failure_of(out))
-                        }
-                        Ok(out) => Err(failure_of(out)),
-                        Err(why) => Err(why.clone()),
-                    };
-                    match read {
-                        Ok((_, mods)) => {
-                            self.state.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
-                            self.mod_list = Some(
-                                mods.iter()
-                                    .filter(|m| !m.separator && !m.foreign)
-                                    .map(|m| (m.name.clone(), m.enabled))
-                                    .collect(),
-                            );
-                            self.mods_error = None;
-                        }
-                        Err(why) => self.mods_error = Some(why),
-                    }
-                }
-                Job::Generated => {
-                    // An answer that said no is a failed read, not an empty LOD: the LOD row says so.
-                    let read = match &result {
-                        Ok(out) if out.code == Some(0) => {
-                            parse_generated(&out.stdout).map_err(|_| failure_of(out))
-                        }
-                        Ok(out) => Err(failure_of(out)),
-                        Err(why) => Err(why.clone()),
-                    };
-                    match read {
-                        Ok(g) => {
-                            self.state.lod_generated = Some(!g.mods.is_empty());
-                            self.lod_error = None;
-                        }
-                        Err(why) => self.lod_error = Some(why),
-                    }
-                }
+                Job::Mods => self.take_mods(&result),
+                Job::Generated => self.take_generated(&result),
                 Job::Revert => self.reverted(cx, &result),
                 Job::Stop => {
                     self.stop_sent = false;
@@ -428,6 +392,73 @@ impl Home {
                 }
             }
         }
+    }
+
+    /// The Instance's mod list arrived. An answer that said no is a failed read, not a mod list of nothing: the
+    /// Mods row says so.
+    fn take_mods(&mut self, result: &Result<Output, String>) {
+        let read = match result {
+            Ok(out) if out.code == Some(0) => parse_list(&out.stdout).map_err(|_| failure_of(out)),
+            Ok(out) => Err(failure_of(out)),
+            Err(why) => Err(why.clone()),
+        };
+        match read {
+            Ok((_, mods)) => {
+                self.state.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
+                self.mod_list = Some(
+                    mods.iter()
+                        .filter(|m| !m.separator && !m.foreign)
+                        .map(|m| (m.name.clone(), m.enabled))
+                        .collect(),
+                );
+                self.mods_error = None;
+            }
+            Err(why) => self.mods_error = Some(why),
+        }
+    }
+
+    /// The generated LOD arrived. An answer that said no is a failed read, not an empty LOD: the LOD row says so.
+    fn take_generated(&mut self, result: &Result<Output, String>) {
+        let read = match result {
+            Ok(out) if out.code == Some(0) => {
+                parse_generated(&out.stdout).map_err(|_| failure_of(out))
+            }
+            Ok(out) => Err(failure_of(out)),
+            Err(why) => Err(why.clone()),
+        };
+        match read {
+            Ok(g) => {
+                self.state.lod_generated = Some(!g.mods.is_empty());
+                self.lod_error = None;
+            }
+            Err(why) => self.lod_error = Some(why),
+        }
+    }
+
+    /// Keeps [`ShellState::can_revert_stable`] true to the Instance. Home is its one owner and looks from
+    /// `background`, so every page's banner agrees whether Home was ever drawn: when the Instance changes, a writing
+    /// job ends, a stability test passes or the settings are read again.
+    fn look_for_stable_point(&mut self, cx: &mut PageCx<'_>) {
+        let writes = cx
+            .jobs
+            .table()
+            .jobs()
+            .iter()
+            .filter(|j| j.writes && matches!(j.state, JobState::Finished(_)))
+            .count();
+        let seen = (cx.shell.instance.clone(), writes);
+        if !std::mem::take(&mut self.revert_stale) && seen == self.revert_seen {
+            return;
+        }
+        self.revert_seen = seen;
+        cx.shell.can_revert_stable = self
+            .revert_instance(cx)
+            .is_some_and(|i| raul_core::stable_point::reachable_default(std::path::Path::new(&i)));
+    }
+
+    /// The Instance a revert is about: the shell's, else the one in the settings this page read.
+    fn revert_instance(&self, cx: &PageCx<'_>) -> Option<String> {
+        cx.shell.instance.clone().or_else(|| self.instance_folder())
     }
 
     /// Follows a game started from here: once the Instance lock no longer names it, Home leaves the running state
@@ -500,7 +531,7 @@ impl Home {
 
     /// "Revert to last stable": asks first, because the changes since the stable setup are undone.
     fn ask_revert(&mut self, cx: &mut PageCx<'_>) -> bool {
-        let Some(instance) = self.instance_folder() else {
+        let Some(instance) = self.revert_instance(cx) else {
             return false;
         };
         if !revert_offered(cx.shell.can_revert_stable, self.pending_revert()) {
@@ -520,7 +551,7 @@ impl Home {
 
     /// The person confirmed: take the setup back.
     fn revert(&mut self, cx: &mut PageCx<'_>) {
-        let Some(instance) = self.instance_folder() else {
+        let Some(instance) = self.revert_instance(cx) else {
             return;
         };
         match start(cx, &stable_revert_command(&instance)) {
@@ -656,6 +687,7 @@ fn step_text(step: Step) -> &'static str {
 impl Page for Home {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.take_answers(cx);
+        self.look_for_stable_point(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
         // The top bar's Play has nothing to start while `raul run` is on its way: it shows a busy Starting… then.
@@ -690,6 +722,7 @@ impl Page for Home {
     }
 
     fn record_passes(&mut self, passes: &[super::StabilityPass]) {
+        self.revert_stale |= !passes.is_empty();
         for p in passes {
             self.stability
                 .record_pass(p.signature.clone(), p.label.clone(), p.at_secs);
@@ -1040,7 +1073,13 @@ impl Home {
         let t = *cx.tokens;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            icon(ui, &t, mark);
+            if self.state.launch == Launch::Starting && !self.pending.has(Job::Run) {
+                // No run is on its way (the state was given, not reached by a press), so there is no work for the
+                // arrows to turn for: they stand still and the frame settles.
+                still_working_icon(ui, &t);
+            } else {
+                icon(ui, &t, mark);
+            }
             ui.label(
                 RichText::new(phrase)
                     .size(19.5)
@@ -1510,7 +1549,8 @@ impl Home {
                     cx.shell.toast(NOT_NOW_TOAST);
                 }
             }
-            Some(BannerAction::Show) | None => {}
+            Some(BannerAction::Show) => cx.shell.go_to = Some(View::Page(PageId::Stability)),
+            None => {}
         }
     }
 }
@@ -1755,6 +1795,12 @@ pub fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
         Mark::Unset => (Icon::Off, 0.0),
     };
     icons::paint_turned(ui.painter(), rect, shape, m.colour(t), angle);
+}
+
+/// The working mark's arrows without their turn.
+fn still_working_icon(ui: &mut egui::Ui, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+    icons::paint(ui.painter(), rect, Icon::Refresh, Mark::Working.colour(t));
 }
 
 /// A status mark: icon and word in the mark's colour.
@@ -2152,6 +2198,39 @@ mod tests {
     }
 
     #[test]
+    fn a_play_stopped_by_two_checks_lists_both_and_counts_them() {
+        covers(&[ids::gui::pages::PLAY_BLOCKED]);
+        // No storage folder is set although an Instance is named, and the load order does not read: two checks.
+        let config = Config::with(
+            "/c.toml",
+            &[(Key::NewVegas, "/g"), (Key::Instance, "/s/instance")],
+        );
+        let mut home = Home::with(State {
+            offered_setup: true,
+            load_order: Fetch::Failed("no list".to_owned()),
+            ..State::ready(config)
+        });
+        home.visits.loaded = true;
+        let exec = Arc::new(Recording::default());
+        let mut h = app_in(home, exec.clone(), [1280.0, 800.0]);
+        h.run();
+        h.get_by_label(msg::PLAY).click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Play stopped: 2 checks failed").is_some());
+        assert_eq!(
+            h.query_all_by_label(FIX).count(),
+            3,
+            "one Fix on each of the two rows, and the card's own"
+        );
+        assert!(h.query_by_label(WHY_ORDER).is_some(), "the load order row");
+        assert!(
+            h.query_all_by_label(ROW_STORAGE).count() >= 2,
+            "the storage row, on the check card and on the Setup card"
+        );
+        assert_eq!(runs(&exec), 0, "the game was not started");
+    }
+
+    #[test]
     fn check_again_clears_the_card_and_presses_play_again() {
         let exec = Arc::new(Recording::default());
         let mut h = harness("no-instance", exec);
@@ -2391,7 +2470,7 @@ mod tests {
 
     #[test]
     fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays()
-    {
+     {
         let dir = scratch("play-journey");
         let exec = Arc::new(Recording::default());
         let h = start_game(&dir, &exec, [1280.0, 800.0]);
@@ -3077,7 +3156,10 @@ mod tests {
         let mut fixture = Fixture::new("wire", home);
         // The shell owns whether a stable point exists; Home reads it.
         fixture.shell.can_revert_stable = true;
-        let app = App::fixture(fixture, Jobs::new(exec.clone()).scripted(&["stable-revert"]));
+        let app = App::fixture(
+            fixture,
+            Jobs::new(exec.clone()).scripted(&["stable-revert"]),
+        );
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(|cc| {
@@ -3135,5 +3217,192 @@ mod tests {
         h.get_by_label("Cancel").click();
         h.run_steps(5);
         assert!(exec.calls.lock().unwrap().is_empty());
+    }
+
+    /// A sweep that passes every place of its list, once `go` says so.
+    #[cfg(unix)]
+    struct HeldSweep(Arc<std::sync::atomic::AtomicBool>);
+
+    #[cfg(unix)]
+    impl raul_ui_service::stability::SweepRunner for HeldSweep {
+        fn sweep(
+            &self,
+            list: raul_cli::scene::SweepList,
+            stop: &(dyn Fn() -> bool + Sync),
+            on_place: &mut dyn FnMut(&raul_cli::scene::SweepWhere),
+        ) -> Result<raul_cli::scene::SweepEnd, String> {
+            let names = list.places();
+            on_place(&raul_cli::scene::SweepWhere {
+                place: 1,
+                of: names.len(),
+                name: names.first().cloned().unwrap_or_default(),
+            });
+            while !self.0.load(std::sync::atomic::Ordering::SeqCst) && !stop() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Ok(raul_cli::scene::SweepEnd {
+                places: names.len(),
+                passed: names.len(),
+                ..raul_cli::scene::SweepEnd::default()
+            })
+        }
+    }
+
+    /// A synthetic Instance made by `raul init`, with a configuration of its own.
+    #[cfg(unix)]
+    fn real_instance() -> (
+        nvmod_testkit::TempDir,
+        raul_core::context::Context,
+        std::path::PathBuf,
+    ) {
+        use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
+        const HEADER: &str = "# This file was automatically generated by Mod Organizer.\r\n";
+        let root = TempDir::new("gui-home-revert");
+        let context = raul_core::context::Context::new()
+            .with_config_folder(root.path().join("config"))
+            .without_run_log();
+        let base = root.path().join("base");
+        BaseBuilder::steam().write(&base);
+        write_file(
+            &base,
+            "Data/FalloutNV.esm",
+            &PluginBuilder::master().build(),
+        );
+        let storage = root.path().join("storage");
+        let instance = storage.join("instance");
+        let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        let (from, root_of, at) = (text(&base), text(&storage), text(&instance));
+        for args in [
+            vec!["config", "set", "storage.root", &root_of],
+            vec!["init", "--base", &from, "--instance", &at],
+        ] {
+            let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
+            let out = raul_ui_service::InProcessExec::with_context(context.clone())
+                .run(&args)
+                .unwrap();
+            assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
+        }
+        // `raul init` makes the skeleton only: the default Profile, which a stable point belongs to, is its lists.
+        for (name, line) in [
+            ("modlist.txt", ""),
+            ("plugins.txt", "FalloutNV.esm\r\n"),
+            ("loadorder.txt", "FalloutNV.esm\r\n"),
+        ] {
+            let list = format!("{HEADER}{line}");
+            write_file(
+                &instance,
+                &format!("profiles/Default/{name}"),
+                list.as_bytes(),
+            );
+        }
+        (root, context, instance)
+    }
+
+    /// The window on the Stability tests page around the untested Home, which is never drawn, with the reads the
+    /// other pages start for `instance` done.
+    #[cfg(unix)]
+    fn on_stability_with_home_undrawn(
+        jobs: Jobs,
+        instance: &std::path::Path,
+    ) -> Harness<'static, App> {
+        let mut fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "untested")
+            .unwrap();
+        fixture.shell.instance = Some(instance.to_string_lossy().into_owned());
+        let mut app = App::fixture(fixture, jobs);
+        app.open(View::Page(PageId::Stability));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        for _ in 0..4 {
+            h.run_steps(4);
+            assert!(
+                h.state_mut()
+                    .wait_for_jobs(std::time::Duration::from_secs(60))
+            );
+        }
+        h.run_steps(4);
+        h
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn home_says_how_far_a_running_test_is_and_show_test_opens_it() {
+        let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let jobs = Jobs::new(Arc::new(Recording::default()))
+            .scripted(&["config-list"])
+            .with_sweep(Arc::new(HeldSweep(go.clone())));
+        let mut h = on_stability_with_home_undrawn(
+            jobs,
+            std::path::Path::new("/users/player/raul-storage/instance"),
+        );
+        h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
+        until(&mut h, "the test runs", |h| {
+            h.query_by_label(BANNER_TESTING).is_some()
+        });
+        h.state_mut().open(View::Page(PageId::Home));
+        until(&mut h, "Home says how far the test is", |h| {
+            h.query_by_label_contains("Stability test running · ")
+                .is_some()
+        });
+        let p = h.state_mut().shell_mut().stability_running.unwrap();
+        let said = BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0));
+        assert!(h.query_by_label(&said).is_some(), "{said}");
+        assert!(
+            h.query_by_label(RUN_STABILITY_TEST).is_none(),
+            "no second test is offered"
+        );
+        h.get_by_label(SHOW_TEST).click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Stability));
+        go.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn revert_appears_after_a_pass_without_visiting_home() {
+        let (_root, context, instance) = real_instance();
+        let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let jobs = Jobs::in_context(context).with_sweep(Arc::new(HeldSweep(go.clone())));
+        let mut h = on_stability_with_home_undrawn(jobs, &instance);
+        h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
+        until(&mut h, "the test runs", |h| {
+            h.query_by_label(BANNER_TESTING).is_some()
+        });
+        assert!(h.query_by_label(REVERT_STABLE).is_none());
+        go.store(true, std::sync::atomic::Ordering::SeqCst);
+        until(&mut h, "Revert is offered", |h| {
+            h.query_by_label(REVERT_STABLE).is_some()
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn revert_follows_the_stable_point_on_another_page_as_it_comes_and_goes() {
+        let (root, context, instance) = real_instance();
+        raul_core::stable_point::record_default(&instance, 1).unwrap();
+        let mut h = on_stability_with_home_undrawn(Jobs::in_context(context), &instance);
+        until(&mut h, "Revert is offered with Home never drawn", |h| {
+            h.query_by_label(REVERT_STABLE).is_some()
+        });
+        // The point goes, and a job that writes ends: Revert goes with it.
+        std::fs::remove_file(
+            instance
+                .join(".raul")
+                .join(raul_core::stable_point::FILE_NAME),
+        )
+        .unwrap();
+        let set = registry::command("config-set").unwrap();
+        let storage = root.path().join("storage").to_string_lossy().into_owned();
+        h.state_mut()
+            .start_job(set, vec!["storage.root".to_owned(), storage])
+            .unwrap();
+        until(&mut h, "Revert is gone", |h| {
+            h.query_by_label(REVERT_STABLE).is_none()
+        });
     }
 }

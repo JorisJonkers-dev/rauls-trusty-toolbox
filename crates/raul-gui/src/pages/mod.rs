@@ -88,9 +88,9 @@ pub struct ShellState {
     pub stability_passes: Vec<StabilityPass>,
     /// Setups the person forgot as known stable, by signature, not yet handed to the owner of the record.
     pub stability_forgets: Vec<String>,
-    /// Whether the active profile has a stable point the journal can take it back to; Home reads it from the Instance,
-    /// the Mods page sets it when a test passes. It decides whether the untested-setup banner offers "Revert to last
-    /// stable".
+    /// Whether the Instance has a stable point the journal can take it back to. Home alone sets it, from its
+    /// [`Page::background`], whichever page is open; every page only reads it. It decides whether the untested-setup
+    /// banner offers "Revert to last stable".
     pub can_revert_stable: bool,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
