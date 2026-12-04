@@ -85,6 +85,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
   ok(await has('Installing mods') && /\d+ of 28/.test(await text()) && /min left/.test(await text()), 'progress: stage, n of N and minutes left');
   ok(await pg.locator(act('mlCancel')).count() === 1, 'progress has Cancel');
+  ok(await ev(() => { const all = [...document.querySelectorAll('.mrow .cb')]; return all.length > 0 && all.every(b => b.disabled); }), 'the row switches are off while the install runs');
   ok((await pg.locator('[role=progressbar]').count()) >= 1, 'progress has a progress bar with a role');
   ok(/Installing/.test(await pg.locator('.foot').innerText()), 'the status line shows the run');
   await crop('installing');
@@ -120,6 +121,9 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await ev(() => { UM.row['beautiful:' + document.querySelector('.mrow .nm').dataset.arg] = false; }); await ev(() => { const m = mlBeautiful().mods.find(x => x.src === 'manual'); UM.q = ''; UM.filt = 'all'; UM.g.hand = true; UM.row['beautiful:' + m.id] = true; render(); });
   await w(200); ok(await has('A cut of a larger mod') && await has('Source link'), 'a manual mod shows its note and a source link'); await crop('manual-mod');
 
+  await ready(); await openBeautiful(); await click(act('mlOpenTen')); await click(act('mlBack')); await openBeautiful();
+  ok(!(await has('Watching your Downloads folder')) && !(await has('Waiting for the file')), 'leaving the collection drops its waits');
+
   // ---------- errors ----------
   await ready(); await openBeautiful();
   await scen('mlDisk'); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await waitText('Not enough space to go on', 8000);
@@ -133,6 +137,9 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('mlResume')); await waitText('mods installed', 25000); ok(true, 'Try again works once the game has stopped');
 
   // ---------- cancel, resume and restart ----------
+  await ready(); await openBeautiful(); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
+  ok(await ev(() => { A.mlCancel(); return document.querySelector('#app').innerText.includes('Stopping…') && document.querySelector('[data-act="mlCancel"]').disabled; }), 'cancel is acknowledged with Stopping…');
+  await waitText('Install stopped at', 3000);
   await ready(); await openBeautiful(); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(1500); await click(act('mlCancel'));
   ok(await has('Install stopped at') && await has('You cancelled it') && await has('Resume'), 'cancel: a stopped run can be resumed'); await crop('stopped');
   const stoppedAt = await ev(() => S.g.ml.run.i);
