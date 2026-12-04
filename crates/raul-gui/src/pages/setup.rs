@@ -41,7 +41,7 @@ use raul_ui_model::pages::lod::{
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
 use raul_ui_model::pages::mod_lists::{
-    self as lists_model, Counts, Install, ListDoc, Overlay, Plan, PlanRow,
+    self as lists_model, Counts, Install, ListDoc, Overlay, Plan, PlanRow, Row, Where,
 };
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
@@ -97,7 +97,8 @@ crate::texts!(TEXTS {
     MODS_TILE_HELD = "Needs a choice";
     MODS_INSTALL = "Install {n} mods…";
     MODS_INSTALL_NONE = "Install";
-    MODS_INSTALL_NONE_YET = "No downloaded files to install yet.";
+    MODS_INSTALL_NONE_YET = "No downloaded files to install yet";
+    MODS_TTW_FIRST = "Install TTW first";
     MODS_INSTALLING_HOVER = "The mods are being installed.";
     MODS_LIST_UNREAD = "The list of Mods could not be read: {why}";
     MODS_SKIP = "Skip for now";
@@ -183,6 +184,7 @@ crate::texts!(TEXTS {
     TTW_ADD = "Install TTW";
     TTW_ADD_INSTEAD = "Install TTW instead";
     TTW_CANCEL = "Cancel";
+    TTW_INSTALLING = "TTW is being installed.";
     TTW_TRY_AGAIN = "Try TTW again";
     BAN_TTW_ADDED = "TTW installed";
     BAN_TTW_ADDED_BODY = "It shows in Installed, pinned at the top.";
@@ -272,6 +274,15 @@ impl Quality {
     }
 }
 
+/// Whether the Find of a row can be pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Finder {
+    /// It can.
+    On,
+    /// It cannot; what its hover says, when there is something to say.
+    Off(Option<&'static str>),
+}
+
 /// The wizard's own state beside [`State`]: what only the window knows.
 // The flags are separate because each is set by its own read or step, and none can stand for another.
 #[allow(clippy::struct_excessive_bools)]
@@ -304,6 +315,8 @@ struct Extras {
     package_scanned: bool,
     /// `raul ttw --resume` continues the run that stopped.
     ttw_resume: bool,
+    /// The paths that wait for the save in flight to end, in the order they came: one `config set` runs at a time.
+    queued: Vec<(Key, String)>,
 }
 
 /// The steps the step bar shows: Mods only when the profile is a Mod list.
@@ -544,10 +557,18 @@ impl Setup {
         }
     }
 
+    /// Saves what the field of `key` holds. While another save runs it waits its turn: a second writer would be
+    /// refused as busy, and the path would be lost.
     fn save(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        let saving = self.state.saving();
         let Some(field) = self.state.field_mut(key) else {
             return;
         };
+        self.extras.queued.retain(|(k, _)| *k != key);
+        if saving {
+            self.extras.queued.push((key, field.draft.clone()));
+            return;
+        }
         match start(cx, &field.command()) {
             Ok(id) => {
                 field.save = Save::Saving;
@@ -559,6 +580,30 @@ impl Setup {
                 self.state.adding = false;
             }
         }
+    }
+
+    /// Starts the next save that waited, once none runs. The path is put back in its field first: the answer of an
+    /// earlier save of the same field wrote over it.
+    fn save_queued(&mut self, cx: &mut PageCx<'_>) {
+        while !self.state.saving() && !self.extras.queued.is_empty() {
+            let (key, path) = self.extras.queued.remove(0);
+            let Some(field) = self.state.field_mut(key) else {
+                continue;
+            };
+            field.draft = path;
+            field.save = Save::Idle;
+            if field.changed() {
+                self.save(cx, key);
+            }
+        }
+    }
+
+    /// Whether the field of `key` is being saved, or waits to be.
+    fn being_saved(&self, key: Key) -> bool {
+        self.state
+            .field(key)
+            .is_some_and(|f| f.save == Save::Saving)
+            || self.extras.queued.iter().any(|(k, _)| *k == key)
     }
 
     fn find(&mut self, cx: &mut PageCx<'_>, key: Key) {
@@ -697,18 +742,18 @@ impl Setup {
 
     /// Puts `path` in the field of `key` and saves it, the way leaving the typed field does.
     fn use_path(&mut self, cx: &mut PageCx<'_>, key: Key, path: &str) {
-        let saving = self.state.saving();
         if let Some(f) = self.state.field_mut(key) {
             path.clone_into(&mut f.draft);
-            f.save = Save::Idle;
+            // A save of this field that runs keeps running; the new path waits for it.
+            if f.save != Save::Saving {
+                f.save = Save::Idle;
+            }
         }
         if key == Key::NewVegas {
             self.state.game_info = None;
             self.extras.info_for = None;
         }
-        if !saving {
-            self.save(cx, key);
-        }
+        self.save(cx, key);
     }
 
     /// Reads the version and the DLC of the saved game folder, once per folder.
@@ -1121,6 +1166,7 @@ impl Setup {
                     if key == Key::StorageRoot && matches!(answer, Ok(Answer::Entries(_))) {
                         self.read_space(cx);
                     }
+                    self.save_queued(cx);
                 }
                 Job::GameInfo => {
                     if let Ok(out) = &result
@@ -1387,7 +1433,7 @@ impl Setup {
         let idle = s.finding.is_none() && s.found.is_none() && s.find_failed.is_none();
         // The Nexus key's status is read again when the Mods step opens: it may have changed on the Settings
         // page since the wizard read it, and a read that failed is tried again.
-        if s.step == Step::Mods {
+        if s.step == Step::Mods && self.nexus.status != Fetch::Loading {
             self.nexus.status = Fetch::Idle;
         }
         match s.step {
@@ -1536,21 +1582,31 @@ impl Page for Setup {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // Rows are `ROWS_GAP` apart and the shared blocks add the rest of `CARD_GAP` themselves.
         ui.spacing_mut().item_spacing.y = crate::layout::ROWS_GAP;
+        let returned = self.visits.returned(ui.ctx());
         if std::mem::take(&mut cx.shell.restart_setup) {
             cx.shell.setup = super::SetupOffer::Open;
             // Run setup again forgets what the wizard remembered and starts at Welcome.
             self.restored = Progress::default();
             self.state = State::default();
             self.extras = Extras::default();
-            // The key's status is read again: a key changed on the Settings page is not the one read before.
+            // The key's row starts over too: its status is read again and nothing typed is kept.
             self.nexus = nexus::State::default();
-        } else if self.visits.returned(ui.ctx()) && self.pending_is_empty() {
-            // Opened again: start from what is saved, at the step it was left on unless it ran to its end.
-            if self.state.config.ready().is_some() {
-                self.restored = self.state.progress();
+            self.nexus_pending = Pending::default();
+            self.nexus_replacing = false;
+        } else if returned {
+            // The key may have changed on the Settings page while the wizard was away: it is read again, also
+            // when a job that still runs keeps the rest of the wizard as it was.
+            if self.nexus.status != Fetch::Loading {
+                self.nexus.status = Fetch::Idle;
             }
-            self.state = State::default();
-            self.extras = Extras::default();
+            if self.pending_is_empty() {
+                // Opened again: start from what is saved, at the step it was left on unless it ran to its end.
+                if self.state.config.ready().is_some() {
+                    self.restored = self.state.progress();
+                }
+                self.state = State::default();
+                self.extras = Extras::default();
+            }
         }
         if self.state.config == Fetch::Idle {
             let first = !self.visits.loaded;
@@ -1672,12 +1728,11 @@ impl Setup {
             Key::TtwPackage | Key::Instance => (LABEL_PACKAGE, HINT_PACKAGE),
             Key::StorageRoot => (LABEL_STORAGE, HINT_STORAGE),
         };
-        let busy = self.state.saving();
         let left = self
             .state
             .field_mut(key)
             .is_some_and(|f| path_field(ui, &t, f, label, hint, key != Key::Fallout3));
-        if left && !busy {
+        if left {
             self.save(cx, key);
         }
     }
@@ -1698,25 +1753,23 @@ impl Setup {
         name: &str,
         sub: &str,
         status: (Mark, &str),
-        find: Option<bool>,
+        find: Option<Finder>,
         locked: bool,
     ) {
         let t = *cx.tokens;
         let open = cx.shell.picker.is_open() || locked;
         let (mut browse, mut found) = (false, false);
         wrow(ui, &t, name, Some(sub), |ui| {
-            if let Some(enabled) = find {
-                // The tooltip says why Find is off: another find runs (the TTW package search is one too), or this
-                // build cannot find at all.
-                let running = self.state.finding.is_some() || self.extras.package_search.is_some();
-                let waiting = if running { FIND_RUNNING } else { FIND_WAITING };
-                found = ui
-                    .add_enabled_ui(enabled, |ui| {
+            if let Some(finder) = find {
+                let mut button = ui
+                    .add_enabled_ui(finder == Finder::On, |ui| {
                         widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Search), FIND)
                     })
-                    .inner
-                    .on_disabled_hover_text(waiting)
-                    .clicked();
+                    .inner;
+                if let Finder::Off(Some(why)) = finder {
+                    button = button.on_disabled_hover_text(why);
+                }
+                found = button.clicked();
             }
             browse = ui
                 .add_enabled_ui(!open, |ui| {
@@ -1741,8 +1794,15 @@ impl Setup {
         }
     }
 
-    fn find_enabled(&self) -> bool {
-        available(&detect_command()) && self.state.finding.is_none()
+    /// The Find of a folder row, which asks `raul detect`.
+    fn folder_finder(&self) -> Finder {
+        if !available(&detect_command()) {
+            Finder::Off(Some(FIND_WAITING))
+        } else if self.state.finding.is_some() {
+            Finder::Off(Some(FIND_RUNNING))
+        } else {
+            Finder::On
+        }
     }
 
     fn game(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1755,7 +1815,7 @@ impl Setup {
         let ok = s.game.saved.is_some() && !s.game.changed() && !refused;
         let (m, word) = if looking {
             (Mark::Working, ST_LOOKING)
-        } else if s.game.save == Save::Saving {
+        } else if self.being_saved(Key::NewVegas) {
             (Mark::Working, ST_SAVING)
         } else if ok {
             (Mark::Ok, ST_FOUND)
@@ -1771,7 +1831,7 @@ impl Setup {
         } else {
             path_or(&s.game, NO_FOLDER)
         };
-        let can_find = self.find_enabled();
+        let finder = self.folder_finder();
         let info = ok
             .then(|| s.game_info.as_ref().map(GameInfo::line))
             .flatten();
@@ -1785,7 +1845,7 @@ impl Setup {
             ROW_GAME,
             &sub,
             (m, word),
-            Some(can_find),
+            Some(finder),
             false,
         );
         if let Some(why) = find_failed.filter(|w| w != WAITING.what) {
@@ -1822,7 +1882,7 @@ impl Setup {
         let free = s.free_gb();
         // While the folder is being saved, the row says so (the Game step does the same): the space of a folder
         // that is not there yet is not what the row stands for.
-        let (m, word) = if s.storage.save == Save::Saving {
+        let (m, word) = if self.being_saved(Key::StorageRoot) {
             (Mark::Working, ST_SAVING.to_owned())
         } else {
             match (&s.space, free) {
@@ -1988,9 +2048,11 @@ impl Setup {
             path_or(&s.fallout3, NO_FOLDER)
         };
         let fo3_refusal = refusal_of(&s.fallout3);
-        let can_find = self.find_enabled();
-        let locked = self.state.ttw != Choice::Undecided
-            || matches!(self.state.ttw_run, TtwRun::Installing(..));
+        let installing = matches!(self.state.ttw_run, TtwRun::Installing(..));
+        let locked = self.state.ttw != Choice::Undecided || installing;
+        // A choice that was made locks the rows without a word of its own; a running install says it runs.
+        let lock = Finder::Off(installing.then_some(TTW_INSTALLING));
+        let fallout3_finder = if locked { lock } else { self.folder_finder() };
         self.path_row(
             ui,
             cx,
@@ -1998,7 +2060,7 @@ impl Setup {
             ROW_FALLOUT3,
             &sub,
             (m, word),
-            Some(can_find && !locked),
+            Some(fallout3_finder),
             locked,
         );
         if let Some(why) = fo3_refusal {
@@ -2025,6 +2087,13 @@ impl Setup {
             path_or(&s.ttw_package, NO_FILE)
         };
         let package_refusal = refusal_of(&s.ttw_package);
+        let package_finder = if locked {
+            lock
+        } else if self.extras.package_search.is_some() {
+            Finder::Off(Some(FIND_RUNNING))
+        } else {
+            Finder::On
+        };
         self.path_row(
             ui,
             cx,
@@ -2032,7 +2101,7 @@ impl Setup {
             ROW_PACKAGE,
             &sub,
             (m, word),
-            Some(!locked && self.extras.package_search.is_none()),
+            Some(package_finder),
             locked,
         );
         if let Some(why) = package_refusal {
@@ -2713,6 +2782,10 @@ impl Setup {
 
     /// What a disabled Next waits for, in one line: shown on hover, since the demo shows none under the step.
     fn waits(&self) -> Option<&'static str> {
+        // Next waits for the search of the game, as the demo's does: the folder it finds belongs to this step.
+        if self.state.step == Step::Game && self.state.finding == Some(Key::NewVegas) {
+            return Some(ST_LOOKING);
+        }
         match self.state.missing() {
             Some(Missing::Game) => Some("Next needs the game folder."),
             Some(Missing::Storage) => Some("Next needs a storage folder."),
@@ -2722,7 +2795,7 @@ impl Setup {
             Some(Missing::ProfileName) => Some("Next needs a free name for the profile."),
             Some(Missing::Far) => Some("Build the far view now, or choose Later."),
             Some(Missing::Building) => Some("The far view is being built."),
-            Some(Missing::TtwInstalling) => Some("TTW is being installed."),
+            Some(Missing::TtwInstalling) => Some(TTW_INSTALLING),
             Some(Missing::ModsInstalling) => Some(MODS_INSTALLING),
             Some(Missing::ModsLeft) if matches!(self.state.list_plan, Fetch::Failed(_)) => {
                 Some(MODS_UNREAD_WAIT)
@@ -2870,7 +2943,13 @@ impl Setup {
                 {
                     let _ = cx.jobs.cancel(id);
                 }
-                let can_install = ready > 0 && !busy;
+                // A list with TTW in it waits for TTW, which this setup installs on its own step.
+                let needs_ttw = !self.state.want_ttw()
+                    && self.list.rows().is_some_and(|(_, rows)| {
+                        rows.iter()
+                            .any(|r| r.item.from == Where::Tool && r.row != Row::Present)
+                    });
+                let can_install = ready > 0 && !busy && !needs_ttw;
                 let mut go_install = widgets::bar_button(
                     ui,
                     can_install,
@@ -2881,6 +2960,8 @@ impl Setup {
                 if !can_install {
                     go_install = go_install.on_disabled_hover_text(if busy {
                         MODS_INSTALLING_HOVER
+                    } else if needs_ttw {
+                        MODS_TTW_FIRST
                     } else {
                         MODS_INSTALL_NONE_YET
                     });
@@ -3589,6 +3670,8 @@ mod tests {
         /// The Mods the Instance's profile has, and its name (Default when empty).
         mods: usize,
         profile: &'static str,
+        /// The list has Tale of Two Wastelands among its Mods.
+        list_needs_ttw: bool,
     }
 
     impl Script {
@@ -3636,7 +3719,14 @@ mod tests {
                         .to_owned()
                 }
                 Some("modlist") if args.get(1).map(String::as_str) == Some("show") => {
-                    LIST_DOC.to_owned()
+                    if self.list_needs_ttw {
+                        LIST_DOC.replace(
+                            r#""mods":["#,
+                            r#""mods":[{"id":"t","name":"Wasteland Tool","enabled":true,"source":{"type":"tool","tool":"ttw"}},"#,
+                        )
+                    } else {
+                        LIST_DOC.to_owned()
+                    }
                 }
                 Some("modlist") if args.get(1).map(String::as_str) == Some("plan") => {
                     LIST_STATE.to_owned()
@@ -4859,32 +4949,578 @@ mod tests {
 
     // ---- regression tests of this round ----
 
-    /// B51: a path the configuration refused is said under its row, so a save that went nowhere is not silent.
-    #[test]
-    fn a_refused_storage_path_is_said_under_the_row() {
-        let mut field = Field::new(Key::StorageRoot, Some("/s"));
-        field.save = Save::Refused("/s is not a folder Toolbox can use".into());
-        assert_eq!(
-            refusal_of(&field).as_deref(),
-            Some("/s is not a folder Toolbox can use"),
-        );
-        field.save = Save::Idle;
-        assert_eq!(refusal_of(&field), None, "no refusal, nothing said");
+    /// `raul` as [`Script`] answers it, but a command that starts with `held` does not answer until the test lets
+    /// it, `lod generate` runs until it is stopped, and `detect` and `config list` answer what the test gives.
+    #[derive(Default)]
+    struct Staged {
+        inner: Script,
+        held: &'static [&'static str],
+        open: Mutex<bool>,
+        opened: std::sync::Condvar,
+        /// What `raul detect` finds, when the test says.
+        detect: Option<&'static str>,
+        /// The storage folder `raul config list` names, when the test says.
+        storage: Option<String>,
     }
 
-    /// B52: Later holds Next back no more, while a build that runs does. What a stopped build leaves is in
-    /// `a_stopped_build_leaves_the_step_undecided`.
-    #[test]
-    fn a_stopped_far_view_leaves_next_open() {
-        let mut page = Setup::with(made(Step::Lod));
-        page.state.far = Far::Later;
-        assert_eq!(page.state.missing(), None, "Later holds Next back no more");
-        page.state.far = Far::Building;
-        assert_eq!(
-            page.state.missing(),
-            Some(Missing::Building),
-            "a build that runs keeps Next waiting"
+    /// A `raul lod generate` stream of a run that was stopped.
+    const LOD_STOPPED: &str = concat!(
+        r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"result","result":{"schema_version":1,"contract":"raul-lod-result","status":"cancelled","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{"code":"cancelled","message":"the build was halted"}}}"#,
+        "\n",
+        r#"{"schema_version":1,"contract":"raul-events","seq":2,"command":"lod","event":"finished","status":"cancelled","exit_code":4,"code":"cancelled","message":"the build was halted","resumable":false,"changed":false}"#,
+    );
+
+    impl Staged {
+        fn holding(held: &'static [&'static str]) -> Arc<Staged> {
+            Arc::new(Staged {
+                held,
+                ..Staged::default()
+            })
+        }
+
+        fn release(&self) {
+            *self.open.lock().unwrap() = true;
+            self.opened.notify_all();
+        }
+
+        fn record(&self, args: &[String]) {
+            self.inner.calls.lock().unwrap().push(args.to_vec());
+        }
+
+        /// The values `config set <key>` was given, in order.
+        fn saved(&self, key: &str) -> Vec<String> {
+            self.inner
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| starts(c, &["config", "set", key]))
+                .map(|c| c[3].clone())
+                .collect()
+        }
+    }
+
+    fn said(stdout: String, code: i64) -> Output {
+        Output {
+            code: Some(code),
+            stdout,
+            stderr: String::new(),
+        }
+    }
+
+    impl Exec for Staged {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if !self.held.is_empty() && starts(args, self.held) {
+                let mut open = self.open.lock().unwrap();
+                while !*open {
+                    open = self.opened.wait(open).unwrap();
+                }
+            }
+            if let Some(found) = self.detect
+                && starts(args, &["detect"])
+                && !args.iter().any(|a| a == "--folder")
+            {
+                self.record(args);
+                return Ok(said(found.to_owned(), 0));
+            }
+            if let Some(storage) = &self.storage
+                && starts(args, &["config", "list"])
+            {
+                self.record(args);
+                let list = serde_json::json!({
+                    "schema_version": 1,
+                    "contract": "raul-config",
+                    "file": "/c",
+                    "entries": [
+                        {"key": "game.newvegas", "value": "/games/nv"},
+                        {"key": "storage.root", "value": storage},
+                    ],
+                });
+                return Ok(said(list.to_string(), 0));
+            }
+            self.inner.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            cancel: &raul_ui_service::CancelHandle,
+        ) -> Result<Output, String> {
+            if !starts(args, &["lod", "generate"]) {
+                return self.run_streaming(args, on_line);
+            }
+            self.record(args);
+            let start = std::time::Instant::now();
+            while !cancel.is_requested() {
+                if start.elapsed() > Duration::from_secs(30) {
+                    return Err("nobody stopped the build".to_owned());
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            for line in LOD_STOPPED.lines() {
+                on_line(line);
+            }
+            Ok(said(LOD_STOPPED.to_owned(), 4))
+        }
+    }
+
+    /// A window on `state` that does not wait for its jobs, so a test acts while one is held.
+    fn window(
+        state: State,
+        exec: Arc<Staged>,
+        picker: Picker,
+        nexus: raul_ui_service::nexus::NexusDeps,
+    ) -> Harness<'static, App> {
+        let mut app = App::fixture(
+            Fixture::new("flow", Setup::with(state)),
+            Jobs::new(exec)
+                .scripted(SCRIPTED)
+                .scripted(&["lod-generate"])
+                .with_nexus(nexus),
         );
+        app.shell_mut().picker = picker;
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h
+    }
+
+    fn cancelling_picker() -> Picker {
+        Picker::with(Arc::new(Answers::new(Reply::Cancelled)))
+    }
+
+    fn picking(path: &str) -> Picker {
+        Picker::with(Arc::new(Answers::new(Reply::Chosen(path.into()))))
+    }
+
+    /// Runs frames until `ready`; what it waits for comes from threads of its own.
+    fn wait_until(
+        h: &mut Harness<'static, App>,
+        what: &str,
+        mut ready: impl FnMut(&Harness<'static, App>) -> bool,
+    ) {
+        let start = std::time::Instant::now();
+        loop {
+            h.step();
+            if ready(h) {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "never happened: {what}"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn shows(h: &Harness<'static, App>, text: &str) -> bool {
+        h.query_all_by_label_contains(text).next().is_some()
+    }
+
+    fn wait_for_label(h: &mut Harness<'static, App>, text: &str) {
+        wait_until(h, text, |h| shows(h, text));
+    }
+
+    fn enabled(h: &Harness<'static, App>, label: &str) -> bool {
+        h.query_all_by_label(label)
+            .next()
+            .is_some_and(|n| !n.accesskit_node().is_disabled())
+    }
+
+    /// Presses the `nth` node called `label`, without waiting for any job.
+    fn click_nth(h: &mut Harness<'static, App>, label: &str, nth: usize) {
+        h.run_steps(2);
+        h.get_all_by_label(label).nth(nth).unwrap().click();
+        h.run_steps(2);
+    }
+
+    /// [`browse`] on the `nth` Browse of the step, without waiting for any job.
+    fn browse_nth(h: &mut Harness<'static, App>, nth: usize) {
+        click_nth(h, BROWSE, nth);
+        click_nth(h, OTHER_FOLDER, 0);
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        wait_for_label(h, USE_FOLDER);
+        click_nth(h, USE_FOLDER, 0);
+    }
+
+    /// B51: a path the configuration refused is said on the Storage step, under its row.
+    #[test]
+    fn a_refused_storage_path_is_said_under_the_row() {
+        let why = "/mnt/full is not a folder Toolbox can use";
+        let state = State {
+            storage: Field::typed(
+                Key::StorageRoot,
+                Some("/s"),
+                "/mnt/full",
+                Save::Refused(why.into()),
+            ),
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Storage)
+        };
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        let refusal = h.get_by_label(why).rect();
+        let row = h.get_by_label(ROW_STORAGE).rect();
+        assert!(
+            refusal.top() >= row.bottom(),
+            "the refusal is under the row"
+        );
+    }
+
+    /// B52: a far-view build that was stopped shows no failure; the step is undecided again.
+    #[test]
+    fn a_stopped_far_view_shows_no_failure_and_offers_the_choice_again() {
+        let state = State {
+            starting: Starting::Empty,
+            ..made(Step::Lod)
+        };
+        let exec = Arc::new(Staged::default());
+        let mut h = window(state, exec, cancelling_picker(), no_nexus());
+        wait_until(&mut h, BUILD_NOW, |h| enabled(h, BUILD_NOW));
+        click_nth(&mut h, BUILD_NOW, 0);
+        wait_until(&mut h, STOP, |h| enabled(h, STOP));
+        assert!(!enabled(&h, NEXT), "Next waits for the build");
+        click_nth(&mut h, STOP, 0);
+        wait_until(&mut h, "the choice again", |h| enabled(h, BUILD_NOW));
+        for failure in [LOD_FAILED.what, LOD_NOT_BUILT] {
+            assert!(!shows(&h, failure), "no failure is shown: {failure}");
+        }
+        assert!(!enabled(&h, NEXT), "the far view is undecided");
+        click_nth(&mut h, LATER, 0);
+        assert!(enabled(&h, NEXT), "Later lets the step be left");
+    }
+
+    /// B63: while a find runs, the disabled Find says that, and not that this build cannot find.
+    #[test]
+    fn the_disabled_find_says_why_by_reason() {
+        let state = State {
+            step: Step::Game,
+            ..configured("/s")
+        };
+        let exec = Staged::holding(&["detect"]);
+        let mut h = window(state, exec.clone(), cancelling_picker(), no_nexus());
+        click_nth(&mut h, FIND, 0);
+        assert!(!enabled(&h, FIND), "a find that runs keeps Find off");
+        // No hover shows after a click until the pointer moves: it leaves the button and comes back.
+        h.get_by_label(TITLE_GAME).hover();
+        h.run_steps(2);
+        h.get_by_label(FIND).hover();
+        wait_for_label(&mut h, FIND_RUNNING);
+        assert!(!shows(&h, FIND_WAITING));
+        exec.release();
+    }
+
+    /// B63: a Find that a running TTW install locks says that the install runs.
+    #[test]
+    fn a_find_locked_by_the_ttw_install_says_the_install_runs() {
+        let state = State {
+            ttw_run: TtwRun::Installing(Some(40), "Building archives".into()),
+            ..ttw_state()
+        };
+        for row in 0..2 {
+            let exec = Arc::new(Staged::default());
+            let mut h = window(state.clone(), exec, cancelling_picker(), no_nexus());
+            h.get_all_by_label(FIND).nth(row).unwrap().hover();
+            wait_for_label(&mut h, TTW_INSTALLING);
+            assert!(!shows(&h, FIND_WAITING), "row {row}");
+        }
+    }
+
+    /// B64: Next waits while the game is looked for, and opens once the search ends.
+    #[test]
+    fn next_waits_while_the_game_is_looked_for() {
+        let state = State {
+            step: Step::Game,
+            ..configured("/s")
+        };
+        let exec = Staged::holding(&["detect"]);
+        let mut h = window(state, exec.clone(), cancelling_picker(), no_nexus());
+        assert!(enabled(&h, NEXT), "a saved folder lets the step be left");
+        click_nth(&mut h, FIND, 0);
+        assert!(shows(&h, ST_LOOKING));
+        assert!(!enabled(&h, NEXT), "Next waits while Looking");
+        exec.release();
+        wait_until(&mut h, "Next opens", |h| enabled(h, NEXT));
+    }
+
+    /// B64: a Fallout 3 folder found after the TTW step was left is still filled in and saved.
+    #[test]
+    fn a_find_that_ends_after_its_step_was_left_is_saved() {
+        let exec = Arc::new(Staged {
+            held: &["detect"],
+            detect: Some(r#"[{"game":"fallout3","path":"/games/fo3"}]"#),
+            ..Staged::default()
+        });
+        let state = State {
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Ttw)
+        };
+        let mut h = window(state, exec.clone(), cancelling_picker(), no_nexus());
+        click_nth(&mut h, FIND, 0);
+        click_nth(&mut h, TTW_SKIP, 0);
+        click_nth(&mut h, NEXT_NO_TTW, 0);
+        wait_for_label(&mut h, TITLE_PROFILE);
+        assert_eq!(exec.saved("game.fallout3"), Vec::<String>::new());
+        exec.release();
+        wait_until(&mut h, "the found folder is saved", |_| {
+            exec.saved("game.fallout3") == ["/games/fo3"]
+        });
+    }
+
+    /// The TTW step with a synthetic installer file in the Downloads folder of `home`; the file's path.
+    fn ttw_with_a_package(
+        home: &Path,
+        held: &'static [&'static str],
+    ) -> (Harness<'static, App>, Arc<Staged>, String) {
+        let downloads = home.join("Downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        let mut bytes = vec![0_u8; 1_000_000];
+        bytes[..4].copy_from_slice(b"BSA\0");
+        let package = downloads.join("Example 3.4.0.mpi");
+        std::fs::write(&package, bytes).unwrap();
+        let exec = Staged::holding(held);
+        let state = State {
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Ttw)
+        };
+        let mut h = window(state, exec.clone(), picking("/games/fo3-new"), no_nexus());
+        h.state_mut().shell_mut().home = Some(home.to_path_buf());
+        (h, exec, package.to_string_lossy().into_owned())
+    }
+
+    /// D7: the installer file a search found is saved, not only shown.
+    #[test]
+    fn the_installer_file_a_search_found_is_saved() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-package");
+        let (mut h, exec, package) = ttw_with_a_package(home.path(), &[]);
+        click_nth(&mut h, FIND, 1);
+        wait_until(&mut h, "the package is saved", |_| {
+            exec.saved("ttw.package") == [package.clone()]
+        });
+    }
+
+    /// D7 and D8: a file found while another path is being saved waits its turn and is saved too.
+    #[test]
+    fn an_installer_file_found_during_another_save_is_saved_after_it() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-package-queued");
+        let (mut h, exec, package) =
+            ttw_with_a_package(home.path(), &["config", "set", "game.fallout3"]);
+        browse_nth(&mut h, 0);
+        click_nth(&mut h, FIND, 1);
+        wait_for_label(&mut h, &package);
+        exec.release();
+        wait_until(&mut h, "the package is saved", |_| {
+            exec.saved("ttw.package") == [package.clone()]
+        });
+        assert_eq!(exec.saved("game.fallout3"), ["/games/fo3-new"]);
+    }
+
+    /// D8 and D2: a folder picked while the one before is being saved is saved after it, and the row says Saving
+    /// meanwhile.
+    #[test]
+    fn a_folder_picked_during_a_save_is_saved_after_it() {
+        let state = State {
+            step: Step::Game,
+            ..State::opened(Config::with("/c", &[]), None)
+        };
+        let exec = Staged::holding(&["config", "set"]);
+        let mut h = window(state, exec.clone(), picking("/games/new"), no_nexus());
+        browse_nth(&mut h, 0);
+        assert!(shows(&h, ST_SAVING), "the row says Saving");
+        h.state_mut().shell_mut().picker = picking("/games/newer");
+        browse_nth(&mut h, 0);
+        assert!(shows(&h, ST_SAVING), "the row still says Saving");
+        assert!(!shows(&h, ST_NOT_CHECKED));
+        exec.release();
+        wait_until(&mut h, "both picks are saved", |_| {
+            exec.saved("game.newvegas") == ["/games/new", "/games/newer"]
+        });
+        wait_for_label(&mut h, ST_FOUND);
+        assert!(shows(&h, "/games/newer"), "the last pick is the one shown");
+    }
+
+    /// D2: a Storage folder that waits behind another save says Saving too.
+    #[test]
+    fn a_storage_folder_that_waits_its_turn_says_saving() {
+        let mut state = made(Step::Storage);
+        state.game.save = Save::Saving;
+        let exec = Arc::new(Staged::default());
+        let mut h = window(state, exec, picking("/mnt/mods"), no_nexus());
+        browse_nth(&mut h, 0);
+        assert!(shows(&h, ST_SAVING));
+    }
+
+    /// A keyring that can be made to break or to hold its answer.
+    #[derive(Default)]
+    struct Ring {
+        broken: std::sync::atomic::AtomicBool,
+        held: Mutex<bool>,
+        released: std::sync::Condvar,
+    }
+
+    impl raul_core::nexus::KeyStore for Ring {
+        fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+            let mut held = self.held.lock().unwrap();
+            while *held {
+                held = self.released.wait(held).unwrap();
+            }
+            drop(held);
+            assert!(
+                !self.broken.load(std::sync::atomic::Ordering::SeqCst),
+                "the keyring broke, as the test asked"
+            );
+            Ok(None)
+        }
+        fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+        fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+    }
+
+    fn ringed(ring: &Arc<Ring>) -> raul_ui_service::nexus::NexusDeps {
+        raul_ui_service::nexus::NexusDeps {
+            keyring: ring.clone(),
+            ..no_nexus()
+        }
+    }
+
+    /// B58: a status read that failed shows why, and the key is read again when the step is entered again.
+    #[test]
+    fn a_failed_key_status_is_said_and_read_again_on_reentry() {
+        const WHY: &str = "the job stopped unexpectedly";
+        let ring = Arc::new(Ring::default());
+        ring.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(listed(), &exec, cancelling_picker(), ringed(&ring));
+        assert!(shows(&h, WHY), "the key row says why");
+        ring.broken
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        press(&mut h, BACK);
+        press(&mut h, NEXT);
+        assert!(shows(&h, NEXUS_LABEL), "back on the Mods step");
+        assert!(!shows(&h, WHY), "the key was read again");
+    }
+
+    /// B59: while the status is read, Save is off even with a key typed: where it would be kept is not known.
+    #[test]
+    fn save_is_off_while_the_key_status_is_read() {
+        let ring = Arc::new(Ring::default());
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(listed(), &exec, cancelling_picker(), ringed(&ring));
+        let role = eframe::egui::accesskit::Role::PasswordInput;
+        h.get_by_role(role).click();
+        h.run_steps(2);
+        h.get_by_role(role).type_text("typed-test-key-123456");
+        h.run_steps(2);
+        assert!(enabled(&h, NEXUS_SAVE), "a typed key can be saved");
+        press(&mut h, BACK);
+        *ring.held.lock().unwrap() = true;
+        click_nth(&mut h, NEXT, 0);
+        wait_for_label(&mut h, NEXUS_LABEL);
+        assert!(!enabled(&h, NEXUS_SAVE), "Save waits for the status");
+        *ring.held.lock().unwrap() = false;
+        ring.released.notify_all();
+        wait_until(&mut h, "Save is on again", |h| enabled(h, NEXUS_SAVE));
+    }
+
+    /// Saves a key the way the Settings page's job does: into the keyring.
+    fn save_elsewhere(nexus: &raul_ui_service::nexus::NexusDeps) {
+        nexus
+            .keyring
+            .set(&raul_core::nexus::Secret::new("saved-key-123456").unwrap())
+            .unwrap();
+    }
+
+    /// D1: a key saved in Settings while the wizard was away shows when it is opened again.
+    #[test]
+    fn a_key_saved_in_settings_reaches_the_wizard() {
+        let storage = nvmod_testkit::TempDir::new("gui-setup-settings-key");
+        let instance = storage.path().join("instance");
+        std::fs::create_dir_all(&instance).unwrap();
+        std::fs::write(
+            instance.join("nvmod-instance.json"),
+            r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+        )
+        .unwrap();
+        let folder = storage.path().to_string_lossy().into_owned();
+        let exec = Arc::new(Staged {
+            storage: Some(folder.clone()),
+            ..Staged::default()
+        });
+        let state = State {
+            instance_step: InstanceStep::Made,
+            step: Step::Mods,
+            ..configured(&folder)
+        };
+        let nexus = keyed_nexus(None);
+        let mut h = window(state, exec, cancelling_picker(), nexus.clone());
+        settle(&mut h);
+        assert!(!shows(&h, "Replace"), "no key yet");
+        press(&mut h, msg::LEAVE_SETUP);
+        save_elsewhere(&nexus);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        settle(&mut h);
+        assert!(shows(&h, "Replace"), "the saved key shows");
+    }
+
+    /// D1: the same when a job that still runs keeps the wizard from starting over.
+    #[test]
+    fn a_key_saved_in_settings_reaches_a_wizard_that_is_busy() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_install: Fetch::Loading,
+            ..made(Step::Mods)
+        };
+        let nexus = keyed_nexus(None);
+        let mut h = harness_nexus(state, &exec, cancelling_picker(), nexus.clone());
+        assert!(!shows(&h, "Replace"), "no key yet");
+        press(&mut h, msg::LEAVE_SETUP);
+        save_elsewhere(&nexus);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        settle(&mut h);
+        assert!(shows(&h, "Replace"), "the saved key shows");
+    }
+
+    /// D1: Run setup again starts the key's row over: a Replace that was open is closed.
+    #[test]
+    fn run_setup_again_resets_the_key_row() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(
+            listed(),
+            &exec,
+            cancelling_picker(),
+            keyed_nexus(Some("saved-test-key-123456")),
+        );
+        let field = eframe::egui::accesskit::Role::PasswordInput;
+        press(&mut h, "Replace");
+        assert!(h.query_by_role(field).is_some(), "Replace shows the field");
+        h.state_mut().shell_mut().restart_setup = true;
+        settle(&mut h);
+        for label in [
+            START,
+            NEXT,
+            NEXT,
+            SET_UP_ENGINE,
+            NEXT,
+            TTW_SKIP,
+            NEXT_NO_TTW,
+            NEXT,
+        ] {
+            press(&mut h, label);
+        }
+        assert!(shows(&h, MODS_HEAD), "on the Mods step again");
+        assert!(h.query_by_role(field).is_none(), "the mask is back");
+        assert!(shows(&h, "Replace"));
     }
 
     /// B56: a version read that failed is said under the row, and the read is asked again the next time the step
@@ -4931,28 +5567,6 @@ mod tests {
             h.query_by_label_contains(INFO_FAILED).is_some(),
             "the row says the version could not be read"
         );
-    }
-
-    /// B63: the disabled Find says why it is off, and says a different thing when another find is the reason.
-    #[test]
-    fn the_disabled_find_says_why_by_reason() {
-        let mut page = Setup::with(State::opened(Config::with("", &[]), None));
-        page.state.finding = Some(Key::NewVegas);
-        assert!(!page.find_enabled(), "a find that runs keeps Find off");
-        let waiting = if page.state.finding.is_some() {
-            FIND_RUNNING
-        } else {
-            FIND_WAITING
-        };
-        assert_eq!(waiting, FIND_RUNNING);
-        page.state.finding = None;
-        assert!(page.find_enabled(), "with no find running, Find is on");
-        let waiting = if page.state.finding.is_some() {
-            FIND_RUNNING
-        } else {
-            FIND_WAITING
-        };
-        assert_eq!(waiting, FIND_WAITING);
     }
 
     /// D5: a name that is too long says what is wrong with it, not that it is taken. The name dialog has no words
@@ -5115,8 +5729,12 @@ mod tests {
     /// D3: with nothing ready to install, Install is off and says why on hover.
     #[test]
     fn the_install_button_says_why_when_nothing_is_ready_to_install() {
+        let state = State {
+            list_plan: Fetch::Ready(beautiful_plan()),
+            ..made(Step::Mods)
+        };
         let exec = Arc::new(Script::default());
-        let mut h = harness(made(Step::Mods), &exec);
+        let mut h = harness(state, &exec);
         h.run_steps(4);
         assert!(
             h.get_by_label(MODS_INSTALL_NONE)
@@ -5124,6 +5742,29 @@ mod tests {
                 .is_disabled(),
             "Install is off while nothing is ready"
         );
+        h.get_by_label(MODS_INSTALL_NONE).hover();
+        wait_for_label(&mut h, "No downloaded files to install yet");
+    }
+
+    /// D3: a list with TTW in it is not installed before TTW is, and Install says so on hover.
+    #[test]
+    fn the_install_button_waits_for_ttw_and_says_so() {
+        let exec = Arc::new(Script {
+            list_needs_ttw: true,
+            ..Script::default()
+        });
+        let mut h = harness(listed(), &exec);
+        let install = "Install 1 mods…";
+        assert!(!enabled(&h, install), "TTW is not installed");
+        h.get_by_label(install).hover();
+        wait_for_label(&mut h, "Install TTW first");
+
+        let state = State {
+            ttw: Choice::Chosen,
+            ..listed()
+        };
+        let h = harness(state, &exec);
+        assert!(enabled(&h, install), "with TTW the list can be installed");
     }
 
     /// D9: Install TTW is off while a path the configuration refused is on the step.
