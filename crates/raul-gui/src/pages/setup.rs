@@ -1604,6 +1604,12 @@ impl Page for Setup {
 
 /// How a finished `raul lod generate` left the far view.
 fn far_outcome(result: &Result<Output, String>) -> Far {
+    // A run that was stopped on purpose is not a failure, whatever it exited with and even without a closing line:
+    // the step is undecided again, with Later and Build now, as the demo's wizard is while nothing is built or put
+    // off.
+    if matches!(result, Ok(out) if says_cancelled(&out.stdout)) {
+        return Far::Undecided;
+    }
     let outcome = match result {
         Ok(out) => read_result(&out.stdout).map_err(|why| {
             if out.code == Some(0) {
@@ -1616,15 +1622,29 @@ fn far_outcome(result: &Result<Output, String>) -> Far {
     };
     match outcome {
         Ok(o) if o.status == Status::Success => Far::Built,
-        // A run that was stopped on purpose is not a failure: the step is undecided again, with Later and Build
-        // now, as the demo's wizard is while nothing is built or put off.
-        Ok(o) if o.status == Status::Cancelled => Far::Undecided,
         Ok(o) => Far::Failed(
             o.error
                 .map_or_else(|| LOD_NOT_BUILT.to_owned(), |(_, message)| message),
         ),
         Err(why) => Far::Failed(why),
     }
+}
+
+/// Whether the stream of a `raul lod generate` has a result that says the run was cancelled.
+fn says_cancelled(stdout: &str) -> bool {
+    use raul_ui_model::events::{Event, parse_line};
+    stdout
+        .lines()
+        .filter_map(|line| parse_line(line).ok())
+        .any(|line| {
+            matches!(
+                line.event,
+                Event::Result { result }
+                    if result["contract"] == "raul-lod-result"
+                        && result["schema_version"] == 1
+                        && result["status"] == "cancelled"
+            )
+        })
 }
 
 impl Setup {
