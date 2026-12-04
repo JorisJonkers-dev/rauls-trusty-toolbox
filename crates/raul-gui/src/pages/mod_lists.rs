@@ -1216,6 +1216,19 @@ impl ModLists {
         self.export_window(ui, cx, &t);
     }
 
+    /// The page's key banner: the heading, its line and a Settings button, for a missing key (which Settings saved is
+    /// not asked for again), a Free account, a refused key or a key that is not checked yet. Returns whether Settings
+    /// was asked for.
+    fn key_banner(ui: &mut egui::Ui, t: &Tokens, title: &str, body: &str) -> bool {
+        if body.is_empty() {
+            blocks::notice_card(ui, t, Mark::Working, title, "", |_| ());
+            return false;
+        }
+        blocks::notice_card(ui, t, Mark::Info, title, body, |ui| {
+            widgets::button(ui, ButtonKind::Primary, ML_OPEN_SETTINGS).clicked()
+        })
+    }
+
     /// The buttons of the floating bar, right to left: the collection's own when one is open, else the page's.
     #[allow(clippy::too_many_lines)] // the page's bar, or the collection's: each button with its state
     fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1863,18 +1876,14 @@ impl ModLists {
             }
             return;
         }
-        // The reason automatic downloads are not offered. It has no way to be put away: the button that needs the key
-        // is on the page while mods are missing, and this says why it is disabled.
+        // The reason automatic downloads are not offered. The page reads the key Settings saved (or one set elsewhere):
+        // when it is there, the request for a key is not shown. A Free account, a refused key and a key that is not
+        // checked yet each say what they mean, until the key changes.
         if counts.to_download > 0
             && let Err((title, body)) = key_reason(cx.shell.nexus_key.as_ref())
+            && Self::key_banner(ui, t, title, body)
         {
-            if body.is_empty() {
-                blocks::notice_card(ui, t, Mark::Working, title, "", |_| ());
-            } else if blocks::notice_card(ui, t, Mark::Info, title, body, |ui| {
-                widgets::button(ui, ButtonKind::Primary, ML_OPEN_SETTINGS).clicked()
-            }) {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
+            cx.shell.go_to = Some(View::Page(PageId::Settings));
         }
         if self.pending.has(Job::Download) {
             let n = counts.to_download;
@@ -3627,6 +3636,28 @@ mod tests {
         assert!(h.query_by_label(ML_BUNDLED).is_some());
     }
 
+    /// Draws the open collection at a wide and a narrow width into `target/collections-review`, for a person to look at.
+    /// Run with `--ignored`; the pictures are not compared with anything.
+    #[test]
+    #[ignore = "writes pictures for a review"]
+    fn render_the_collections_plan_for_review() {
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/collections-review");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (width, name) in [(1280.0, "wide"), (640.0, "narrow")] {
+            let exec = Arc::new(Canned::new(ok("{}")));
+            *exec.show.lock().unwrap() = SECTIONS.to_owned();
+            let mut h = harness_keyed(&exec, width, KEY_PREMIUM);
+            open_tiny(&mut h);
+            h.run_steps(4);
+            h.run_steps(4);
+            h.render()
+                .unwrap()
+                .save(dir.join(format!("collections-{name}.png")))
+                .unwrap();
+        }
+    }
+
     #[test]
     fn a_wait_runs_out_after_its_ten_minutes_and_not_before() {
         let mut page = ModLists::default();
@@ -3671,9 +3702,8 @@ mod tests {
         assert!(h.query_by_label("0 of 0 present").is_none());
     }
 
-    /// No key of the person's is reached: the key a test needs comes in as the shell's status, and the only Nexus
-    /// job these tests start reads a status, which asks neither the transport nor the keyring. So the real
-    /// transport and a key file at an empty path stand in for the dependencies, and neither is ever used.
+    /// The key a test needs comes in as the shell's status. A key file at an empty path, which holds no key, stands in
+    /// for the keyring, so the person's keyring is not opened; reading a status never uses the transport.
     fn no_key_deps() -> raul_ui_service::nexus::NexusDeps {
         raul_ui_service::nexus::NexusDeps {
             keyring: Arc::new(raul_core::nexus::key::FileStore::at("")),
@@ -3682,11 +3712,11 @@ mod tests {
         }
     }
 
-    /// A key store that is gone: the job that reads the key ends as an error, and the page keeps a problem. No
-    /// store is asked before the keyring, so nothing of the person's is read.
+    /// A key store that is gone: the job that reads the key ends as an error, and the page keeps a problem. The
+    /// keyring is asked first, so nothing of the person's is read.
     fn gone_key_deps() -> raul_ui_service::nexus::NexusDeps {
-        use raul_core::nexus::key::{KeyError, KeyStore};
         use raul_core::nexus::Secret;
+        use raul_core::nexus::key::{KeyError, KeyStore};
         struct Gone;
         impl KeyStore for Gone {
             fn get(&self) -> Result<Option<Secret>, KeyError> {
@@ -3903,6 +3933,40 @@ mod tests {
         assert!(h.query_by_label(ML_NOT_NOW).is_none());
     }
 
+    #[test]
+    fn a_refused_key_and_a_key_not_checked_yet_each_say_so_and_hold_the_download() {
+        let refused =
+            r#"{"source":"keyring","keyring_available":true,"env_set":false,"check":"refused"}"#;
+        let unchecked = r#"{"source":"keyring","keyring_available":true,"env_set":false}"#;
+        for (key, title) in [
+            (refused, ML_KEY_REFUSED_TITLE),
+            (unchecked, ML_KEY_UNCHECKED_TITLE),
+        ] {
+            let exec = Arc::new(Canned::new(ok("{}")));
+            let mut h = harness_keyed(&exec, 1280.0, key);
+            open_tiny(&mut h);
+            assert!(
+                h.get_by_label("Download 2 mods")
+                    .accesskit_node()
+                    .is_disabled(),
+                "{title}: the download waits for a working key"
+            );
+            assert!(h.query_by_label(title).is_some(), "{title} is on the page");
+            assert!(h.query_by_label(ML_NOT_NOW).is_none());
+        }
+    }
+
+    #[test]
+    fn the_key_banners_settings_button_opens_settings() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_some());
+        h.get_all_by_label(ML_OPEN_SETTINGS).last().unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Settings));
+    }
+
     /// How many times the tab asked for a look at the download folders.
     fn looks(exec: &Arc<Canned>) -> usize {
         exec.calls
@@ -3958,6 +4022,27 @@ mod tests {
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none());
         assert!(h.query_by_label(ML_NOT_FOUND_YET).is_none());
         assert!(h.query_all_by_label(ML_OPEN_PAGE).count() > 0);
+    }
+
+    #[test]
+    fn a_change_in_the_downloads_folder_is_looked_at_once() {
+        let home =
+            std::env::temp_dir().join(format!("raul-gui-watch-change-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert_eq!(looks(&exec), 1, "the folders are looked at once to start");
+        // The folder appears: its time of change is new, whatever the clock of the file system counts in.
+        std::fs::create_dir_all(home.join("Downloads")).unwrap();
+        settle(&mut h);
+        let after = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(after, 2, "one change, one look");
     }
 
     #[test]
@@ -4514,10 +4599,7 @@ mod tests {
             Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY))
         );
         // A Premium key that was checked downloads; no key at all, a Free one and one still being read keep theirs.
-        assert_eq!(
-            key_reason(Some(&key_status(KEY_PREMIUM))),
-            Ok(())
-        );
+        assert_eq!(key_reason(Some(&key_status(KEY_PREMIUM))), Ok(()));
         assert_eq!(
             key_reason(Some(&key_status(KEY_NONE))),
             Err((ML_NEXUS_TITLE, ML_NEXUS_BODY))
