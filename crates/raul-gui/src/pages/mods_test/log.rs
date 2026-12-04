@@ -15,6 +15,7 @@ use crate::widgets::{self, Tone, segmented, tag};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::mods_test::{Level, LogFilter, LogLine, State};
 use std::ops::Range;
+use std::sync::Arc;
 
 /// The height of one line of the full log.
 const ROW_H: f32 = 40.0;
@@ -130,12 +131,9 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         ui.label(RichText::new(NOTHING_MATCHES).color(t.muted.color()));
         return;
     }
-    let width = ui.available_width();
     let open_at = state
         .opened
         .and_then(|o| lines.iter().position(|l| *l == o));
-    let extra = open_at.map_or(0.0, |p| detail_height(ui, &state.log[lines[p]], width));
-    let total = lines.len() as f32 * ROW_H + extra;
     egui::Frame::new()
         .fill(t.sunk.color())
         .corner_radius(widgets::sizes::ROW_RADIUS)
@@ -145,7 +143,12 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
                 .max_height(BOX_H)
                 .auto_shrink([false, true]);
             let out = scroll.show_viewport(ui, |ui, viewport| {
-                ui.set_height(total);
+                // The open line's detail is laid out once: its height makes room for exactly what is painted.
+                let width = ui.available_width();
+                let opened = open_at.map(|p| &state.log[lines[p]]);
+                let detail = opened.and_then(|line| detail_galley(ui, t, line, width));
+                let extra = detail.as_ref().map_or(0.0, |g| g.size().y + 12.0);
+                ui.set_height(lines.len() as f32 * ROW_H + extra);
                 let range = visible(
                     lines.len(),
                     open_at.map(|p| (p, extra)),
@@ -163,8 +166,11 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
                         origin + egui::vec2(0.0, pos as f32 * ROW_H + shift),
                         egui::vec2(ui.available_width(), height),
                     );
-                    if draw_line(ui, t, rect, line, open).clicked() {
-                        clicked = Some(lines[pos]);
+                    let detail = detail.as_ref().filter(|_| open);
+                    let index = lines[pos];
+                    let response = draw_line(ui, t, rect, (index, line), open, detail);
+                    if response.clicked() {
+                        clicked = Some(index);
                     }
                 }
                 clicked
@@ -177,34 +183,34 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, LOG_SCROLL));
 }
 
-/// How tall the detail of an opened line is at `width`.
-fn detail_height(ui: &egui::Ui, line: &LogLine, width: f32) -> f32 {
-    if line.detail.is_empty() {
-        return 0.0;
-    }
-    ui.painter()
-        .layout(
+/// The detail of an opened line, wrapped to a list `width` wide; `None` for a line that has none.
+fn detail_galley(
+    ui: &egui::Ui,
+    t: &Tokens,
+    line: &LogLine,
+    width: f32,
+) -> Option<Arc<egui::Galley>> {
+    (!line.detail.is_empty()).then(|| {
+        ui.painter().layout(
             line.detail.clone(),
             egui::FontId::proportional(13.8),
-            egui::Color32::PLACEHOLDER,
+            t.muted.color(),
             (width - 56.0).max(40.0),
         )
-        .size()
-        .y
-        + 12.0
+    })
 }
 
 /// One line in a list that is laid out by hand: the icon of its level, its time, its text, and its detail when open.
+/// `index` is the line's place in the log: its widget keeps that id wherever the list is scrolled to.
 fn draw_line(
     ui: &mut egui::Ui,
     t: &Tokens,
     rect: egui::Rect,
-    line: &LogLine,
+    (index, line): (usize, &LogLine),
     open: bool,
+    detail: Option<&Arc<egui::Galley>>,
 ) -> egui::Response {
-    let id = ui
-        .scope_id()
-        .with(("log-line", &line.time, &line.text, rect.top().to_bits()));
+    let id = ui.scope_id().with(("log-line", index));
     let response = ui.interact(
         egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), ROW_H)),
         id,
@@ -213,6 +219,17 @@ fn draw_line(
     let label = format!("{} {} {}", level_word(line.level), line.time, line.text);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
     paint_line(ui, t, rect, line, open, response.hovered());
+    if let Some(galley) = detail {
+        let at = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + 40.0, rect.top() + ROW_H),
+            galley.size(),
+        );
+        ui.painter()
+            .galley(at.min, Arc::clone(galley), t.muted.color());
+        // Read out as text, over the room it is painted in.
+        ui.interact(at, id.with("detail"), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &line.detail));
+    }
     response
 }
 
@@ -281,15 +298,6 @@ fn paint_line(
         galley,
         t.text.color(),
     );
-    if open && !line.detail.is_empty() {
-        painter.text(
-            egui::pos2(rect.left() + 40.0, rect.top() + ROW_H),
-            egui::Align2::LEFT_TOP,
-            &line.detail,
-            egui::FontId::proportional(13.8),
-            t.muted.color(),
-        );
-    }
 }
 
 /// A line of the preview, a little taller than the full log's and not folding.
@@ -306,7 +314,77 @@ fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &LogLine, open: bool, hovered: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use raul_ui_model::pages::mods_test::LogLine;
+
+    /// The log card of `state` alone in a window.
+    fn harness(state: State) -> Harness<'static, (State, Shown)> {
+        let mut h = Harness::builder().with_size([700.0, 900.0]).build_ui_state(
+            |ui, (state, shown): &mut (State, Shown)| {
+                if crate::is_set_up(ui.ctx()) {
+                    card(ui, &crate::theme::DARK, state, shown);
+                } else {
+                    crate::set_up(ui.ctx());
+                    ui.ctx().request_repaint();
+                }
+            },
+            (state, Shown::default()),
+        );
+        h.run_steps(6);
+        h
+    }
+
+    #[test]
+    fn a_long_detail_wraps_inside_the_card() {
+        let detail = "a made-up detail that goes on "
+            .repeat(12)
+            .trim()
+            .to_owned();
+        let mut state = State::default();
+        state.push_log(LogLine::new(Level::Info, "00:00", "one line", &detail));
+        state.full_log_open = true;
+        state.toggle_line(0);
+        let h = harness(state);
+        let list = h.get_by_label(LOG_SCROLL).rect();
+        let said = h.get_by_label(&detail).rect();
+        assert!(said.height() > 30.0, "{said:?} takes several lines");
+        assert!(
+            said.left() >= list.left() && said.right() <= list.right(),
+            "{said:?} stays inside {list:?}"
+        );
+        assert!(said.bottom() <= list.bottom(), "{said:?} in {list:?}");
+    }
+
+    #[test]
+    fn a_row_keeps_its_id_while_the_log_scrolls() {
+        let mut state = State::default();
+        for i in 0..60 {
+            state.push_log(LogLine::new(
+                Level::Info,
+                "00:00",
+                &format!("line {i:02}"),
+                "",
+            ));
+        }
+        state.full_log_open = true;
+        let mut h = harness(state);
+        let row = h.get_by_label_contains("line 05");
+        let (id, top) = (row.accesskit_node().id(), row.rect().top());
+        row.hover();
+        h.run_steps(2);
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -60.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(30);
+        let row = h.get_by_label_contains("line 05");
+        assert!(row.rect().top() < top, "the list scrolled");
+        assert_eq!(row.accesskit_node().id(), id);
+    }
 
     #[test]
     fn only_the_rows_in_the_window_are_drawn() {

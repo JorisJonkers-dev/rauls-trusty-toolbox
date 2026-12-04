@@ -162,11 +162,12 @@ impl Action {
         }
     }
 
-    /// Whether a run of it can be stopped from the GUI: the long ones that write.
+    /// Whether a run of it can be stopped from the GUI: the long ones that write. A Mod list is one of them: its
+    /// download and its install take a long time.
     pub fn cancellable(self) -> bool {
         matches!(
             self,
-            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene
+            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene | Self::Modlist
         )
     }
 

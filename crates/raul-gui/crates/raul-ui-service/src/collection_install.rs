@@ -46,6 +46,57 @@ pub fn download_missing(list: &str, instance: &str, profile: &str) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exec::CancelHandle;
+    use crate::fake::ScriptedExec;
+    use crate::jobs::{JobSpec, cancel_job};
+    use crate::registry::Action;
+    use crate::service::CliService;
+    use raul_ui_model::job::{JobEvent, JobId, JobState, JobTable};
+
+    /// Runs `command` as a job, presses Cancel at its first progress, and says what the Cancel and the run came to.
+    fn cancelled(command: &Command) {
+        const START: &str = r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#;
+        const DONE: &str = r#"{"stream":"modlist-fill","seq":9,"event":"done"}"#;
+        let exec = ScriptedExec::new();
+        exec.on_run(&[START, DONE], 0, "").on_cancel(&[], None, "");
+        let service = CliService::new(exec);
+        let id = JobId(1);
+        let args = command.words[1..].to_vec();
+        let spec = JobSpec::new(id, Action::Modlist, args).writing();
+        let handle = CancelHandle::new();
+        let mut table = JobTable::default();
+        let mut asked = None;
+        let out = service
+            .run_job_cancellable(
+                &spec,
+                &mut |event| {
+                    let progress = matches!(event, JobEvent::Progress { .. });
+                    table.apply(event);
+                    if progress {
+                        asked = Some(cancel_job(&mut table, id, &handle));
+                    }
+                },
+                &handle,
+            )
+            .unwrap();
+        assert_eq!(asked, Some(Ok(())), "Cancel is taken");
+        assert_eq!(out.code, None, "the run was cut off");
+        assert!(!out.stdout.contains("done"), "{}", out.stdout);
+        assert!(matches!(
+            table.get(id).map(|j| j.state),
+            Some(JobState::Finished(_))
+        ));
+    }
+
+    #[test]
+    fn cancelling_a_running_download_ends_it() {
+        cancelled(&download_missing("tiny", "/inst", "Default"));
+    }
+
+    #[test]
+    fn cancelling_a_running_collection_install_ends_it() {
+        cancelled(&install_missing("tiny", "/inst", "Default"));
+    }
 
     #[test]
     fn the_download_fills_the_named_profile_and_stops_before_the_install() {
