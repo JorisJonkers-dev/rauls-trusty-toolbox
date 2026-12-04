@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796273066715,
+  "lastUpdate": 1796388088244,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20628,6 +20628,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.802224,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ec1786b75d72e21864eb5cdfd98d41e639f270af",
+          "message": "fix(gui): the Collections page sees the Nexus key and says why downloads wait (#898)\n\n* fix(gui): the setup wizard's Mods step lists the mods and shows a saved Nexus key\n\nThe Mods step showed only the four counts of the collection. It now lists\nevery mod of the collection with its state, with the search and filter, drawn\nby the same list the Collections page uses (the plan view is shared, not\ncopied).\n\nAfter a Nexus key is saved, the step showed an empty key field, so it looked\nas if the key was not saved. A saved key now shows the mask with Replace and\nRemove…, and the account is checked at once, as on the Settings page. The\nmask, Remove confirmation and account rows are shared with the Settings page.\n\nThe key field now takes the room left in the row and the buttons sit at its\nright end, as in the demo. A narrow window still stacks the words above the\ncontrols.\n\nChecked: the setup, Settings and Collections unit tests pass, clippy passes\nwith warnings as errors on the GUI workspace, and the demo's lists and flows\ntests pass with 0 failed checks.\n\n* fix(gui): the Collections page sees the Nexus key and says why downloads wait\n\n- The Nexus key status is shared through the shell. Settings publishes every\n  status it reads, and the Collections page reads the key once when nothing has\n  read it yet. Before, the page never read the key, so \"Add your Nexus key\"\n  stayed on screen after a key was saved.\n- A \"Download N mods\" button is on the page while mods are missing. It runs\n  `modlist fill --no-install`. Without a Premium key it is shown disabled, and a\n  notice says why. The notice has no \"Not now\" any more.\n- The header tags sit on their own wrapping row under the name and description,\n  so they no longer overlap the text at narrow widths.\n- A section shows only the mods the list gives it. A mod that names no group of\n  the list gets a section of its own instead of being dropped, so the section\n  counts add up to the list.\n- Folders are looked at only when one of them changed. A wait for a file that\n  never comes ends after ten minutes with \"Not found yet\" and Retry. Stop\n  watching ends the wait at once and says so.\n- Buttons that start work show a busy label and stay disabled until the job\n  answers: Download, Check, Add collection, Export, Enable all. Export keeps its\n  dialog open until the file is written.\n- The demo (docs/design/demo) was changed first for the reason notice, the\n  disabled download button, the wait time-out and the download run size.\n\nChecked with cargo fmt, cargo clippy --workspace --all-targets --all-features\n-D warnings, and cargo test -p raul-gui. The regression tests for each change\nare in mod_lists.rs, and the rendered plan was looked at at 1280 and 640 points.\n\n* style(gui): cargo fmt after the merge with main\n\n* wip(cov-898): attempt 1\n\n* wip(cov-898): attempt 2\n\n* wip(cov-898): attempt 3\n\n* wip(cov-898): attempt 5\n\n* wip(cov-898): attempt 6\n\n* test(gui): more coverage of the Collections key, watch and mtime paths (unchecked)\n\n* test(gui): the Collections tests never reach the network and press the banner's own Settings button\n\n* fix(gui): the Collections watch sees files written in place, an unreadable key is not 'no key' and is read again, and a found file clears its timeout",
+          "timestamp": "2026-12-04T13:38:57+01:00",
+          "tree_id": "7e47e59582f08fff1544947efe211bb0f82fa57b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ec1786b75d72e21864eb5cdfd98d41e639f270af"
+        },
+        "date": 1796388086971,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.568566,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.218635,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 33.099295,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.1077280000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.807626,
             "unit": "ms"
           }
         ]
