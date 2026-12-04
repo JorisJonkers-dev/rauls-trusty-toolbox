@@ -1707,6 +1707,11 @@ impl App {
                 raul_core::playtime::duration_text(since.elapsed().as_secs())
             ));
         }
+        // A quiet job is a follow-up its page shows itself (the check after a Nexus save, say): the footer keeps
+        // naming what the action before it did rather than that job (see `Jobs::quieten`).
+        if self.jobs.in_flight() == 0 {
+            return None;
+        }
         let jobs = self.jobs.table().jobs();
         // A LOD build that started but has not reported yet is not in the table; it is named all the same, rather than
         // left as unnamed work or hidden behind another job's line.
@@ -2684,6 +2689,36 @@ mod tests {
         drop(release);
         assert!(app.jobs.wait_all(std::time::Duration::from_secs(30)));
         assert_eq!(app.live_status(), None, "a build that ended is not named");
+    }
+
+    #[test]
+    fn a_quiet_follow_up_leaves_the_footer_to_the_action_it_follows() {
+        let (began, started) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let job = raul_ui_service::DirectJob::reading(move |_, _| {
+            let _ = began.send(());
+            let _ = held.recv();
+            Ok(nvmod_api::Outcome::Done(serde_json::Value::Null))
+        });
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]));
+        let id = app
+            .jobs
+            .start_direct(raul_ui_service::registry::Action::Scene, job, false)
+            .unwrap();
+        app.jobs.quieten(id);
+        // The job reports that it started before it blocks, so it is really in the table while it runs.
+        started
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the quiet job started");
+        app.jobs.poll();
+        assert!(app.jobs.table().get(id).is_some(), "the quiet job runs");
+        assert_eq!(
+            app.live_status(),
+            None,
+            "the footer keeps the status of the action the job follows"
+        );
+        drop(release);
+        assert!(app.jobs.wait_all(std::time::Duration::from_secs(30)));
     }
 
     fn warn(count: u32) -> Attention {
