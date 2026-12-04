@@ -3703,11 +3703,13 @@ mod tests {
     }
 
     /// The key a test needs comes in as the shell's status. A key file at an empty path, which holds no key, stands in
-    /// for the keyring, so the person's keyring is not opened; reading a status never uses the transport.
+    /// for the keyring, so the person's keyring is not opened. The transport runs a `curl` at an empty path, which
+    /// cannot start, so no test reaches the network.
     fn no_key_deps() -> raul_ui_service::nexus::NexusDeps {
+        let nowhere = std::path::Path::new("");
         raul_ui_service::nexus::NexusDeps {
             keyring: Arc::new(raul_core::nexus::key::FileStore::at("")),
-            transport: Arc::new(raul_core::nexus::curl::CurlTransport::default()),
+            transport: Arc::new(raul_core::nexus::curl::CurlTransport::at(nowhere)),
             env: None,
         }
     }
@@ -3961,8 +3963,12 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        assert!(h.query_by_label(ML_NEXUS_TITLE).is_some());
-        h.get_all_by_label(ML_OPEN_SETTINGS).last().unwrap().click();
+        let title = h.get_by_label(ML_NEXUS_TITLE).rect();
+        // The sidebar has a "Settings" too: the banner's button is the one in the page, right of the heading's start.
+        h.get_all_by_label(ML_OPEN_SETTINGS)
+            .find(|n| n.rect().left() > title.left())
+            .expect("the key banner has a Settings button")
+            .click();
         h.run_steps(4);
         assert_eq!(h.state().view(), View::Page(PageId::Settings));
     }
@@ -4646,7 +4652,24 @@ mod tests {
     fn a_download_that_is_refused_says_why_and_installs_nothing() {
         let exec = Arc::new(Canned::new(ok("{}")));
         exec.fail_fill.store(true, Ordering::SeqCst);
-        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_PREMIUM));
+        // `mods list` is answered by the canned commands too: in process it would fail on the made-up Instance, and
+        // its error, read again after the download, would take the place of the download's.
+        let jobs = Jobs::new(exec.clone())
+            .with_nexus(no_key_deps())
+            .scripted(&["mods-list"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
         open_tiny(&mut h);
         h.get_by_label("Download 2 mods").click();
         settle(&mut h);
