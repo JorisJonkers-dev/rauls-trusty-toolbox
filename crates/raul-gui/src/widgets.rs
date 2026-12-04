@@ -301,15 +301,56 @@ pub fn fold_button(ui: &mut egui::Ui, header: &egui::Rect, open: bool) {
 }
 
 /// The count at the right end of a section header, left of the chevron the caller draws (the demo's `sech` count).
+/// The box takes the count's own width, so a three-digit count does not touch the fold button.
 pub fn header_count(ui: &mut egui::Ui, header: &egui::Rect, count: usize, t: &theme::Tokens) {
-    let area = egui::Rect::from_center_size(
-        egui::pos2(header.right() - 44.0 - 10.0, header.center().y),
-        egui::vec2(20.0, 24.0),
+    let galley = ui.painter().layout_no_wrap(
+        count.to_string(),
+        egui::FontId::proportional(theme::base(ui.ctx())),
+        t.muted.color(),
+    );
+    let width = galley.size().x.max(20.0);
+    let area = egui::Rect::from_min_max(
+        egui::pos2(header.right() - 44.0 - width, header.center().y - 12.0),
+        egui::pos2(header.right() - 44.0, header.center().y + 12.0),
     );
     ui.put(
         area,
         egui::Label::new(egui::RichText::new(count.to_string()).color(t.muted.color())),
     );
+}
+
+/// `text` cut with an ellipsis so it fits in `width` points in `font`, measured with `ui`'s painter (the
+/// demo's `text-overflow: ellipsis`). Nothing is cut when the text already fits.
+fn elided(ui: &egui::Ui, text: &str, width: f32, font: &egui::FontId) -> String {
+    if width <= 0.0 {
+        return String::new();
+    }
+    let fits = |candidate: &str| {
+        ui.painter()
+            .layout_no_wrap(candidate.to_owned(), font.clone(), egui::Color32::WHITE)
+            .size()
+            .x
+            <= width
+    };
+    if fits(text) {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut low, mut high) = (0_usize, chars.len());
+    while low < high {
+        let mid = (low + high + 1).div_ceil(2);
+        let candidate: String = chars[..mid].iter().copied().collect();
+        if fits(&format!("{candidate}…")) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    if low == 0 {
+        "…".to_owned()
+    } else {
+        format!("{}…", chars[..low].iter().collect::<String>())
+    }
 }
 
 /// A small info icon at the right end of a section header, with `hover` as its hover text (the demo's `sech` hint).
@@ -338,6 +379,17 @@ pub fn header_hint(ui: &mut egui::Ui, header: &egui::Rect, hover: &str) -> egui:
     response.on_hover_text(hover)
 }
 
+/// Names `text`, painted by hand over `area`, as a label for assistive technology.
+fn name_painted_text(ui: &mut egui::Ui, area: egui::Rect, text: &str) {
+    let mut named = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(area)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let (_, response) = named.allocate_exact_size(area.size(), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+}
+
 /// A row of a card: a title, an optional muted sub line under it, and trailing content at the right end, over
 /// a `raise2` fill (`.r`).
 ///
@@ -358,11 +410,27 @@ const ROW_ICON_INSET: f32 = 34.0;
 /// The space between a part's title and its sub line on the same line.
 const ROW_PART_GAP: f32 = 10.0;
 
+/// The space kept between a row's text and its trailing content.
+const ROW_TRAILING_GAP: f32 = 12.0;
+
+/// The least room a row's text is cut to, so trailing content that takes the whole row does not erase the title.
+const ROW_TEXT_FLOOR: f32 = 80.0;
+
 impl Row<'_> {
     /// Draws the row with `trailing` right-aligned inside it, laid out right to left, and returns the row's
     /// click response.
     pub fn show(self, ui: &mut egui::Ui, trailing: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-        self.draw(ui, None, trailing)
+        self.draw(ui, None, false, trailing)
+    }
+
+    /// [`Row::show`] with the sub line named as a label for assistive technology (B24, B26): for a row whose sub
+    /// line says something no other label on the page says, such as why a control is off.
+    pub fn show_named_sub(
+        self,
+        ui: &mut egui::Ui,
+        trailing: impl FnOnce(&mut egui::Ui),
+    ) -> egui::Response {
+        self.draw(ui, None, true, trailing)
     }
 
     /// [`Row::show`] for a part of the page: the icon before the title, and the sub line after the title on the same
@@ -373,13 +441,16 @@ impl Row<'_> {
         icon: Icon,
         trailing: impl FnOnce(&mut egui::Ui),
     ) -> egui::Response {
-        self.draw(ui, Some(icon), trailing)
+        self.draw(ui, Some(icon), false, trailing)
     }
 
+    // One row, measured and painted in one place: the steps share the rect and the fonts.
+    #[allow(clippy::too_many_lines)]
     fn draw(
         self,
         ui: &mut egui::Ui,
         icon: Option<Icon>,
+        name_sub: bool,
         trailing: impl FnOnce(&mut egui::Ui),
     ) -> egui::Response {
         // The icon's width and the gap after it push the title and the sub line in.
@@ -387,26 +458,21 @@ impl Row<'_> {
         let display = theme::display(ui.ctx());
         let t = display.tokens();
         let base = theme::base(ui.ctx());
-        let title = ui.painter().layout_no_wrap(
-            self.title.to_owned(),
-            egui::FontId::proportional(base),
-            t.text.color(),
-        );
-        let sub = self.sub.map(|s| {
-            ui.painter().layout_no_wrap(
-                s.to_owned(),
-                egui::FontId::proportional(sizes::ROW_SUB_SIZE),
-                t.muted.color(),
-            )
-        });
-        let title_h = title.size().y;
-        let title_w = title.size().x;
-        let block_h = title_h
-            + sub
-                .as_ref()
-                .map_or(0.0, |g| sizes::ROW_SUB_GAP + g.size().y);
-        let height = (block_h + 2.0 * sizes::ROW_PADDING_Y).max(sizes::ROW_MIN_HEIGHT);
         let width = ui.available_width();
+        let title_font = egui::FontId::proportional(base);
+        let sub_font = egui::FontId::proportional(sizes::ROW_SUB_SIZE);
+        // The lines' heights do not depend on where they are cut, so the row is sized before the trailing content
+        // says how much room the text has.
+        let line_height = |text: &str, font: &egui::FontId| {
+            ui.painter()
+                .layout_no_wrap(text.to_owned(), font.clone(), t.text.color())
+                .size()
+                .y
+        };
+        let title_h = line_height(self.title, &title_font);
+        let sub_h = self.sub.map(|s| line_height(s, &sub_font));
+        let block_h = title_h + sub_h.map_or(0.0, |h| sizes::ROW_SUB_GAP + h);
+        let height = (block_h + 2.0 * sizes::ROW_PADDING_Y).max(sizes::ROW_MIN_HEIGHT);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
         response.widget_info(|| {
@@ -433,8 +499,48 @@ impl Row<'_> {
                 t.muted.color(),
             );
         }
+        // The trailing content runs in a child ui over the row's right end, laid out right to left. It is drawn
+        // before the text, so the text is cut where the trailing content begins.
+        let inner = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + sizes::ROW_PADDING_X, rect.top()),
+            egui::pos2(rect.right() - sizes::ROW_PADDING_X, rect.bottom()),
+        );
+        let mut trailing_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        trailing(&mut trailing_ui);
+        let used = (inner.right() - trailing_ui.min_rect().left()).clamp(0.0, inner.width());
+        let taken = if used > 0.5 {
+            used + ROW_TRAILING_GAP
+        } else {
+            0.0
+        };
+        // A longer title or sub line is cut with an ellipsis (the demo's `text-overflow`).
+        let text_span = (inner.width() - inset).max(0.0);
+        let room = (text_span - taken).max(text_span.min(ROW_TEXT_FLOOR));
+        let title = ui.painter().layout_no_wrap(
+            elided(ui, self.title, room, &title_font),
+            title_font.clone(),
+            t.text.color(),
+        );
+        let title_w = title.size().x;
+        let sub = self.sub.map(|s| {
+            let sub_room = if icon.is_some() {
+                // A part's sub line sits after its title on the same line, in the room that is left.
+                (room - title_w - ROW_PART_GAP).max(0.0)
+            } else {
+                room
+            };
+            ui.painter().layout_no_wrap(
+                elided(ui, s, sub_room, &sub_font),
+                sub_font.clone(),
+                t.muted.color(),
+            )
+        });
         let y = rect.center().y - block_h / 2.0;
-        p.galley(
+        ui.painter().galley(
             egui::pos2(rect.left() + sizes::ROW_PADDING_X + inset, y),
             title,
             t.text.color(),
@@ -452,19 +558,14 @@ impl Row<'_> {
                     y + title_h + sizes::ROW_SUB_GAP,
                 )
             };
-            p.galley(pos, sub, t.muted.color());
+            // The sub line is painted by hand, so a row that asks for it names it for assistive technology
+            // (B24, B26): the whole text is named, also where it is cut with an ellipsis.
+            if name_sub {
+                let area = egui::Rect::from_min_size(pos, sub.size());
+                name_painted_text(ui, area, self.sub.unwrap_or_default());
+            }
+            ui.painter().galley(pos, sub, t.muted.color());
         }
-        // The trailing content runs in a child ui over the row's right end, laid out right to left.
-        let inner = egui::Rect::from_min_max(
-            egui::pos2(rect.left() + sizes::ROW_PADDING_X, rect.top()),
-            egui::pos2(rect.right() - sizes::ROW_PADDING_X, rect.bottom()),
-        );
-        let mut trailing_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(inner)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        trailing(&mut trailing_ui);
         response
     }
 }
@@ -565,6 +666,7 @@ pub fn bar_button(
     icon: Option<Icon>,
     label: &str,
 ) -> egui::Response {
+    wrap_before(ui, bar_button_width(ui, icon, label));
     ui.add_enabled_ui(enabled, |ui| {
         text_button(
             ui,
@@ -577,6 +679,32 @@ pub fn bar_button(
         )
     })
     .inner
+}
+
+/// How wide [`bar_button`] draws `label` with `icon`.
+fn bar_button_width(ui: &egui::Ui, icon: Option<Icon>, label: &str) -> f32 {
+    let text = ui
+        .painter()
+        .layout_no_wrap(
+            label.to_owned(),
+            semibold(theme::base(ui.ctx())),
+            egui::Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
+    let lead = icon.map_or(0.0, |_| sizes::BUTTON_ICON + sizes::BUTTON_ICON_GAP);
+    lead + text + 2.0 * sizes::ACTION_BAR_BUTTON_PADDING_X
+}
+
+/// Starts a new row in a wrapping layout when something `width` wide no longer fits the current one. A button drawn
+/// in a scope of its own (as a disabled one is) does not wrap by itself.
+fn wrap_before(ui: &mut egui::Ui, width: f32) {
+    if ui.layout().main_wrap()
+        && ui.cursor().right() < ui.max_rect().right() - 0.5
+        && ui.available_size_before_wrap().x < width
+    {
+        ui.end_row();
+    }
 }
 
 /// A small button (`.btn.sm`): 32 high, 12 px padding, 14 px text.
@@ -1269,8 +1397,9 @@ pub fn segmented_with(
 
 /// The floating action bar (`.abar`, product rule 7 and 8): a 48 high `raise2` pill anchored 20 from the right
 /// and 14 from the bottom of `area` (the content area), with the shadow of section 4. `add` draws its buttons
-/// right to left, so the primary button comes first; they are 36 high with a 6 gap. The bar draws only when `add`
-/// drew something, and floats over the content: no strip is reserved.
+/// right to left, so the primary button comes first; they are 36 high with a 6 gap. Buttons that do not fit the
+/// width go on a row below, and the bar grows upwards. The bar draws only when `add` drew something, and floats over
+/// the content: no strip is reserved.
 pub fn action_bar(
     ui: &mut egui::Ui,
     area: egui::Rect,
@@ -1278,20 +1407,24 @@ pub fn action_bar(
     add: impl FnOnce(&mut egui::Ui),
 ) -> Option<egui::Rect> {
     let max_width = (area.width() - 2.0 * crate::layout::ABAR_RIGHT).clamp(0.0, 760.0);
-    let rect = egui::Rect::from_min_max(
+    // The rows grow downwards from the top, so the top is worked out from the height of the last frame and
+    // corrected on the next one when the height changes.
+    let height_id = egui::Id::unique("action-bar-height");
+    let height = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(height_id))
+        .unwrap_or(sizes::ACTION_BAR_HEIGHT);
+    let rect = egui::Rect::from_min_size(
         egui::pos2(
             area.right() - crate::layout::ABAR_RIGHT - max_width,
-            area.bottom() - crate::layout::ABAR_BOTTOM - sizes::ACTION_BAR_HEIGHT,
+            area.bottom() - crate::layout::ABAR_BOTTOM - height,
         ),
-        egui::pos2(
-            area.right() - crate::layout::ABAR_RIGHT,
-            area.bottom() - crate::layout::ABAR_BOTTOM,
-        ),
+        egui::vec2(max_width, sizes::ACTION_BAR_HEIGHT),
     );
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            .layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)),
     );
     let display = theme::display(ui.ctx());
     let border = if display.high_contrast {
@@ -1314,7 +1447,9 @@ pub fn action_bar(
     {
         let inner = &mut prep.content_ui;
         let style = inner.style_mut();
-        style.spacing.item_spacing.x = sizes::ACTION_BAR_GAP;
+        style.spacing.item_spacing = egui::Vec2::splat(sizes::ACTION_BAR_GAP);
+        // A button or a line keeps its words together and moves to the next row whole.
+        style.wrap_mode = Some(egui::TextWrapMode::Extend);
         style.spacing.interact_size.y = sizes::ACTION_BAR_BUTTON;
         style.spacing.button_padding = egui::vec2(16.0, 0.0);
         let radius = egui::CornerRadius::same(pts(sizes::ACTION_BAR_BUTTON / 2.0).cast_unsigned());
@@ -1329,7 +1464,13 @@ pub fn action_bar(
         add(inner);
     }
     if prep.content_ui.min_rect().width() > 1.0 {
-        return Some(prep.end(&mut bar).rect);
+        let drawn = prep.end(&mut bar).rect;
+        if (drawn.height() - height).abs() > 0.5 {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(height_id, drawn.height()));
+            ui.ctx().request_repaint();
+        }
+        return Some(drawn);
     }
     None
 }
@@ -2382,5 +2523,250 @@ mod tests {
             "the frame spans {rect:?}, the available width is {width}"
         );
         assert!(h.query_by_label("Up 2").is_some(), "a tag names its text");
+    }
+
+    /// A row's title and sub line are cut with an ellipsis when they do not fit (B42); a short one is untouched.
+    #[test]
+    fn a_row_text_that_does_not_fit_is_cut_with_an_ellipsis() {
+        let seen = Arc::new(Mutex::new(None::<(String, String)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([300.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let font = egui::FontId::proportional(14.0);
+                    let whole = elided(ui, "Short", 500.0, &font);
+                    let cut = elided(
+                        ui,
+                        "A row title far too long for the little room this narrow window leaves",
+                        80.0,
+                        &font,
+                    );
+                    *seen.lock().unwrap() = Some((whole, cut));
+                })
+        };
+        h.run();
+        let (whole, cut) = seen.lock().unwrap().clone().expect("the texts were taken");
+        assert_eq!(whole, "Short");
+        let full = "A row title far too long for the little room this narrow window leaves";
+        assert!(cut.ends_with('…'), "{cut}");
+        assert!(cut.len() < full.len(), "{cut}");
+    }
+
+    /// A row's sub line is a label of its own only where the row asks for it, so a text another label already says
+    /// is not found twice (B24, B26).
+    #[test]
+    fn a_row_names_its_sub_line_only_when_asked() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 200.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                let row = |title, sub| Row {
+                    title,
+                    sub: Some(sub),
+                    selected: false,
+                };
+                row("Plain row", "A quiet sub line").show(ui, |_| {});
+                row("Named row", "A named sub line").show_named_sub(ui, |_| {});
+            });
+        h.run();
+        assert!(
+            h.query_by_label("A quiet sub line").is_none(),
+            "a plain row adds no label for its sub line"
+        );
+        assert!(
+            h.query_by_label("A named sub line").is_some(),
+            "a named row says its sub line"
+        );
+    }
+
+    /// The count at a section header's right end takes the width its digits need (B42).
+    #[test]
+    fn a_section_count_takes_the_width_its_digits_need() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Vec2)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let header = section_header_open(ui, "A section", Some(false)).rect;
+                    header_count(ui, &header, 1_234_567, &crate::theme::DARK);
+                    let digits = ui
+                        .painter()
+                        .layout_no_wrap(
+                            "1234567".to_owned(),
+                            egui::TextStyle::Body.resolve(ui.style()),
+                            egui::Color32::WHITE,
+                        )
+                        .size();
+                    *seen.lock().unwrap() = Some((header, digits));
+                })
+        };
+        h.run();
+        let (header, digits) = drawn(&seen);
+        let count = h.get_by_label("1234567").rect();
+        assert!(
+            count.width() >= digits.x - 0.5,
+            "the count {count:?} is narrower than its digits, {digits:?}"
+        );
+        let title = h
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "A SECTION" => {
+                    Some(clipped.shape.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .expect("the title is drawn");
+        assert!(
+            title.right() <= count.left(),
+            "the count {count:?} runs into the title {title:?}"
+        );
+        let fold = header.right() - sizes::SECTION_PADDING - sizes::FOLD_SIZE;
+        assert!(
+            count.right() <= fold,
+            "the count {count:?} runs into the fold button at {fold}"
+        );
+        assert!(
+            count.height() < 2.0 * digits.y,
+            "the digits stay on one line: {count:?}"
+        );
+    }
+
+    /// A long sub line stops where the row's trailing content begins, instead of running under it (B42).
+    #[test]
+    fn a_row_cuts_its_sub_line_before_the_trailing_content() {
+        const SUB: &str =
+            "/users/player/a/very/long/storage/folder/that/goes/on/and/on/instance/downloads";
+        let mut h = Harness::builder()
+            .with_size([420.0, 200.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                Row {
+                    title: "Download cache",
+                    sub: Some(SUB),
+                    selected: false,
+                }
+                .show_named_sub(ui, |ui| {
+                    small_button(ui, ButtonKind::Ghost, "Open folder");
+                });
+            });
+        h.run();
+        let sub = h.get_by_label(SUB).rect();
+        let button = h.get_by_role_and_label(egui::accesskit::Role::Button, "Open folder");
+        assert!(
+            sub.right() <= button.rect().left(),
+            "the sub line {sub:?} runs under the button {:?}",
+            button.rect()
+        );
+    }
+
+    /// Buttons that do not fit the action bar go on another row; none is cut off at the left (C2).
+    #[test]
+    fn the_action_bar_keeps_every_button_inside_a_640_point_window() {
+        const LABELS: [&str; 4] = [
+            "Install every missing mod",
+            "Enable all for the hardcore profile",
+            "Open the next ten download pages",
+            "Export this profile as a collection",
+        ];
+        let mut h = Harness::builder()
+            .with_size([640.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                let area = ui.max_rect();
+                action_bar(ui, area, &crate::theme::DARK, |ui| {
+                    for (i, label) in LABELS.iter().enumerate() {
+                        // The second one is disabled: it is drawn in a scope of its own.
+                        bar_button(ui, i != 1, ButtonKind::Ghost, None, label);
+                    }
+                });
+            });
+        h.run();
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 400.0));
+        let rects: Vec<egui::Rect> = LABELS.iter().map(|l| h.get_by_label(l).rect()).collect();
+        for (i, rect) in rects.iter().enumerate() {
+            assert!(
+                window.contains_rect(*rect),
+                "{} is cut off: {rect:?}",
+                LABELS[i]
+            );
+            for other in &rects[i + 1..] {
+                assert!(
+                    !rect.shrink(0.5).intersects(*other),
+                    "{rect:?} lies over {other:?}"
+                );
+            }
+        }
+    }
+
+    /// Answers every command with an empty document.
+    struct Empty;
+
+    impl raul_ui_service::Exec for Empty {
+        fn run(&self, _: &[String]) -> Result<raul_ui_service::Output, String> {
+            Ok(raul_ui_service::Output {
+                code: Some(0),
+                stdout: "{}".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    /// The window of a page's fixture, 640 points wide.
+    fn narrow_window(fixture: crate::pages::Fixture) -> Harness<'static, crate::shell::App> {
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(Arc::new(Empty)).scripted(&["config-list", "config-get"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([640.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        h
+    }
+
+    /// The buttons of the action bar's height whose label holds one of `wanted`, each asserted inside the window.
+    fn assert_bar_buttons_inside(h: &Harness<'static, crate::shell::App>, wanted: &[&str]) {
+        for label in wanted {
+            let found: Vec<egui::Rect> = h
+                .query_all_by_label_contains(label)
+                .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+                .map(|n| n.rect())
+                .filter(|r| (r.height() - sizes::ACTION_BAR_BUTTON).abs() < 0.5)
+                .collect();
+            assert!(!found.is_empty(), "no action bar button says {label}");
+            for rect in found {
+                assert!(
+                    rect.left() >= 0.0 && rect.right() <= 640.0 && rect.bottom() <= 800.0,
+                    "{label} is cut off: {rect:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_action_bar_of_a_collection_and_of_the_ttw_flow_fits_a_640_point_window() {
+        let mut collection = crate::pages::mod_lists::fixtures()
+            .into_iter()
+            .find(|f| f.name == "plan")
+            .expect("the plan of a collection");
+        collection.shell.active_profile = "Hardcore survival with every addon".to_owned();
+        let h = narrow_window(collection);
+        assert_bar_buttons_inside(&h, &["Enable all for Hardcore", "Open next"]);
+
+        let ttw = crate::pages::ttw::fixtures()
+            .into_iter()
+            .find(|f| f.name == "check-failed")
+            .expect("the failed check of the TTW flow");
+        let h = narrow_window(ttw);
+        assert_bar_buttons_inside(&h, &["Install", "Check again", "Back", "Close"]);
     }
 }

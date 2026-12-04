@@ -72,7 +72,7 @@ crate::texts!(TEXTS {
     STOP_WATCH = "Stop watching";
     STATUS_WAITING = "Waiting for the file";
     GET_NOTE = "Download the TTW installer file. The Toolbox picks it up from your Downloads folder when it arrives.";
-    FALLOUT3_HELP = "TTW needs Fallout 3 GOTY installed. Steam and GOG copies both work.";
+    FALLOUT3_HELP = "TTW requires Fallout 3 GOTY installed. Steam and GOG copies both work.";
     STATUS_FOUND = "Found";
     STATUS_NOT_FOUND = "Not found";
     STATUS_NOT_SET = "Not set";
@@ -105,6 +105,9 @@ crate::texts!(TEXTS {
     SPACE_ENOUGH = "{need} GB of {free} GB free";
     SPACE_SHORT = "{need} GB, only {free} GB free";
     SPACE_UNKNOWN = "The free space could not be read. Make sure {need} GB are free.";
+    FREE_SPACE = "Free up space…";
+    CHANGE_STORAGE = "Change storage";
+    REFRESH_FAILED = "The sources could not be read again; what is shown may be out of date.";
     CHECKING = "Checking the files";
     CHECK_AGAIN = "Check again";
     BACK = "Back";
@@ -224,12 +227,19 @@ pub struct Ttw {
     edit: Option<(Key, String)>,
     /// The Fallout 3 folder being saved.
     saving_fallout3: Option<String>,
-    /// The search for the Fallout 3 folder (`raul detect`) runs.
+    /// The search for the package (`raul detect`) runs.
     looking_fallout3: bool,
     /// The search for the Fallout 3 folder ended with nothing.
     fallout3_missing: bool,
     /// Why the Fallout 3 folder was not found or not saved.
     fallout3_failed: Option<String>,
+    /// Why the sources could not be read again; the flow keeps the ones it has.
+    refresh_failed: Option<String>,
+    /// The folder the search for the package looks in, kept for the answer of a search thread that is gone.
+    searching_in: Option<PathBuf>,
+    /// Whether the flow was drawn since the shell last called [`Page::background`], so the watch of the Downloads
+    /// folder stops when the flow is left.
+    drawn: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,7 +315,11 @@ impl Ttw {
                 self.state.loading();
                 Ok(())
             }
-            Job::Refresh | Job::Mods => Ok(()),
+            Job::Refresh => {
+                self.refresh_failed = None;
+                Ok(())
+            }
+            Job::Mods => Ok(()),
             Job::Detect => {
                 self.looking_fallout3 = true;
                 self.fallout3_missing = false;
@@ -349,8 +363,13 @@ impl Ttw {
                         self.state.sources_failed(e.what.to_owned());
                         Ok(())
                     }
-                    // The flow keeps the sources it has, and the result it shows.
-                    Job::Refresh | Job::Mods => Ok(()),
+                    // A refresh that cannot start says so too; the flow keeps the sources it has. The mod list
+                    // read is a background check and stays silent.
+                    Job::Refresh => {
+                        self.refresh_failed = Some(e.what.to_owned());
+                        Ok(())
+                    }
+                    Job::Mods => Ok(()),
                     Job::Detect | Job::SaveFallout3 => {
                         self.looking_fallout3 = false;
                         self.fallout3_failed = Some(e.what.to_owned());
@@ -390,6 +409,7 @@ impl Ttw {
         let folders = self.search_folders(folder.clone(), home);
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = cx.repaint.clone();
+        self.searching_in = Some(folder.clone());
         std::thread::spawn(move || {
             let found = download::find(&folders);
             let _ = tx.send((folder, found));
@@ -453,28 +473,41 @@ impl Ttw {
     }
 
     /// Takes in a package the watch found: it is offered as the one found and saved at once, as if the user had
-    /// pressed "Use this file".
+    /// pressed "Use this file". A watch thread that is gone (it died) is not waited for either (B38's rule).
     fn take_watch(&mut self, cx: &mut PageCx<'_>) {
         let Some(watch) = &self.watch else {
             return;
         };
-        if let Ok(answer) = watch.found.try_recv() {
-            self.watch = None;
-            let info = answer;
-            let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
-            self.state.searched_package(&folder, Some(&info));
-            self.use_found(cx);
+        match watch.found.try_recv() {
+            Ok(answer) => {
+                self.watch = None;
+                let info = answer;
+                let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
+                self.state.searched_package(&folder, Some(&info));
+                self.use_found(cx);
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.watch = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
     }
 
-    /// Takes in the answer of the search, once it is there.
+    /// Takes in the answer of the search, once it is there. A search thread that ended without an answer (it died)
+    /// counts as nothing found, so the row does not stay "Looking…" for the rest of the session.
     fn take_search(&mut self) {
         let Some(rx) = &self.search else {
             return;
         };
-        if let Ok((folder, found)) = rx.try_recv() {
-            self.state.searched_package(&folder, found.as_ref());
-            self.search = None;
+        match rx.try_recv() {
+            Ok((folder, found)) => {
+                self.state.searched_package(&folder, found.as_ref());
+                self.search = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let folder = self.searching_in.take().unwrap_or_default();
+                self.state.searched_package(&folder, None);
+                self.search = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
     }
 
@@ -537,6 +570,8 @@ impl Ttw {
         self.looking_fallout3 = false;
         self.fallout3_missing = false;
         self.fallout3_failed = None;
+        self.refresh_failed = None;
+        self.searching_in = None;
         self.visits.loaded = false;
     }
 
@@ -564,14 +599,18 @@ impl Ttw {
             let _ = match job {
                 Job::Sources => {
                     match read_config(&result) {
-                        Ok(c) => self.state.sources_read(Sources::of(&c)),
+                        Ok(c) => {
+                            self.refresh_failed = None;
+                            self.state.sources_read(Sources::of(&c));
+                        }
                         Err(why) => self.state.sources_failed(why),
                     }
                     Ok(())
                 }
                 Job::Refresh => {
-                    if let Ok(c) = read_config(&result) {
-                        self.state.refreshed(Sources::of(&c));
+                    match read_config(&result) {
+                        Ok(c) => self.state.refreshed(Sources::of(&c)),
+                        Err(why) => self.refresh_failed = Some(why),
                     }
                     Ok(())
                 }
@@ -967,7 +1006,7 @@ impl Ttw {
     }
 
     /// Step 3: three rows before the install (space, time, where it lands), the progress while it runs.
-    fn install_step(&self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+    fn install_step(&mut self, ui: &mut egui::Ui, t: &Tokens, instance: &str, cx: &mut PageCx<'_>) {
         if matches!(
             self.state.wizard.flow.step(),
             FlowStep::Applying | FlowStep::Cancelling
@@ -1004,9 +1043,8 @@ impl Ttw {
                 ui.label(RichText::new(value).color(t.text.color()));
             });
         }
-        let _ = instance;
         if short {
-            crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |_| ());
+            space_notice(ui, t, instance, cx);
         }
     }
 
@@ -1043,7 +1081,8 @@ impl Ttw {
         } else {
             format!("{} {line}", phase_words(&p.phase))
         };
-        crate::blocks::working_card(ui, t, &what, Some(Some(p.fraction().unwrap_or(0.0))));
+        // A phase without a total has no share to show: the bar slides.
+        crate::blocks::working_card(ui, t, &what, Some(p.fraction()));
     }
 
     /// Whole minutes the install still needs, from the time it took so far; none before it has run a while.
@@ -1056,6 +1095,11 @@ impl Ttw {
     fn buttons(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         if self.state.instance.is_none() || self.state.sources.ready().is_none() {
+            // The flow shows before its sources are read, and when they cannot be read: Close is there from the
+            // start, so the flow is never without a way out.
+            if widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::X), CLOSE).clicked() {
+                cx.shell.go_to = Some(View::Page(PageId::Mods));
+            }
             return;
         }
         let flow = self.state.wizard.flow.step();
@@ -1179,8 +1223,18 @@ impl Page for Ttw {
         self.buttons(ui, cx);
     }
 
+    fn background(&mut self, _cx: &mut PageCx<'_>) {
+        // The watch of the Downloads folder only runs while the flow is on the screen: another page stops it, and
+        // coming back offers the watch again. The shell calls this before it draws the open page, so a flow that
+        // was not drawn since the last call has been left.
+        if !std::mem::take(&mut self.drawn) {
+            self.watch = None;
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        self.drawn = true;
         let back = self.visits.returned(ui.ctx());
         self.take_search();
         self.take_watch(cx);
@@ -1241,8 +1295,18 @@ impl Page for Ttw {
         match self.state.step {
             Step::Fallout3 => self.fallout3_step(ui, &t, cx, &sources),
             Step::TtwFile => self.ttw_file_step(ui, &t, cx, &sources),
-            Step::Install => self.install_step(ui, &t, &instance),
+            Step::Install => self.install_step(ui, &t, &instance, cx),
             Step::Done => self.done_step(ui, &t, &instance),
+        }
+        // A re-read of the sources that failed left the ones shown in place; say so, or the old values look fresh.
+        if let Some(why) = &self.refresh_failed {
+            ui.add_space(8.0);
+            ui.add(
+                egui::Label::new(RichText::new(REFRESH_FAILED).color(t.warn.color()))
+                    .wrap()
+                    .selectable(true),
+            )
+            .on_hover_text(why.clone());
         }
     }
 
@@ -1252,6 +1316,37 @@ impl Page for Ttw {
 
     fn errors(&self) -> &'static [ErrorText] {
         ERRORS
+    }
+}
+
+/// The least width at which the low-space notice has its buttons beside its words; below it they go under them.
+const NOTICE_SIDE_BY_SIDE: f32 = 560.0;
+
+/// The notice that there is not enough space, with the demo's two ways out. No `raul` command cleans the download
+/// cache (ADR-0003), so "Free up space…" opens the folder that keeps the downloaded archives.
+fn space_notice(ui: &mut egui::Ui, t: &Tokens, instance: &str, cx: &mut PageCx<'_>) {
+    let button = |ui: &mut egui::Ui, label: &str| {
+        widgets::small_button(ui, ButtonKind::Secondary, label).clicked()
+    };
+    let (mut free, mut storage) = (false, false);
+    if ui.available_width() >= NOTICE_SIDE_BY_SIDE {
+        crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |ui| {
+            // Laid out right to left.
+            storage = button(ui, CHANGE_STORAGE);
+            free = button(ui, FREE_SPACE);
+        });
+    } else {
+        crate::blocks::notice_card(ui, t, Mark::Problem, SPACE_TITLE, SPACE_BODY, |_| ());
+        ui.horizontal_wrapped(|ui| {
+            free = button(ui, FREE_SPACE);
+            storage = button(ui, CHANGE_STORAGE);
+        });
+    }
+    if free {
+        super::bug_report::open_folder(ui.ctx(), &super::settings::download_cache(instance));
+    }
+    if storage {
+        cx.shell.go_to = Some(View::Page(PageId::Settings));
     }
 }
 
@@ -2466,6 +2561,252 @@ mod tests {
             "it says where it looked"
         );
         let _ = std::fs::remove_dir_all(&empty);
+    }
+
+    #[test]
+    fn the_action_bar_has_a_close_before_the_sources_are_there() {
+        use egui_kittest::kittest::Queryable;
+        for name in ["loading", "unreadable"] {
+            let page = fixtures()
+                .into_iter()
+                .find(|f| f.name == name)
+                .unwrap_or_else(|| panic!("the {name} fixture"));
+            let mut h = harness(page, std::sync::Arc::new(Recording::default()));
+            // Fixed frames: the loading state's spinner turns for as long as it shows, as the demo's `.spin`, so
+            // the window never settles.
+            h.run_steps(4);
+            assert!(
+                h.query_by_label(CLOSE).is_some(),
+                "{name}: the flow has a way out"
+            );
+        }
+    }
+
+    #[test]
+    fn a_search_that_ends_without_an_answer_is_not_looked_for_forever() {
+        let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
+        let (tx, rx) = std::sync::mpsc::channel::<(PathBuf, Option<PackageInfo>)>();
+        drop(tx);
+        page.search = Some(rx);
+        page.searching_in = Some(PathBuf::from(DOWNLOADS));
+        page.take_search();
+        assert_eq!(
+            page.state.found,
+            Found::NotFound {
+                folder: DOWNLOADS.to_owned()
+            },
+            "a search thread that died counts as nothing found"
+        );
+        assert!(page.search.is_none());
+    }
+
+    /// A watch whose thread is gone (it died) is not waited for either: the row stops saying the folder is watched
+    /// (B38's rule, for the watch).
+    #[test]
+    fn a_watch_that_ends_without_an_answer_is_not_waited_for_forever() {
+        let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
+        let (tx, rx) = std::sync::mpsc::channel::<PackageInfo>();
+        drop(tx);
+        page.watch = Some(Watch {
+            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            found: rx,
+        });
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Recording::default()));
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.take_watch(&mut cx);
+        assert!(page.watch.is_none(), "the dead watch is dropped");
+        assert!(
+            !page.state.busy(),
+            "nothing is on its way, so the row is not waiting"
+        );
+    }
+
+    #[test]
+    fn a_failed_refresh_of_the_sources_says_so_and_keeps_the_old_ones() {
+        struct Failing;
+        impl raul_ui_service::Exec for Failing {
+            fn run(&self, _: &[String]) -> Result<Output, String> {
+                Err("no raul".into())
+            }
+        }
+        let mut jobs =
+            crate::jobs::Jobs::new(std::sync::Arc::new(Failing)).scripted(&["config-list"]);
+        let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), Some(PACKAGE))));
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            page.run(&mut cx, Job::Refresh);
+        }
+        assert!(jobs.wait_all(std::time::Duration::from_millis(500)));
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            page.take_answers(&mut cx);
+        }
+        assert_eq!(
+            page.state
+                .sources
+                .ready()
+                .and_then(|s| s.package.as_deref()),
+            Some(PACKAGE),
+            "the flow keeps the sources it has"
+        );
+        assert_eq!(page.state.step, Step::TtwFile);
+        assert!(page.refresh_failed.is_some(), "the failure is remembered");
+    }
+
+    #[test]
+    fn the_low_space_notice_offers_to_change_the_storage_folder() {
+        use egui_kittest::kittest::Queryable;
+        let page = fixtures()
+            .into_iter()
+            .find(|f| f.name == "install-space-short")
+            .expect("the short-space fixture");
+        let mut h = harness(page, std::sync::Arc::new(Recording::default()));
+        h.run_steps(20);
+        h.get_by_label(SPACE_TITLE);
+        h.get_by_label(CHANGE_STORAGE).click();
+        h.run_steps(4);
+        assert_eq!(
+            h.state_mut().view(),
+            View::Page(PageId::Settings),
+            "the notice leads to the storage folder"
+        );
+    }
+
+    /// A phase without a total slides the bar; one with a total fills it (B25).
+    #[test]
+    fn a_phase_without_a_total_shows_a_sliding_bar() {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        for (total, known) in [(None, false), (Some(10), true)] {
+            let mut h = harness(
+                Fixture {
+                    page: Box::new(Ttw::with(installing(5, total))),
+                    ..fixture("fallout3-missing", State::default())
+                },
+                std::sync::Arc::new(Recording::default()),
+            );
+            // Fixed frames: the sliding bar asks for frames for as long as it shows.
+            h.run_steps(4);
+            let bar = h.get_by_role(eframe::egui::accesskit::Role::ProgressIndicator);
+            assert_eq!(
+                bar.accesskit_node().numeric_value().is_some(),
+                known,
+                "total {total:?}"
+            );
+        }
+    }
+
+    /// The low-space notice has both of the demo's buttons; "Free up space…" opens the download cache (B28).
+    #[test]
+    fn the_low_space_notice_offers_to_free_up_space() {
+        use egui_kittest::kittest::Queryable;
+        let page = fixtures()
+            .into_iter()
+            .find(|f| f.name == "install-space-short")
+            .expect("the short-space fixture");
+        let mut h = harness(page, std::sync::Arc::new(Recording::default()));
+        h.run_steps(20);
+        let free = h.get_by_label(FREE_SPACE).rect();
+        let storage = h.get_by_label(CHANGE_STORAGE).rect();
+        assert!(free.right() <= storage.left(), "in the demo's order");
+        h.get_by_label(FREE_SPACE).click();
+        h.step();
+        let opened = h
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                eframe::egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            });
+        assert_eq!(opened, Some(format!("file://{INSTANCE}/downloads")));
+    }
+
+    /// The watch ends in [`Page::background`] as soon as the flow was not drawn since the last call (B36).
+    #[test]
+    fn the_watch_stops_in_the_background_once_the_flow_is_not_drawn() {
+        let mut page = Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)));
+        let (_tx, rx) = std::sync::mpsc::channel::<PackageInfo>();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        page.watch = Some(Watch {
+            stop: stop.clone(),
+            found: rx,
+        });
+        page.drawn = true;
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Recording::default()));
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.background(&mut cx);
+        assert!(page.watch.is_some(), "the flow is on the screen");
+        page.background(&mut cx);
+        assert!(page.watch.is_none(), "the flow was left");
+        assert!(
+            stop.load(std::sync::atomic::Ordering::SeqCst),
+            "the thread that polls the folder is told to end"
+        );
+    }
+
+    #[test]
+    fn leaving_the_flow_stops_the_watch_of_the_downloads_folder() {
+        use egui_kittest::kittest::Queryable;
+        let (downloads, exec) = fake_downloads("leave");
+        let _ = std::fs::remove_dir_all(downloads.join("unpacked"));
+        let mut h = harness(
+            Fixture {
+                page: Box::new(
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
+                        .looking_in(downloads.clone()),
+                ),
+                ..fixture("fallout3-missing", State::default())
+            },
+            exec,
+        );
+        h.run();
+        h.get_by_label(WATCH).click();
+        h.run_steps(2);
+        assert!(h.query_by_label(STATUS_WAITING).is_some(), "the watch runs");
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(6);
+        h.state_mut().open(View::Flow(Flow::Ttw));
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(STATUS_WAITING).is_none(),
+            "the watch stopped while another page was shown"
+        );
+        assert!(h.query_by_label(STATUS_NOT_FOUND).is_some());
+        let _ = std::fs::remove_dir_all(&downloads);
     }
 }
 
