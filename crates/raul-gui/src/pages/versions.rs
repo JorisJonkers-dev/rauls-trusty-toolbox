@@ -9,6 +9,7 @@
 //! click.
 
 use super::home::Mark;
+use super::load_order::section_words;
 use super::settings::{
     Pending, WAITING, error_block, failure_of, start, waiting, without_command_hints,
 };
@@ -171,8 +172,10 @@ pub struct Versions {
     running: Option<JobId>,
     /// The Toolbox change under way, as the job reports it.
     toolbox: Pace,
-    /// The engine and LOOT changes under way.
+    /// The engine, LOOT and build changes under way.
     under: Under,
+    /// The kept build the build change under way is about: its row shows the change.
+    changing_build: Option<String>,
     /// The header's status and the time since the check, computed once a frame for [`Page::state_parts`].
     header: Vec<(String, Option<Tone>)>,
 }
@@ -194,13 +197,15 @@ enum Pace {
     Running(Option<f32>),
 }
 
-/// The engine and LOOT changes under way. They run through the parts source, which reports no progress yet.
+/// The engine, LOOT and build changes under way. They run through the parts source, which reports no progress yet.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Under {
     /// The engine change.
     engine: Pace,
     /// The LOOT rules change.
     loot: Pace,
+    /// The change to a kept build: using or removing it.
+    build: Pace,
 }
 
 /// One change to a part, run before the parts are read again, on a thread of its own.
@@ -227,18 +232,30 @@ impl Change {
         }
     }
 
-    /// The pace the page shows while it runs: the engine, the LOOT rules, or neither for a build.
+    /// The pace the page shows while it runs: the engine, the LOOT rules or a build.
     fn pace(&self) -> Under {
+        let running = Pace::Running(None);
         match self {
             Self::Engine(_) => Under {
-                engine: Pace::Running(None),
-                loot: Pace::Idle,
+                engine: running,
+                ..Under::default()
             },
             Self::Loot => Under {
-                engine: Pace::Idle,
-                loot: Pace::Running(None),
+                loot: running,
+                ..Under::default()
             },
-            Self::UseBuild(_) | Self::RemoveBuild(_) => Under::default(),
+            Self::UseBuild(_) | Self::RemoveBuild(_) => Under {
+                build: running,
+                ..Under::default()
+            },
+        }
+    }
+
+    /// The kept build the change is about, when it is about one.
+    fn build(&self) -> Option<&str> {
+        match self {
+            Self::UseBuild(version) | Self::RemoveBuild(version) => Some(version),
+            Self::Engine(_) | Self::Loot => None,
         }
     }
 }
@@ -344,6 +361,7 @@ impl Versions {
         let (tx, rx) = channel();
         self.parts_error = None;
         self.under = change.pace();
+        self.changing_build = change.build().map(str::to_owned);
         self.reading = Some(rx);
         let _ = std::thread::spawn(move || {
             let done = change.run(source.as_ref());
@@ -364,6 +382,7 @@ impl Versions {
         };
         self.reading = None;
         self.under = Under::default();
+        self.changing_build = None;
         let (change, parts) = answer;
         if let Some((change, done)) = change {
             match done {
@@ -647,8 +666,15 @@ impl Page for Versions {
         }
         // Right to left: the primary action is rightmost, Check again sits left of it.
         if let Some((label, _)) = self.primary() {
-            let clicked =
-                widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), &label).clicked();
+            // While a part is read or changed the engine update cannot start: the button waits, rather than take a
+            // press and drop it.
+            let ready = self.reading.is_none() || !self.engine_due();
+            let clicked = ui
+                .add_enabled_ui(ready, |ui| {
+                    widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), &label)
+                })
+                .inner
+                .clicked();
             if clicked {
                 self.do_primary(cx);
             }
@@ -1029,6 +1055,7 @@ impl Versions {
         let open = self.open == Some(Part::Toolbox);
         let engine_open = self.open == Some(Part::Engine);
         let parts_error = self.parts_error.clone();
+        let idle = self.reading.is_none();
         let mut toggle = [false, false];
         let mut update = false;
         let mut back = false;
@@ -1061,7 +1088,7 @@ impl Versions {
                 toggle[0] = true;
             }
             if let Some(e) = &engine {
-                let (press, clicked) = engine_row(ui, &t, e, busy, engine_open);
+                let (press, clicked) = engine_row(ui, &t, e, busy, idle, engine_open);
                 engine_update = press;
                 toggle[1] = clicked;
             }
@@ -1132,6 +1159,8 @@ impl Versions {
             Fetch::Failed(why) => Some(without_command_hints(why)),
             _ => None,
         };
+        // A press while a part is read or changed could start nothing: the buttons wait for the answer.
+        let idle = self.reading.is_none();
         let Some(report) = report else {
             let mut retry = false;
             if let Some(why) = failed {
@@ -1144,6 +1173,9 @@ impl Versions {
                         selected: false,
                     }
                     .show(ui, |ui| {
+                        if !idle {
+                            ui.disable();
+                        }
                         retry = widgets::small_button_icon(
                             ui,
                             ButtonKind::Secondary,
@@ -1165,6 +1197,10 @@ impl Versions {
             return;
         };
         let builds_open = self.builds_open;
+        let changing = self
+            .changing_build
+            .clone()
+            .filter(|_| self.under.build != Pace::Idle);
         let mut toggle_builds = false;
         widgets::card(ui, |ui| {
             let count = report.builds.len().to_string();
@@ -1182,6 +1218,12 @@ impl Versions {
                         if *build == report.engine.version {
                             widgets::status_text(ui, Tone::Ok, IN_USE);
                             return;
+                        }
+                        if changing.as_ref() == Some(build) {
+                            widgets::progress_sized(ui, 80.0, None, Tone::Accent);
+                        }
+                        if !idle {
+                            ui.disable();
                         }
                         if widgets::small_button(ui, ButtonKind::Quiet, REMOVE_BUILD).clicked() {
                             remove_build = Some(build.clone());
@@ -1219,6 +1261,9 @@ impl Versions {
                     widgets::progress_sized(ui, 140.0, f, Tone::Accent);
                 }
                 Pace::Idle => {
+                    if !idle {
+                        ui.disable();
+                    }
                     update_loot = widgets::small_button_icon(
                         ui,
                         ButtonKind::Ghost,
@@ -1359,29 +1404,8 @@ fn section_with(
     trailing: &str,
 ) -> egui::Response {
     let response = widgets::section_header_open(ui, title, open);
-    let right = response.rect.right()
-        - widgets::sizes::SECTION_PADDING
-        - if open.is_some() {
-            widgets::sizes::FOLD_SIZE + 12.0
-        } else {
-            0.0
-        };
-    let t = crate::theme::display(ui.ctx()).tokens();
-    // A label, not paint, so the words are read out and can be found like any other label.
     let font = egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE);
-    let color = t.muted.color();
-    let size = ui
-        .painter()
-        .layout_no_wrap(trailing.to_owned(), font.clone(), color)
-        .size();
-    let rect = egui::Rect::from_min_size(
-        egui::pos2(right - size.x, response.rect.center().y - size.y / 2.0),
-        size,
-    );
-    ui.put(
-        rect,
-        egui::Label::new(RichText::new(trailing).font(font).color(color)).selectable(false),
-    );
+    section_words(ui, response.rect, title, open.is_some(), trailing, font);
     response
 }
 
@@ -1402,13 +1426,14 @@ fn part_header(
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), trailing);
 }
 
-/// The engine row: its version and the update out for it, with the press that installs it. Returns the press and
-/// whether the row was clicked (its list opens).
+/// The engine row: its version and the update out for it, with the press that installs it, which waits unless the
+/// parts are `idle`. Returns the press and whether the row was clicked (its list opens).
 fn engine_row(
     ui: &mut egui::Ui,
     t: &Tokens,
     e: &EngineLine,
     busy: bool,
+    idle: bool,
     open: bool,
 ) -> (Option<String>, bool) {
     let mut engine_update = None;
@@ -1433,13 +1458,17 @@ fn engine_row(
                 ui.label(RichText::new(line).monospace().color(t.muted.color()));
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
-                    let pressed = widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Secondary,
-                        Some(Icon::Dl),
-                        &label,
-                    )
-                    .clicked();
+                    let pressed = ui
+                        .add_enabled_ui(idle, |ui| {
+                            widgets::small_button_icon(
+                                ui,
+                                ButtonKind::Secondary,
+                                Some(Icon::Dl),
+                                &label,
+                            )
+                        })
+                        .inner
+                        .clicked();
                     if pressed {
                         engine_update = Some(up.clone());
                     }
@@ -1513,8 +1542,8 @@ fn note_lines(ui: &mut egui::Ui, t: &Tokens, lines: &[raul_ui_service::parts::No
 
 /// A status card (`.banner`): a round mark, a semibold title with a muted line under it, an optional progress bar
 /// and content at the right end. `progress` is None for no bar, `Some(None)` for a bar that moves, and a fraction
-/// for a bar that shows how far it has come. The words keep the left of the banner and the right end is left for
-/// what `trailing` draws, so nothing is drawn over them.
+/// for a bar that shows how far it has come. The words keep the left of the banner, up to what `trailing` took at
+/// the right end, so nothing is drawn over them.
 #[allow(clippy::option_option)]
 fn banner(
     ui: &mut egui::Ui,
@@ -1525,22 +1554,29 @@ fn banner(
     progress: Option<Option<f32>>,
     trailing: impl FnOnce(&mut egui::Ui),
 ) {
-    /// The width the right end of a banner keeps for what it draws.
-    const TRAILING: f32 = 200.0;
+    /// The gap between the parts of a banner.
+    const GAP: f32 = 14.0;
     widgets::card(ui, |ui| {
         let mut full = ui.available_rect_before_wrap();
         full.max.y = full.min.y + 40.0;
+        // The right end is drawn first, so its width is known when the words are laid out. It is a child of its own
+        // that takes no room: a centred layout inside the row would make the banner far taller than its words and
+        // push the cards under it out of the window.
+        let mut right = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(full)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        trailing(&mut right);
+        let taken = match right.min_rect().width() {
+            w if w > 0.0 => w + GAP,
+            _ => 0.0,
+        };
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
+            ui.spacing_mut().item_spacing.x = GAP;
             crate::blocks::tile(ui, t, mark);
             ui.vertical(|ui| {
-                // The words keep the left of the banner, and the right end is left for what `trailing` draws.
-                let available = ui.available_width();
-                let width = if available > TRAILING + 160.0 {
-                    available - TRAILING
-                } else {
-                    available
-                };
+                let width = (ui.available_width() - taken).max(0.0);
                 ui.set_max_width(width);
                 if progress.is_some() {
                     ui.set_width(width);
@@ -1557,14 +1593,6 @@ fn banner(
                 }
             });
         });
-        // The right end is a child of its own that takes no room: a centred layout inside the row would make the
-        // banner far taller than its words and push the cards under it out of the window.
-        let mut right = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(full)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        trailing(&mut right);
     });
 }
 
@@ -2789,6 +2817,152 @@ mod tests {
             next.top() - words.bottom() < 80.0,
             "the Toolbox card follows the banner: {words:?} then {next:?}"
         );
+    }
+
+    #[test]
+    fn a_banners_words_stop_before_its_trailing_button_in_a_narrow_window() {
+        let title = "A synthetic title long enough to reach the right end of a narrow banner";
+        let sub = "A synthetic second line that is long enough to reach the right end of it too";
+        let mut h = Harness::builder()
+            .with_size([420.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                let t = crate::theme::DARK;
+                banner(ui, &t, Mark::Info, title, Some(sub), None, |ui| {
+                    let _ = widgets::small_button(ui, ButtonKind::Secondary, "Open the list");
+                });
+            });
+        h.run();
+        let button = h.get_by_label("Open the list").rect();
+        for words in [title, sub] {
+            let words = h.get_by_label(words).rect();
+            assert!(
+                words.right() <= button.left(),
+                "the words {words:?} run under the button {button:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_section_count_keeps_clear_of_its_title_and_fold_button_in_a_narrow_card() {
+        use crate::widgets::sizes;
+        let count = LOOT_UPDATED.replace("{days}", "12");
+        let header = Arc::new(Mutex::new(egui::Rect::NOTHING));
+        let mut h = {
+            let (count, header) = (count.clone(), header.clone());
+            Harness::builder()
+                .with_size([340.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    *header.lock().unwrap() =
+                        section_with(ui, SECTION_LOOT, Some(false), &count).rect;
+                })
+        };
+        h.run();
+        let header = *header.lock().unwrap();
+        let font = egui::FontId::new(
+            sizes::SECTION_TITLE_SIZE,
+            egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
+        );
+        let title = h.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(SECTION_LOOT.to_uppercase(), font, egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        let title_end = header.left()
+            + sizes::SECTION_PADDING_LEFT
+            + sizes::SECTION_BAR_WIDTH
+            + sizes::SECTION_BAR_GAP
+            + title;
+        let words = h.get_by_label(&count).rect();
+        assert!(
+            words.left() >= title_end,
+            "the count {words:?} runs into the title, which ends at {title_end}"
+        );
+        assert!(
+            words.right() <= header.right() - sizes::SECTION_PADDING - sizes::FOLD_SIZE,
+            "the count {words:?} runs into the fold button of {header:?}"
+        );
+    }
+
+    #[test]
+    fn update_all_with_only_the_engine_out_starts_the_engine_update() {
+        let fake = Arc::new(FakeParts::demo());
+        let mut page = checked_page(fake.clone());
+        page.state.update = Update::Checked {
+            raul: "0.5.0".into(),
+            newer: None,
+        };
+        assert_eq!(page.state.next_step(), None, "the Toolbox has no step");
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        h.get_by_label(UPDATE_ALL).click();
+        wait_for_part_call(&mut h, || fake.calls(), "update-engine 0.25.0");
+        assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
+    }
+
+    /// Whether the one button labelled `label` cannot be pressed.
+    fn disabled(h: &Harness<'static, App>, label: &str) -> bool {
+        h.get_by_label(label).accesskit_node().is_disabled()
+    }
+
+    /// Runs frames until no progress bar is left on screen: the change has answered.
+    fn wait_for_the_change_to_end(h: &mut Harness<'static, App>) {
+        for _ in 0..200 {
+            h.run_steps(2);
+            if h.query_by_role(egui::accesskit::Role::ProgressIndicator)
+                .is_none()
+            {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the change never ended");
+    }
+
+    #[test]
+    fn a_slow_use_of_a_build_shows_it_runs_and_takes_no_second_press() {
+        let slow = Arc::new(Slow::new(Duration::from_millis(500)));
+        let mut h = page_harness(checked_page(slow.clone()));
+        h.run_steps(4);
+        h.get_by_label(SECTION_BUILDS).click();
+        h.run_steps(4);
+        assert!(!disabled(&h, USE_BUILD));
+        h.get_by_label(USE_BUILD).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_role(egui::accesskit::Role::ProgressIndicator)
+                .is_some(),
+            "the build's row shows the change runs"
+        );
+        let engine = UPDATE_TO.replace("{version}", "0.25.0");
+        for label in [USE_BUILD, REMOVE_BUILD, UPDATE_LOOT, UPDATE_ALL, &engine] {
+            assert!(disabled(&h, label), "{label} waits for the change");
+        }
+        h.get_by_label(USE_BUILD).click();
+        h.get_by_label(REMOVE_BUILD).click();
+        h.run_steps(2);
+        wait_for_the_change_to_end(&mut h);
+        assert_eq!(slow.calls(), ["use-build 0.23.0"], "one press, one call");
+        assert!(!disabled(&h, USE_BUILD), "the answer landed");
+    }
+
+    #[test]
+    fn a_slow_removal_of_a_build_shows_it_runs() {
+        let slow = Arc::new(Slow::new(Duration::from_millis(500)));
+        let mut h = page_harness(checked_page(slow.clone()));
+        h.run_steps(4);
+        h.get_by_label(SECTION_BUILDS).click();
+        h.run_steps(4);
+        h.get_by_label(REMOVE_BUILD).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_role(egui::accesskit::Role::ProgressIndicator)
+                .is_some()
+        );
+        assert!(disabled(&h, REMOVE_BUILD));
+        wait_for_the_change_to_end(&mut h);
+        assert_eq!(slow.calls(), ["remove-build 0.23.0"]);
     }
 
     #[test]

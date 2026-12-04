@@ -445,13 +445,9 @@ impl LoadOrder {
         }
         widgets::card(ui, |ui| {
             let head = widgets::section_header_open(ui, title, Some(*open));
-            ui.painter().text(
-                egui::pos2(head.rect.right() - 52.0, head.rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                ALWAYS_ON.replace("{n}", &rows.len().to_string()),
-                egui::FontId::proportional(crate::theme::base(ui.ctx())),
-                t.muted.color(),
-            );
+            let count = ALWAYS_ON.replace("{n}", &rows.len().to_string());
+            let font = egui::FontId::proportional(crate::theme::base(ui.ctx()));
+            section_words(ui, head.rect, title, true, &count, font);
             if head.clicked() {
                 *open = !*open;
             }
@@ -489,30 +485,26 @@ impl LoadOrder {
         let out_of_order = self.state.out_of_order();
         // The filter row counts what this card lists: the Profile's own plugins without the game's and TTW's, and
         // during a preview the ones the sort moves, as the demo's "All N" and "Moved N" do.
-        let total = if preview {
-            self.state
-                .proposed
-                .iter()
-                .filter(|p| section_of(&p.name) == Section::Mods)
-                .count()
+        let is_a_mod = |name: &str| section_of(name) == Section::Mods;
+        let order = if preview {
+            &self.state.proposed
         } else {
-            self.state
-                .current
-                .iter()
-                .filter(|p| section_of(&p.name) == Section::Mods)
-                .count()
+            &self.state.current
         };
-        let labels = if preview {
-            vec![
-                format!("{FILTER_ALL} {total}"),
-                format!("{FILTER_MOVED} {}", self.state.moves().len()),
-            ]
+        let total = order.iter().filter(|p| is_a_mod(&p.name)).count();
+        let (second, count) = if preview {
+            let moves = self.state.moves();
+            (
+                FILTER_MOVED,
+                moves.iter().filter(|m| is_a_mod(&m.name)).count(),
+            )
         } else {
-            vec![
-                format!("{FILTER_ALL} {total}"),
-                format!("{FILTER_OUT_OF_ORDER} {}", out_of_order.len()),
-            ]
+            (
+                FILTER_OUT_OF_ORDER,
+                out_of_order.iter().filter(|n| is_a_mod(n)).count(),
+            )
         };
+        let labels = vec![format!("{FILTER_ALL} {total}"), format!("{second} {count}")];
         self.search(ui, t, &labels);
         let rows: &[Plugin] = if preview {
             &self.state.proposed
@@ -555,13 +547,9 @@ impl LoadOrder {
             .collect();
         widgets::card(ui, |ui| {
             let head = widgets::section_header(ui, SECTION_PLUGINS);
-            ui.painter().text(
-                egui::pos2(head.rect.right() - 16.0, head.rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                shown.len().to_string(),
-                egui::FontId::proportional(crate::theme::base(ui.ctx())),
-                t.muted.color(),
-            );
+            let font = egui::FontId::proportional(crate::theme::base(ui.ctx()));
+            let count = shown.len().to_string();
+            section_words(ui, head.rect, SECTION_PLUGINS, false, &count, font);
             if shown.is_empty() {
                 ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
             }
@@ -1015,6 +1003,56 @@ impl Page for LoadOrder {
     fn errors(&self) -> &'static [ErrorText] {
         ERRORS
     }
+}
+
+/// Muted words at the right end of the section header `header` titled `title`, before its fold button when it has
+/// one (`fold`). They are laid out in the room the title and the button leave, and cut short in it rather than drawn
+/// over either. A label, not paint, so they are read out like any other words.
+pub(super) fn section_words(
+    ui: &mut egui::Ui,
+    header: egui::Rect,
+    title: &str,
+    fold: bool,
+    words: &str,
+    font: egui::FontId,
+) {
+    use crate::widgets::sizes;
+    let title_font = egui::FontId::new(
+        sizes::SECTION_TITLE_SIZE,
+        egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
+    );
+    let title_width = ui
+        .painter()
+        .layout_no_wrap(title.to_uppercase(), title_font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x;
+    let left = header.left()
+        + sizes::SECTION_PADDING_LEFT
+        + sizes::SECTION_BAR_WIDTH
+        + sizes::SECTION_BAR_GAP
+        + title_width
+        + sizes::SECTION_BAR_GAP;
+    let end = if fold {
+        sizes::SECTION_PADDING + sizes::FOLD_SIZE + 12.0
+    } else {
+        2.0 * sizes::SECTION_PADDING
+    };
+    let room = egui::Rect::from_min_max(
+        egui::pos2(left, header.top()),
+        egui::pos2((header.right() - end).max(left), header.bottom()),
+    );
+    let color = crate::theme::display(ui.ctx()).tokens().muted.color();
+    // A child that takes no room of its own: the header has allocated it already.
+    ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(room)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    )
+    .add(
+        egui::Label::new(RichText::new(words).font(font).color(color))
+            .truncate()
+            .selectable(false),
+    );
 }
 
 /// The report a finished command printed, read by `read`, or why there is none: a command that could not start,
@@ -1891,6 +1929,99 @@ mod tests {
         assert_eq!(labels_of("preview", &format!("{FILTER_MOVED} 3")), 1);
         assert_eq!(labels_of("preview", &format!("{FILTER_ALL} 7")), 1);
         assert_eq!(labels_of("preview", &format!("{FILTER_OUT_OF_ORDER} 0")), 0);
+    }
+
+    /// The page in `state`, drawn in a window `width` wide with `display`.
+    fn page(state: State, width: f32, display: crate::theme::Display) -> Harness<'static, App> {
+        let app = App::fixture(
+            fixture("counts", state),
+            Jobs::new(Arc::new(Silent)).scripted(&[]),
+        );
+        let mut h = Harness::builder()
+            .with_size([width, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up_with(&cc.egui_ctx, display);
+                app
+            });
+        h.run_steps(4);
+        h
+    }
+
+    #[test]
+    fn a_locked_plugin_is_in_none_of_the_filter_counts() {
+        // Two of the game's own plugins in the wrong order, ahead of one of the person's.
+        let mut plugins = sample(&["FalloutNV.esm", "DeadMoney.esm", "SampleRadio.esp"]);
+        plugins[0].masters = vec![Master {
+            name: "DeadMoney.esm".into(),
+            present: true,
+            active: true,
+        }];
+        let mut s = State::default();
+        s.listed("Default".to_owned(), plugins);
+        let h = page(s.clone(), 1280.0, crate::theme::Display::default());
+        h.get_by_label(&format!("{FILTER_ALL} 1"));
+        h.get_by_label(&format!("{FILTER_OUT_OF_ORDER} 0"));
+        s.sorting();
+        s.previewed(
+            sample(&["DeadMoney.esm", "FalloutNV.esm", "SampleRadio.esp"]),
+            Vec::new(),
+        );
+        let h = page(s, 1280.0, crate::theme::Display::default());
+        h.get_by_label(&format!("{FILTER_ALL} 1"));
+        h.get_by_label(&format!("{FILTER_MOVED} 0"));
+    }
+
+    #[test]
+    fn a_section_count_stays_between_its_title_and_the_fold_button_at_large_text() {
+        use crate::widgets::sizes;
+        let large = crate::theme::Display {
+            larger_text: true,
+            ..crate::theme::Display::default()
+        };
+        let h = page(with_sections(), 900.0, large);
+        let title_end = |header: egui::Rect, title: &str| {
+            let font = egui::FontId::new(
+                sizes::SECTION_TITLE_SIZE,
+                egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
+            );
+            let width = h.ctx.fonts_mut(|f| {
+                f.layout_no_wrap(title.to_uppercase(), font, egui::Color32::WHITE)
+                    .size()
+                    .x
+            });
+            header.left()
+                + sizes::SECTION_PADDING_LEFT
+                + sizes::SECTION_BAR_WIDTH
+                + sizes::SECTION_BAR_GAP
+                + width
+        };
+        for (title, count, fold) in [
+            (SECTION_BASE, ALWAYS_ON.replace("{n}", "3"), true),
+            (SECTION_TTW, ALWAYS_ON.replace("{n}", "2"), true),
+            (SECTION_PLUGINS, "3".to_owned(), false),
+        ] {
+            let header = h
+                .get_by_role_and_label(egui::accesskit::Role::Button, title)
+                .rect();
+            let words = h
+                .query_all_by_label(&count)
+                .map(|n| n.rect())
+                .find(|r| header.contains(r.center()))
+                .unwrap_or_else(|| panic!("`{title}` has no count `{count}` in its header"));
+            assert!(
+                header.expand(0.5).contains_rect(words),
+                "{title}: {words:?}"
+            );
+            assert!(
+                words.left() >= title_end(header, title),
+                "{title}: the count {words:?} runs into the title"
+            );
+            let button = if fold { sizes::FOLD_SIZE } else { 0.0 };
+            assert!(
+                words.right() <= header.right() - sizes::SECTION_PADDING - button,
+                "{title}: the count {words:?} runs into the end of {header:?}"
+            );
+        }
     }
 
     #[test]

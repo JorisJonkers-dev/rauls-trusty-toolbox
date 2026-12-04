@@ -1697,7 +1697,7 @@ impl App {
                 raul_core::playtime::duration_text(since.elapsed().as_secs())
             ));
         }
-        if let Some(line) = jobs_line(self.jobs.table().jobs(), self.shell.lod_job) {
+        if let Some(line) = footer_line(self.jobs.table().jobs(), self.shell.lod_job) {
             return Some(line);
         }
         // A job that started but whose first event is not in the table yet.
@@ -1830,13 +1830,36 @@ pub fn instance_of(stdout: &str) -> Option<Option<String>> {
     }
 }
 
-/// The footer's line for the work that runs (the demo's `footHTML`): the LOD build with its share done, or the newest
-/// other job with what it is doing, how far it is and how many jobs run beside it. `None` when nothing runs.
-fn jobs_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
-    let running: Vec<&JobView> = jobs
-        .iter()
+/// The footer's line for the work that runs (the demo's `footHTML`): [`jobs_line`], with the number of jobs beside
+/// the LOD build when it is the one named. `None` when nothing runs.
+fn footer_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
+    let line = jobs_line(jobs, lod)?;
+    let running = running_jobs(jobs);
+    if running.iter().any(|j| Some(j.id) == lod) {
+        return Some(with_more(line, running.len() - 1));
+    }
+    Some(line)
+}
+
+/// The jobs that have not ended.
+fn running_jobs(jobs: &[JobView]) -> Vec<&JobView> {
+    jobs.iter()
         .filter(|j| matches!(j.state, JobState::Running | JobState::Cancelling))
-        .collect();
+        .collect()
+}
+
+/// `line`, saying how many `more` jobs run beside the one it names.
+fn with_more(line: String, more: usize) -> String {
+    if more == 0 {
+        return line;
+    }
+    format!("{line} · {}", JOB_MORE.replace("{n}", &more.to_string()))
+}
+
+/// The words for the job the footer names: the LOD build with its share done, or the newest other job with what it is
+/// doing, how far it is and how many jobs run beside it. `None` when nothing runs.
+fn jobs_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
+    let running = running_jobs(jobs);
     let percent = |job: &JobView| {
         job.total
             .filter(|total| *total > 0)
@@ -1856,14 +1879,9 @@ fn jobs_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
     } else {
         phase
     };
-    let mut line =
+    let newest_line =
         percent(newest).map_or_else(|| format!("{label}…"), |p| format!("{label} · {p} %"));
-    let more = running.len().saturating_sub(1);
-    if more > 0 {
-        line.push_str(" · ");
-        line.push_str(&JOB_MORE.replace("{n}", &more.to_string()));
-    }
-    Some(line)
+    Some(with_more(newest_line, running.len() - 1))
 }
 
 /// An id no profile has yet.
@@ -3030,6 +3048,60 @@ mod tests {
             ..setup
         });
         assert_eq!(note(&app), Some(msg::NOT_TESTED_NOTE));
+    }
+
+    #[test]
+    fn a_profile_that_is_not_active_is_noted_from_its_own_record() {
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]));
+        let first = app.profiles.active().clone();
+        assert!(
+            app.profiles
+                .create("Hardcore", "hardcore".to_owned())
+                .is_ok()
+        );
+        let note = |app: &App| {
+            app.menu_items(false)
+                .into_iter()
+                .find(|item| item.label == first.name)
+                .and_then(|item| item.note)
+        };
+        assert_eq!(note(&app), Some(msg::NOT_TESTED_NOTE), "no record yet");
+        // The active Profile's record says nothing about the one that is not active.
+        let mut record = raul_core::stability::Stability::default();
+        record.record_pass("synthetic".to_owned(), "80 cells, 20 min".to_owned(), 10);
+        app.shell.stability = Some(record.clone());
+        assert_eq!(note(&app), Some(msg::NOT_TESTED_NOTE));
+        app.per_profile
+            .entry(first.id.clone())
+            .or_default()
+            .stability = record;
+        assert_eq!(note(&app), None, "its own record holds a passing test");
+    }
+
+    #[test]
+    fn the_footer_counts_the_jobs_beside_the_lod_build() {
+        use raul_ui_model::job::{JobEvent, JobTable};
+        let mut table = JobTable::default();
+        for (id, op) in [(1, "lod"), (2, "sort"), (3, "versions")] {
+            table.apply(JobEvent::Started {
+                id: JobId(id),
+                op: op.to_owned(),
+                writes: false,
+                cancellable: false,
+            });
+            let line = footer_line(table.jobs(), Some(JobId(1)));
+            let want = match id {
+                1 => "Building LOD…",
+                2 => "Building LOD… · 1 more",
+                _ => "Building LOD… · 2 more",
+            };
+            assert_eq!(line.as_deref(), Some(want));
+        }
+        assert_eq!(
+            footer_line(table.jobs(), None).as_deref(),
+            Some("Working… · 2 more"),
+            "without a LOD build the others are counted once"
+        );
     }
 
     #[test]
