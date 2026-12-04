@@ -7,6 +7,7 @@
 //! "Copy details" button whose text [`copy_text`] builds.
 
 use crate::catalogue as msg;
+use crate::changes::{Request, Unsaved};
 use crate::dialog::{Answer, Dialog, Dialogs, NameField};
 use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
@@ -106,9 +107,28 @@ pub struct App {
     /// A palette task a page could not take yet, with the view it was for and the frames it has waited (see the task
     /// hand-over in [`App::content`]).
     task_wait: Option<(View, u32)>,
-    /// The `raul versions` jobs the changes dialog started: one that ends without doing what it was asked says so,
-    /// since the dialog that asked is gone by then.
-    changes: Vec<JobId>,
+    /// The `raul versions` jobs the changes dialog started: one that ends without doing what it was asked says so
+    /// and brings the dialog back.
+    changes: Vec<PendingChange>,
+}
+
+/// A change the dialog asked for whose command runs.
+#[derive(Debug)]
+struct PendingChange {
+    job: JobId,
+    request: Request,
+    /// The dialog as the change was asked from it, which comes back when the command fails.
+    from: Unsaved,
+    /// The Profile that was active then: the dialog comes back for no other.
+    profile: String,
+}
+
+/// Opens the dialog where `request` was asked from, with what the person typed.
+fn reopen(unsaved: &mut Unsaved, request: &Request) {
+    match request {
+        Request::Create(name) => unsaved.open_name(name),
+        Request::Discard | Request::SaveCurrent => unsaved.open_list(),
+    }
 }
 
 /// How the shell keeps [`ShellState::instance`] current: one `raul config get instance` at start, and another after
@@ -441,9 +461,10 @@ impl App {
             .frame(page_bg.inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| self.content(ui));
         self.dialogs.show(&ctx, &t);
+        // Before the dialog is drawn, so one that a failed change brings back shows in this frame.
+        self.track_changes();
         crate::changes::dialog(&ctx, &t, self.shell.unsaved.as_mut());
         self.run_changes_requests();
-        self.track_changes();
         self.overlays.shortcuts(&ctx, &t);
         if let Some(pick) = self.overlays.palette(&ctx, &t) {
             self.run_pick(pick);
@@ -785,15 +806,16 @@ impl App {
     }
 
     /// Starts the `raul versions` commands the changes dialog asked for. The Instance is checked before the dialog's
-    /// requests are taken: with none there is nothing to run them against, so that is said and the dialog stays. A
-    /// command that could not start reopens the dialog for another try, and a command that ran and failed says why
-    /// from its job (see [`App::track_changes`]).
+    /// requests are taken: with none there is nothing to run them against, so that is said and the dialog stays. Every
+    /// command that starts is kept in [`App::changes`], also when another is refused. A command that could not start
+    /// reopens the dialog for another try, and one that ran and failed does so from its job (see
+    /// [`App::track_changes`]).
     fn run_changes_requests(&mut self) {
         let asked = self
             .shell
             .unsaved
             .as_ref()
-            .is_some_and(crate::changes::Unsaved::has_requests);
+            .is_some_and(Unsaved::has_requests);
         if !asked {
             return;
         }
@@ -808,13 +830,15 @@ impl App {
         let Some(unsaved) = self.shell.unsaved.as_mut() else {
             return;
         };
-        let mut started = Vec::new();
+        let requests = unsaved.take_requests();
+        let from = unsaved.clone();
+        let before = self.changes.len();
         let mut refused = None;
-        for request in unsaved.take_requests() {
+        for request in requests {
             let command = match &request {
-                crate::changes::Request::Discard => discard_command(&instance),
-                crate::changes::Request::SaveCurrent => update_command(&instance),
-                crate::changes::Request::Create(name) => save_command(&instance, name),
+                Request::Discard => discard_command(&instance),
+                Request::SaveCurrent => update_command(&instance),
+                Request::Create(name) => save_command(&instance, name),
             };
             match crate::pages::settings::start_job(
                 &mut self.jobs,
@@ -822,47 +846,61 @@ impl App {
                 &command,
                 None,
             ) {
-                Ok(id) => started.push(id),
-                Err(said) => refused = Some(said),
+                Ok(job) => self.changes.push(PendingChange {
+                    job,
+                    request,
+                    from: from.clone(),
+                    profile: self.shell.active_profile.clone(),
+                }),
+                Err(said) => {
+                    refused.get_or_insert((request, said));
+                }
             }
         }
-        if let Some(said) = refused {
-            // Nothing ran: the dialog comes back, so the person can try again once the other change has ended.
-            unsaved.open_list();
-            self.shell.toast(said.what.to_owned());
-            return;
+        if self.changes.len() > before {
+            self.shell.versions_due = true;
         }
-        self.changes.extend(started);
-        self.shell.unsaved = None;
-        self.shell.versions_due = true;
+        if let Some((request, said)) = refused {
+            // The dialog comes back, so the person can try again once the other change has ended.
+            reopen(unsaved, &request);
+            self.shell.toast(said.what.to_owned());
+        } else {
+            self.shell.unsaved = None;
+        }
     }
 
-    /// Says why a change the changes dialog asked for did not go through: only its job knows, and the dialog that
-    /// asked is closed by then.
+    /// Says why a change the changes dialog asked for did not go through, which only its job knows, and brings the
+    /// dialog back with what the person typed. A dialog that is open already is left as it is, and so is the one of
+    /// another Profile.
     fn track_changes(&mut self) {
-        if self.changes.is_empty() {
-            return;
-        }
-        let jobs = &self.jobs;
-        let mut said = Vec::new();
-        self.changes.retain(|id| {
-            if let Some(out) = jobs.output(*id) {
-                if out.code != Some(0) {
-                    said.push(CHANGES_FAILED.replace(
-                        "{why}",
-                        without_command(&crate::pages::settings::failure_of(out)),
-                    ));
+        let mut failed = Vec::new();
+        for change in std::mem::take(&mut self.changes) {
+            let why = if let Some(out) = self.jobs.output(change.job) {
+                if out.code == Some(0) {
+                    continue;
                 }
-                false
-            } else if let Some(why) = jobs.failure(*id) {
-                said.push(CHANGES_FAILED.replace("{why}", without_command(&why.what)));
-                false
+                crate::pages::settings::failure_of(out)
+            } else if let Some(why) = self.jobs.failure(change.job) {
+                why.what.clone()
             } else {
-                true
+                self.changes.push(change);
+                continue;
+            };
+            failed.push((change, why));
+        }
+        for (change, why) in failed {
+            self.shell
+                .toast(CHANGES_FAILED.replace("{why}", without_command(&why)));
+            let open = self
+                .shell
+                .unsaved
+                .as_ref()
+                .is_some_and(Unsaved::dialog_open);
+            if !open && change.profile == self.shell.active_profile {
+                // What was read since the change was asked is newer than what it was asked from, so it is kept.
+                let unsaved = self.shell.unsaved.get_or_insert(change.from);
+                reopen(unsaved, &change.request);
             }
-        });
-        for line in said {
-            self.shell.toast(line);
         }
     }
 
@@ -2740,11 +2778,16 @@ mod tests {
 
     /// The changes dialog of a real Profile, with `name` asked for as a new version: what the shell is left with.
     fn asked_to_create(name: &str) -> crate::changes::Unsaved {
-        use std::cell::RefCell;
-        use std::rc::Rc;
         let mut unsaved = crate::changes::sample();
         // The Profile's own versions are read from `raul versions`, so the dialog asks the shell for the change.
         unsaved.real = true;
+        create_in_dialog(unsaved, name)
+    }
+
+    /// `unsaved` after `name` was typed in its dialog and Create pressed.
+    fn create_in_dialog(mut unsaved: Unsaved, name: &str) -> Unsaved {
+        use std::cell::RefCell;
+        use std::rc::Rc;
         unsaved.open_name(name);
         let kept = Rc::new(RefCell::new(unsaved));
         let drawn = Rc::clone(&kept);
@@ -2818,6 +2861,109 @@ mod tests {
                 .iter()
                 .map(|toast| toast.text.clone())
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_change_that_started_is_tracked_when_the_next_one_is_refused() {
+        let mut app =
+            App::new(Jobs::new(std::sync::Arc::new(Refusing)).scripted(&["versions-save"]));
+        app.shell.instance = Some("/synthetic/instance".to_owned());
+        // Two versions asked for at once: the first takes the writer's place, so the second is refused.
+        let twice = create_in_dialog(asked_to_create("First"), "Second");
+        app.shell.unsaved = Some(twice);
+        app.run_changes_requests();
+        assert_eq!(app.changes.len(), 1, "the command that started is kept");
+        assert_eq!(app.changes[0].request, Request::Create("First".to_owned()));
+        assert!(
+            app.shell.unsaved.as_ref().is_some_and(Unsaved::dialog_open),
+            "the dialog comes back for the refused one"
+        );
+        assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
+        app.track_changes();
+        assert!(app.changes.is_empty(), "the first one finished");
+        assert!(
+            app.shell
+                .toasts
+                .visible()
+                .iter()
+                .any(|toast| toast.text.contains("a version with that name exists")),
+            "and how it ended is said"
+        );
+    }
+
+    /// [`Refusing`], keeping what it was asked.
+    #[derive(Default)]
+    struct RecordedRefusal(std::sync::Mutex<Vec<Vec<String>>>);
+
+    impl raul_ui_service::Exec for RecordedRefusal {
+        fn run(&self, args: &[String]) -> Result<raul_ui_service::Output, String> {
+            self.0
+                .lock()
+                .expect("the record is not poisoned")
+                .push(args.to_vec());
+            raul_ui_service::Exec::run(&Refusing, args)
+        }
+    }
+
+    #[test]
+    fn a_refused_create_reopens_the_dialog_with_the_name_and_says_why() {
+        use eframe::egui::accesskit::Role;
+        use egui_kittest::kittest::NodeT;
+        let exec = std::sync::Arc::new(RecordedRefusal::default());
+        // A page that is still loading starts nothing of its own, and a fixture looks nothing up behind the shell.
+        let fixture = pages::fixtures()
+            .into_iter()
+            .find(|f| f.name == "loading" && f.page.view() == View::Page(PageId::LoadOrder))
+            .expect("the Load order page has a loading fixture");
+        let mut app = App::fixture(
+            fixture,
+            Jobs::new(exec.clone()).scripted(&["versions-save"]),
+        );
+        app.shell.instance = Some("/synthetic/instance".to_owned());
+        let mut unsaved = crate::changes::sample();
+        unsaved.real = true;
+        unsaved.open_name("Bad/name");
+        app.shell.unsaved = Some(unsaved);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h.get_by_label(crate::changes::CREATE).click();
+        h.run_steps(4);
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(10))
+        );
+        h.run_steps(4);
+        let calls = exec.0.lock().expect("the record is not poisoned").clone();
+        let save = calls
+            .iter()
+            .find(|c| c.starts_with(&["versions".to_owned(), "save".to_owned()]))
+            .expect("the version was asked for");
+        assert_eq!(
+            save[..5],
+            [
+                "versions",
+                "save",
+                "Bad/name",
+                "--instance",
+                "/synthetic/instance"
+            ]
+        );
+        assert!(
+            h.query_by_label_contains("a version with that name exists")
+                .is_some(),
+            "the command's own reason is shown"
+        );
+        let field = h.get_by_role_and_label(Role::TextInput, crate::changes::NAME_LABEL);
+        assert_eq!(
+            field.accesskit_node().value().as_deref(),
+            Some("Bad/name"),
+            "the dialog is back with what was typed"
         );
     }
 
