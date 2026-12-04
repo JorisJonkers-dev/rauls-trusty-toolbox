@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796388088244,
+  "lastUpdate": 1796394479884,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20677,6 +20677,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.807626,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ebd5489ba314c91acea79e72ff17def00f29b708",
+          "message": "docs: add a short brief for focused GUI fixes (#903)\n\nA one-page summary of the rules that matter when fixing one GUI issue: the build wrapper, the gate, the design demo first, synthetic fixtures, and the test style (kittest Harness, labels, coverage ids, no pixel comparisons, existing tests never weakened), with one exemplar test.",
+          "timestamp": "2026-12-04T15:25:29+01:00",
+          "tree_id": "d2f2402f7495fb3d1e58729bfe4280f91e42f7fa",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ebd5489ba314c91acea79e72ff17def00f29b708"
+        },
+        "date": 1796394478537,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.698766,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.747821,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 54.516426,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.25551,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.031372,
             "unit": "ms"
           }
         ]
