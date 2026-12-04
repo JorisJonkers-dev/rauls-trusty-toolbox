@@ -1733,6 +1733,18 @@ pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Comm
     crate::blocks::working_card(ui, t, what, None);
 }
 
+/// How long a read may run before a page gives up on it: only a process that hangs outlives this, so the page
+/// shows the error state with a Try again, and a late answer still lands and mends the page.
+pub(crate) const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What a page says when a read outlives [`READ_TIMEOUT`].
+pub(crate) const NO_ANSWER: &str = "The command did not answer within 30 seconds.";
+
+/// Whether a read that started at `started` has outlived [`READ_TIMEOUT`], judged against `now`.
+pub(crate) fn read_timed_out(started: std::time::Instant, now: std::time::Instant) -> bool {
+    now.duration_since(started) >= READ_TIMEOUT
+}
+
 /// An error where it occurred (UI-RULES W3, G4): what went wrong, the plain detail, and what the command said.
 /// The shared error widget draws it, so its text is selectable and it has a "Copy details" button.
 pub(crate) fn error_block(ui: &mut egui::Ui, t: &Tokens, e: &ErrorText, said: Option<&str>) {
