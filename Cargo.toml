@@ -59,7 +59,7 @@ lodwright-core = { path = "components/lodwright-rs/crates/lodwright-core" }
 lodwright-testkit = { path = "components/lodwright-rs/crates/lodwright-testkit" }
 # The OS credential store for the Nexus API key (Secret Service, Credential Manager, Keychain; docs/adr 0024).
 keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }
-jsonschema = { version = "=0.63.1", default-features = false }
+jsonschema = { version = "=0.63.2", default-features = false }
 schemars = { version = "=1.2.3", features = ["derive"] }
 semver = "=1.0.28"
 serde = { version = "=1.0.229", features = ["derive"] }

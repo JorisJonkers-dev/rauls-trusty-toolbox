@@ -30,7 +30,7 @@ serde_json = { workspace = true }
 [dev-dependencies]
 raul-testkit = { workspace = true }
 nvmod-testkit = { workspace = true }
-sevenz-rust2 = { version = "=0.26.0", default-features = false, features = ["bzip2", "ppmd", "deflate", "compress"] }
+sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["bzip2", "ppmd", "deflate", "compress"] }
 ttwright-testkit = { path = "../../../../components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-testkit = { path = "../../../../components/lodwright-rs/crates/lodwright-testkit" }
 
