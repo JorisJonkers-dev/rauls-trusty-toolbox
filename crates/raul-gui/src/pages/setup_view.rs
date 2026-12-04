@@ -5,7 +5,7 @@
 use super::home::Mark;
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
-use eframe::egui::{self, RichText, Stroke};
+use eframe::egui::{self, Stroke};
 
 #[allow(clippy::many_single_char_names)] // one drawing in the demo's own coordinates
 /// The Welcome art (`welcomeMark`): a round disc with a wave line and a ridge of mountains, and the brand's wrench
@@ -142,22 +142,66 @@ pub fn card_height(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> f3
         + CARD_GAP
         + text.about.size().y
         + CARD_GAP
-        + chip_height(ui, t, card, width)
+        + chip_size(&chip_text(ui, t, card, width)).y
 }
 
-/// The height the facts of a card take at `width`: the wrapped text, at least the tag's own height.
-fn chip_height(ui: &egui::Ui, t: &Tokens, card: &Card<'_>, width: f32) -> f32 {
-    let chip_width = width - 2.0 * CARD_PAD.x;
-    ui.painter()
-        .layout(
-            card.facts.to_owned(),
-            egui::FontId::proportional(crate::widgets::sizes::TAG_TEXT_SIZE),
-            t.muted.color(),
-            chip_width,
-        )
-        .size()
-        .y
-        .max(crate::widgets::sizes::TAG_HEIGHT)
+/// The room between the facts and the top and bottom of their chip.
+const CHIP_PAD_Y: f32 = 5.0;
+
+/// The facts of a card as they are laid out in their chip at card width `width`: the tag's face, wrapped to what the
+/// card and the chip's padding leave.
+fn chip_text(
+    ui: &egui::Ui,
+    t: &Tokens,
+    card: &Card<'_>,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    ui.painter().layout(
+        card.facts.to_owned(),
+        egui::FontId::new(
+            crate::widgets::sizes::TAG_TEXT_SIZE,
+            egui::FontFamily::Name(theme::SEMIBOLD.into()),
+        ),
+        t.muted.color(),
+        width - 2.0 * CARD_PAD.x - 2.0 * crate::widgets::sizes::TAG_PADDING_X,
+    )
+}
+
+/// The chip around `text`: its padding, and at least the tag's own height.
+fn chip_size(text: &egui::Galley) -> egui::Vec2 {
+    egui::vec2(
+        text.size().x + 2.0 * crate::widgets::sizes::TAG_PADDING_X,
+        (text.size().y + 2.0 * CHIP_PAD_Y).max(crate::widgets::sizes::TAG_HEIGHT),
+    )
+}
+
+/// The facts of a card as the demo's neutral `.tag`: the plain `bg` fill with muted text, as wide as its words. A tag
+/// of the kit cannot wrap and would run out of the card, so this one is drawn here.
+fn facts_chip(ui: &mut egui::Ui, t: &Tokens, card: &Card<'_>, width: f32, at: egui::Pos2) {
+    let text = chip_text(ui, t, card, width);
+    let chip = egui::Rect::from_min_size(at, chip_size(&text));
+    let radius = crate::widgets::sizes::TAG_RADIUS;
+    ui.painter().rect_filled(chip, radius, t.bg.color());
+    if theme::display(ui.ctx()).high_contrast {
+        ui.painter().rect_stroke(
+            chip,
+            radius,
+            Stroke::new(crate::widgets::sizes::HC_STROKE, t.line.color()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let text_at = egui::pos2(
+        chip.left() + crate::widgets::sizes::TAG_PADDING_X,
+        chip.center().y - text.size().y / 2.0,
+    );
+    ui.painter().galley(text_at, text, t.muted.color());
+    // It only hovers, so a press on the chip is a press on its card.
+    ui.interact(
+        chip,
+        egui::Id::unique(("setup-profile-chip", card.title)),
+        egui::Sense::hover(),
+    )
+    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, card.facts));
 }
 
 /// A starting-profile card (`.pcard`): a radio button exactly `width` by `height`, so every card of the page has the
@@ -174,10 +218,15 @@ pub fn profile_card(
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     // The card's id comes from its name, not from its place on the page: a card that appears before it (the Keep
     // card, when the profile has been read) must not lose a press or the focus.
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
     let response = ui.interact(
         rect,
         egui::Id::unique(("setup-profile-card", card.title)),
-        egui::Sense::click(),
+        sense,
     );
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, card.chosen, card.title)
@@ -232,22 +281,7 @@ pub fn profile_card(
     ui.painter()
         .galley(egui::pos2(left, y), text.about, t.muted.color());
     y += about_height + CARD_GAP;
-    // The chip wraps: a tag that cannot wrap runs out of the card, so the facts are drawn as text at the chip's
-    // width, and the chip's room is the height that text takes.
-    let chip_width = width - 2.0 * CARD_PAD.x;
-    let mut chip = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
-        egui::pos2(left, y),
-        egui::vec2(chip_width, chip_height(ui, t, card, width)),
-    )));
-    // The label is drawn into the chip's room, at the size that room was measured with, so the card holds it.
-    chip.add(
-        egui::Label::new(
-            RichText::new(card.facts)
-                .size(crate::widgets::sizes::TAG_TEXT_SIZE)
-                .color(t.muted.color()),
-        )
-        .wrap(),
-    );
+    facts_chip(ui, t, card, width, egui::pos2(left, y));
     enabled && response.clicked()
 }
 
