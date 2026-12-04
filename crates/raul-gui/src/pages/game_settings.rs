@@ -82,7 +82,7 @@ crate::texts!(TEXTS {
     MATCH_GAME = "Game";
     MATCH_SENSITIVITY = "Sensitivity";
     MATCH_DPI = "Mouse DPI";
-    MATCH_NEEDS_MEASURE = "Matching requires a measured New Vegas value";
+    MATCH_NEEDS_MEASURE = "Matching needs a measured New Vegas value";
     INI_GAME_FILES = "Game files";
     INI_EDITED = "Edited in INI";
     INI_SET = "Set in Options";

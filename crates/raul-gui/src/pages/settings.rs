@@ -170,6 +170,7 @@ crate::texts!(TEXTS {
     MARK_TTW_UNKNOWN = "Unknown";
     TTW_READ_AGAIN = "Read again";
     CHANNEL_READ_ONLY = "The Toolbox cannot change it yet.";
+    AUTO_CHECK_NOT_UNDERSTOOD = "The answer about this setting could not be understood.";
 });
 
 crate::errors!(ERRORS {
@@ -375,7 +376,7 @@ impl Settings {
                 }
                 Job::AutoCheck => {
                     match result.as_ref().map_err(Clone::clone).and_then(|out| {
-                        parse_auto_check(&out.stdout).ok_or_else(|| failure_of(out))
+                        parse_auto_check(&out.stdout).ok_or_else(|| auto_check_failure(out))
                     }) {
                         Ok(on) => {
                             self.auto_check = Some(on);
@@ -386,7 +387,7 @@ impl Settings {
                 }
                 Job::SetAutoCheck => {
                     match result.as_ref().map_err(Clone::clone).and_then(|out| {
-                        parse_auto_check(&out.stdout).ok_or_else(|| failure_of(out))
+                        parse_auto_check(&out.stdout).ok_or_else(|| auto_check_failure(out))
                     }) {
                         Ok(on) => {
                             self.auto_check = Some(on);
@@ -943,16 +944,6 @@ impl Settings {
             if shown.is_some() && on != shown.unwrap_or(false) {
                 self.set_auto_check(cx, on);
             }
-            if let Some((headline, why)) = &self.auto_check_failed
-                && !self.pending.has(Job::AutoCheck)
-                && !self.pending.has(Job::SetAutoCheck)
-            {
-                error_block(ui, &t, headline, Some(why));
-                if widgets::small_button(ui, ButtonKind::Ghost, RETRY).clicked() {
-                    self.auto_check_failed = None;
-                    self.read_auto_check(cx);
-                }
-            }
             // The channel comes from the engine's parts; no command sets it (ADR-0003: the window does nothing the
             // command line cannot), so the control is shown disabled with the reason.
             let hint = channel_hint(self.channel);
@@ -973,6 +964,17 @@ impl Settings {
                     widgets::segmented(ui, &labels, selected);
                 });
             });
+            // Under both rows, so the rows of the card stay together.
+            if let Some((headline, why)) = &self.auto_check_failed
+                && !self.pending.has(Job::AutoCheck)
+                && !self.pending.has(Job::SetAutoCheck)
+            {
+                error_block(ui, &t, headline, Some(why));
+                if widgets::small_button(ui, ButtonKind::Ghost, RETRY).clicked() {
+                    self.auto_check_failed = None;
+                    self.read_auto_check(cx);
+                }
+            }
         });
     }
 
@@ -1033,6 +1035,16 @@ fn update_auto_command(value: Option<bool>) -> Command {
             2,
             &["update", "auto", if on { "on" } else { "off" }],
         ),
+    }
+}
+
+/// Why the update-check setting was not read or saved: what the command complained about, or, when it said
+/// nothing, that its answer was not understood (never its exit code).
+fn auto_check_failure(out: &Output) -> String {
+    if out.stderr.trim().is_empty() {
+        AUTO_CHECK_NOT_UNDERSTOOD.to_owned()
+    } else {
+        failure_of(out)
     }
 }
 
@@ -3377,6 +3389,46 @@ mod tests {
         let before = reads(&exec);
         h.get_by_label(RETRY).click();
         until(&mut h, |_| reads(&exec) > before);
+    }
+
+    #[test]
+    fn an_update_check_answer_nobody_understands_is_said_in_words_under_both_rows() {
+        use egui_kittest::kittest::NodeT;
+        /// The update command goes through but answers something else than the setting.
+        struct Odd;
+        impl Exec for Odd {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                if args.first().map(String::as_str) == Some("update") {
+                    return Ok(Output {
+                        code: Some(0),
+                        stdout: "{}".to_owned(),
+                        stderr: String::new(),
+                    });
+                }
+                Reads::default().run(args)
+            }
+        }
+        let mut h = reads_window(&Arc::new(Odd), crate::picker::Picker::default());
+        expand(&mut h, SECTION_UPDATES);
+        until(&mut h, |h| {
+            h.query_by_label(AUTO_CHECK_UNREAD.what).is_some()
+        });
+        assert!(
+            h.query_by_label_contains(AUTO_CHECK_NOT_UNDERSTOOD)
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("exited with code").is_none());
+        let top = |label: &str| {
+            h.get_by_label(label)
+                .accesskit_node()
+                .raw_bounds()
+                .expect("the label has bounds")
+                .y0
+        };
+        assert!(
+            top(AUTO_CHECK_UNREAD.what) > top(LABEL_ENGINE_CHANNEL),
+            "the error does not part the rows of the card"
+        );
     }
 
     #[test]
