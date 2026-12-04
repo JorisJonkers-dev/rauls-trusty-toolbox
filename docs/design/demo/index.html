@@ -1471,7 +1471,7 @@ const updLine = () => { const l = [updAvail() ? `Raul's Toolbox ${TB().nw}` : ''
 PAGES.system = () => {
   const chk = J.check, up = J.update, ml = J.ml, avail = updAvail();
   const checked = chk ? '' : S.g.lastCheck ? `<span class="muted" style="margin-left:8px">Checked ${ago(S.g.lastCheck)}</span>` : '';
-  const status = (chk ? stt('run', 'Checking for updates…') : up ? stt('run', 'Updating') : avail ? stt('info', 'Update available') : stt('ok', 'Up to date')) + checked;
+  const status = (chk ? stt('run', 'Checking for updates…') : up ? stt('run', 'Updating') : U.updErr ? stt('warn', 'The update check could not finish') : avail ? stt('info', 'Update available') : stt('ok', 'Up to date')) + checked;
   let top = '';
   if (chk) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Checking for updates…</div><div style="margin-top:8px">${pbar(0, 'ind')}</div></div></div>`;
   else if (up) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating to ${TB().nw} · ${Math.round(up.p * 100)} %</div><div class="bs">${['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][Math.min(3, Math.floor(up.p * 4))]}</div><div style="margin-top:8px">${pbar(up.p)}</div></div></div>`;
@@ -1490,8 +1490,11 @@ PAGES.system = () => {
     ${o ? `<div class="mdet" style="display:block;padding-left:48px">${eng ? '' : '<div class="muted" style="margin:4px 0">What’s new</div>'}${vlist(c)}</div>` : ''}</div>`;
   }).join('');
   const eo = U.secs.engines;
-  const eng = `<div class="sec">${sech('Engine builds', `${S.g.builds.length}`, { fold: eo, click: ['sec', 'engines'], plain: 'Engine builds' })}${eo ? `<div class="rows">${S.g.builds.map(v => `<div class="r">${ic('bolt', 18)}<span class="nm">Engine <span class="mono">${v}</span></span><span class="end">${v === S.g.engine ? tag('In use', 'ok') : btn('Use this build…', { k: 'sec', cls: 'sm', act: 'useBuild', arg: v }) + btn('Remove…', { k: 'ghost', cls: 'sm', act: 'removeBuild', arg: v })}</span></div>`).join('')}</div><p class="muted" style="margin:8px 6px 2px">Older builds stay so you can go back if a new one misbehaves.</p>` : ''}</div>`;
-  const mlH = `<div class="sec">${sech('LOOT sorting rules', `<span class="muted">${ml ? 'Updating…' : `Updated ${ago(S.g.mlAt)}`}</span>`)}<div class="rows"><div class="r"><span class="nm">LOOT’s community rules for sorting plugins</span><span class="sub">${S.g.mlNew ? plural(S.g.mlNew, 'new message') : 'Used by Sort on Load order'}</span><span class="end">${ml ? `<div style="width:140px">${pbar(ml.p)}</div>` : btn('Update LOOT rules', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'mlUpdate', arg: '' })}</span></div></div></div>`;
+  /* The engine and the LOOT rules are read when System opens. A read that could not happen says why, offers Try again,
+     and leaves out the builds it could not list. */
+  const partsErr = S.g.scen.engine ? 'The engine could not be read.' : '';
+  const eng = partsErr ? '' : `<div class="sec">${sech('Engine builds', `${S.g.builds.length}`, { fold: eo, click: ['sec', 'engines'], plain: 'Engine builds' })}${eo ? `<div class="rows">${S.g.builds.map(v => `<div class="r">${ic('bolt', 18)}<span class="nm">Engine <span class="mono">${v}</span></span><span class="end">${v === S.g.engine ? tag('In use', 'ok') : btn('Use this build…', { k: 'sec', cls: 'sm', act: 'useBuild', arg: v }) + btn('Remove…', { k: 'ghost', cls: 'sm', act: 'removeBuild', arg: v })}</span></div>`).join('')}</div><p class="muted" style="margin:8px 6px 2px">Older builds stay so you can go back if a new one misbehaves.</p>` : ''}</div>`;
+  const mlH = `<div class="sec">${sech('LOOT sorting rules', `<span class="muted">${ml ? 'Updating…' : partsErr ? 'Not read' : `Updated ${ago(S.g.mlAt)}`}</span>`)}<div class="rows"><div class="r"><span class="nm">LOOT’s community rules for sorting plugins</span><span class="sub">${partsErr ? esc(partsErr) : S.g.mlNew ? plural(S.g.mlNew, 'new message') : 'Used by Sort on Load order'}</span><span class="end">${ml ? `<div style="width:140px">${pbar(ml.p)}</div>` : partsErr ? btn('Try again', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'partsRead', arg: '' }) : btn('Update LOOT rules', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'mlUpdate', arg: '' })}</span></div></div></div>`;
   return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and engine')}<div class="rows">${rowsH}</div></div>` + eng + mlH);
 };
 
@@ -1635,7 +1638,7 @@ const WIZ = [
       return `<h2 style="margin:4px 0 4px">Mods</h2><p class="muted" style="margin:0 0 12px">Pick the collection this profile starts from. Raul gets its mods and installs them in order.</p>${nxSettings()}<div class="banner info" style="margin-top:12px"><span class="bi">${ic('archive', 22)}</span><div><div class="bt">No collection yet</div><div class="bs">Import a TOML file. Nothing changes until you choose.</div></div><div class="ba">${btn('Import a collection…', { k: 'primary', icon: 'plus', act: 'wizImport', arg: '' })}</div></div>`;
     }
     const x = mlPlanParts(p, L), left = wizModsLeft();
-    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running }), { busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
+    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
     return `<h2 style="margin:4px 0 4px">Mods</h2><p class="muted" style="margin:0 0 12px">Raul gets the mods of ${esc(L.name)} and installs them in order. With a Premium Nexus key it downloads for you.</p>${nxSettings()}${x.top}${x.tiles}${x.bar}${x.secs}${x.none}`;
   },
   () => {
@@ -3187,6 +3190,7 @@ A.doUseBuild = a => { U.dlg = null; S.g.engine = a; commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
 A.doRemoveBuild = a => { U.dlg = null; S.g.builds = S.g.builds.filter(b => b !== a); commit(); };
 A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML_NEW; toast(`LOOT rules updated: ${plural(ML_NEW, 'new message')}`); commit(); }, { label: 'Updating the LOOT rules' });
+A.partsRead = () => { if (J.parts) return; job('parts', 1200, () => { commit(); }, { label: 'Reading the engine and the LOOT rules' }); };
 A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { commit(); }, { label: 'Doctor' }); };
 
 /* settings */

@@ -286,7 +286,7 @@ impl Settings {
 
     /// The page with `source` for its parts, read now: a fixture shows the same picture every time.
     #[must_use]
-    pub fn with_parts(mut self, source: Arc<dyn Parts>) -> Settings {
+    pub fn with_parts(mut self, source: Arc<dyn Parts + Send + Sync>) -> Settings {
         self.parts = super::versions::PartsSource::new(source);
         self.channel = self.parts.read().ok().map(|report| report.channel);
         self

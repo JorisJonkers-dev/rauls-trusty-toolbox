@@ -41,7 +41,7 @@ use raul_ui_model::pages::lod::{
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
 use raul_ui_model::pages::mod_lists::{
-    self as lists_model, Counts, Install, ListDoc, Overlay, Plan, PlanRow,
+    self as lists_model, Counts, Install, ListDoc, Overlay, Plan, PlanRow, Row, Where,
 };
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::nexus::{self, KeyStatus, Op, Source};
@@ -59,6 +59,7 @@ use raul_ui_model::pages::ttw::{
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
 use raul_ui_service::collection_install::install_missing;
+use raul_ui_service::mod_facts;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -97,12 +98,18 @@ crate::texts!(TEXTS {
     MODS_TILE_HELD = "Needs a choice";
     MODS_INSTALL = "Install {n} mods…";
     MODS_INSTALL_NONE = "Install";
+    MODS_INSTALL_NONE_YET = "No downloaded files to install yet";
+    MODS_TTW_FIRST = "Install TTW first";
+    MODS_INSTALLING_HOVER = "The mods are being installed.";
     MODS_LIST_UNREAD = "The list of Mods could not be read: {why}";
     MODS_SKIP = "Skip for now";
+    MODS_CANCEL = "Cancel";
     MODS_WAIT = "Next waits until the Mods are in, or Skip for now.";
+    MODS_UNREAD_WAIT = "The list of Mods could not be read. Skip for now, or try again.";
     NEXT_TO_GO = "Next: {n} mods missing";
     LOD_WAITS_TITLE = "Later: finish the mods first";
     LOD_WAITS_BODY = "LOD is built from your mods. {n} mods still to install. You can build it from the LOD page.";
+    LOD_WAITS_UNREAD = "LOD is built from your mods. The list of Mods could not be read. You can build it from the LOD page.";
     NEXUS_LABEL = "Nexus key";
     NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically. Without it you download by hand.";
     NEXUS_HINT_SAVED = "A key is saved. It is never shown.";
@@ -142,6 +149,7 @@ crate::texts!(TEXTS {
     DIALOG_PACKAGE = "Pick the TTW installer file";
     NO_DIALOG = "No file dialog can open here. Type the path instead.";
     ST_LOOKING = "Looking…";
+    ST_SAVING = "Saving…";
     ST_FOUND = "Found";
     ST_NOT_CHECKED = "Not checked";
     ST_NOT_FOUND = "Not found";
@@ -161,6 +169,7 @@ crate::texts!(TEXTS {
     BAN_WRONG = "That folder has no FalloutNV.exe";
     BAN_FIND_BODY = "Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library.";
     FIND_WAITING = "Find is not in this build yet. Pick the folder instead.";
+    FIND_RUNNING = "Find is already running.";
     SPACE_NEEDED = "About 30 GB for mods, LOD and TTW";
     BAN_LOW = "Low on space";
     BAN_LOW_BODY = "You can go on; TTW and a High LOD may not fit.";
@@ -176,8 +185,10 @@ crate::texts!(TEXTS {
     TTW_ADD = "Install TTW";
     TTW_ADD_INSTEAD = "Install TTW instead";
     TTW_CANCEL = "Cancel";
+    TTW_INSTALLING = "TTW is being installed.";
     TTW_TRY_AGAIN = "Try TTW again";
     BAN_TTW_ADDED = "TTW installed";
+    BAN_TTW_ADDED_VERSION = "TTW {v} installed";
     BAN_TTW_ADDED_BODY = "It shows in Installed, pinned at the top.";
     BAN_TTW_SKIPPED = "Skipped";
     BAN_TTW_SKIPPED_BODY = "Home keeps TTW as an optional row. Install it any time.";
@@ -188,9 +199,10 @@ crate::texts!(TEXTS {
     PROFILE_EMPTY_FACTS = "0 mods on";
     PROFILE_BEAUTIFUL_ABOUT = "The bundled Beautiful list: TTW with new textures, lighting, flora and a generated LOD.";
     PROFILE_READING = "Reading the list…";
-    PROFILE_NEEDS_TTW = "Needs TTW";
-    PROFILE_ADD_TTW_LATER = "install later";
+    PROFILE_NEEDS_TTW = "Requires TTW";
+    PROFILE_ADD_TTW_LATER = "install it later";
     PROFILE_NAME_TAKEN = "A profile with this name is there already.";
+    PROFILE_TOO_LONG = "The name is too long. A profile name holds up to {n} characters.";
     PROFILE_KEEP_ABOUT = "The profile you have: its Mods, load order and name stay as they are.";
     LATER = "Later";
     BUILD_NOW = "Build now";
@@ -201,7 +213,9 @@ crate::texts!(TEXTS {
     BUILD_WAITING = "This build cannot build the far view from the window yet.";
     SECTION_QUALITY = "Quality";
     QUALITY_UNKNOWN = "The quality is read once the Instance is.";
+    QUALITY_READ_FAILED = "The quality could not be read. It is read again the next time this step opens.";
     QUALITY_CUSTOM = "Your own texture sizes; pick a preset to replace them.";
+    INFO_FAILED = "The version could not be read.";
     ESTIMATE_NONE = "No estimate yet";
     ESTIMATE_HOVER = "What the LOD plan expects for the terrain; the objects and trees add to it.";
     DONE_TITLE = "You're set.";
@@ -262,13 +276,22 @@ impl Quality {
     }
 }
 
+/// Whether the Find of a row can be pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Finder {
+    /// It can.
+    On,
+    /// It cannot; what its hover says, when there is something to say.
+    Off(Option<&'static str>),
+}
+
 /// The wizard's own state beside [`State`]: what only the window knows.
+// The flags are separate because each is set by its own read or step, and none can stand for another.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Default)]
 struct Extras {
     /// The folders whose path is typed instead of picked, because no dialog can open.
     typed: Vec<Key>,
-    /// The search for the TTW installer file, running off the UI thread.
-    package_search: Option<Receiver<Option<PathBuf>>>,
     /// The game folder `raul detect --folder` was asked about last, so it is read once per folder.
     info_for: Option<String>,
     /// The preset the settings stand for.
@@ -283,8 +306,20 @@ struct Extras {
     quality_failed: Option<String>,
     /// Whether the quality was asked for on this visit of the LOD step.
     quality_asked: bool,
+    /// Why the quality is not known: the read of it failed this visit.
+    quality_error: bool,
+    /// Why the version is not known: the read of it failed this visit.
+    info_error: bool,
+    /// The version of the installed TTW, as its Mod folder says it.
+    ttw_version: Option<String>,
+    /// The read of that version, running off the UI thread.
+    ttw_version_read: Option<Receiver<Option<String>>>,
+    /// Whether that version was asked for on this visit.
+    ttw_version_asked: bool,
     /// `raul ttw --resume` continues the run that stopped.
     ttw_resume: bool,
+    /// The paths that wait for the save in flight to end, in the order they came: one `config set` runs at a time.
+    queued: Vec<(Key, String)>,
 }
 
 /// The steps the step bar shows: Mods only when the profile is a Mod list.
@@ -319,7 +354,11 @@ pub struct Setup {
     ttw_job: Option<JobId>,
     /// The install of the list's Mods, while it runs: its count of files and its last line are shown.
     list_job: Option<JobId>,
+    /// An install of the list that was cancelled and has not ended yet: no other install starts until it has.
+    list_stopping: Option<JobId>,
     extras: Extras,
+    /// What was read from the disks, kept for the whole session: opening the wizard again does not read them again.
+    disks: Disks,
     /// The Nexus key section of the Mods step: the status read and the typed key.
     nexus: nexus::State,
     nexus_pending: Pending<nexus::Op>,
@@ -329,6 +368,120 @@ pub struct Setup {
     list: ListReads,
     /// The search, the filter and the folds of the Mods step's list of mods.
     list_view: PlanView,
+}
+
+/// A scan of the disks, to run on a thread of its own.
+type ScanJob = Box<dyn FnOnce() + Send>;
+
+/// What starts the thread of a scan, or says why it could not.
+type StartScan = dyn Fn(ScanJob) -> std::io::Result<()> + Send + Sync;
+
+/// What starts the threads of the scans: a test's own holds or refuses them.
+#[derive(Clone)]
+struct Threads(std::sync::Arc<StartScan>);
+
+impl Default for Threads {
+    fn default() -> Self {
+        Threads(std::sync::Arc::new(|job: ScanJob| {
+            std::thread::Builder::new()
+                .name("setup-scan".to_owned())
+                .spawn(job)
+                .map(drop)
+        }))
+    }
+}
+
+impl std::fmt::Debug for Threads {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Threads")
+    }
+}
+
+/// A game copy `raul detect` found: the game, its storefront and its folder.
+type GameRow = (Game, String, PathBuf);
+
+/// How far the scan of the disks for game copies is.
+#[derive(Debug, Default)]
+enum Copies {
+    /// Not started, or it could not be: the next picker starts it.
+    #[default]
+    Unread,
+    /// It runs.
+    Reading(Receiver<Vec<GameRow>>),
+    /// What it found.
+    Read(Vec<GameRow>),
+}
+
+/// How long a picker that starts the scan waits for it before it opens with the loading row: a scan that ends at
+/// once never shows the row, and a slow one never freezes the window.
+const COPIES_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// What the wizard reads from the disks, each once per session.
+#[derive(Debug, Default)]
+struct Disks {
+    threads: Threads,
+    /// The game copies the pickers offer.
+    copies: Copies,
+    /// The TTW installer files of the Downloads folder the picker offers; `None` until the folder was listed.
+    ttw_files: Option<Vec<PickRow>>,
+    /// The search for the TTW installer file, running off the UI thread.
+    package: Option<Receiver<Option<PathBuf>>>,
+    /// Whether that search was started: the TTW step starts it once, and Find starts it again.
+    package_scanned: bool,
+    /// Whether the last search found nothing, which the row says again when the step is opened again.
+    package_missed: bool,
+}
+
+impl Disks {
+    /// Starts the scan for game copies off the UI thread, unless it runs or ran already.
+    fn read_copies(&mut self, cx: &PageCx<'_>) {
+        if !matches!(self.copies, Copies::Unread) {
+            return;
+        }
+        let roots = cx.jobs.context().search_roots();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = cx.repaint.clone();
+        let started = (self.threads.0)(Box::new(move || {
+            let found: Vec<GameRow> = raul_core::detect::detect(&roots)
+                .into_iter()
+                .map(|copy| (copy.game, copy.storefront, copy.path))
+                .collect();
+            let _ = tx.send(found);
+            if let Some(repaint) = repaint {
+                repaint.request_repaint();
+            }
+        }));
+        if started.is_ok() {
+            self.copies = match rx.recv_timeout(COPIES_GRACE) {
+                Ok(found) => Copies::Read(found),
+                Err(_) => Copies::Reading(rx),
+            };
+        }
+    }
+
+    /// The rows of the game copies found for `game`, one per storefront copy.
+    fn copy_rows(&self, game: Game, label: &str) -> Vec<PickRow> {
+        let Copies::Read(copies) = &self.copies else {
+            return Vec::new();
+        };
+        copies
+            .iter()
+            .filter(|(g, _, _)| *g == game)
+            .map(|(_, storefront, path)| PickRow {
+                name: format!("{label} · {storefront}"),
+                path: path.clone(),
+                free: None,
+            })
+            .collect()
+    }
+
+    /// Forgets the search for the TTW installer file, so the TTW step looks again.
+    fn forget_package(&mut self) {
+        self.package = None;
+        self.package_scanned = false;
+        self.package_missed = false;
+        self.ttw_files = None;
+    }
 }
 
 /// The three answers the Mods step's list of mods is built from, and the install's answer once it ran.
@@ -373,7 +526,8 @@ impl ListReads {
 enum Job {
     Config,
     Save(Key),
-    Find(Key, Step),
+    /// The answer of a Find: which field it looked for.
+    Find(Key),
     Space,
     Init,
     Target,
@@ -384,7 +538,6 @@ enum Job {
     ListPlan,
     ListShow,
     ListPlanRead,
-    ListInstall,
     Quality,
     Estimate,
     Apply,
@@ -403,27 +556,10 @@ const OTHER_FILE: &str = "Other file…";
 /// The row of the storage folder the wizard already holds.
 const STORAGE_IN_USE: &str = "Storage folder in use";
 
-/// The rows of the game copies `raul detect` finds for `game`, one per storefront copy.
-fn copy_rows(cx: &PageCx<'_>, game: Game, label: &str) -> Vec<PickRow> {
-    raul_core::detect::detect(&cx.jobs.context().search_roots())
-        .into_iter()
-        .filter(|copy| copy.game == game)
-        .map(|copy| PickRow {
-            name: format!("{label} · {}", copy.storefront),
-            path: copy.path,
-            free: None,
-        })
-        .collect()
-}
-
-/// The rows of the TTW installer files in the Downloads folder.
-fn ttw_rows(cx: &PageCx<'_>) -> Vec<PickRow> {
-    let Some(home) = cx.shell.home.as_ref() else {
-        return Vec::new();
-    };
-    let Ok(read) = std::fs::read_dir(home.join("Downloads")) else {
-        return Vec::new();
-    };
+/// The rows of the TTW installer files in the Downloads folder; `None` when the folder cannot be listed.
+fn ttw_rows(cx: &PageCx<'_>) -> Option<Vec<PickRow>> {
+    let home = cx.shell.home.as_ref()?;
+    let read = std::fs::read_dir(home.join("Downloads")).ok()?;
     let mut rows: Vec<PickRow> = read
         .flatten()
         .map(|entry| entry.path())
@@ -437,12 +573,33 @@ fn ttw_rows(cx: &PageCx<'_>) -> Vec<PickRow> {
         })
         .collect();
     rows.sort_by(|a, b| a.name.cmp(&b.name));
-    rows
+    Some(rows)
 }
 
 /// A volume's free space as the picker draws it: `142 GB free`.
 fn free_gb(bytes: u64) -> String {
     format!("{} GB free", bytes / 1_000_000_000)
+}
+
+/// The answer of the TTW installer file's search, once it has one.
+#[derive(Debug, PartialEq, Eq)]
+enum PackageAnswer {
+    /// The scan still runs.
+    Waiting,
+    /// It found this file.
+    Found(PathBuf),
+    /// It found nothing, or its thread is gone without an answer: a scan whose channel is disconnected cannot be
+    /// waited for, so it says nothing was found and the step's `Looking…` ends.
+    NotFound,
+}
+
+/// The answer of the TTW installer file's search so far.
+fn package_answer(rx: &Receiver<Option<PathBuf>>) -> PackageAnswer {
+    match rx.try_recv() {
+        Ok(Some(path)) => PackageAnswer::Found(path),
+        Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => PackageAnswer::NotFound,
+        Err(std::sync::mpsc::TryRecvError::Empty) => PackageAnswer::Waiting,
+    }
 }
 
 fn tag_of(key: Key) -> &'static str {
@@ -493,10 +650,18 @@ impl Setup {
         }
     }
 
+    /// Saves what the field of `key` holds. While another save runs it waits its turn: a second writer would be
+    /// refused as busy, and the path would be lost.
     fn save(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        let saving = self.state.saving();
         let Some(field) = self.state.field_mut(key) else {
             return;
         };
+        self.extras.queued.retain(|(k, _)| *k != key);
+        if saving {
+            self.extras.queued.push((key, field.draft.clone()));
+            return;
+        }
         match start(cx, &field.command()) {
             Ok(id) => {
                 field.save = Save::Saving;
@@ -510,10 +675,34 @@ impl Setup {
         }
     }
 
+    /// Starts the next save that waited, once none runs. The path is put back in its field first: the answer of an
+    /// earlier save of the same field wrote over it.
+    fn save_queued(&mut self, cx: &mut PageCx<'_>) {
+        while !self.state.saving() && !self.extras.queued.is_empty() {
+            let (key, path) = self.extras.queued.remove(0);
+            let Some(field) = self.state.field_mut(key) else {
+                continue;
+            };
+            field.draft = path;
+            field.save = Save::Idle;
+            if field.changed() {
+                self.save(cx, key);
+            }
+        }
+    }
+
+    /// Whether the field of `key` is being saved, or waits to be.
+    fn being_saved(&self, key: Key) -> bool {
+        self.state
+            .field(key)
+            .is_some_and(|f| f.save == Save::Saving)
+            || self.extras.queued.iter().any(|(k, _)| *k == key)
+    }
+
     fn find(&mut self, cx: &mut PageCx<'_>, key: Key) {
         match start(cx, &detect_command()) {
             Ok(id) => {
-                self.pending.add(Job::Find(key, self.state.step), id);
+                self.pending.add(Job::Find(key), id);
                 self.state.finding = Some(key);
                 self.state.found = None;
                 self.state.find_failed = None;
@@ -524,8 +713,57 @@ impl Setup {
 
     /// Opens the system dialog for `key`'s row; the answer comes back through [`Setup::take_picked`].
     fn browse(&mut self, cx: &mut PageCx<'_>, key: Key) {
+        match key {
+            Key::NewVegas | Key::Fallout3 => self.disks.read_copies(cx),
+            Key::TtwPackage | Key::Instance => {
+                if self.disks.ttw_files.is_none() {
+                    self.disks.ttw_files = ttw_rows(cx);
+                }
+            }
+            Key::StorageRoot => {}
+        }
         let dialog = self.picker_dialog(cx, key, None);
         cx.dialogs.open(dialog);
+    }
+
+    /// Takes the answer of the scan for game copies: an open picker that showed the loading row is drawn again with
+    /// what was found. A scan that ended without an answer is started again by the next picker.
+    fn take_copies(&mut self, cx: &mut PageCx<'_>) {
+        let Copies::Reading(rx) = &self.disks.copies else {
+            return;
+        };
+        self.disks.copies = match rx.try_recv() {
+            Ok(found) => Copies::Read(found),
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Copies::Unread,
+        };
+        for key in [Key::NewVegas, Key::Fallout3] {
+            let Some(list) = cx
+                .dialogs
+                .current()
+                .filter(|d| d.id == tag_of(key))
+                .and_then(|d| d.picks.clone())
+            else {
+                continue;
+            };
+            let picked = list
+                .selected
+                .and_then(|i| list.rows.get(i))
+                .map(|r| r.path.clone());
+            let mut dialog = self.picker_dialog(cx, key, None);
+            if let Some(new) = &mut dialog.picks {
+                // A folder chosen with "Other" while the scan ran stays, and so does the pick.
+                for row in list.rows {
+                    if !new.rows.iter().any(|r| r.path == row.path) {
+                        new.rows.push(row);
+                    }
+                }
+                new.selected = picked.and_then(|p| new.rows.iter().position(|r| r.path == p));
+            }
+            cx.dialogs.open(dialog);
+            // The dialog it replaced counts as closed; nobody waits for that.
+            let _ = cx.dialogs.take_answer(tag_of(key));
+        }
     }
 
     /// The system dialog for `key`, for the "Other" row of the picker: it starts where the field's folder is.
@@ -564,10 +802,10 @@ impl Setup {
             Key::TtwPackage | Key::Instance => (PICK_TTW, USE_FILE, OTHER_FILE),
         };
         let mut rows = match key {
-            Key::NewVegas => copy_rows(cx, Game::NewVegas, "Fallout: New Vegas"),
-            Key::Fallout3 => copy_rows(cx, Game::Fallout3, "Fallout 3"),
+            Key::NewVegas => self.disks.copy_rows(Game::NewVegas, "Fallout: New Vegas"),
+            Key::Fallout3 => self.disks.copy_rows(Game::Fallout3, "Fallout 3"),
             Key::StorageRoot => self.storage_rows(cx),
-            Key::TtwPackage | Key::Instance => ttw_rows(cx),
+            Key::TtwPackage | Key::Instance => self.disks.ttw_files.clone().unwrap_or_default(),
         };
         let mut selected = None;
         if let Some(path) = picked {
@@ -582,7 +820,10 @@ impl Setup {
             });
             selected = Some(rows.len() - 1);
         }
-        let mut dialog = Dialog::info(tag_of(key), title, Vec::new());
+        let looking = matches!(key, Key::NewVegas | Key::Fallout3)
+            && matches!(self.disks.copies, Copies::Reading(_));
+        let body = looking.then(|| LOOKING_IN.to_owned()).into_iter().collect();
+        let mut dialog = Dialog::info(tag_of(key), title, body);
         dialog.action = Some(action.to_owned());
         dialog.picks = Some(PickList {
             rows,
@@ -646,18 +887,18 @@ impl Setup {
 
     /// Puts `path` in the field of `key` and saves it, the way leaving the typed field does.
     fn use_path(&mut self, cx: &mut PageCx<'_>, key: Key, path: &str) {
-        let saving = self.state.saving();
         if let Some(f) = self.state.field_mut(key) {
             path.clone_into(&mut f.draft);
-            f.save = Save::Idle;
+            // A save of this field that runs keeps running; the new path waits for it.
+            if f.save != Save::Saving {
+                f.save = Save::Idle;
+            }
         }
         if key == Key::NewVegas {
             self.state.game_info = None;
             self.extras.info_for = None;
         }
-        if !saving {
-            self.save(cx, key);
-        }
+        self.save(cx, key);
     }
 
     /// Reads the version and the DLC of the saved game folder, once per folder.
@@ -670,14 +911,20 @@ impl Setup {
         }
         self.extras.info_for = Some(folder.clone());
         self.state.game_info = None;
+        self.extras.info_error = false;
         if let Ok(id) = start(cx, &detect_folder_command(&folder)) {
             self.pending.add(Job::GameInfo, id);
+        } else {
+            // The read could not be started: it is tried again the next time the step is shown, and the row
+            // says the version is not known instead of holding a folder that was never read.
+            self.extras.info_for = None;
+            self.extras.info_error = true;
         }
     }
 
     /// Looks for the TTW installer file in the usual download folders, off the UI thread.
     fn find_package(&mut self, cx: &PageCx<'_>) {
-        if self.extras.package_search.is_some() {
+        if self.disks.package.is_some() {
             return;
         }
         let near_fallout3: Vec<PathBuf> = self
@@ -697,35 +944,93 @@ impl Setup {
         let folders = usual_folders(cx.shell.home.as_deref(), &near_fallout3);
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = cx.repaint.clone();
-        std::thread::spawn(move || {
+        let started = (self.disks.threads.0)(Box::new(move || {
             let found = raul_ui_service::download::find(&folders).map(|p| p.path);
             let _ = tx.send(found);
             if let Some(repaint) = repaint {
                 repaint.request_repaint();
             }
-        });
-        self.extras.package_search = Some(rx);
+        }));
+        if started.is_err() {
+            // Nothing was looked at: the next visit of the step, or Find, tries again.
+            self.state.package_search = PackageSearch::Idle;
+            return;
+        }
+        // Once per session: the step does not read the download folders again on every visit, and a person who
+        // wants another look presses Find.
+        self.disks.package_scanned = true;
+        self.disks.package_missed = false;
+        self.disks.package = Some(rx);
         self.state.package_search = PackageSearch::Looking;
     }
 
-    fn take_package_search(&mut self) {
-        let Some(rx) = &self.extras.package_search else {
+    /// Takes the answer of the TTW installer file's search: the path it found is filled in and saved, the way
+    /// Find saves the copy it found.
+    fn take_package_search(&mut self, cx: &mut PageCx<'_>) {
+        // A search that outlived a visit is taken once the settings are read again: there is no field to fill before.
+        let Some(rx) = &self.disks.package else {
             return;
         };
-        if let Ok(found) = rx.try_recv() {
-            self.extras.package_search = None;
-            self.state.package_search = PackageSearch::Idle;
-            match found {
-                Some(path) => {
-                    let f = &mut self.state.ttw_package;
-                    if !f.changed() && f.save != Save::Saving {
-                        f.draft = path.to_string_lossy().into_owned();
-                        f.save = Save::Idle;
-                    }
-                }
-                None => self.state.package_search = PackageSearch::NotFound,
-            }
+        if self.state.config.ready().is_none() {
+            return;
         }
+        let answer = package_answer(rx);
+        if let PackageAnswer::Waiting = answer {
+            return;
+        }
+        self.disks.package = None;
+        self.state.package_search = PackageSearch::Idle;
+        match answer {
+            PackageAnswer::Found(path) => {
+                let f = &mut self.state.ttw_package;
+                if !f.changed() && f.save != Save::Saving {
+                    f.draft = path.to_string_lossy().into_owned();
+                    f.save = Save::Idle;
+                    // The path is saved as it was found, so Install TTW can use it (the search fills the field
+                    // only; a typed path is saved when its field is left).
+                    self.save(cx, Key::TtwPackage);
+                }
+            }
+            PackageAnswer::NotFound => {
+                self.disks.package_missed = true;
+                self.state.package_search = PackageSearch::NotFound;
+            }
+            PackageAnswer::Waiting => {}
+        }
+    }
+
+    /// Reads the version of the installed TTW from its Mod folder, off the UI thread: the folder is large.
+    fn read_ttw_version(&mut self, cx: &PageCx<'_>) {
+        let Some(instance) = self.state.instance() else {
+            return;
+        };
+        self.extras.ttw_version_asked = true;
+        let profile = cx.shell.active_profile.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = cx.repaint.clone();
+        std::thread::spawn(move || {
+            let version = mod_facts::read(Path::new(&instance), &profile, &[TTW_MOD.to_owned()])
+                .remove(TTW_MOD)
+                .and_then(|facts| facts.version);
+            let _ = tx.send(version);
+            if let Some(repaint) = repaint {
+                repaint.request_repaint();
+            }
+        });
+        self.extras.ttw_version_read = Some(rx);
+    }
+
+    fn take_ttw_version(&mut self) {
+        let Some(rx) = &self.extras.ttw_version_read else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(version) => self.extras.ttw_version = version,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            // The version is extra to the banner: without it the banner says TTW is installed.
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+        }
+        self.extras.ttw_version_read = None;
     }
 
     /// Reads the free space where the storage folder is, or would be made.
@@ -878,6 +1183,10 @@ impl Setup {
         self.extras.quality_asked = true;
         if let Ok(id) = start(cx, &show_command(&instance)) {
             self.pending.add(Job::Quality, id);
+        } else {
+            // The read could not be started: the reason is said, and the read is asked again the next time the
+            // step opens, instead of being asked again on every frame.
+            self.extras.quality_error = true;
         }
         self.read_estimate(cx);
     }
@@ -927,7 +1236,11 @@ impl Setup {
         }
         let active = cx.shell.active_profile.clone();
         self.state.choose_starting(starting, &active);
-        self.read_list_plan(cx);
+        // What the list comes to does not depend on the card pressed: a plan that was read stays on its card, so
+        // pressing a card changes no card's words, and with them no card's height.
+        if !matches!(self.state.list_plan, Fetch::Ready(_)) {
+            self.read_list_plan(cx);
+        }
     }
 
     /// Reads the Instance's Profile and its Mods, so the Mod list goes into the profile named, never another one.
@@ -988,7 +1301,6 @@ impl Setup {
         };
         match start(cx, &install_missing(list, &instance, &profile)) {
             Ok(id) => {
-                self.pending.add(Job::ListInstall, id);
                 self.list_job = Some(id);
                 self.state.list_install = Fetch::Loading;
             }
@@ -999,8 +1311,59 @@ impl Setup {
         }
     }
 
+    /// Cancel on the list's install: the job is asked to stop and the step is no longer held by it. What it put in
+    /// until then is read once it has ended.
+    fn cancel_list(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(id) = self.list_job.take() {
+            // A job that cannot be stopped runs to its end; it is waited for the same way.
+            let _ = cx.jobs.cancel(id);
+            self.list_stopping = Some(id);
+        }
+        self.state.list_install = Fetch::Idle;
+        self.state.advancing = false;
+    }
+
+    /// Takes the end of the list's install. A cancelled one is no answer: the list is read again after it.
+    fn take_list_install(&mut self, cx: &PageCx<'_>) {
+        if self.list_stopping.is_some_and(|id| cx.jobs.is_over(id)) {
+            self.list_stopping = None;
+            self.state.list_plan = Fetch::Idle;
+        }
+        let Some(id) = self.list_job else {
+            return;
+        };
+        let result = if let Some(out) = cx.jobs.output(id) {
+            Ok(out.clone())
+        } else if let Some(why) = cx.jobs.failure(id) {
+            Err(why.what.clone())
+        } else {
+            return;
+        };
+        self.list_job = None;
+        self.state.list_install = match &result {
+            Ok(out) if out.code == Some(0) => {
+                let doc = raul_ui_model::pages::mod_lists::install_text(&out.stdout);
+                parse_list_plan(&doc).map_or_else(Fetch::Failed, Fetch::Ready)
+            }
+            Ok(out) => Fetch::Failed(failure_of(out)),
+            Err(why) => Fetch::Failed(why.clone()),
+        };
+        if matches!(self.state.list_install, Fetch::Failed(_)) {
+            self.state.advancing = false;
+        }
+        // The Mods step reads the list again, so its rows show what the install left.
+        if let Ok(out) = &result
+            && out.code == Some(0)
+            && let Ok(ran) = lists_model::parse_install(&lists_model::install_text(&out.stdout))
+        {
+            self.list.install = Some(ran);
+            self.state.list_plan = Fetch::Idle;
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
+        self.take_list_install(cx);
         for (job, result) in self.pending.finished(cx.jobs) {
             match job {
                 Job::Config => match read_config(&result) {
@@ -1045,22 +1408,27 @@ impl Setup {
                     if key == Key::StorageRoot && matches!(answer, Ok(Answer::Entries(_))) {
                         self.read_space(cx);
                     }
+                    self.save_queued(cx);
                 }
                 Job::GameInfo => {
                     if let Ok(out) = &result
                         && let Ok(info) = parse_game_info(&out.stdout)
                     {
                         self.state.game_info = info;
+                        self.extras.info_error = false;
+                    } else {
+                        // The read failed: it is tried again the next time the step is shown, and the row says
+                        // that the version is not known instead of leaving it out in silence.
+                        self.extras.info_for = None;
+                        self.extras.info_error = true;
                     }
                 }
-                Job::Find(key, step) => {
+                Job::Find(key) => {
                     if self.state.finding == Some(key) {
                         self.state.finding = None;
                     }
-                    // An answer for a step the person has left is dropped.
-                    if step != self.state.step {
-                        continue;
-                    }
+                    // The answer is used whatever step the person is on now: a find that ended after they moved
+                    // on still fills the field it was looking for.
                     let game = if key == Key::Fallout3 {
                         "fallout3"
                     } else {
@@ -1166,42 +1534,28 @@ impl Setup {
                     Ok(plan) => self.list.plan = Some(plan),
                     Err(why) => self.list.failed = Some(why),
                 },
-                Job::ListInstall => {
-                    self.list_job = None;
-                    self.state.list_install = match &result {
-                        Ok(out) if out.code == Some(0) => {
-                            let doc = raul_ui_model::pages::mod_lists::install_text(&out.stdout);
-                            parse_list_plan(&doc).map_or_else(Fetch::Failed, Fetch::Ready)
-                        }
-                        Ok(out) => Fetch::Failed(failure_of(out)),
-                        Err(why) => Fetch::Failed(why.clone()),
-                    };
-                    if matches!(self.state.list_install, Fetch::Failed(_)) {
-                        self.state.advancing = false;
-                    }
-                    // The Mods step reads the list again, so its rows show what the install left.
-                    if let Ok(out) = &result
-                        && out.code == Some(0)
-                        && let Ok(ran) =
-                            lists_model::parse_install(&lists_model::install_text(&out.stdout))
-                    {
-                        self.list.install = Some(ran);
-                        self.state.list_plan = Fetch::Idle;
-                    }
-                }
                 Job::Quality => {
                     if let Ok(out) = &result
                         && let Ok(doc) = parse_settings(&out.stdout)
                         && doc.error.is_none()
                     {
                         self.extras.preset = Quality::of(preset_of(&doc));
+                        self.extras.quality_error = false;
+                    } else {
+                        // The read failed: the reason is said where the choice would be, and the read is asked
+                        // again the next time the step opens (entered_step), not on every frame.
+                        self.extras.quality_error = true;
                     }
                 }
                 Job::Estimate => {
-                    self.extras.estimate = match &result {
-                        Ok(out) if out.code == Some(0) => parse_estimate(&out.stdout).ok(),
-                        _ => None,
-                    };
+                    // A read that failed leaves the estimate there was: the line does not fall back to "No
+                    // estimate yet".
+                    if let Ok(out) = &result
+                        && out.code == Some(0)
+                        && let Ok(estimate) = parse_estimate(&out.stdout)
+                    {
+                        self.extras.estimate = Some(estimate);
+                    }
                 }
                 Job::Apply => {
                     let wrote = matches!(&result, Ok(out) if out.code == Some(0));
@@ -1212,7 +1566,8 @@ impl Setup {
                         self.extras.queue.clear();
                         if wrote {
                             self.extras.preset = preset.map_or(Quality::Custom, Quality::Is);
-                            self.extras.estimate = None;
+                            // The estimate of the old preset is kept until the new one is read, so the line
+                            // does not flicker to "No estimate yet" between the two.
                             self.read_estimate(cx);
                         } else {
                             self.extras.quality_failed = Some(match &result {
@@ -1237,6 +1592,7 @@ impl Setup {
                 self.state.ttw = Choice::Chosen;
                 self.state.ttw_run = TtwRun::Idle;
                 self.extras.ttw_resume = false;
+                self.extras.ttw_version_asked = false;
                 cx.shell.status = Some(BAN_TTW_ADDED.to_owned());
             }
             Ok(r) => {
@@ -1299,12 +1655,19 @@ impl Setup {
     fn entered_step(&mut self, cx: &mut PageCx<'_>) {
         let s = &self.state;
         let idle = s.finding.is_none() && s.found.is_none() && s.find_failed.is_none();
+        // The Nexus key's status is read again when the Mods step opens: it may have changed on the Settings
+        // page since the wizard read it, and a read that failed is tried again.
+        if s.step == Step::Mods && self.nexus.status != Fetch::Loading {
+            self.nexus.status = Fetch::Idle;
+        }
         match s.step {
             Step::Game if idle && s.game.saved.is_none() && s.game.draft.is_empty() => {
                 self.find(cx, Key::NewVegas);
             }
             Step::Game => self.read_game_info(cx),
-            Step::Storage if s.space == Fetch::Idle => self.read_space(cx),
+            Step::Storage if s.space == Fetch::Idle || matches!(s.space, Fetch::Failed(_)) => {
+                self.read_space(cx);
+            }
             Step::Engine if s.instance_step == InstanceStep::Idle => {
                 if s.instance().is_some_and(|i| runs_on_engine(&i)) {
                     self.state.instance_step = InstanceStep::Made;
@@ -1325,12 +1688,21 @@ impl Setup {
                     self.find(cx, Key::Fallout3);
                 }
                 if package {
-                    self.find_package(cx);
+                    if !self.disks.package_scanned {
+                        self.find_package(cx);
+                    } else if self.disks.package.is_some() {
+                        self.state.package_search = PackageSearch::Looking;
+                    } else if self.disks.package_missed {
+                        self.state.package_search = PackageSearch::NotFound;
+                    }
                 }
                 if room_unread {
                     self.read_space(cx);
                 }
             }
+            // The quality is read again when the LOD step opens: a read that failed this visit is not asked on
+            // every frame while the step is shown.
+            Step::Lod => self.extras.quality_asked = false,
             _ => {}
         }
     }
@@ -1341,6 +1713,9 @@ impl Setup {
             return;
         }
         match self.state.step {
+            Step::Ttw if self.state.ttw == Choice::Chosen && !self.extras.ttw_version_asked => {
+                self.read_ttw_version(cx);
+            }
             Step::Profile if self.state.existing == Fetch::Idle => self.read_existing(cx),
             Step::Profile
                 if self.state.list_plan == Fetch::Idle
@@ -1385,15 +1760,8 @@ impl Page for Setup {
     }
 
     fn state_line(&self) -> String {
-        let steps = rail_steps(&self.state);
-        let n = steps
-            .iter()
-            .position(|s| *s == self.state.step)
-            .unwrap_or(0)
-            + 1;
-        STATE_STEP
-            .replace("{n}", &n.to_string())
-            .replace("{total}", &steps.len().to_string())
+        // One counter: the same words the top bar carries, so no second "step N of M" can drift from it.
+        self.top_line()
     }
 
     fn top_line(&self) -> String {
@@ -1447,19 +1815,32 @@ impl Page for Setup {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         // Rows are `ROWS_GAP` apart and the shared blocks add the rest of `CARD_GAP` themselves.
         ui.spacing_mut().item_spacing.y = crate::layout::ROWS_GAP;
+        let returned = self.visits.returned(ui.ctx());
         if std::mem::take(&mut cx.shell.restart_setup) {
             cx.shell.setup = super::SetupOffer::Open;
             // Run setup again forgets what the wizard remembered and starts at Welcome.
             self.restored = Progress::default();
             self.state = State::default();
             self.extras = Extras::default();
-        } else if self.visits.returned(ui.ctx()) && self.pending_is_empty() {
-            // Opened again: start from what is saved, at the step it was left on unless it ran to its end.
-            if self.state.config.ready().is_some() {
-                self.restored = self.state.progress();
+            self.disks.forget_package();
+            // The key's row starts over too: its status is read again and nothing typed is kept.
+            self.nexus = nexus::State::default();
+            self.nexus_pending = Pending::default();
+            self.nexus_replacing = false;
+        } else if returned {
+            // The key may have changed on the Settings page while the wizard was away: it is read again, also
+            // when a job that still runs keeps the rest of the wizard as it was.
+            if self.nexus.status != Fetch::Loading {
+                self.nexus.status = Fetch::Idle;
             }
-            self.state = State::default();
-            self.extras = Extras::default();
+            if self.pending_is_empty() {
+                // Opened again: start from what is saved, at the step it was left on unless it ran to its end.
+                if self.state.config.ready().is_some() {
+                    self.restored = self.state.progress();
+                }
+                self.state = State::default();
+                self.extras = Extras::default();
+            }
         }
         if self.state.config == Fetch::Idle {
             let first = !self.visits.loaded;
@@ -1473,8 +1854,15 @@ impl Page for Setup {
             }
         }
         self.take_answers(cx);
+        // The state may have been started over (Run setup again) while the list's install runs: the job is still
+        // there, so the step still says so, offers Cancel and no second install.
+        if self.list_job.is_some() {
+            self.state.list_install = Fetch::Loading;
+        }
         self.take_picked(cx);
-        self.take_package_search();
+        self.take_copies(cx);
+        self.take_package_search(cx);
+        self.take_ttw_version();
         self.track_far(cx);
         self.track_ttw(cx);
         self.read_what_the_step_shows(cx);
@@ -1513,6 +1901,12 @@ impl Page for Setup {
 
 /// How a finished `raul lod generate` left the far view.
 fn far_outcome(result: &Result<Output, String>) -> Far {
+    // A run that was stopped on purpose is not a failure, whatever it exited with and even without a closing line:
+    // the step is undecided again, with Later and Build now, as the demo's wizard is while nothing is built or put
+    // off.
+    if matches!(result, Ok(out) if says_cancelled(&out.stdout)) {
+        return Far::Undecided;
+    }
     let outcome = match result {
         Ok(out) => read_result(&out.stdout).map_err(|why| {
             if out.code == Some(0) {
@@ -1531,6 +1925,23 @@ fn far_outcome(result: &Result<Output, String>) -> Far {
         ),
         Err(why) => Far::Failed(why),
     }
+}
+
+/// Whether the stream of a `raul lod generate` has a result that says the run was cancelled.
+fn says_cancelled(stdout: &str) -> bool {
+    use raul_ui_model::events::{Event, parse_line};
+    stdout
+        .lines()
+        .filter_map(|line| parse_line(line).ok())
+        .any(|line| {
+            matches!(
+                line.event,
+                Event::Result { result }
+                    if result["contract"] == "raul-lod-result"
+                        && result["schema_version"] == 1
+                        && result["status"] == "cancelled"
+            )
+        })
 }
 
 impl Setup {
@@ -1558,12 +1969,11 @@ impl Setup {
             Key::TtwPackage | Key::Instance => (LABEL_PACKAGE, HINT_PACKAGE),
             Key::StorageRoot => (LABEL_STORAGE, HINT_STORAGE),
         };
-        let busy = self.state.saving();
         let left = self
             .state
             .field_mut(key)
             .is_some_and(|f| path_field(ui, &t, f, label, hint, key != Key::Fallout3));
-        if left && !busy {
+        if left {
             self.save(cx, key);
         }
     }
@@ -1584,21 +1994,23 @@ impl Setup {
         name: &str,
         sub: &str,
         status: (Mark, &str),
-        find: Option<bool>,
+        find: Option<Finder>,
         locked: bool,
     ) {
         let t = *cx.tokens;
         let open = cx.shell.picker.is_open() || locked;
         let (mut browse, mut found) = (false, false);
         wrow(ui, &t, name, Some(sub), |ui| {
-            if let Some(enabled) = find {
-                found = ui
-                    .add_enabled_ui(enabled, |ui| {
+            if let Some(finder) = find {
+                let mut button = ui
+                    .add_enabled_ui(finder == Finder::On, |ui| {
                         widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Search), FIND)
                     })
-                    .inner
-                    .on_disabled_hover_text(FIND_WAITING)
-                    .clicked();
+                    .inner;
+                if let Finder::Off(Some(why)) = finder {
+                    button = button.on_disabled_hover_text(why);
+                }
+                found = button.clicked();
             }
             browse = ui
                 .add_enabled_ui(!open, |ui| {
@@ -1613,7 +2025,11 @@ impl Setup {
         }
         if found {
             match key {
-                Key::TtwPackage => self.find_package(cx),
+                Key::TtwPackage => {
+                    // Find is the person's own wish for another look: the picker lists the folder again too.
+                    self.disks.ttw_files = None;
+                    self.find_package(cx);
+                }
                 _ => self.find(cx, key),
             }
         }
@@ -1623,8 +2039,15 @@ impl Setup {
         }
     }
 
-    fn find_enabled(&self) -> bool {
-        available(&detect_command()) && self.state.finding.is_none()
+    /// The Find of a folder row, which asks `raul detect`.
+    fn folder_finder(&self) -> Finder {
+        if !available(&detect_command()) {
+            Finder::Off(Some(FIND_WAITING))
+        } else if self.state.finding.is_some() {
+            Finder::Off(Some(FIND_RUNNING))
+        } else {
+            Finder::On
+        }
     }
 
     fn game(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1637,6 +2060,8 @@ impl Setup {
         let ok = s.game.saved.is_some() && !s.game.changed() && !refused;
         let (m, word) = if looking {
             (Mark::Working, ST_LOOKING)
+        } else if self.being_saved(Key::NewVegas) {
+            (Mark::Working, ST_SAVING)
         } else if ok {
             (Mark::Ok, ST_FOUND)
         } else if refused {
@@ -1651,7 +2076,7 @@ impl Setup {
         } else {
             path_or(&s.game, NO_FOLDER)
         };
-        let can_find = self.find_enabled();
+        let finder = self.folder_finder();
         let info = ok
             .then(|| s.game_info.as_ref().map(GameInfo::line))
             .flatten();
@@ -1665,7 +2090,7 @@ impl Setup {
             ROW_GAME,
             &sub,
             (m, word),
-            Some(can_find),
+            Some(finder),
             false,
         );
         if let Some(why) = find_failed.filter(|w| w != WAITING.what) {
@@ -1688,6 +2113,9 @@ impl Setup {
         }
         if let Some(line) = info {
             note(ui, &t, &line);
+        } else if ok && self.extras.info_error {
+            // The version read failed this visit: it is said, muted, so "Found" alone never hides it.
+            note(ui, &t, INFO_FAILED);
         }
     }
 
@@ -1697,11 +2125,17 @@ impl Setup {
         let s = &self.state;
         let low = s.low_space();
         let free = s.free_gb();
-        let (m, word) = match (&s.space, free) {
-            (Fetch::Loading, _) => (Mark::Working, ST_READING.to_owned()),
-            (_, Some(g)) if low => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
-            (_, Some(g)) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
-            _ => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
+        // While the folder is being saved, the row says so (the Game step does the same): the space of a folder
+        // that is not there yet is not what the row stands for.
+        let (m, word) = if self.being_saved(Key::StorageRoot) {
+            (Mark::Working, ST_SAVING.to_owned())
+        } else {
+            match (&s.space, free) {
+                (Fetch::Loading, _) => (Mark::Working, ST_READING.to_owned()),
+                (_, Some(g)) if low => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
+                (_, Some(g)) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
+                _ => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
+            }
         };
         let sub = path_or(&s.storage, NO_FOLDER);
         self.path_row(
@@ -1714,6 +2148,10 @@ impl Setup {
             None,
             false,
         );
+        // A path the configuration refused is said under the row, as the TTW step says its refusals.
+        if let Some(why) = refusal_of(&self.state.storage) {
+            ui.label(RichText::new(why).color(t.err.color()));
+        }
         let fraction = free.map(|g| {
             #[allow(clippy::cast_precision_loss)]
             let f = NEEDED_GB as f32 / g.max(1) as f32;
@@ -1724,35 +2162,7 @@ impl Setup {
         } else {
             widgets::Tone::Accent
         };
-        widgets::row_frame(ui, false, |ui| {
-            ui.set_min_height(
-                layout::WIZARD_ROW_HEIGHT - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y,
-            );
-            let needed = RichText::new(SPACE_NEEDED).color(t.muted.color());
-            let bar = |ui: &mut egui::Ui| {
-                let _ = widgets::progress_toned(ui, fraction, tone);
-            };
-            if ui.available_width() < 520.0 {
-                ui.vertical(|ui| {
-                    ui.label(name_text(ui, ROW_SPACE));
-                    ui.add_space(6.0);
-                    bar(ui);
-                    ui.add(egui::Label::new(needed).wrap());
-                });
-            } else {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width((ui.available_width() - 270.0).max(60.0));
-                        ui.label(name_text(ui, ROW_SPACE));
-                        ui.add_space(6.0);
-                        bar(ui);
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(needed);
-                    });
-                });
-            }
-        });
+        space_row(ui, &t, fraction, tone);
         if low
             && setup_view::banner_with_button(
                 ui,
@@ -1855,9 +2265,11 @@ impl Setup {
             path_or(&s.fallout3, NO_FOLDER)
         };
         let fo3_refusal = refusal_of(&s.fallout3);
-        let can_find = self.find_enabled();
-        let locked = self.state.ttw != Choice::Undecided
-            || matches!(self.state.ttw_run, TtwRun::Installing(..));
+        let installing = matches!(self.state.ttw_run, TtwRun::Installing(..));
+        let locked = self.state.ttw != Choice::Undecided || installing;
+        // A choice that was made locks the rows without a word of its own; a running install says it runs.
+        let lock = Finder::Off(installing.then_some(TTW_INSTALLING));
+        let fallout3_finder = if locked { lock } else { self.folder_finder() };
         self.path_row(
             ui,
             cx,
@@ -1865,7 +2277,7 @@ impl Setup {
             ROW_FALLOUT3,
             &sub,
             (m, word),
-            Some(can_find && !locked),
+            Some(fallout3_finder),
             locked,
         );
         if let Some(why) = fo3_refusal {
@@ -1892,6 +2304,13 @@ impl Setup {
             path_or(&s.ttw_package, NO_FILE)
         };
         let package_refusal = refusal_of(&s.ttw_package);
+        let package_finder = if locked {
+            lock
+        } else if self.disks.package.is_some() {
+            Finder::Off(Some(FIND_RUNNING))
+        } else {
+            Finder::On
+        };
         self.path_row(
             ui,
             cx,
@@ -1899,7 +2318,7 @@ impl Setup {
             ROW_PACKAGE,
             &sub,
             (m, word),
-            Some(!locked && self.extras.package_search.is_none()),
+            Some(package_finder),
             locked,
         );
         if let Some(why) = package_refusal {
@@ -1931,7 +2350,13 @@ impl Setup {
             TtwRun::Idle => {}
         }
         match self.state.ttw {
-            Choice::Chosen => banner(ui, &t, Mark::Ok, BAN_TTW_ADDED, BAN_TTW_ADDED_BODY),
+            Choice::Chosen => {
+                let title = self.extras.ttw_version.as_ref().map_or_else(
+                    || BAN_TTW_ADDED.to_owned(),
+                    |v| BAN_TTW_ADDED_VERSION.replace("{v}", v),
+                );
+                banner(ui, &t, Mark::Ok, &title, BAN_TTW_ADDED_BODY);
+            }
             Choice::Skipped => banner(ui, &t, Mark::Info, BAN_TTW_SKIPPED, BAN_TTW_SKIPPED_BODY),
             Choice::Undecided if !self.ttw_room() => {
                 let free = self.state.free_gb().unwrap_or(0);
@@ -1992,9 +2417,12 @@ impl Setup {
             .iter()
             .map(|c| setup_view::card_height(ui, &t, c, width))
             .fold(0.0_f32, f32::max);
+        // The cards take no press while the list's Mods are being put in: a choice mid-install would tear the
+        // step apart, so the cards draw without their hover instead of staying clickable but inert.
+        let installing = self.state.list_install == Fetch::Loading;
         let mut draw = |ui: &mut egui::Ui, (s, _, _): &(Starting, String, String)| {
             let at = cards.iter().position(|c| c.0 == *s).unwrap_or(0);
-            if setup_view::profile_card(ui, &t, &shown[at], (width, height)) {
+            if setup_view::profile_card(ui, &t, &shown[at], (width, height), !installing) {
                 chosen = Some(*s);
             }
         };
@@ -2024,10 +2452,10 @@ impl Setup {
                 }
             }
             Err(NameError::TooLong) => {
-                ui.label(
-                    RichText::new(format!("{PROFILE_NAME_TAKEN} ({NAME_MAX})"))
-                        .color(t.err.color()),
-                );
+                // The name is too long, not taken: the error says what is wrong with it. The name dialog has no
+                // words for it (the demo's name field takes no more than NAME_MAX characters), so the step says it.
+                let text = PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string());
+                ui.label(RichText::new(text).color(t.err.color()));
             }
             Err(_) | Ok(_) => {}
         }
@@ -2196,7 +2624,7 @@ impl Setup {
         if cx.dialogs.take_answer(NEXUS_REMOVE_DIALOG) == Some(crate::dialog::Answer::Confirmed) {
             self.start_nexus(cx, nexus::Op::Clearing);
         }
-        let busy = self.nexus.busy();
+        let busy = self.nexus.busy() || self.nexus.status == Fetch::Loading;
         let status = self.nexus.status.ready().cloned();
         let saved = status.as_ref().is_some_and(KeyStatus::key_set);
         let hint = if saved {
@@ -2237,6 +2665,10 @@ impl Setup {
                     &mut ask,
                 );
             } else if let Some(why) = &self.nexus.failed {
+                ui.label(RichText::new(why).color(t.err.color()));
+            } else if let Fetch::Failed(why) = &self.nexus.status {
+                // A status read that failed is said too, so the row never looks like "no key" when the read
+                // itself could not be made.
                 ui.label(RichText::new(why).color(t.err.color()));
             }
         });
@@ -2376,15 +2808,15 @@ impl Setup {
         let t = *cx.tokens;
         heading(ui, &t, TITLE_LOD, Some(SUB_LOD));
         if self.state.mods_waiting() {
-            // LOD is built from the Mods: nothing is built, and the choice waits with them.
-            let left = self.state.mods_left().unwrap_or(0).to_string();
-            banner(
-                ui,
-                &t,
-                Mark::Info,
-                LOD_WAITS_TITLE,
-                &LOD_WAITS_BODY.replace("{n}", &left),
-            );
+            // LOD is built from the Mods: nothing is built, and the choice waits with them. A list that could
+            // not be read says so instead of a count of 0.
+            let body = self
+                .state
+                .mods_left()
+                .map_or(LOD_WAITS_UNREAD.to_owned(), |left| {
+                    LOD_WAITS_BODY.replace("{n}", &left.to_string())
+                });
+            banner(ui, &t, Mark::Info, LOD_WAITS_TITLE, &body);
             return;
         }
         let far = self.state.far.clone();
@@ -2476,6 +2908,7 @@ impl Setup {
                     .add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
                     .inner;
                 let blurb = match self.extras.preset {
+                    Quality::Unknown if self.extras.quality_error => QUALITY_READ_FAILED,
                     Quality::Unknown => QUALITY_UNKNOWN,
                     Quality::Custom => QUALITY_CUSTOM,
                     Quality::Is(Preset::Performance) => super::lod::QUALITY_PERFORMANCE,
@@ -2539,7 +2972,9 @@ impl Setup {
         let (m, word) = match (s.free_gb(), s.low_space()) {
             (Some(g), true) => (Mark::Warning, ST_FREE.replace("{n}", &g.to_string())),
             (Some(g), false) => (Mark::Ok, ST_FREE.replace("{n}", &g.to_string())),
-            _ => (Mark::Ok, ST_FOUND.to_owned()),
+            // A space that was not read is not a green "Found": the row says it is being read, or not known.
+            (None, _) if s.space == Fetch::Loading => (Mark::Working, ST_READING.to_owned()),
+            (None, _) => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
         };
         done_row(ui, &t, ROW_DONE_STORAGE, |ui| mark(ui, &t, m, &word));
         let engine = cx
@@ -2570,6 +3005,10 @@ impl Setup {
 
     /// What a disabled Next waits for, in one line: shown on hover, since the demo shows none under the step.
     fn waits(&self) -> Option<&'static str> {
+        // Next waits for the search of the game, as the demo's does: the folder it finds belongs to this step.
+        if self.state.step == Step::Game && self.state.finding == Some(Key::NewVegas) {
+            return Some(ST_LOOKING);
+        }
         match self.state.missing() {
             Some(Missing::Game) => Some("Next needs the game folder."),
             Some(Missing::Storage) => Some("Next needs a storage folder."),
@@ -2579,8 +3018,11 @@ impl Setup {
             Some(Missing::ProfileName) => Some("Next needs a free name for the profile."),
             Some(Missing::Far) => Some("Build the far view now, or choose Later."),
             Some(Missing::Building) => Some("The far view is being built."),
-            Some(Missing::TtwInstalling) => Some("TTW is being installed."),
+            Some(Missing::TtwInstalling) => Some(TTW_INSTALLING),
             Some(Missing::ModsInstalling) => Some(MODS_INSTALLING),
+            Some(Missing::ModsLeft) if matches!(self.state.list_plan, Fetch::Failed(_)) => {
+                Some(MODS_UNREAD_WAIT)
+            }
             Some(Missing::ModsLeft) => Some(MODS_WAIT),
             None => None,
         }
@@ -2653,11 +3095,17 @@ impl Setup {
                 }
                 (Choice::Undecided, run) => {
                     let have = |f: &Field| !f.draft.trim().is_empty();
+                    // A path the configuration refused is not installed from: the save said why already.
+                    let settled = |f: &Field| {
+                        !f.changed() && !matches!(f.save, Save::Refused(_) | Save::Failed(_))
+                    };
                     let can = have(&self.state.fallout3)
                         && have(&self.state.ttw_package)
                         && self.ttw_room()
                         && !self.state.adding
-                        && !self.state.saving();
+                        && !self.state.saving()
+                        && settled(&self.state.fallout3)
+                        && settled(&self.state.ttw_package);
                     let label = if matches!(run, TtwRun::Failed(_)) {
                         TTW_TRY_AGAIN
                     } else {
@@ -2687,7 +3135,8 @@ impl Setup {
                 (Choice::Chosen, _) => {}
             },
             Step::Mods => {
-                // Install is added first, so it sits left of Next, and Skip for now left of it, as in the demo.
+                // The bar reads left to right as the demo's does: Skip for now, Cancel while the install runs,
+                // then Install, then Next. Install is added first, so it sits left of Next.
                 let busy = self.state.list_install == Fetch::Loading;
                 // Once the install ran, nothing is left to put in from the dry run.
                 let ready = match &self.state.list_install {
@@ -2699,20 +3148,50 @@ impl Setup {
                 } else {
                     MODS_INSTALL_NONE.to_owned()
                 };
-                if widgets::bar_button(
-                    ui,
-                    ready > 0 && !busy,
-                    ButtonKind::Ghost,
-                    Some(Icon::Dl),
-                    &install,
-                )
-                .clicked()
-                {
-                    self.install_list(cx);
-                }
                 if widgets::bar_button(ui, !busy, ButtonKind::Ghost, None, MODS_SKIP).clicked() {
                     self.state.skip_mods();
                     self.state.advancing = true;
+                }
+                // A run that cannot be stopped is a run the step cannot be left: Cancel asks the job to end.
+                if busy
+                    && widgets::bar_button(
+                        ui,
+                        true,
+                        ButtonKind::Ghost,
+                        Some(Icon::Stop),
+                        MODS_CANCEL,
+                    )
+                    .clicked()
+                {
+                    self.cancel_list(cx);
+                }
+                // A list with TTW in it waits for TTW, which this setup installs on its own step.
+                let needs_ttw = !self.state.want_ttw()
+                    && self.list.rows().is_some_and(|(_, rows)| {
+                        rows.iter()
+                            .any(|r| r.item.from == Where::Tool && r.row != Row::Present)
+                    });
+                // A cancelled install that has not ended still puts Mods in.
+                let busy = busy || self.list_stopping.is_some();
+                let can_install = ready > 0 && !busy && !needs_ttw;
+                let mut go_install = widgets::bar_button(
+                    ui,
+                    can_install,
+                    ButtonKind::Ghost,
+                    Some(Icon::Dl),
+                    &install,
+                );
+                if !can_install {
+                    go_install = go_install.on_disabled_hover_text(if busy {
+                        MODS_INSTALLING_HOVER
+                    } else if needs_ttw {
+                        MODS_TTW_FIRST
+                    } else {
+                        MODS_INSTALL_NONE_YET
+                    });
+                }
+                if go_install.clicked() {
+                    self.install_list(cx);
                 }
             }
             Step::Lod if self.state.mods_waiting() => {}
@@ -2757,6 +3236,48 @@ impl Setup {
             self.entered_step(cx);
         }
     }
+}
+
+/// The Space row of the Storage step: the bar of what is needed, and the words for it at the end of the row.
+fn space_row(ui: &mut egui::Ui, t: &Tokens, fraction: Option<f32>, tone: widgets::Tone) {
+    widgets::row_frame(ui, false, |ui| {
+        ui.set_min_height(layout::WIZARD_ROW_HEIGHT - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y);
+        let needed = RichText::new(SPACE_NEEDED).color(t.muted.color());
+        let bar = |ui: &mut egui::Ui| {
+            let _ = widgets::progress_toned(ui, fraction, tone);
+        };
+        // The bar takes what the words at the end of the row leave.
+        let words = ui
+            .painter()
+            .layout_no_wrap(
+                SPACE_NEEDED.to_owned(),
+                egui::TextStyle::Body.resolve(ui.style()),
+                t.muted.color(),
+            )
+            .size()
+            .x;
+        let room = ui.available_width() - words - ui.spacing().item_spacing.x;
+        if ui.available_width() < 520.0 || room < NAME_ROOM {
+            ui.vertical(|ui| {
+                ui.label(name_text(ui, ROW_SPACE));
+                ui.add_space(6.0);
+                bar(ui);
+                ui.add(egui::Label::new(needed).wrap());
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(room);
+                    ui.label(name_text(ui, ROW_SPACE));
+                    ui.add_space(6.0);
+                    bar(ui);
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(needed);
+                });
+            });
+        }
+    });
 }
 
 /// The estimate in the demo's words: `About 15 min · 2.2 GB`.
@@ -2948,7 +3469,13 @@ fn wrow_high(
     let inner = height - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y;
     widgets::row_frame(ui, false, |ui| {
         ui.set_min_height(inner);
-        let narrow = ui.available_width() < 520.0;
+        // The name and path take what the controls at the end leave, by the width those took when last drawn;
+        // before they were drawn, half of the row.
+        let id = ui.make_persistent_id(("setup-row-end", name));
+        let measured: Option<f32> = ui.data(|d| d.get_temp(id));
+        let end = measured.unwrap_or(ui.available_width() / 2.0);
+        let room = ui.available_width() - end - ui.spacing().item_spacing.x;
+        let narrow = ui.available_width() < 520.0 || room < NAME_ROOM;
         let left = |ui: &mut egui::Ui| {
             if sub.is_none() {
                 // A row with no path under its name keeps the name level with what is at the right.
@@ -2968,23 +3495,32 @@ fn wrow_high(
                 .on_hover_text(sub);
             }
         };
-        if narrow {
+        let at_end = egui::Layout::right_to_left(egui::Align::Center);
+        let drawn = if narrow {
             ui.vertical(|ui| {
                 left(ui);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), trailing);
-            });
+                ui.with_layout(at_end, trailing).response.rect.width()
+            })
+            .inner
         } else {
             ui.horizontal(|ui| {
-                let room = (ui.available_width() - 330.0).max(120.0);
                 ui.vertical(|ui| {
                     ui.set_max_width(room);
                     left(ui);
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), trailing);
-            });
+                ui.with_layout(at_end, trailing).response.rect.width()
+            })
+            .inner
+        };
+        if measured.is_none_or(|was| (was - drawn).abs() > 0.5) {
+            ui.data_mut(|d| d.insert_temp(id, drawn));
+            ui.ctx().request_repaint();
         }
     });
 }
+
+/// The least room a row's name and path take beside the controls; with less, the controls go under them.
+const NAME_ROOM: f32 = 160.0;
 
 /// A status card (`.banner`): a mark, a semibold title and a muted line under it.
 fn banner(ui: &mut egui::Ui, t: &Tokens, m: Mark, title: &str, body: &str) {
@@ -3379,6 +3915,7 @@ mod tests {
     use crate::shell::App;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
+    use nvmod_instance::NvmodInstance;
     use raul_ui_service::Exec;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -3415,6 +3952,10 @@ mod tests {
         /// The Mods the Instance's profile has, and its name (Default when empty).
         mods: usize,
         profile: &'static str,
+        /// The list has Tale of Two Wastelands among its Mods.
+        list_needs_ttw: bool,
+        /// The list sorts its Mods into two groups.
+        list_grouped: bool,
     }
 
     impl Script {
@@ -3462,7 +4003,23 @@ mod tests {
                         .to_owned()
                 }
                 Some("modlist") if args.get(1).map(String::as_str) == Some("show") => {
-                    LIST_DOC.to_owned()
+                    if self.list_needs_ttw {
+                        LIST_DOC.replace(
+                            r#""mods":["#,
+                            r#""mods":[{"id":"t","name":"Wasteland Tool","enabled":true,"source":{"type":"tool","tool":"ttw"}},"#,
+                        )
+                    } else if self.list_grouped {
+                        LIST_DOC
+                            .replace(
+                                r#""groups":[]"#,
+                                r#""groups":[{"id":"f","title":"Foundations"},{"id":"v","title":"Visuals"}]"#,
+                            )
+                            .replace(r#"{"id":"a","#, r#"{"id":"a","group":"f","#)
+                            .replace(r#"{"id":"b","#, r#"{"id":"b","group":"v","#)
+                            .replace(r#"{"id":"c","#, r#"{"id":"c","group":"v","#)
+                    } else {
+                        LIST_DOC.to_owned()
+                    }
                 }
                 Some("modlist") if args.get(1).map(String::as_str) == Some("plan") => {
                     LIST_STATE.to_owned()
@@ -3720,6 +4277,21 @@ mod tests {
             })),
             Far::Failed(_)
         ));
+    }
+
+    #[test]
+    fn a_stopped_build_leaves_the_step_undecided() {
+        let stopped = far_outcome(&Ok(Output {
+            code: Some(4),
+            stdout: r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"result","result":{"schema_version":1,"contract":"raul-lod-result","status":"cancelled","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{"code":"cancelled","message":"stopped"}}}"#
+                .into(),
+            stderr: String::new(),
+        }));
+        assert_eq!(
+            stopped,
+            Far::Undecided,
+            "Later and Build now are offered again"
+        );
     }
 
     #[test]
@@ -4339,6 +4911,31 @@ mod tests {
     }
 
     #[test]
+    fn pressing_a_profile_card_keeps_the_list_that_was_read() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_plan: Fetch::Ready(beautiful_plan()),
+            ..made(Step::Profile)
+        };
+        let mut h = harness(state, &exec);
+        for card in ["Empty", "Beautiful"] {
+            h.get_by_role_and_label(egui::accesskit::Role::RadioButton, card)
+                .click();
+            settle(&mut h);
+        }
+        assert!(
+            h.query_by_label_contains("332 mods · 330 to download")
+                .is_some(),
+            "the Beautiful card says what it said before"
+        );
+        assert!(
+            !calls(&exec).iter().any(|c| c[0] == "modlist"),
+            "the list was not read again: {:?}",
+            calls(&exec)
+        );
+    }
+
+    #[test]
     fn a_taken_profile_name_holds_next_and_says_so() {
         let exec = Arc::new(Script::default());
         let mut taken = State {
@@ -4641,5 +5238,1419 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run_steps(8);
         assert_eq!(h.state().view(), View::Page(PageId::Home));
+    }
+
+    // ---- regression tests of this round ----
+
+    /// `raul` as [`Script`] answers it, but a command that starts with `held` does not answer until the test lets
+    /// it, `lod generate` runs until it is stopped, and `detect` and `config list` answer what the test gives.
+    #[derive(Default)]
+    struct Staged {
+        inner: Script,
+        held: &'static [&'static str],
+        open: Mutex<bool>,
+        opened: std::sync::Condvar,
+        /// What `raul detect` finds, when the test says.
+        detect: Option<&'static str>,
+        /// The storage folder `raul config list` names, when the test says.
+        storage: Option<String>,
+    }
+
+    /// The line a `raul lod generate` run opens its stream with, before it builds anything.
+    const LOD_STARTED: &str = r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"started","dry_run":false,"resume":false,"instance":"/s/instance","profile":"Default","tool":{"name":"lodwright","path":"/s/lodwright","sha256":"00","version":null}}"#;
+
+    /// What that stream goes on with when the run is stopped.
+    const LOD_STOPPED: &str = concat!(
+        r#"{"schema_version":1,"contract":"raul-events","seq":2,"command":"lod","event":"result","result":{"schema_version":1,"contract":"raul-lod-result","status":"cancelled","up_to_date":false,"dry_run":false,"mod":null,"files":null,"worlds":[],"lodwright":null,"error":{"code":"cancelled","message":"the build was halted"}}}"#,
+        "\n",
+        r#"{"schema_version":1,"contract":"raul-events","seq":3,"command":"lod","event":"finished","status":"cancelled","exit_code":4,"code":"cancelled","message":"the build was halted","resumable":false,"changed":false}"#,
+    );
+
+    impl Staged {
+        fn holding(held: &'static [&'static str]) -> Arc<Staged> {
+            Arc::new(Staged {
+                held,
+                ..Staged::default()
+            })
+        }
+
+        fn release(&self) {
+            *self.open.lock().unwrap() = true;
+            self.opened.notify_all();
+        }
+
+        fn record(&self, args: &[String]) {
+            self.inner.calls.lock().unwrap().push(args.to_vec());
+        }
+
+        /// The values `config set <key>` was given, in order.
+        fn saved(&self, key: &str) -> Vec<String> {
+            self.inner
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| starts(c, &["config", "set", key]))
+                .map(|c| c[3].clone())
+                .collect()
+        }
+    }
+
+    fn said(stdout: String, code: i64) -> Output {
+        Output {
+            code: Some(code),
+            stdout,
+            stderr: String::new(),
+        }
+    }
+
+    impl Exec for Staged {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if !self.held.is_empty() && starts(args, self.held) {
+                let mut open = self.open.lock().unwrap();
+                while !*open {
+                    open = self.opened.wait(open).unwrap();
+                }
+            }
+            if let Some(found) = self.detect
+                && starts(args, &["detect"])
+                && !args.iter().any(|a| a == "--folder")
+            {
+                self.record(args);
+                return Ok(said(found.to_owned(), 0));
+            }
+            if let Some(storage) = &self.storage
+                && starts(args, &["config", "list"])
+            {
+                self.record(args);
+                let list = serde_json::json!({
+                    "schema_version": 1,
+                    "contract": "raul-config",
+                    "file": "/c",
+                    "entries": [
+                        {"key": "game.newvegas", "value": "/games/nv"},
+                        {"key": "storage.root", "value": storage},
+                    ],
+                });
+                return Ok(said(list.to_string(), 0));
+            }
+            self.inner.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            cancel: &raul_ui_service::CancelHandle,
+        ) -> Result<Output, String> {
+            if !starts(args, &["lod", "generate"]) {
+                return self.run_streaming(args, on_line);
+            }
+            self.record(args);
+            // The job table learns of the job, and that it can be cancelled, from this line.
+            on_line(LOD_STARTED);
+            let start = std::time::Instant::now();
+            while !cancel.is_requested() {
+                if start.elapsed() > Duration::from_secs(30) {
+                    return Err("nobody stopped the build".to_owned());
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            for line in LOD_STOPPED.lines() {
+                on_line(line);
+            }
+            Ok(said(format!("{LOD_STARTED}\n{LOD_STOPPED}"), 4))
+        }
+    }
+
+    /// A window on `state` that does not wait for its jobs, so a test acts while one is held.
+    fn window(
+        state: State,
+        exec: Arc<Staged>,
+        picker: Picker,
+        nexus: raul_ui_service::nexus::NexusDeps,
+    ) -> Harness<'static, App> {
+        let mut app = App::fixture(
+            Fixture::new("flow", Setup::with(state)),
+            Jobs::new(exec)
+                .scripted(SCRIPTED)
+                .scripted(&["lod-generate"])
+                .with_nexus(nexus),
+        );
+        app.shell_mut().picker = picker;
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        h
+    }
+
+    fn cancelling_picker() -> Picker {
+        Picker::with(Arc::new(Answers::new(Reply::Cancelled)))
+    }
+
+    fn picking(path: &str) -> Picker {
+        Picker::with(Arc::new(Answers::new(Reply::Chosen(path.into()))))
+    }
+
+    /// Runs frames until `ready`; what it waits for comes from threads of its own.
+    fn wait_until(
+        h: &mut Harness<'static, App>,
+        what: &str,
+        mut ready: impl FnMut(&Harness<'static, App>) -> bool,
+    ) {
+        let start = std::time::Instant::now();
+        loop {
+            h.step();
+            if ready(h) {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "never happened: {what}"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn shows(h: &Harness<'static, App>, text: &str) -> bool {
+        h.query_all_by_label_contains(text).next().is_some()
+    }
+
+    fn wait_for_label(h: &mut Harness<'static, App>, text: &str) {
+        wait_until(h, text, |h| shows(h, text));
+    }
+
+    fn enabled(h: &Harness<'static, App>, label: &str) -> bool {
+        h.query_all_by_label(label)
+            .next()
+            .is_some_and(|n| !n.accesskit_node().is_disabled())
+    }
+
+    /// Presses the `nth` node called `label`, without waiting for any job.
+    fn click_nth(h: &mut Harness<'static, App>, label: &str, nth: usize) {
+        h.run_steps(2);
+        h.get_all_by_label(label).nth(nth).unwrap().click();
+        h.run_steps(2);
+    }
+
+    /// [`browse`] on the `nth` Browse of the step, without waiting for any job.
+    fn browse_nth(h: &mut Harness<'static, App>, nth: usize) {
+        click_nth(h, BROWSE, nth);
+        click_nth(h, OTHER_FOLDER, 0);
+        crate::picker::fake::until_answered(|| {
+            h.run_steps(1);
+            h.state_mut().shell_mut().picker.is_open()
+        });
+        wait_for_label(h, USE_FOLDER);
+        click_nth(h, USE_FOLDER, 0);
+    }
+
+    /// B51: a path the configuration refused is said on the Storage step, under its row.
+    #[test]
+    fn a_refused_storage_path_is_said_under_the_row() {
+        let why = "/mnt/full is not a folder Toolbox can use";
+        let state = State {
+            storage: Field::typed(
+                Key::StorageRoot,
+                Some("/s"),
+                "/mnt/full",
+                Save::Refused(why.into()),
+            ),
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Storage)
+        };
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        let refusal = h.get_by_label(why).rect();
+        let row = h.get_by_label(ROW_STORAGE).rect();
+        assert!(
+            refusal.top() >= row.bottom(),
+            "the refusal is under the row"
+        );
+    }
+
+    /// B52: a far-view build that was stopped shows no failure; the step is undecided again.
+    #[test]
+    fn a_stopped_far_view_shows_no_failure_and_offers_the_choice_again() {
+        let state = State {
+            starting: Starting::Empty,
+            ..made(Step::Lod)
+        };
+        let exec = Arc::new(Staged::default());
+        let mut h = window(state, exec, cancelling_picker(), no_nexus());
+        wait_until(&mut h, BUILD_NOW, |h| enabled(h, BUILD_NOW));
+        click_nth(&mut h, BUILD_NOW, 0);
+        wait_until(&mut h, STOP, |h| enabled(h, STOP));
+        assert!(!enabled(&h, NEXT), "Next waits for the build");
+        click_nth(&mut h, STOP, 0);
+        wait_until(&mut h, "the choice again", |h| enabled(h, BUILD_NOW));
+        for failure in [LOD_FAILED.what, LOD_NOT_BUILT] {
+            assert!(!shows(&h, failure), "no failure is shown: {failure}");
+        }
+        assert!(!enabled(&h, NEXT), "the far view is undecided");
+        click_nth(&mut h, LATER, 0);
+        assert!(enabled(&h, NEXT), "Later lets the step be left");
+    }
+
+    /// B63: while a find runs, the disabled Find says that, and not that this build cannot find.
+    #[test]
+    fn the_disabled_find_says_why_by_reason() {
+        let state = State {
+            step: Step::Game,
+            ..configured("/s")
+        };
+        let exec = Staged::holding(&["detect"]);
+        let mut h = window(state, exec.clone(), cancelling_picker(), no_nexus());
+        click_nth(&mut h, FIND, 0);
+        assert!(!enabled(&h, FIND), "a find that runs keeps Find off");
+        // No hover shows after a click until the pointer moves: it leaves the button and comes back.
+        h.get_by_label(TITLE_GAME).hover();
+        h.run_steps(2);
+        h.get_by_label(FIND).hover();
+        wait_for_label(&mut h, FIND_RUNNING);
+        assert!(!shows(&h, FIND_WAITING));
+        exec.release();
+    }
+
+    /// B63: a Find that a running TTW install locks says that the install runs.
+    #[test]
+    fn a_find_locked_by_the_ttw_install_says_the_install_runs() {
+        let state = State {
+            ttw_run: TtwRun::Installing(Some(40), "Building archives".into()),
+            ..ttw_state()
+        };
+        for row in 0..2 {
+            let exec = Arc::new(Staged::default());
+            let mut h = window(state.clone(), exec, cancelling_picker(), no_nexus());
+            h.get_all_by_label(FIND).nth(row).unwrap().hover();
+            wait_for_label(&mut h, TTW_INSTALLING);
+            assert!(!shows(&h, FIND_WAITING), "row {row}");
+        }
+    }
+
+    /// B64: Next waits while the game is looked for, and opens once the search ends.
+    #[test]
+    fn next_waits_while_the_game_is_looked_for() {
+        let state = State {
+            step: Step::Game,
+            ..configured("/s")
+        };
+        let exec = Staged::holding(&["detect"]);
+        let mut h = window(state, exec.clone(), cancelling_picker(), no_nexus());
+        assert!(enabled(&h, NEXT), "a saved folder lets the step be left");
+        click_nth(&mut h, FIND, 0);
+        assert!(shows(&h, ST_LOOKING));
+        assert!(!enabled(&h, NEXT), "Next waits while Looking");
+        exec.release();
+        wait_until(&mut h, "Next opens", |h| enabled(h, NEXT));
+    }
+
+    /// B64: a Fallout 3 folder found after the TTW step was left is still filled in and saved.
+    #[test]
+    fn a_find_that_ends_after_its_step_was_left_is_saved() {
+        let exec = Arc::new(Staged {
+            held: &["detect"],
+            detect: Some(r#"[{"game":"fallout3","path":"/games/fo3"}]"#),
+            ..Staged::default()
+        });
+        let state = State {
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Ttw)
+        };
+        let mut h = window(state, exec.clone(), cancelling_picker(), no_nexus());
+        click_nth(&mut h, FIND, 0);
+        click_nth(&mut h, TTW_SKIP, 0);
+        click_nth(&mut h, NEXT_NO_TTW, 0);
+        wait_for_label(&mut h, TITLE_PROFILE);
+        assert_eq!(exec.saved("game.fallout3"), Vec::<String>::new());
+        exec.release();
+        wait_until(&mut h, "the found folder is saved", |_| {
+            exec.saved("game.fallout3") == ["/games/fo3"]
+        });
+    }
+
+    /// The TTW step with a synthetic installer file in the Downloads folder of `home`; the file's path.
+    fn ttw_with_a_package(
+        home: &Path,
+        held: &'static [&'static str],
+    ) -> (Harness<'static, App>, Arc<Staged>, String) {
+        let downloads = home.join("Downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        let mut bytes = vec![0_u8; 1_000_000];
+        bytes[..4].copy_from_slice(b"BSA\0");
+        let package = downloads.join("Example 3.4.0.mpi");
+        std::fs::write(&package, bytes).unwrap();
+        let exec = Staged::holding(held);
+        let state = State {
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Ttw)
+        };
+        let mut h = window(state, exec.clone(), picking("/games/fo3-new"), no_nexus());
+        h.state_mut().shell_mut().home = Some(home.to_path_buf());
+        (h, exec, package.to_string_lossy().into_owned())
+    }
+
+    /// D7: the installer file a search found is saved, not only shown.
+    #[test]
+    fn the_installer_file_a_search_found_is_saved() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-package");
+        let (mut h, exec, package) = ttw_with_a_package(home.path(), &[]);
+        click_nth(&mut h, FIND, 1);
+        wait_until(&mut h, "the package is saved", |_| {
+            exec.saved("ttw.package") == [package.clone()]
+        });
+    }
+
+    /// D7 and D8: a file found while another path is being saved waits its turn and is saved too.
+    #[test]
+    fn an_installer_file_found_during_another_save_is_saved_after_it() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-package-queued");
+        let (mut h, exec, package) =
+            ttw_with_a_package(home.path(), &["config", "set", "game.fallout3"]);
+        browse_nth(&mut h, 0);
+        click_nth(&mut h, FIND, 1);
+        wait_for_label(&mut h, &package);
+        exec.release();
+        wait_until(&mut h, "the package is saved", |_| {
+            exec.saved("ttw.package") == [package.clone()]
+        });
+        assert_eq!(exec.saved("game.fallout3"), ["/games/fo3-new"]);
+    }
+
+    /// D8 and D2: a folder picked while the one before is being saved is saved after it, and the row says Saving
+    /// meanwhile.
+    #[test]
+    fn a_folder_picked_during_a_save_is_saved_after_it() {
+        let state = State {
+            step: Step::Game,
+            ..State::opened(Config::with("/c", &[]), None)
+        };
+        let exec = Staged::holding(&["config", "set"]);
+        let mut h = window(state, exec.clone(), picking("/games/new"), no_nexus());
+        browse_nth(&mut h, 0);
+        assert!(shows(&h, ST_SAVING), "the row says Saving");
+        h.state_mut().shell_mut().picker = picking("/games/newer");
+        browse_nth(&mut h, 0);
+        assert!(shows(&h, ST_SAVING), "the row still says Saving");
+        assert!(!shows(&h, ST_NOT_CHECKED));
+        exec.release();
+        wait_until(&mut h, "both picks are saved", |_| {
+            exec.saved("game.newvegas") == ["/games/new", "/games/newer"]
+        });
+        wait_for_label(&mut h, ST_FOUND);
+        assert!(shows(&h, "/games/newer"), "the last pick is the one shown");
+    }
+
+    /// D2: a Storage folder that waits behind another save says Saving too.
+    #[test]
+    fn a_storage_folder_that_waits_its_turn_says_saving() {
+        let mut state = made(Step::Storage);
+        state.game.save = Save::Saving;
+        let exec = Arc::new(Staged::default());
+        let mut h = window(state, exec, picking("/mnt/mods"), no_nexus());
+        browse_nth(&mut h, 0);
+        assert!(shows(&h, ST_SAVING));
+    }
+
+    /// A keyring that can be made to break or to hold its answer.
+    #[derive(Default)]
+    struct Ring {
+        broken: std::sync::atomic::AtomicBool,
+        held: Mutex<bool>,
+        released: std::sync::Condvar,
+    }
+
+    impl raul_core::nexus::KeyStore for Ring {
+        fn get(&self) -> Result<Option<raul_core::nexus::Secret>, raul_core::nexus::KeyError> {
+            let mut held = self.held.lock().unwrap();
+            while *held {
+                held = self.released.wait(held).unwrap();
+            }
+            drop(held);
+            assert!(
+                !self.broken.load(std::sync::atomic::Ordering::SeqCst),
+                "the keyring broke, as the test asked"
+            );
+            Ok(None)
+        }
+        fn set(&self, _: &raul_core::nexus::Secret) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+        fn clear(&self) -> Result<(), raul_core::nexus::KeyError> {
+            Ok(())
+        }
+    }
+
+    fn ringed(ring: &Arc<Ring>) -> raul_ui_service::nexus::NexusDeps {
+        raul_ui_service::nexus::NexusDeps {
+            keyring: ring.clone(),
+            ..no_nexus()
+        }
+    }
+
+    /// B58: a status read that failed shows why, and the key is read again when the step is entered again.
+    #[test]
+    fn a_failed_key_status_is_said_and_read_again_on_reentry() {
+        const WHY: &str = "the job stopped unexpectedly";
+        let ring = Arc::new(Ring::default());
+        ring.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(listed(), &exec, cancelling_picker(), ringed(&ring));
+        assert!(shows(&h, WHY), "the key row says why");
+        ring.broken
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        press(&mut h, BACK);
+        press(&mut h, NEXT);
+        assert!(shows(&h, NEXUS_LABEL), "back on the Mods step");
+        assert!(!shows(&h, WHY), "the key was read again");
+    }
+
+    /// B59: while the status is read, Save is off even with a key typed: where it would be kept is not known.
+    #[test]
+    fn save_is_off_while_the_key_status_is_read() {
+        let ring = Arc::new(Ring::default());
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(listed(), &exec, cancelling_picker(), ringed(&ring));
+        let role = eframe::egui::accesskit::Role::PasswordInput;
+        h.get_by_role(role).click();
+        h.run_steps(2);
+        h.get_by_role(role).type_text("typed-test-key-123456");
+        h.run_steps(2);
+        assert!(enabled(&h, NEXUS_SAVE), "a typed key can be saved");
+        press(&mut h, BACK);
+        *ring.held.lock().unwrap() = true;
+        click_nth(&mut h, NEXT, 0);
+        wait_for_label(&mut h, NEXUS_LABEL);
+        assert!(!enabled(&h, NEXUS_SAVE), "Save waits for the status");
+        *ring.held.lock().unwrap() = false;
+        ring.released.notify_all();
+        wait_until(&mut h, "Save is on again", |h| enabled(h, NEXUS_SAVE));
+    }
+
+    /// Saves a key the way the Settings page's job does: into the keyring.
+    fn save_elsewhere(nexus: &raul_ui_service::nexus::NexusDeps) {
+        nexus
+            .keyring
+            .set(&raul_core::nexus::Secret::new("saved-key-123456").unwrap())
+            .unwrap();
+    }
+
+    /// D1: a key saved in Settings while the wizard was away shows when it is opened again.
+    #[test]
+    fn a_key_saved_in_settings_reaches_the_wizard() {
+        let storage = nvmod_testkit::TempDir::new("gui-setup-settings-key");
+        let instance = storage.path().join("instance");
+        std::fs::create_dir_all(&instance).unwrap();
+        std::fs::write(
+            instance.join("nvmod-instance.json"),
+            r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+        )
+        .unwrap();
+        let folder = storage.path().to_string_lossy().into_owned();
+        let exec = Arc::new(Staged {
+            storage: Some(folder.clone()),
+            ..Staged::default()
+        });
+        let state = State {
+            instance_step: InstanceStep::Made,
+            step: Step::Mods,
+            ..configured(&folder)
+        };
+        let nexus = keyed_nexus(None);
+        let mut h = window(state, exec, cancelling_picker(), nexus.clone());
+        settle(&mut h);
+        assert!(!shows(&h, "Replace"), "no key yet");
+        press(&mut h, msg::LEAVE_SETUP);
+        save_elsewhere(&nexus);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        settle(&mut h);
+        assert!(shows(&h, "Replace"), "the saved key shows");
+    }
+
+    /// D1: the same when a job that still runs keeps the wizard from starting over.
+    #[test]
+    fn a_key_saved_in_settings_reaches_a_wizard_that_is_busy() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_install: Fetch::Loading,
+            ..made(Step::Mods)
+        };
+        let nexus = keyed_nexus(None);
+        let mut h = harness_nexus(state, &exec, cancelling_picker(), nexus.clone());
+        assert!(!shows(&h, "Replace"), "no key yet");
+        press(&mut h, msg::LEAVE_SETUP);
+        save_elsewhere(&nexus);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        settle(&mut h);
+        assert!(shows(&h, "Replace"), "the saved key shows");
+    }
+
+    /// D1: Run setup again starts the key's row over: a Replace that was open is closed.
+    #[test]
+    fn run_setup_again_resets_the_key_row() {
+        let exec = Arc::new(Script::default());
+        let mut h = harness_nexus(
+            listed(),
+            &exec,
+            cancelling_picker(),
+            keyed_nexus(Some("saved-test-key-123456")),
+        );
+        let field = eframe::egui::accesskit::Role::PasswordInput;
+        press(&mut h, "Replace");
+        assert!(h.query_by_role(field).is_some(), "Replace shows the field");
+        h.state_mut().shell_mut().restart_setup = true;
+        settle(&mut h);
+        for label in [
+            START,
+            NEXT,
+            NEXT,
+            SET_UP_ENGINE,
+            NEXT,
+            TTW_SKIP,
+            NEXT_NO_TTW,
+            NEXT,
+        ] {
+            press(&mut h, label);
+        }
+        assert!(shows(&h, MODS_HEAD), "on the Mods step again");
+        assert!(h.query_by_role(field).is_none(), "the mask is back");
+        assert!(shows(&h, "Replace"));
+    }
+
+    /// B56: a version read that failed is said under the row, and the read is asked again the next time the step
+    /// opens. `raul detect --folder` answers nothing readable, so the read fails.
+    #[test]
+    fn a_failed_version_read_is_said_and_asked_again() {
+        struct NoInfo(Arc<Script>);
+        impl Exec for NoInfo {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                if args.first().map(String::as_str) == Some("detect")
+                    && args.iter().any(|a| a == "--folder")
+                {
+                    return Ok(Output {
+                        code: Some(1),
+                        stdout: String::new(),
+                        stderr: "the version could not be read\n".into(),
+                    });
+                }
+                self.0.run(args)
+            }
+        }
+        let exec = Arc::new(NoInfo(Arc::new(Script::default())));
+        let state = State {
+            step: Step::Game,
+            ..configured("/s")
+        };
+        let app = App::fixture(
+            Fixture::new("flow", Setup::with(state)),
+            Jobs::new(exec.clone())
+                .scripted(SCRIPTED)
+                .with_nexus(no_nexus()),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        // Leave the step and come back: the read is asked again, and it fails again, so the error is said.
+        press(&mut h, BACK);
+        press(&mut h, START);
+        assert!(
+            h.query_by_label_contains(INFO_FAILED).is_some(),
+            "the row says the version could not be read"
+        );
+    }
+
+    /// D5: a name that is too long says what is wrong with it, not that it is taken. The name dialog has no words
+    /// for a too-long name (the demo's name field takes no more than `NAME_MAX` characters), so the step says it.
+    #[test]
+    fn a_name_that_is_too_long_says_so() {
+        assert!(
+            PROFILE_TOO_LONG.contains("too long"),
+            "the error of a too-long name says the name is too long"
+        );
+        assert_eq!(
+            PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string()),
+            "The name is too long. A profile name holds up to 40 characters."
+        );
+        // What the person sees on the Profile step with such a name.
+        let state = State {
+            starting: Starting::Empty,
+            profile: "x".repeat(NAME_MAX + 1),
+            existing: Fetch::Ready(Existing {
+                profile: "Default".to_owned(),
+                mods: 0,
+            }),
+            ..made(Step::Profile)
+        };
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        assert!(
+            h.query_by_label("The name is too long. A profile name holds up to 40 characters.")
+                .is_some(),
+            "the step says the name is too long"
+        );
+        let taken = NameError::Duplicate.text(Named::Profile).unwrap();
+        assert!(!shows(&h, taken), "a long name is not said to be taken");
+        assert!(!enabled(&h, NEXT), "Next waits for a name that fits");
+    }
+
+    /// Run setup again while the list is put in keeps the install: the Mods step still says it runs and offers
+    /// Cancel, no second one starts, and what it answers is taken.
+    #[test]
+    fn run_setup_again_keeps_the_list_install_that_runs() {
+        let storage = nvmod_testkit::TempDir::new("gui-setup-restart-install");
+        let instance = storage.path().join("instance");
+        std::fs::create_dir_all(&instance).unwrap();
+        std::fs::write(
+            instance.join("nvmod-instance.json"),
+            r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+        )
+        .unwrap();
+        let exec = Arc::new(Staged {
+            held: &["modlist", "fill"],
+            storage: Some(storage.path().to_string_lossy().into_owned()),
+            ..Staged::default()
+        });
+        let mut h = window(listed(), exec.clone(), cancelling_picker(), no_nexus());
+        wait_until(&mut h, INSTALL_ONE, |h| enabled(h, INSTALL_ONE));
+        click_nth(&mut h, INSTALL_ONE, 0);
+        wait_for_label(&mut h, MODS_INSTALLING);
+
+        h.state_mut().shell_mut().restart_setup = true;
+        h.run_steps(2);
+        for label in [START, NEXT, NEXT, NEXT, TTW_SKIP, NEXT_NO_TTW] {
+            wait_until(&mut h, label, |h| enabled(h, label));
+            click_nth(&mut h, label, 0);
+        }
+        wait_until(&mut h, "the Beautiful list is read", |h| {
+            shows(h, "ready in your downloads") && enabled(h, NEXT)
+        });
+        click_nth(&mut h, NEXT, 0);
+
+        wait_for_label(&mut h, MODS_INSTALLING);
+        assert!(enabled(&h, MODS_CANCEL), "the install can still be stopped");
+        assert!(!enabled(&h, BACK), "Back waits for it");
+        assert!(!enabled(&h, INSTALL_ONE), "no second install is offered");
+        exec.release();
+        wait_until(&mut h, "the install's answer is taken", |h| {
+            !shows(h, MODS_INSTALLING) && h.query_all_by_label(MODS_INSTALL_NONE).next().is_some()
+        });
+        let fills = calls_of(&exec.inner)
+            .iter()
+            .filter(|c| starts(c, &["modlist", "fill"]))
+            .count();
+        assert_eq!(fills, 1, "the list was put in once");
+    }
+
+    /// Leaving the wizard and opening it again keeps the list install that runs.
+    #[test]
+    fn opening_the_wizard_again_keeps_the_list_install_that_runs() {
+        let (mut h, exec) = installing();
+        click_nth(&mut h, msg::LEAVE_SETUP, 0);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        h.run_steps(4);
+        assert!(shows(&h, MODS_INSTALLING), "the install is still shown");
+        assert!(enabled(&h, MODS_CANCEL), "and can be stopped");
+        assert!(!enabled(&h, INSTALL_ONE), "no second install is offered");
+        exec.release();
+    }
+
+    /// The Done step does not say Found for a space that is still being read.
+    #[test]
+    fn done_says_the_space_is_being_read_while_it_is() {
+        let state = State {
+            step: Step::Done,
+            ttw: Choice::Chosen,
+            far: Far::Built,
+            space: Fetch::Loading,
+            ..configured("/s")
+        };
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        assert!(shows(&h, ST_READING), "the storage row says it is reading");
+        assert_eq!(
+            h.query_all_by_label_contains(ST_FOUND).count(),
+            1,
+            "only the game row says Found"
+        );
+    }
+
+    /// B66: the footer and the top bar count the steps the same way.
+    #[test]
+    fn the_footer_and_the_top_bar_count_alike() {
+        let mut page = Setup::with(made(Step::Game));
+        assert_eq!(page.state_line(), page.top_line(), "one counter");
+        page.state.step = Step::Welcome;
+        assert_eq!(page.top_line(), String::new(), "Welcome has no count");
+    }
+
+    /// B54: a search whose thread is gone without an answer is not waited for — the channel is disconnected, so it
+    /// says nothing was found and `Looking…` ends instead of holding the step forever.
+    #[test]
+    fn a_package_search_that_loses_its_thread_ends_as_not_found() {
+        let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+        assert!(
+            matches!(package_answer(&rx), PackageAnswer::Waiting),
+            "an answer that is not there yet is waited for"
+        );
+        drop(tx);
+        assert!(
+            matches!(package_answer(&rx), PackageAnswer::NotFound),
+            "a search whose channel is gone found nothing"
+        );
+        let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+        let found = PathBuf::from("/users/player/Downloads/TTW_3.4.7z");
+        tx.send(Some(found.clone())).unwrap();
+        assert_eq!(
+            package_answer(&rx),
+            PackageAnswer::Found(found),
+            "the file is taken"
+        );
+    }
+
+    /// The `raul lod settings …` calls the script has recorded so far.
+    fn settings_calls(exec: &Arc<Script>) -> usize {
+        calls(exec)
+            .iter()
+            .filter(|c| c.get(1).map(String::as_str) == Some("settings"))
+            .count()
+    }
+
+    /// B50: a quality read that failed is said where the choice would be, and the read is asked again when the
+    /// step opens again — not on every frame while the step is shown.
+    #[test]
+    fn a_failed_quality_read_is_said_and_read_again_when_the_step_reopens() {
+        let exec = Arc::new(Script::default());
+        // `raul lod settings show` answers nothing readable, so the read of the quality fails. The Profile is the
+        // Empty one: it has no Mods step, so the LOD step never waits for Mods and always shows the quality.
+        let empty = State {
+            starting: Starting::Empty,
+            profile: FIRST_PROFILE.into(),
+            ..made(Step::Lod)
+        };
+        let mut h = harness(empty, &exec);
+        assert!(
+            h.query_by_label_contains(QUALITY_READ_FAILED).is_some(),
+            "the step says the quality could not be read"
+        );
+        let after_first = settings_calls(&exec);
+        // Leave the step and come back: Back goes to the Profile step, Next opens the LOD step, which reads again.
+        press(&mut h, BACK);
+        assert!(
+            h.query_by_label_contains(QUALITY_READ_FAILED).is_none(),
+            "the LOD step was left"
+        );
+        press(&mut h, NEXT);
+        let after_reentry = settings_calls(&exec);
+        assert!(
+            after_reentry > after_first,
+            "the read was asked again when the step opened: {:?}",
+            calls(&exec)
+        );
+        h.run_steps(10);
+        assert_eq!(
+            settings_calls(&exec),
+            after_reentry,
+            "the read is not asked on every frame"
+        );
+        assert!(h.query_by_label_contains(QUALITY_READ_FAILED).is_some());
+    }
+
+    /// B55: while the list is being put in, the step has Cancel, and Back and Next wait.
+    #[test]
+    fn the_mods_step_can_be_stopped_while_its_install_runs() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            list_install: Fetch::Loading,
+            ..made(Step::Mods)
+        };
+        let h = harness(state, &exec);
+        assert!(
+            h.query_by_label(MODS_CANCEL).is_some(),
+            "the install can be stopped"
+        );
+        assert!(
+            h.get_by_label(BACK).accesskit_node().is_disabled(),
+            "Back waits"
+        );
+        assert!(
+            h.get_by_label(NEXT).accesskit_node().is_disabled(),
+            "Next waits"
+        );
+    }
+
+    /// B57: a free-space read that failed is read again when the Storage step shows, and Done does not say Found
+    /// for a space it never read.
+    #[test]
+    fn a_failed_space_read_is_read_again_and_done_does_not_say_found() {
+        let exec = Arc::new(Script::default());
+        let state = State {
+            step: Step::Engine,
+            space: Fetch::Failed("the folder could not be read".into()),
+            ..configured("/s")
+        };
+        let mut h = harness(state, &exec);
+        assert!(
+            !calls(&exec).iter().any(|c| c[0] == "space"),
+            "nothing read the space yet: {:?}",
+            calls(&exec)
+        );
+        press(&mut h, BACK);
+        assert!(
+            calls(&exec).iter().any(|c| c[0] == "space"),
+            "the Storage step read the space again: {:?}",
+            calls(&exec)
+        );
+
+        let exec = Arc::new(Script::default());
+        let done = State {
+            step: Step::Done,
+            ttw: Choice::Chosen,
+            far: Far::Built,
+            space: Fetch::Failed("the folder could not be read".into()),
+            ..configured("/s")
+        };
+        let mut h = harness(done, &exec);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label_contains(ST_FREE_UNKNOWN).is_some(),
+            "the storage row does not say Found"
+        );
+    }
+
+    /// D3: with nothing ready to install, Install is off and says why on hover.
+    #[test]
+    fn the_install_button_says_why_when_nothing_is_ready_to_install() {
+        let state = State {
+            list_plan: Fetch::Ready(beautiful_plan()),
+            ..made(Step::Mods)
+        };
+        let exec = Arc::new(Script::default());
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        assert!(
+            h.get_by_label(MODS_INSTALL_NONE)
+                .accesskit_node()
+                .is_disabled(),
+            "Install is off while nothing is ready"
+        );
+        h.get_by_label(MODS_INSTALL_NONE).hover();
+        wait_for_label(&mut h, "No downloaded files to install yet");
+    }
+
+    /// D3: a list with TTW in it is not installed before TTW is, and Install says so on hover.
+    #[test]
+    fn the_install_button_waits_for_ttw_and_says_so() {
+        let exec = Arc::new(Script {
+            list_needs_ttw: true,
+            ..Script::default()
+        });
+        let mut h = harness(listed(), &exec);
+        let install = "Install 1 mods…";
+        assert!(!enabled(&h, install), "TTW is not installed");
+        h.get_by_label(install).hover();
+        wait_for_label(&mut h, "Install TTW first");
+
+        let state = State {
+            ttw: Choice::Chosen,
+            ..listed()
+        };
+        let h = harness(state, &exec);
+        assert!(enabled(&h, install), "with TTW the list can be installed");
+    }
+
+    /// D9: Install TTW is off while a path the configuration refused is on the step.
+    #[test]
+    fn install_ttw_waits_while_a_path_the_config_refused_is_on_the_step() {
+        let mut state = ttw_state();
+        state.ttw_package.save =
+            Save::Refused("/users/player/Downloads is not a folder TTW can use".into());
+        let exec = Arc::new(Script::default());
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        assert!(
+            h.get_by_label(TTW_ADD).accesskit_node().is_disabled(),
+            "Install TTW is off while the save was refused"
+        );
+    }
+
+    /// The threads of the disks' scans, held until the test runs them, or refused.
+    #[derive(Default)]
+    struct Scans {
+        held: Mutex<Vec<ScanJob>>,
+        started: std::sync::atomic::AtomicUsize,
+        refuse: std::sync::atomic::AtomicBool,
+    }
+
+    impl Scans {
+        fn threads(self: &Arc<Self>) -> Threads {
+            let scans = Arc::clone(self);
+            Threads(Arc::new(move |job: ScanJob| {
+                if scans.refuse.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Err(std::io::Error::other("no thread, as the test asked"));
+                }
+                scans
+                    .started
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                scans.held.lock().unwrap().push(job);
+                Ok(())
+            }))
+        }
+
+        fn refusing(&self, refuse: bool) {
+            self.refuse
+                .store(refuse, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        fn started(&self) -> usize {
+            self.started.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn run(&self) {
+            let held = std::mem::take(&mut *self.held.lock().unwrap());
+            for job in held {
+                job();
+            }
+        }
+    }
+
+    /// A window of `size` on `page` with the jobs `jobs` and a dialog that is cancelled.
+    fn page_window(page: Setup, jobs: Jobs, size: [f32; 2]) -> Harness<'static, App> {
+        let mut app = App::fixture(
+            Fixture::new("flow", page),
+            jobs.scripted(SCRIPTED).with_nexus(no_nexus()),
+        );
+        app.shell_mut().picker = cancelling_picker();
+        let mut h = Harness::builder().with_size(size).build_eframe(|cc| {
+            crate::set_up(&cc.egui_ctx);
+            app
+        });
+        settle(&mut h);
+        h
+    }
+
+    fn escape(h: &mut Harness<'static, App>) {
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+    }
+
+    /// The Game step on a machine whose home, a synthetic one, holds a game copy.
+    fn game_step_with_a_copy(home: &Path, scans: &Arc<Scans>) -> Harness<'static, App> {
+        let game = home.join("Games/Fallout New Vegas");
+        std::fs::create_dir_all(&game).unwrap();
+        nvmod_testkit::BaseBuilder::steam().write(&game);
+        let mut page = Setup::with(made(Step::Game));
+        page.disks.threads = scans.threads();
+        let context = raul_core::context::Context::new()
+            .with_search_home(home.to_path_buf())
+            .without_run_log();
+        let jobs = Jobs::new(Arc::new(Script::default())).with_context(context);
+        page_window(page, jobs, [1280.0, 800.0])
+    }
+
+    /// B61: Browse opens at once with a loading row while the disks are scanned off the UI thread, the rows come
+    /// when the scan ends, and the disks are scanned once per session.
+    #[test]
+    fn browse_shows_a_loading_row_while_the_disks_are_scanned_once() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-scan");
+        let scans = Arc::new(Scans::default());
+        let mut h = game_step_with_a_copy(home.path(), &scans);
+        click_nth(&mut h, BROWSE, 0);
+        assert!(shows(&h, PICK_GAME), "the picker is open");
+        assert!(shows(&h, LOOKING_IN), "with its loading row");
+        assert!(!shows(&h, "Fallout: New Vegas ·"), "nothing was found yet");
+        assert_eq!(scans.started(), 1);
+        escape(&mut h);
+        click_nth(&mut h, BROWSE, 0);
+        assert!(shows(&h, LOOKING_IN), "the same scan still runs");
+        assert_eq!(scans.started(), 1);
+        scans.run();
+        wait_for_label(&mut h, "Fallout: New Vegas ·");
+        assert!(!shows(&h, LOOKING_IN), "the loading row is gone");
+        assert!(shows(&h, PICK_GAME), "the picker stays open");
+        escape(&mut h);
+        assert!(!shows(&h, PICK_GAME), "and one Escape closes it");
+        click_nth(&mut h, BROWSE, 0);
+        assert!(shows(&h, "Fallout: New Vegas ·"));
+        assert_eq!(scans.started(), 1, "once per session");
+    }
+
+    /// B61: a scan whose thread cannot be started is started again by the next picker.
+    #[test]
+    fn a_scan_that_cannot_start_is_tried_again_by_the_next_picker() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-scan-refused");
+        let scans = Arc::new(Scans::default());
+        scans.refusing(true);
+        let mut h = game_step_with_a_copy(home.path(), &scans);
+        click_nth(&mut h, BROWSE, 0);
+        assert!(shows(&h, PICK_GAME));
+        assert!(!shows(&h, LOOKING_IN), "nothing is being looked for");
+        escape(&mut h);
+        scans.refusing(false);
+        click_nth(&mut h, BROWSE, 0);
+        assert_eq!(scans.started(), 1, "tried again");
+        scans.run();
+        wait_for_label(&mut h, "Fallout: New Vegas ·");
+    }
+
+    /// B60: the TTW step looks for the installer file once per session, also when the wizard is left and opened
+    /// again, and a search that could not start is tried again.
+    #[test]
+    fn the_installer_file_is_searched_once_per_session() {
+        let storage = nvmod_testkit::TempDir::new("gui-setup-scan-once");
+        let instance = storage.path().join("instance");
+        std::fs::create_dir_all(&instance).unwrap();
+        std::fs::write(
+            instance.join("nvmod-instance.json"),
+            r#"{"schema_version":2,"base":"/games/nv","storefront":"steam","target":"nv-rs"}"#,
+        )
+        .unwrap();
+        let folder = storage.path().to_string_lossy().into_owned();
+        let exec = Arc::new(Staged {
+            storage: Some(folder.clone()),
+            ..Staged::default()
+        });
+        let scans = Arc::new(Scans::default());
+        scans.refusing(true);
+        let mut page = Setup::with(State {
+            instance_step: InstanceStep::Made,
+            step: Step::Ttw,
+            space: Fetch::Ready(150 * GB),
+            ..configured(&folder)
+        });
+        page.disks.threads = scans.threads();
+        let mut h = page_window(page, Jobs::new(exec), [1280.0, 800.0]);
+        h.state_mut().shell_mut().home = Some(storage.path().to_path_buf());
+        press(&mut h, BACK);
+        press(&mut h, NEXT);
+        assert!(shows(&h, TITLE_TTW));
+        scans.refusing(false);
+        press(&mut h, BACK);
+        press(&mut h, NEXT);
+        assert_eq!(
+            scans.started(),
+            1,
+            "a search that did not start is tried again"
+        );
+        scans.run();
+        settle(&mut h);
+        press(&mut h, BACK);
+        press(&mut h, NEXT);
+        assert_eq!(scans.started(), 1, "not on every visit of the step");
+        press(&mut h, msg::LEAVE_SETUP);
+        h.state_mut().open(View::Flow(Flow::Setup));
+        settle(&mut h);
+        assert!(shows(&h, TITLE_TTW), "the wizard resumed on TTW");
+        assert_eq!(scans.started(), 1, "nor when the wizard is opened again");
+    }
+
+    /// B60: the TTW picker lists the Downloads folder once; Find asks for another look.
+    #[test]
+    fn the_ttw_picker_lists_the_downloads_once_until_find_asks_again() {
+        let home = nvmod_testkit::TempDir::new("gui-setup-downloads-once");
+        let downloads = home.path().join("Downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        let (first, second) = (downloads.join("First.mpi"), downloads.join("Second.mpi"));
+        std::fs::write(first, b"synthetic").unwrap();
+        let state = State {
+            space: Fetch::Ready(150 * GB),
+            ..made(Step::Ttw)
+        };
+        let mut h = page_window(
+            Setup::with(state),
+            Jobs::new(Arc::new(Script::default())),
+            [1280.0, 800.0],
+        );
+        h.state_mut().shell_mut().home = Some(home.path().to_path_buf());
+        click_nth(&mut h, BROWSE, 1);
+        assert!(shows(&h, "First.mpi"));
+        escape(&mut h);
+        std::fs::write(second, b"synthetic").unwrap();
+        click_nth(&mut h, BROWSE, 1);
+        assert!(shows(&h, "First.mpi"));
+        assert!(!shows(&h, "Second.mpi"), "the folder is not read again");
+        escape(&mut h);
+        click_nth(&mut h, FIND, 1);
+        wait_until(&mut h, "the search ends", |h| {
+            enabled(h, BROWSE) && !shows(h, ST_LOOKING)
+        });
+        click_nth(&mut h, BROWSE, 1);
+        assert!(shows(&h, "Second.mpi"), "Find asked for another look");
+    }
+
+    const INSTALL_ONE: &str = "Install 1 mods…";
+
+    /// The Mods step with its install running and held.
+    fn installing() -> (Harness<'static, App>, Arc<Staged>) {
+        let exec = Staged::holding(&["modlist", "fill"]);
+        let mut h = window(listed(), exec.clone(), cancelling_picker(), no_nexus());
+        wait_until(&mut h, INSTALL_ONE, |h| enabled(h, INSTALL_ONE));
+        click_nth(&mut h, INSTALL_ONE, 0);
+        wait_for_label(&mut h, MODS_INSTALLING);
+        (h, exec)
+    }
+
+    /// B55: Cancel takes the step out of the install, and Skip for now then leaves it.
+    #[test]
+    fn cancel_on_the_list_install_lets_the_step_be_skipped() {
+        let (mut h, exec) = installing();
+        click_nth(&mut h, MODS_CANCEL, 0);
+        assert!(!shows(&h, MODS_INSTALLING), "the step no longer waits");
+        assert!(enabled(&h, BACK), "Back is on again");
+        assert!(enabled(&h, MODS_SKIP), "so is Skip for now");
+        assert!(
+            !enabled(&h, INSTALL_ONE),
+            "no second install while the first one stops"
+        );
+        click_nth(&mut h, MODS_SKIP, 0);
+        wait_for_label(&mut h, TITLE_LOD);
+        exec.release();
+    }
+
+    /// B55: once the cancelled run has ended the list is read again, and its end is not shown as a failure.
+    #[test]
+    fn a_cancelled_install_that_ends_reads_the_list_again() {
+        let (mut h, exec) = installing();
+        let reads = |exec: &Staged| {
+            calls_of(&exec.inner)
+                .iter()
+                .filter(|c| starts(c, &["modlist", "show"]))
+                .count()
+        };
+        click_nth(&mut h, MODS_CANCEL, 0);
+        let before = reads(&exec);
+        exec.release();
+        wait_until(&mut h, "the list is read again", |h| {
+            reads(&exec) > before && enabled(h, INSTALL_ONE)
+        });
+        assert!(!shows(&h, LIST_FAILED.what));
+    }
+
+    fn calls_of(script: &Script) -> Vec<Vec<String>> {
+        script.calls.lock().unwrap().clone()
+    }
+
+    /// B65: while the list is put in, the profile cards are disabled, not only deaf.
+    #[test]
+    fn the_profile_cards_are_disabled_while_the_list_installs() {
+        for (install, disabled) in [(Fetch::Loading, true), (Fetch::Idle, false)] {
+            let state = State {
+                list_install: install,
+                ..made(Step::Profile)
+            };
+            let exec = Arc::new(Script::default());
+            let h = harness(state, &exec);
+            for card in ["Beautiful", "Empty"] {
+                assert_eq!(
+                    h.get_by_role_and_label(egui::accesskit::Role::RadioButton, card)
+                        .accesskit_node()
+                        .is_disabled(),
+                    disabled,
+                    "{card}"
+                );
+            }
+        }
+    }
+
+    /// B67: the estimate there was stays after a preset, also when it cannot be read again.
+    #[test]
+    fn the_estimate_keeps_its_value_after_a_preset() {
+        struct NoEstimate(Arc<Script>);
+        impl Exec for NoEstimate {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                let out = self.0.run(args)?;
+                if starts(args, &["lod", "estimate"]) {
+                    return Ok(said(String::new(), 1));
+                }
+                Ok(out)
+            }
+        }
+        let script = Arc::new(Script::default());
+        let page = Setup::with(made(Step::Lod)).with_quality(
+            Some(Preset::Balanced),
+            parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#)
+                .ok(),
+        );
+        let mut h = page_window(
+            page,
+            Jobs::new(Arc::new(NoEstimate(script.clone()))),
+            [1280.0, 800.0],
+        );
+        press(&mut h, "High");
+        wait_until(&mut h, "the estimate is read again", |_| {
+            calls(&script)
+                .iter()
+                .any(|c| starts(c, &["lod", "estimate"]))
+        });
+        settle(&mut h);
+        assert!(shows(&h, "About 15 min · 2.2 GB"), "the value stays");
+        assert!(!shows(&h, ESTIMATE_NONE));
+    }
+
+    /// D4: after a failed dry run the disabled Next says why, and the LOD step counts no Mods it does not know.
+    #[test]
+    fn a_failed_dry_run_says_why_next_waits_and_lod_counts_nothing() {
+        let failed = State {
+            list_plan: Fetch::Failed("the list is not in this Instance".to_owned()),
+            ..made(Step::Mods)
+        };
+        let exec = Arc::new(Script::default());
+        let mut h = harness(failed.clone(), &exec);
+        assert!(!enabled(&h, NEXT));
+        h.get_by_label(NEXT).hover();
+        wait_for_label(&mut h, MODS_UNREAD_WAIT);
+
+        let skipped = State {
+            step: Step::Lod,
+            mods_later: true,
+            ..failed
+        };
+        let h = harness(skipped, &exec);
+        assert!(shows(&h, LOD_WAITS_UNREAD));
+        assert!(!shows(&h, "0 mods still to install"));
+    }
+
+    /// D6: the facts of a card are a chip that wraps and stays inside its card, at a narrow and a wide window.
+    #[test]
+    fn the_facts_chip_stays_inside_its_card() {
+        const WHY: &str = "the downloads folder of this synthetic Instance could not be read because the drive \
+                           that holds it is not connected to this computer any more";
+        for width in [640.0, 1280.0] {
+            let state = State {
+                existing: Fetch::Ready(Existing {
+                    profile: "Default".to_owned(),
+                    mods: 0,
+                }),
+                list_plan: Fetch::Failed(WHY.to_owned()),
+                ..made(Step::Profile)
+            };
+            let h = page_window(
+                Setup::with(state),
+                Jobs::new(Arc::new(Script::default())),
+                [width, 1200.0],
+            );
+            for (name, facts) in [("Beautiful", WHY), ("Empty", PROFILE_EMPTY_FACTS)] {
+                let card = h
+                    .get_by_role_and_label(egui::accesskit::Role::RadioButton, name)
+                    .rect();
+                let chip = h.get_by_label_contains(facts).rect();
+                assert!(card.contains_rect(chip), "{width}: {chip:?} in {card:?}");
+                assert!(chip.left() >= card.left() + 15.0, "{width}: {chip:?}");
+                assert!(chip.right() <= card.right() - 15.0, "{width}: {chip:?}");
+                assert!(
+                    chip.height() >= widgets::sizes::TAG_HEIGHT - 0.5,
+                    "{width}: a chip, not a bare line: {chip:?}"
+                );
+            }
+            let card = h
+                .get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
+                .rect();
+            let chip = h.get_by_label(PROFILE_EMPTY_FACTS).rect();
+            assert!(
+                chip.width() < card.width() / 2.0,
+                "{width}: the chip is as wide as its words: {chip:?}"
+            );
+        }
+    }
+
+    /// B62: a row's name and path take what its controls leave, and never run under them.
+    #[test]
+    fn a_rows_path_takes_what_its_controls_leave() {
+        const LONG: &str = "/mnt/a-synthetic-drive/with/a/very/long/path/that/never/fits/beside/the/controls/\
+                            of/its/row/at/any/window/width/RaulsToolbox/storage";
+        for width in [640.0, 1280.0] {
+            let state = State {
+                step: Step::Storage,
+                instance_step: InstanceStep::Made,
+                space: Fetch::Ready(150 * GB),
+                ..configured(LONG)
+            };
+            let h = page_window(
+                Setup::with(state),
+                Jobs::new(Arc::new(Script::default())),
+                [width, 800.0],
+            );
+            let name = h.get_by_label(ROW_STORAGE).rect();
+            let path = h.get_by_label(LONG).rect();
+            let browse = h.get_by_label(BROWSE).rect();
+            let status = h.get_by_label_contains("GB free").rect();
+            let controls = browse.left().min(status.left());
+            for text in [name, path] {
+                assert!(
+                    text.right() <= controls + 0.5,
+                    "{width}: {text:?} runs under the controls at {controls}"
+                );
+            }
+            assert!(
+                controls - path.right() <= 40.0,
+                "{width}: the path stops far short of the controls: {path:?}, {controls}"
+            );
+            let space = h.get_by_label(ROW_SPACE).rect();
+            let needed = h.get_by_label(SPACE_NEEDED).rect();
+            assert!(
+                space.right() <= needed.left() + 0.5 || space.bottom() <= needed.top() + 0.5,
+                "{width}: {space:?} and {needed:?}"
+            );
+        }
+    }
+
+    /// B68: the banner of an installed TTW names the version its Mod folder says, as the demo's does.
+    #[test]
+    fn the_ttw_banner_names_the_installed_version() {
+        let base = nvmod_testkit::TempDir::new("gui-setup-ttw-version-base");
+        nvmod_testkit::BaseBuilder::steam().write(base.path());
+        let storage = nvmod_testkit::TempDir::new("gui-setup-ttw-version");
+        let instance = storage.path().join("instance");
+        NvmodInstance::create(&instance, base.path()).unwrap();
+        let folder = instance.join("mods").join(TTW_MOD);
+        std::fs::create_dir_all(&folder).unwrap();
+        let meta = b"[General]\r\nversion=3.4.0\r\n";
+        std::fs::write(folder.join("meta.ini"), meta).unwrap();
+        let state = State {
+            step: Step::Ttw,
+            instance_step: InstanceStep::Made,
+            ttw: Choice::Chosen,
+            space: Fetch::Ready(150 * GB),
+            ..configured(&storage.path().to_string_lossy())
+        };
+        let exec = Arc::new(Script::default());
+        let mut h = harness(state, &exec);
+        wait_for_label(&mut h, "TTW 3.4.0 installed");
+    }
+
+    /// B68: the Mods step sorts the list into the sections of its groups, the first one open.
+    #[test]
+    fn the_mods_step_shows_the_lists_sections() {
+        let exec = Arc::new(Script {
+            list_grouped: true,
+            ..Script::default()
+        });
+        let mut h = page_window(Setup::with(listed()), Jobs::new(exec), [1280.0, 2000.0]);
+        wait_for_label(&mut h, "Foundations");
+        assert!(shows(&h, "Visuals"));
+        assert!(shows(&h, "Alpha Mod"), "the first section is open");
+        assert!(!shows(&h, "Bravo Mod"), "the others are folded");
+        h.get_by_label("Visuals").click();
+        wait_for_label(&mut h, "Bravo Mod");
+    }
+
+    /// D2: the Storage row says Saving while the folder is being saved, not "Not checked".
+    #[test]
+    fn the_storage_row_says_saving_while_the_folder_is_saved() {
+        let mut state = made(Step::Storage);
+        state.storage.save = Save::Saving;
+        let exec = Arc::new(Script::default());
+        let h = harness(state, &exec);
+        assert!(
+            h.query_by_label(ST_SAVING).is_some(),
+            "the row says Saving while the save runs"
+        );
     }
 }
