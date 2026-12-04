@@ -197,6 +197,8 @@ pub struct Home {
     revert_stale: bool,
     /// The shell's Instance and the number of finished writing jobs at the last such look.
     revert_seen: (Option<String>, usize),
+    /// The last Profile the shell named: a switch to another one looks the stable point up anew.
+    revert_profile: String,
 }
 
 /// The wait for the end of a game that was started from Home.
@@ -211,6 +213,15 @@ const GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How often Home looks at the lock while a game runs.
 const WATCH_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Whether `profile` of the Instance (its default one while the window names none) has a stable point a revert can
+/// reach. The revert names the window's Profile, so the look does too.
+fn revert_reaches(instance: &str, profile: &str) -> bool {
+    let root = std::path::Path::new(instance);
+    let named = Some(profile).filter(|p| !p.is_empty());
+    raul_core::stable_point::resolve_profile(root, named)
+        .is_ok_and(|p| raul_core::stable_point::plan(root, &p).is_ok())
+}
 
 /// Whether a game started by `raul run` still runs in the Instance: the Instance lock names a live process whose
 /// command is a run. A lock of another command (a stage, an install) is not a game.
@@ -436,8 +447,8 @@ impl Home {
     }
 
     /// Keeps [`ShellState::can_revert_stable`] true to the Instance. Home is its one owner and looks from
-    /// `background`, so every page's banner agrees whether Home was ever drawn: when the Instance changes, a writing
-    /// job ends, a stability test passes or the settings are read again.
+    /// `background`, so every page's banner agrees whether Home was ever drawn: when the Instance or the Profile
+    /// changes, a writing job ends, a stability test passes or the settings are read again.
     fn look_for_stable_point(&mut self, cx: &mut PageCx<'_>) {
         let writes = cx
             .jobs
@@ -447,13 +458,19 @@ impl Home {
             .filter(|j| j.writes && matches!(j.state, JobState::Finished(_)))
             .count();
         let seen = (cx.shell.instance.clone(), writes);
-        if !std::mem::take(&mut self.revert_stale) && seen == self.revert_seen {
+        // The shell names no Profile before it draws its first page: naming one then is no switch.
+        let profile = &cx.shell.active_profile;
+        let switched = !self.revert_profile.is_empty() && *profile != self.revert_profile;
+        if !profile.is_empty() {
+            self.revert_profile.clone_from(profile);
+        }
+        if !std::mem::take(&mut self.revert_stale) && !switched && seen == self.revert_seen {
             return;
         }
         self.revert_seen = seen;
         cx.shell.can_revert_stable = self
             .revert_instance(cx)
-            .is_some_and(|i| raul_core::stable_point::reachable_default(std::path::Path::new(&i)));
+            .is_some_and(|i| revert_reaches(&i, &cx.shell.active_profile));
     }
 
     /// The Instance a revert is about: the shell's, else the one in the settings this page read.
@@ -3282,18 +3299,21 @@ mod tests {
                 .unwrap();
             assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
         }
-        // `raul init` makes the skeleton only: the default Profile, which a stable point belongs to, is its lists.
-        for (name, line) in [
-            ("modlist.txt", ""),
-            ("plugins.txt", "FalloutNV.esm\r\n"),
-            ("loadorder.txt", "FalloutNV.esm\r\n"),
-        ] {
-            let list = format!("{HEADER}{line}");
-            write_file(
-                &instance,
-                &format!("profiles/Default/{name}"),
-                list.as_bytes(),
-            );
+        // `raul init` makes the skeleton only: a Profile, which a stable point belongs to, is its lists. The window of
+        // these tests shows "Hardcore", beside the Instance's "Default".
+        for profile in ["Default", "Hardcore"] {
+            for (name, line) in [
+                ("modlist.txt", ""),
+                ("plugins.txt", "FalloutNV.esm\r\n"),
+                ("loadorder.txt", "FalloutNV.esm\r\n"),
+            ] {
+                let list = format!("{HEADER}{line}");
+                write_file(
+                    &instance,
+                    &format!("profiles/{profile}/{name}"),
+                    list.as_bytes(),
+                );
+            }
         }
         (root, context, instance)
     }
@@ -3384,7 +3404,7 @@ mod tests {
     #[test]
     fn revert_follows_the_stable_point_on_another_page_as_it_comes_and_goes() {
         let (root, context, instance) = real_instance();
-        raul_core::stable_point::record_default(&instance, 1).unwrap();
+        raul_core::stable_point::record(&instance, "Hardcore", 1).unwrap();
         let mut h = on_stability_with_home_undrawn(Jobs::in_context(context), &instance);
         until(&mut h, "Revert is offered with Home never drawn", |h| {
             h.query_by_label(REVERT_STABLE).is_some()
@@ -3403,6 +3423,26 @@ mod tests {
             .unwrap();
         until(&mut h, "Revert is gone", |h| {
             h.query_by_label(REVERT_STABLE).is_none()
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn revert_is_offered_for_the_stable_point_of_the_profile_the_window_shows() {
+        let (_root, context, instance) = real_instance();
+        raul_core::stable_point::record(&instance, "Default", 1).unwrap();
+        let mut h = on_stability_with_home_undrawn(Jobs::in_context(context), &instance);
+        assert!(h.query_by_label(NOT_NOW).is_some(), "the banner shows");
+        assert!(
+            h.query_by_label(REVERT_STABLE).is_none(),
+            "Hardcore has no stable point: the one of Default is not its own"
+        );
+        h.state_mut()
+            .profiles_mut()
+            .create("Default", "default".to_owned())
+            .unwrap();
+        until(&mut h, "Revert is offered on Default", |h| {
+            h.query_by_label(REVERT_STABLE).is_some()
         });
     }
 }

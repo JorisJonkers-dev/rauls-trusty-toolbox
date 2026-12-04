@@ -47,6 +47,8 @@ pub struct StabilityPage {
     started: Option<Instant>,
     /// The setup the run tests: the one at its start, whatever the lists become while it runs.
     run_setup: Option<Setup>,
+    /// The Profile the run tests, as the window showed it at the start; `None`: the Instance's own.
+    run_profile: Option<String>,
     /// Cancel was pressed; the job has not ended yet.
     stopping: bool,
     /// The palette or the Home banner asked for a run: it starts when the page is drawn with an Instance.
@@ -133,12 +135,14 @@ impl StabilityPage {
             self.refuse(ui, BUSY_REASON);
             return;
         }
+        let profile = request.profile.clone();
         match cx.jobs.start_stability(request) {
             Ok(id) => {
                 self.job = Some(id);
                 self.refused = None;
                 self.started = Some(Instant::now());
                 self.run_setup = Some(setup.clone());
+                self.run_profile = profile;
                 self.stopping = false;
                 self.state.push_log(LogLine::new(
                     Level::Info,
@@ -272,7 +276,11 @@ impl StabilityPage {
         // The journal position of this setup is what "Revert to last stable" goes back to. Home, which owns whether
         // that is on offer, looks again when it takes the pass; a point that could not be saved is then not offered.
         if let Some(instance) = &cx.shell.instance {
-            let _ = raul_core::stable_point::record_default(std::path::Path::new(instance), at);
+            let root = std::path::Path::new(instance);
+            let tested = self.run_profile.as_deref();
+            if let Ok(profile) = raul_core::stable_point::resolve_profile(root, tested) {
+                let _ = raul_core::stable_point::record(root, &profile, at);
+            }
         }
     }
 
