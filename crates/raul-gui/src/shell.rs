@@ -1774,7 +1774,8 @@ fn jobs_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
     } else {
         phase
     };
-    let mut line = percent(newest).map_or_else(|| format!("{label}…"), |p| format!("{label} · {p} %"));
+    let mut line =
+        percent(newest).map_or_else(|| format!("{label}…"), |p| format!("{label} · {p} %"));
     let more = running.len().saturating_sub(1);
     if more > 0 {
         line.push_str(" · ");
@@ -2706,15 +2707,19 @@ mod tests {
 
     #[test]
     fn a_change_asked_for_with_no_instance_says_so_and_keeps_the_dialog() {
-        let mut app = App::new(
-            Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
-        );
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]));
         assert!(app.shell.instance.is_none());
         app.shell.unsaved = Some(asked_to_create("Without flora"));
         app.run_changes_requests();
         let unsaved = app.shell.unsaved.as_ref().expect("the dialog stays");
-        assert!(unsaved.dialog_open(), "the dialog comes back for another try");
-        assert!(!unsaved.has_requests(), "nothing waits for a change that cannot run");
+        assert!(
+            unsaved.dialog_open(),
+            "the dialog comes back for another try"
+        );
+        assert!(
+            !unsaved.has_requests(),
+            "nothing waits for a change that cannot run"
+        );
         assert!(
             app.shell
                 .toasts
@@ -2727,9 +2732,8 @@ mod tests {
 
     #[test]
     fn a_change_that_does_not_go_through_says_why() {
-        let mut app = App::new(Jobs::new(std::sync::Arc::new(Refusing)).scripted(&[
-            "versions-save",
-        ]));
+        let mut app =
+            App::new(Jobs::new(std::sync::Arc::new(Refusing)).scripted(&["versions-save"]));
         app.shell.instance = Some("/synthetic/instance".to_owned());
         app.shell.unsaved = Some(asked_to_create("Without flora"));
         app.run_changes_requests();
@@ -2777,7 +2781,7 @@ mod tests {
             h.state_mut().shell_mut().task.is_some(),
             "the task waits for the page that is still reading"
         );
-        h.run_steps(TASK_WAIT_FRAMES + 2);
+        h.run_steps(TASK_WAIT_FRAMES as usize + 2);
         assert!(h.state_mut().shell_mut().task.is_none());
         assert!(
             h.query_by_label(TASK_NOT_NOW).is_some(),
@@ -2842,7 +2846,10 @@ mod tests {
         assert_eq!(jobs_line(&[], None), None, "nothing runs, nothing to say");
         table.apply(started(1, "sort"));
         table.apply(progress(1, "Sorting", 21, 50));
-        assert_eq!(jobs_line(table.jobs(), None).as_deref(), Some("Sorting · 42 %"));
+        assert_eq!(
+            jobs_line(table.jobs(), None).as_deref(),
+            Some("Sorting · 42 %")
+        );
         // A job with no estimate of its own keeps its words, and the ones beside it are counted.
         table.apply(started(2, "versions"));
         assert_eq!(
@@ -2886,7 +2893,10 @@ mod tests {
         app.track_instance();
         assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
         app.track_instance();
-        assert!(app.shell.instance.is_none(), "one bad answer names no Instance");
+        assert!(
+            app.shell.instance.is_none(),
+            "one bad answer names no Instance"
+        );
         assert!(
             app.shell
                 .toasts

@@ -1685,11 +1685,7 @@ impl Setup {
                 // The tooltip says why Find is off: another find runs (the TTW package search is one too), or this
                 // build cannot find at all.
                 let running = self.state.finding.is_some() || self.extras.package_search.is_some();
-                let waiting = if running {
-                    FIND_RUNNING
-                } else {
-                    FIND_WAITING
-                };
+                let waiting = if running { FIND_RUNNING } else { FIND_WAITING };
                 found = ui
                     .add_enabled_ui(enabled, |ui| {
                         widgets::button_icon(ui, ButtonKind::Quiet, Some(Icon::Search), FIND)
@@ -2498,9 +2494,12 @@ impl Setup {
         if self.state.mods_waiting() {
             // LOD is built from the Mods: nothing is built, and the choice waits with them. A list that could
             // not be read says so instead of a count of 0.
-            let body = self.state.mods_left().map_or(LOD_WAITS_UNREAD.to_owned(), |left| {
-                LOD_WAITS_BODY.replace("{n}", &left.to_string())
-            });
+            let body = self
+                .state
+                .mods_left()
+                .map_or(LOD_WAITS_UNREAD.to_owned(), |left| {
+                    LOD_WAITS_BODY.replace("{n}", &left.to_string())
+                });
             banner(ui, &t, Mark::Info, LOD_WAITS_TITLE, &body);
             return;
         }
@@ -4931,7 +4930,11 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
         let found = PathBuf::from("/users/player/Downloads/TTW_3.4.7z");
         tx.send(Some(found.clone())).unwrap();
-        assert_eq!(package_answer(&rx), PackageAnswer::Found(found), "the file is taken");
+        assert_eq!(
+            package_answer(&rx),
+            PackageAnswer::Found(found),
+            "the file is taken"
+        );
     }
 
     /// The `raul lod settings …` calls the script has recorded so far.
@@ -4964,7 +4967,11 @@ mod tests {
             calls(&exec)
         );
         h.run_steps(10);
-        assert_eq!(settings_calls(&exec), after_reentry, "the read is not asked on every frame");
+        assert_eq!(
+            settings_calls(&exec),
+            after_reentry,
+            "the read is not asked on every frame"
+        );
         assert!(h.query_by_label_contains(QUALITY_READ_FAILED).is_some());
     }
 
@@ -4977,9 +4984,18 @@ mod tests {
             ..made(Step::Mods)
         };
         let h = harness(state, &exec);
-        assert!(h.query_by_label(MODS_CANCEL).is_some(), "the install can be stopped");
-        assert!(h.get_by_label(BACK).accesskit_node().is_disabled(), "Back waits");
-        assert!(h.get_by_label(NEXT).accesskit_node().is_disabled(), "Next waits");
+        assert!(
+            h.query_by_label(MODS_CANCEL).is_some(),
+            "the install can be stopped"
+        );
+        assert!(
+            h.get_by_label(BACK).accesskit_node().is_disabled(),
+            "Back waits"
+        );
+        assert!(
+            h.get_by_label(NEXT).accesskit_node().is_disabled(),
+            "Next waits"
+        );
     }
 
     /// B57: a free-space read that failed is read again when the Storage step shows, and Done does not say Found

@@ -344,12 +344,7 @@ impl ProfileVersions {
 /// Sets the changes bar and its dialog from what the Profile holds against its current version. An open dialog is
 /// never replaced under the person, as the shell's own read of the versions does not replace it either.
 fn set_bar(cx: &mut PageCx<'_>, listed: &Listed) {
-    if cx
-        .shell
-        .unsaved
-        .as_ref()
-        .is_some_and(Unsaved::dialog_open)
-    {
+    if cx.shell.unsaved.as_ref().is_some_and(Unsaved::dialog_open) {
         return;
     }
     cx.shell.unsaved = bar_of(listed);
@@ -649,7 +644,11 @@ mod tests {
         h.run_steps(4);
         assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
         h.run_steps(4);
-        assert_eq!(exec.lists(), 1, "the page reads the versions of its Profile");
+        assert_eq!(
+            exec.lists(),
+            1,
+            "the page reads the versions of its Profile"
+        );
         // The person switches profile: the rows must not stay the ones of the Profile before it.
         h.state_mut()
             .profiles_mut()
@@ -671,7 +670,7 @@ mod tests {
         };
         let mut dialogs = crate::dialog::Dialogs::default();
         let mut jobs = Jobs::new(Arc::new(Recorder::default())).scripted(&[]);
-        let mut cx = PageCx {
+        let cx = PageCx {
             tokens: &t,
             shell: &mut shell,
             dialogs: &mut dialogs,

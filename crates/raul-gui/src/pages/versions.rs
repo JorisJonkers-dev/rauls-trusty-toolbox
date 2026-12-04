@@ -245,7 +245,10 @@ impl Change {
 
 /// What a read on a thread of its own answers: the change that ran before it with what it answered, when one ran,
 /// and the parts as they read after it.
-type Answer = (Option<(Change, Result<(), String>)>, Result<PartsReport, String>);
+type Answer = (
+    Option<(Change, Result<(), String>)>,
+    Result<PartsReport, String>,
+);
 
 /// The parts source of the page, as a shared handle (a page is compared and shown, so it is not a bare trait object).
 /// It moves to the thread that reads, so it is `Send + Sync` as well.

@@ -701,11 +701,7 @@ mod tests {
             .with_accessibility_check(false)
             .with_context_setup(crate::set_up)
             .build_ui(move |ui| {
-                dialog(
-                    ui.ctx(),
-                    &crate::theme::DARK,
-                    Some(&mut drawn.borrow_mut()),
-                );
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut drawn.borrow_mut()));
             });
         h.run();
         h.get_by_label(CREATE).click();
