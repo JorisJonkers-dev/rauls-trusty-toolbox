@@ -24,9 +24,37 @@ pub fn install_missing(list: &str, instance: &str, profile: &str) -> Command {
     )
 }
 
+/// The command that fetches what `profile` of `instance` lacks of `list` and stops there: the files are kept in the
+/// downloads folder, ready to install, and nothing is put into the Instance.
+pub fn download_missing(list: &str, instance: &str, profile: &str) -> Command {
+    Command::write(
+        "modlist-fill",
+        2,
+        &[
+            "modlist",
+            "fill",
+            list,
+            "--instance",
+            instance,
+            "--profile",
+            profile,
+            "--no-install",
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_download_fills_the_named_profile_and_stops_before_the_install() {
+        let c = download_missing("tiny", "/inst", "Default");
+        assert_eq!(c.id, "modlist-fill");
+        assert!(c.writes);
+        assert_eq!(c.words.last().map(String::as_str), Some("--no-install"));
+        assert!(c.shown().contains("--no-install"));
+    }
 
     #[test]
     fn the_install_fills_the_named_profile_and_writes() {

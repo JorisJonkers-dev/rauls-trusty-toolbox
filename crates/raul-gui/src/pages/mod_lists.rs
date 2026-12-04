@@ -25,9 +25,10 @@ use raul_ui_model::pages::mod_lists::{
     self as model, Counts, Filter, Install, ListDoc, Overlay, Plan, PlanRow, Row, Summary, Where,
 };
 use raul_ui_model::pages::mods::{self, in_profile};
+use raul_ui_model::pages::nexus::{self as nexus_status, KeyStatus};
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
-use raul_ui_service::collection_install::install_missing;
+use raul_ui_service::collection_install::{download_missing, install_missing};
 
 crate::texts!(TEXTS {
     ML_IMPORT = "Import collection…";
@@ -172,6 +173,28 @@ crate::texts!(TEXTS {
     ML_CLOSE = "Close";
     ML_PICK_ANOTHER = "Pick another";
     ML_IMPORT_FROM_NEXUS = "Import from Nexus…";
+    ML_KEY_CHECKING = "Checking your Nexus key";
+    ML_KEY_FREE_TITLE = "Free account: download by hand";
+    ML_KEY_FREE_BODY = "Open a page, download the file, and the Toolbox picks it up.";
+    ML_KEY_UNCHECKED_TITLE = "Your key is not checked yet";
+    ML_KEY_UNCHECKED_BODY = "Check it in Settings to see whether the account is Premium.";
+    ML_KEY_REFUSED_TITLE = "Nexus refused your key";
+    ML_KEY_REFUSED_BODY = "Replace it in Settings. You can still download by hand.";
+    ML_DOWNLOAD_N = "Download {n} mods";
+    ML_DOWNLOAD_ONE = "Download 1 mod";
+    ML_DOWNLOADING = "Downloading…";
+    ML_DOWNLOADING_TITLE = "Downloading {n} mods";
+    ML_DOWNLOADING_SUB = "The files go to your downloads folder. Install them when they are all here.";
+    ML_CHECKING_BUTTON = "Checking…";
+    ML_ADDING = "Adding…";
+    ML_EXPORTING = "Exporting…";
+    ML_ENABLING = "Enabling…";
+    ML_READING_FILE = "Reading the collection file…";
+    ML_NOT_FOUND_YET = "Not found yet";
+    ML_RETRY = "Retry";
+    ML_TIMED_OUT_SUB = "No file came in for {min} minutes. Download it, then retry.";
+    ML_TIMED_OUT_TOAST = "Stopped watching {name}: no file came in for {min} minutes.";
+    ML_STOPPED_WATCHING = "Stopped watching. Open the page again to wait for the file.";
 });
 
 crate::errors!(ERRORS {
@@ -227,11 +250,22 @@ crate::errors!(ERRORS {
         "The LOD was not built",
         "The collection is installed. The line below says why."
     );
+    ML_DOWNLOAD_FAILED = (
+        "The mods were not downloaded",
+        "The files that came in stay in your downloads folder. The line below says why."
+    );
 });
 
 const INSTALL_DIALOG: &str = "mod-list-install";
-/// Seconds between two looks at the download folders while a file is waited for.
-const WATCH_EVERY: f64 = 3.0;
+/// Minutes a file is waited for before the wait stops and says so, with Retry.
+const WAIT_MINUTES: u32 = 10;
+/// The same in seconds, on the clock of the shell.
+const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
+/// Seconds before a key status that could not be read is read again.
+const KEY_AGAIN: f64 = 30.0;
+/// What is seen of the download folders: each folder that is there, and the size and time of change of each archive in
+/// them.
+type Marks = std::collections::BTreeMap<std::path::PathBuf, (u64, Option<std::time::SystemTime>)>;
 /// Seconds "Found the file" stays on a row.
 const FOUND_FOR: f64 = 2.0;
 /// The height of a row of the plan with its one line (`min-height:52px`).
@@ -263,6 +297,38 @@ enum Job {
     Lod,
     /// `raul modlist export`: the Profile written as a Mod list file.
     Export,
+    /// `raul nexus status`, in process: the key as it is kept and what is known of its account.
+    Key,
+    /// `raul modlist fill --no-install`: the missing files of the list are downloaded, not installed.
+    Download,
+}
+
+/// What the Nexus key lets the Collections page do. `Ok` for a Premium account, which downloads the files itself;
+/// otherwise the heading and the line that say why it does not (and nothing is dismissed: the reason stays on the page
+/// until the key changes). `None` is a key that is not read yet.
+fn key_reason(key: Option<&KeyStatus>) -> Result<(), (&'static str, &'static str)> {
+    let Some(key) = key else {
+        return Err((ML_KEY_CHECKING, ""));
+    };
+    if key_unread(key) {
+        return Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY));
+    }
+    if !key.key_set() {
+        return Err((ML_NEXUS_TITLE, ML_NEXUS_BODY));
+    }
+    if key.check.as_deref() == Some("refused") {
+        return Err((ML_KEY_REFUSED_TITLE, ML_KEY_REFUSED_BODY));
+    }
+    match key.is_premium {
+        Some(true) => Ok(()),
+        Some(false) => Err((ML_KEY_FREE_TITLE, ML_KEY_FREE_BODY)),
+        None => Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY)),
+    }
+}
+
+/// Whether the status could not be read, so it does not say whether there is a key.
+fn key_unread(key: &KeyStatus) -> bool {
+    !key.key_set() && key.problem.is_some()
 }
 
 /// The Add from Nexus dialog: the link, what Nexus says about it, and how it is added.
@@ -505,10 +571,10 @@ pub struct State {
     pub run: Run,
     /// The mods whose page was opened and whose file is waited for.
     pub waiting: Vec<String>,
+    /// The mods whose file did not come in within the time the wait runs; Retry waits for it again.
+    pub timed_out: Vec<String>,
     /// The mods whose file was refused, with why.
     pub wrong: Vec<(String, String)>,
-    /// Whether "Add your Nexus key" was put away.
-    pub nexus_dismissed: bool,
     /// The Mods of the Profile that are installed, by folder name, with whether the Profile enables each.
     pub enabled: Vec<(String, bool)>,
 }
@@ -530,7 +596,16 @@ pub struct ModLists {
     view: PlanView,
     /// Mods found a moment ago, with when.
     found: Vec<(String, f64)>,
-    next_watch: f64,
+    /// When each file that is waited for started to be waited for, on the shell's clock.
+    watch_since: Vec<(String, f64)>,
+    /// The download folders as of the last look; `None` asks for a look once they hold steady.
+    watch_marks: Option<Marks>,
+    /// The download folders as of the last check, to tell whether a file is still being written.
+    marks_seen: Option<Marks>,
+    /// When the key status last could not be read, on the shell's clock.
+    key_failed: Option<f64>,
+    /// When the folders are next checked for a change: once a second is enough while a file is waited for.
+    marks_due: f64,
     install_job: Option<JobId>,
     asked: bool,
     /// The fixture's state is the page's: it reads nothing by itself.
@@ -785,8 +860,37 @@ impl ModLists {
                     Err(why) => self.problem = Some((ML_LOD_FAILED, why)),
                 },
                 Job::Export => match read(&result, |_| Ok(())) {
-                    Ok(()) => cx.shell.status = Some(ML_EXPORTED.to_owned()),
+                    Ok(()) => {
+                        self.export = None;
+                        cx.shell.status = Some(ML_EXPORTED.to_owned());
+                    }
                     Err(why) => self.problem = Some((ML_EXPORT_FAILED, why)),
+                },
+                Job::Key => {
+                    // A key status that cannot be read is kept as a problem: the page says the key is not checked and
+                    // reads it again later, not each frame.
+                    let key = match read(&result, nexus_status::parse) {
+                        Ok(key) => key,
+                        Err(why) => KeyStatus {
+                            source: None,
+                            keyring_available: false,
+                            env_set: false,
+                            problem: Some(why),
+                            user_name: None,
+                            is_premium: None,
+                            checked_at: None,
+                            check: None,
+                        },
+                    };
+                    self.key_failed = key_unread(&key).then_some(cx.shell.now);
+                    cx.shell.nexus_key = Some(key);
+                }
+                Job::Download => match read(&result, |_| Ok(())) {
+                    Ok(()) => self.reload(cx),
+                    Err(why) => {
+                        self.problem = Some((ML_DOWNLOAD_FAILED, why));
+                        self.reload(cx);
+                    }
                 },
             }
         }
@@ -854,11 +958,14 @@ impl ModLists {
         let report = match read(result, model::parse_watch) {
             Ok(w) => w,
             Err(why) => {
-                self.state.waiting.clear();
+                self.end_waits();
                 self.problem = Some((ML_WATCH_FAILED, why));
                 return;
             }
         };
+        // A file that changed while the look ran may have been read half written: a refusal waits for the next look,
+        // which is made once the folders hold steady again.
+        let moved = self.watch_marks.as_ref() != Some(&Self::folder_marks(cx));
         let now = cx.shell.now;
         let mut changed = false;
         for (_, name) in &report.found {
@@ -867,37 +974,129 @@ impl ModLists {
                 .and_then(|d| d.mods.iter().find(|m| m.name == *name))
             {
                 let id = m.id.clone();
-                self.state.waiting.retain(|w| *w != id);
+                self.end_wait(&id);
                 self.found.push((id, now));
                 changed = true;
             }
         }
-        for (id, why) in report.refused {
-            self.state.waiting.retain(|w| *w != id);
+        for (id, why) in report.refused.into_iter().filter(|_| !moved) {
+            self.end_wait(&id);
             self.state.wrong.retain(|(w, _)| *w != id);
             self.state.wrong.push((id, why));
         }
         if report.wanted == Some(0) {
-            self.state.waiting.clear();
+            self.end_waits();
         }
         if changed {
             self.reload(cx);
         }
     }
 
-    /// While files are waited for, looks at the download folders every few seconds.
+    /// Starts waiting for the file of `id`, from `now`; a Retry or a new page starts the wait again.
+    fn begin_wait(&mut self, id: &str, now: f64) {
+        self.state.timed_out.retain(|t| t != id);
+        if !self.state.waiting.iter().any(|w| w == id) {
+            self.state.waiting.push(id.to_owned());
+            self.watch_since.push((id.to_owned(), now));
+        }
+        self.watch_marks = None;
+        self.marks_seen = None;
+    }
+
+    /// Stops waiting for the file of `id`.
+    fn end_wait(&mut self, id: &str) {
+        self.state.waiting.retain(|w| w != id);
+        self.watch_since.retain(|(w, _)| w != id);
+        self.state.timed_out.retain(|t| t != id);
+    }
+
+    /// Stops waiting for every file: what was waited for is no longer waited for, and a timed-out one is not shown either.
+    fn end_waits(&mut self) {
+        self.state.waiting.clear();
+        self.watch_since.clear();
+        self.state.timed_out.clear();
+    }
+
+    /// Ends the waits that ran out at `now`; each goes to `timed_out`. Returns them.
+    fn expire_waits(&mut self, now: f64) -> Vec<String> {
+        let expired: Vec<String> = self
+            .watch_since
+            .iter()
+            .filter(|(_, at)| now - at >= WAIT_FOR)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &expired {
+            self.end_wait(id);
+            self.state.timed_out.push(id.clone());
+        }
+        expired
+    }
+
+    /// The download folders of the person and of the Instance, as they are now. A file written in place changes its own
+    /// size and time but not its folder's, so each archive (what a watch takes in) is seen by itself.
+    fn folder_marks(cx: &PageCx<'_>) -> Marks {
+        let mut folders: Vec<std::path::PathBuf> =
+            cx.shell.home.iter().map(|h| h.join("Downloads")).collect();
+        if let Some(instance) = &cx.shell.instance {
+            folders.push(std::path::Path::new(instance).join("downloads"));
+        }
+        let mut marks = Marks::new();
+        for folder in folders {
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                let archive = path.extension().is_some_and(|e| {
+                    ["7z", "zip", "rar"]
+                        .iter()
+                        .any(|a| e.eq_ignore_ascii_case(a))
+                });
+                if let Some(meta) = archive.then(|| entry.metadata().ok()).flatten() {
+                    marks.insert(path, (meta.len(), meta.modified().ok()));
+                }
+            }
+            marks.insert(folder, (0, None));
+        }
+        marks
+    }
+
+    /// While files are waited for: a wait that ran out stops with a message, and a look is made only when the download
+    /// folders differ from the last look and have held steady since the check before, so a file that is still being
+    /// written is not judged. Each look is a command, so a file that never comes costs no further ones.
     fn tick_watch(&mut self, cx: &mut PageCx<'_>) {
         self.found.retain(|(_, at)| cx.shell.now - at < FOUND_FOR);
+        for id in self.expire_waits(cx.shell.now) {
+            let name = self
+                .open_doc()
+                .and_then(|d| d.mods.iter().find(|m| m.id == id))
+                .map_or_else(|| id.clone(), |m| m.name.clone());
+            cx.shell.toast(
+                ML_TIMED_OUT_TOAST
+                    .replace("{name}", &name)
+                    .replace("{min}", &WAIT_MINUTES.to_string()),
+            );
+        }
         if self.state.waiting.is_empty() || self.fixed || self.pending.has(Job::Watch) {
             return;
         }
         if let Some(ctx) = &cx.repaint {
+            // Only so that the time-out is seen and the folders are checked; no look is made by it.
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }
-        if cx.shell.now < self.next_watch {
+        if cx.shell.now < self.marks_due {
             return;
         }
-        self.next_watch = cx.shell.now + WATCH_EVERY;
+        self.marks_due = cx.shell.now + 1.0;
+        let marks = Self::folder_marks(cx);
+        if self.marks_seen.as_ref() != Some(&marks) {
+            self.marks_seen = Some(marks);
+            return;
+        }
+        if self.watch_marks.as_ref() == Some(&marks) {
+            return;
+        }
+        self.watch_marks = Some(marks);
         let (Some(id), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
         else {
             return;
@@ -945,6 +1144,38 @@ impl ModLists {
         });
     }
 
+    /// Reads the Nexus key when no page has read it yet: Settings keeps it up to date after that. A status that could
+    /// not be read is read again after a while.
+    fn read_key(&mut self, cx: &mut PageCx<'_>) {
+        let known = cx.shell.nexus_key.as_ref().is_some_and(|k| !key_unread(k));
+        if self.fixed || known || self.pending.has(Job::Key) {
+            return;
+        }
+        if let Some(at) = self.key_failed {
+            let left = at + KEY_AGAIN - cx.shell.now;
+            if left > 0.0 {
+                if let Some(ctx) = &cx.repaint {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+                }
+                return;
+            }
+        }
+        if let Ok(id) = cx.jobs.start_nexus(raul_ui_service::nexus::NexusOp::Status) {
+            self.pending.add(Job::Key, id);
+        }
+    }
+
+    /// Starts the download of the open list's missing files (`modlist fill --no-install`).
+    fn start_download(&mut self, cx: &mut PageCx<'_>) {
+        let (Some(id), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
+        else {
+            return;
+        };
+        let command = download_missing(&id, &instance, Self::profile(cx).as_deref().unwrap_or(""));
+        self.problem = None;
+        self.run_read(cx, Job::Download, &command);
+    }
+
     fn start_install(&mut self, cx: &mut PageCx<'_>) {
         let (Some(id), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
         else {
@@ -974,9 +1205,8 @@ impl ModLists {
             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
         }
         self.state.wrong.retain(|(id, _)| *id != row.item.id);
-        if watch && !self.state.waiting.contains(&row.item.id) {
-            self.state.waiting.push(row.item.id.clone());
-            self.next_watch = 0.0;
+        if watch {
+            self.begin_wait(&row.item.id, cx.shell.now);
         }
         cx.shell.status = None;
     }
@@ -991,6 +1221,7 @@ impl ModLists {
         if cx.dialogs.take_answer(INSTALL_DIALOG) == Some(Answer::Confirmed) && self.asked {
             self.start_install(cx);
         }
+        self.read_key(cx);
         self.tick_watch(cx);
         self.take_picks(cx);
         if cx.shell.instance.is_none() {
@@ -1041,7 +1272,21 @@ impl ModLists {
         self.export_window(ui, cx, &t);
     }
 
+    /// The page's key banner: the heading, its line and a Settings button, for a missing key (which Settings saved is
+    /// not asked for again), a Free account, a refused key or a key that is not checked yet. Returns whether Settings
+    /// was asked for.
+    fn key_banner(ui: &mut egui::Ui, t: &Tokens, title: &str, body: &str) -> bool {
+        if body.is_empty() {
+            blocks::notice_card(ui, t, Mark::Working, title, "", |_| ());
+            return false;
+        }
+        blocks::notice_card(ui, t, Mark::Info, title, body, |ui| {
+            widgets::button(ui, ButtonKind::Primary, ML_OPEN_SETTINGS).clicked()
+        })
+    }
+
     /// The buttons of the floating bar, right to left: the collection's own when one is open, else the page's.
+    #[allow(clippy::too_many_lines)] // the page's bar, or the collection's: each button with its state
     fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if self.open_doc().is_none() {
             // The page's own bar, right to left: Import collection…, Add from Nexus…, Export profile….
@@ -1086,6 +1331,35 @@ impl ModLists {
             }
             return;
         }
+        // The automatic download is on the page while mods are missing. Without a Premium key it is shown disabled, and
+        // the notice of the page says why.
+        let missing = self
+            .rows
+            .iter()
+            .filter(|r| r.row == Row::ToDownload && r.item.from == Where::Nexus)
+            .count();
+        if missing > 0 {
+            let busy = self.pending.has(Job::Download);
+            let premium = key_reason(cx.shell.nexus_key.as_ref()).is_ok();
+            let label = if busy {
+                ML_DOWNLOADING.to_owned()
+            } else if missing == 1 {
+                ML_DOWNLOAD_ONE.to_owned()
+            } else {
+                ML_DOWNLOAD_N.replace("{n}", &missing.to_string())
+            };
+            if widgets::bar_button(
+                ui,
+                premium && !busy,
+                ButtonKind::Secondary,
+                Some(Icon::Dl),
+                &label,
+            )
+            .clicked()
+            {
+                self.start_download(cx);
+            }
+        }
         let go = widgets::bar_button(
             ui,
             !need && n > 0,
@@ -1098,12 +1372,18 @@ impl ModLists {
         }
         let off = self.switched_off();
         let profile = Self::profile(cx).unwrap_or_default();
+        let busy = self.pending.has(Job::Switch);
+        let enable_label = if busy {
+            ML_ENABLING.to_owned()
+        } else {
+            ML_ENABLE_ALL.replace("{profile}", &profile)
+        };
         let enable_all = widgets::bar_button(
             ui,
-            !off.is_empty(),
+            !off.is_empty() && !busy,
             ButtonKind::Ghost,
             Some(Icon::Check),
-            &ML_ENABLE_ALL.replace("{profile}", &profile),
+            &enable_label,
         )
         .clicked();
         if enable_all {
@@ -1125,11 +1405,8 @@ impl ModLists {
                 if let Some(url) = row.page.as_deref().filter(|u| model::openable(u)) {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                 }
-                if !self.state.waiting.contains(&row.item.id) {
-                    self.state.waiting.push(row.item.id.clone());
-                }
+                self.begin_wait(&row.item.id, cx.shell.now);
             }
-            self.next_watch = 0.0;
         }
     }
 
@@ -1340,8 +1617,13 @@ impl ModLists {
                 match add.check.clone() {
                     None => {
                         let ready = !add.link.trim().is_empty() && !add.checking;
+                        let label = if add.checking {
+                            ML_CHECKING_BUTTON
+                        } else {
+                            ML_CHECK
+                        };
                         ui.add_enabled_ui(ready, |ui| {
-                            if widgets::button(ui, ButtonKind::Primary, ML_CHECK).clicked() {
+                            if widgets::button(ui, ButtonKind::Primary, label).clicked() {
                                 action = Some(NexusAct::Check);
                             }
                         });
@@ -1350,9 +1632,13 @@ impl ModLists {
                         let name_ok = !add.new_profile
                             || validate_name(&add.profile_name, &names, None).is_ok();
                         let ready = name_ok && !add.saving && (!c.needs_ttw || ttw_ready);
+                        let label = if add.saving {
+                            ML_ADDING
+                        } else {
+                            ML_ADD_COLLECTION
+                        };
                         ui.add_enabled_ui(ready, |ui| {
-                            if widgets::button(ui, ButtonKind::Primary, ML_ADD_COLLECTION).clicked()
-                            {
+                            if widgets::button(ui, ButtonKind::Primary, label).clicked() {
                                 action = Some(NexusAct::Add);
                             }
                         });
@@ -1429,10 +1715,14 @@ impl ModLists {
                     if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
                         action = Some(ExportAct::Cancel);
                     }
-                    let ready =
-                        !form.name.trim().is_empty() && form.folder.is_some() && !form.picking;
+                    let busy = self.pending.has(Job::Export);
+                    let ready = !form.name.trim().is_empty()
+                        && form.folder.is_some()
+                        && !form.picking
+                        && !busy;
+                    let label = if busy { ML_EXPORTING } else { ML_EXPORT_SAVE };
                     ui.add_enabled_ui(ready, |ui| {
-                        if widgets::button(ui, ButtonKind::Primary, ML_EXPORT_SAVE).clicked() {
+                        if widgets::button(ui, ButtonKind::Primary, label).clicked() {
                             action = Some(ExportAct::Export);
                         }
                     });
@@ -1452,7 +1742,11 @@ impl ModLists {
                 }
                 self.export = Some(form);
             }
-            Some(ExportAct::Export) => self.export_to(cx, &form),
+            Some(ExportAct::Export) => {
+                // The dialog stays, with its busy button, until the file is written (the answer closes it).
+                self.export_to(cx, &form);
+                self.export = Some(form);
+            }
             None => self.export = Some(form),
         }
     }
@@ -1474,6 +1768,11 @@ impl ModLists {
             return;
         }
         self.run_banner(ui, cx, t);
+        if let Some(id) = &self.showing
+            && !self.state.lists.iter().any(|l| l.id == *id)
+        {
+            blocks::notice_card(ui, t, Mark::Working, ML_READING_FILE, "", |_| ());
+        }
         let mut opened = None;
         let bundled = self.state.lists.iter().filter(|l| l.bundled).count();
         widgets::card(ui, |ui| {
@@ -1566,35 +1865,38 @@ impl ModLists {
             ui.horizontal(|ui| {
                 back = back_button(ui, t);
                 ui.vertical(|ui| {
-                    ui.label(
+                    ui.add(egui::Label::new(
                         RichText::new(&doc.name)
                             .size(crate::theme::base(ui.ctx()) * 1.35)
                             .strong(),
-                    );
+                    ));
                     if let Some(d) = &doc.description {
-                        ui.label(RichText::new(d).color(t.muted.color()));
+                        ui.add(egui::Label::new(RichText::new(d).color(t.muted.color())).wrap());
                     }
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if doc.needs_ttw() {
-                        let tone = if need { Tone::Warn } else { Tone::Ok };
-                        widgets::tag_icon(ui, tone, Some(Icon::Ttw), ML_NEEDS_TTW);
-                    }
-                    if self.state.plan.is_some() && !self.state.enabled.is_empty() {
-                        let on = self
-                            .rows
-                            .iter()
-                            .filter(|r| self.profile_on(r) == Some(true))
-                            .count();
-                        let line = ML_ENABLED_IN
-                            .replace("{n}", &on.to_string())
-                            .replace("{profile}", &Self::profile(cx).unwrap_or_default());
-                        widgets::tag(ui, Tone::Neutral, &line);
-                    }
-                    if let Some(size) = doc.total_bytes() {
-                        widgets::tag(ui, Tone::Neutral, &model::size_words(size));
-                    }
-                    widgets::tag(ui, Tone::Neutral, &mods_words(doc.mods.len()));
+                    // The tags have a row of their own under the name and the description (the demo's header), so
+                    // they wrap instead of sitting on the words.
+                    ui.add_space(6.0);
+                    ui.horizontal_wrapped(|ui| {
+                        widgets::tag(ui, Tone::Neutral, &mods_words(doc.mods.len()));
+                        if let Some(size) = doc.total_bytes() {
+                            widgets::tag(ui, Tone::Neutral, &model::size_words(size));
+                        }
+                        if self.state.plan.is_some() && !self.state.enabled.is_empty() {
+                            let on = self
+                                .rows
+                                .iter()
+                                .filter(|r| self.profile_on(r) == Some(true))
+                                .count();
+                            let line = ML_ENABLED_IN
+                                .replace("{n}", &on.to_string())
+                                .replace("{profile}", &Self::profile(cx).unwrap_or_default());
+                            widgets::tag(ui, Tone::Neutral, &line);
+                        }
+                        if doc.needs_ttw() {
+                            let tone = if need { Tone::Warn } else { Tone::Ok };
+                            widgets::tag_icon(ui, tone, Some(Icon::Ttw), ML_NEEDS_TTW);
+                        }
+                    });
                 });
             });
         });
@@ -1630,19 +1932,25 @@ impl ModLists {
             }
             return;
         }
-        if counts.to_download > 0 && !self.state.nexus_dismissed {
-            let (add, later) =
-                blocks::notice_card(ui, t, Mark::Info, ML_NEXUS_TITLE, ML_NEXUS_BODY, |ui| {
-                    let add = widgets::button(ui, ButtonKind::Primary, ML_ADD_KEY).clicked();
-                    let later = widgets::button(ui, ButtonKind::Quiet, ML_NOT_NOW).clicked();
-                    (add, later)
-                });
-            if add {
-                cx.shell.go_to = Some(View::Page(PageId::Settings));
-            }
-            if later {
-                self.state.nexus_dismissed = true;
-            }
+        // The reason automatic downloads are not offered. The page reads the key Settings saved (or one set elsewhere):
+        // when it is there, the request for a key is not shown. A Free account, a refused key and a key that is not
+        // checked yet each say what they mean, until the key changes.
+        if counts.to_download > 0
+            && let Err((title, body)) = key_reason(cx.shell.nexus_key.as_ref())
+            && Self::key_banner(ui, t, title, body)
+        {
+            cx.shell.go_to = Some(View::Page(PageId::Settings));
+        }
+        if self.pending.has(Job::Download) {
+            let n = counts.to_download;
+            blocks::notice_card(
+                ui,
+                t,
+                Mark::Working,
+                &ML_DOWNLOADING_TITLE.replace("{n}", &n.to_string()),
+                ML_DOWNLOADING_SUB,
+                |_| (),
+            );
         }
         if !self.state.waiting.is_empty() {
             let stop =
@@ -1650,7 +1958,8 @@ impl ModLists {
                     widgets::button(ui, ButtonKind::Quiet, ML_STOP_WATCHING).clicked()
                 });
             if stop {
-                self.state.waiting.clear();
+                self.end_waits();
+                cx.shell.toast(ML_STOPPED_WATCHING);
             }
         }
         Self::tiles(ui, t, &counts);
@@ -1934,6 +2243,7 @@ impl ModLists {
                 RowMarks {
                     on: self.profile_on(row),
                     waiting: self.state.waiting.contains(key),
+                    timed_out: self.state.timed_out.contains(key),
                     found: self.found.iter().any(|(f, _)| f == key),
                     wrong: self
                         .state
@@ -1994,6 +2304,8 @@ pub(super) struct RowMarks {
     pub(super) waiting: bool,
     /// Whether a file of the Mod was found a moment ago.
     pub(super) found: bool,
+    /// Whether the wait for the file of the Mod ran out.
+    pub(super) timed_out: bool,
     /// Why the file of the Mod was refused.
     pub(super) wrong: Option<String>,
 }
@@ -2037,14 +2349,20 @@ pub(super) fn plan_groups(
     marks: &[RowMarks],
 ) -> Vec<(Event, usize)> {
     let filtered = !view.query.is_empty() || view.filter != Filter::All;
-    let groups: Vec<(String, String)> = if doc.groups.is_empty() {
-        vec![(String::new(), ML_UNGROUPED.to_owned())]
-    } else {
-        doc.groups
-            .iter()
-            .map(|g| (g.id.clone(), g.title.clone()))
-            .collect()
+    // The list's groups, then one section of its own for the Mods that name no group of the list (a Mod of no group
+    // has the id `""` here). A group the list gives no Mods to is no section at all.
+    let known = |gid: &Option<String>| {
+        gid.as_ref()
+            .is_some_and(|g| doc.groups.iter().any(|d| d.id == *g))
     };
+    let mut groups: Vec<(String, String)> = doc
+        .groups
+        .iter()
+        .map(|g| (g.id.clone(), g.title.clone()))
+        .collect();
+    if rows.iter().any(|r| !known(&r.item.group)) {
+        groups.push((String::new(), ML_UNGROUPED.to_owned()));
+    }
     if doc.mods.is_empty() {
         blocks::empty_state(ui, t, ML_NO_MODS);
         return Vec::new();
@@ -2074,9 +2392,18 @@ pub(super) fn plan_groups(
         let members: Vec<usize> = rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| r.item.group.clone().unwrap_or_default() == *gid)
+            .filter(|(_, r)| {
+                if gid.is_empty() {
+                    !known(&r.item.group)
+                } else {
+                    r.item.group.as_deref() == Some(gid.as_str())
+                }
+            })
             .map(|(i, _)| i)
             .collect();
+        if members.is_empty() {
+            continue;
+        }
         let visible: Vec<usize> = members
             .iter()
             .copied()
@@ -2120,6 +2447,7 @@ pub(super) fn plan_groups(
                     on: mark.on,
                     waiting: mark.waiting,
                     found: mark.found,
+                    timed_out: mark.timed_out,
                     wrong: mark.wrong.clone(),
                     open: view.expanded.contains(&key),
                     list_len: doc.mods.len(),
@@ -2180,11 +2508,13 @@ pub(super) enum Event {
     Switch(bool),
 }
 
+#[allow(clippy::struct_excessive_bools)] // each is a fact about the row: the Profile's switch, waiting, found, timed out
 struct RowView {
     /// Whether the Profile enables the Mod, when it has it.
     on: Option<bool>,
     waiting: bool,
     found: bool,
+    timed_out: bool,
     wrong: Option<String>,
     open: bool,
     list_len: usize,
@@ -2246,6 +2576,17 @@ fn count_at(ui: &mut egui::Ui, t: &Tokens, header: &egui::Rect, text: &str) {
         area,
         egui::Label::new(RichText::new(text).color(t.muted.color())),
     );
+}
+
+/// Places `label` in `at`, aligned to the left and the top of it. A label put in a rect takes the alignment of the
+/// layout around it, which centres the text of a row in a centred card.
+fn put_left(ui: &mut egui::Ui, at: egui::Rect, label: egui::Label) {
+    let at_left = egui::UiBuilder::new()
+        .max_rect(at)
+        .layout(egui::Layout::top_down(egui::Align::Min));
+    ui.scope_builder(at_left, |ui| {
+        ui.add(label);
+    });
 }
 
 /// The round back button of the list's head.
@@ -2421,6 +2762,12 @@ fn plan_row(ui: &mut egui::Ui, t: &Tokens, row: &PlanRow, view: &RowView) -> Opt
             widgets::status_text(&mut trailing, Tone::Accent, ML_WAITING_FOR_FILE);
         } else if view.found {
             widgets::status_text(&mut trailing, Tone::Ok, ML_FOUND_FILE);
+        } else if view.timed_out {
+            widgets::status_text(&mut trailing, Tone::Warn, ML_NOT_FOUND_YET);
+            if widgets::small_button(&mut trailing, ButtonKind::Secondary, ML_RETRY).clicked() {
+                event = Some(Event::Open);
+            }
+            sub = Some(ML_TIMED_OUT_SUB.replace("{min}", &WAIT_MINUTES.to_string()));
         } else if let Some(why) = &view.wrong {
             if widgets::small_button_icon(
                 &mut trailing,
@@ -2560,7 +2907,8 @@ fn plan_row(ui: &mut egui::Ui, t: &Tokens, row: &PlanRow, view: &RowView) -> Opt
             egui::pos2(x1, y + name_h + widgets::sizes::ROW_SUB_GAP),
             egui::vec2((right - x1).max(40.0), size.y),
         );
-        ui.put(
+        put_left(
+            ui,
             at,
             egui::Label::new(
                 RichText::new(text)
@@ -2575,11 +2923,13 @@ fn plan_row(ui: &mut egui::Ui, t: &Tokens, row: &PlanRow, view: &RowView) -> Opt
     for ((label, value), (l, v)) in facts.iter().zip(fact_galleys) {
         let x = rect.left() + layout::ROW_PADDING_X + 36.0;
         let h = v.size().y.max(FACT_LINE);
-        ui.put(
+        put_left(
+            ui,
             egui::Rect::from_min_size(egui::pos2(x, fy), egui::vec2(FACT_LABEL - 8.0, l.size().y)),
             egui::Label::new(RichText::new(label).color(t.muted.color())).truncate(),
         );
-        ui.put(
+        put_left(
+            ui,
             egui::Rect::from_min_size(
                 egui::pos2(x + FACT_LABEL, fy),
                 egui::vec2(facts_width, v.size().y),
@@ -2705,6 +3055,8 @@ impl Page for ModLists {
 }
 
 const INSTANCE: &str = "/users/player/raul-storage/instance";
+/// The key status of a Settings that has no key, of a Premium account and of a Free one, as the status job prints them.
+const KEY_NONE: &str = r#"{"source":null,"keyring_available":true,"env_set":false}"#;
 
 #[allow(clippy::too_many_lines)] // one made-up list, mod by mod
 fn fixture_doc() -> ListDoc {
@@ -2915,7 +3267,13 @@ fn page_of(name: &'static str, page: ModLists) -> super::Fixture {
     let mut f = super::Fixture::new(name, page);
     f.shell.instance = Some(INSTANCE.to_owned());
     "Default".clone_into(&mut f.shell.active_profile);
+    f.shell.nexus_key = Some(key_status(KEY_NONE));
     f
+}
+
+/// A key status as the Settings job prints it, for a fixture.
+fn key_status(json: &str) -> KeyStatus {
+    serde_json::from_str(json).expect("a key status fixture")
 }
 
 /// The states of the tab the pictures and the layout test draw.
@@ -2924,8 +3282,7 @@ pub fn fixtures() -> Vec<super::Fixture> {
     let mut choose = fixture_state(&[], &[]);
     choose.open = None;
     let to_download = fixture_state(&["ttw"], &["alpha-fix", "beta-patch"]);
-    let mut needs_ttw = fixture_state(&[], &["alpha-fix"]);
-    needs_ttw.nexus_dismissed = true;
+    let needs_ttw = fixture_state(&[], &["alpha-fix"]);
     let mut waiting = fixture_state(&["ttw"], &[]);
     waiting.waiting = vec!["alpha-fix".to_owned()];
     waiting.wrong = vec![(
@@ -3033,10 +3390,14 @@ mod tests {
     use crate::jobs::Jobs;
     use crate::shell::App;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use raul_ui_service::Exec;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
+
+    /// A Premium account and a Free one, as the status job prints them.
+    const KEY_PREMIUM: &str = r#"{"source":"keyring","keyring_available":true,"env_set":false,"user_name":"Courier6","is_premium":true,"check":"checked"}"#;
+    const KEY_FREE: &str = r#"{"source":"keyring","keyring_available":true,"env_set":false,"user_name":"Courier6","is_premium":false,"check":"checked"}"#;
 
     const LIST: &str = r#"{"id":"tiny","name":"Tiny","description":"A made-up list.","requires":[],
         "groups":[{"id":"g","title":"Things"}],
@@ -3058,20 +3419,70 @@ mod tests {
 
     /// Answers the `raul modlist` commands the tab runs with canned documents; the file is found by the watch once,
     /// and what the install prints is set by the test.
+    /// Holds a `raul modlist` verb until the test releases it, so the page can be drawn while its job is running.
+    #[derive(Default)]
+    struct Gate {
+        open: Mutex<bool>,
+        at: std::sync::Condvar,
+    }
+
+    impl Gate {
+        /// Waits for the release, and for thirty seconds at most, so a test that fails does not hang.
+        fn wait(&self) {
+            self.wait_for(std::time::Duration::from_secs(30));
+        }
+
+        /// Waits for the release, for `limit` at most, so a test of the waiting itself does not wait long.
+        fn wait_for(&self, limit: std::time::Duration) {
+            let deadline = std::time::Instant::now() + limit;
+            let mut open = self.open.lock().unwrap();
+            while !*open {
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                open = self.at.wait_timeout(open, left).unwrap().0;
+            }
+        }
+
+        fn release(&self) {
+            *self.open.lock().unwrap() = true;
+            self.at.notify_all();
+        }
+    }
+
     struct Canned {
+        /// The verb whose command waits at the gate, when one is set.
+        hold: Mutex<Option<(&'static str, Arc<Gate>)>>,
         found: AtomicBool,
+        /// The file never comes: every watch finds nothing.
+        never: AtomicBool,
         refuse: AtomicBool,
         install: Mutex<Output>,
         calls: Mutex<Vec<String>>,
+        /// What `modlist show` prints; the tiny list unless a test sets another.
+        show: Mutex<String>,
+        /// The download's command is refused.
+        fail_fill: AtomicBool,
+        /// The watch's answer cannot be read.
+        unread: AtomicBool,
+        /// Every watch answers that the list wants nothing more.
+        all_in: AtomicBool,
     }
 
     impl Canned {
         fn new(install: Output) -> Canned {
             Canned {
+                hold: Mutex::new(None),
                 found: AtomicBool::new(false),
+                never: AtomicBool::new(false),
                 refuse: AtomicBool::new(false),
                 install: Mutex::new(install),
                 calls: Mutex::new(Vec::new()),
+                show: Mutex::new(LIST.to_owned()),
+                fail_fill: AtomicBool::new(false),
+                unread: AtomicBool::new(false),
+                all_in: AtomicBool::new(false),
             }
         }
     }
@@ -3087,10 +3498,16 @@ mod tests {
     impl Exec for Canned {
         fn run(&self, args: &[String]) -> Result<Output, String> {
             self.calls.lock().unwrap().push(args.join(" "));
+            let hold = self.hold.lock().unwrap().clone();
+            if let Some((verb, gate)) = hold
+                && args.get(1).map(String::as_str) == Some(verb)
+            {
+                gate.wait();
+            }
             let found = self.found.load(Ordering::SeqCst);
             if args.first().map(String::as_str) == Some("mods") {
                 return Ok(match args.get(1).map(String::as_str) {
-                    Some("list") => ok(MODS_IN_PROFILE),
+                    Some("list" | "unlisted") => ok(MODS_IN_PROFILE),
                     _ => ok(""),
                 });
             }
@@ -3106,6 +3523,11 @@ mod tests {
                     stderr: "raul modlist show: refused: /d/bad.toml: the Mod list could not be read: expected `=`"
                         .to_owned(),
                 },
+                Some("fill" | "generate") if self.fail_fill.load(Ordering::SeqCst) => Output {
+                    code: Some(2),
+                    stdout: String::new(),
+                    stderr: "raul modlist fill: refused: the downloads folder is gone".to_owned(),
+                },
                 Some("fill" | "generate") => ok("{}"),
                 Some("nexus") if args.iter().any(|a| a == "--save") => ok(
                     r#"{"slug":"tiny-one","name":"Tiny","revision":3,"mods":2,"total_size":3072,"target":"vanilla","files":[],"saved":"/c/tiny-one.toml"}"#,
@@ -3117,8 +3539,15 @@ mod tests {
                         .to_owned(),
                 },
                 Some("nexus") => ok(NEXUS_CHECK),
-                Some("show") => ok(LIST),
+                Some("show") => ok(&self.show.lock().unwrap()),
                 Some("plan") => ok(PLAN),
+                Some("watch") if self.unread.load(Ordering::SeqCst) => ok("not a watch report"),
+                Some("watch") if self.all_in.load(Ordering::SeqCst) => {
+                    ok(r#"{"found":[],"refused":[],"imported":0,"wanted":0}"#)
+                }
+                Some("watch") if self.never.load(Ordering::SeqCst) => {
+                    ok(r#"{"found":[],"refused":[],"imported":0,"wanted":1}"#)
+                }
                 Some("watch") if self.refuse.load(Ordering::SeqCst) => ok(
                     r#"{"found":[],"refused":[{"id":"alpha","file":"alpha.7z","why":"alpha.7z is 5 bytes, the list says 9"}],"imported":0,"wanted":1}"#,
                 ),
@@ -3145,12 +3574,35 @@ mod tests {
     }
 
     fn harness(exec: &Arc<Canned>) -> Harness<'static, App> {
+        harness_wide(exec, 1280.0)
+    }
+
+    /// The page in a window `width` points wide.
+    fn harness_wide(exec: &Arc<Canned>, width: f32) -> Harness<'static, App> {
+        harness_keyed(exec, width, KEY_NONE)
+    }
+
+    /// The page in a window `width` points wide, with the Nexus key `key` as the shell has read it. The jobs get fakes for
+    /// the key, so no test reads the key of the person who runs it.
+    fn harness_keyed(exec: &Arc<Canned>, width: f32, key: &str) -> Harness<'static, App> {
+        harness_stepping(exec, width, key, 0.25)
+    }
+
+    /// The page with every frame advancing the clock by `step` seconds, so a test can let minutes pass.
+    fn harness_stepping(
+        exec: &Arc<Canned>,
+        width: f32,
+        key: &str,
+        step: f32,
+    ) -> Harness<'static, App> {
         let mut fixture = super::super::Fixture::new("collections", ModLists::default());
         fixture.shell.instance = Some(INSTANCE.to_owned());
         "Default".clone_into(&mut fixture.shell.active_profile);
-        let app = App::fixture(fixture, Jobs::new(exec.clone()));
+        fixture.shell.nexus_key = Some(key_status(key));
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(no_key_deps()));
         let mut h = Harness::builder()
-            .with_size([1280.0, 1400.0])
+            .with_size([width, 1400.0])
+            .with_step_dt(step)
             .build_eframe(|cc| {
                 crate::set_up(&cc.egui_ctx);
                 app
@@ -3170,6 +3622,17 @@ mod tests {
         }
         h.run_steps(4);
     }
+
+    /// A list whose mods are in two groups and one more: a group that has no mods, and a Tale of Two Wastelands
+    /// row that belongs to no group.
+    const SECTIONS: &str = r#"{"id":"tiny","name":"Tiny","description":"A made-up list.","requires":["fnv"],
+        "groups":[{"id":"g","title":"Things"},{"id":"empty","title":"Nothing here"}],
+        "mods":[
+          {"id":"alpha","name":"Alpha","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":1,"file":2,"file_name":"alpha.7z","size":2000000}},
+          {"id":"beta","name":"Beta","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":3,"file_name":"beta.7z"}},
+          {"id":"gamma","name":"Gamma","group":"g","enabled":false,"why_off":"Replaced","source":{"type":"manual","url":"https://example.org/gamma","file_name":"gamma.7z"}},
+          {"id":"ttw","name":"Tool Mod","enabled":true,"source":{"type":"tool","tool":"ttw"}}
+        ]}"#;
 
     fn open_tiny(h: &mut Harness<'static, App>) {
         h.get_by_label("Tiny").click();
@@ -3227,6 +3690,566 @@ mod tests {
         h.get_by_label(ML_BACK).click();
         h.run_steps(3);
         assert!(h.query_by_label(ML_BUNDLED).is_some());
+    }
+
+    /// Draws the open collection at a wide and a narrow width into `target/collections-review`, for a person to look at.
+    /// Run with `--ignored`; the pictures are not compared with anything.
+    #[test]
+    #[ignore = "writes pictures for a review"]
+    fn render_the_collections_plan_for_review() {
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/collections-review");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (width, name) in [(1280.0, "wide"), (640.0, "narrow")] {
+            let exec = Arc::new(Canned::new(ok("{}")));
+            *exec.show.lock().unwrap() = SECTIONS.to_owned();
+            let mut h = harness_keyed(&exec, width, KEY_PREMIUM);
+            open_tiny(&mut h);
+            h.run_steps(4);
+            h.run_steps(4);
+            h.render()
+                .unwrap()
+                .save(dir.join(format!("collections-{name}.png")))
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn a_wait_runs_out_after_its_ten_minutes_and_not_before() {
+        let mut page = ModLists::default();
+        page.begin_wait("alpha", 100.0);
+        assert_eq!(
+            page.expire_waits(100.0 + WAIT_FOR - 1.0),
+            Vec::<String>::new()
+        );
+        assert_eq!(page.expire_waits(100.0 + WAIT_FOR), ["alpha".to_owned()]);
+        assert_eq!(page.state.waiting, Vec::<String>::new());
+        assert_eq!(page.state.timed_out, ["alpha".to_owned()]);
+        // A Retry starts the wait from the time it is pressed, and takes the mark of the time-out away.
+        page.begin_wait("alpha", 1000.0);
+        assert_eq!(page.state.timed_out, Vec::<String>::new());
+        assert_eq!(
+            page.expire_waits(1000.0 + WAIT_FOR - 1.0),
+            Vec::<String>::new()
+        );
+        // A wait for a mod that is waited for already does not start again: the first time it began stays.
+        page.begin_wait("alpha", 2000.0);
+        assert_eq!(page.watch_since, [("alpha".to_owned(), 1000.0)]);
+    }
+
+    #[test]
+    fn a_section_counts_its_own_mods_and_no_mod_or_section_is_lost() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = SECTIONS.to_owned();
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        // The group with three mods counts them; the mod of no group has a section of its own with its one mod.
+        assert!(h.query_by_label("0 of 3 present").is_some());
+        assert!(h.query_by_label("0 of 1 present").is_some());
+        // A search opens every section, so the mod of no group is there to be found.
+        h.get_by_role(egui::Role::TextInput).type_text("Tool");
+        h.run_steps(3);
+        assert!(
+            h.query_by_label_contains("Tool").is_some(),
+            "no mod is dropped"
+        );
+        // A group the list gives no mods to is not a section: it would only say "0 of 0".
+        assert!(h.query_by_label("Nothing here").is_none());
+        assert!(h.query_by_label("0 of 0 present").is_none());
+    }
+
+    /// The key a test needs comes in as the shell's status. A key file at an empty path, which holds no key, stands in
+    /// for the keyring, so the person's keyring is not opened. The transport runs a `curl` at an empty path, which
+    /// cannot start, so no test reaches the network.
+    fn no_key_deps() -> raul_ui_service::nexus::NexusDeps {
+        let nowhere = std::path::Path::new("");
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(raul_core::nexus::key::FileStore::at("")),
+            transport: Arc::new(raul_core::nexus::curl::CurlTransport::at(nowhere)),
+            env: None,
+        }
+    }
+
+    /// A key store that is gone: the job that reads the key ends as an error, and the page keeps a problem. The
+    /// keyring is asked first, so nothing of the person's is read.
+    fn gone_key_deps() -> raul_ui_service::nexus::NexusDeps {
+        use raul_core::nexus::Secret;
+        use raul_core::nexus::key::{KeyError, KeyStore};
+        struct Gone;
+        impl KeyStore for Gone {
+            fn get(&self) -> Result<Option<Secret>, KeyError> {
+                panic!("the key store is gone in this test")
+            }
+            fn set(&self, _: &Secret) -> Result<(), KeyError> {
+                panic!("the key store is gone in this test")
+            }
+            fn clear(&self) -> Result<(), KeyError> {
+                panic!("the key store is gone in this test")
+            }
+        }
+        raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(Gone),
+            transport: no_key_deps().transport,
+            env: None,
+        }
+    }
+
+    /// The rects of the labels `texts` on the page, each checked against the name and the description: a tag never
+    /// sits on the words of the header.
+    fn header_is_clear(h: &Harness<'static, App>, texts: &[&str], width: f32) {
+        let exact = |label: &str| {
+            h.query_by_label(label)
+                .unwrap_or_else(|| panic!("{label} is on the page at {width} points"))
+                .rect()
+        };
+        let description = exact("A made-up list.");
+        let name = exact("Tiny");
+        for text in texts {
+            let tag = h
+                .query_by_label_contains(text)
+                .unwrap_or_else(|| panic!("{text} is on the page at {width} points"))
+                .rect();
+            assert!(
+                !tag.intersects(description),
+                "{text} {tag:?} sits on the description {description:?} at {width} points"
+            );
+            assert!(
+                !tag.intersects(name),
+                "{text} {tag:?} sits on the name {name:?} at {width} points"
+            );
+        }
+    }
+
+    #[test]
+    fn the_header_tags_never_sit_on_the_name_or_the_description() {
+        for width in [1280.0, 640.0] {
+            let exec = Arc::new(Canned::new(ok("{}")));
+            *exec.show.lock().unwrap() = SECTIONS.to_owned();
+            let mut h = harness_wide(&exec, width);
+            open_tiny(&mut h);
+            header_is_clear(&h, &["4 mods", "Requires TTW"], width);
+        }
+    }
+
+    #[test]
+    fn the_enabled_tag_of_the_header_never_sits_on_the_description_either() {
+        for width in [1280.0, 640.0] {
+            let mut state = fixture_state(&["delta-signs"], &[]);
+            let doc = fixture_doc();
+            state.enabled = vec![(doc.mods[0].name.clone(), true)];
+            let exec = Arc::new(Canned::new(ok("{}")));
+            let mut fixture = super::super::Fixture::new("collections", ModLists::with(state));
+            fixture.shell.instance = Some(INSTANCE.to_owned());
+            "Default".clone_into(&mut fixture.shell.active_profile);
+            let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(no_key_deps()));
+            let mut h = Harness::builder()
+                .with_size([width, 1400.0])
+                .build_eframe(|cc| {
+                    crate::set_up(&cc.egui_ctx);
+                    app
+                });
+            settle(&mut h);
+            let description = doc.description.clone().unwrap_or_default();
+            let exact = |label: &str| {
+                h.query_by_label(label)
+                    .unwrap_or_else(|| panic!("{label} is on the page at {width} points"))
+                    .rect()
+            };
+            let (d, n) = (exact(&description), exact(&doc.name));
+            for tag in ["enabled in Default", &format!("{} mods", doc.mods.len())] {
+                let t = h
+                    .query_by_label_contains(tag)
+                    .unwrap_or_else(|| panic!("{tag} is on the page at {width} points"))
+                    .rect();
+                assert!(
+                    !t.intersects(d) && !t.intersects(n),
+                    "{tag} {t:?} at {width} points"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_download_says_it_is_running_until_the_job_answers() {
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        h.run_steps(3);
+        assert!(
+            h.get_by_label(ML_DOWNLOADING)
+                .accesskit_node()
+                .is_disabled(),
+            "the button is busy and cannot be pressed again"
+        );
+        assert!(
+            h.query_by_label(&ML_DOWNLOADING_TITLE.replace("{n}", "2"))
+                .is_some()
+        );
+        gate.release();
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Download 2 mods").is_some(),
+            "the job answered"
+        );
+    }
+
+    #[test]
+    fn checking_a_collection_link_says_it_is_checking_until_nexus_answers() {
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.hold.lock().unwrap() = Some(("nexus", gate.clone()));
+        let mut h = harness(&exec);
+        h.get_by_label(ML_ADD_NEXUS).click();
+        h.run_steps(4);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput)
+            .type_text("https://www.nexusmods.com/newvegas/collections/tiny-one");
+        h.get_by_label(ML_CHECK).click();
+        h.run_steps(3);
+        assert!(
+            h.get_by_label(ML_CHECKING_BUTTON)
+                .accesskit_node()
+                .is_disabled()
+        );
+        gate.release();
+        settle(&mut h);
+        assert!(h.query_by_label(ML_CHECK).is_none(), "the check answered");
+    }
+
+    #[test]
+    fn a_premium_key_offers_the_download_on_the_page_and_runs_it_without_installing() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label(ML_NEXUS_TITLE).is_none(),
+            "a key that is saved is not asked for again"
+        );
+        let download = h.get_by_label("Download 2 mods");
+        assert!(
+            !download.accesskit_node().is_disabled(),
+            "a Premium key downloads"
+        );
+        download.click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls.contains("modlist fill tiny") && calls.contains("--no-install"),
+            "{calls}"
+        );
+        assert!(
+            !calls
+                .lines()
+                .any(|l| l.starts_with("modlist install") && !l.contains("--dry-run")),
+            "the download does not install: {calls}"
+        );
+    }
+
+    #[test]
+    fn without_a_key_the_download_is_shown_disabled_and_the_reason_cannot_be_put_away() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_NONE);
+        open_tiny(&mut h);
+        assert!(
+            h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
+        assert!(
+            h.query_by_label(ML_NEXUS_TITLE).is_some(),
+            "the reason is on the page"
+        );
+        assert!(
+            h.query_by_label(ML_NOT_NOW).is_none(),
+            "the reason has no Not now to put it away"
+        );
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .join("\n")
+                .contains("modlist fill")
+        );
+    }
+
+    #[test]
+    fn a_free_key_shows_the_download_disabled_and_says_to_download_by_hand() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_FREE);
+        open_tiny(&mut h);
+        assert!(
+            h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
+        assert!(h.query_by_label(ML_KEY_FREE_TITLE).is_some());
+        assert!(h.query_by_label(ML_NOT_NOW).is_none());
+    }
+
+    #[test]
+    fn a_refused_key_and_a_key_not_checked_yet_each_say_so_and_hold_the_download() {
+        let refused =
+            r#"{"source":"keyring","keyring_available":true,"env_set":false,"check":"refused"}"#;
+        let unchecked = r#"{"source":"keyring","keyring_available":true,"env_set":false}"#;
+        for (key, title) in [
+            (refused, ML_KEY_REFUSED_TITLE),
+            (unchecked, ML_KEY_UNCHECKED_TITLE),
+        ] {
+            let exec = Arc::new(Canned::new(ok("{}")));
+            let mut h = harness_keyed(&exec, 1280.0, key);
+            open_tiny(&mut h);
+            assert!(
+                h.get_by_label("Download 2 mods")
+                    .accesskit_node()
+                    .is_disabled(),
+                "{title}: the download waits for a working key"
+            );
+            assert!(h.query_by_label(title).is_some(), "{title} is on the page");
+            assert!(h.query_by_label(ML_NOT_NOW).is_none());
+        }
+    }
+
+    #[test]
+    fn the_key_banners_settings_button_opens_settings() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        let title = h.get_by_label(ML_NEXUS_TITLE).rect();
+        // The sidebar has a "Settings" too: the banner's button is the one in the page, right of the heading's start.
+        h.get_all_by_label(ML_OPEN_SETTINGS)
+            .find(|n| n.rect().left() > title.left())
+            .expect("the key banner has a Settings button")
+            .click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Settings));
+    }
+
+    /// How many times the tab asked for a look at the download folders.
+    fn looks(exec: &Arc<Canned>) -> usize {
+        exec.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.starts_with("modlist watch"))
+            .count()
+    }
+
+    #[test]
+    fn a_wait_for_a_file_that_never_comes_runs_out_says_so_and_retry_waits_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        // A quarter second of simulated time a frame: the clicks need short frames, and ten minutes take 2400 of them.
+        let mut h = harness_stepping(&exec, 1280.0, KEY_NONE, 0.25);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
+        let first = looks(&exec);
+        assert_eq!(first, 1, "the folders are looked at once to start");
+        h.run_steps(2400);
+        settle(&mut h);
+        assert!(h.query_by_label(ML_WATCH_TITLE).is_none(), "the wait stops");
+        assert!(
+            h.query_by_label(ML_NOT_FOUND_YET).is_some(),
+            "the row says it ran out"
+        );
+        assert!(
+            h.query_by_label_contains("No file came in for 10 minutes")
+                .is_some()
+        );
+        assert_eq!(
+            looks(&exec),
+            first,
+            "nothing changed in the folders, so nothing is read again"
+        );
+        // Retry waits for the file again and looks once more.
+        h.get_by_label(ML_RETRY).click();
+        settle(&mut h);
+        assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
+        assert_eq!(looks(&exec), first + 1);
+        // Stop watching ends the wait and leaves the row as it was before: Open page, with a line that says so.
+        h.get_by_label(ML_STOP_WATCHING).click();
+        // A toast lasts 3.5 seconds of the clock, so it is looked for before the frames of a settle pass it.
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(ML_STOPPED_WATCHING).is_some(),
+            "the cancel says what it did"
+        );
+        settle(&mut h);
+        assert!(h.query_by_label(ML_WATCH_TITLE).is_none());
+        assert!(h.query_by_label(ML_NOT_FOUND_YET).is_none());
+        assert!(h.query_all_by_label(ML_OPEN_PAGE).count() > 0);
+    }
+
+    #[test]
+    fn a_change_in_the_downloads_folder_is_looked_at_once() {
+        let home =
+            std::env::temp_dir().join(format!("raul-gui-watch-change-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert_eq!(looks(&exec), 1, "the folders are looked at once to start");
+        // The folder appears: its time of change is new, whatever the clock of the file system counts in.
+        std::fs::create_dir_all(home.join("Downloads")).unwrap();
+        settle(&mut h);
+        let after = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(after, 2, "one change, one look");
+    }
+
+    /// A home of its own with a `Downloads` folder holding a few bytes of `alpha.7z`.
+    fn home_with_a_part_of_alpha(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let home = std::env::temp_dir().join(format!("raul-gui-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Downloads")).unwrap();
+        let file = home.join("Downloads").join("alpha.7z");
+        std::fs::write(&file, b"part").unwrap();
+        (home, file)
+    }
+
+    fn write_more(file: &std::path::Path) {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(file).unwrap();
+        f.write_all(b"more").unwrap();
+    }
+
+    #[test]
+    fn a_file_written_in_place_after_a_look_is_looked_at_again() {
+        let (home, file) = home_with_a_part_of_alpha("watch-in-place");
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        let first = looks(&exec);
+        // Only the file changes: its folder keeps its time of change.
+        write_more(&file);
+        settle(&mut h);
+        let after = looks(&exec);
+        // A file that is no archive is not what is waited for, so it costs no look.
+        std::fs::write(home.join("Downloads").join("alpha.7z.part"), b"x").unwrap();
+        settle(&mut h);
+        let other = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(first, 1);
+        assert_eq!(after, 2, "the grown file is looked at");
+        assert_eq!(other, 2);
+    }
+
+    #[test]
+    fn a_file_still_being_written_is_looked_at_once_its_size_holds_steady() {
+        let (home, file) = home_with_a_part_of_alpha("watch-growing");
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        // Three seconds of the clock, with more of the file in every half second.
+        for _ in 0..6 {
+            write_more(&file);
+            h.run_steps(2);
+        }
+        let during = looks(&exec);
+        settle(&mut h);
+        let after = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(during, 0, "a growing file is not judged");
+        assert_eq!(after, 1);
+        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+    }
+
+    #[test]
+    fn a_refusal_of_a_file_that_grew_during_the_look_waits_for_the_next_look() {
+        let (home, file) = home_with_a_part_of_alpha("watch-refused-growing");
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.refuse.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        h.state_mut().shell_mut().home = Some(home.clone());
+        open_tiny(&mut h);
+        *exec.hold.lock().unwrap() = Some(("watch", gate.clone()));
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        wait_for_looks(&mut h, &exec, 1);
+        write_more(&file);
+        gate.release();
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(60))
+        );
+        h.run_steps(1);
+        let early = h.query_by_label(ML_OPEN_AGAIN).is_some();
+        let waiting = h.query_by_label(ML_WATCH_TITLE).is_some();
+        settle(&mut h);
+        let after = looks(&exec);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert!(!early, "a half written file is not refused");
+        assert!(waiting);
+        assert_eq!(after, 2, "it is looked at again once steady");
+        assert!(
+            h.query_by_label(ML_OPEN_AGAIN).is_some(),
+            "a steady file that is wrong is refused"
+        );
+    }
+
+    /// Frames until `n` looks were asked for; a look that is held does not end, so the jobs are not waited for.
+    fn wait_for_looks(h: &mut Harness<'static, App>, exec: &Arc<Canned>, n: usize) {
+        let started = std::time::Instant::now();
+        while looks(exec) < n {
+            assert!(started.elapsed().as_secs() < 30, "no look was made");
+            h.run_steps(1);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_file_found_after_its_wait_ran_out_is_not_said_to_be_missing_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.never.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.run_steps(2400);
+        settle(&mut h);
+        assert!(h.query_by_label(ML_NOT_FOUND_YET).is_some());
+        // The wait for another mod looks again, and that look takes in the file of the one that ran out.
+        exec.never.store(false, Ordering::SeqCst);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        // Past the moment "Found the file" stays.
+        h.run_steps(20);
+        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+        assert!(h.query_by_label(ML_NOT_FOUND_YET).is_none());
+        assert!(h.query_by_label(ML_RETRY).is_none());
+    }
+
+    #[test]
+    fn a_key_saved_in_settings_takes_the_request_for_a_key_away() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_some());
+        // Settings puts the status of the saved key in the shell.
+        h.state_mut().shell_mut().nexus_key = Some(key_status(KEY_PREMIUM));
+        h.run_steps(3);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_none());
+        assert!(
+            !h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
     }
 
     #[test]
@@ -3412,6 +4435,7 @@ mod tests {
             &Overlay::default(),
         );
         let view = RowView {
+            timed_out: false,
             on: None,
             waiting: false,
             found: false,
@@ -3753,5 +4777,287 @@ mod tests {
             h.query_by_label(&ML_ENABLE_ALL.replace("{profile}", "Default"))
                 .is_some()
         );
+    }
+
+    /// A list whose every mod that is downloaded gives its size, so the header can give the size of them all.
+    const SIZED: &str = r#"{"id":"tiny","name":"Tiny","description":"A made-up list.","requires":[],
+        "groups":[{"id":"g","title":"Things"}],
+        "mods":[
+          {"id":"alpha","name":"Alpha","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":1,"file":2,"file_name":"alpha.7z","size":2000000}},
+          {"id":"beta","name":"Beta","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":3,"file_name":"beta.7z","size":300}},
+          {"id":"gamma","name":"Gamma","group":"g","enabled":false,"why_off":"Replaced","source":{"type":"nexus","game":"newvegas","mod":5,"file_name":"gamma.7z","size":500}}]}"#;
+
+    #[test]
+    fn the_key_reason_names_why_the_download_is_not_offered() {
+        // A key that is set but that Nexus refused says so with its own heading.
+        let refused = key_status(
+            r#"{"source":"keyring","keyring_available":true,"env_set":false,"user_name":"Courier6","is_premium":true,"check":"refused"}"#,
+        );
+        assert_eq!(
+            key_reason(Some(&refused)),
+            Err((ML_KEY_REFUSED_TITLE, ML_KEY_REFUSED_BODY))
+        );
+        // A key that is set but was never checked against Nexus says so too.
+        let unchecked = key_status(
+            r#"{"source":"keyring","keyring_available":true,"env_set":false,"user_name":"Courier6"}"#,
+        );
+        assert_eq!(
+            key_reason(Some(&unchecked)),
+            Err((ML_KEY_UNCHECKED_TITLE, ML_KEY_UNCHECKED_BODY))
+        );
+        // A Premium key that was checked downloads; no key at all, a Free one and one still being read keep theirs.
+        assert_eq!(key_reason(Some(&key_status(KEY_PREMIUM))), Ok(()));
+        assert_eq!(
+            key_reason(Some(&key_status(KEY_NONE))),
+            Err((ML_NEXUS_TITLE, ML_NEXUS_BODY))
+        );
+        assert_eq!(
+            key_reason(Some(&key_status(KEY_FREE))),
+            Err((ML_KEY_FREE_TITLE, ML_KEY_FREE_BODY))
+        );
+        assert_eq!(key_reason(None), Err((ML_KEY_CHECKING, "")));
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_read_is_kept_as_a_problem_and_not_asked_for_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        // No key in the shell: the page reads it itself, and the job that reads it ends as an error.
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(gone_key_deps()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        let key = h
+            .state_mut()
+            .shell_mut()
+            .nexus_key
+            .clone()
+            .expect("the status that could not be read is kept");
+        assert!(key.problem.is_some(), "the job's error is the problem");
+        assert!(!key.key_set(), "no key came in");
+        // The reason a download is held is named on the plan of an open list, so open one.
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label(ML_KEY_UNCHECKED_TITLE).is_some(),
+            "the page says the key is not checked"
+        );
+        assert!(
+            h.query_by_label(ML_NEXUS_TITLE).is_none(),
+            "a status that cannot be read does not say there is no key"
+        );
+        assert!(
+            h.get_by_label("Download 2 mods")
+                .accesskit_node()
+                .is_disabled()
+        );
+    }
+
+    #[test]
+    fn a_key_status_that_could_not_be_read_is_read_again_after_a_while() {
+        use raul_core::nexus::Secret;
+        use raul_core::nexus::key::{KeyError, KeyStore};
+        /// A key store that fails the first time it is asked and holds a made-up key after that.
+        struct Flaky(Arc<AtomicUsize>);
+        impl KeyStore for Flaky {
+            fn get(&self) -> Result<Option<Secret>, KeyError> {
+                assert!(self.0.fetch_add(1, Ordering::SeqCst) > 0, "not yet");
+                Ok(Some(Secret::new("madeUpKey123").unwrap()))
+            }
+            fn set(&self, _: &Secret) -> Result<(), KeyError> {
+                Ok(())
+            }
+            fn clear(&self) -> Result<(), KeyError> {
+                Ok(())
+            }
+        }
+        let asked = Arc::new(AtomicUsize::new(0));
+        let deps = raul_ui_service::nexus::NexusDeps {
+            keyring: Arc::new(Flaky(asked.clone())),
+            ..no_key_deps()
+        };
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(deps));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_KEY_UNCHECKED_TITLE).is_some());
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "not asked each frame");
+        h.run_steps(130);
+        settle(&mut h);
+        assert!(asked.load(Ordering::SeqCst) > 1, "asked again later");
+        let key = h.state_mut().shell_mut().nexus_key.clone().unwrap();
+        assert!(key.key_set(), "the second read found the key");
+        assert_eq!(key.problem, None);
+        assert!(h.query_by_label(ML_NEXUS_TITLE).is_none());
+    }
+
+    #[test]
+    fn a_download_that_is_refused_says_why_and_installs_nothing() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.fail_fill.store(true, Ordering::SeqCst);
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_PREMIUM));
+        // `mods list` is answered by the canned commands too: in process it would fail on the made-up Instance, and
+        // its error, read again after the download, would take the place of the download's.
+        let jobs = Jobs::new(exec.clone())
+            .with_nexus(no_key_deps())
+            .scripted(&["mods-list"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_DOWNLOAD_FAILED.what).is_some(),
+            "the reason the download did not run"
+        );
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.starts_with("modlist install") && !c.contains("--dry-run")),
+            "a refused download installs nothing"
+        );
+    }
+
+    #[test]
+    fn a_watch_whose_answer_cannot_be_read_ends_the_waits_and_says_why() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.unread.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_WATCH_FAILED.what).is_some(),
+            "the reason the watch failed"
+        );
+        assert!(
+            h.query_by_label(ML_WATCH_TITLE).is_none(),
+            "nothing is waited for any more"
+        );
+    }
+
+    #[test]
+    fn a_watch_that_wants_nothing_more_ends_the_wait() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.all_in.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_WATCH_TITLE).is_none(),
+            "the list wants nothing more, so the wait ends"
+        );
+        assert!(h.query_by_label(ML_WATCH_FAILED.what).is_none());
+        assert!(h.query_all_by_label(ML_OPEN_PAGE).count() > 0);
+    }
+
+    #[test]
+    fn adding_a_collection_says_it_is_adding_until_the_save_answers() {
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        check_nexus(
+            &mut h,
+            "https://www.nexusmods.com/newvegas/collections/tiny-one",
+        );
+        // The save is held at the gate, so the dialog says it is adding while the job runs.
+        *exec.hold.lock().unwrap() = Some(("nexus", gate.clone()));
+        h.get_by_label(ML_ADD_COLLECTION).click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(ML_ADDING).is_some(),
+            "the dialog says the collection is being added"
+        );
+        gate.release();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_ADD_COLLECTION).is_none(),
+            "the dialog is gone once the collection is saved"
+        );
+    }
+
+    #[test]
+    fn the_header_shows_the_size_of_the_archives_together() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = SIZED.to_owned();
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label(&model::size_words(2_000_800)).is_some(),
+            "the size the list gives is on the page"
+        );
+    }
+
+    #[test]
+    fn a_download_without_an_open_list_or_an_instance_starts_nothing() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut jobs = Jobs::new(exec.clone());
+        let mut shell = crate::pages::ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..crate::pages::ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut page = ModLists::default();
+        {
+            let mut cx = crate::pages::PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            // No list is open: there is nothing to download.
+            page.start_download(&mut cx);
+            // An open list with no Instance: the download does not start either.
+            page.state.open = Some("tiny".to_owned());
+            cx.shell.instance = None;
+            page.start_download(&mut cx);
+        }
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.is_empty(), "no command ran: {calls}");
+    }
+
+    #[test]
+    fn a_gate_whose_time_has_run_out_lets_its_waiter_go_at_once() {
+        let gate = Arc::new(Gate::default());
+        // Far below the thirty seconds a wait on a closed gate takes.
+        let at_once = std::time::Duration::from_secs(5);
+        let started = std::time::Instant::now();
+        // A wait whose time is up ends at once, and a gate that is already open does not wait at all.
+        gate.wait_for(std::time::Duration::ZERO);
+        assert!(started.elapsed() < at_once, "the time was up");
+        gate.release();
+        gate.wait();
+        assert!(started.elapsed() < at_once, "the gate was open");
     }
 }
