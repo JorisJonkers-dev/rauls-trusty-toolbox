@@ -17,7 +17,7 @@ use crate::theme::{self, Tokens};
 use crate::widgets;
 use eframe::egui::{self, Color32, RichText, Stroke};
 use raul_ui_model::dialog::Named;
-use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::job::{JobId, JobState, JobView};
 use raul_ui_model::keymap::Keymap;
 use raul_ui_model::pages::profile_versions::{discard_command, save_command, update_command};
 use raul_ui_model::pages::{Attention, Flow, Group, PageId, Severity, View};
@@ -57,6 +57,18 @@ const PROFILE_DUPLICATE: &str = "profile-duplicate";
 const PROFILE_RENAME: &str = "profile-rename";
 const PROFILE_DELETE: &str = "profile-delete";
 
+/// How many frames a palette task the page could not take yet is offered to it before the person is told it did not
+/// run: a page that is still reading its data takes it a frame or two later.
+const TASK_WAIT_FRAMES: u32 = 30;
+
+crate::texts!(TEXTS {
+    TASK_NOT_NOW = "The page could not do that yet. Try again in a moment.";
+    CHANGES_NO_INSTANCE = "No Instance is set up yet, so the change was not made.";
+    CHANGES_FAILED = "The change did not go through: {why}";
+    INSTANCE_UNREAD = "The Instance could not be read: {why}. Trying again in a moment.";
+    JOB_MORE = "{n} more";
+});
+
 /// The whole window.
 pub struct App {
     tokens: Tokens,
@@ -91,10 +103,17 @@ pub struct App {
     last_view: View,
     /// Setup was left on purpose since it was last shown, which the state file keeps.
     setup_left: bool,
+    /// A palette task a page could not take yet, with the view it was for and the frames it has waited (see the task
+    /// hand-over in [`App::content`]).
+    task_wait: Option<(View, u32)>,
+    /// The `raul versions` jobs the changes dialog started: one that ends without doing what it was asked says so,
+    /// since the dialog that asked is gone by then.
+    changes: Vec<JobId>,
 }
 
 /// How the shell keeps [`ShellState::instance`] current: one `raul config get instance` at start, and another after
-/// each `raul config set` or `unset` job ends.
+/// each `raul config set` or `unset` job ends. A lookup that fails says why once and is tried again after a wait that
+/// doubles with each failure, so one bad answer does not leave every page without an Instance for the session.
 #[derive(Debug, Default)]
 struct InstanceLookup {
     /// Whether the first lookup was started.
@@ -105,8 +124,22 @@ struct InstanceLookup {
     job: Option<JobId>,
     /// Configuration changes already seen to end.
     seen: HashSet<JobId>,
-    /// A configuration change ended while a lookup ran: look again once it ends.
+    /// A configuration change ended while a lookup ran: look again once it ends, or the last one failed.
     again: bool,
+    /// How many looks failed in a row; the wait before the next one grows with each.
+    failures: u32,
+    /// The time the next look may start, in the frame clock of [`ShellState::now`].
+    at: f64,
+}
+
+impl InstanceLookup {
+    /// Plans another look: `now` plus a wait of 2 seconds that doubles with each failure in a row, up to a minute.
+    fn retry(&mut self, now: f64) {
+        self.failures = self.failures.saturating_add(1);
+        let doubling = i32::try_from(self.failures).unwrap_or(5).min(5);
+        self.at = now + 2.0_f64.powi(doubling);
+        self.again = true;
+    }
 }
 
 /// Reads the Profile's versions (`raul versions list`) when the window starts and again after every job that wrote
@@ -162,6 +195,8 @@ impl App {
             latest: None,
             last_view: View::Page(PageId::Home),
             setup_left: false,
+            task_wait: None,
+            changes: Vec::new(),
         }
     }
 
@@ -408,6 +443,7 @@ impl App {
         self.dialogs.show(&ctx, &t);
         crate::changes::dialog(&ctx, &t, self.shell.unsaved.as_mut());
         self.run_changes_requests();
+        self.track_changes();
         self.overlays.shortcuts(&ctx, &t);
         if let Some(pick) = self.overlays.palette(&ctx, &t) {
             self.run_pick(pick);
@@ -506,6 +542,7 @@ impl App {
         // While setup runs the pages do not read the Instance: the wizard names its profile, and a read started now
         // would name the profile the wizard renames a moment later. The lookup starts again once setup is left.
         let in_setup = self.view == View::Flow(Flow::Setup);
+        let now = self.shell.now;
         let lookup = &mut self.instance;
         if lookup.fixed {
             return;
@@ -518,13 +555,34 @@ impl App {
             && self.jobs.is_over(id)
         {
             lookup.job = None;
-            if let Some(found) = self
+            let answer = self
                 .jobs
                 .output(id)
                 .filter(|o| o.code == Some(0))
-                .and_then(|o| instance_of(&o.stdout))
-            {
-                self.shell.instance = found;
+                .and_then(|o| instance_of(&o.stdout));
+            match answer {
+                Some(found) => {
+                    self.shell.instance = found;
+                    lookup.failures = 0;
+                    lookup.at = 0.0;
+                }
+                None => {
+                    // A lookup that did not answer says why once, then looks again after a growing wait: without one,
+                    // a single bad `raul config get` left every page without an Instance for the whole session.
+                    if lookup.failures == 0 {
+                        let why = self.jobs.output(id).map_or_else(
+                            || {
+                                self.jobs
+                                    .failure(id)
+                                    .map_or_else(String::new, |f| f.what.clone())
+                            },
+                            crate::pages::settings::failure_of,
+                        );
+                        self.shell
+                            .toast(INSTANCE_UNREAD.replace("{why}", without_command(&why)));
+                    }
+                    lookup.retry(now);
+                }
             }
         }
         let changed = self
@@ -544,14 +602,22 @@ impl App {
             lookup.again = true;
         }
         let first = !lookup.asked;
-        if lookup.job.is_none() && (first || lookup.again) {
-            lookup.asked = true;
-            lookup.again = false;
-            if let Some(cmd) = raul_ui_service::registry::command("config-get") {
-                lookup.job = self
-                    .jobs
-                    .start(cmd.action, cmd.args(["instance".to_owned()]), cmd.writes)
-                    .ok();
+        if lookup.job.is_none() && (first || (lookup.again && now >= lookup.at)) {
+            let Some(cmd) = raul_ui_service::registry::command("config-get") else {
+                lookup.retry(now);
+                return;
+            };
+            match self
+                .jobs
+                .start(cmd.action, cmd.args(["instance".to_owned()]), cmd.writes)
+            {
+                Ok(id) => {
+                    lookup.asked = true;
+                    lookup.again = false;
+                    lookup.job = Some(id);
+                }
+                // Nothing could be started: look again later rather than spend every frame on it.
+                Err(_) => lookup.retry(now),
             }
         }
     }
@@ -719,36 +785,86 @@ impl App {
         ));
     }
 
-    /// Starts the `raul versions` commands the changes dialog asked for. The bar goes away as they start, and the
-    /// Versions page reads the Profile again when it is shown, which brings the bar back if changes remain.
+    /// Starts the `raul versions` commands the changes dialog asked for. The Instance is checked before the dialog's
+    /// requests are taken: with none there is nothing to run them against, so that is said and the dialog stays. A
+    /// command that could not start reopens the dialog for another try, and a command that ran and failed says why
+    /// from its job (see [`App::track_changes`]).
     fn run_changes_requests(&mut self) {
-        let Some(unsaved) = self.shell.unsaved.as_mut() else {
-            return;
-        };
-        let requests = unsaved.take_requests();
-        if requests.is_empty() {
+        let asked = self
+            .shell
+            .unsaved
+            .as_ref()
+            .is_some_and(crate::changes::Unsaved::has_requests);
+        if !asked {
             return;
         }
         let Some(instance) = self.shell.instance.clone() else {
+            if let Some(unsaved) = self.shell.unsaved.as_mut() {
+                unsaved.forget_requests();
+                unsaved.open_list();
+            }
+            self.shell.toast(CHANGES_NO_INSTANCE);
             return;
         };
-        for request in requests {
-            let command = match request {
+        let Some(unsaved) = self.shell.unsaved.as_mut() else {
+            return;
+        };
+        let mut started = Vec::new();
+        let mut refused = None;
+        for request in unsaved.take_requests() {
+            let command = match &request {
                 crate::changes::Request::Discard => discard_command(&instance),
                 crate::changes::Request::SaveCurrent => update_command(&instance),
-                crate::changes::Request::Create(name) => save_command(&instance, &name),
+                crate::changes::Request::Create(name) => save_command(&instance, name),
             };
-            if let Err(said) = crate::pages::settings::start_job(
+            match crate::pages::settings::start_job(
                 &mut self.jobs,
                 &self.shell.active_profile,
                 &command,
                 None,
             ) {
-                self.shell.toast(said.what.to_owned());
+                Ok(id) => started.push(id),
+                Err(said) => refused = Some(said),
             }
         }
+        if let Some(said) = refused {
+            // Nothing ran: the dialog comes back, so the person can try again once the other change has ended.
+            unsaved.open_list();
+            self.shell.toast(said.what.to_owned());
+            return;
+        }
+        self.changes.extend(started);
         self.shell.unsaved = None;
         self.shell.versions_due = true;
+    }
+
+    /// Says why a change the changes dialog asked for did not go through: only its job knows, and the dialog that
+    /// asked is closed by then.
+    fn track_changes(&mut self) {
+        if self.changes.is_empty() {
+            return;
+        }
+        let jobs = &self.jobs;
+        let mut said = Vec::new();
+        self.changes.retain(|id| {
+            if let Some(out) = jobs.output(*id) {
+                if out.code != Some(0) {
+                    said.push(CHANGES_FAILED.replace(
+                        "{why}",
+                        without_command(&crate::pages::settings::failure_of(out)),
+                    ));
+                }
+                false
+            } else if let Some(why) = jobs.failure(*id) {
+                said.push(CHANGES_FAILED.replace("{why}", without_command(&why.what)));
+                false
+            } else {
+                true
+            }
+        });
+        for line in said {
+            self.shell.toast(line);
+        }
     }
 
     /// The number key of each page in `PageId::ALL` order: 1 to 9, then 0 for the tenth page.
@@ -946,8 +1062,7 @@ impl App {
             .jobs()
             .iter()
             .any(|j| matches!(j.state, JobState::Running));
-        // No profile has a recorded stability test yet, so every one is not tested.
-        let items = self.profiles.menu(busy, |_| true);
+        let items = self.menu_items(busy);
         let mut chosen = None;
         egui::Popup::menu(anchor)
             .align(egui::RectAlign::BOTTOM_START)
@@ -1036,6 +1151,34 @@ impl App {
             }
             None => {}
         }
+    }
+
+    /// The rows of the profile menu. A profile carries the "not tested" note only when the setup it holds passed no
+    /// stability test: the active Profile's record against the setup the Mods page shares, and another Profile's own
+    /// record, which is what the shell knows of it.
+    fn menu_items(&self, busy: bool) -> Vec<MenuItem> {
+        let active = self.profiles.active().id.as_str();
+        let live = self.shell.stability.as_ref();
+        let setup = self
+            .shell
+            .mod_setup
+            .as_ref()
+            .map(raul_core::stability::signature);
+        let stored = &self.per_profile;
+        let untested = |id: &str| -> bool {
+            if id == active {
+                return match (live, &setup) {
+                    (Some(record), Some(signature)) => !record.is_known_stable(signature),
+                    // The Mods page has not shared this Profile's setup yet: a passing test is all the shell knows.
+                    (Some(record), None) => record.last_stable().is_none(),
+                    (None, _) => true,
+                };
+            }
+            stored
+                .get(id)
+                .is_none_or(|data| data.stability.last_stable().is_none())
+        };
+        self.profiles.menu(busy, untested)
     }
 
     /// A name dialog for a profile, checked against the profiles' names.
@@ -1364,8 +1507,26 @@ impl App {
             jobs: &mut self.jobs,
             repaint: Some(ui.ctx().clone()),
         };
-        if let Some(task) = cx.shell.task.take() {
-            page.palette_task(&task, &mut cx);
+        // The palette's task goes to the page it opened. A page that is still reading takes it a frame or two later;
+        // one that still cannot run it says so, so the action never vanishes without a word.
+        if let Some(task) = cx.shell.task.clone() {
+            if page.palette_task(&task, &mut cx) {
+                cx.shell.task = None;
+                self.task_wait = None;
+            } else {
+                let waited = match &self.task_wait {
+                    Some((for_view, frames)) if *for_view == view => (*frames).saturating_add(1),
+                    _ => 1,
+                };
+                if waited > TASK_WAIT_FRAMES {
+                    cx.shell.task = None;
+                    self.task_wait = None;
+                    cx.shell.toast(TASK_NOT_NOW);
+                } else {
+                    self.task_wait = Some((view, waited));
+                    ui.ctx().request_repaint();
+                }
+            }
         }
         let full = ui.max_rect();
         // The wizard's column is centred, at most `WIZARD_WIDTH` wide (the demo's `.wiz .inner`).
@@ -1443,7 +1604,8 @@ impl App {
     }
 
     /// The status bar's live text, from what really runs: the game Home started, the LOD build with its share
-    /// done, or other work. `None` when nothing runs.
+    /// done, or the newest job with what it is doing and how far it is (the demo's footer line). `None` when nothing
+    /// runs.
     fn live_status(&self) -> Option<String> {
         if let Some(since) = self.shell.playing_since {
             return Some(format!(
@@ -1453,19 +1615,10 @@ impl App {
                 raul_core::playtime::duration_text(since.elapsed().as_secs())
             ));
         }
-        let table = self.jobs.table();
-        if let Some(job) = self.shell.lod_job.and_then(|id| table.get(id))
-            && matches!(job.state, JobState::Running | JobState::Cancelling)
-        {
-            let percent = job
-                .total
-                .filter(|t| *t > 0)
-                .map(|t| job.done.min(t) * 100 / t);
-            return Some(percent.map_or_else(
-                || format!("{}…", msg::BUILDING_LOD),
-                |p| format!("{} · {p} %", msg::BUILDING_LOD),
-            ));
+        if let Some(line) = jobs_line(self.jobs.table().jobs(), self.shell.lod_job) {
+            return Some(line);
         }
+        // A job that started but whose first event is not in the table yet.
         (self.jobs.in_flight() > 0).then(|| msg::WORKING.to_owned())
     }
 
@@ -1593,6 +1746,41 @@ pub fn instance_of(stdout: &str) -> Option<Option<String>> {
         serde_json::Value::String(path) => Some(Some(path.clone())),
         _ => None,
     }
+}
+
+/// The footer's line for the work that runs (the demo's `footHTML`): the LOD build with its share done, or the newest
+/// other job with what it is doing, how far it is and how many jobs run beside it. `None` when nothing runs.
+fn jobs_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
+    let running: Vec<&JobView> = jobs
+        .iter()
+        .filter(|j| matches!(j.state, JobState::Running | JobState::Cancelling))
+        .collect();
+    let percent = |job: &JobView| {
+        job.total
+            .filter(|total| *total > 0)
+            .map(|total| job.done.min(total) * 100 / total)
+    };
+    // The LOD build keeps its own words: its page shows the same numbers.
+    if let Some(job) = lod.and_then(|id| running.iter().copied().find(|j| j.id == id)) {
+        return Some(percent(job).map_or_else(
+            || format!("{}…", msg::BUILDING_LOD),
+            |p| format!("{} · {p} %", msg::BUILDING_LOD),
+        ));
+    }
+    let newest = *running.last()?;
+    let phase = newest.phase.trim();
+    let label = if phase.is_empty() {
+        msg::WORKING.trim_end_matches('…')
+    } else {
+        phase
+    };
+    let mut line = percent(newest).map_or_else(|| format!("{label}…"), |p| format!("{label} · {p} %"));
+    let more = running.len().saturating_sub(1);
+    if more > 0 {
+        line.push_str(" · ");
+        line.push_str(&JOB_MORE.replace("{n}", &more.to_string()));
+    }
+    Some(line)
 }
 
 /// An id no profile has yet.
@@ -2288,6 +2476,7 @@ pub fn raul_line(ui: &mut egui::Ui, t: &Tokens, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::Queryable;
     use widgets::Tone;
 
     #[test]
@@ -2437,5 +2626,285 @@ mod tests {
         let p = default_profiles();
         assert_eq!(p.active().name, msg::DEFAULT_PROFILE);
         assert_eq!(p.list().len(), 1);
+    }
+
+    /// Refuses every command with the reason it prints: a `raul` that will not do what it was asked.
+    struct Refusing;
+
+    impl raul_ui_service::Exec for Refusing {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            Ok(raul_ui_service::Output {
+                code: Some(1),
+                stdout: "{}".to_owned(),
+                stderr: "a version with that name exists\n".to_owned(),
+            })
+        }
+    }
+
+    /// Refuses `raul config get instance` the first `left` times, then names `/synthetic/instance`.
+    #[derive(Default)]
+    struct Flaky {
+        left: std::sync::Mutex<u32>,
+        calls: std::sync::Mutex<u32>,
+    }
+
+    impl Flaky {
+        fn calls(&self) -> u32 {
+            *self.calls.lock().expect("the flaky lookup is not poisoned")
+        }
+    }
+
+    impl raul_ui_service::Exec for Flaky {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            *self.calls.lock().expect("the flaky lookup is not poisoned") += 1;
+            let mut left = self.left.lock().expect("the flaky lookup is not poisoned");
+            if *left > 0 {
+                *left -= 1;
+                return Ok(raul_ui_service::Output {
+                    code: Some(1),
+                    stdout: String::new(),
+                    stderr: "the configuration file could not be read\n".to_owned(),
+                });
+            }
+            Ok(raul_ui_service::Output {
+                code: Some(0),
+                stdout: r#"{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{"key":"instance","value":"/synthetic/instance","read_only":true}],"error":null}"#
+                    .to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    /// The changes dialog of a real Profile, with `name` asked for as a new version: what the shell is left with.
+    fn asked_to_create(name: &str) -> crate::changes::Unsaved {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let mut unsaved = crate::changes::sample();
+        // The Profile's own versions are read from `raul versions`, so the dialog asks the shell for the change.
+        unsaved.real = true;
+        unsaved.open_name(name);
+        let kept = Rc::new(RefCell::new(unsaved));
+        let drawn = Rc::clone(&kept);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                crate::changes::dialog(
+                    ui.ctx(),
+                    &crate::theme::DARK,
+                    Some(&mut drawn.borrow_mut()),
+                );
+            });
+        h.run();
+        h.get_by_label(crate::changes::CREATE).click();
+        h.run_steps(2);
+        let asked = kept.borrow().clone();
+        assert!(asked.has_requests(), "the dialog asked for the version");
+        asked
+    }
+
+    #[test]
+    fn a_change_asked_for_with_no_instance_says_so_and_keeps_the_dialog() {
+        let mut app = App::new(
+            Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
+        );
+        assert!(app.shell.instance.is_none());
+        app.shell.unsaved = Some(asked_to_create("Without flora"));
+        app.run_changes_requests();
+        let unsaved = app.shell.unsaved.as_ref().expect("the dialog stays");
+        assert!(unsaved.dialog_open(), "the dialog comes back for another try");
+        assert!(!unsaved.has_requests(), "nothing waits for a change that cannot run");
+        assert!(
+            app.shell
+                .toasts
+                .visible()
+                .iter()
+                .any(|toast| toast.text == CHANGES_NO_INSTANCE),
+            "the person is told why nothing happened"
+        );
+    }
+
+    #[test]
+    fn a_change_that_does_not_go_through_says_why() {
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(Refusing)).scripted(&[
+            "versions-save",
+        ]));
+        app.shell.instance = Some("/synthetic/instance".to_owned());
+        app.shell.unsaved = Some(asked_to_create("Without flora"));
+        app.run_changes_requests();
+        assert!(
+            app.shell.unsaved.is_none(),
+            "the dialog closes as the change starts"
+        );
+        assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
+        app.track_changes();
+        assert!(
+            app.shell
+                .toasts
+                .visible()
+                .iter()
+                .any(|toast| toast.text.contains("a version with that name exists")),
+            "the command's own reason is said: {:?}",
+            app.shell
+                .toasts
+                .visible()
+                .iter()
+                .map(|toast| toast.text.clone())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_palette_action_the_page_cannot_run_yet_says_so() {
+        let fixture = pages::fixtures()
+            .into_iter()
+            .find(|f| f.name == "loading" && f.page.view() == View::Page(PageId::LoadOrder))
+            .expect("the Load order page has a loading fixture");
+        let mut app = App::fixture(
+            fixture,
+            Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
+        );
+        app.shell.task = Some(Task::SortLoadOrder);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(2);
+        assert!(
+            h.state_mut().shell_mut().task.is_some(),
+            "the task waits for the page that is still reading"
+        );
+        h.run_steps(TASK_WAIT_FRAMES + 2);
+        assert!(h.state_mut().shell_mut().task.is_none());
+        assert!(
+            h.query_by_label(TASK_NOT_NOW).is_some(),
+            "the person is told the action did not run"
+        );
+    }
+
+    #[test]
+    fn a_profile_whose_setup_passed_its_test_carries_no_not_tested_note() {
+        let setup = raul_core::stability::Setup {
+            mods: vec![("Wasteland Flora Overhaul".to_owned(), true)],
+            plugins: vec!["FalloutNV.esm".to_owned()],
+            ttw: false,
+        };
+        let mut record = raul_core::stability::Stability::default();
+        record.record_pass(
+            raul_core::stability::signature(&setup),
+            "80 cells, 20 min".to_owned(),
+            10,
+        );
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]));
+        let note = |app: &App| {
+            app.menu_items(false)
+                .into_iter()
+                .find(|item| item.checked)
+                .and_then(|item| item.note)
+        };
+        assert_eq!(note(&app), Some(msg::NOT_TESTED_NOTE), "no record yet");
+        app.shell.stability = Some(record);
+        app.shell.mod_setup = Some(setup.clone());
+        assert_eq!(note(&app), None, "the record says this setup passed");
+        // A mod switched on since: the setup is not the one that passed.
+        app.shell.mod_setup = Some(raul_core::stability::Setup {
+            mods: vec![
+                ("Wasteland Flora Overhaul".to_owned(), true),
+                ("Tougher Traders".to_owned(), true),
+            ],
+            ..setup
+        });
+        assert_eq!(note(&app), Some(msg::NOT_TESTED_NOTE));
+    }
+
+    #[test]
+    fn the_footer_names_the_job_that_runs_and_counts_the_others() {
+        use raul_ui_model::job::{JobEvent, JobTable, Outcome};
+        let mut table = JobTable::default();
+        let started = |id: u64, op: &str| JobEvent::Started {
+            id: JobId(id),
+            op: op.to_owned(),
+            writes: false,
+            cancellable: false,
+        };
+        let progress = |id: u64, phase: &str, done: u64, total: u64| JobEvent::Progress {
+            id: JobId(id),
+            seq: 1,
+            phase: phase.to_owned(),
+            done,
+            total: Some(total),
+            message: None,
+            minutes_left: None,
+        };
+        assert_eq!(jobs_line(&[], None), None, "nothing runs, nothing to say");
+        table.apply(started(1, "sort"));
+        table.apply(progress(1, "Sorting", 21, 50));
+        assert_eq!(jobs_line(table.jobs(), None).as_deref(), Some("Sorting · 42 %"));
+        // A job with no estimate of its own keeps its words, and the ones beside it are counted.
+        table.apply(started(2, "versions"));
+        assert_eq!(
+            jobs_line(table.jobs(), None).as_deref(),
+            Some("Working… · 1 more")
+        );
+        // The LOD build keeps its own words and the share its page shows.
+        table.apply(started(3, "lod"));
+        table.apply(progress(3, "Terrain", 1, 4));
+        assert_eq!(
+            jobs_line(table.jobs(), Some(JobId(3))).as_deref(),
+            Some("Building LOD · 25 %")
+        );
+        table.apply(JobEvent::Finished {
+            id: JobId(3),
+            seq: 2,
+            outcome: Outcome::Completed,
+            exit: raul_ui_model::ExitClass::Ok,
+        });
+        table.apply(JobEvent::Finished {
+            id: JobId(2),
+            seq: 2,
+            outcome: Outcome::Completed,
+            exit: raul_ui_model::ExitClass::Ok,
+        });
+        assert_eq!(
+            jobs_line(table.jobs(), None).as_deref(),
+            Some("Sorting · 42 %"),
+            "only the sort still runs"
+        );
+    }
+
+    #[test]
+    fn an_instance_lookup_that_fails_is_said_and_tried_again() {
+        let exec = std::sync::Arc::new(Flaky {
+            left: std::sync::Mutex::new(1),
+            calls: std::sync::Mutex::new(0),
+        });
+        let mut app = App::new(Jobs::new(exec.clone()).scripted(&["config-get"]));
+        app.shell.now = 0.0;
+        app.track_instance();
+        assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
+        app.track_instance();
+        assert!(app.shell.instance.is_none(), "one bad answer names no Instance");
+        assert!(
+            app.shell
+                .toasts
+                .visible()
+                .iter()
+                .any(|toast| toast.text.contains("could not be read")),
+            "it says why"
+        );
+        assert_eq!(exec.calls(), 1, "the first look");
+        // The next look waits a moment, so a broken configuration is not asked on every frame.
+        app.shell.now = 1.0;
+        app.track_instance();
+        assert_eq!(exec.calls(), 1, "no look before the wait is over");
+        app.shell.now = 2.0;
+        app.track_instance();
+        assert!(app.wait_for_jobs(std::time::Duration::from_secs(10)));
+        app.track_instance();
+        assert_eq!(app.shell.instance.as_deref(), Some("/synthetic/instance"));
+        assert_eq!(exec.calls(), 2, "the look that worked");
     }
 }

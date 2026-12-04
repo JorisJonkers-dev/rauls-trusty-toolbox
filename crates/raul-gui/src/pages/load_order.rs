@@ -101,6 +101,7 @@ crate::texts!(TEXTS {
     SEARCH_HINT = "Search plugins";
     FILTER_ALL = "All";
     FILTER_OUT_OF_ORDER = "Out of order";
+    FILTER_MOVED = "Moved";
     SECTION_BASE = "Base game";
     SECTION_TTW = "Tale of Two Wastelands";
     ALWAYS_ON = "{n} · always on";
@@ -164,6 +165,8 @@ pub struct LoadOrder {
     refocus: Option<String>,
     /// The setup changed since the last stability pass (as the shell last said).
     untested: bool,
+    /// The active Profile the page last drew for: another one is read (see [`LoadOrder::follow_instance`]).
+    profile: Option<String>,
     /// The header's sub line as parts with their tones, as the page last drew it.
     header_parts: Vec<(String, Option<Tone>)>,
 }
@@ -287,16 +290,26 @@ impl LoadOrder {
         }
     }
 
-    /// Follows the Instance the shell knows: a new one is read, none clears the page. A command that runs for the
-    /// old one ends first.
+    /// Follows the Instance and the active Profile the shell knows: a new one is read, none clears the page, and a
+    /// Profile that became active is read too, so the rows and Sort never describe the Profile before it. A command
+    /// that runs for the old one ends first.
     fn follow_instance(&mut self, cx: &mut PageCx<'_>) {
-        if cx.shell.instance == self.state.instance || self.state.busy() {
+        let switched = self
+            .profile
+            .as_ref()
+            .is_some_and(|profile| *profile != cx.shell.active_profile);
+        if self.state.busy() {
+            return;
+        }
+        if cx.shell.instance == self.state.instance && !switched {
+            self.profile = Some(cx.shell.active_profile.clone());
             return;
         }
         self.state = State {
             instance: cx.shell.instance.clone(),
             ..State::default()
         };
+        self.profile = Some(cx.shell.active_profile.clone());
         self.run(cx, Job::List);
     }
 
@@ -402,16 +415,13 @@ impl LoadOrder {
         }
     }
 
-    /// The search field and the All / Out of order filter.
-    fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, ooo: usize) {
-        let labels = vec![
-            format!("{FILTER_ALL} {}", self.state.current.len()),
-            format!("{FILTER_OUT_OF_ORDER} {ooo}"),
-        ];
+    /// The search field and the All / Out of order filter, or All / Moved during a preview: `labels` carry the counts.
+    fn search(&mut self, ui: &mut egui::Ui, t: &Tokens, labels: &[String]) {
         let at = usize::from(self.state.filter == Filter::OutOfOrder);
+        let width = field_width(ui, labels);
         let chosen =
-            crate::blocks::search_bar(ui, t, &mut self.state.query, SEARCH_HINT, 240.0, |ui| {
-                segmented(ui, &labels, at)
+            crate::blocks::search_bar(ui, t, &mut self.state.query, SEARCH_HINT, width, |ui| {
+                segmented(ui, labels, at)
             });
         if let Some(i) = chosen {
             self.state.filter = if i == 0 {
@@ -477,7 +487,33 @@ impl LoadOrder {
         let can_switch = matches!(self.state.phase, Phase::Listed | Phase::Applied);
         let preview = matches!(self.state.phase, Phase::Preview | Phase::Applying);
         let out_of_order = self.state.out_of_order();
-        self.search(ui, t, out_of_order.len());
+        // The filter row counts what this card lists: the Profile's own plugins without the game's and TTW's, and
+        // during a preview the ones the sort moves, as the demo's "All N" and "Moved N" do.
+        let total = if preview {
+            self.state
+                .proposed
+                .iter()
+                .filter(|p| section_of(&p.name) == Section::Mods)
+                .count()
+        } else {
+            self.state
+                .current
+                .iter()
+                .filter(|p| section_of(&p.name) == Section::Mods)
+                .count()
+        };
+        let labels = if preview {
+            vec![
+                format!("{FILTER_ALL} {total}"),
+                format!("{FILTER_MOVED} {}", self.state.moves().len()),
+            ]
+        } else {
+            vec![
+                format!("{FILTER_ALL} {total}"),
+                format!("{FILTER_OUT_OF_ORDER} {}", out_of_order.len()),
+            ]
+        };
+        self.search(ui, t, &labels);
         let rows: &[Plugin] = if preview {
             &self.state.proposed
         } else {
@@ -504,9 +540,18 @@ impl LoadOrder {
             &mut self.ttw_open,
         );
         let pending = self.state.moves();
+        let moved: Vec<&str> = pending.iter().map(|m| m.name.as_str()).collect();
         let shown: Vec<(usize, &Plugin)> = in_section(Section::Mods)
             .into_iter()
-            .filter(|(_, p)| self.state.matches(p, &out_of_order))
+            .filter(|(_, p)| {
+                // A preview shows the plugins the sort moves; the list shows the ones out of order.
+                if preview {
+                    found(&self.state, p)
+                        && (self.state.filter == Filter::All || moved.contains(&p.name.as_str()))
+                } else {
+                    self.state.matches(p, &out_of_order)
+                }
+            })
             .collect();
         widgets::card(ui, |ui| {
             let head = widgets::section_header(ui, SECTION_PLUGINS);
@@ -991,6 +1036,37 @@ fn parse<T, E>(
 /// Whether `name` is the stub Plugin of a packed LOD Mod (the generator's fixed name).
 fn is_generated_lod(name: &str) -> bool {
     name.eq_ignore_ascii_case(raul_drivers::lod::PACKED_PLUGIN)
+}
+
+/// Whether `p` passes the search text alone. A preview narrows its rows by "Moved", so the filter of the list below
+/// is not applied there.
+fn found(s: &State, p: &Plugin) -> bool {
+    let q = s.query.trim().to_lowercase();
+    q.is_empty()
+        || p.name.to_lowercase().contains(&q)
+        || p.group
+            .as_ref()
+            .is_some_and(|g| g.to_lowercase().contains(&q))
+}
+
+/// How wide the search field may be: what the filter `labels` leave of the row, and never less than the demo's
+/// minimum, so a narrow window wraps the row instead of squeezing the field to nothing.
+fn field_width(ui: &egui::Ui, labels: &[String]) -> f32 {
+    let base = crate::theme::base(ui.ctx());
+    let font = egui::FontId::new(base, egui::FontFamily::Name(crate::theme::SEMIBOLD.into()));
+    let text: f32 = labels
+        .iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(label.clone(), font.clone(), egui::Color32::PLACEHOLDER)
+                .size()
+                .x
+        })
+        .sum();
+    let cells = f32::from(u16::try_from(labels.len().max(1)).unwrap_or(u16::MAX));
+    // The pill's cells with their padding at both sides, its 4 points of inset at each end, and the row's gap.
+    let pill = text + 2.0 * 16.0 * cells + 8.0 + crate::layout::BAR_GAP;
+    (ui.available_width() - pill).max(crate::layout::SEARCH_MIN_WIDTH)
 }
 
 fn plugin(row: &PluginRow) -> Plugin {
@@ -1800,5 +1876,83 @@ mod tests {
             "Needs B.esm"
         );
         assert_eq!(listed_line(3, 3, 0), "3 plugins, 3 active");
+    }
+
+    #[test]
+    fn the_filter_row_counts_the_plugins_the_card_lists() {
+        // The "sections" list holds the game's plugins, TTW's and three of the person's: the card lists three of
+        // them, so its "All" count is 3 and never the six rows of the whole page.
+        assert_eq!(labels_of("sections", &format!("{FILTER_ALL} 3")), 1);
+        assert_eq!(labels_of("sections", &format!("{FILTER_ALL} 6")), 0);
+    }
+
+    #[test]
+    fn a_preview_offers_the_moves_it_makes_instead_of_the_plugins_out_of_order() {
+        assert_eq!(labels_of("preview", &format!("{FILTER_MOVED} 3")), 1);
+        assert_eq!(labels_of("preview", &format!("{FILTER_ALL} 7")), 1);
+        assert_eq!(labels_of("preview", &format!("{FILTER_OUT_OF_ORDER} 0")), 0);
+    }
+
+    #[test]
+    fn the_search_field_takes_the_room_the_filters_leave() {
+        let field = |size: f32| -> f32 {
+            let fixture = fixtures().into_iter().find(|f| f.name == "listed").unwrap();
+            let mut h = Harness::builder()
+                .with_size([size, 900.0])
+                .build_eframe(|cc| {
+                    crate::set_up(&cc.egui_ctx);
+                    App::fixture(fixture, Jobs::new(Arc::new(Silent)).scripted(&[]))
+                });
+            h.run_steps(4);
+            h.get_by_role(egui::accesskit::Role::TextInput)
+                .rect()
+                .width()
+        };
+        let narrow = field(900.0);
+        let wide = field(1280.0);
+        assert!(
+            narrow >= crate::layout::SEARCH_MIN_WIDTH - 1.0,
+            "a narrow window keeps the field's minimum: {narrow}"
+        );
+        assert!(
+            wide > narrow + 100.0,
+            "the field grows with the window instead of staying at 240: {narrow} then {wide}"
+        );
+    }
+
+    #[test]
+    fn a_profile_that_becomes_active_is_read_again() {
+        let t = crate::theme::DARK;
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(Arc::new(Silent)).scripted(&[]);
+        let mut state = listed(CURRENT);
+        state.instance = Some(INSTANCE.to_owned());
+        let mut page = LoadOrder::with(state);
+        let mut cx = PageCx {
+            tokens: &t,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.follow_instance(&mut cx);
+        assert!(
+            matches!(page.state.phase, Phase::Listed),
+            "the Profile the page was given is left as it is: {:?}",
+            page.state.phase
+        );
+        // The person switches profile: the rows must not keep describing the one before it.
+        cx.shell.active_profile = "Hardcore".to_owned();
+        page.follow_instance(&mut cx);
+        assert!(
+            matches!(page.state.phase, Phase::Loading),
+            "the list of the new Profile is read: {:?}",
+            page.state.phase
+        );
     }
 }
