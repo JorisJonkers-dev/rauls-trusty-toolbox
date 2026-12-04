@@ -67,6 +67,8 @@ pub struct Jobs {
     rx: Receiver<Report>,
     next: u64,
     cancels: HashMap<JobId, CancelHandle>,
+    /// The running jobs [`Jobs::in_flight`] leaves out: see [`Jobs::quieten`].
+    quiet: HashSet<JobId>,
     /// Cancels asked before the table knew the job: it learns of a job only when its first event is polled, so the
     /// Cancel is kept here and applied once the table has the job.
     early_cancels: HashSet<JobId>,
@@ -120,6 +122,7 @@ impl Jobs {
             rx,
             next: 1,
             cancels: HashMap::new(),
+            quiet: HashSet::new(),
             early_cancels: HashSet::new(),
             outputs: HashMap::new(),
             failures: HashMap::new(),
@@ -242,7 +245,7 @@ impl Jobs {
             ))
         });
         let job = raul_ui_service::benchmark::job(runner, raul_ui_service::benchmark::now_secs);
-        self.start_direct(Action::Scene, job, false)
+        self.start_direct(Action::Bench, job, false)
     }
 
     /// Starts the stability test (`raul scene sweep` over the place lists nv-rs keeps) as a job that runs in this
@@ -482,6 +485,7 @@ impl Jobs {
                 }
                 Report::Done(id, result) => {
                     self.cancels.remove(&id);
+                    self.quiet.remove(&id);
                     self.early_cancels.remove(&id);
                     if self.writer == Some(id) {
                         self.writer = None;
@@ -513,9 +517,20 @@ impl Jobs {
         }
     }
 
-    /// How many jobs have started and not ended yet.
+    /// How many jobs have started and not ended yet, without the quiet ones ([`Jobs::quieten`]).
     pub fn in_flight(&self) -> usize {
-        self.cancels.len()
+        self.cancels
+            .keys()
+            .filter(|id| !self.quiet.contains(id))
+            .count()
+    }
+
+    /// Leaves the running job `id` out of [`Jobs::in_flight`]: a follow-up that its page shows itself, so the status
+    /// bar keeps saying what the action before it did instead of "Working…". The job is otherwise like any other.
+    pub fn quieten(&mut self, id: JobId) {
+        if self.cancels.contains_key(&id) {
+            self.quiet.insert(id);
+        }
     }
 
     /// Evicts the results that were read since the last poll: whoever asked has them, so a long session's memory
@@ -796,6 +811,49 @@ mod tests {
             "the writer slot was freed"
         );
         assert!(jobs.wait_all(Duration::from_secs(10)));
+    }
+
+    /// A benchmark that cannot run, so nothing starts a game.
+    struct NoGame;
+
+    impl raul_ui_service::benchmark::BenchRunner for NoGame {
+        fn bench(
+            &self,
+            _stop: &(dyn Fn() -> bool + Sync),
+        ) -> Result<raul_cli::scene::BenchEnd, String> {
+            Err("no game".to_owned())
+        }
+    }
+
+    #[test]
+    fn a_benchmark_is_its_own_action_and_not_the_stability_test() {
+        let mut jobs = Jobs::new(Arc::new(Panicking)).with_bench(Arc::new(NoGame));
+        let id = jobs
+            .start_benchmark(&raul_ui_service::benchmark::BenchmarkRequest::default())
+            .unwrap();
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert_eq!(jobs.table().get(id).map(|j| j.op.as_str()), Some("bench"));
+        assert_ne!(Action::Bench.command(), Action::Scene.command());
+        assert!(
+            Action::Bench.cancellable(),
+            "a benchmark can still be stopped"
+        );
+    }
+
+    #[test]
+    fn a_quiet_job_runs_without_counting_as_work_the_status_bar_speaks_of() {
+        let mut jobs = Jobs::new(Arc::new(Panicking));
+        let id = jobs
+            .start_direct(Action::Scene, running_until_stopped(), false)
+            .unwrap();
+        assert_eq!(jobs.in_flight(), 1);
+        jobs.quieten(id);
+        assert_eq!(jobs.in_flight(), 0);
+        assert!(!jobs.is_over(id), "it still runs");
+        assert!(!jobs.wait_all(Duration::ZERO), "and is still waited for");
+        assert!(jobs.cancel(id).is_ok());
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert!(jobs.is_over(id));
     }
 
     /// Streams the `started` line of a driver that is no dry run for `raul lod`, then stays on it until released.

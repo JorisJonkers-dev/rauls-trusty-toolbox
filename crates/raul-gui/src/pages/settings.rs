@@ -213,6 +213,9 @@ const RUN_SETUP_DIALOG: &str = "settings-run-setup";
 /// The page of Nexus Mods where a person makes an API key.
 const NEXUS_KEY_PAGE: &str = "https://www.nexusmods.com/users/myaccount?tab=api";
 
+/// How long a read of the configuration goes on before its card shows a spinner.
+const SPINNER_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// The Settings page.
 #[derive(Debug, Default)]
 pub struct Settings {
@@ -238,6 +241,8 @@ pub struct Settings {
     auto_check: Option<bool>,
     /// Whether the update check was asked for since the configuration was read, so it is asked once.
     auto_check_asked: bool,
+    /// When the read of the configuration on its way was started; `None` when this page started none.
+    reading_since: Option<std::time::Instant>,
     /// The update-check value the write on its way will leave, shown until the answer comes.
     auto_check_pending: Option<bool>,
     /// Why the update-check setting could not be read or written, with the headline for it.
@@ -301,6 +306,7 @@ impl Settings {
             Ok(id) => {
                 self.pending.add(Job::List, id);
                 self.state.config = Fetch::Loading;
+                self.reading_since = Some(std::time::Instant::now());
             }
             Err(e) => self.state.config = Fetch::Failed(e.what.to_owned()),
         }
@@ -467,8 +473,8 @@ impl Settings {
     }
 
     /// Starts reading the key status, or the Save, Clear or Check that was asked for. The key of a save leaves the
-    /// field here and lives only in the job.
-    fn start_nexus(&mut self, cx: &mut PageCx<'_>, op: Op) {
+    /// field here and lives only in the job. Answers with the job's id, when it started.
+    fn start_nexus(&mut self, cx: &mut PageCx<'_>, op: Op) -> Option<JobId> {
         use raul_ui_service::nexus::NexusOp;
         let job = match op {
             Op::Idle => NexusOp::Status,
@@ -487,7 +493,7 @@ impl Settings {
                     }
                     Err(why) => {
                         self.nexus.failed = Some(why.to_string());
-                        return;
+                        return None;
                     }
                 }
             }
@@ -500,6 +506,7 @@ impl Settings {
             } else {
                 self.nexus.op = op;
             }
+            Some(id)
         } else {
             let why = msg::JOB_NOT_STARTED.what.to_owned();
             if op == Op::Idle {
@@ -507,6 +514,7 @@ impl Settings {
             } else {
                 self.nexus.failed = Some(why);
             }
+            None
         }
     }
 
@@ -529,8 +537,12 @@ impl Settings {
                     self.nexus.status = Fetch::Ready(status);
                     // A saved key is checked as soon as it is in (the demo does): the account shows without a
                     // second click.
-                    if op == Op::Saving && set {
-                        self.start_nexus(cx, Op::Checking);
+                    // The account row says it is checking, so the status bar goes on saying the key was saved.
+                    if op == Op::Saving
+                        && set
+                        && let Some(id) = self.start_nexus(cx, Op::Checking)
+                    {
+                        cx.jobs.quieten(id);
                     }
                 }
                 Err(why) if op == Op::Idle => self.nexus.status = Fetch::Failed(why),
@@ -583,7 +595,17 @@ impl Page for Settings {
         }
         match &self.state.config {
             Fetch::Idle | Fetch::Loading => {
-                waiting(ui, &t, STATE_READING, &Command::config_list());
+                // A read that has only just started gets a still card: a spinner repaints without pause, for what
+                // is usually over before it is seen. The repaint asked for here starts it on a slow read.
+                if self
+                    .reading_since
+                    .is_some_and(|since| since.elapsed() < SPINNER_AFTER)
+                {
+                    ui.ctx().request_repaint_after(SPINNER_AFTER);
+                    crate::blocks::empty_state(ui, &t, STATE_READING);
+                } else {
+                    waiting(ui, &t, STATE_READING, &Command::config_list());
+                }
             }
             Fetch::Failed(why) => {
                 error_block(ui, &t, &UNREADABLE, Some(why));
