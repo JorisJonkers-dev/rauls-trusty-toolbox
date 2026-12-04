@@ -258,6 +258,8 @@ impl LodSettings {
         if self.texture.is_some() {
             // Said, not dropped: a change is already running (a click can slip through in the frame it starts).
             cx.shell.status = Some(TEXTURE_RUNNING.to_owned());
+            // The status bar shows the running job instead while one runs: the toast is what is read then.
+            cx.shell.toast(TEXTURE_RUNNING);
             return;
         }
         if cx.shell.instance.as_deref() != Some(instance) {
@@ -1576,6 +1578,28 @@ mod tests {
             exec.calls.lock().unwrap().is_empty(),
             "the save would land in the old Instance, so it did not start"
         );
+    }
+
+    #[test]
+    fn a_texture_size_picked_while_one_is_being_written_says_so() {
+        let mut page = LodSettings {
+            texture: Some(512),
+            ..LodSettings::default()
+        };
+        let mut shell = crate::pages::ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(Arc::new(Recording::default()));
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.set_texture(&mut cx, INSTANCE, 1024);
+        assert_eq!(cx.shell.status.as_deref(), Some(TEXTURE_RUNNING));
+        assert!(!cx.shell.toasts.visible().is_empty(), "and a toast says it");
+        assert_eq!(page.texture, Some(512), "the running change is left alone");
     }
 
     #[test]
