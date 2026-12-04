@@ -297,6 +297,19 @@ impl State {
         self.doc = Fetch::Ready(doc);
     }
 
+    /// Takes a new reading after the field at `saved` was saved: only that field takes the fresh value, so a
+    /// half-typed draft in another field survives the save.
+    pub fn take_saved(&mut self, doc: Doc, saved: usize) {
+        if let Some(f) = self.fields.get_mut(saved)
+            && let Some(row) = doc.options.iter().find(|o| o.key == f.row.key)
+        {
+            f.row = row.clone();
+            f.draft = text_of(&row.value);
+            f.save = Save::Idle;
+        }
+        self.doc = Fetch::Ready(doc);
+    }
+
     /// The field of `key`.
     pub fn field_mut(&mut self, key: &str) -> Option<&mut Field> {
         self.fields.iter_mut().find(|f| f.row.key == key)
@@ -424,5 +437,36 @@ mod tests {
         let s = State::loaded("/i", doc);
         assert_eq!(s.restorable(), ["threads"]);
         assert!(!s.can_undo());
+    }
+
+    #[test]
+    fn a_save_of_one_field_takes_the_fresh_value_and_keeps_the_draft_of_the_others() {
+        let doc = |threads: Value, worlds: Value| Doc {
+            options: vec![
+                row("threads", Kind::Count, threads, true),
+                row("worlds", Kind::Names, worlds, true),
+            ],
+            restore_point: None,
+            warnings: Vec::new(),
+            run_in_progress: false,
+            change: None,
+            error: None,
+        };
+        let mut s = State::loaded("/i", doc(json!(2), json!(["A"])));
+        // The person is halfway through typing a new world list when the save of threads returns.
+        if let Some(f) = s.field_mut("worlds") {
+            "A, B".clone_into(&mut f.draft);
+        }
+        s.take_saved(doc(json!(4), json!(["A"])), 0);
+        assert_eq!(
+            s.field_mut("threads").unwrap().draft,
+            "4",
+            "the saved field took the fresh value"
+        );
+        assert_eq!(
+            s.field_mut("worlds").unwrap().draft,
+            "A, B",
+            "the half-typed draft survived the save"
+        );
     }
 }

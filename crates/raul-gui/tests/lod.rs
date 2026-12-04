@@ -18,8 +18,10 @@ use raul_gui::pages::lod::{
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
-use raul_ui_service::{Exec, InProcessExec};
+use raul_ui_service::{CancelHandle, Exec, InProcessExec, Output};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The LOD Mod of the fixture's only Profile.
@@ -116,7 +118,12 @@ impl Fixture {
     }
 
     fn app(&self) -> Harness<'static, App> {
-        let app = App::new(Jobs::in_context(self.context()));
+        Fixture::app_with(Jobs::in_context(self.context()))
+    }
+
+    /// The window on the LOD page, with `jobs`.
+    fn app_with(jobs: Jobs) -> Harness<'static, App> {
+        let app = App::new(jobs);
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])
             .build_eframe(|cc| {
@@ -127,6 +134,52 @@ impl Fixture {
         h.get_all_by_label(msg::PAGE_LOD).next().unwrap().click();
         settle(&mut h);
         h
+    }
+}
+
+/// The command line in this process, which holds a LOD build right after an event of it has reached the window, until
+/// the test releases it: the build cannot end before that, however slow or fast the machine is.
+struct HeldBuild {
+    inner: InProcessExec,
+    release: Arc<AtomicBool>,
+}
+
+impl Exec for HeldBuild {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        self.inner.run(args)
+    }
+
+    fn run_streaming(
+        &self,
+        args: &[String],
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<Output, String> {
+        self.inner.run_streaming(args, on_line)
+    }
+
+    fn run_cancellable(
+        &self,
+        args: &[String],
+        on_line: &mut dyn FnMut(&str),
+        cancel: &CancelHandle,
+    ) -> Result<Output, String> {
+        let build = args.starts_with(&["lod".to_owned(), "generate".to_owned()]);
+        self.inner.run_cancellable(
+            args,
+            &mut |line| {
+                on_line(line);
+                if build && line.contains("\"event\"") {
+                    // Bounded, so a test that failed before the release leaves no thread waiting for ever.
+                    for _ in 0..24_000 {
+                        if self.release.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                }
+            },
+            cancel,
+        )
     }
 }
 
@@ -255,8 +308,17 @@ fn stop_ends_the_run_and_adds_nothing() {
 
 #[test]
 fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_ready() {
-    let f = Fixture::new(STOP_SIDE);
-    let mut h = f.app();
+    let f = Fixture::new(4);
+    let release = Arc::new(AtomicBool::new(false));
+    let exec = HeldBuild {
+        inner: f.exec(),
+        release: Arc::clone(&release),
+    };
+    // The build runs as its command line, through the exec that can hold it.
+    let jobs = Jobs::new(Arc::new(exec))
+        .with_context(f.context())
+        .scripted(&["lod-generate"]);
+    let mut h = Fixture::app_with(jobs);
     generate(&mut h);
     for _ in 0..600 {
         h.run_steps(2);
@@ -268,12 +330,23 @@ fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_rea
     assert!(h.query_by_label(STOP).is_some(), "the run shows Stop");
     // Leave the page: the build goes on, and the status bar still says so.
     h.get_all_by_label(msg::PAGE_HOME).next().unwrap().click();
-    h.run_steps(4);
-    let building = h.query_by_label_contains(msg::BUILDING_LOD).is_some();
-    // A slow runner can finish the build before the page is left; the text is only required while it runs.
-    if !h.state_mut().wait_for_jobs(Duration::from_millis(1)) {
-        assert!(building, "the status bar says the LOD is building");
+    // Stop shows as soon as the run is asked for; the status bar names the build once its first event is in.
+    for _ in 0..600 {
+        h.run_steps(2);
+        if h.query_by_label_contains(msg::BUILDING_LOD).is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
+    assert!(
+        !h.state_mut().wait_for_jobs(Duration::from_millis(1)),
+        "the build is held, so it still runs"
+    );
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains(msg::BUILDING_LOD).is_some(),
+        "the status bar says the LOD is building"
+    );
     h.get_all_by_label(msg::PAGE_LOD).next().unwrap().click();
     h.run_steps(4);
     if let Some(stop) = h.query_by_label(STOP) {
@@ -282,7 +355,9 @@ fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_rea
         if let Some(confirm) = h.query_all_by_label(STOP_ACTION).last() {
             confirm.click();
         }
+        h.run_steps(4);
     }
+    release.store(true, Ordering::SeqCst);
     settle(&mut h);
     assert!(
         h.query_by_label_contains(msg::BUILDING_LOD).is_none(),

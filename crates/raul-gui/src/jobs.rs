@@ -14,9 +14,17 @@ use raul_ui_service::{
     CancelHandle, CliService, DirectJob, Exec, JobSpec, Output, ServiceError, cancel_job,
     run_direct,
 };
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// How many results (outputs and failures) nobody has taken yet are kept. A result is evicted once it has been
+/// taken; this only bounds the ones of jobs nobody asks about again.
+const KEPT_RESULTS: usize = 64;
+
+/// What the failure of a job whose result was dropped unread says.
+const GONE: &str = "The result of this command is no longer kept.";
 
 /// An [`Exec`] that threads can share.
 #[derive(Clone)]
@@ -59,11 +67,21 @@ pub struct Jobs {
     rx: Receiver<Report>,
     next: u64,
     cancels: HashMap<JobId, CancelHandle>,
+    /// The running jobs [`Jobs::in_flight`] leaves out: see [`Jobs::quieten`].
+    quiet: HashSet<JobId>,
     /// Cancels asked before the table knew the job: it learns of a job only when its first event is polled, so the
     /// Cancel is kept here and applied once the table has the job.
     early_cancels: HashSet<JobId>,
     outputs: HashMap<JobId, Output>,
     failures: HashMap<JobId, ViewError>,
+    /// The finished jobs whose result is kept, oldest first, so the oldest over [`KEPT_RESULTS`] can be dropped.
+    results_order: Vec<JobId>,
+    /// The results read since the last poll, which the next one evicts. A cell, because a read takes `&self`.
+    taken: RefCell<HashSet<JobId>>,
+    /// The jobs whose result was dropped before anybody took it: their failure is `gone`.
+    forgotten: HashSet<JobId>,
+    /// What [`Jobs::failure`] answers for a forgotten job, so whoever waits for it does not wait for ever.
+    gone: ViewError,
     /// The writing job started but not ended yet; the table learns of it only when its first event arrives.
     writer: Option<JobId>,
     repaint: Option<egui::Context>,
@@ -104,9 +122,18 @@ impl Jobs {
             rx,
             next: 1,
             cancels: HashMap::new(),
+            quiet: HashSet::new(),
             early_cancels: HashSet::new(),
             outputs: HashMap::new(),
             failures: HashMap::new(),
+            results_order: Vec::new(),
+            taken: RefCell::default(),
+            forgotten: HashSet::new(),
+            gone: ViewError::new(
+                raul_ui_model::ExitClass::Internal,
+                GONE,
+                "The state is not known; run it again",
+            ),
             writer: None,
             repaint: None,
             scripted: Vec::new(),
@@ -218,7 +245,7 @@ impl Jobs {
             ))
         });
         let job = raul_ui_service::benchmark::job(runner, raul_ui_service::benchmark::now_secs);
-        self.start_direct(Action::Scene, job, false)
+        self.start_direct(Action::Bench, job, false)
     }
 
     /// Starts the stability test (`raul scene sweep` over the place lists nv-rs keeps) as a job that runs in this
@@ -400,6 +427,7 @@ impl Jobs {
         let cancel = CancelHandle::new();
         self.cancels.insert(spec.id, cancel.clone());
         let (tx, repaint) = (self.tx.clone(), self.repaint.clone());
+        let writes = spec.writes;
         std::thread::spawn(move || {
             let wake = || {
                 if let Some(ctx) = &repaint {
@@ -411,7 +439,8 @@ impl Jobs {
                 work(
                     &spec,
                     &mut |event| {
-                        let _ = tx.send(Report::Event(event));
+                        // A stream cannot make a read a writer: only the command's own flag does.
+                        let _ = tx.send(Report::Event(event.of_command(writes)));
                         wake();
                     },
                     &cancel,
@@ -445,8 +474,10 @@ impl Jobs {
         cancel_job(&mut self.table, id, &handle)
     }
 
-    /// Takes in what the job threads reported since the last call. The shell calls it once per frame.
+    /// Takes in what the job threads reported since the last call, after evicting the results taken since then.
+    /// The shell calls it once per frame.
     pub fn poll(&mut self) {
+        self.evict_taken();
         while let Ok(report) = self.rx.try_recv() {
             match report {
                 Report::Event(event) => {
@@ -454,10 +485,12 @@ impl Jobs {
                 }
                 Report::Done(id, result) => {
                     self.cancels.remove(&id);
+                    self.quiet.remove(&id);
                     self.early_cancels.remove(&id);
                     if self.writer == Some(id) {
                         self.writer = None;
                     }
+                    self.results_order.push(id);
                     match result {
                         Ok(out) => {
                             self.outputs.insert(id, out);
@@ -466,6 +499,7 @@ impl Jobs {
                             self.failures.insert(id, e.view_error());
                         }
                     }
+                    self.forget_old_results();
                 }
             }
         }
@@ -483,9 +517,46 @@ impl Jobs {
         }
     }
 
-    /// How many jobs have started and not ended yet.
+    /// How many jobs have started and not ended yet, without the quiet ones ([`Jobs::quieten`]).
     pub fn in_flight(&self) -> usize {
-        self.cancels.len()
+        self.cancels
+            .keys()
+            .filter(|id| !self.quiet.contains(id))
+            .count()
+    }
+
+    /// Leaves the running job `id` out of [`Jobs::in_flight`]: a follow-up that its page shows itself, so the status
+    /// bar keeps saying what the action before it did instead of "Working…". The job is otherwise like any other.
+    pub fn quieten(&mut self, id: JobId) {
+        if self.cancels.contains_key(&id) {
+            self.quiet.insert(id);
+        }
+    }
+
+    /// Evicts the results that were read since the last poll: whoever asked has them, so a long session's memory
+    /// stays flat.
+    fn evict_taken(&mut self) {
+        let taken = std::mem::take(self.taken.get_mut());
+        if taken.is_empty() {
+            return;
+        }
+        for id in &taken {
+            self.outputs.remove(id);
+            self.failures.remove(id);
+            self.forgotten.remove(id);
+        }
+        self.results_order.retain(|id| !taken.contains(id));
+    }
+
+    /// Drops the oldest results nobody has taken over [`KEPT_RESULTS`]; such a job stays over, and its failure says
+    /// the result is gone.
+    fn forget_old_results(&mut self) {
+        while self.results_order.len() > KEPT_RESULTS {
+            let old = self.results_order.remove(0);
+            self.outputs.remove(&old);
+            self.failures.remove(&old);
+            self.forgotten.insert(old);
+        }
     }
 
     /// The table of the jobs' reported state.
@@ -493,19 +564,33 @@ impl Jobs {
         &self.table
     }
 
-    /// What the finished job `id` printed, once it has ended.
+    /// What the finished job `id` printed, once it has ended. Reading it takes it: it stays until the next
+    /// [`Jobs::poll`], which evicts it.
     pub fn output(&self, id: JobId) -> Option<&Output> {
-        self.outputs.get(&id)
+        let out = self.outputs.get(&id);
+        if out.is_some() {
+            self.taken.borrow_mut().insert(id);
+        }
+        out
     }
 
-    /// Why the job `id` could not be started, if it could not.
+    /// Why the job `id` could not be started, if it could not, or that its result was dropped unread. Taken and
+    /// evicted like [`Jobs::output`].
     pub fn failure(&self, id: JobId) -> Option<&ViewError> {
-        self.failures.get(&id)
+        let why = self
+            .failures
+            .get(&id)
+            .or_else(|| self.forgotten.contains(&id).then_some(&self.gone));
+        if why.is_some() {
+            self.taken.borrow_mut().insert(id);
+        }
+        why
     }
 
-    /// Whether the job `id` has ended: it finished, or it could not be started.
+    /// Whether the job `id` has ended: it finished, or it could not be started. It stays so after its result was
+    /// evicted, so an ended job never reads as running again.
     pub fn is_over(&self, id: JobId) -> bool {
-        self.outputs.contains_key(&id) || self.failures.contains_key(&id)
+        (1..self.next).contains(&id.0) && !self.cancels.contains_key(&id)
     }
 
     /// Waits until every started job has reported its end; for tests.
@@ -726,5 +811,175 @@ mod tests {
             "the writer slot was freed"
         );
         assert!(jobs.wait_all(Duration::from_secs(10)));
+    }
+
+    /// A benchmark that cannot run, so nothing starts a game.
+    struct NoGame;
+
+    impl raul_ui_service::benchmark::BenchRunner for NoGame {
+        fn bench(
+            &self,
+            _stop: &(dyn Fn() -> bool + Sync),
+        ) -> Result<raul_cli::scene::BenchEnd, String> {
+            Err("no game".to_owned())
+        }
+    }
+
+    #[test]
+    fn a_benchmark_is_its_own_action_and_not_the_stability_test() {
+        let mut jobs = Jobs::new(Arc::new(Panicking)).with_bench(Arc::new(NoGame));
+        let id = jobs
+            .start_benchmark(&raul_ui_service::benchmark::BenchmarkRequest::default())
+            .unwrap();
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert_eq!(jobs.table().get(id).map(|j| j.op.as_str()), Some("bench"));
+        assert_ne!(Action::Bench.command(), Action::Scene.command());
+        assert!(
+            Action::Bench.cancellable(),
+            "a benchmark can still be stopped"
+        );
+    }
+
+    #[test]
+    fn a_quiet_job_runs_without_counting_as_work_the_status_bar_speaks_of() {
+        let mut jobs = Jobs::new(Arc::new(Panicking));
+        let id = jobs
+            .start_direct(Action::Scene, running_until_stopped(), false)
+            .unwrap();
+        assert_eq!(jobs.in_flight(), 1);
+        jobs.quieten(id);
+        assert_eq!(jobs.in_flight(), 0);
+        assert!(!jobs.is_over(id), "it still runs");
+        assert!(!jobs.wait_all(Duration::ZERO), "and is still waited for");
+        assert!(jobs.cancel(id).is_ok());
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert!(jobs.is_over(id));
+    }
+
+    /// Streams the `started` line of a driver that is no dry run for `raul lod`, then stays on it until released.
+    #[derive(Default)]
+    struct StreamingRead {
+        release: std::sync::atomic::AtomicBool,
+    }
+
+    impl Exec for StreamingRead {
+        fn run(&self, _args: &[String]) -> Result<Output, String> {
+            Ok(Output {
+                code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+
+        fn run_streaming(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+        ) -> Result<Output, String> {
+            if args.first().is_some_and(|w| w == "lod") {
+                on_line(
+                    r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"started","dry_run":false,"resume":false,"instance":"/i","profile":"Default","tool":{"name":"lodwright","path":"/t","sha256":"abc","version":"1"}}"#,
+                );
+                while !self.release.load(std::sync::atomic::Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            self.run(args)
+        }
+    }
+
+    #[test]
+    fn a_streamed_read_beside_a_write_does_not_take_the_writer_slot() {
+        let exec = Arc::new(StreamingRead::default());
+        let mut jobs = Jobs::new(exec.clone());
+        let read = jobs.start(Action::Lod, vec![], false).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while jobs.table().get(read).is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the read never reported"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+            jobs.poll();
+        }
+        assert_eq!(
+            jobs.table().get(read).map(|j| (j.state, j.writes)),
+            Some((JobState::Running, false)),
+            "the read runs and is no writer"
+        );
+        let write = jobs.start(Action::Sort, vec![], true);
+        exec.release
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(write.is_ok(), "no 'another command is writing': {write:?}");
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn a_consumed_failure_is_evicted_and_the_job_stays_over() {
+        let mut jobs = Jobs::new(Arc::new(Answering {
+            fail_start: true,
+            ..Answering::default()
+        }));
+        let id = jobs.start(Action::Doctor, vec![], false).unwrap();
+        assert!(!jobs.is_over(id), "not ended before its end is polled");
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert!(jobs.failure(id).is_some());
+        jobs.poll();
+        assert!(jobs.failures.is_empty(), "the taken failure is evicted");
+        assert!(jobs.failure(id).is_none());
+        assert!(jobs.is_over(id), "an evicted job never reads as running");
+        assert!(!jobs.is_over(JobId(0)) && !jobs.is_over(JobId(999)));
+    }
+
+    #[test]
+    fn a_consumed_output_is_evicted_and_an_unread_one_stays() {
+        let mut jobs = Jobs::new(Arc::new(Answering::default()));
+        let unread = jobs.start(Action::Doctor, vec![], false).unwrap();
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        // More jobs than are kept unread, each read as it ends: what was taken does not count against the rest.
+        for _ in 0..=KEPT_RESULTS {
+            let id = jobs.start(Action::Doctor, vec![], false).unwrap();
+            assert!(jobs.wait_all(Duration::from_secs(10)));
+            assert!(jobs.output(id).is_some());
+            jobs.poll();
+            assert!(jobs.output(id).is_none(), "the taken output is evicted");
+            assert!(jobs.is_over(id));
+        }
+        assert_eq!(jobs.outputs.len(), 1);
+        assert!(jobs.output(unread).is_some(), "nobody had taken it");
+    }
+
+    #[test]
+    fn a_result_dropped_unread_is_over_and_says_it_is_gone() {
+        let mut jobs = Jobs::new(Arc::new(Answering::default()));
+        let first = jobs.start(Action::Doctor, vec![], false).unwrap();
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        for _ in 0..KEPT_RESULTS {
+            jobs.start(Action::Doctor, vec![], false).unwrap();
+        }
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert!(jobs.is_over(first));
+        assert!(jobs.output(first).is_none());
+        assert_eq!(jobs.failure(first).map(|f| f.what.as_str()), Some(GONE));
+        jobs.poll();
+        assert!(
+            jobs.forgotten.is_empty(),
+            "once said, it is not kept either"
+        );
+    }
+
+    #[test]
+    fn the_results_of_old_jobs_are_forgotten_so_the_memory_stays_flat() {
+        let mut jobs = Jobs::new(Arc::new(Answering::default()));
+        let mut ids = Vec::new();
+        for _ in 0..KEPT_RESULTS + 8 {
+            ids.push(jobs.start(Action::Doctor, vec![], false).unwrap());
+        }
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        let kept = ids.iter().filter(|id| jobs.output(**id).is_some()).count();
+        assert_eq!(kept, KEPT_RESULTS, "only the most recent results are kept");
+        let last = *ids.last().unwrap();
+        assert!(jobs.output(last).is_some(), "the newest results are kept");
+        assert!(jobs.is_over(last));
     }
 }
