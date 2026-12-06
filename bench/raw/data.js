@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796416027428,
+  "lastUpdate": 1796591108508,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20824,6 +20824,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.296311,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5cc5c29aafe9e8f3fdc0b50a567247ca149fd58",
+          "message": "fix(gui): shell, Versions and Setup wizard repairs from the UI audit (#905)\n\n* wip(r5-setup): attempt 1\n\n* wip(r5-setup): attempt 2\n\n* wip(r5-setup): attempt 3\n\n* wip(r4-versions): attempt 3\n\n* wip(r5-setup): attempt 4\n\n* wip(r6-shell): attempt 2\n\n* wip(r4-versions): attempt 4\n\n* fix(gui): make the merged repair branches compile and format\n\n* fix(gui): clear the merged branches' clippy findings; the Versions page reads its parts again after a failed read\n\n* fix(gui): a profile card press keeps the list that was read; the setup and changes-bar tests reach the state they test\n\n* fix(gui): the Instance toast shows only when the lookup fails, and a stopped far-view build leaves the step undecided\n\n* fix(gui): a stopped far-view build is undecided whatever raul exits with\n\n* fix(gui): every started change is tracked, and a failed one reopens its dialog with what was typed (B1)\n\n* fix(gui): shell footer, load order and Versions repairs (B15, B6, B17, B19, B22, B16, B2)\n\n* fix(gui): Setup wizard repairs (B51, B52, B63, D3, B58, D1, B59, B64, D7, D8, D2)\n\n* fix(gui): the status bar keeps saying a LOD build runs while the Setup wizard builds\n\n* test(gui): the stopped far-view fake opens its stream as raul lod generate does (B52)\n\n* fix(gui): Setup wizard step repairs, demo first (B60, B61, B65, B67, D4, B55, D6, B62, B68)\n\n* docs(design): rebuild the demo page from its sources\n\n* fix(gui): review fixes for the Setup wizard, Versions and the changes dialog\n\n* fix(gui): the Settings key test passes again after merging main",
+          "timestamp": "2026-12-06T22:02:43+01:00",
+          "tree_id": "a2802aaa7f528d247f9a450425cfef9f69a627a8",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c5cc5c29aafe9e8f3fdc0b50a567247ca149fd58"
+        },
+        "date": 1796591107401,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.75824,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.761274,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.876525,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.170551,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.219817,
             "unit": "ms"
           }
         ]
