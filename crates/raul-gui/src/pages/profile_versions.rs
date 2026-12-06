@@ -6,7 +6,7 @@
 //! The page reads `raul versions list` and makes each change with its own `raul versions` command, as a job.
 //! Revert, Use and Delete ask first, in a dialog that says what goes.
 
-use super::settings::{Pending, error_block, failure_of, start};
+use super::settings::{Pending, Visits, error_block, failure_of, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::changes::Unsaved;
@@ -110,6 +110,12 @@ pub struct ProfileVersions {
     problem: Option<(ErrorText, String)>,
     /// Whether the first read has been asked for.
     asked: bool,
+    /// Notices the page being shown again after another one, so it reads the Profile again: a version made, a test
+    /// passed or a change saved elsewhere leaves the rows and their "Not tested" tags behind.
+    visits: Visits,
+    /// The Instance and the Profile the list was read for; another one is read again, so a Profile switch never shows
+    /// the versions of the one before it.
+    read_for: Option<(Option<String>, String)>,
 }
 
 impl ProfileVersions {
@@ -125,12 +131,20 @@ impl ProfileVersions {
     /// The Profile the page reads, from the shell: its Instance and its active Profile.
     fn read(&mut self, cx: &mut PageCx<'_>) {
         self.asked = true;
+        self.read_for = Some((cx.shell.instance.clone(), cx.shell.active_profile.clone()));
         let Some(instance) = cx.shell.instance.clone() else {
             self.load = Load::NoInstance;
             return;
         };
         self.load = Load::Waiting;
         self.run(cx, Job::List, &list_command(&instance));
+    }
+
+    /// Whether the list the page holds was read for another Instance or another Profile than the ones the shell shows.
+    fn out_of_date(&self, cx: &PageCx<'_>) -> bool {
+        self.read_for.as_ref().is_some_and(|(instance, profile)| {
+            *instance != cx.shell.instance || *profile != cx.shell.active_profile
+        })
     }
 
     fn run(
@@ -327,8 +341,12 @@ impl ProfileVersions {
     }
 }
 
-/// Sets the changes bar and its dialog from what the Profile holds against its current version.
+/// Sets the changes bar and its dialog from what the Profile holds against its current version. An open dialog is
+/// never replaced under the person, as the shell's own read of the versions does not replace it either.
 fn set_bar(cx: &mut PageCx<'_>, listed: &Listed) {
+    if cx.shell.unsaved.as_ref().is_some_and(Unsaved::dialog_open) {
+        return;
+    }
     cx.shell.unsaved = bar_of(listed);
 }
 
@@ -478,11 +496,15 @@ impl Page for ProfileVersions {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        if cx.shell.versions_due {
+        let back = self.visits.returned(ui.ctx());
+        // The versions belong to the active Profile, and a version's stability changes with each test: the page reads
+        // again when it starts, when the person comes back to it, when a change asked for it, and when the Profile or
+        // the Instance is not the one the list was read for.
+        let came_back = back && self.read_for.is_some();
+        if self.pending.is_empty()
+            && (!self.asked || came_back || cx.shell.versions_due || self.out_of_date(cx))
+        {
             cx.shell.versions_due = false;
-            self.read(cx);
-        }
-        if !self.asked {
             self.read(cx);
         }
         self.take_answers(cx);
@@ -545,4 +567,126 @@ pub fn fixtures() -> Vec<Fixture> {
         Fixture::new("versions", ProfileVersions::with(sample(false))),
         changed,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jobs::Jobs;
+    use crate::pages::ShellState;
+    use crate::shell::App;
+    use egui_kittest::Harness;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    const INSTANCE: &str = "/synthetic/instance";
+
+    /// Two versions of the Profile "Default", the second one current, as `raul versions list --json` prints them.
+    const LIST: &str = r#"{"ok":true,"profile":"Default",
+        "current":{"id":"b","name":"Second","saved_at":1794657700,"signature":"s2","bytes":3000,"stable":false,"mods":2,"enabled":1,"plugins":14,"tale":false},
+        "changed":false,"differences":[],
+        "versions":[
+          {"id":"a","name":"First","saved_at":1794657600,"signature":"s1","bytes":5000,"stable":false,"mods":2,"enabled":2,"plugins":14,"tale":false},
+          {"id":"b","name":"Second","saved_at":1794657700,"signature":"s2","bytes":3000,"stable":false,"mods":2,"enabled":1,"plugins":14,"tale":false}]}"#;
+
+    /// Answers `raul versions list` with [`LIST`] and records every command.
+    #[derive(Default)]
+    struct Recorder {
+        calls: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl Recorder {
+        /// How many times the page read the versions.
+        fn lists(&self) -> usize {
+            self.calls
+                .lock()
+                .expect("the recorder is not poisoned")
+                .iter()
+                .filter(|call| call.first().map(String::as_str) == Some("versions"))
+                .filter(|call| call.get(1).map(String::as_str) == Some("list"))
+                .count()
+        }
+    }
+
+    impl raul_ui_service::Exec for Recorder {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls
+                .lock()
+                .expect("the recorder is not poisoned")
+                .push(args.to_vec());
+            Ok(Output {
+                code: Some(0),
+                stdout: LIST.to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn a_profile_that_becomes_active_is_read_again() {
+        let exec = Arc::new(Recorder::default());
+        let behind = Arc::clone(&exec);
+        let fixture = Fixture {
+            name: "reads",
+            page: Box::new(ProfileVersions::default()),
+            shell: ShellState {
+                instance: Some(INSTANCE.to_owned()),
+                ..ShellState::default()
+            },
+        };
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .with_accessibility_check(false)
+            .build_eframe(move |cc| {
+                crate::set_up(&cc.egui_ctx);
+                App::fixture(fixture, Jobs::new(behind).scripted(&["versions-list"]))
+            });
+        h.run_steps(4);
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+        h.run_steps(4);
+        assert_eq!(
+            exec.lists(),
+            1,
+            "the page reads the versions of its Profile"
+        );
+        // The person switches profile: the rows must not stay the ones of the Profile before it.
+        h.state_mut()
+            .profiles_mut()
+            .create("Hardcore", "hardcore".to_owned())
+            .expect("a new name");
+        h.run_steps(4);
+        assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+        h.run_steps(4);
+        assert_eq!(exec.lists(), 2, "the versions of the new Profile are read");
+    }
+
+    #[test]
+    fn a_page_read_for_another_profile_or_instance_is_out_of_date() {
+        let t = crate::theme::DARK;
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Hardcore".to_owned(),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(Arc::new(Recorder::default())).scripted(&[]);
+        let cx = PageCx {
+            tokens: &t,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        let mut page = ProfileVersions::with(sample(false));
+        assert!(!page.out_of_date(&cx), "a fixture reads nothing");
+        page.read_for = Some((Some(INSTANCE.to_owned()), "Default".to_owned()));
+        assert!(page.out_of_date(&cx), "another Profile is read again");
+        page.read_for = Some((Some("/synthetic/other".to_owned()), "Hardcore".to_owned()));
+        assert!(page.out_of_date(&cx), "another Instance is read again");
+        page.read_for = Some((Some(INSTANCE.to_owned()), "Hardcore".to_owned()));
+        assert!(
+            !page.out_of_date(&cx),
+            "the same Instance and Profile are current"
+        );
+    }
 }

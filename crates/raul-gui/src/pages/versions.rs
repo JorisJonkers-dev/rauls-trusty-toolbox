@@ -9,7 +9,10 @@
 //! click.
 
 use super::home::Mark;
-use super::settings::{Pending, WAITING, error_block, failure_of, start, waiting};
+use super::load_order::section_words;
+use super::settings::{
+    Pending, WAITING, error_block, failure_of, start, waiting, without_command_hints,
+};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::icons::{self, Icon};
@@ -28,6 +31,7 @@ use raul_ui_service::cli_parts::CliParts;
 use raul_ui_service::parts::{EnginePart, FakeParts, Parts, PartsReport, Unavailable, demo_report};
 use raul_ui_service::{InProcessExec, Output};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 crate::texts!(TEXTS {
@@ -36,6 +40,7 @@ crate::texts!(TEXTS {
     STATE_NEWER = "Update available";
     STATE_NEWEST = "Up to date";
     STATE_IDLE = "Update check not run";
+    STATE_FAILED = "The update check could not finish";
     STATE_READY = "Ready";
     STATE_ENGINE = "Updating the engine";
     STATE_LOOT = "Updating the LOOT rules";
@@ -107,12 +112,16 @@ crate::texts!(TEXTS {
     NOT_HERE = "{reason}";
     COPY_DETAILS = "Copy details";
     UPDATE_READING = "Reading the version";
+    READING_PARTS = "Reading the engine and the LOOT rules";
+    READ_STOPPED = "The read stopped. Try again.";
+    RESTART_STAYS = "The Toolbox started again in a new window. Close this one.";
+    RESTART_UNKNOWN = "The Toolbox cannot say where it runs from.";
     WAITING_NOTE = "This build cannot read it from the window yet.";
 });
 
 crate::errors!(ERRORS {
     UPDATE_FAILED = (
-        "The update check could not finish",
+        "The check for updates did not finish",
         "Nothing changed. The line below says why."
     );
     APPLY_FAILED = (
@@ -127,6 +136,10 @@ crate::errors!(ERRORS {
         "The version could not be read",
         "Nothing changed. The line below says why."
     );
+    RESTART_FAILED = (
+        "The Toolbox did not start again",
+        "Nothing changed: this window stays open. The line below says why."
+    );
 });
 
 /// The About and Update page.
@@ -137,12 +150,22 @@ pub struct Versions {
     pending: Pending<Job>,
     loaded: bool,
     /// The parts the page reads besides the Toolbox's own version: the engine, its builds, the LOOT rules and the
-    /// release notes. Read when the page opens and after a change.
+    /// release notes. Read on a thread of its own when the page opens and after a change.
     parts: Fetch<PartsReport>,
     /// The source of those parts; a build without one says it cannot read them.
     source: PartsSource,
+    /// The read of the parts that runs on a thread of its own, until its answer lands.
+    reading: Option<Receiver<Answer>>,
+    /// When that read started.
+    reading_since: Option<Instant>,
+    /// How long that read is waited for.
+    limits: Limits,
     /// Why the last change to a part did not happen.
     parts_error: Option<String>,
+    /// Why starting the Toolbox again did not work, when it did not.
+    restart_error: Option<String>,
+    /// The frame the page was last drawn on, so it knows it was shown again after another page was.
+    last_frame: Option<u64>,
     /// The part whose change list is open: the demo opens one at a time.
     open: Option<Part>,
     /// Whether the engine builds are listed; they stay folded until they are opened.
@@ -153,10 +176,33 @@ pub struct Versions {
     running: Option<JobId>,
     /// The Toolbox change under way, as the job reports it.
     toolbox: Pace,
-    /// The engine and LOOT changes under way.
+    /// The engine, LOOT and build changes under way.
     under: Under,
+    /// The kept build the build change under way is about: its row shows the change.
+    changing_build: Option<String>,
     /// The header's status and the time since the check, computed once a frame for [`Page::state_parts`].
     header: Vec<(String, Option<Tone>)>,
+}
+
+/// How long a read of the parts is waited for: a `raul` that hangs must not hold the page's buttons for good.
+const READ_TIMEOUT: Duration = Duration::from_mins(1);
+/// How long a change to a part, with the read after it, is waited for: an engine update downloads the engine.
+const CHANGE_TIMEOUT: Duration = Duration::from_mins(15);
+
+/// The waits of the page: a test's own are short.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    read: Duration,
+    change: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            read: READ_TIMEOUT,
+            change: CHANGE_TIMEOUT,
+        }
+    }
 }
 
 /// A part of the page whose change list opens under its row.
@@ -176,18 +222,80 @@ enum Pace {
     Running(Option<f32>),
 }
 
-/// The engine and LOOT changes under way. They run through the parts source, which reports no progress yet.
+/// The engine, LOOT and build changes under way. They run through the parts source, which reports no progress yet.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Under {
     /// The engine change.
     engine: Pace,
     /// The LOOT rules change.
     loot: Pace,
+    /// The change to a kept build: using or removing it.
+    build: Pace,
 }
 
+/// One change to a part, run before the parts are read again, on a thread of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Change {
+    /// Install the engine version that is out.
+    Engine(String),
+    /// Make the kept build the one that runs.
+    UseBuild(String),
+    /// Remove a kept build.
+    RemoveBuild(String),
+    /// Update the LOOT sorting rules.
+    Loot,
+}
+
+impl Change {
+    /// Runs the change through `parts`.
+    fn run(&self, parts: &(dyn Parts + Send + Sync)) -> Result<(), String> {
+        match self {
+            Self::Engine(to) => parts.update_engine(to),
+            Self::UseBuild(version) => parts.use_build(version),
+            Self::RemoveBuild(version) => parts.remove_build(version),
+            Self::Loot => parts.update_loot(),
+        }
+    }
+
+    /// The pace the page shows while it runs: the engine, the LOOT rules or a build.
+    fn pace(&self) -> Under {
+        let running = Pace::Running(None);
+        match self {
+            Self::Engine(_) => Under {
+                engine: running,
+                ..Under::default()
+            },
+            Self::Loot => Under {
+                loot: running,
+                ..Under::default()
+            },
+            Self::UseBuild(_) | Self::RemoveBuild(_) => Under {
+                build: running,
+                ..Under::default()
+            },
+        }
+    }
+
+    /// The kept build the change is about, when it is about one.
+    fn build(&self) -> Option<&str> {
+        match self {
+            Self::UseBuild(version) | Self::RemoveBuild(version) => Some(version),
+            Self::Engine(_) | Self::Loot => None,
+        }
+    }
+}
+
+/// What a read on a thread of its own answers: the change that ran before it with what it answered, when one ran,
+/// and the parts as they read after it.
+type Answer = (
+    Option<(Change, Result<(), String>)>,
+    Result<PartsReport, String>,
+);
+
 /// The parts source of the page, as a shared handle (a page is compared and shown, so it is not a bare trait object).
+/// It moves to the thread that reads, so it is `Send + Sync` as well.
 #[derive(Clone)]
-pub struct PartsSource(Arc<dyn Parts>);
+pub struct PartsSource(Arc<dyn Parts + Send + Sync>);
 
 /// The page's parts are read through the `raul` command line in this process: the real source.
 impl Default for PartsSource {
@@ -198,7 +306,7 @@ impl Default for PartsSource {
 
 impl PartsSource {
     /// The parts read from `source`.
-    pub fn new(source: Arc<dyn Parts>) -> Self {
+    pub fn new(source: Arc<dyn Parts + Send + Sync>) -> Self {
         Self(source)
     }
 
@@ -239,17 +347,121 @@ impl Versions {
 
     /// The page with `source` for its parts, read now: a fixture shows the same picture every time.
     #[must_use]
-    pub fn with_parts(mut self, source: Arc<dyn Parts>) -> Versions {
+    pub fn with_parts(mut self, source: Arc<dyn Parts + Send + Sync>) -> Versions {
         self.source = PartsSource(source);
         self.read_parts();
         self
     }
 
+    /// Reads the parts now, on this thread: what a fixture does, so its picture does not change between two runs.
+    /// The window reads them on a thread of its own instead ([`Versions::reread`]), so it keeps drawing.
     fn read_parts(&mut self) {
         self.parts = match self.source.0.read() {
             Ok(report) => Fetch::Ready(report),
             Err(why) => Fetch::Failed(why),
         };
+    }
+
+    /// Reads the parts again on a thread of its own, so the window keeps drawing while `raul` runs (UI-RULES K3).
+    /// One read runs at a time: a press while one runs is taken when its answer has landed.
+    fn reread(&mut self) {
+        if self.reading.is_some() {
+            return;
+        }
+        let source = Arc::clone(&self.source.0);
+        let (tx, rx) = channel();
+        self.reading = Some(rx);
+        self.reading_since = Some(Instant::now());
+        let _ = std::thread::spawn(move || {
+            let _ = tx.send((None, source.read()));
+        });
+    }
+
+    /// Runs one change to a part, then reads the parts again, on a thread of its own; the page shows it under way
+    /// and the change's answer when it lands.
+    fn change(&mut self, change: Change) {
+        if self.reading.is_some() {
+            return;
+        }
+        let source = Arc::clone(&self.source.0);
+        let (tx, rx) = channel();
+        self.parts_error = None;
+        self.under = change.pace();
+        self.changing_build = change.build().map(str::to_owned);
+        self.reading = Some(rx);
+        self.reading_since = Some(Instant::now());
+        let _ = std::thread::spawn(move || {
+            let done = change.run(source.as_ref());
+            let _ = tx.send((Some((change, done)), source.read()));
+        });
+    }
+
+    /// Takes the answer of the read that ran on a thread of its own, when it has landed.
+    fn take_read(&mut self) {
+        let Some(rx) = &self.reading else {
+            return;
+        };
+        let answer = match rx.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => {
+                let limit = if self.under == Under::default() {
+                    self.limits.read
+                } else {
+                    self.limits.change
+                };
+                if self
+                    .reading_since
+                    .is_none_or(|since| since.elapsed() < limit)
+                {
+                    return;
+                }
+                // The wait is over: the thread is left behind and its answer goes nowhere. A press reads again.
+                (None, Err(READ_STOPPED.to_owned()))
+            }
+            // The thread ended without an answer: it stopped unexpectedly, and the parts are read again on a press.
+            Err(TryRecvError::Disconnected) => (None, Err(READ_STOPPED.to_owned())),
+        };
+        self.reading = None;
+        self.under = Under::default();
+        self.changing_build = None;
+        let (change, parts) = answer;
+        if let Some((change, done)) = change {
+            match done {
+                Ok(()) => {
+                    self.parts_error = None;
+                    // The engine's change list answers what the new version brings.
+                    if matches!(change, Change::Engine(_)) {
+                        self.open = Some(Part::Engine);
+                    }
+                }
+                Err(why) => self.parts_error = Some(why),
+            }
+        }
+        self.parts = match parts {
+            Ok(report) => Fetch::Ready(report),
+            Err(why) => Fetch::Failed(why),
+        };
+    }
+
+    /// Whether the page was away for at least one frame: it is shown again after another page was.
+    fn returned(&mut self, frame: u64) -> bool {
+        let back = self.last_frame.is_some_and(|last| frame > last + 1);
+        self.last_frame = Some(frame);
+        back
+    }
+
+    /// Reads the parts when they have not been read yet, or reads them again when the page is shown anew after a
+    /// read that failed: a failure is not for good, and the person coming back should see the parts.
+    fn first_look(&mut self, frame: u64) {
+        // Parts not read yet are read at once; the frames are only counted once a read has answered.
+        if matches!(self.parts, Fetch::Idle) {
+            self.reread();
+            return;
+        }
+        // A read that failed is not for good: the page shown anew after being away reads the parts again.
+        if self.returned(frame) && matches!(self.parts, Fetch::Failed(_)) {
+            self.reread();
+        }
     }
 
     fn read_version(&mut self, cx: &mut PageCx<'_>) {
@@ -269,7 +481,10 @@ impl Versions {
                 self.pending.add(Job::Update, id);
                 self.state.update = Update::Checking;
             }
-            Err(e) => self.state.update = Update::Failed(e.what.to_owned()),
+            Err(e) => {
+                self.checked_at = None;
+                self.state.update = Update::Failed(e.what.to_owned());
+            }
         }
     }
 
@@ -290,7 +505,13 @@ impl Versions {
             Step::Download(v) => (download_command(v), Job::Download, Apply::Downloading),
             Step::Install => (install_update_command(), Job::Install, Apply::Installing),
             Step::Restart => {
-                restart(cx.repaint.as_ref());
+                // Starting the Toolbox again is the one step no job runs: it is a program of its own.
+                self.restart_error = None;
+                match restart(cx.repaint.as_ref()) {
+                    Ok(true) => {}
+                    Ok(false) => cx.shell.toast(RESTART_STAYS),
+                    Err(why) => self.restart_error = Some(why),
+                }
                 return;
             }
         };
@@ -326,16 +547,22 @@ impl Versions {
         }
     }
 
-    /// Reads what the update check answered, or why there is none.
+    /// Reads what the update check answered, or why there is none. The time of a check that answered is kept for the
+    /// header; a check that failed stamps nothing and drops the time of an earlier one, so the header never shows an
+    /// old check's age beside a failure.
     fn take_update(&mut self, result: &Result<Output, String>) {
-        self.checked_at = Some(Instant::now());
+        self.checked_at = None;
         self.state.update = match result {
-            Ok(out) => {
-                update_answer(out).map_or_else(Update::Failed, |(running, newer)| Update::Checked {
-                    raul: running.raul,
-                    newer,
-                })
-            }
+            Ok(out) => match update_answer(out) {
+                Ok((running, newer)) => {
+                    self.checked_at = Some(Instant::now());
+                    Update::Checked {
+                        raul: running.raul,
+                        newer,
+                    }
+                }
+                Err(why) => Update::Failed(why),
+            },
             Err(why) => Update::Failed(why.clone()),
         };
     }
@@ -485,8 +712,15 @@ impl Page for Versions {
         }
         // Right to left: the primary action is rightmost, Check again sits left of it.
         if let Some((label, _)) = self.primary() {
-            let clicked =
-                widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), &label).clicked();
+            // While a part is read or changed the engine update cannot start: the button waits, rather than take a
+            // press and drop it.
+            let ready = self.reading.is_none() || !self.engine_due();
+            let clicked = ui
+                .add_enabled_ui(ready, |ui| {
+                    widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), &label)
+                })
+                .inner
+                .clicked();
             if clicked {
                 self.do_primary(cx);
             }
@@ -525,8 +759,15 @@ impl Page for Versions {
                 None => Pace::Idle,
             };
         }
-        if matches!(self.parts, Fetch::Idle) {
-            self.read_parts();
+        // The parts are read on a thread of its own, so the window keeps drawing while `raul` runs: at the first
+        // look, and again when the page is shown anew after a read that failed, which is not for good.
+        self.first_look(ui.ctx().cumulative_frame_nr());
+        self.take_read();
+        if self.reading.is_some()
+            && let Some(ctx) = &cx.repaint
+        {
+            // A read that lands has to be seen: nothing else asks for the frame.
+            ctx.request_repaint_after(Duration::from_millis(80));
         }
         if self.state.update == Update::Failed(WAITING.what.to_owned()) {
             // The check cannot run from this window yet; it is not tried again on every frame.
@@ -588,7 +829,10 @@ impl Versions {
                 }
                 Update::Checked { newer: Some(_), .. } => (STATE_NEWER, Some(Tone::Info)),
                 Update::Checked { newer: None, .. } => (STATE_NEWEST, Some(Tone::Ok)),
-                Update::Idle | Update::Failed(_) | Update::Checking => (STATE_IDLE, None),
+                // This build cannot run the check at all: that is not a check that failed.
+                Update::Failed(why) if why == WAITING.what => (STATE_IDLE, None),
+                Update::Failed(_) => (STATE_FAILED, Some(Tone::Warn)),
+                Update::Idle | Update::Checking => (STATE_IDLE, None),
             }
         };
         let mut words = vec![(status.to_owned(), tone)];
@@ -620,7 +864,8 @@ impl Versions {
         }
     }
 
-    /// Installs the engine update through the parts source; it takes effect at the next start of the game.
+    /// Installs the engine update through the parts source, on a thread of its own; it takes effect at the next
+    /// start of the game.
     fn update_engine_now(&mut self) {
         let Fetch::Ready(report) = &self.parts else {
             return;
@@ -628,18 +873,12 @@ impl Versions {
         let Some(to) = report.engine.update_to.clone() else {
             return;
         };
-        match self.source.0.update_engine(&to) {
-            Ok(()) => {
-                self.parts_error = None;
-                self.open = Some(Part::Engine);
-            }
-            Err(why) => self.parts_error = Some(why),
-        }
-        self.read_parts();
+        self.change(Change::Engine(to));
     }
 
-    /// The primary button now: its label and the step it runs. None when nothing is due.
-    fn primary(&self) -> Option<(String, Step)> {
+    /// The primary button now: its label and the step a press runs, when it runs one. None when nothing is due, and
+    /// while a press would do nothing yet: the Toolbox's status is still on its way.
+    fn primary(&self) -> Option<(String, Option<Step>)> {
         // An install that cannot update itself offers no step: the reason says where updates come from.
         if self.state.not_updatable().is_some() {
             return None;
@@ -649,16 +888,18 @@ impl Versions {
             return None;
         }
         let failed = matches!(self.state.apply, Apply::Failed(_));
-        match self.state.next_step() {
-            Some(Step::Install) => return Some((INSTALL.to_owned(), Step::Install)),
-            Some(Step::Restart) if !self.engine_due() => {
-                return Some((RESTART.to_owned(), Step::Restart));
-            }
+        let step = self.state.next_step();
+        match step {
+            Some(Step::Install) => return Some((INSTALL.to_owned(), step)),
+            Some(Step::Restart) if !self.engine_due() => return Some((RESTART.to_owned(), step)),
             _ => {}
+        }
+        if step.is_none() && !self.engine_due() {
+            // The checks found a release, but what to do about it is not read yet: a press would run nothing.
+            return None;
         }
         if self.toolbox_due() || self.engine_due() {
             let label = if failed { TRY_AGAIN } else { UPDATE_ALL };
-            let step = self.state.next_step().unwrap_or(Step::Restart);
             return Some((label.to_owned(), step));
         }
         None
@@ -701,6 +942,10 @@ impl Versions {
             Update::Failed(why) => {
                 widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
             }
+        }
+        if let Some(why) = &self.restart_error {
+            // The press was taken and the Toolbox did not start: the window stays, and says why (G4).
+            widgets::card(ui, |ui| error_block(ui, &t, &RESTART_FAILED, Some(why)));
         }
         if let Some(line) = self.available_line()
             && !self.toolbox_busy()
@@ -856,6 +1101,7 @@ impl Versions {
         let open = self.open == Some(Part::Toolbox);
         let engine_open = self.open == Some(Part::Engine);
         let parts_error = self.parts_error.clone();
+        let idle = self.reading.is_none();
         let mut toggle = [false, false];
         let mut update = false;
         let mut back = false;
@@ -888,7 +1134,7 @@ impl Versions {
                 toggle[0] = true;
             }
             if let Some(e) = &engine {
-                let (press, clicked) = engine_row(ui, &t, e, busy, engine_open);
+                let (press, clicked) = engine_row(ui, &t, e, busy, idle, engine_open);
                 engine_update = press;
                 toggle[1] = clicked;
             }
@@ -945,7 +1191,8 @@ impl Versions {
     }
 
     /// The engine builds and the LOOT sorting rules, each a card of its own. Either shows the reason it cannot be
-    /// read when this build cannot read the parts.
+    /// read when the parts could not be read, and a press reads them again.
+    #[allow(clippy::too_many_lines)]
     fn parts_cards(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let report = match self.parts.clone() {
@@ -954,20 +1201,52 @@ impl Versions {
         };
         let mut use_build: Option<String> = None;
         let mut remove_build: Option<String> = None;
+        let failed = match &self.parts {
+            Fetch::Failed(why) => Some(without_command_hints(why)),
+            _ => None,
+        };
+        // A press while a part is read or changed could start nothing: the buttons wait for the answer.
+        let idle = self.reading.is_none();
         let Some(report) = report else {
-            // This build cannot read the parts: the LOOT rules say so in its row, and nothing is offered.
-            widgets::card(ui, |ui| {
-                widgets::section_header(ui, SECTION_LOOT);
-                Row {
-                    title: LOOT_ROW,
-                    sub: Some(ENGINE_UNAVAILABLE),
-                    selected: false,
-                }
-                .show(ui, |_| {});
-            });
+            let mut retry = false;
+            if let Some(why) = failed {
+                // The read did not happen: the row says why in its own words, and a press tries it again.
+                widgets::card(ui, |ui| {
+                    widgets::section_header(ui, SECTION_LOOT);
+                    Row {
+                        title: LOOT_ROW,
+                        sub: None,
+                        selected: false,
+                    }
+                    .show(ui, |ui| {
+                        if !idle {
+                            ui.disable();
+                        }
+                        retry = widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Secondary,
+                            Some(Icon::Refresh),
+                            TRY_AGAIN,
+                        )
+                        .clicked();
+                    });
+                    // A label rather than the row's painted sub line, so the reason wraps and is read out.
+                    note(ui, &t, &why);
+                });
+            } else {
+                // The read is on its way: the builds and the rules show when it lands.
+                waiting(ui, &t, READING_PARTS, &version_command());
+            }
+            if retry {
+                self.reread();
+            }
             return;
         };
         let builds_open = self.builds_open;
+        let changing = self
+            .changing_build
+            .clone()
+            .filter(|_| self.under.build != Pace::Idle);
         let mut toggle_builds = false;
         widgets::card(ui, |ui| {
             let count = report.builds.len().to_string();
@@ -985,6 +1264,12 @@ impl Versions {
                         if *build == report.engine.version {
                             widgets::status_text(ui, Tone::Ok, IN_USE);
                             return;
+                        }
+                        if changing.as_ref() == Some(build) {
+                            widgets::progress_sized(ui, 80.0, None, Tone::Accent);
+                        }
+                        if !idle {
+                            ui.disable();
                         }
                         if widgets::small_button(ui, ButtonKind::Quiet, REMOVE_BUILD).clicked() {
                             remove_build = Some(build.clone());
@@ -1022,6 +1307,9 @@ impl Versions {
                     widgets::progress_sized(ui, 140.0, f, Tone::Accent);
                 }
                 Pace::Idle => {
+                    if !idle {
+                        ui.disable();
+                    }
                     update_loot = widgets::small_button_icon(
                         ui,
                         ButtonKind::Ghost,
@@ -1036,23 +1324,14 @@ impl Versions {
             self.builds_open = !self.builds_open;
         }
         if let Some(version) = remove_build {
-            self.apply_part(|p| p.remove_build(&version));
+            self.change(Change::RemoveBuild(version));
         }
         if let Some(version) = use_build {
-            self.apply_part(|p| p.use_build(&version));
+            self.change(Change::UseBuild(version));
         }
         if update_loot {
-            self.apply_part(|p| p.update_loot());
+            self.change(Change::Loot);
         }
-    }
-
-    /// Runs one change to a part, then reads the parts again.
-    fn apply_part(&mut self, change: impl FnOnce(&dyn Parts) -> Result<(), String>) {
-        match change(self.source.0.as_ref()) {
-            Ok(()) => self.parts_error = None,
-            Err(why) => self.parts_error = Some(why),
-        }
-        self.read_parts();
     }
 }
 
@@ -1171,29 +1450,8 @@ fn section_with(
     trailing: &str,
 ) -> egui::Response {
     let response = widgets::section_header_open(ui, title, open);
-    let right = response.rect.right()
-        - widgets::sizes::SECTION_PADDING
-        - if open.is_some() {
-            widgets::sizes::FOLD_SIZE + 12.0
-        } else {
-            0.0
-        };
-    let t = crate::theme::display(ui.ctx()).tokens();
-    // A label, not paint, so the words are read out and can be found like any other label.
     let font = egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE);
-    let color = t.muted.color();
-    let size = ui
-        .painter()
-        .layout_no_wrap(trailing.to_owned(), font.clone(), color)
-        .size();
-    let rect = egui::Rect::from_min_size(
-        egui::pos2(right - size.x, response.rect.center().y - size.y / 2.0),
-        size,
-    );
-    ui.put(
-        rect,
-        egui::Label::new(RichText::new(trailing).font(font).color(color)).selectable(false),
-    );
+    section_words(ui, response.rect, title, open.is_some(), trailing, font);
     response
 }
 
@@ -1214,13 +1472,14 @@ fn part_header(
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), trailing);
 }
 
-/// The engine row: its version and the update out for it, with the press that installs it. Returns the press and
-/// whether the row was clicked (its list opens).
+/// The engine row: its version and the update out for it, with the press that installs it, which waits unless the
+/// parts are `idle`. Returns the press and whether the row was clicked (its list opens).
 fn engine_row(
     ui: &mut egui::Ui,
     t: &Tokens,
     e: &EngineLine,
     busy: bool,
+    idle: bool,
     open: bool,
 ) -> (Option<String>, bool) {
     let mut engine_update = None;
@@ -1245,13 +1504,17 @@ fn engine_row(
                 ui.label(RichText::new(line).monospace().color(t.muted.color()));
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
-                    let pressed = widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Secondary,
-                        Some(Icon::Dl),
-                        &label,
-                    )
-                    .clicked();
+                    let pressed = ui
+                        .add_enabled_ui(idle, |ui| {
+                            widgets::small_button_icon(
+                                ui,
+                                ButtonKind::Secondary,
+                                Some(Icon::Dl),
+                                &label,
+                            )
+                        })
+                        .inner
+                        .clicked();
                     if pressed {
                         engine_update = Some(up.clone());
                     }
@@ -1325,7 +1588,8 @@ fn note_lines(ui: &mut egui::Ui, t: &Tokens, lines: &[raul_ui_service::parts::No
 
 /// A status card (`.banner`): a round mark, a semibold title with a muted line under it, an optional progress bar
 /// and content at the right end. `progress` is None for no bar, `Some(None)` for a bar that moves, and a fraction
-/// for a bar that shows how far it has come.
+/// for a bar that shows how far it has come. The words keep the left of the banner, up to what `trailing` took at
+/// the right end, so nothing is drawn over them.
 #[allow(clippy::option_option)]
 fn banner(
     ui: &mut egui::Ui,
@@ -1336,15 +1600,32 @@ fn banner(
     progress: Option<Option<f32>>,
     trailing: impl FnOnce(&mut egui::Ui),
 ) {
+    /// The gap between the parts of a banner.
+    const GAP: f32 = 14.0;
     widgets::card(ui, |ui| {
         let mut full = ui.available_rect_before_wrap();
         full.max.y = full.min.y + 40.0;
+        // The right end is drawn first, so its width is known when the words are laid out. It is a child of its own
+        // that takes no room: a centred layout inside the row would make the banner far taller than its words and
+        // push the cards under it out of the window.
+        let mut right = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(full)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        trailing(&mut right);
+        let taken = match right.min_rect().width() {
+            w if w > 0.0 => w + GAP,
+            _ => 0.0,
+        };
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
+            ui.spacing_mut().item_spacing.x = GAP;
             crate::blocks::tile(ui, t, mark);
             ui.vertical(|ui| {
+                let width = (ui.available_width() - taken).max(0.0);
+                ui.set_max_width(width);
                 if progress.is_some() {
-                    ui.set_width(ui.available_width());
+                    ui.set_width(width);
                 }
                 ui.add(
                     egui::Label::new(RichText::new(title).strong().color(t.text.color())).wrap(),
@@ -1358,32 +1639,26 @@ fn banner(
                 }
             });
         });
-        let mut right = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(full)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        trailing(&mut right);
     });
 }
 
 /// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
-/// window stays, so nothing is lost.
-fn restart(repaint: Option<&egui::Context>) {
+/// window stays, so nothing is lost; answers whether this window was closed with it.
+fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
     let program = std::env::var_os("APPIMAGE")
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
-    let (Some(program), Ok(cwd)) = (program, std::env::current_dir()) else {
-        return;
-    };
+        .or_else(|| std::env::current_exe().ok())
+        .ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
-    let started =
-        raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None);
-    if started.is_ok()
-        && let Some(ctx) = repaint
-    {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-    }
+    raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;
+    Ok(match repaint {
+        Some(ctx) => {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            true
+        }
+        None => false,
+    })
 }
 
 /// A line of secondary text that wraps inside the page instead of reaching past its right edge (UI-RULES A5, A6).
@@ -1409,7 +1684,7 @@ pub fn fixtures() -> Vec<Fixture> {
         version: "0.6.0".into(),
         url: "https://example.invalid/rauls-trusty-toolbox/releases/tag/v0.6.0".into(),
     };
-    let demo: Arc<dyn Parts> = Arc::new(FakeParts::demo());
+    let demo: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::demo());
     let checked = |newer: Option<Release>| {
         Versions::with(State {
             shipped: Fetch::Ready(shipped.clone()),
@@ -1462,7 +1737,7 @@ pub fn fixtures() -> Vec<Fixture> {
         Fixture::new("update-available", checked(Some(newer.clone()))),
         Fixture::new("up-to-date", {
             // Nothing is out: the engine is current and no change list is waiting, so no update is announced.
-            let current: Arc<dyn Parts> = Arc::new(FakeParts::new(Ok(PartsReport {
+            let current: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::new(Ok(PartsReport {
                 engine: EnginePart {
                     update_to: None,
                     ..demo_report().engine
@@ -1501,7 +1776,11 @@ pub fn fixtures() -> Vec<Fixture> {
 }
 
 /// The states of the update steps the tests run and the pictures show.
-fn step_fixtures(shipped: &Shipped, newer: &Release, demo: &Arc<dyn Parts>) -> Vec<Fixture> {
+fn step_fixtures(
+    shipped: &Shipped,
+    newer: &Release,
+    demo: &Arc<dyn Parts + Send + Sync>,
+) -> Vec<Fixture> {
     let steps = |apply: Apply, previous: Option<&str>| {
         Versions::with(State {
             shipped: Fetch::Ready(shipped.clone()),
@@ -1855,6 +2134,30 @@ mod tests {
         }
     }
 
+    /// Runs frames until the calls `calls` reports hold `call`: a change to a part runs on a thread of its own.
+    fn wait_for_part_call(
+        h: &mut Harness<'static, App>,
+        calls: impl Fn() -> Vec<String>,
+        call: &str,
+    ) {
+        for _ in 0..200 {
+            h.run_steps(2);
+            if calls().iter().any(|c| c == call) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the source was never asked `{call}`: {:?}", calls());
+    }
+
+    /// Runs frames with a little time between them, so a read on a thread of its own lands.
+    fn settle(h: &mut Harness<'static, App>) {
+        for _ in 0..20 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn a_check_that_answers_says_nothing_went_wrong() {
         let exec = Arc::new(Recording::default());
@@ -1999,7 +2302,7 @@ mod tests {
     }
 
     /// The page after a check found 0.3.0, with `parts` as its source.
-    fn checked_page(parts: Arc<dyn Parts>) -> Versions {
+    fn checked_page(parts: Arc<dyn Parts + Send + Sync>) -> Versions {
         Versions::with(State {
             shipped: Fetch::Ready(Shipped {
                 raul: "0.5.0".into(),
@@ -2030,8 +2333,386 @@ mod tests {
             "the engine's update is named"
         );
         h.get_by_label("Update to 0.25.0").click();
-        h.run_steps(4);
+        wait_for_part_call(&mut h, || fake.calls(), "update-engine 0.25.0");
         assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
+    }
+
+    /// A source whose change takes a moment, so a test sees the page while it runs.
+    struct Slow {
+        wait: Duration,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl Slow {
+        /// A source whose changes take `wait`.
+        fn new(wait: Duration) -> Slow {
+            Slow {
+                wait,
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+
+        /// The calls made so far.
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+
+        /// Notes the call and takes the time a real `raul` run would.
+        fn record(&self, call: String) {
+            self.calls.lock().unwrap().push(call);
+            std::thread::sleep(self.wait);
+        }
+    }
+
+    impl Parts for Slow {
+        fn read(&self) -> Result<PartsReport, String> {
+            Ok(demo_report())
+        }
+
+        fn update_engine(&self, to: &str) -> Result<(), String> {
+            self.record(format!("update-engine {to}"));
+            Ok(())
+        }
+
+        fn use_build(&self, version: &str) -> Result<(), String> {
+            self.record(format!("use-build {version}"));
+            Ok(())
+        }
+
+        fn remove_build(&self, version: &str) -> Result<(), String> {
+            self.record(format!("remove-build {version}"));
+            Ok(())
+        }
+
+        fn update_loot(&self) -> Result<(), String> {
+            self.record("update-loot".to_owned());
+            Ok(())
+        }
+    }
+
+    /// A source whose first read fails and whose later reads answer the demo's report: a read that can be tried again.
+    #[derive(Default)]
+    struct OnceBroken {
+        reads: Mutex<usize>,
+    }
+
+    impl Parts for OnceBroken {
+        fn read(&self) -> Result<PartsReport, String> {
+            let mut reads = self.reads.lock().unwrap();
+            *reads += 1;
+            if *reads == 1 {
+                Err("The engine could not be read.".to_owned())
+            } else {
+                Ok(demo_report())
+            }
+        }
+
+        fn update_engine(&self, _to: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn use_build(&self, _version: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn remove_build(&self, _version: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn update_loot(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_change_to_a_part_runs_on_its_own_thread_and_the_page_shows_it() {
+        let slow = Arc::new(Slow::new(Duration::from_millis(300)));
+        let mut h = page_harness(checked_page(slow.clone()));
+        h.run_steps(4);
+        h.get_by_label(&UPDATE_TO.replace("{version}", "0.25.0"))
+            .click();
+        // The window answers at once: the change runs beside it, and a banner says what it does.
+        h.run_steps(2);
+        assert!(
+            h.query_by_label_contains(&ENGINE_UPDATING.replace("{version}", "0.25.0"))
+                .is_some(),
+            "the engine update is under way and the page keeps drawing"
+        );
+        assert!(
+            h.query_by_label_contains(STATE_ENGINE).is_some(),
+            "the status bar says the engine updates"
+        );
+        wait_for_part_call(&mut h, || slow.calls(), "update-engine 0.25.0");
+    }
+
+    #[test]
+    fn the_loot_rules_show_their_progress_and_the_page_reads_them_again() {
+        let slow = Arc::new(Slow::new(Duration::from_millis(300)));
+        let mut h = page_harness(checked_page(slow.clone()));
+        h.run_steps(4);
+        h.get_by_label(UPDATE_LOOT).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(LOOT_UPDATING).is_some(),
+            "the rules card says the rules update while they do"
+        );
+        wait_for_part_call(&mut h, || slow.calls(), "update-loot");
+        wait_for_label(&mut h, &LOOT_UPDATED.replace("{days}", "2"));
+        assert!(
+            h.query_by_label(LOOT_UPDATING).is_none(),
+            "the answer landed and the card says how old the rules are"
+        );
+    }
+
+    #[test]
+    fn a_read_that_failed_says_why_and_can_be_tried_again() {
+        let broken = Arc::new(OnceBroken::default());
+        let mut h = page_harness(checked_page(broken.clone()));
+        h.run_steps(4);
+        assert!(
+            h.query_by_label("The engine could not be read.").is_some(),
+            "the row says why the parts are not there"
+        );
+        assert!(
+            h.query_by_label(TRY_AGAIN).is_some(),
+            "a read that failed can be tried again, so it is not for good"
+        );
+        h.get_by_label(TRY_AGAIN).click();
+        wait_for_label(&mut h, SECTION_BUILDS);
+        assert!(
+            h.query_by_label(SECTION_BUILDS).is_some(),
+            "the builds are back, and so are the rules: the failed read hid them"
+        );
+    }
+
+    #[test]
+    fn a_page_shown_again_after_a_failed_read_reads_the_parts_again() {
+        // A read that failed is not for good: coming back to the page reads the parts again, without a press,
+        // but a failure on screen is not read on every frame.
+        // The page was drawn on frame 0; frame 1 is the next one, so the page was not away.
+        let mut page = Versions {
+            parts: Fetch::Failed("The engine could not be read.".to_owned()),
+            last_frame: Some(0),
+            ..Versions::default()
+        };
+        page.first_look(1);
+        assert!(
+            page.reading.is_none(),
+            "a failure on screen is not read again on every frame"
+        );
+        // Frame 5 is at least one frame after frame 3 was the last: the page was away and is shown anew.
+        page.last_frame = Some(3);
+        page.first_look(5);
+        assert!(
+            page.reading.is_some(),
+            "coming back to the page reads the parts again, without a press"
+        );
+        assert!(
+            !matches!(page.parts, Fetch::Idle),
+            "the failed parts stay shown until the new read lands"
+        );
+    }
+
+    #[test]
+    fn a_restart_that_did_not_work_says_so_instead_of_nothing() {
+        let mut page = checked_page(Arc::new(Unavailable));
+        page.state.apply = Apply::Installed("0.6.0".into());
+        page.restart_error = Some("could not start /opt/raul/raul: no such file".to_owned());
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(RESTART_FAILED.what).is_some(),
+            "a press on Restart that did not work is not silent"
+        );
+        assert!(
+            h.query_by_label_contains("no such file").is_some(),
+            "the page says why"
+        );
+        assert!(
+            h.query_by_label(RESTART).is_some(),
+            "the press can be taken again"
+        );
+    }
+
+    #[test]
+    fn a_check_that_failed_stamps_no_time_and_says_it_did_not_finish() {
+        let mut page = checked_page(Arc::new(FakeParts::demo()));
+        page.checked_at = None;
+        page.take_update(&Err("the release list could not be read".to_owned()));
+        assert_eq!(
+            page.checked_at, None,
+            "a check that failed found nothing, so nothing is stamped"
+        );
+        assert_eq!(
+            page.header_words(),
+            vec![(STATE_FAILED.to_owned(), Some(Tone::Warn))],
+            "the header says the check did not finish, and keeps no time"
+        );
+        // A check that answered stamps the time again.
+        page.take_update(&Ok(Output {
+            code: Some(0),
+            stdout: r#"{"current":"0.5.0","newer":null}"#.to_owned(),
+            stderr: String::new(),
+        }));
+        assert!(page.checked_at.is_some(), "an answer is stamped");
+        assert_eq!(page.header_words()[0].0, STATE_NEWEST);
+    }
+
+    /// A check that fails after one that answered shows no time: the old check's age is not the failure's.
+    #[test]
+    fn a_check_that_failed_drops_the_time_of_the_check_before() {
+        let mut page = checked_page(Arc::new(FakeParts::demo()));
+        page.checked_at = Some(Instant::now());
+        let app = App::fixture(
+            Fixture::new("parts", page),
+            Jobs::new(Arc::new(Recording::failing())).scripted(&["update-check", "update-status"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1100.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(
+            h.query_all_by_label(CHECKED_NOW).next().is_some(),
+            "the header says when the check answered"
+        );
+        h.get_by_label(CHECK_AGAIN).click();
+        wait_for_label(&mut h, UPDATE_FAILED.what);
+        h.run_steps(4);
+        assert!(h.query_all_by_label(STATE_FAILED).next().is_some());
+        assert!(
+            h.query_all_by_label(CHECKED_NOW).next().is_none(),
+            "no time of an earlier check beside the failure"
+        );
+    }
+
+    /// A source whose first read never answers in a test's time; the later ones answer the demo's report.
+    #[derive(Default)]
+    struct HangsOnce {
+        reads: Mutex<usize>,
+    }
+
+    impl Parts for HangsOnce {
+        fn read(&self) -> Result<PartsReport, String> {
+            let first = {
+                let mut reads = self.reads.lock().unwrap();
+                *reads += 1;
+                *reads == 1
+            };
+            if first {
+                std::thread::sleep(Duration::from_mins(2));
+            }
+            Ok(demo_report())
+        }
+
+        fn update_engine(&self, _to: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn use_build(&self, _version: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn remove_build(&self, _version: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn update_loot(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_read_that_hangs_ends_with_a_message_and_can_be_tried_again() {
+        let mut page = checked_page(Arc::new(Unavailable));
+        page.source = PartsSource::new(Arc::new(HangsOnce::default()));
+        page.parts = Fetch::Idle;
+        page.limits.read = Duration::from_millis(500);
+        let mut h = page_harness(page);
+        wait_for_label(&mut h, READ_STOPPED);
+        assert!(
+            h.query_by_label_contains(READ_STOPPED).is_some(),
+            "the page says the read stopped"
+        );
+        h.get_by_label(TRY_AGAIN).click();
+        wait_for_label(&mut h, SECTION_BUILDS);
+        assert!(
+            h.query_by_label(SECTION_BUILDS).is_some(),
+            "the next read answers and the parts show"
+        );
+    }
+
+    #[test]
+    fn a_change_that_hangs_gives_the_buttons_back() {
+        let slow = Arc::new(Slow::new(Duration::from_mins(2)));
+        let mut page = checked_page(slow.clone());
+        page.limits.change = Duration::from_secs(1);
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        h.get_by_label(UPDATE_LOOT).click();
+        h.run_steps(2);
+        assert!(
+            h.get_by_label(UPDATE_ALL).accesskit_node().is_disabled(),
+            "the primary action waits while the change runs"
+        );
+        wait_for_label(&mut h, READ_STOPPED);
+        h.run_steps(2);
+        assert!(
+            h.query_by_label_contains(READ_STOPPED).is_some(),
+            "the page says the wait ended"
+        );
+        assert!(
+            h.query_by_label(LOOT_UPDATING).is_none(),
+            "nothing is shown as under way"
+        );
+        assert!(
+            !h.get_by_label(UPDATE_ALL).accesskit_node().is_disabled(),
+            "the primary action can be pressed again"
+        );
+        assert!(
+            !h.get_by_label(TRY_AGAIN).accesskit_node().is_disabled(),
+            "the parts can be read again"
+        );
+    }
+
+    #[test]
+    fn the_primary_action_waits_until_a_press_can_do_something() {
+        let found = || State {
+            shipped: Fetch::Ready(Shipped {
+                raul: "0.5.0".into(),
+            }),
+            update: Update::Checked {
+                raul: "0.5.0".into(),
+                newer: Some(Release {
+                    version: "0.6.0".into(),
+                    url: "u".into(),
+                }),
+            },
+            // The status is not read yet: no step runs, so a press would do nothing for the Toolbox.
+            ..State::default()
+        };
+        let current: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::new(Ok(PartsReport {
+            engine: EnginePart {
+                update_to: None,
+                ..demo_report().engine
+            },
+            notes: Vec::new(),
+            ..demo_report()
+        })));
+        let unread = Versions::with(found()).with_parts(current);
+        assert_eq!(
+            unread.primary(),
+            None,
+            "no button that does nothing until the status is read"
+        );
+        // The engine update alone is something a press does, so it is still offered.
+        let engine = Versions::with(found()).with_parts(Arc::new(FakeParts::demo()));
+        assert_eq!(
+            engine.primary().map(|(label, _)| label).as_deref(),
+            Some(UPDATE_ALL)
+        );
     }
 
     #[test]
@@ -2060,9 +2741,11 @@ mod tests {
         h.get_by_label(SECTION_BUILDS).click();
         h.run_steps(4);
         h.get_by_label(USE_BUILD).click();
-        h.run_steps(4);
+        wait_for_part_call(&mut h, || fake.calls(), "use-build 0.23.0");
+        // The answer lands, and the page reads the parts again before the next press.
+        settle(&mut h);
         h.get_by_label(UPDATE_LOOT).click();
-        h.run_steps(4);
+        wait_for_part_call(&mut h, || fake.calls(), "update-loot");
         assert_eq!(fake.calls(), ["use-build 0.23.0", "update-loot"]);
     }
 
@@ -2150,7 +2833,7 @@ mod tests {
 
     #[test]
     fn the_available_line_names_what_is_ready_and_nothing_while_it_runs() {
-        let demo: Arc<dyn Parts> = Arc::new(FakeParts::demo());
+        let demo: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::demo());
         let mut page = checked_page(demo.clone());
         assert_eq!(
             page.available_line().as_deref(),
@@ -2185,7 +2868,7 @@ mod tests {
 
     #[test]
     fn the_primary_action_is_update_all_then_restart_only_when_nothing_else_is_due() {
-        let demo: Arc<dyn Parts> = Arc::new(FakeParts::demo());
+        let demo: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::demo());
         let mut page = checked_page(demo.clone());
         assert_eq!(
             page.primary().map(|(label, _)| label).as_deref(),
@@ -2285,6 +2968,166 @@ mod tests {
         h.get_by_label(SECTION_BUILDS).click();
         h.run_steps(4);
         assert!(h.query_by_label(BUILDS_NOTE).is_none());
+    }
+
+    #[test]
+    fn a_banner_takes_only_the_room_of_its_words() {
+        let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
+        h.run_steps(4);
+        let words = h
+            .get_by_label("Raul's Toolbox 0.6.0 and engine 0.25.0 are ready")
+            .rect();
+        let next = h.get_by_label(SECTION_TOOLBOX).rect();
+        assert!(
+            next.top() - words.bottom() < 80.0,
+            "the Toolbox card follows the banner: {words:?} then {next:?}"
+        );
+    }
+
+    #[test]
+    fn a_banners_words_stop_before_its_trailing_button_in_a_narrow_window() {
+        let title = "A synthetic title long enough to reach the right end of a narrow banner";
+        let sub = "A synthetic second line that is long enough to reach the right end of it too";
+        let mut h = Harness::builder()
+            .with_size([420.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                let t = crate::theme::DARK;
+                banner(ui, &t, Mark::Info, title, Some(sub), None, |ui| {
+                    let _ = widgets::small_button(ui, ButtonKind::Secondary, "Open the list");
+                });
+            });
+        h.run();
+        let button = h.get_by_label("Open the list").rect();
+        for words in [title, sub] {
+            let words = h.get_by_label(words).rect();
+            assert!(
+                words.right() <= button.left(),
+                "the words {words:?} run under the button {button:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_section_count_keeps_clear_of_its_title_and_fold_button_in_a_narrow_card() {
+        use crate::widgets::sizes;
+        let count = LOOT_UPDATED.replace("{days}", "12");
+        let header = Arc::new(Mutex::new(egui::Rect::NOTHING));
+        let mut h = {
+            let (count, header) = (count.clone(), header.clone());
+            Harness::builder()
+                .with_size([340.0, 100.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    *header.lock().unwrap() =
+                        section_with(ui, SECTION_LOOT, Some(false), &count).rect;
+                })
+        };
+        h.run();
+        let header = *header.lock().unwrap();
+        let font = egui::FontId::new(
+            sizes::SECTION_TITLE_SIZE,
+            egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
+        );
+        let title = h.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(SECTION_LOOT.to_uppercase(), font, egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        let title_end = header.left()
+            + sizes::SECTION_PADDING_LEFT
+            + sizes::SECTION_BAR_WIDTH
+            + sizes::SECTION_BAR_GAP
+            + title;
+        let words = h.get_by_label(&count).rect();
+        assert!(
+            words.left() >= title_end,
+            "the count {words:?} runs into the title, which ends at {title_end}"
+        );
+        assert!(
+            words.right() <= header.right() - sizes::SECTION_PADDING - sizes::FOLD_SIZE,
+            "the count {words:?} runs into the fold button of {header:?}"
+        );
+    }
+
+    #[test]
+    fn update_all_with_only_the_engine_out_starts_the_engine_update() {
+        let fake = Arc::new(FakeParts::demo());
+        let mut page = checked_page(fake.clone());
+        page.state.update = Update::Checked {
+            raul: "0.5.0".into(),
+            newer: None,
+        };
+        assert_eq!(page.state.next_step(), None, "the Toolbox has no step");
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        h.get_by_label(UPDATE_ALL).click();
+        wait_for_part_call(&mut h, || fake.calls(), "update-engine 0.25.0");
+        assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
+    }
+
+    /// Whether the one button labelled `label` cannot be pressed.
+    fn disabled(h: &Harness<'static, App>, label: &str) -> bool {
+        h.get_by_label(label).accesskit_node().is_disabled()
+    }
+
+    /// Runs frames until no progress bar is left on screen: the change has answered.
+    fn wait_for_the_change_to_end(h: &mut Harness<'static, App>) {
+        for _ in 0..200 {
+            h.run_steps(2);
+            if h.query_by_role(egui::accesskit::Role::ProgressIndicator)
+                .is_none()
+            {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the change never ended");
+    }
+
+    #[test]
+    fn a_slow_use_of_a_build_shows_it_runs_and_takes_no_second_press() {
+        let slow = Arc::new(Slow::new(Duration::from_millis(500)));
+        let mut h = page_harness(checked_page(slow.clone()));
+        h.run_steps(4);
+        h.get_by_label(SECTION_BUILDS).click();
+        h.run_steps(4);
+        assert!(!disabled(&h, USE_BUILD));
+        h.get_by_label(USE_BUILD).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_role(egui::accesskit::Role::ProgressIndicator)
+                .is_some(),
+            "the build's row shows the change runs"
+        );
+        let engine = UPDATE_TO.replace("{version}", "0.25.0");
+        for label in [USE_BUILD, REMOVE_BUILD, UPDATE_LOOT, UPDATE_ALL, &engine] {
+            assert!(disabled(&h, label), "{label} waits for the change");
+        }
+        h.get_by_label(USE_BUILD).click();
+        h.get_by_label(REMOVE_BUILD).click();
+        h.run_steps(2);
+        wait_for_the_change_to_end(&mut h);
+        assert_eq!(slow.calls(), ["use-build 0.23.0"], "one press, one call");
+        assert!(!disabled(&h, USE_BUILD), "the answer landed");
+    }
+
+    #[test]
+    fn a_slow_removal_of_a_build_shows_it_runs() {
+        let slow = Arc::new(Slow::new(Duration::from_millis(500)));
+        let mut h = page_harness(checked_page(slow.clone()));
+        h.run_steps(4);
+        h.get_by_label(SECTION_BUILDS).click();
+        h.run_steps(4);
+        h.get_by_label(REMOVE_BUILD).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_role(egui::accesskit::Role::ProgressIndicator)
+                .is_some()
+        );
+        assert!(disabled(&h, REMOVE_BUILD));
+        wait_for_the_change_to_end(&mut h);
+        assert_eq!(slow.calls(), ["remove-build 0.23.0"]);
     }
 
     #[test]

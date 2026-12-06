@@ -126,6 +126,11 @@ impl Unsaved {
         std::mem::take(&mut self.requests)
     }
 
+    /// Whether the dialog asked for something the shell has not started yet.
+    pub fn has_requests(&self) -> bool {
+        !self.requests.is_empty()
+    }
+
     /// Whether the dialog is open.
     pub fn dialog_open(&self) -> bool {
         self.step.is_some()
@@ -322,8 +327,13 @@ pub fn bar(
                 .response
         })
         .inner;
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(id, response.rect.width()));
+    let drawn = response.rect.width();
+    ui.ctx().data_mut(|d| d.insert_temp(id, drawn));
+    if (drawn - width).abs() > 0.5 {
+        // The bar was placed with the width of the frame before: draw that frame again, so it sits where it belongs
+        // the moment it first shows or the window is resized, not once the person moves the mouse.
+        ui.ctx().request_repaint();
+    }
 }
 
 /// Draws the dialog while it is open, over everything else: the list of changes or the name of a new version.
@@ -394,7 +404,8 @@ pub fn dialog(ctx: &egui::Context, t: &Tokens, unsaved: Option<&mut Unsaved>) {
         Some(Act::Discard) if u.real => u.ask(Request::Discard),
         Some(Act::SaveCurrent) if u.real => u.ask(Request::SaveCurrent),
         Some(Act::Create) if u.real => {
-            let name = u.version_name.clone();
+            // The command gets the name as it is meant, without the spaces a field leaves at either end.
+            let name = u.version_name.trim().to_owned();
             u.ask(Request::Create(name));
         }
         Some(Act::Discard) => u.discard(),
@@ -667,5 +678,84 @@ mod tests {
         assert!(h.query_by_label(NAME_TEXT_FIRST).is_some());
         let stays = "stays as it was";
         assert!(h.query_all_by_label_contains(stays).next().is_none());
+    }
+
+    #[test]
+    fn a_version_created_from_the_dialog_is_asked_for_by_its_trimmed_name() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let mut unsaved = state();
+        // The Profile's own versions are read from `raul versions`, so the dialog asks the shell for the change.
+        unsaved.real = true;
+        unsaved.open_name("  Without flora  ");
+        let kept = Rc::new(RefCell::new(unsaved));
+        let drawn = Rc::clone(&kept);
+        let mut h = Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut drawn.borrow_mut()));
+            });
+        h.run();
+        h.get_by_label(CREATE).click();
+        h.run_steps(2);
+        assert_eq!(
+            kept.borrow_mut().take_requests(),
+            vec![Request::Create("Without flora".to_owned())],
+            "the spaces around the name are not part of it"
+        );
+    }
+
+    #[test]
+    fn the_bar_is_placed_with_its_own_width_after_the_frame_it_first_shows() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let mut unsaved = state();
+        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 700.0));
+        // Building the harness runs frames until nothing asks for another, so the bar is held back until after that:
+        // the first step below is then the frame it first shows.
+        let shown = Rc::new(Cell::new(false));
+        let gate = Rc::clone(&shown);
+        let mut h = Harness::builder()
+            .with_size([900.0, 700.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                bar(
+                    ui,
+                    area,
+                    &crate::theme::DARK,
+                    None,
+                    gate.get().then_some(&mut unsaved),
+                    View::Page(PageId::Lod),
+                );
+            });
+        assert!(
+            h.query_by_label(NOTE).is_none(),
+            "the bar has not shown yet"
+        );
+        shown.set(true);
+        h.run_steps(1);
+        let first = h.get_by_label(NOTE).rect().left();
+        h.run_steps(1);
+        let second = h.get_by_label(NOTE).rect().left();
+        assert!(
+            (first - second).abs() > 0.5,
+            "the first frame places the bar with the width it guesses ({first} then {second})"
+        );
+        // The bar's edges are its margins around the note and the button (18 left, 6 right).
+        let left = second - 18.0;
+        let right = h.get_by_label(VIEW).rect().right() + 6.0;
+        assert!(
+            (f32::midpoint(left, right) - area.center().x).abs() <= 1.0,
+            "with no action bar the bar is centred by its own width ({left} to {right})"
+        );
+        h.run_steps(1);
+        let third = h.get_by_label(NOTE).rect().left();
+        assert!(
+            (second - third).abs() <= 0.5,
+            "the bar stays where it belongs once its width is known ({second} then {third})"
+        );
     }
 }
