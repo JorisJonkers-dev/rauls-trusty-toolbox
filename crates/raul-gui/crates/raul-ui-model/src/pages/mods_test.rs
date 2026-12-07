@@ -38,8 +38,9 @@ pub struct Progress {
     pub total: u32,
     /// Minutes since the run started.
     pub minutes: u32,
-    /// Hitches so far.
-    pub hitches: u32,
+    /// Hitches so far, `None` until the run counted one: the facts line says nothing about them then, rather than
+    /// claiming there were none.
+    pub hitches: Option<u32>,
 }
 
 impl Progress {
@@ -57,13 +58,16 @@ impl Progress {
         format!("Loading cells · {} of {}", self.place, self.total)
     }
 
-    /// The facts line: "6 of 61 min · crashes 0 · hitches 0".
+    /// The facts line: "6 of 61 min · crashes 0 · hitches 2", and without the hitches while the run has not
+    /// counted any.
     pub fn facts_line(&self) -> String {
+        let hitches = self
+            .hitches
+            .map_or_else(String::new, |h| format!(" · hitches {h}"));
         format!(
-            "{} of {} min · crashes 0 · hitches {}",
+            "{} of {} min · crashes 0{hitches}",
             self.minutes,
-            estimate_minutes(self.total),
-            self.hitches
+            estimate_minutes(self.total)
         )
     }
 }
@@ -294,17 +298,26 @@ impl State {
             place: 1,
             total,
             minutes: 0,
-            hitches: 0,
+            hitches: None,
         });
         true
     }
 
-    /// Moves the running test on.
+    /// Moves the running test on, with the hitches it has counted so far.
     pub fn advance(&mut self, place: u32, minutes: u32, hitches: u32) {
         if let Some(p) = &mut self.running {
             p.place = place.min(p.total);
             p.minutes = minutes;
-            p.hitches = hitches;
+            p.hitches = Some(hitches);
+        }
+    }
+
+    /// Moves the running test on where the run reports its place and the time but no hitch count: what was counted
+    /// before stays, and a run that counted none keeps saying nothing about them.
+    pub fn advance_place(&mut self, place: u32, minutes: u32) {
+        if let Some(p) = &mut self.running {
+            p.place = place.min(p.total);
+            p.minutes = minutes;
         }
     }
 
@@ -459,6 +472,26 @@ mod tests {
         assert!((p.fraction() - 22.0 / 122.0).abs() < 1e-6);
         s.advance(500, 7, 1);
         assert_eq!(s.running.unwrap().place, 122);
+    }
+
+    #[test]
+    fn a_run_that_counted_no_hitches_says_nothing_about_them() {
+        // The engine reports the place and the time of a run, not its hitches: the facts line must not claim there
+        // were none.
+        let mut s = State::default();
+        s.start(80);
+        s.advance_place(23, 12);
+        assert_eq!(
+            s.running.unwrap().facts_line(),
+            "12 of 40 min · crashes 0",
+            "no hitch count, so no claim"
+        );
+        // What a run counted stays when a later report carries no count.
+        s.advance(24, 13, 2);
+        s.advance_place(25, 13);
+        let p = s.running.unwrap();
+        assert_eq!(p.facts_line(), "13 of 40 min · crashes 0 · hitches 2");
+        assert_eq!(p.place, 25);
     }
 
     #[test]

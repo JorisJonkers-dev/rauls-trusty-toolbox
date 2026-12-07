@@ -150,6 +150,9 @@ pub struct Doctor {
     profile: Option<String>,
     /// The header parts, refreshed every frame: the summary and the muted rest.
     shown: [String; 2],
+    /// The items whose fact nobody has read: their row says "Not checked" after a run too, and their counts stay out
+    /// of the header, instead of a healthy default being reported as a result.
+    unknown: Vec<CheckId>,
 }
 
 impl Doctor {
@@ -201,7 +204,7 @@ impl Doctor {
         let Some(done) = &self.done else {
             return (STATE_NOT_RUN.to_owned(), String::new());
         };
-        let (fails, warns) = counts(&listed(&done.found.setup));
+        let (fails, warns) = counts(&self.known_items(&done.found));
         let mut parts = Vec::new();
         if fails > 0 {
             parts.push(if fails == 1 {
@@ -218,7 +221,12 @@ impl Doctor {
             });
         }
         if parts.is_empty() {
-            parts.push(STATE_ALL_GOOD.to_owned());
+            // With items nobody read, "All good" would speak for them.
+            parts.push(if self.unknown.is_empty() {
+                STATE_ALL_GOOD.to_owned()
+            } else {
+                NOT_CHECKED.to_owned()
+            });
         }
         let ran = STATE_RAN.replace(
             "{ago}",
@@ -231,8 +239,18 @@ impl Doctor {
         self.profile.as_deref().unwrap_or(DEFAULT_PROFILE)
     }
 
+    /// The items whose facts the window has: what the header and the sidebar count.
+    fn known_items(&self, found: &Findings) -> Vec<Check> {
+        listed(&found.setup)
+            .into_iter()
+            .filter(|c| !self.unknown.contains(&c.id))
+            .collect()
+    }
+
     /// Starts a run: the facts the window has, and the Doctor job when there is an Instance to read.
     fn run(&mut self, cx: &mut PageCx<'_>) {
+        // What nobody in the window can read, this run: those items say "Not checked" rather than a healthy default.
+        self.unknown = unknown_items(cx);
         let mut run = Running {
             job: None,
             found: None,
@@ -264,6 +282,8 @@ impl Doctor {
     /// Takes the Doctor job's answer, and steps the reveal.
     fn advance(&mut self, cx: &mut PageCx<'_>) {
         for ((), result) in self.pending.finished(cx.jobs) {
+            // The report fills the load order; the other items stay unknown where nobody read them.
+            self.unknown = unknown_items(cx);
             let Some(run) = &mut self.running else {
                 continue;
             };
@@ -307,8 +327,28 @@ impl Doctor {
     }
 }
 
-/// The facts the window knows without asking: the game folder the top bar shows.
+/// The facts the window knows without asking: the game folder and the engine version the top bar shows, and the mod
+/// list and stability record that the Mods page and Home share. The rest of `SetupState` is left alone rather than
+/// reported, because its defaults read as a healthy setup.
 fn known_facts(cx: &PageCx<'_>, note: Option<String>) -> Findings {
+    let setup = cx.shell.mod_setup.as_ref();
+    let ttw = setup.map_or(TtwState::NotUsed, |s| {
+        let added = s
+            .mods
+            .iter()
+            .any(|(name, on)| *on && name == raul_ui_model::pages::home::TTW_MOD);
+        if added {
+            TtwState::Added
+        } else if s.ttw {
+            TtwState::NotAdded
+        } else {
+            TtwState::NotUsed
+        }
+    });
+    // The stability record is Home's; the setup it is about is the Mods page's. Both are needed to say "Tested stable".
+    let stable = setup
+        .zip(cx.shell.stability.as_ref())
+        .is_some_and(|(s, record)| record.is_known_stable(&raul_core::stability::signature(s)));
     Findings {
         setup: SetupState {
             game: if cx.shell.new_vegas.is_some() {
@@ -316,10 +356,37 @@ fn known_facts(cx: &PageCx<'_>, note: Option<String>) -> Findings {
             } else {
                 GameState::NotFound
             },
+            engine_version: cx.shell.engine_version.clone(),
+            ttw,
+            stable,
             ..SetupState::default()
         },
         note,
     }
+}
+
+/// The items whose fact nobody in the window has read: the pages that own them read it, not the Doctor. Their row
+/// says "Not checked" and they stay out of the header's counts, so a default is never shown as a result.
+fn unknown_items(cx: &PageCx<'_>) -> Vec<CheckId> {
+    let mut out = vec![
+        CheckId::Storage,
+        CheckId::Update,
+        CheckId::Mods,
+        CheckId::Lod,
+        CheckId::GameFiles,
+        CheckId::PluginCount,
+    ];
+    if cx.shell.engine_version.is_none() {
+        out.push(CheckId::Engine);
+    }
+    // Without the Mods page's list there is no setup to call tested or untested, and no TTW fact either.
+    if cx.shell.mod_setup.is_none() {
+        out.push(CheckId::Ttw);
+    }
+    if cx.shell.mod_setup.is_none() || cx.shell.stability.is_none() {
+        out.push(CheckId::ModSetup);
+    }
+    out
 }
 
 /// Puts what the Doctor's report says into `setup`, by the stable codes of its findings: a plugin whose master is
@@ -474,7 +541,10 @@ impl Page for Doctor {
         }
     }
 
-    fn background(&mut self, _cx: &mut PageCx<'_>) {
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        // The job's answer and the reveal are taken in whatever page is open, so the sidebar badge and the header are
+        // right when the person comes back.
+        self.advance(cx);
         let (summary, ran) = self.summary();
         self.shown = [summary, ran];
     }
@@ -502,13 +572,16 @@ impl Page for Doctor {
             return Some(widgets::Tone::Accent);
         }
         let done = self.done.as_ref()?;
-        let (fails, warns) = counts(&listed(&done.found.setup));
+        let (fails, warns) = counts(&self.known_items(&done.found));
         Some(tone_of(fails, warns))
     }
 
     fn attention(&self) -> Option<Attention> {
         let done = self.done.as_ref()?;
-        let list = checks::checks(&done.found.setup);
+        let list: Vec<Check> = checks::checks(&done.found.setup)
+            .into_iter()
+            .filter(|c| !self.unknown.contains(&c.id))
+            .collect();
         let badge = checks::badges(&list, true)
             .into_iter()
             .find(|b| b.area == Area::Doctor)?;
@@ -537,7 +610,8 @@ impl Page for Doctor {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        self.advance(cx);
+        // The job's answer and the reveal are taken in `background`, so they are right whichever page is open.
+        let unknown = &self.unknown;
         // What the groups show: a finished run, the run that is on its way (items past the reveal are not checked
         // yet), or, before any run, the list as it stands with nothing checked.
         let (found, revealed): (Findings, usize) = match (&self.running, &self.done) {
@@ -572,8 +646,11 @@ impl Page for Doctor {
             section_counted(ui, GROUP_IDS[n], GROUP_TITLES[n], Some(items.len()), |ui| {
                 for (i, check) in items.iter().enumerate() {
                     let position = first + i;
-                    let shown = if position < revealed {
+                    let shown = if position < revealed && !unknown.contains(&check.id) {
                         Shown::Result
+                    } else if position < revealed {
+                        // The run is over but this fact was never read: a result would be a guess.
+                        Shown::Pending(false)
                     } else {
                         Shown::Pending(running && position == revealed)
                     };
@@ -854,7 +931,15 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(15));
         }
         assert!(h.query_by_label(RUN_AGAIN).is_some(), "the run finished");
-        assert_eq!(h.query_all_by_label(NOT_CHECKED).count(), 0);
+        // The facts nobody in the window read say so, instead of a healthy default standing in for them.
+        assert!(
+            h.query_all_by_label(NOT_CHECKED).count() > 0,
+            "the items nobody read say Not checked"
+        );
+        assert!(
+            h.query_all_by_label("0 of 255").next().is_none(),
+            "the plugin count is not reported as 0 of 255"
+        );
         // No Instance folder: the game folder is not set either, so that item fails and says where to fix it.
         assert!(h.query_by_label(NOT_FOUND).is_some());
         assert!(h.query_by_label(FIX_FIND_GAME).is_some());
@@ -1094,6 +1179,51 @@ mod tests {
         assert_eq!(running.query_all_by_label(CHECKING).count(), 1);
         assert_eq!(running.query_all_by_label(NOT_CHECKED).count(), total() - 7);
         assert!(running.query_by_label(CANCEL).is_some());
+    }
+
+    #[test]
+    fn the_facts_the_window_has_are_read_from_it_and_the_rest_say_not_checked() {
+        use raul_core::stability::{Setup, Stability};
+        let tokens = crate::theme::Display::default().tokens();
+        let mut shell = crate::pages::ShellState::default();
+        let mut jobs = Jobs::new(Arc::new(Quiet));
+        shell.new_vegas = Some("/games/nv".to_owned());
+        shell.engine_version = Some("0.24.0".to_owned());
+        // The Mods page read a list with one mod on, and Home has no stability record for it.
+        shell.mod_setup = Some(Setup {
+            mods: vec![("Alpha".to_owned(), true)],
+            plugins: Vec::new(),
+            ttw: false,
+        });
+        shell.stability = Some(Stability::default());
+        let cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut crate::dialog::Dialogs::default(),
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        let found = known_facts(&cx, None);
+        assert_eq!(found.setup.game, GameState::Found);
+        assert_eq!(found.setup.engine_version.as_deref(), Some("0.24.0"));
+        assert!(
+            !found.setup.stable,
+            "a setup with no passed test is not reported as tested stable"
+        );
+        let unknown = unknown_items(&cx);
+        assert!(
+            unknown.contains(&CheckId::PluginCount),
+            "the plugin count is the load order's, not the Doctor's"
+        );
+        assert!(unknown.contains(&CheckId::Lod), "the LOD is its own page's");
+        assert!(
+            !unknown.contains(&CheckId::Engine),
+            "the top bar named the engine version"
+        );
+        assert!(
+            !unknown.contains(&CheckId::ModSetup),
+            "Home's record answers whether the setup was tested"
+        );
     }
 
     #[test]

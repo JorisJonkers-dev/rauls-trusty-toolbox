@@ -195,7 +195,8 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('mlFilt', 'missing')); await pic('collection-plan-to-download'); await click(act('mlFilt', 'all'));
   await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
   await waitText('mods installed', 25000); await w(300); await pic('collection-done');
-  await click(act('mlAsk', '')); await pic('collection-questions'); for (let i = 0; i < 12 && await ev(() => !!U.dlg); i++) { await pg.keyboard.press('Enter'); await w(150); } await click(act('mlDiscard'));
+  /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */
+  await click(act('mlFilt', 'ready')); await pic('collection-questions'); await click(act('mlFilt', 'all')); await click(act('mlDiscard'));
   await click(act('mlFilt', 'missing'));
   const hashed = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus').map(m => [m.id, hash(m.id) % 5]); });
   const good = hashed.find(x => x[1] !== 0)[0], wrongId = hashed.find(x => x[1] === 0)[0];

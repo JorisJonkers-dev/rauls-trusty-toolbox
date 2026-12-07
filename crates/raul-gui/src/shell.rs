@@ -1062,6 +1062,20 @@ impl App {
                 }
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_secs(1));
+            } else if self.shell.starting_game {
+                // `raul run` is on its way: Play would do nothing, so it says it is starting and cannot be pressed
+                // (UI-RULES G3: a press is never a silent no-op).
+                let playing = ui.add_enabled_ui(false, |ui| {
+                    widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Primary,
+                        Some(Icon::Play),
+                        crate::pages::home::PLAY_STARTING,
+                    )
+                });
+                playing
+                    .response
+                    .on_disabled_hover_text(crate::pages::home::LINE_STARTING);
             } else {
                 let mut play = widgets::button_icon(
                     ui,
@@ -1713,6 +1727,12 @@ impl App {
             return None;
         }
         let jobs = self.jobs.table().jobs();
+        // A job on its way out says where the Cancel went: that note is worth more than the line for the work.
+        if jobs.iter().any(|j| matches!(j.state, JobState::Cancelling))
+            && let Some(note) = &self.shell.status
+        {
+            return Some(note.clone());
+        }
         // A LOD build that started but has not reported yet is not in the table; it is named all the same, rather than
         // left as unnamed work or hidden behind another job's line.
         if let Some(id) = self.shell.lod_job

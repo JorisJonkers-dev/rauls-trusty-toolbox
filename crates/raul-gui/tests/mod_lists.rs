@@ -15,6 +15,7 @@ use raul_gui::pages::mod_lists::{ML_ADD_TTW, ML_INSTALL_ONE, ML_SEARCH};
 use raul_gui::shell::App;
 use raul_ui_service::{Exec, InProcessExec};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The archive the bundled list names for one of its Mods.
@@ -32,6 +33,7 @@ impl Fixture {
         BaseBuilder::steam()
             .exe_version([1, 4, 0, 525])
             .write(&f.path("base"));
+        std::fs::write(f.path("masterlist.yaml"), "plugins: []\n").unwrap();
         let instance = f.s("storage/instance");
         f.raul(&["config", "set", "storage.root", &f.s("storage")]);
         f.raul(&["init", "--base", &f.s("base"), "--instance", &instance]);
@@ -62,9 +64,17 @@ impl Fixture {
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
     }
 
-    /// The app on the Collections page.
+    /// The app on the Collections page. The read of the load order after an install asks for the pinned masterlist:
+    /// it stays a command line, which is handed the fixture's masterlist file there, so nothing is fetched.
     fn app(&self) -> Harness<'static, App> {
-        let app = App::new(Jobs::in_context(self.context()));
+        let exec = InProcessExec::with_context(self.context()).with_argument_replaced(
+            "--fetch-masterlist",
+            &["--masterlist", &self.s("masterlist.yaml")],
+        );
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_context(self.context())
+            .scripted(&["sort-preview"]);
+        let app = App::new(jobs);
         let mut h = Harness::builder()
             .with_size([1280.0, 1400.0])
             .build_eframe(|cc| {

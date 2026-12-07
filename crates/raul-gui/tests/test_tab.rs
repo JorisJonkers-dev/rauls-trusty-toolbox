@@ -20,7 +20,7 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_RUNNING, CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES,
-    CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK, RUN_BENCHMARK, TILE_FIRST,
+    CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK, RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -124,6 +124,8 @@ enum Bench {
     Refuse(&'static str),
     /// Waits for the latch (or Cancel), then runs at this frame rate.
     Hold(Arc<AtomicBool>, f64),
+    /// Waits for the latch, deaf to Cancel: the job is still on its way out when a test looks.
+    Deaf(Arc<AtomicBool>, f64),
 }
 
 impl BenchRunner for Bench {
@@ -136,6 +138,12 @@ impl BenchRunner for Bench {
                     if stop() {
                         return Ok(BenchEnd::Stopped);
                     }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                *avg
+            }
+            Bench::Deaf(latch, avg) => {
+                while !latch.load(Ordering::SeqCst) {
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 *avg
@@ -483,6 +491,11 @@ fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed()
         h.query_by_label("Setup changed: Removed Alpha").is_some(),
         "the marker says what changed"
     );
+    // A marker only reacts to the pointer: it does nothing when pressed, so it is no button (A71).
+    assert!(
+        named(&h, egui::accesskit::Role::Button, "Setup changed").is_empty(),
+        "a marker says what changed; it is no button"
+    );
     // Every run is a point that says its numbers; the low is the engine's 1 % low of the worst place.
     let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
     assert_eq!(points.len(), 3, "a point for each run");
@@ -636,6 +649,66 @@ fn cancelling_the_benchmark_keeps_the_last_result_and_adds_no_run() {
         h.query_by_label(&BENCH_DONE.replace("{fps}", "58"))
             .is_none()
     );
+}
+
+#[test]
+fn cancel_puts_the_benchmark_card_back_at_once_while_the_job_is_still_on_its_way() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Deaf(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    h.run_steps(6);
+    assert!(
+        h.query_by_label(BENCHMARK_RUNNING).is_some(),
+        "the run shows its progress"
+    );
+    h.get_by_label(CANCEL_RUN).click();
+    h.run_steps(2);
+    // The job is still on its way out, and the card no longer counts its seconds (A61).
+    assert!(
+        h.query_by_label(BENCHMARK_RUNNING).is_none(),
+        "the card goes back to its last result when Cancel is pressed"
+    );
+    assert!(
+        h.query_by_label(RUN_BENCHMARK).is_some(),
+        "Run is offered again"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    assert!(
+        h.query_by_label(NO_BENCHMARK).is_some(),
+        "a cancelled run is not a result"
+    );
+}
+
+#[test]
+fn the_status_line_says_where_the_cancel_went_instead_of_the_generic_working() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Deaf(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    h.run_steps(6);
+    // The footer names the running job (B15): its phase and how far it is.
+    let job_line = "benchmark · 0 %";
+    assert!(
+        h.query_by_label(job_line).is_some(),
+        "a job in flight is named in the footer"
+    );
+    h.get_by_label(CANCEL_RUN).click();
+    h.run_steps(2);
+    // The job is still on its way out, so the footer would keep naming it on its own (A63).
+    assert!(
+        h.query_by_label(STOPPING_BENCH).is_some(),
+        "the status line says where the Cancel went"
+    );
+    assert!(
+        h.query_by_label(job_line).is_none(),
+        "the note outranks the job's line"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
 }
 
 #[test]
@@ -856,6 +929,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
 
 #[test]
 fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
+    use raul_gui::pages::mods_test::CANCELLED;
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
     let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
@@ -865,6 +939,15 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     settle(&mut h);
     assert!(h.query_by_label(PASSED).is_none() && h.query_by_label(CRASHED).is_none());
     assert!(!is_disabled(&h, RUN_STABILITY), "Run can be pressed again");
+    // The log ends the run it started: a start never stands without an end (A68).
+    h.get_by_label_contains("Full log · ").click();
+    h.run_steps(4);
+    h.get_by_label("All").click();
+    h.run_steps(3);
+    assert!(
+        h.query_by_label_contains(CANCELLED).is_some(),
+        "the log says the run was cancelled"
+    );
     latch.store(true, Ordering::SeqCst);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
