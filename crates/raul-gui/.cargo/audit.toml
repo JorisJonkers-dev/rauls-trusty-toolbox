@@ -1,0 +1,5 @@
+# serde_json RUSTSEC-2026-0649 and -0650 (RawValue): the raw_value feature is off and nothing deserializes RawValue.
+# The fix (1.0.157) was published on 2026-12-07 and is held back by the 7-day publish age; bump to it and drop these
+# from 2026-12-14 (also in deny.toml).
+[advisories]
+ignore = ["RUSTSEC-2026-0649", "RUSTSEC-2026-0650"]
