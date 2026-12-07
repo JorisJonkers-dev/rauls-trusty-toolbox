@@ -690,20 +690,22 @@ fn the_status_line_says_where_the_cancel_went_instead_of_the_generic_working() {
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
+    // The footer names the running job (B15): its phase and how far it is.
+    let job_line = "benchmark · 0 %";
     assert!(
-        h.query_by_label(msg::WORKING).is_some(),
-        "a job in flight says Working"
+        h.query_by_label(job_line).is_some(),
+        "a job in flight is named in the footer"
     );
     h.get_by_label(CANCEL_RUN).click();
     h.run_steps(2);
-    // The job is still on its way out, so the footer would say "Working…" on its own (A63).
+    // The job is still on its way out, so the footer would keep naming it on its own (A63).
     assert!(
         h.query_by_label(STOPPING_BENCH).is_some(),
         "the status line says where the Cancel went"
     );
     assert!(
-        h.query_by_label(msg::WORKING).is_none(),
-        "the note outranks the fallback"
+        h.query_by_label(job_line).is_none(),
+        "the note outranks the job's line"
     );
     latch.store(true, Ordering::SeqCst);
     settle(&mut h);
