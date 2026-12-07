@@ -10,7 +10,10 @@
 //! puts back until the next change.
 
 use super::home::{Mark, mark};
-use super::settings::{Pending, Visits, error_block, failure_of, settle, start, waiting};
+use super::settings::{
+    NO_ANSWER, Pending, READ_TIMEOUT, Visits, error_block, failure_of, read_timed_out, start,
+    waiting,
+};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
@@ -47,6 +50,7 @@ crate::texts!(TEXTS {
     TEXTURE_SET = "Texture size set to {value}.";
     TEXTURE_NOT_SET = "The texture size was not changed";
     STATE_READING = "Reading the LOD settings";
+    STATE_NO_INSTANCE = "No Instance yet";
     STATE_UNREADABLE = "The LOD settings could not be read";
     STATE_SAVING = "Saving";
     NO_INSTANCE = "Choose a storage folder in Settings first; the LOD settings belong to its Instance.";
@@ -66,6 +70,8 @@ crate::texts!(TEXTS {
     MARK_SET = "Changed";
     MARK_SAVING = "Saving";
     MARK_NOT_SAVED = "Not saved";
+    PREFS_NOT_SAVED = "The preference was not saved. The box is ticked for this visit only.";
+    TEXTURE_RUNNING = "The texture size is already being changed.";
     SAVED = "Setting saved.";
     RESTORE = "Restore defaults";
     RESTORE_TITLE = "Restore the default LOD settings?";
@@ -81,6 +87,7 @@ crate::texts!(TEXTS {
     WARN_WORLDS_UNCHECKED = "The worlds could not be checked against the plugins.";
     WARN_PLUGIN_NOT_ACTIVE = "This plugin is not active, so building LOD stops with an error.";
     WARN_NO_OBJECT_LEFT = "Every plugin in Only these plugins is also left out, so no object enters object LOD.";
+    WARN_UNKNOWN = "This setting requires attention.";
     LABEL_WORLDS = opt::WORLDS;
     HELP_WORLDS = opt::WORLDS_HELP;
     LABEL_EXCLUDE_PLUGINS = opt::EXCLUDE_PLUGINS;
@@ -156,6 +163,11 @@ pub struct LodSettings {
     texture: Option<u32>,
     /// Why the last texture size change did not work.
     texture_problem: Option<String>,
+    /// Set when the "I understand" preference could not be written; the box stays ticked for this visit only.
+    prefs_note: bool,
+    /// When the wait for the read of the settings started, so a read that never answers becomes the error state
+    /// instead of an endless spinner.
+    waiting_since: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,17 +217,32 @@ impl LodSettings {
     }
 
     fn load(&mut self, cx: &mut PageCx<'_>, instance: &str) {
-        let first = !self.visits.loaded;
-        self.visits.loaded = true;
+        // No settle: the first frame shows the waiting card and the read lands a frame later, instead of holding
+        // the UI thread for up to 200 ms.
         if self.run(cx, Job::Show, &show_command(instance)) {
             self.state.doc = Fetch::Loading;
-            if first {
-                settle(cx.jobs);
-            }
         }
     }
 
+    /// A read that outlives [`READ_TIMEOUT`] becomes the error state, whose Try again starts a new read; a late
+    /// answer still lands and mends the page. Reports whether the timeout fired just now.
+    fn read_timeout(&mut self, now: std::time::Instant) -> bool {
+        let Some(started) = self.waiting_since else {
+            return false;
+        };
+        if !read_timed_out(started, now) {
+            return false;
+        }
+        self.waiting_since = None;
+        self.state.doc = Fetch::Failed(NO_ANSWER.to_owned());
+        true
+    }
+
     fn save(&mut self, cx: &mut PageCx<'_>, i: usize, instance: &str) {
+        // The shell moved to another Instance: the save would land in the old one, so it does not happen.
+        if cx.shell.instance.as_deref() != Some(instance) {
+            return;
+        }
         let Some(command) = self.state.fields.get(i).map(|f| f.command(instance)) else {
             return;
         };
@@ -229,8 +256,17 @@ impl LodSettings {
     /// Writes the texture size of every level, one command after the other.
     fn set_texture(&mut self, cx: &mut PageCx<'_>, instance: &str, size: u32) {
         if self.texture.is_some() {
+            // Said, not dropped: a change is already running (a click can slip through in the frame it starts).
+            cx.shell.status = Some(TEXTURE_RUNNING.to_owned());
+            // The status bar shows the running job instead while one runs: the toast is what is read then.
+            cx.shell.toast(TEXTURE_RUNNING);
             return;
         }
+        if cx.shell.instance.as_deref() != Some(instance) {
+            return;
+        }
+        // A new attempt starts without the last one's error.
+        self.texture_problem = None;
         self.queue = texture_commands(instance, size).into();
         self.texture = Some(size);
         self.next_texture(cx);
@@ -270,7 +306,11 @@ impl LodSettings {
             let doc = answer(&result);
             match job {
                 Job::Show => match doc {
-                    Ok(d) if d.error.is_none() => self.state.take(d),
+                    Ok(d) if d.error.is_none() => {
+                        self.state.take(d);
+                        // A read that works retires the last texture error: what is on screen is the file again.
+                        self.texture_problem = None;
+                    }
                     Ok(d) => {
                         self.state.doc =
                             Fetch::Failed(d.error.map_or_else(String::new, |e| e.said()));
@@ -279,7 +319,10 @@ impl LodSettings {
                 },
                 Job::Save(i) => match doc {
                     Ok(d) if d.error.is_none() => {
-                        self.state.take(d);
+                        // Only the saved field takes the fresh value: a half-typed draft in another field
+                        // survives the save.
+                        self.state.take_saved(d, i);
+                        self.texture_problem = None;
                         cx.shell.status = Some(SAVED.to_owned());
                     }
                     Ok(d) => {
@@ -358,8 +401,8 @@ impl LodSettings {
         if let Some(path) = cx.jobs.context().settings_file() {
             let mut prefs = raul_core::update::Settings::load(&path);
             prefs.lod_advanced_understood = true;
-            // The box stays ticked for this visit even when the preference cannot be written.
-            let _ = prefs.save(&path);
+            // The box stays ticked for this visit even when the preference cannot be written; the note says so.
+            self.prefs_note = prefs.save(&path).is_err();
         }
     }
 }
@@ -395,12 +438,15 @@ fn default_text(row: &OptionRow) -> String {
     }
 }
 
-fn warning_text(w: &Warning) -> &'static str {
+fn warning_text(w: &Warning) -> String {
     match w.code.as_str() {
-        "unknown_world" => WARN_UNKNOWN_WORLD,
-        "worlds_unchecked" => WARN_WORLDS_UNCHECKED,
-        "plugin_not_active" => WARN_PLUGIN_NOT_ACTIVE,
-        _ => WARN_NO_OBJECT_LEFT,
+        "unknown_world" => WARN_UNKNOWN_WORLD.to_owned(),
+        "worlds_unchecked" => WARN_WORLDS_UNCHECKED.to_owned(),
+        "plugin_not_active" => WARN_PLUGIN_NOT_ACTIVE.to_owned(),
+        "no_object_left" => WARN_NO_OBJECT_LEFT.to_owned(),
+        // A code this build does not know: what the command said about it, never another warning's words.
+        _ if w.what.is_empty() => WARN_UNKNOWN.to_owned(),
+        _ => w.what.clone(),
     }
 }
 
@@ -415,7 +461,14 @@ impl Page for LodSettings {
 
     fn state_line(&self) -> String {
         match &self.state.doc {
-            Fetch::Idle | Fetch::Loading => STATE_READING,
+            Fetch::Idle | Fetch::Loading => {
+                // Without an Instance the body shows the no-Instance card: the header says the same.
+                if self.state.instance.is_none() {
+                    STATE_NO_INSTANCE
+                } else {
+                    STATE_READING
+                }
+            }
             Fetch::Failed(_) => STATE_UNREADABLE,
             Fetch::Ready(_) if self.state.saving() || self.texture.is_some() => STATE_SAVING,
             Fetch::Ready(doc) => {
@@ -451,6 +504,8 @@ impl Page for LodSettings {
         if self.state.can_undo()
             && widgets::bar_button(ui, idle, ButtonKind::Quiet, Some(Icon::Undo), UNDO).clicked()
             && let Some(instance) = self.state.instance.clone()
+            // The shell moved to another Instance: the undo would land in the old one.
+            && cx.shell.instance.as_deref() == Some(instance.as_str())
             && self.run(cx, Job::Undo, &undo_command(&instance))
         {
             self.state.busy = Busy::Undoing;
@@ -473,6 +528,7 @@ impl Page for LodSettings {
                 understood: self.state.understood,
                 ..State::default()
             };
+            self.waiting_since = None;
         }
         let Some(instance) = self.state.instance.clone() else {
             crate::blocks::notice_card(ui, &t, Mark::Info, TITLE, NO_INSTANCE, |ui| {
@@ -486,8 +542,23 @@ impl Page for LodSettings {
             self.load(cx, &instance);
         }
         self.take_answers(cx);
+        if self.state.doc.is_pending() {
+            if self.waiting_since.is_none() {
+                self.waiting_since = Some(std::time::Instant::now());
+            }
+            if self.read_timeout(std::time::Instant::now()) {
+                ui.ctx().request_repaint();
+            } else if let Some(started) = self.waiting_since {
+                ui.ctx()
+                    .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+            }
+        } else {
+            self.waiting_since = None;
+        }
         if cx.dialogs.take_answer(RESTORE_DIALOG) == Some(Answer::Confirmed)
             && self.state.busy == Busy::Idle
+            // The shell moved to another Instance: the reset would land in the old one.
+            && cx.shell.instance.as_deref() == Some(instance.as_str())
             && self.run(cx, Job::Restore, &reset_command(&instance))
         {
             self.state.busy = Busy::Restoring;
@@ -582,6 +653,14 @@ impl LodSettings {
                 if !self.state.understood {
                     ui.label(
                         RichText::new(LOCKED)
+                            .text_style(theme::secondary_style())
+                            .color(t.muted.color()),
+                    );
+                }
+                if self.prefs_note {
+                    // The preference could not be written: said, not dropped (the box is ticked for this visit).
+                    ui.label(
+                        RichText::new(PREFS_NOT_SAVED)
                             .text_style(theme::secondary_style())
                             .color(t.muted.color()),
                     );
@@ -732,7 +811,7 @@ fn warning_line(ui: &mut egui::Ui, t: &Tokens, w: &Warning) {
             mark(ui, t, Mark::Warning, WARNING_WORD);
             let text = match &w.value {
                 Some(v) => format!("{v}: {}", warning_text(w)),
-                None => warning_text(w).to_owned(),
+                None => warning_text(w),
             };
             ui.label(RichText::new(text).color(shell::severity_colour(t, Severity::Warning)));
         });
@@ -851,8 +930,8 @@ fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool
             } else {
                 ""
             };
+            // The field fills the row.
             let mut response = crate::widgets::TextField::new(&mut f.draft, hint)
-                .width(ui.available_width().min(420.0))
                 .enabled(editable && !saving)
                 .show(ui);
             if let Some(id) = label_id {
@@ -1308,5 +1387,312 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn the_header_says_no_instance_when_there_is_none_even_before_the_read() {
+        assert_eq!(
+            LodSettings::with(State::default()).state_line(),
+            STATE_NO_INSTANCE
+        );
+        assert_eq!(
+            LodSettings::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..State::default()
+            })
+            .state_line(),
+            STATE_READING
+        );
+    }
+
+    #[test]
+    fn an_unknown_warning_code_says_what_the_command_said() {
+        let w = |code: &str, what: &str| Warning {
+            code: code.to_owned(),
+            key: "worlds".to_owned(),
+            value: None,
+            what: what.to_owned(),
+        };
+        assert_eq!(warning_text(&w("unknown_world", "x")), WARN_UNKNOWN_WORLD);
+        assert_eq!(
+            warning_text(&w("worlds_unchecked", "x")),
+            WARN_WORLDS_UNCHECKED
+        );
+        assert_eq!(
+            warning_text(&w("plugin_not_active", "x")),
+            WARN_PLUGIN_NOT_ACTIVE
+        );
+        assert_eq!(
+            warning_text(&w("no_object_left", "x")),
+            WARN_NO_OBJECT_LEFT,
+            "the known code keeps its own words"
+        );
+        assert_eq!(
+            warning_text(&w("something_new", "The moon is in the way.")),
+            "The moon is in the way.",
+            "an unknown code says what the command said"
+        );
+        assert_eq!(
+            warning_text(&w("something_new", "")),
+            WARN_UNKNOWN,
+            "an unknown code that said nothing gets the plain words"
+        );
+    }
+
+    /// The page of the test, with a texture error and the document state `ready`.
+    fn with_texture_error(ready: bool) -> LodSettings {
+        LodSettings {
+            texture_problem: Some("The command could not be started.".to_owned()),
+            ..LodSettings::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                doc: if ready {
+                    Fetch::Ready(doc(&[]))
+                } else {
+                    Fetch::Idle
+                },
+                ..State::default()
+            })
+        }
+    }
+
+    #[test]
+    fn the_texture_error_stays_until_something_reads_or_saves() {
+        let scripted = [
+            "lod-settings-show",
+            "lod-settings-set",
+            "lod-settings-unset",
+            "lod-settings-reset",
+            "lod-settings-undo",
+        ];
+        // While nothing new succeeds, the error stays.
+        let mut f = Fixture::new("lod-settings-texture-error", with_texture_error(true));
+        f.shell.instance = Some(INSTANCE.to_owned());
+        let app = App::fixture(
+            f,
+            Jobs::new(Arc::new(Recording::default())).scripted(&scripted),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(TEXTURE_FAILED.what).is_some(),
+            "the error stays while nothing succeeds"
+        );
+
+        // A read that works clears it.
+        let mut f = Fixture::new(
+            "lod-settings-texture-error-cleared",
+            with_texture_error(false),
+        );
+        f.shell.instance = Some(INSTANCE.to_owned());
+        let app = App::fixture(
+            f,
+            Jobs::new(Arc::new(Recording::default())).scripted(&scripted),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        for _ in 0..50 {
+            h.run_steps(2);
+            if h.query_by_label(TEXTURE_TITLE).is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(
+            h.query_by_label(TEXTURE_TITLE).is_some(),
+            "the settings were read"
+        );
+        assert!(
+            h.query_by_label(TEXTURE_FAILED.what).is_none(),
+            "a read that works clears the last texture error"
+        );
+    }
+
+    #[test]
+    fn a_preference_that_could_not_be_saved_says_so() {
+        let mut f = Fixture::new(
+            "lod-settings-prefs-note",
+            LodSettings {
+                prefs_note: true,
+                ..LodSettings::with(State {
+                    advanced_open: true,
+                    understood: true,
+                    ..State::loaded(INSTANCE, doc(&[]))
+                })
+            },
+        );
+        f.shell.instance = Some(INSTANCE.to_owned());
+        let app = App::fixture(
+            f,
+            Jobs::new(Arc::new(Recording::default())).scripted(&[
+                "lod-settings-show",
+                "lod-settings-set",
+                "lod-settings-unset",
+                "lod-settings-reset",
+                "lod-settings-undo",
+            ]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 3200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(PREFS_NOT_SAVED).is_some(),
+            "the preference that could not be saved is noted"
+        );
+    }
+
+    #[test]
+    fn a_save_does_not_start_while_the_shell_moved_to_another_instance() {
+        let exec = Arc::new(Recording::default());
+        let mut page = LodSettings::with(State::loaded(INSTANCE, doc(&[])));
+        if let Some(f) = page.state.field_mut("threads") {
+            "4".clone_into(&mut f.draft);
+        }
+        let mut shell = crate::pages::ShellState {
+            instance: Some("/users/player/raul-storage/other".to_owned()),
+            ..crate::pages::ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(exec.clone());
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.save(&mut cx, 0, INSTANCE);
+        assert!(
+            exec.calls.lock().unwrap().is_empty(),
+            "the save would land in the old Instance, so it did not start"
+        );
+    }
+
+    #[test]
+    fn a_texture_size_picked_while_one_is_being_written_says_so() {
+        let mut page = LodSettings {
+            texture: Some(512),
+            ..LodSettings::default()
+        };
+        let mut shell = crate::pages::ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(Arc::new(Recording::default()));
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.set_texture(&mut cx, INSTANCE, 1024);
+        assert_eq!(cx.shell.status.as_deref(), Some(TEXTURE_RUNNING));
+        assert!(!cx.shell.toasts.visible().is_empty(), "and a toast says it");
+        assert_eq!(page.texture, Some(512), "the running change is left alone");
+    }
+
+    #[test]
+    fn the_first_visit_draws_the_reading_state_on_the_first_frame_without_waiting() {
+        let mut page = LodSettings::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..State::default()
+        });
+        let mut shell = crate::pages::ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..crate::pages::ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        // The answer is there at once, and nothing here polls the jobs: only a page that waits for it in the frame
+        // could show it.
+        let mut jobs = Jobs::new(Arc::new(Recording::default())).scripted(&["lod-settings-show"]);
+        let first = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let seen = first.clone();
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .build_ui(move |ui| {
+                if !crate::is_set_up(ui.ctx()) {
+                    crate::set_up(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                page.ui(
+                    ui,
+                    &mut PageCx {
+                        tokens: &crate::theme::DARK,
+                        shell: &mut shell,
+                        dialogs: &mut dialogs,
+                        jobs: &mut jobs,
+                        repaint: None,
+                    },
+                );
+                seen.borrow_mut().get_or_insert_with(|| page.state_line());
+            });
+        h.run_steps(2);
+        assert_eq!(first.borrow().as_deref(), Some(STATE_READING));
+        assert!(h.query_by_label(STATE_READING).is_some());
+    }
+
+    #[test]
+    fn a_fine_tune_text_field_fills_its_row_at_900_points() {
+        let fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "advanced-locked")
+            .unwrap();
+        let app = App::fixture(
+            fixture,
+            Jobs::new(Arc::new(Recording::default())).scripted(&["lod-settings-show"]),
+        );
+        let mut h = Harness::builder()
+            .with_size([900.0, 3200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        let field = h
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, LABEL_THREADS)
+            .rect();
+        // A switch sits at the right end of its row.
+        let switch = h
+            .get_by_role_and_label(egui::accesskit::Role::Switch, LABEL_ALLOW_IN_REPO)
+            .rect();
+        assert!(field.width() > 420.0, "{field:?}");
+        assert!(
+            (switch.right() - field.right()).abs() <= 24.0,
+            "the field ends where the row does: {field:?} {switch:?}"
+        );
+    }
+
+    #[test]
+    fn a_read_that_never_answers_becomes_the_error_state_after_the_timeout() {
+        let mut page = LodSettings::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            doc: Fetch::Loading,
+            ..State::default()
+        });
+        let now = std::time::Instant::now();
+        // A fresh wait keeps the page reading.
+        page.waiting_since = Some(now);
+        assert!(!page.read_timeout(now));
+        assert_eq!(page.state.doc, Fetch::Loading);
+        // A read that outlives the timeout becomes the error state, whose Try again starts a new read.
+        page.waiting_since = Some(
+            now.checked_sub(READ_TIMEOUT)
+                .expect("an instant half a minute back"),
+        );
+        assert!(page.read_timeout(now));
+        assert_eq!(page.state.doc, Fetch::Failed(NO_ANSWER.to_owned()));
+        assert!(page.waiting_since.is_none());
     }
 }

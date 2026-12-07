@@ -7,8 +7,11 @@
 //! Profile; a new run replaces that Mod. The run keeps going when the page is left, and Stop asks it to end, which
 //! leaves the Instance as it was. The output folder is shown read only; its home is Settings.
 
-use super::home::{Mark, icon};
-use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
+use super::home::{Mark, icon, mark};
+use super::settings::{
+    NO_ANSWER, Pending, READ_TIMEOUT, Visits, error_block, failure_of, read_timed_out, start,
+    waiting,
+};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Answer, Dialog};
@@ -17,7 +20,7 @@ use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
-use raul_ui_model::job::{JobId, JobState};
+use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
     BlockStatus, Estimate, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
     elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
@@ -53,6 +56,7 @@ crate::texts!(TEXTS {
     STATUS_STALE = "Out of date";
     STATUS_UNFINISHED = "Not finished";
     STATUS_STOPPING = "Stopping";
+    STOP_AGAIN = "Stop again";
     SUB_NEVER = "Far away looks flat until you build it.";
     SUB_MATCHES = "Matches your {n} active plugins.";
     SUB_MATCHES_ONE = "Matches your 1 active plugin.";
@@ -116,6 +120,13 @@ crate::texts!(TEXTS {
     PRESET_COST = "Your own texture size is replaced by the {name} preset. Fine-tune shows it again; the next build uses it.";
     PRESET_ACTION = "Replace";
     PRESET_SET = "Quality set to {name}. Rebuild LOD to use it.";
+    RETRY = "Try again";
+    QUALITY_FAILED = "The quality settings could not be read.";
+    APPLYING = "Applying…";
+    MANAGE = "Manage in Installed";
+    COST_UNKNOWN = "The cost is not known.";
+    LOD_BUSY = "The LOD is busy. Try again when it is done.";
+    BUILD_NOT_NOW = "The LOD cannot be built right now.";
 });
 
 crate::errors!(ERRORS {
@@ -149,6 +160,27 @@ const GENERATE_DIALOG: &str = "lod-generate";
 const PRESET_DIALOG: &str = "lod-preset";
 const STOP_DIALOG: &str = "lod-stop";
 
+/// The reads a return to the page runs again: the plan, the mod list, the settings and the estimate, so a change
+/// made on another page (Fine-tune, the Installed page) shows when the person comes back.
+const REFRESH: [Job; 4] = [Job::Plan, Job::Existing, Job::Settings, Job::Estimate];
+
+/// The least width of the Details card at which "Manage in Installed" fits beside the plugin count.
+const MANAGE_BESIDE_WIDTH: f32 = 520.0;
+
+/// What one run built with: the words of its quality and the count of plugins it read, where they were known.
+#[derive(Debug, Clone, Default)]
+struct Build {
+    quality: Option<&'static str>,
+    plugins: Option<usize>,
+}
+
+/// A line the person has to see: in the status bar, and as a toast, because the bar shows the running job instead
+/// while one runs.
+fn say(cx: &mut PageCx<'_>, text: &str) {
+    cx.shell.status = Some(text.to_owned());
+    cx.shell.toast(text);
+}
+
 /// The LOD page.
 #[derive(Debug, Default)]
 pub struct Lod {
@@ -175,11 +207,26 @@ pub struct Lod {
     /// session built with.
     run_preset: Option<Preset>,
     built_preset: Option<Preset>,
+    /// What the running Generate was started with, and the record of the last build of this session. The Details
+    /// and the quality chip read the build from it, never from the plan or settings as they stand now.
+    run_build: Build,
+    built: Option<Build>,
     /// The Details section is open.
     details_open: bool,
     /// The size and time lodwright's plan expects, once it has been read; `None` while it is being read or when it
     /// cannot be (terrain switched off, no plan).
     estimate: Option<Estimate>,
+    /// Why the quality settings could not be read, when they could not; `None` while they load and once they are
+    /// read.
+    settings_problem: Option<String>,
+    /// Set when the last read of the mod list failed, so how up to date the built LOD is is not known.
+    existing_stale: bool,
+    /// When the wait for the plan's read started, so a read that never answers becomes the error state instead
+    /// of an endless spinner.
+    waiting_since: Option<std::time::Instant>,
+    /// When the latest read of the quality settings started, while none has answered since, so a read that never
+    /// does becomes the failed read with its Try again.
+    settings_since: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,18 +285,36 @@ impl Lod {
             return;
         };
         match job {
-            Job::Plan => self.state.planning(),
+            Job::Plan => {
+                self.state.planning();
+                self.waiting_since = Some(std::time::Instant::now());
+            }
             Job::Generate => {
                 self.state.generating();
                 self.run_preset = self.settings.as_ref().and_then(preset_of);
+                self.run_build = Build {
+                    quality: self
+                        .settings
+                        .as_ref()
+                        .map(|d| preset_of(d).map_or(CUSTOM, Preset::name)),
+                    plugins: self.state.plan.as_ref().map(|p| p.plugins),
+                };
                 self.started = Some(std::time::Instant::now());
             }
             Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
         }
         if matches!(job, Job::Existing | Job::Settings | Job::Estimate) {
-            // A read for the page's note: when it cannot be made the note is simply not shown.
-            if let Ok(id) = start(cx, &command) {
-                self.pending.add(job, id);
+            // A read for the page's note: when it cannot be made the note is simply not shown. The settings are
+            // the exception: their failure the quality card shows, with a way to try again.
+            match start(cx, &command) {
+                Ok(id) => {
+                    if job == Job::Settings {
+                        self.settings_since = Some(std::time::Instant::now());
+                    }
+                    self.pending.add(job, id);
+                }
+                Err(e) if job == Job::Settings => self.settings_problem = Some(e.what.to_owned()),
+                Err(_) => {}
             }
             return;
         }
@@ -288,16 +353,64 @@ impl Lod {
         let Some(id) = self.generate else {
             return;
         };
+        // Already stopping or over: the answer arrives on its own, and a second ask would only report a failure
+        // for a run there is nothing left to stop.
+        if matches!(
+            cx.jobs.table().get(id).map(|j| j.state),
+            Some(JobState::Cancelling | JobState::Finished(_))
+        ) {
+            return;
+        }
         match cx.jobs.cancel(id) {
             Ok(()) => self.state.stopping(),
-            Err(_) => {
+            Err(e) => {
                 self.state.problem = Some(Problem {
                     id: STOP_FAILED.id,
-                    cause: String::new(),
+                    cause: stop_failed_cause(&e),
                     command: None,
                 });
             }
         }
+    }
+
+    /// Whether the problem on the page is a plan that could not be read.
+    fn plan_unread(&self) -> bool {
+        self.state
+            .problem
+            .as_ref()
+            .is_some_and(|p| p.id == PLAN_FAILED.id)
+    }
+
+    /// A plan read that outlives [`READ_TIMEOUT`] becomes the error state, whose Try again starts a new read;
+    /// a late answer still lands and mends the page. Reports whether the timeout fired just now.
+    fn plan_timeout(&mut self, instance: &str, now: std::time::Instant) -> bool {
+        let Some(started) = self.waiting_since else {
+            return false;
+        };
+        if !read_timed_out(started, now) {
+            return false;
+        }
+        self.waiting_since = None;
+        self.state.failed(Problem {
+            id: PLAN_FAILED.id,
+            cause: NO_ANSWER.to_owned(),
+            command: Some(plan_command(instance).shown()),
+        });
+        true
+    }
+
+    /// A settings read that outlives [`READ_TIMEOUT`] counts as failed: the quality card says so and offers Try
+    /// again; a late answer still lands and mends the card. Reports whether the timeout fired just now.
+    fn settings_timeout(&mut self, now: std::time::Instant) -> bool {
+        let Some(started) = self.settings_since else {
+            return false;
+        };
+        if !read_timed_out(started, now) {
+            return false;
+        }
+        self.settings_since = None;
+        self.settings_problem = Some(NO_ANSWER.to_owned());
+        true
     }
 
     /// Follows the Instance the shell knows: a new one is planned, none clears the page. A running command ends
@@ -313,10 +426,12 @@ impl Lod {
         self.settings = None;
         self.estimate = None;
         self.built_preset = None;
-        self.run(cx, Job::Plan);
-        self.run(cx, Job::Existing);
-        self.run(cx, Job::Settings);
-        self.run(cx, Job::Estimate);
+        self.built = None;
+        self.waiting_since = None;
+        self.settings_since = None;
+        for job in REFRESH {
+            self.run(cx, job);
+        }
     }
 
     /// Whether the quality settings are being written.
@@ -330,6 +445,8 @@ impl Lod {
             return;
         };
         if self.state.busy() || self.applying_now() {
+            // Said, not dropped: a click that slips through in the frame a change starts.
+            say(cx, LOD_BUSY);
             return;
         }
         self.queue = preset_commands(&instance, preset).into();
@@ -384,21 +501,50 @@ impl Lod {
         }
     }
 
-    /// What the mod list says about the generated LOD Mod: the Mod itself, or that it is gone.
+    /// What the mod list says about the generated LOD Mod: the Mod itself, or that it is gone. A read that failed
+    /// leaves the last Mod standing, but marks it: how up to date it is is not known until a read succeeds.
     fn read_existing(&mut self, result: &Result<Output, String>) {
-        if let Ok(out) = result
-            && let Ok(list) = parse_generated(&out.stdout)
-        {
-            self.existing = list
-                .mods
-                .iter()
-                .find(|m| m.own)
-                .or_else(|| list.mods.first())
-                .cloned();
-            // A Mod deleted on the Mods page takes the result of this session's run with it.
-            if self.existing.is_none() {
-                self.state.mod_gone();
+        let read = result
+            .as_ref()
+            .ok()
+            .and_then(|out| parse_generated(&out.stdout).ok());
+        let Some(list) = read else {
+            self.existing_stale = true;
+            return;
+        };
+        self.existing_stale = false;
+        self.existing = list
+            .mods
+            .iter()
+            .find(|m| m.own)
+            .or_else(|| list.mods.first())
+            .cloned();
+        // A Mod deleted on the Mods page takes the result of this session's run with it.
+        if self.existing.is_none() {
+            self.state.mod_gone();
+            self.built = None;
+            self.built_preset = None;
+        }
+    }
+
+    /// What a plan read answered. One that timed out and answers during a run must not end the run on screen.
+    fn read_plan(&mut self, result: &Result<Output, String>, command: Option<String>) {
+        if matches!(self.state.phase, Phase::Generating | Phase::Stopping) {
+            return;
+        }
+        match plan_answer(result) {
+            Ok(plan) => {
+                // A late answer mends the page: the timeout it outlived is over.
+                if self.plan_unread() {
+                    self.state.problem = None;
+                }
+                self.state.planned(plan);
             }
+            Err(cause) => self.state.failed(Problem {
+                id: PLAN_FAILED.id,
+                cause,
+                command,
+            }),
         }
     }
 
@@ -408,11 +554,22 @@ impl Lod {
             match job {
                 Job::Existing => self.read_existing(&result),
                 Job::Settings => {
-                    if let Ok(out) = &result
-                        && let Ok(doc) = parse_settings(&out.stdout)
-                        && doc.error.is_none()
-                    {
-                        self.settings = Some(doc);
+                    self.settings_since = None;
+                    let read = match &result {
+                        Ok(out) => parse_settings(&out.stdout)
+                            .map_err(|_| failure_of(out))
+                            .and_then(|doc| match doc.error {
+                                None => Ok(doc),
+                                Some(e) => Err(e.said()),
+                            }),
+                        Err(why) => Err(why.clone()),
+                    };
+                    match read {
+                        Ok(doc) => {
+                            self.settings = Some(doc);
+                            self.settings_problem = None;
+                        }
+                        Err(why) => self.settings_problem = Some(why),
                     }
                 }
                 Job::Estimate => {
@@ -449,14 +606,7 @@ impl Lod {
                         self.run(cx, Job::Settings);
                     }
                 },
-                Job::Plan => match plan_answer(&result) {
-                    Ok(plan) => self.state.planned(plan),
-                    Err(cause) => self.state.failed(Problem {
-                        id: PLAN_FAILED.id,
-                        cause,
-                        command,
-                    }),
-                },
+                Job::Plan => self.read_plan(&result, command),
                 Job::Generate => {
                     self.generate = None;
                     let stopped = self.state.phase == Phase::Stopping;
@@ -519,6 +669,7 @@ impl Lod {
             .map_or_else(String::new, |(_, message)| message.clone());
         if o.status == Status::Success && !o.dry_run && !o.up_to_date {
             self.built_preset = self.run_preset;
+            self.built = Some(self.run_build.clone());
         }
         self.state.generated(o);
         if let Some(e) = problem {
@@ -531,10 +682,16 @@ impl Lod {
     }
 
     /// The Quality card: the presets as one segmented control with what the chosen one means. Settings that stand
-    /// for no preset show as Custom, with none selected.
+    /// for no preset show as Custom, with none selected. A read that failed says so, with a way to try again, and
+    /// the presets stay usable: the last build's quality stands in for the one that could not be read.
     fn quality(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let chosen = self.settings.as_ref().map(preset_of);
+        let chosen = self
+            .settings
+            .as_ref()
+            .map(preset_of)
+            .or(Some(self.built_preset));
         let mut clicked = None;
+        let mut retry = false;
         widgets::card(ui, |ui| {
             widgets::section_header(ui, SECTION_QUALITY);
             ui.add_space(6.0);
@@ -543,13 +700,16 @@ impl Lod {
                 .flatten()
                 .and_then(|p| PRESETS.iter().position(|r| r.preset == p))
                 .unwrap_or(usize::MAX);
-            let enabled = chosen.is_some() && !self.state.busy() && !self.applying_now();
+            let enabled = !self.state.busy() && !self.applying_now();
             // The demo's one line: the choice, what the chosen quality costs, and Fine-tune at the right. A narrow
             // window stacks them.
             let estimate = self
                 .estimate
                 .as_ref()
                 .map(|e| ESTIMATE.replace("{words}", &e.words()));
+            let applying = self.applying_now();
+            let problem = self.settings_problem.clone();
+            let loading = self.settings.is_none() && problem.is_none();
             let choose = |ui: &mut egui::Ui| {
                 ui.add_enabled_ui(enabled, |ui| widgets::segmented(ui, &labels, at))
                     .inner
@@ -563,6 +723,8 @@ impl Lod {
                 if let Some(text) = &estimate {
                     ui.label(RichText::new(text).color(t.muted.color()))
                         .on_hover_text(ESTIMATE_HOVER);
+                } else {
+                    ui.label(RichText::new(COST_UNKNOWN).color(t.muted.color()));
                 }
                 if chosen == Some(None) {
                     widgets::tag(ui, Tone::Info, CUSTOM);
@@ -578,21 +740,41 @@ impl Lod {
                 });
             } else {
                 clicked = choose(ui);
-                ui.horizontal_wrapped(|ui| {
-                    cost(ui);
-                    tune(ui, cx);
+                // Fine-tune stays at the right end, as in the wide row.
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        tune(ui, cx);
+                        cost(ui);
+                    });
                 });
             }
-            let blurb = match chosen {
-                None => QUALITY_UNKNOWN,
-                Some(None) => QUALITY_CUSTOM,
-                Some(Some(Preset::Performance)) => QUALITY_PERFORMANCE,
-                Some(Some(Preset::Balanced)) => QUALITY_BALANCED,
-                Some(Some(Preset::High)) => QUALITY_HIGH,
-            };
             ui.add_space(6.0);
-            ui.label(RichText::new(blurb).color(t.muted.color()));
+            if applying {
+                mark(ui, t, Mark::Working, APPLYING);
+            } else if let Some(why) = &problem {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(QUALITY_FAILED).color(t.muted.color()));
+                    if widgets::small_button(ui, ButtonKind::Quiet, RETRY).clicked() {
+                        retry = true;
+                    }
+                });
+                ui.label(RichText::new(why.as_str()).color(t.muted.color()));
+            } else if loading {
+                ui.label(RichText::new(QUALITY_UNKNOWN).color(t.muted.color()));
+            } else {
+                let blurb = match chosen.flatten() {
+                    None => QUALITY_CUSTOM,
+                    Some(Preset::Performance) => QUALITY_PERFORMANCE,
+                    Some(Preset::Balanced) => QUALITY_BALANCED,
+                    Some(Preset::High) => QUALITY_HIGH,
+                };
+                ui.label(RichText::new(blurb).color(t.muted.color()));
+            }
         });
+        if retry {
+            self.settings_problem = None;
+            self.run(cx, Job::Settings);
+        }
         if let Some(i) = clicked
             && let Some(row) = PRESETS.get(i)
             && chosen != Some(Some(row.preset))
@@ -602,13 +784,13 @@ impl Lod {
     }
 
     /// The Details section: one card whose header folds the rows open, as the demo's Details.
-    fn details(&mut self, ui: &mut egui::Ui, t: &Tokens, profile: &str) {
+    fn details(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, profile: &str) {
         let open = self.details_open;
         let mut toggled = false;
         widgets::card(ui, |ui| {
             toggled = widgets::section_header_open(ui, SECTION_DETAILS, Some(open)).clicked();
             if open {
-                self.detail_rows(ui, t, profile);
+                self.detail_rows(ui, cx, t, profile);
             }
         });
         if toggled {
@@ -618,7 +800,7 @@ impl Lod {
 
     /// The facts of the built LOD (`dl.kv`): which profile it is for, when it was built, with what quality, how big
     /// it is, which worlds it covers and how many plugins went in.
-    fn detail_rows(&self, ui: &mut egui::Ui, t: &Tokens, profile: &str) {
+    fn detail_rows(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, profile: &str) {
         let facts = self.facts();
         let dash = |v: Option<String>| v.unwrap_or_else(|| DETAIL_NONE.to_owned());
         let built = facts.built.clone().unwrap_or_else(|| {
@@ -632,11 +814,15 @@ impl Lod {
             Some(w) if !w.is_empty() => w,
             _ => DETAIL_WORLDS_ALL.to_owned(),
         };
-        let mods = match self.state.plan.as_ref().map(|p| p.plugins) {
+        // "Mods in it" describes the build, not the plan as it stands now: the count the last build read, a dash
+        // when none is on record (the demo's Details).
+        let mods = match self.built.as_ref().and_then(|b| b.plugins) {
             Some(1) => DETAIL_MODS_ONE.to_owned(),
             Some(n) => DETAIL_MODS_VALUE.replace("{n}", &n.to_string()),
             None => DETAIL_NONE.to_owned(),
         };
+        let mod_name = self.built_mod();
+        let mut opened = false;
         let rows = [
             (
                 DETAIL_PROFILE,
@@ -646,8 +832,13 @@ impl Lod {
             (DETAIL_QUALITY, dash(facts.quality.map(str::to_owned))),
             (DETAIL_SIZE, dash(facts.size)),
             (DETAIL_WORLDS, worlds),
-            (DETAIL_MODS, mods),
         ];
+        // Beside the count the button needs more width than a narrow card has: there it goes under the rows.
+        let narrow = ui.available_width() < MANAGE_BESIDE_WIDTH;
+        let manageable = mod_name.is_some();
+        let manage_button = |ui: &mut egui::Ui| {
+            widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Mods), MANAGE).clicked()
+        };
         ui.horizontal(|ui| {
             ui.add_space(crate::layout::DETAILS_INSET);
             egui::Grid::new("lod-details")
@@ -660,21 +851,41 @@ impl Lod {
                         ui.add(egui::Label::new(value).wrap());
                         ui.end_row();
                     }
+                    ui.label(RichText::new(DETAIL_MODS).color(t.muted.color()));
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Label::new(mods).wrap());
+                        if manageable && !narrow && manage_button(ui) {
+                            opened = true;
+                        }
+                    });
+                    ui.end_row();
                 });
         });
+        if manageable && narrow {
+            ui.horizontal(|ui| {
+                ui.add_space(crate::layout::DETAILS_INSET);
+                opened |= manage_button(ui);
+            });
+        }
+        if opened && let Some(name) = mod_name {
+            manage(cx, &name);
+        }
     }
 }
 
 impl Page for Lod {
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
-        if *task == Task::BuildLod
-            && self.state.phase == Phase::Planned
-            && self.state.plan.is_some()
-            && !self.applying_now()
-            && let Some(instance) = self.state.instance.clone()
-        {
-            self.ask_generate(cx, &instance);
-            return true;
+        if *task == Task::BuildLod {
+            if self.state.phase == Phase::Planned
+                && self.state.plan.is_some()
+                && !self.applying_now()
+                && let Some(instance) = self.state.instance.clone()
+            {
+                self.ask_generate(cx, &instance);
+                return true;
+            }
+            // Said, not dropped: the palette asked for something the page cannot do right now.
+            say(cx, BUILD_NOT_NOW);
         }
         false
     }
@@ -743,7 +954,15 @@ impl Page for Lod {
                     ));
                 }
             }
-            Phase::Planned if self.state.plan.is_some() => {
+            Phase::Stopping => {
+                // The run ends at its next safe point; until it does, the ask can be repeated.
+                if widgets::bar_button(ui, true, ButtonKind::Ghost, None, STOP_AGAIN).clicked() {
+                    self.stop(cx);
+                    // A run already asked to stop takes no second ask: the click is answered in words.
+                    say(cx, STATUS_STOPPING);
+                }
+            }
+            Phase::Planning | Phase::Planned if self.state.plan.is_some() => {
                 let never = self.far_state() == FarState::Never;
                 let current = self.far_state() == FarState::Done;
                 let (label, icon) = if never {
@@ -756,7 +975,10 @@ impl Page for Lod {
                 } else {
                     ButtonKind::Primary
                 };
-                if widgets::bar_button(ui, !self.applying_now(), kind, Some(icon), label)
+                // While the page re-plans (on a return) the last plan still stands: the button stays, disabled,
+                // instead of blinking out with the old numbers still showing.
+                let enabled = self.state.phase == Phase::Planned && !self.applying_now();
+                if widgets::bar_button(ui, enabled, kind, Some(icon), label)
                     .on_hover_text(GENERATE_HOVER)
                     .clicked()
                 {
@@ -777,20 +999,45 @@ impl Page for Lod {
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         if back && self.state.phase == Phase::Planned {
-            self.run(cx, Job::Plan);
-            self.run(cx, Job::Existing);
-            self.run(cx, Job::Settings);
+            for job in REFRESH {
+                self.run(cx, job);
+            }
         }
         self.take_answers(cx);
+        if self.settings_timeout(std::time::Instant::now()) {
+            ui.ctx().request_repaint();
+        } else if let Some(started) = self.settings_since {
+            ui.ctx()
+                .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+        }
+        // Every plan read is timed, the first one and a re-read over an earlier plan alike.
+        match self.state.instance.clone() {
+            Some(instance) if self.state.phase == Phase::Planning => {
+                let started = *self
+                    .waiting_since
+                    .get_or_insert_with(std::time::Instant::now);
+                if self.plan_timeout(&instance, std::time::Instant::now()) {
+                    ui.ctx().request_repaint();
+                } else {
+                    ui.ctx()
+                        .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+                }
+            }
+            _ => self.waiting_since = None,
+        }
         // The answer counts only for the Instance the dialog named, and only while nothing runs.
         if let Some(answer) = cx.dialogs.take_answer(GENERATE_DIALOG) {
             let asked = self.asked.take();
-            if answer == Answer::Confirmed
-                && self.state.phase == Phase::Planned
-                && asked.is_some()
-                && asked == self.state.instance
-            {
-                self.run(cx, Job::Generate);
+            if answer == Answer::Confirmed {
+                if self.state.phase == Phase::Planned
+                    && asked.is_some()
+                    && asked == self.state.instance
+                {
+                    self.run(cx, Job::Generate);
+                } else if asked.is_some() {
+                    // The page re-plans or changed Instance while the dialog was open: said, not dropped.
+                    say(cx, BUILD_NOT_NOW);
+                }
             }
         }
         if cx.dialogs.take_answer(STOP_DIALOG) == Some(Answer::Confirmed)
@@ -827,13 +1074,19 @@ impl Page for Lod {
                 (!p.cause.is_empty()).then_some(p.cause.as_str()),
             );
         }
+        if self.state.phase == Phase::Planned && (self.state.plan.is_none() || self.plan_unread()) {
+            // A plan that could not be read is not a dead end: the page reads it again.
+            if widgets::button(ui, ButtonKind::Ghost, RETRY).clicked() {
+                self.run(cx, Job::Plan);
+            }
+        }
         if self.state.phase == Phase::Planning && self.state.plan.is_none() {
             waiting(ui, &t, STATE_PLANNING, &plan_command(&instance));
             return;
         }
         let running = matches!(self.state.phase, Phase::Generating | Phase::Stopping);
         if running || self.state.problem.is_none() {
-            self.status_card(ui, &t);
+            self.status_card(ui, cx, &t);
         }
         if running {
             // The time on screen moves once a second.
@@ -843,7 +1096,7 @@ impl Page for Lod {
         if self.state.plan.is_some() {
             self.quality(ui, cx, &t);
             let profile = cx.shell.active_profile.clone();
-            self.details(ui, &t, &profile);
+            self.details(ui, cx, &t, &profile);
         }
     }
 
@@ -876,6 +1129,8 @@ impl Lod {
             {
                 Some("must") => FarState::Stale,
                 Some("may") => FarState::MayBeStale,
+                // The last read of the mod list failed: whether the build is current is not known.
+                _ if self.existing_stale => FarState::MayBeStale,
                 _ => FarState::Done,
             };
         }
@@ -888,7 +1143,7 @@ impl Lod {
 
     /// The status card (`.card.farhero`): the picture of near detail and the LOD on the left, the state, why, and
     /// the build or its progress on the right.
-    fn status_card(&self, ui: &mut egui::Ui, t: &Tokens) {
+    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
         let state = self.far_state();
         // The picture draws more trees for a better quality: the settings now, else the last build's.
         let quality = self
@@ -902,17 +1157,17 @@ impl Lod {
             if wide {
                 ui.columns(2, |cols| {
                     hero_with(&mut cols[0], t, state, quality);
-                    self.status_text(&mut cols[1], t, state);
+                    self.status_text(&mut cols[1], cx, t, state);
                 });
             } else {
                 hero_with(ui, t, state, quality);
                 ui.add_space(8.0);
-                self.status_text(ui, t, state);
+                self.status_text(ui, cx, t, state);
             }
         });
     }
 
-    fn status_text(&self, ui: &mut egui::Ui, t: &Tokens, state: FarState) {
+    fn status_text(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, state: FarState) {
         let s = &self.state;
         let stopping = s.phase == Phase::Stopping;
         let (mark, title) = match state {
@@ -939,11 +1194,14 @@ impl Lod {
             );
         });
         if state == FarState::Building {
-            let what = if s.progress.phase.is_empty() {
-                PROGRESS_WAITING.to_owned()
-            } else {
-                let elapsed = self.started.map(|at| elapsed_words(at.elapsed().as_secs()));
+            let elapsed = self.started.map(|at| elapsed_words(at.elapsed().as_secs()));
+            let what = if !s.progress.phase.is_empty() {
                 running_words(&s.progress, elapsed)
+            } else if stopping {
+                // The time keeps counting while the run is asked to end, also before it named a step.
+                elapsed.unwrap_or_else(|| PROGRESS_WAITING.to_owned())
+            } else {
+                PROGRESS_WAITING.to_owned()
             };
             ui.label(RichText::new(what).color(t.muted.color()));
             ui.add_space(8.0);
@@ -958,34 +1216,58 @@ impl Lod {
                 plugins,
             ) {
                 (Some(o), _) if o.up_to_date => DONE_CURRENT.to_owned(),
-                (Some(o), _) => DONE_BUILT.replace("{n}", &o.files.unwrap_or_default().to_string()),
+                (Some(o), _) => done_line(o),
                 (None, Some(1)) => SUB_MATCHES_ONE.to_owned(),
                 (None, Some(n)) => SUB_MATCHES.replace("{n}", &n.to_string()),
                 (None, None) => CURRENT_STATUS.to_owned(),
             },
-            FarState::Stale
-                if self
-                    .existing
-                    .as_ref()
-                    .and_then(|e| e.stale.as_ref())
-                    .is_some_and(|st| st.state == "must" && st.reason.contains("settings")) =>
-            {
-                SUB_STALE_QUALITY.to_owned()
-            }
-            FarState::Stale => SUB_STALE_MUST.to_owned(),
+            FarState::Stale => self.stale_line(),
             FarState::MayBeStale => SUB_STALE_MAY.to_owned(),
             FarState::Unfinished => SUB_UNFINISHED.to_owned(),
             FarState::Building => String::new(),
         };
         ui.add(egui::Label::new(RichText::new(sub).color(t.muted.color())).wrap());
         self.chips(ui);
+        // The demo's "Manage in Installed": the way to the Mod the built LOD lives in, once there is one.
+        if let Some(name) = self.built_mod() {
+            ui.add_space(10.0);
+            if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Mods), MANAGE).clicked()
+            {
+                manage(cx, &name);
+            }
+        }
+    }
+
+    /// The Mod the built LOD lives in, when there is one: the Mod this session's run made, else the one the mod
+    /// list holds.
+    fn built_mod(&self) -> Option<String> {
+        self.state
+            .outcome
+            .as_ref()
+            .filter(|o| o.status == Status::Success && !o.dry_run)
+            .and_then(|o| o.mod_name.clone())
+            .or_else(|| self.existing.as_ref().map(|e| e.name.clone()))
+    }
+
+    /// The line under the title of a stale LOD: the quality when the settings or the worlds changed, the plain
+    /// words otherwise.
+    fn stale_line(&self) -> String {
+        if self
+            .existing
+            .as_ref()
+            .and_then(|e| e.stale.as_ref())
+            .is_some_and(stale_from_settings)
+        {
+            SUB_STALE_QUALITY.to_owned()
+        } else {
+            SUB_STALE_MUST.to_owned()
+        }
     }
 
     /// What is known of the built LOD: when it was built, how big it is and the quality it was built with. What is
     /// not known is left out: lodwright gives no estimate and the mod list no size.
     fn facts(&self) -> Facts {
         let s = &self.state;
-        let state = self.far_state();
         let run = s
             .outcome
             .as_ref()
@@ -1003,17 +1285,9 @@ impl Lod {
                 .or_else(|| self.existing.as_ref().and_then(|e| e.files))
                 .map(|n| TAG_FILES.replace("{n}", &n.to_string()))
         };
-        // The quality the LOD was built with: this session's run, else what the settings stand for while the LOD
-        // is current; once they changed the built one is not known.
-        let quality = self.built_preset.map(Preset::name).or_else(|| {
-            (state == FarState::Done)
-                .then(|| {
-                    self.settings
-                        .as_ref()
-                        .map(|d| preset_of(d).map_or(CUSTOM, Preset::name))
-                })
-                .flatten()
-        });
+        // The quality the LOD was built with, from the record of the build: the settings as they stand now say
+        // nothing about a LOD already built, and the mod list does not hold it.
+        let quality = self.built.as_ref().and_then(|b| b.quality);
         Facts {
             built,
             size,
@@ -1087,8 +1361,12 @@ pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
 pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality: Preset) {
     const W: f32 = 560.0;
     const H: f32 = 140.0;
+    /// The narrowest picture drawn with the full line widths.
+    const FULL_STROKES: f32 = 450.0;
     let width = ui.available_width().min(W);
     let k = width / W;
+    // Below that the lines thin with the drawing.
+    let thin = (width / FULL_STROKES).min(1.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, H * k), egui::Sense::hover());
     let p = ui.painter_at(rect);
     let at = |x: f32, y: f32| rect.min + egui::vec2(x * k, y * k);
@@ -1096,7 +1374,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
         let pts: Vec<egui::Pos2> = pts.iter().map(|&(x, y)| at(x, y)).collect();
         p.add(egui::Shape::line(pts, stroke));
     };
-    let near = egui::Stroke::new(2.0, t.text.color());
+    let near = egui::Stroke::new(2.0 * thin, t.text.color());
     let far_colour = match state {
         FarState::Done => t.accent,
         FarState::Never => t.ctl,
@@ -1104,8 +1382,9 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
         _ => t.warn,
     }
     .color();
-    let far = egui::Stroke::new(2.0, far_colour);
-    let small = egui::FontId::proportional(12.0 * k.max(0.8));
+    let far = egui::Stroke::new(2.0 * thin, far_colour);
+    // The labels shrink with the drawing, down to half its full size.
+    let small = egui::FontId::proportional(12.0 * k.max(0.5));
     p.text(
         at(22.0, 22.0),
         egui::Align2::LEFT_CENTER,
@@ -1170,7 +1449,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
     while y < 128.0 {
         line(
             &[(276.0, y), (276.0, (y + 4.0).min(128.0))],
-            egui::Stroke::new(1.0, t.muted.color()),
+            egui::Stroke::new(thin, t.muted.color()),
         );
         y += 9.0;
     }
@@ -1231,7 +1510,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
             Preset::Performance => 1,
         };
         let count = dense * 3;
-        let tree = egui::Stroke::new(2.0, far_colour.gamma_multiply(0.8));
+        let tree = egui::Stroke::new(2.0 * thin, far_colour.gamma_multiply(0.8));
         for i in 0..count {
             let x = 306.0 + f32::from(i) * (210.0 / f32::from(count));
             let lift = f32::from(i % 3);
@@ -1248,7 +1527,7 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
     }
     line(
         &[(14.0, 120.0), (546.0, 120.0)],
-        egui::Stroke::new(2.0, t.line.color()),
+        egui::Stroke::new(2.0 * thin, t.line.color()),
     );
 }
 
@@ -1260,6 +1539,41 @@ fn plan_answer(result: &Result<Output, String>) -> Result<Plan, String> {
         return Err(failure_of(out));
     }
     parse_plan(&out.stdout).map_err(|_| UNREADABLE.to_owned())
+}
+
+/// The sub line of a finished run: what it wrote, counted from the result and, when it said no count, from the
+/// files it wrote; never a "0 files" for a run that said nothing.
+fn done_line(o: &Outcome) -> String {
+    let files = o
+        .files
+        .or_else(|| Some(o.written.iter().map(|w| w.files).sum()));
+    match files {
+        Some(n) if n > 0 => DONE_BUILT.replace("{n}", &n.to_string()),
+        _ => DONE_STATUS.to_owned(),
+    }
+}
+
+/// Why a stop could not be asked for, in the words of the job table's refusal.
+fn stop_failed_cause(e: &JobError) -> String {
+    match e {
+        JobError::Busy(_) => "Another command that writes to the Instance is running.".to_owned(),
+        JobError::Unknown(_) | JobError::NotCancellable(_) => {
+            "The run is already stopping or has ended.".to_owned()
+        }
+    }
+}
+
+/// Whether the mod list's staleness is the one a change of the settings or the worlds is reported with: the
+/// driver's own words for it, matched whole, so a rewording cannot pass for it.
+fn stale_from_settings(st: &raul_ui_model::pages::mods::StaleRow) -> bool {
+    st.state == "must" && st.reason == raul_drivers::lod::stale::REASON_SETTINGS
+}
+
+/// Opens the Installed page on the Mod the built LOD lives in (the demo's "Manage in Installed"); the shell hands
+/// the Mod to that page once it is open.
+fn manage(cx: &mut PageCx<'_>, mod_name: &str) {
+    cx.shell.go_to = Some(View::Page(PageId::Mods));
+    cx.shell.task = Some(Task::OpenMod(mod_name.to_owned()));
 }
 
 const INSTANCE: &str = "/users/player/raul-storage/instance";
@@ -1390,6 +1704,14 @@ fn fixture_estimate() -> Estimate {
         .expect("a synthetic estimate")
 }
 
+/// The record of the fixture's build: the Balanced quality over the plan's 14 plugins.
+fn fixture_build() -> Build {
+    Build {
+        quality: Some(Preset::Balanced.name()),
+        plugins: Some(14),
+    }
+}
+
 /// A fixture page whose Profile has LOD settings and a generated LOD Mod in the state `stale`.
 fn with_mod(state: State, texture: u32, freshness: Option<(&str, &str)>) -> Lod {
     Lod {
@@ -1496,7 +1818,9 @@ pub fn fixtures() -> Vec<Fixture> {
             let mut f = fixture("far-current", planned(&["NorthRidge"]));
             let mut s = planned(&["NorthRidge"]);
             s.generated(outcome(Status::Success, false, &["NorthRidge"]));
-            f.page = Box::new(with_mod(s, 512, Some(("current", "nothing changed"))));
+            let mut page = with_mod(s, 512, Some(("current", "nothing changed")));
+            page.built = Some(fixture_build());
+            f.page = Box::new(page);
             f
         },
         {
@@ -1536,6 +1860,7 @@ pub fn fixtures() -> Vec<Fixture> {
             s.generated(outcome(Status::Success, false, &["NorthRidge"]));
             let mut page = with_mod(s, 512, Some(("current", "nothing changed")));
             page.details_open = true;
+            page.built = Some(fixture_build());
             "Beautiful".clone_into(&mut f.shell.active_profile);
             f.page = Box::new(page);
             f
@@ -1556,7 +1881,9 @@ pub fn fixtures() -> Vec<Fixture> {
         // A settled page: the settings are read, the estimate is known and the Mod is in the mod list.
         {
             let mut f = fixture("generated", planned(&["NorthRidge"]));
-            f.page = Box::new(with_mod(built, 512, Some(("current", "nothing changed"))));
+            let mut page = with_mod(built, 512, Some(("current", "nothing changed")));
+            page.built = Some(fixture_build());
+            f.page = Box::new(page);
             f
         },
         {
@@ -1776,5 +2103,942 @@ mod tests {
             page.existing = Some(row(state));
             assert_eq!(page.state_line(), line, "{state:?}");
         }
+    }
+
+    /// Records what it was asked and fails every command, so a page's reads are visible and fail.
+    #[derive(Default)]
+    struct Recording {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for Recording {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            Err("no answer".to_owned())
+        }
+    }
+
+    /// Answers `lod plan` with the fixture plan and fails every other command, so the settings read is the one
+    /// that fails.
+    #[derive(Default)]
+    struct PlanButNoSettings {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for PlanButNoSettings {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            if args.get(1).is_some_and(|w| w == "plan") {
+                let p = plan(&["NorthRidge"]);
+                let document = serde_json::json!({
+                    "contract": "lodwright-request",
+                    "schema_version": 1,
+                    "data_folder": p.data_folder,
+                    "plugins": vec!["A"; 14],
+                    "worlds": p.worlds,
+                    "output_dir": p.output_dir,
+                    "terrain": { "enabled": true },
+                    "objects": { "enabled": true },
+                    "trees": { "enabled": true },
+                });
+                return Ok(Output {
+                    code: Some(0),
+                    stdout: document.to_string(),
+                    stderr: String::new(),
+                });
+            }
+            Err("no answer".to_owned())
+        }
+    }
+
+    /// The jobs of a page test: the page's commands run as command lines through `exec`, so the test sees and
+    /// answers them.
+    fn scripted(
+        exec: std::sync::Arc<impl raul_ui_service::Exec + Send + Sync + 'static>,
+    ) -> crate::jobs::Jobs {
+        crate::jobs::Jobs::new(exec).scripted(&[
+            "lod-plan",
+            "lod-mods",
+            "lod-estimate",
+            "lod-settings-show",
+            "lod-settings-set",
+        ])
+    }
+
+    /// Steps the window until `found` says the thing waited for has happened (a job answers from a thread of its
+    /// own, and the page takes the answer on a later frame), for up to about ten seconds.
+    fn wait_for(
+        h: &mut egui_kittest::Harness<'static, crate::shell::App>,
+        found: impl Fn(&egui_kittest::Harness<'static, crate::shell::App>) -> bool,
+    ) -> bool {
+        for _ in 0..500 {
+            if found(h) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+        }
+        found(h)
+    }
+
+    #[test]
+    fn a_failed_settings_read_says_so_and_keeps_the_presets_usable() {
+        let rec = std::sync::Arc::new(PlanButNoSettings::default());
+        // The page's own Instance is not set, so its first frame reads everything; the plan arrives, the
+        // settings read fails.
+        let mut fixture = Fixture::new("lod-quality-failed", Lod::with(planned(&["NorthRidge"])));
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(fixture, scripted(rec.clone()));
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        let shown = wait_for(&mut h, |h| h.query_by_label(QUALITY_FAILED).is_some());
+        assert!(
+            shown,
+            "the failed read is named, not an endless 'Reading the quality settings.'"
+        );
+        assert!(
+            h.query_by_label(RETRY).is_some(),
+            "there is a way to try again"
+        );
+        assert!(
+            h.query_by_label(COST_UNKNOWN).is_some(),
+            "without an estimate the cost line says so"
+        );
+        // The presets stay usable: choosing one starts its writes, which fail here and are reported.
+        h.get_by_label("Balanced").click();
+        let called = wait_for(&mut h, |_| {
+            rec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(2).is_some_and(|w| w == "set"))
+        });
+        assert!(
+            called,
+            "the presets stay usable: {:?}",
+            rec.calls.lock().unwrap()
+        );
+    }
+
+    #[test]
+    fn returning_to_the_page_reads_the_estimate_again() {
+        let rec = std::sync::Arc::new(Recording::default());
+        let app = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "never-built")
+                .unwrap(),
+            scripted(rec.clone()),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        // Away to another page and back (the number keys of the sidebar order): the page re-reads.
+        h.key_press(egui::Key::Num1);
+        h.run_steps(3);
+        h.key_press(egui::Key::Num9);
+        let called = wait_for(&mut h, |_| {
+            rec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(1).is_some_and(|w| w == "estimate"))
+        });
+        assert!(
+            called,
+            "the estimate is read again on the return: {:?}",
+            rec.calls.lock().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_failed_plan_read_offers_try_again() {
+        let rec = std::sync::Arc::new(Recording::default());
+        let app = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "plan-error")
+                .unwrap(),
+            scripted(rec.clone()),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        h.get_by_label(RETRY).click();
+        let called = wait_for(&mut h, |_| {
+            rec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.get(1).is_some_and(|w| w == "plan"))
+        });
+        assert!(
+            called,
+            "the plan is read again: {:?}",
+            rec.calls.lock().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_built_lod_offers_manage_in_installed_and_a_never_built_one_does_not() {
+        let built = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "generated")
+                .unwrap(),
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                built
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(MANAGE).is_some(),
+            "the built LOD offers Manage in Installed"
+        );
+        h.get_by_label(MANAGE).click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(MANAGE).is_none(),
+            "the app moved to the Installed page"
+        );
+
+        let never = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "never-built")
+                .unwrap(),
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                never
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(MANAGE).is_none(),
+            "nothing built, nothing to manage"
+        );
+    }
+
+    #[test]
+    fn the_details_count_the_plugins_of_a_current_build_only() {
+        let app = crate::shell::App::fixture(
+            fixtures()
+                .into_iter()
+                .find(|f| f.name == "far-details")
+                .unwrap(),
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("14 plugins").is_some(),
+            "the current build's count comes from the plan it was built with"
+        );
+
+        // The same plan with nothing built: no count.
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        page.details_open = true;
+        let mut fixture = Fixture::new("lod-details-nothing-built", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("14 plugins").is_none(),
+            "nothing built, no count"
+        );
+    }
+
+    #[test]
+    fn applying_a_preset_says_so() {
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        page.applying = Some(Preset::Balanced);
+        let mut fixture = Fixture::new("lod-applying", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(h.query_by_label(APPLYING).is_some(), "the apply is named");
+    }
+
+    #[test]
+    fn a_failed_mod_list_read_is_not_known_to_be_current() {
+        let list = |mods: &str| {
+            Ok(Output {
+                code: Some(0),
+                stdout: format!(
+                    r#"{{"contract":"raul-lod-mods","schema_version":1,"own_name":"{FIXTURE_MOD}","mods":[{mods}]}}"#
+                ),
+                stderr: String::new(),
+            })
+        };
+        let mod_row = r#"{"name":"Generated LOD (Default)","own":true,"legacy":false,"lodwright_version":"0.8.0","stale":{"state":"current","reason":""}}"#;
+        let mut s = planned(&["A"]);
+        s.generated(outcome(Status::Success, false, &["A"]));
+        let mut page = Lod::with(s);
+        page.read_existing(&list(mod_row));
+        assert_eq!(page.state_line(), STATUS_CURRENT);
+        page.read_existing(&Err("no answer".to_owned()));
+        assert_eq!(
+            page.state_line(),
+            STATUS_STALE,
+            "a read that failed is not 'Up to date'"
+        );
+        page.read_existing(&list(mod_row));
+        assert_eq!(
+            page.state_line(),
+            STATUS_CURRENT,
+            "a read that works clears it"
+        );
+    }
+
+    #[test]
+    fn the_build_button_stays_disabled_while_the_page_re_plans() {
+        let mut state = planned(&["NorthRidge"]);
+        state.phase = Phase::Planning;
+        let mut fixture = Fixture::new(
+            "lod-replanning",
+            Lod::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..state
+            }),
+        );
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(BUILD_LOD).is_some(),
+            "the build button stays while the page re-plans"
+        );
+        h.get_by_label(BUILD_LOD).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(CONFIRM_TITLE).is_none(),
+            "the button is disabled while the page re-plans"
+        );
+    }
+
+    #[test]
+    fn a_failed_stop_says_why() {
+        assert_eq!(
+            stop_failed_cause(&JobError::Unknown(JobId(7))),
+            "The run is already stopping or has ended."
+        );
+        assert_eq!(
+            stop_failed_cause(&JobError::NotCancellable(JobId(7))),
+            "The run is already stopping or has ended."
+        );
+        assert_eq!(
+            stop_failed_cause(&JobError::Busy(JobId(7))),
+            "Another command that writes to the Instance is running."
+        );
+    }
+
+    #[test]
+    fn the_done_line_never_counts_zero_files_when_the_run_said_none() {
+        let mut o = outcome(Status::Success, false, &["A"]);
+        assert_eq!(done_line(&o), "LOD generated: 26 files in the Mod.");
+        o.files = None;
+        assert_eq!(
+            done_line(&o),
+            "LOD generated: 13 files in the Mod.",
+            "the files the run wrote stand in"
+        );
+        o.written.clear();
+        assert_eq!(done_line(&o), DONE_STATUS, "no count anywhere, no number");
+    }
+
+    #[test]
+    fn a_stopping_run_names_its_state_and_keeps_a_way_to_ask_again() {
+        let mut state = planned(&["NorthRidge"]);
+        state.generating();
+        state.stopping();
+        assert_eq!(state.phase, Phase::Stopping);
+        let mut fixture = Fixture::new(
+            "lod-stopping",
+            Lod::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..state
+            }),
+        );
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(STOP_AGAIN).is_some(),
+            "a stopping run keeps a way to ask again"
+        );
+    }
+
+    #[test]
+    fn a_preset_click_while_a_quality_change_is_running_says_so() {
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        page.applying = Some(Preset::Balanced);
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Silent));
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.apply_preset(&mut cx, Preset::High);
+        assert_eq!(
+            cx.shell.status.as_deref(),
+            Some(LOD_BUSY),
+            "said, not dropped"
+        );
+    }
+
+    /// Records what it was asked and never answers.
+    #[derive(Default)]
+    struct Hung {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for Hung {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+
+    #[test]
+    fn a_hung_settings_read_times_out_to_try_again() {
+        let exec = std::sync::Arc::new(Hung::default());
+        let reads = |exec: &Hung| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.get(2).is_some_and(|w| w == "show"))
+                .count()
+        };
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec.clone());
+        page.run(
+            &mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            },
+            Job::Settings,
+        );
+        assert!(
+            page.settings_since.is_some(),
+            "the read is timed from its start"
+        );
+        // As if it had started half a minute ago.
+        page.settings_since = std::time::Instant::now().checked_sub(READ_TIMEOUT);
+        let mut fixture = Fixture::new("lod-settings-hung", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let app = crate::shell::App::fixture(fixture, jobs);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        assert!(
+            wait_for(&mut h, |h| h.query_by_label(QUALITY_FAILED).is_some()),
+            "the hung read is named"
+        );
+        assert!(h.query_by_label(NO_ANSWER).is_some(), "and why");
+        h.get_by_label(RETRY).click();
+        assert!(
+            wait_for(&mut h, |_| reads(&exec) == 2),
+            "Try again reads the settings again: {:?}",
+            exec.calls.lock().unwrap()
+        );
+        assert!(
+            wait_for(&mut h, |h| h.query_by_label(QUALITY_UNKNOWN).is_some()),
+            "and the card is reading again"
+        );
+    }
+
+    /// The line widths and the size of the near label of the status picture drawn `width` points wide.
+    fn hero_drawn(width: f32) -> (Vec<f32>, f32) {
+        fn walk(shape: &egui::Shape, strokes: &mut Vec<f32>, font: &mut Option<f32>) {
+            match shape {
+                egui::Shape::Vec(inner) => {
+                    for s in inner {
+                        walk(s, strokes, font);
+                    }
+                }
+                egui::Shape::Path(p) => strokes.push(p.stroke.width),
+                egui::Shape::Circle(c) => strokes.push(c.stroke.width),
+                egui::Shape::Text(text) if text.galley.job.text == HERO_NEAR => {
+                    *font = Some(text.galley.job.sections[0].format.font_id.size);
+                }
+                _ => {}
+            }
+        }
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([800.0, 300.0])
+            .build_ui(move |ui| {
+                ui.set_max_width(width);
+                hero_with(ui, &crate::theme::DARK, FarState::Done, Preset::Balanced);
+            });
+        h.run_steps(2);
+        let (mut strokes, mut font) = (Vec::new(), None);
+        for clipped in &h.output().shapes {
+            walk(&clipped.shape, &mut strokes, &mut font);
+        }
+        (strokes, font.expect("the near label is drawn"))
+    }
+
+    #[test]
+    fn a_narrow_status_picture_draws_thinner_lines_and_smaller_labels() {
+        let (strokes, font) = hero_drawn(560.0);
+        assert!((font - 12.0).abs() < 0.01, "{font}");
+        assert!(
+            strokes.iter().any(|w| (w - 2.0).abs() < 0.01),
+            "{strokes:?}"
+        );
+        let (strokes, font) = hero_drawn(280.0);
+        assert!(
+            (font - 6.0).abs() < 0.01,
+            "half the width, half the label: {font}"
+        );
+        let thinned = 2.0 * 280.0 / 450.0;
+        assert!(
+            strokes.iter().any(|w| (w - thinned).abs() < 0.01),
+            "{strokes:?}"
+        );
+        assert!(strokes.iter().all(|w| *w <= thinned + 0.01), "{strokes:?}");
+    }
+
+    #[test]
+    fn a_plan_read_that_never_answers_becomes_the_error_state_after_the_timeout() {
+        let mut page = Lod::with(planned(&["NorthRidge"]));
+        page.state.phase = Phase::Planning;
+        let now = std::time::Instant::now();
+        // A fresh wait keeps the page waiting.
+        page.waiting_since = Some(now);
+        assert!(!page.plan_timeout(INSTANCE, now));
+        assert_eq!(page.state.phase, Phase::Planning);
+        assert!(page.state.problem.is_none());
+        // A read that outlives the timeout becomes the error state, whose Try again starts a new read.
+        page.waiting_since = Some(
+            now.checked_sub(READ_TIMEOUT)
+                .expect("an instant half a minute back"),
+        );
+        assert!(page.plan_timeout(INSTANCE, now));
+        assert_eq!(page.state.phase, Phase::Planned);
+        let problem = page.state.problem.as_ref().unwrap();
+        assert_eq!(problem.cause, NO_ANSWER);
+        assert_eq!(problem.command, Some(plan_command(INSTANCE).shown()));
+        assert!(page.waiting_since.is_none());
+    }
+
+    #[test]
+    fn a_hung_plan_re_read_over_an_earlier_plan_times_out_to_try_again() {
+        let exec = std::sync::Arc::new(Hung::default());
+        let reads = |exec: &Hung| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.get(1).is_some_and(|w| w == "plan"))
+                .count()
+        };
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..planned(&["NorthRidge"])
+        });
+        // The window names its active Profile on every command, so the first read names it too.
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec.clone());
+        page.run(
+            &mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            },
+            Job::Plan,
+        );
+        assert!(page.state.plan.is_some(), "the earlier plan is on record");
+        // As if it had started half a minute ago.
+        page.waiting_since = std::time::Instant::now().checked_sub(READ_TIMEOUT);
+        let mut fixture = Fixture::new("lod-replan-hung", page);
+        fixture.shell = shell;
+        let app = crate::shell::App::fixture(fixture, jobs);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        assert!(
+            wait_for(&mut h, |h| h.query_by_label(PLAN_FAILED.what).is_some()),
+            "the hung re-read is named"
+        );
+        assert!(h.query_by_label(NO_ANSWER).is_some(), "and why");
+        h.get_by_label(RETRY).click();
+        assert!(
+            wait_for(&mut h, |h| {
+                reads(&exec) == 2 && h.query_by_label(PLAN_FAILED.what).is_none()
+            }),
+            "Try again reads the plan again: {:?}",
+            exec.calls.lock().unwrap()
+        );
+        let plans: Vec<Vec<String>> = exec
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.get(1).is_some_and(|w| w == "plan"))
+            .cloned()
+            .collect();
+        assert_eq!(plans[0], plans[1], "the same command");
+    }
+
+    #[test]
+    fn a_late_plan_answer_mends_the_page_and_never_ends_a_run() {
+        let rec = std::sync::Arc::new(PlanButNoSettings::default());
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(rec);
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        for generating in [false, true] {
+            let mut page = Lod::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..planned(&["NorthRidge"])
+            });
+            page.run(&mut cx, Job::Plan);
+            let later = std::time::Instant::now() + READ_TIMEOUT;
+            assert!(page.plan_timeout(INSTANCE, later));
+            if generating {
+                page.state.generating();
+            }
+            for _ in 0..500 {
+                page.take_answers(&mut cx);
+                if page.pending.is_empty() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                cx.jobs.poll();
+            }
+            assert!(page.pending.is_empty(), "the late answer arrived");
+            let expected = if generating {
+                Phase::Generating
+            } else {
+                Phase::Planned
+            };
+            assert_eq!(page.state.phase, expected);
+            assert!(page.state.problem.is_none(), "{generating}");
+        }
+    }
+
+    /// The window of `page` at `size`, its commands scripted through `exec`.
+    fn window(
+        page: Fixture,
+        exec: std::sync::Arc<impl raul_ui_service::Exec + Send + Sync + 'static>,
+        size: [f32; 2],
+    ) -> egui_kittest::Harness<'static, crate::shell::App> {
+        let app = crate::shell::App::fixture(page, scripted(exec).scripted(&["lod-generate"]));
+        egui_kittest::Harness::builder()
+            .with_size(size)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            })
+    }
+
+    fn named(name: &str) -> Fixture {
+        fixtures()
+            .into_iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("the {name} fixture"))
+    }
+
+    /// Never answers, so a read or a run stays on its way.
+    struct Held;
+
+    impl raul_ui_service::Exec for Held {
+        fn run(&self, _: &[String]) -> Result<Output, String> {
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+
+    fn says(h: &egui_kittest::Harness<'static, crate::shell::App>, text: &str) -> bool {
+        h.query_all_by_label(text).next().is_some()
+    }
+
+    #[test]
+    fn changing_the_quality_does_not_relabel_an_existing_build() {
+        // A build of an earlier session, current, while the settings stand for High: nothing on record says High.
+        let mut page = with_mod(planned(&["A"]), 1024, Some(("current", "")));
+        page.state.generated(outcome(Status::Success, true, &["A"]));
+        assert_eq!(page.facts().quality, None);
+
+        // A build of this session keeps what it was built with when the settings change.
+        let mut page = with_mod(
+            State {
+                instance: Some(INSTANCE.to_owned()),
+                ..planned(&["A"])
+            },
+            512,
+            Some(("current", "")),
+        );
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(std::sync::Arc::new(Silent)).scripted(&["lod-generate"]);
+        let mut cx = PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.run(&mut cx, Job::Generate);
+        page.finished(&mut cx, outcome(Status::Success, false, &["A"]), None);
+        page.settings = Some(quality_doc(1024));
+        assert_eq!(page.facts().quality, Some(Preset::Balanced.name()));
+        assert_eq!(page.built.as_ref().and_then(|b| b.plugins), Some(14));
+    }
+
+    #[test]
+    fn the_details_show_a_dash_for_what_no_build_record_holds() {
+        // Current with its Mod, so the plan and the settings would both have something to say.
+        let mut state = planned(&["A"]);
+        state.instance = Some(INSTANCE.to_owned());
+        state.generated(outcome(Status::Success, true, &["A"]));
+        let mut page = with_mod(state, 1024, Some(("current", "")));
+        page.details_open = true;
+        let mut fixture = Fixture::new("lod-no-record", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let mut h = window(fixture, std::sync::Arc::new(Held), [1280.0, 1400.0]);
+        h.run_steps(3);
+        assert!(
+            !says(&h, "14 plugins"),
+            "the plan's count is not the build's"
+        );
+        assert_eq!(
+            h.query_all_by_label("High").count(),
+            1,
+            "only the quality control says High, no chip or detail"
+        );
+    }
+
+    #[test]
+    fn a_stopping_run_shows_the_time_it_has_taken() {
+        let mut state = planned(&["NorthRidge"]);
+        state.generating();
+        state.stopping();
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        });
+        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(125));
+        let mut fixture = Fixture::new("lod-stopping-time", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let mut h = window(fixture, std::sync::Arc::new(Held), [1280.0, 900.0]);
+        h.run_steps(3);
+        assert!(h.query_by_label_contains("2 min ").is_some());
+        h.get_by_label(STOP_AGAIN).click();
+        h.run_steps(3);
+        assert_eq!(
+            h.state_mut().shell_mut().status.as_deref(),
+            Some(STATUS_STOPPING),
+            "the second ask is answered"
+        );
+    }
+
+    #[test]
+    fn the_palette_build_in_another_phase_says_why_nothing_happens() {
+        let mut h = window(
+            named("generating"),
+            std::sync::Arc::new(Held),
+            [1280.0, 900.0],
+        );
+        h.run_steps(3);
+        h.state_mut().shell_mut().task = Some(Task::BuildLod);
+        h.run_steps(3);
+        assert_eq!(
+            h.state_mut().shell_mut().status.as_deref(),
+            Some(BUILD_NOT_NOW)
+        );
+        assert!(says(&h, BUILD_NOT_NOW), "and the person can read it");
+        assert!(!says(&h, CONFIRM_TITLE));
+    }
+
+    #[test]
+    fn confirming_generate_while_the_page_re_plans_says_so() {
+        let mut h = window(
+            named("never-built"),
+            std::sync::Arc::new(Held),
+            [1280.0, 900.0],
+        );
+        h.run_steps(3);
+        h.get_by_label(BUILD_LOD).click();
+        h.run_steps(3);
+        assert!(says(&h, CONFIRM_TITLE));
+        // Away and back: the page reads the plan again, and that read does not answer.
+        h.state_mut().open(View::Page(PageId::Home));
+        h.run_steps(3);
+        h.state_mut().open(View::Page(PageId::Lod));
+        h.run_steps(3);
+        h.get_by_label(GENERATE).click();
+        h.run_steps(3);
+        assert_eq!(
+            h.state_mut().shell_mut().status.as_deref(),
+            Some(BUILD_NOT_NOW)
+        );
+        assert!(says(&h, BUILD_NOT_NOW), "and the person can read it");
+    }
+
+    #[test]
+    fn at_600_points_fine_tune_sits_at_the_right_of_the_estimate() {
+        let mut h = window(
+            named("never-built"),
+            std::sync::Arc::new(Held),
+            [600.0, 1400.0],
+        );
+        h.run_steps(4);
+        let estimate = h.get_by_label("about 2.2 GB · about 15 min").rect();
+        let details = h.get_by_label(SECTION_DETAILS).rect();
+        let tune = h
+            .query_all_by_label(FINE_TUNE)
+            .map(|n| n.rect())
+            .find(|r| (r.center().y - estimate.center().y).abs() < 20.0)
+            .expect("a Fine-tune on the estimate's line");
+        assert!(tune.left() >= estimate.right(), "{tune:?} {estimate:?}");
+        assert!(
+            (tune.right() - details.right()).abs() < 4.0,
+            "{tune:?} {details:?}"
+        );
+        assert!(
+            details.top() - estimate.bottom() < 150.0,
+            "the row takes one line"
+        );
+    }
+
+    #[test]
+    fn a_stale_lod_names_the_quality_only_when_the_settings_changed() {
+        let row = |reason: &str| GeneratedRow {
+            name: FIXTURE_MOD.to_owned(),
+            own: true,
+            legacy: false,
+            lodwright_version: None,
+            stale: Some(raul_ui_model::pages::mods::StaleRow {
+                state: "must".to_owned(),
+                reason: reason.to_owned(),
+            }),
+            generated_at: None,
+            files: None,
+        };
+        let mut page = Lod::with(planned(&["A"]));
+        page.existing = Some(row(raul_drivers::lod::stale::REASON_SETTINGS));
+        assert_eq!(page.stale_line(), SUB_STALE_QUALITY);
+        page.existing = Some(row("A plugin with world data changed: a.esm."));
+        assert_eq!(
+            page.stale_line(),
+            SUB_STALE_MUST,
+            "another must keeps the plain words"
+        );
     }
 }

@@ -67,8 +67,12 @@ pub enum Action {
     /// is read from standard input on the command line and is never an argument.
     Nexus,
     /// `raul scene sweep`: the stability sweep over the place lists raul carries. The GUI runs it as a typed job in
-    /// process ([`crate::stability`]); the command line is its equivalent.
+    /// process ([`crate::stability`]); the command line is its equivalent. The location pictures (`raul scene run`,
+    /// [`crate::pictures`]) share it: an action is told apart by its command word.
     Scene,
+    /// `raul bench game`: the in-engine benchmark. The GUI runs it as a typed job in process ([`crate::benchmark`]);
+    /// the command line is its equivalent.
+    Bench,
     /// `raul display`: a Profile's game display settings (the window size and mode, V-sync and the frame rate cap).
     /// The GUI runs it as a typed job in process ([`crate::direct::display`]).
     Display,
@@ -89,7 +93,7 @@ pub enum Action {
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 32] = [
+    pub const ALL: [Action; 33] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -116,6 +120,7 @@ impl Action {
         Action::Profile,
         Action::Nexus,
         Action::Scene,
+        Action::Bench,
         Action::Display,
         Action::Game,
         Action::Stable,
@@ -153,6 +158,7 @@ impl Action {
             Self::Profile => "profile",
             Self::Nexus => "nexus",
             Self::Scene => "scene",
+            Self::Bench => "bench",
             Self::Display => "display",
             Self::Game => "game",
             Self::Stable => "stable",
@@ -167,7 +173,7 @@ impl Action {
     pub fn cancellable(self) -> bool {
         matches!(
             self,
-            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene
+            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene | Self::Bench
         )
     }
 
@@ -181,6 +187,9 @@ impl Action {
     }
 
     /// Whether the command takes `--json`. `init`, `profile`, `target` and `scene` print text only.
+    /// `bench` is not among them although the window never appends the flag to it (its job runs typed in process):
+    /// `raul bench --json` is refused as a usage error, where the parity test's bare `raul bench` would run the
+    /// synthetic suite and write its reports.
     pub fn takes_json(self) -> bool {
         !matches!(
             self,
@@ -217,6 +226,7 @@ impl Action {
             Self::Profile => "Make the default profile",
             Self::Nexus => "Nexus Mods API key",
             Self::Scene => "Stability test",
+            Self::Bench => "Benchmark",
             Self::Display => "Game display settings",
             Self::Game => "Game settings",
             Self::Stable => "Revert to last stable",

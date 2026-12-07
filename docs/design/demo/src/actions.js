@@ -257,6 +257,7 @@ A.doUseBuild = a => { U.dlg = null; S.g.engine = a; commit(); };
 A.removeBuild = a => confirmDlg(`Remove engine ${a}?`, 'You can’t switch back to it after this.', 'Remove', 'doRemoveBuild', a, true);
 A.doRemoveBuild = a => { U.dlg = null; S.g.builds = S.g.builds.filter(b => b !== a); commit(); };
 A.mlUpdate = () => job('ml', 2500, () => { S.g.mlAt = Date.now(); S.g.mlNew = ML_NEW; toast(`LOOT rules updated: ${plural(ML_NEW, 'new message')}`); commit(); }, { label: 'Updating the LOOT rules' });
+A.partsRead = () => { if (J.parts) return; job('parts', 1200, () => { commit(); }, { label: 'Reading the engine and the LOOT rules' }); };
 A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { commit(); }, { label: 'Doctor' }); };
 
 /* settings */

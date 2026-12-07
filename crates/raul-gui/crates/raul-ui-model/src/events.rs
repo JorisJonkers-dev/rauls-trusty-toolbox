@@ -172,7 +172,8 @@ pub fn parse_line(text: &str) -> Result<Line, LineError> {
     serde_json::from_value(value).map_err(|e| LineError::Unreadable(e.to_string()))
 }
 
-/// The job event a line becomes, if any (a `result` is read by the caller, not shown).
+/// The job event a line becomes, if any (a `result` is read by the caller, not shown). A `started` line counts as
+/// writing unless it is a dry run; whoever runs the command narrows that with [`JobEvent::of_command`].
 pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
     let seq = line.seq;
     match &line.event {
@@ -352,6 +353,42 @@ mod tests {
         }
         assert_eq!(Status::Failed.outcome(false), Outcome::RolledBack);
         assert_eq!(Status::Cancelled.outcome(false), Outcome::Cancelled);
+    }
+
+    #[test]
+    fn a_started_line_carries_whether_the_run_writes() {
+        let line = |dry_run: bool| {
+            let tool = r#""tool":{"name":"lodwright","path":"/t","sha256":"abc","version":"1"}"#;
+            parse_line(&format!(
+                r#"{{"schema_version":1,"contract":"raul-events","seq":1,"command":"lod","event":"started","dry_run":{dry_run},"resume":false,"instance":"/i","profile":"Default",{tool}}}"#
+            ))
+            .unwrap()
+        };
+        assert!(matches!(
+            to_job_event(JobId(3), &line(false), false),
+            Some(JobEvent::Started {
+                writes: true,
+                cancellable: true,
+                ..
+            })
+        ));
+        assert!(matches!(
+            to_job_event(JobId(3), &line(true), false),
+            Some(JobEvent::Started {
+                writes: false,
+                cancellable: false,
+                ..
+            })
+        ));
+        // The command's own flag decides: a read that streams `dry_run: false` is no writer, so a write can start
+        // beside it.
+        let read = to_job_event(JobId(3), &line(false), false)
+            .unwrap()
+            .of_command(false);
+        let mut table = crate::job::JobTable::default();
+        table.apply(read);
+        assert!(table.get(JobId(3)).is_some_and(|j| !j.writes));
+        assert_eq!(table.check_can_start_writer(), Ok(()));
     }
 
     /// The published fixtures of the Contract: every line parses, the last one is `finished`, and the outcome

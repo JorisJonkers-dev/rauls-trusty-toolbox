@@ -205,7 +205,7 @@ fn line_event(spec: &JobSpec, line: &str) -> Option<JobEvent> {
 
 impl<E: Exec> CliService<E> {
     /// Runs `spec` as a job, handing each [`JobEvent`] to `sink` as it happens. The command line is run with
-    /// `--json`.
+    /// `--json` where it takes it: not for the commands without a JSON output, nor for `update auto`.
     ///
     /// Lines of standard output that are events (the setup stream) become job events as they arrive. When the
     /// command prints no events the job gets a final record; when it printed events but no `Finished`, one is
@@ -243,7 +243,10 @@ impl<E: Exec> CliService<E> {
         sink: &mut dyn FnMut(JobEvent),
         cancel: &CancelHandle,
     ) -> Result<Output, ServiceError> {
-        let args = Self::words(spec.action, spec.args.clone(), spec.action.takes_json());
+        // `raul update auto` is read in words, and `raul update auto on|off` refuses `--json`.
+        let json = spec.action.takes_json()
+            && !(spec.action == Action::Update && spec.args.first().is_some_and(|w| w == "auto"));
+        let args = Self::words(spec.action, spec.args.clone(), json);
         let mut feed = Feed::new(spec, sink);
         if cancel.is_requested() {
             feed.start();
@@ -441,6 +444,22 @@ mod tests {
         let args = &svc.exec().calls()[0];
         assert_eq!(args.first().map(String::as_str), Some("setup"));
         assert_eq!(args.last().map(String::as_str), Some("--json"));
+    }
+
+    #[test]
+    fn the_update_check_setting_is_read_and_written_without_json() {
+        for (words, sent) in [
+            (vec!["auto"], vec!["update", "auto"]),
+            (vec!["auto", "off"], vec!["update", "auto", "off"]),
+            (vec!["check"], vec!["update", "check", "--json"]),
+        ] {
+            let exec = ScriptedExec::new();
+            exec.on_run(&[], 0, "");
+            let svc = CliService::new(exec);
+            let words = words.into_iter().map(str::to_owned).collect();
+            collect(&svc, &JobSpec::new(JobId(1), Action::Update, words));
+            assert_eq!(svc.exec().calls()[0], sent);
+        }
     }
 
     #[test]

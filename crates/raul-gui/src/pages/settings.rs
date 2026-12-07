@@ -69,6 +69,8 @@ crate::texts!(TEXTS {
     LABEL_FALLOUT3 = "Fallout 3";
     LABEL_TTW_PACKAGE = "TTW installer";
     LABEL_STORAGE = "Storage folder";
+    LABEL_DOWNLOAD_CACHE = "Download cache";
+    OPEN_FOLDER = "Open folder";
     LABEL_INSTANCE = "Instance";
     HINT_REQUIRED = "Required";
     HINT_FALLOUT3 = "For TTW";
@@ -157,6 +159,20 @@ crate::texts!(TEXTS {
     NEXUS_CLEARED = "Nexus Mods API key removed.";
     NEXUS_CHECKED_FOR = "Nexus Mods API key checked for {name}.";
     NEXUS_UNREADABLE = "Nexus Mods API key: {problem}";
+    NEXUS_CHECKED_PREMIUM = "Key checked: Premium account";
+    NEXUS_CHECKED_FREE = "Key checked: Free account";
+    NEXUS_REFUSED_TOAST = "Nexus refused this key";
+    NEXUS_OFFLINE_TOAST = "Could not reach Nexus. The key is kept.";
+    NEXUS_REFUSED_ROW = "Nexus refused this key. Replace it, or remove it.";
+    NEXUS_OFFLINE_ROW = "No connection to Nexus. The key is kept.";
+    MARK_LOOKING = "Looking…";
+    MARK_SPACE_READING = "Checking…";
+    MARK_SPACE_UNKNOWN = "Free space unknown";
+    MARK_TTW_READING = "Reading…";
+    MARK_TTW_UNKNOWN = "Unknown";
+    TTW_READ_AGAIN = "Read again";
+    CHANNEL_READ_ONLY = "The Toolbox cannot change it yet.";
+    AUTO_CHECK_NOT_UNDERSTOOD = "The answer about this setting could not be understood.";
 });
 
 crate::errors!(ERRORS {
@@ -180,6 +196,14 @@ crate::errors!(ERRORS {
         "The key status could not be read",
         "Nothing changed. The line below says why."
     );
+    AUTO_CHECK_UNREAD = (
+        "The update check setting could not be read",
+        "Nothing changed. The line below says why."
+    );
+    AUTO_CHECK_NOT_SAVED = (
+        "The update check setting was not saved",
+        "Nothing changed. The line below says why."
+    );
 });
 
 /// The id of the dialog that asks whether to remove the Nexus key.
@@ -200,6 +224,9 @@ pub struct Settings {
     nexus_replacing: bool,
     /// Whether TTW is installed as a Mod; `None` until the mod list was read.
     ttw_installed: Option<bool>,
+    /// Whether the mod list was asked for and could not be read: the row then shows an unknown state, not
+    /// "Not installed".
+    ttw_failed: bool,
     pending: Pending<Job>,
     nexus_pending: Pending<Op>,
     visits: Visits,
@@ -211,6 +238,12 @@ pub struct Settings {
     auto_check: Option<bool>,
     /// Whether the update check was asked for since the configuration was read, so it is asked once.
     auto_check_asked: bool,
+    /// The update-check value the write on its way will leave, shown until the answer comes.
+    auto_check_pending: Option<bool>,
+    /// Why the update-check setting could not be read or written, with the headline for it.
+    auto_check_failed: Option<(ErrorText, String)>,
+    /// Why the free space of the storage folder could not be read, until it is read again.
+    space_failed: Option<String>,
     /// The bug report dialog: its choices and what it is doing.
     bug: super::bug_report::BugReport,
     /// The parts the engine channel is read from; the page reads them when it loads.
@@ -253,22 +286,21 @@ impl Settings {
 
     /// The page with `source` for its parts, read now: a fixture shows the same picture every time.
     #[must_use]
-    pub fn with_parts(mut self, source: Arc<dyn Parts>) -> Settings {
+    pub fn with_parts(mut self, source: Arc<dyn Parts + Send + Sync>) -> Settings {
         self.parts = super::versions::PartsSource::new(source);
         self.channel = self.parts.read().ok().map(|report| report.channel);
         self
     }
 
-    fn load(&mut self, cx: &mut PageCx<'_>, first: bool) {
+    fn load(&mut self, cx: &mut PageCx<'_>) {
         self.auto_check_asked = false;
         self.channel = self.parts.read().ok().map(|report| report.channel);
+        // No settle, as in LOD settings: the first frame shows the waiting card and the read lands a frame later,
+        // instead of holding the UI thread for up to 200 ms.
         match start(cx, &Command::config_list()) {
             Ok(id) => {
                 self.pending.add(Job::List, id);
                 self.state.config = Fetch::Loading;
-                if first {
-                    settle(cx.jobs);
-                }
             }
             Err(e) => self.state.config = Fetch::Failed(e.what.to_owned()),
         }
@@ -299,6 +331,8 @@ impl Settings {
         }
     }
 
+    /// Hands each finished job's answer to the part of the page that asked for it.
+    #[allow(clippy::too_many_lines)]
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         let mut found = Vec::new();
         for (job, result) in self.pending.finished(cx.jobs) {
@@ -326,27 +360,58 @@ impl Settings {
                     }
                 }
                 Job::Space => {
-                    if let Ok(out) = &result
-                        && let Ok(bytes) = ttw::free_bytes_of(&out.stdout)
+                    match result
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|out| ttw::free_bytes_of(&out.stdout))
                     {
-                        self.storage_free = Some(bytes);
+                        Ok(bytes) => {
+                            self.storage_free = Some(bytes);
+                            self.space_failed = None;
+                        }
+                        Err(why) => {
+                            self.storage_free = None;
+                            self.space_failed = Some(why);
+                        }
                     }
                 }
                 Job::AutoCheck => {
-                    if let Ok(out) = &result {
-                        self.auto_check = parse_auto_check(&out.stdout);
+                    match result.as_ref().map_err(Clone::clone).and_then(|out| {
+                        parse_auto_check(&out.stdout).ok_or_else(|| auto_check_failure(out))
+                    }) {
+                        Ok(on) => {
+                            self.auto_check = Some(on);
+                            self.auto_check_failed = None;
+                        }
+                        Err(why) => self.auto_check_failed = Some((AUTO_CHECK_UNREAD, why)),
                     }
                 }
                 Job::SetAutoCheck => {
-                    if let Ok(out) = &result {
-                        self.auto_check = parse_auto_check(&out.stdout).or(self.auto_check);
+                    match result.as_ref().map_err(Clone::clone).and_then(|out| {
+                        parse_auto_check(&out.stdout).ok_or_else(|| auto_check_failure(out))
+                    }) {
+                        Ok(on) => {
+                            self.auto_check = Some(on);
+                            self.auto_check_pending = None;
+                            self.auto_check_failed = None;
+                        }
+                        Err(why) => {
+                            self.auto_check_pending = None;
+                            self.auto_check_failed = Some((AUTO_CHECK_NOT_SAVED, why));
+                        }
                     }
                 }
                 Job::Mods => {
-                    if let Ok(out) = &result
-                        && let Ok((_, mods)) = parse_list(&out.stdout)
+                    match result
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|out| parse_list(&out.stdout).map_err(|_| failure_of(out)))
                     {
-                        self.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
+                        Ok((_, mods)) => {
+                            self.ttw_installed = Some(mods.iter().any(|m| m.name == TTW_MOD));
+                            self.ttw_failed = false;
+                        }
+                        Err(_) => self.ttw_failed = true,
                     }
                 }
                 Job::List => {
@@ -402,8 +467,8 @@ impl Settings {
     }
 
     /// Starts reading the key status, or the Save, Clear or Check that was asked for. The key of a save leaves the
-    /// field here and lives only in the job.
-    fn start_nexus(&mut self, cx: &mut PageCx<'_>, op: Op) {
+    /// field here and lives only in the job. Answers with the job's id, when it started.
+    fn start_nexus(&mut self, cx: &mut PageCx<'_>, op: Op) -> Option<JobId> {
         use raul_ui_service::nexus::NexusOp;
         let job = match op {
             Op::Idle => NexusOp::Status,
@@ -422,7 +487,7 @@ impl Settings {
                     }
                     Err(why) => {
                         self.nexus.failed = Some(why.to_string());
-                        return;
+                        return None;
                     }
                 }
             }
@@ -435,6 +500,7 @@ impl Settings {
             } else {
                 self.nexus.op = op;
             }
+            Some(id)
         } else {
             let why = msg::JOB_NOT_STARTED.what.to_owned();
             if op == Op::Idle {
@@ -442,6 +508,7 @@ impl Settings {
             } else {
                 self.nexus.failed = Some(why);
             }
+            None
         }
     }
 
@@ -461,7 +528,17 @@ impl Settings {
                     }
                     cx.shell.nexus_key = Some(status.clone());
                     self.nexus.failed = None;
+                    let set = status.key_set();
                     self.nexus.status = Fetch::Ready(status);
+                    // A saved key is checked as soon as it is in (the demo does): the account shows without a
+                    // second click.
+                    // The account row says it is checking, so the status bar goes on saying the key was saved.
+                    if op == Op::Saving
+                        && set
+                        && let Some(id) = self.start_nexus(cx, Op::Checking)
+                    {
+                        cx.jobs.quieten(id);
+                    }
                 }
                 Err(why) if op == Op::Idle => self.nexus.status = Fetch::Failed(why),
                 Err(why) => self.nexus.failed = Some(why),
@@ -501,9 +578,7 @@ impl Page for Settings {
             }
         }
         if self.state.config == Fetch::Idle {
-            let first = !self.visits.loaded;
-            self.visits.loaded = true;
-            self.load(cx, first);
+            self.load(cx);
         }
         self.take_answers(cx);
         let t = *cx.tokens;
@@ -597,11 +672,78 @@ impl Settings {
         }
     }
 
+    /// The demo's Tale of Two Wastelands row in Game installations: TTW is a Mod (a link to it), it is not
+    /// installed (the Install button starts the TTW flow), or the mod list could not be read (unknown, read again).
+    fn ttw_row(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let reading = self.pending.has(Job::Mods);
+        match self.ttw_installed {
+            Some(true) => ttw_mod_row(ui, cx),
+            // Not installed, or not read yet: both offer the install, as before.
+            Some(false) | None if !self.ttw_failed && !reading => {
+                let mut install = false;
+                Row {
+                    title: LABEL_TTW_MOD,
+                    sub: None,
+                    selected: false,
+                }
+                .show(ui, |ui| {
+                    install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
+                    let t = theme::display(ui.ctx()).tokens();
+                    super::home::mark(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
+                });
+                if install {
+                    cx.shell.go_to = Some(View::Flow(Flow::Ttw));
+                }
+            }
+            Some(false) | None => {
+                let mut again = false;
+                Row {
+                    title: LABEL_TTW_MOD,
+                    sub: None,
+                    selected: false,
+                }
+                .show(ui, |ui| {
+                    let t = theme::display(ui.ctx()).tokens();
+                    if reading {
+                        super::home::mark(ui, &t, Mark::Working, MARK_TTW_READING);
+                    } else {
+                        again =
+                            widgets::small_button(ui, ButtonKind::Ghost, TTW_READ_AGAIN).clicked();
+                        super::home::mark(ui, &t, Mark::Warning, MARK_TTW_UNKNOWN);
+                    }
+                });
+                if again {
+                    self.read_ttw(cx);
+                }
+            }
+        }
+    }
+
+    /// Reads the mod list of the Instance again, to learn whether TTW is installed as a Mod.
+    fn read_ttw(&mut self, cx: &mut PageCx<'_>) {
+        // The Instance is derived from the storage folder, so it is no editable field: the configuration holds it.
+        let Some(instance) = self
+            .state
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        if let Ok(id) = start(cx, &list_command(&instance)) {
+            self.ttw_installed = None;
+            self.pending.add(Job::Mods, id);
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     fn form(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let mut leave = None;
         let mut find = None;
         let mut browse = None;
+        let mut retry_space = false;
+        let mut no_dialog = false;
         let dialog = cx.shell.picker.available();
         self.take_picked(cx);
         seed_folds(ui.ctx(), self.open_sections);
@@ -609,7 +751,6 @@ impl Settings {
         if !self.auto_check_asked {
             self.read_auto_check(cx);
         }
-        let ttw_added = self.ttw_installed == Some(true);
         section(ui, "games", SECTION_GAMES, |ui| {
             for key in [Key::NewVegas, Key::Fallout3] {
                 if let Some(f) = self.state.field_mut(key) {
@@ -620,8 +761,13 @@ impl Settings {
                             label: label_of(key),
                             hint: hint_of(key),
                             required: required(key),
-                            find: true,
-                            free: None,
+                            find: if self.pending.has(Job::Find(key)) {
+                                Finding::Running
+                            } else {
+                                Finding::Can
+                            },
+                            free: Free::Idle,
+                            retry: false,
                         },
                         dialog,
                     );
@@ -631,14 +777,27 @@ impl Settings {
                     if act.find {
                         find = Some(key);
                     }
-                    if act.browse {
+                    if act.browse == Browse::Open {
                         browse = Some(key);
+                    }
+                    if act.retry {
+                        retry_space = true;
+                    }
+                    if act.browse == Browse::NoDialog {
+                        no_dialog = true;
                     }
                 }
             }
-            ttw_row(ui, cx, ttw_added);
+            self.ttw_row(ui, cx);
         });
         self.path_errors(ui, &[Key::NewVegas, Key::Fallout3]);
+        let free = self.free_state();
+        let cache = self
+            .state
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(download_cache);
         section(ui, "storage", SECTION_STORAGE, |ui| {
             if let Some(f) = self.state.field_mut(Key::StorageRoot) {
                 let act = path_row(
@@ -648,18 +807,26 @@ impl Settings {
                         label: LABEL_STORAGE,
                         hint: HINT_STORAGE,
                         required: true,
-                        find: false,
-                        free: self.storage_free,
+                        find: Finding::No,
+                        free,
+                        retry: true,
                     },
                     dialog,
                 );
                 if act.leave {
                     leave = Some(Key::StorageRoot);
                 }
-                if act.browse {
+                if act.browse == Browse::Open {
                     browse = Some(Key::StorageRoot);
                 }
+                if act.retry {
+                    retry_space = true;
+                }
+                if act.browse == Browse::NoDialog {
+                    no_dialog = true;
+                }
             }
+            download_cache_row(ui, cache.as_deref());
         });
         self.path_errors(ui, &[Key::StorageRoot]);
         if let Some(key) = browse {
@@ -670,6 +837,13 @@ impl Settings {
         }
         if let Some(key) = find {
             self.find(cx, key);
+        }
+        if retry_space {
+            self.space_asked = None;
+            self.read_space(cx);
+        }
+        if no_dialog {
+            cx.shell.status = Some(NO_DIALOG.to_owned());
         }
         self.nexus_section(ui, cx);
         section(ui, "appearance", SECTION_APPEARANCE, |ui| {
@@ -701,7 +875,7 @@ impl Settings {
                 sub: Some(BUG_REPORT_NOTE),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 report = widgets::small_button_icon(
                     ui,
                     ButtonKind::Ghost,
@@ -724,7 +898,7 @@ impl Settings {
                 sub: Some(RUN_SETUP_NOTE),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 go = widgets::small_button_icon(
                     ui,
                     ButtonKind::GhostDanger,
@@ -750,7 +924,7 @@ impl Settings {
                 sub: Some(ABOUT_NOTE),
                 selected: false,
             }
-            .show(ui, |ui| {
+            .show_named_sub(ui, |ui| {
                 open =
                     widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Info), OPEN_ABOUT)
                         .clicked();
@@ -765,34 +939,55 @@ impl Settings {
     /// The Updates card: whether the check runs when System opens, and the channel the engine updates follow.
     fn updates_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         section(ui, "updates", SECTION_UPDATES, |ui| {
-            let mut on = self.auto_check.unwrap_or(false);
+            let t = theme::display(ui.ctx()).tokens();
+            // The value the write on its way will leave is shown until the answer comes (B35: the switch does not
+            // flip back silently).
+            let shown = self.auto_check_pending.or(self.auto_check);
+            let mut on = shown.unwrap_or(false);
             Row {
                 title: LABEL_AUTO_CHECK,
                 sub: Some(HINT_AUTO_CHECK),
                 selected: false,
             }
-            .show(ui, |ui| {
-                ui.add_enabled_ui(self.auto_check.is_some(), |ui| {
+            .show_named_sub(ui, |ui| {
+                ui.add_enabled_ui(shown.is_some(), |ui| {
                     widgets::switch(ui, &mut on, LABEL_AUTO_CHECK);
                 });
             });
-            if self.auto_check.is_some() && on != self.auto_check.unwrap_or(false) {
+            if shown.is_some() && on != shown.unwrap_or(false) {
                 self.set_auto_check(cx, on);
             }
-            // The channel comes from the engine's parts; when they cannot be read, the control shows and is off.
-            let channel = self.channel;
+            // The channel comes from the engine's parts; no command sets it (ADR-0003: the window does nothing the
+            // command line cannot), so the control is shown disabled with the reason.
+            let hint = channel_hint(self.channel);
+            let sub = if self.channel.is_some() {
+                format!("{hint} {CHANNEL_READ_ONLY}")
+            } else {
+                hint.to_owned()
+            };
             Row {
                 title: LABEL_ENGINE_CHANNEL,
-                sub: Some(channel_hint(channel)),
+                sub: Some(sub.as_str()),
                 selected: false,
             }
-            .show(ui, |ui| {
-                ui.add_enabled_ui(channel.is_some(), |ui| {
+            .show_named_sub(ui, |ui| {
+                ui.add_enabled_ui(false, |ui| {
                     let labels = [CHANNEL_STABLE.to_owned(), CHANNEL_ROLLING.to_owned()];
-                    let selected = usize::from(channel == Some(Channel::Rolling));
+                    let selected = usize::from(self.channel == Some(Channel::Rolling));
                     widgets::segmented(ui, &labels, selected);
                 });
             });
+            // Under both rows, so the rows of the card stay together.
+            if let Some((headline, why)) = &self.auto_check_failed
+                && !self.pending.has(Job::AutoCheck)
+                && !self.pending.has(Job::SetAutoCheck)
+            {
+                error_block(ui, &t, headline, Some(why));
+                if widgets::small_button(ui, ButtonKind::Ghost, RETRY).clicked() {
+                    self.auto_check_failed = None;
+                    self.read_auto_check(cx);
+                }
+            }
         });
     }
 
@@ -811,6 +1006,17 @@ impl Settings {
         if let Ok(id) = start(cx, &ttw::space_command(&folder)) {
             self.pending.add(Job::Space, id);
             self.space_asked = Some(folder);
+        }
+    }
+
+    /// What the storage row shows about the free space: the read on its way, what it found, or that it failed.
+    fn free_state(&self) -> Free {
+        if self.pending.has(Job::Space) {
+            Free::Reading
+        } else if self.space_failed.is_some() {
+            Free::Failed
+        } else {
+            self.storage_free.map_or(Free::Idle, Free::Read)
         }
     }
 
@@ -842,6 +1048,16 @@ fn update_auto_command(value: Option<bool>) -> Command {
             2,
             &["update", "auto", if on { "on" } else { "off" }],
         ),
+    }
+}
+
+/// Why the update-check setting was not read or saved: what the command complained about, or, when it said
+/// nothing, that its answer was not understood (never its exit code).
+fn auto_check_failure(out: &Output) -> String {
+    if out.stderr.trim().is_empty() {
+        AUTO_CHECK_NOT_UNDERSTOOD.to_owned()
+    } else {
+        failure_of(out)
     }
 }
 
@@ -981,19 +1197,44 @@ pub(super) fn switch_row(ui: &mut egui::Ui, title: &str, sub: &str, on: &mut boo
         sub: (!sub.is_empty()).then_some(sub),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         widgets::switch(ui, on, title);
     });
 }
 
-/// What one path row shows: its label and hint, whether it is required, whether it offers Find, and the free space
-/// of the storage folder when the row is the storage one.
+/// Whether a row offers Find, and whether that Find runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Finding {
+    /// The row does not offer Find.
+    No,
+    /// Find is offered and can be pressed.
+    Can,
+    /// Find is offered and runs; the row says so and the button waits.
+    Running,
+}
+
+/// What a path row shows: its label and hint, whether it is required, whether it offers Find (and whether that
+/// Find runs), what it knows about the free space of its folder, and whether it offers a retry of that read.
 struct PathRow<'a> {
     label: &'a str,
     hint: &'a str,
     required: bool,
-    find: bool,
-    free: Option<u64>,
+    find: Finding,
+    free: Free,
+    retry: bool,
+}
+
+/// What a row knows about the free space of its folder (the storage row only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Free {
+    /// Nothing was asked for.
+    Idle,
+    /// The read runs.
+    Reading,
+    /// The bytes that are free.
+    Read(u64),
+    /// The read failed; the row says so and offers a retry.
+    Failed,
 }
 
 /// Free space under this many GB is low (the same line the setup wizard draws).
@@ -1009,28 +1250,39 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
         sub: Some(row.hint),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         let t = theme::display(ui.ctx()).tokens();
-        let (mark, word) = match &f.save {
-            Save::Saving => (Mark::Working, MARK_SAVING.to_owned()),
-            Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED.to_owned()),
-            Save::Idle if f.saved.is_some() => match row.free {
-                Some(bytes) => free_mark(bytes),
-                None => (Mark::Ok, MARK_FOUND.to_owned()),
-            },
-            Save::Idle if row.required => (Mark::Warning, MARK_NOT_SET.to_owned()),
-            Save::Idle => (Mark::Unset, MARK_NOT_SET.to_owned()),
+        let (mark, word) = if row.find == Finding::Running {
+            (Mark::Working, MARK_LOOKING.to_owned())
+        } else {
+            match &f.save {
+                Save::Saving => (Mark::Working, MARK_SAVING.to_owned()),
+                Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED.to_owned()),
+                Save::Idle if f.saved.is_some() => match row.free {
+                    Free::Read(bytes) => free_mark(bytes),
+                    Free::Reading => (Mark::Working, MARK_SPACE_READING.to_owned()),
+                    Free::Failed => (Mark::Warning, MARK_SPACE_UNKNOWN.to_owned()),
+                    Free::Idle => (Mark::Ok, MARK_FOUND.to_owned()),
+                },
+                Save::Idle if row.required => (Mark::Warning, MARK_NOT_SET.to_owned()),
+                Save::Idle => (Mark::Unset, MARK_NOT_SET.to_owned()),
+            }
         };
-        // Right to left: the state comes first, then Find and Browse, and the path field takes what is left.
-        super::home::mark(ui, &t, mark, &word);
-        if row.find {
-            let can = available(&detect_command());
+        // The status has a fixed column (the demo's `min-width:110px`), so the buttons beside it do not move
+        // when the word changes.
+        status_cell(ui, &t, mark, &word);
+        if row.find != Finding::No {
+            let can = available(&detect_command()) && row.find == Finding::Can;
             let go = ui.add_enabled_ui(can, |ui| {
                 widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
             });
             act.find = go.inner.clicked();
         }
         browse = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE).clicked();
+        if row.retry && row.free == Free::Failed {
+            act.retry =
+                widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), RETRY).clicked();
+        }
         quiet_edit(ui);
         let saving = f.save == Save::Saving;
         let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
@@ -1039,11 +1291,15 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
             .enabled(!saving)
             .show(ui)
             .accessible_name(row.label);
-        act.browse = browse && dialog && !saving;
-        if browse && !dialog && !saving {
-            // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor in the
-            // field.
-            response.request_focus();
+        if browse && !saving {
+            if dialog {
+                act.browse = Browse::Open;
+            } else {
+                // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor
+                // in the field, and the row says so.
+                response.request_focus();
+                act.browse = Browse::NoDialog;
+            }
         }
         if !f.draft.is_empty() {
             response.clone().on_hover_text(f.draft.clone());
@@ -1056,6 +1312,28 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
     act
 }
 
+/// The status mark in a column of a least width at the row's right end (the demo's `min-width:110px` status): the
+/// buttons beside it do not move between short words, and a longer word widens the column instead of reaching past
+/// the row.
+fn status_cell(ui: &mut egui::Ui, t: &Tokens, mark: Mark, word: &str) {
+    let font = egui::FontId::new(
+        theme::base(ui.ctx()),
+        egui::FontFamily::Name(theme::SEMIBOLD.into()),
+    );
+    let text = ui
+        .painter()
+        .layout_no_wrap(word.to_owned(), font, mark.colour(t));
+    // The mark's icon and its gap come before the word.
+    let width = (16.0 + 6.0 + text.size().x).max(110.0);
+    let (cell, _) = ui.allocate_exact_size(egui::vec2(width, 24.0), egui::Sense::hover());
+    let mut inner = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(cell)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    super::home::mark(&mut inner, t, mark, word);
+}
+
 /// The free space of the storage folder as its tag: "N GB free", and "low on space" under [`LOW_SPACE_GB`].
 fn free_mark(bytes: u64) -> (Mark, String) {
     let gb = bytes / 1_000_000_000;
@@ -1063,29 +1341,6 @@ fn free_mark(bytes: u64) -> (Mark, String) {
         (Mark::Warning, format!("{gb} GB free, low on space"))
     } else {
         (Mark::Ok, format!("{gb} GB free"))
-    }
-}
-
-/// The demo's Tale of Two Wastelands row in Game installations: TTW is a Mod, or it is not installed yet and the
-/// Install button starts the TTW flow.
-fn ttw_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>, added: bool) {
-    if added {
-        ttw_mod_row(ui, cx);
-        return;
-    }
-    let mut install = false;
-    Row {
-        title: LABEL_TTW_MOD,
-        sub: None,
-        selected: false,
-    }
-    .show(ui, |ui| {
-        install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
-        let t = theme::display(ui.ctx()).tokens();
-        super::home::mark(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
-    });
-    if install {
-        cx.shell.go_to = Some(View::Flow(Flow::Ttw));
     }
 }
 
@@ -1109,6 +1364,19 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
     }
 }
 
+/// What Browse was pressed for this frame: the page asks the shell's picker, or the field takes the typed path
+/// when no dialog can open (B45).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Browse {
+    /// Browse was not pressed.
+    #[default]
+    Nothing,
+    /// Browse was pressed and a dialog can open: the page asks the shell's picker.
+    Open,
+    /// Browse was pressed and no dialog can open: the page says so.
+    NoDialog,
+}
+
 /// What a path row asks for this frame.
 #[derive(Debug, Default, Clone, Copy)]
 struct PathAction {
@@ -1116,8 +1384,10 @@ struct PathAction {
     leave: bool,
     /// Find was pressed.
     find: bool,
-    /// Browse was pressed and a dialog can open: the page asks the shell's picker.
-    browse: bool,
+    /// What Browse was pressed for: nothing yet, a dialog, or a row without one.
+    browse: Browse,
+    /// The retry of the free-space read was pressed.
+    retry: bool,
 }
 
 impl Settings {
@@ -1164,7 +1434,7 @@ impl Settings {
                 sub: Some(HINT_NEXUS_KEY),
                 selected: false,
             }
-            .show(ui, |ui| match (self.nexus.op, field) {
+            .show_named_sub(ui, |ui| match (self.nexus.op, field) {
                 (Op::Saving, _) => super::home::mark_truncated(
                     ui,
                     &t,
@@ -1272,12 +1542,20 @@ pub(super) fn nexus_account_rows(
 ) {
     let premium = status.is_premium;
     let user = status.user_name.as_deref();
+    // The row says why the account is not known: a failed check, a key Nexus refused, or no connection.
+    let sub = failed.or(match status.check.as_deref() {
+        Some("refused") => Some(NEXUS_REFUSED_ROW),
+        Some("offline") => Some(NEXUS_OFFLINE_ROW),
+        _ => None,
+    });
+    let unchecked =
+        failed.is_some() || matches!(status.check.as_deref(), Some("refused" | "offline"));
     Row {
         title: LABEL_NEXUS_ACCOUNT,
-        sub: failed,
+        sub,
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         ui.add_enabled_ui(!busy, |ui| {
             if widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), NEXUS_CHECK)
                 .clicked()
@@ -1287,7 +1565,7 @@ pub(super) fn nexus_account_rows(
         });
         if checking {
             super::home::mark(ui, t, super::home::Mark::Working, NEXUS_CHECKING_SHORT);
-        } else if failed.is_some() {
+        } else if unchecked {
             super::home::mark(ui, t, super::home::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
         } else if let Some(p) = premium {
             if let Some(name) = user {
@@ -1320,7 +1598,7 @@ pub(super) fn nexus_account_rows(
         sub: (!hint.is_empty()).then_some(hint),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         widgets::tag_icon(ui, Tone::Neutral, Some(kept_icon), kept);
     });
     let (sub, tag_text, tone, icon) = match premium {
@@ -1338,7 +1616,7 @@ pub(super) fn nexus_account_rows(
         sub: (!sub.is_empty()).then_some(sub),
         selected: false,
     }
-    .show(ui, |ui| {
+    .show_named_sub(ui, |ui| {
         widgets::tag_icon(ui, tone, icon, tag_text);
     });
 }
@@ -1391,12 +1669,13 @@ pub(super) fn nexus_mask(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NEXUS_MASK_NAME));
 }
 
-/// The tag at the right end of the Nexus section's header: where the key stands.
+/// The tag at the right end of the Nexus section's header: where the key stands. A check Nexus refused, or one
+/// that could not reach it, counts as not checked (the demo's warn tag).
 fn nexus_badge(status: &KeyStatus, failed: bool) -> (Tone, Option<Icon>, &'static str) {
     if !status.key_set() {
         return (Tone::Neutral, None, NEXUS_NO_KEY);
     }
-    if failed {
+    if failed || matches!(status.check.as_deref(), Some("refused" | "offline")) {
         return (Tone::Warn, None, NEXUS_NOT_CHECKED_SHORT);
     }
     match status.is_premium {
@@ -1406,14 +1685,20 @@ fn nexus_badge(status: &KeyStatus, failed: bool) -> (Tone, Option<Icon>, &'stati
     }
 }
 
-/// The footer line after a Save, Clear or Check, or after the status was read.
+/// The footer line after a Save, Clear or Check, or after the status was read. A check that Nexus refused, or one
+/// that could not reach it, is not a success: it says so in the words of the demo (B24).
 fn nexus_text(op: Op, status: &KeyStatus) -> String {
     match op {
         Op::Saving => NEXUS_SAVED.to_owned(),
         Op::Clearing => NEXUS_CLEARED.to_owned(),
-        Op::Checking => {
-            NEXUS_CHECKED_FOR.replace("{name}", status.user_name.as_deref().unwrap_or("this key"))
-        }
+        Op::Checking => match (status.check.as_deref(), status.is_premium) {
+            (Some("refused"), _) => NEXUS_REFUSED_TOAST.to_owned(),
+            (Some("offline"), _) => NEXUS_OFFLINE_TOAST.to_owned(),
+            (_, Some(true)) => NEXUS_CHECKED_PREMIUM.to_owned(),
+            (_, Some(false)) => NEXUS_CHECKED_FREE.to_owned(),
+            _ => NEXUS_CHECKED_FOR
+                .replace("{name}", status.user_name.as_deref().unwrap_or("this key")),
+        },
         Op::Idle => String::new(),
     }
 }
@@ -1628,6 +1913,39 @@ pub(crate) fn available(command: &Command) -> bool {
     registry::command(command.id).is_some_and(|c| c.awaits.is_none())
 }
 
+/// The folder of `instance` that keeps the archives the Toolbox downloaded.
+pub(super) fn download_cache(instance: &str) -> std::path::PathBuf {
+    std::path::Path::new(instance).join("downloads")
+}
+
+/// The demo's "Download cache" row: where the archives are, and the way into that folder. No `raul` command cleans
+/// the cache (ADR-0003: the window does nothing the command line cannot), so the row offers no clean-up.
+fn download_cache_row(ui: &mut egui::Ui, folder: Option<&std::path::Path>) {
+    let shown = folder.map(|f| f.display().to_string());
+    let mut open = false;
+    let row = Row {
+        title: LABEL_DOWNLOAD_CACHE,
+        sub: Some(shown.as_deref().unwrap_or(MARK_NOT_SET)),
+        selected: false,
+    };
+    let button = |ui: &mut egui::Ui| {
+        ui.add_enabled_ui(folder.is_some(), |ui| {
+            open =
+                widgets::small_button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), OPEN_FOLDER)
+                    .clicked();
+        });
+    };
+    // The path is named for assistive technology; "Not set" is already said by the storage row.
+    if folder.is_some() {
+        row.show_named_sub(ui, button);
+    } else {
+        row.show(ui, button);
+    }
+    if open && let Some(folder) = folder {
+        super::bug_report::open_folder(ui.ctx(), folder);
+    }
+}
+
 /// Waits a moment for the reads a page just started, so its first frame shows what they found rather than a
 /// flash of "Checking". Only a page's first read waits; a slow read just keeps loading.
 pub(crate) fn settle(jobs: &mut Jobs) {
@@ -1732,6 +2050,18 @@ impl Visits {
 /// still compile, but is no longer drawn on screen.
 pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Command) {
     crate::blocks::working_card(ui, t, what, None);
+}
+
+/// How long a read may run before a page gives up on it: only a process that hangs outlives this, so the page
+/// shows the error state with a Try again, and a late answer still lands and mends the page.
+pub(crate) const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What a page says when a read outlives [`READ_TIMEOUT`].
+pub(crate) const NO_ANSWER: &str = "The command did not answer within 30 seconds.";
+
+/// Whether a read that started at `started` has outlived [`READ_TIMEOUT`], judged against `now`.
+pub(crate) fn read_timed_out(started: std::time::Instant, now: std::time::Instant) -> bool {
+    now.duration_since(started) >= READ_TIMEOUT
 }
 
 /// An error where it occurred (UI-RULES W3, G4): what went wrong, the plain detail, and what the command said.
@@ -2010,7 +2340,9 @@ mod tests {
     use raul_ui_service::Exec;
     use std::sync::{Arc, Mutex};
 
-    /// Answers `raul config set` as the contract does and records every command.
+    /// Answers `raul config set` as the contract does and records every command. The free space and the mod list
+    /// are answered too: the page surfaces a failed read of either (B30, B40), so the old silent failures would
+    /// change what its windows show.
     #[derive(Default)]
     struct Recording {
         calls: Mutex<Vec<Vec<String>>>,
@@ -2019,14 +2351,28 @@ mod tests {
     impl Exec for Recording {
         fn run(&self, args: &[String]) -> Result<Output, String> {
             self.calls.lock().unwrap().push(args.to_vec());
-            let value = args.get(3).cloned().unwrap_or_default();
-            Ok(Output {
-                code: Some(0),
-                stdout: format!(
-                    r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{{"key":"game.fallout3","value":"{value}","read_only":false}}],"error":null}}"#
-                ),
-                stderr: String::new(),
-            })
+            match args.first().map(String::as_str) {
+                Some("space") => Ok(Output {
+                    code: Some(0),
+                    stdout: r#"{"free_bytes":142000000000}"#.to_owned(),
+                    stderr: String::new(),
+                }),
+                Some("mods") => Ok(Output {
+                    code: Some(0),
+                    stdout: r#"{"profile":"Default","mods":[]}"#.to_owned(),
+                    stderr: String::new(),
+                }),
+                _ => {
+                    let value = args.get(3).cloned().unwrap_or_default();
+                    Ok(Output {
+                        code: Some(0),
+                        stdout: format!(
+                            r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{{"key":"game.fallout3","value":"{value}","read_only":false}}],"error":null}}"#
+                        ),
+                        stderr: String::new(),
+                    })
+                }
+            }
         }
     }
 
@@ -2066,7 +2412,9 @@ mod tests {
         expand(&mut h, SECTION_STORAGE);
         assert!(h.query_all_by_label(BROWSE).count() >= 3);
         assert_eq!(h.query_all_by_label(FIND).count(), 2);
-        assert!(h.query_all_by_label(MARK_FOUND).count() >= 3);
+        // The two game rows are found; the storage row says its free space now that the read succeeds.
+        assert!(h.query_all_by_label(MARK_FOUND).count() >= 2);
+        assert!(h.query_by_label_contains("142 GB free").is_some());
         assert!(h.query_by_label(INSTALL_TTW).is_some());
     }
 
@@ -2234,6 +2582,52 @@ mod tests {
         }
     }
 
+    /// [`Premium`] that answers only once the test opens the gate, or after ten seconds.
+    struct Held(Arc<std::sync::atomic::AtomicBool>);
+
+    impl raul_core::nexus::Transport for Held {
+        fn send(
+            &self,
+            request: &raul_core::nexus::Request,
+        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+            for _ in 0..2000 {
+                if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Premium.send(request)
+        }
+    }
+
+    /// Nexus answering `validate` with a refusal (B24: the key does not work).
+    struct Refused;
+
+    impl raul_core::nexus::Transport for Refused {
+        fn send(
+            &self,
+            _: &raul_core::nexus::Request,
+        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+            Ok(raul_core::nexus::Response {
+                status: 401,
+                headers: Vec::new(),
+                body: r#"{"message":"Invalid"}"#.into(),
+            })
+        }
+    }
+
+    /// Nexus that cannot be reached (B24: the check is not a success).
+    struct Down;
+
+    impl raul_core::nexus::Transport for Down {
+        fn send(
+            &self,
+            _: &raul_core::nexus::Request,
+        ) -> Result<raul_core::nexus::Response, raul_core::nexus::TransportError> {
+            Err(raul_core::nexus::TransportError("no route to host".into()))
+        }
+    }
+
     const TYPED: &str = "typedKeyThatMustNeverShow42";
 
     /// The window on Settings with a keyring of its own, a configuration folder of its own and a fake Nexus.
@@ -2241,13 +2635,23 @@ mod tests {
         keyring: Arc<Memory>,
         name: &str,
     ) -> (egui_kittest::Harness<'static, App>, std::path::PathBuf) {
+        check_window(keyring, name, Arc::new(Premium))
+    }
+
+    /// [`nexus_window`] with the Nexus transport of the test's choosing, so a refused key and a dead connection
+    /// can be checked too (B24).
+    fn check_window(
+        keyring: Arc<Memory>,
+        name: &str,
+        transport: Arc<dyn raul_core::nexus::Transport + Send + Sync>,
+    ) -> (egui_kittest::Harness<'static, App>, std::path::PathBuf) {
         let dir =
             std::env::temp_dir().join(format!("raul-gui-nexus-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let deps = raul_ui_service::nexus::NexusDeps {
             keyring,
-            transport: Arc::new(Premium),
+            transport,
             env: None,
         };
         let jobs = Jobs::new(Arc::new(Recording::default()))
@@ -2300,7 +2704,8 @@ mod tests {
     #[test]
     fn the_key_is_saved_checked_and_cleared_without_ever_being_shown() {
         let keyring = Arc::new(Memory::default());
-        let (mut h, dir) = nexus_window(keyring.clone(), "flow");
+        let gate = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (mut h, dir) = check_window(keyring.clone(), "flow", Arc::new(Held(gate.clone())));
         // The status is read when the section first shows: no key, so Clear and Check wait.
         until(&mut h, |h| h.query_by_label(NEXUS_NO_KEY).is_some());
         h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
@@ -2324,17 +2729,22 @@ mod tests {
         };
         assert!(!leaks(&h), "the typed key is on screen");
         h.get_by_label(NEXUS_SAVE).click();
+        // The check that follows the save is held at Nexus, so the footer still says the key was saved.
+        until(&mut h, |h| h.query_by_label(NEXUS_SAVED).is_some());
         until(&mut h, |h| h.query_by_label(NEXUS_IN_KEYRING).is_some());
         assert_eq!(keyring.value.lock().unwrap().as_deref(), Some(TYPED));
-        // The footer says so too, a frame later.
-        until(&mut h, |h| h.query_by_label(NEXUS_SAVED).is_some());
-        assert!(!leaks(&h), "the saved key is on screen");
-        // The field is empty again, and the status shows no account yet.
-        assert!(h.query_all_by_label(NEXUS_NOT_CHECKED).count() > 0);
-
-        h.get_by_label(NEXUS_CHECK).click();
+        // The save checks the key by itself now (the demo does, B43): the account shows without a second click.
+        gate.store(true, std::sync::atomic::Ordering::SeqCst);
         until(&mut h, |h| h.query_by_label("Courier6").is_some());
         assert!(h.query_all_by_label(NEXUS_PREMIUM).count() > 0, "premium");
+        let settings = std::fs::read_to_string(dir.join("settings.toml")).unwrap();
+        assert!(settings.contains("Courier6") && !settings.contains(TYPED));
+        assert!(!leaks(&h));
+
+        h.get_by_label(NEXUS_CHECK).click();
+        until(&mut h, |h| {
+            h.query_by_label(NEXUS_CHECKED_PREMIUM).is_some()
+        });
         let settings = std::fs::read_to_string(dir.join("settings.toml")).unwrap();
         assert!(settings.contains("Courier6") && !settings.contains(TYPED));
         assert!(!leaks(&h));
@@ -2459,12 +2869,15 @@ mod tests {
         assert_eq!(writes(&exec), Vec::<Vec<String>>::new());
     }
 
-    /// Answers `raul space`, `raul update auto` and `raul report bug` as the bug report and the free space need, and
-    /// any other command with the configuration document.
+    /// Answers `raul space`, `raul update auto` and `raul report bug` as the bug report and the free space need,
+    /// the mod list as an empty list, and any other command with the configuration document. `fail_space` makes the
+    /// free-space read fail (B30) and `mods_ok: false` makes the mod list unreadable (B40).
     #[derive(Default)]
     struct Reads {
         calls: Mutex<Vec<Vec<String>>>,
         fail_report: bool,
+        fail_space: bool,
+        mods_ok: bool,
     }
 
     impl Exec for Reads {
@@ -2472,7 +2885,17 @@ mod tests {
             self.calls.lock().unwrap().push(args.to_vec());
             let first = args.first().map(String::as_str);
             let (code, stdout, stderr) = match first {
+                Some("space") if self.fail_space => {
+                    (1, String::new(), "the folder could not be read".to_owned())
+                }
                 Some("space") => (0, r#"{"free_bytes":11000000000}"#.to_owned(), String::new()),
+                Some("mods") if !self.mods_ok => (
+                    0,
+                    r#"{"schema_version":1,"contract":"raul-config","file":"/c","entries":[],"error":null}"#
+                        .to_owned(),
+                    String::new(),
+                ),
+                Some("mods") => (0, r#"{"profile":"Default","mods":[]}"#.to_owned(), String::new()),
                 Some("update") => (0, "update check at start: on\n".to_owned(), String::new()),
                 Some("report") if self.fail_report => (1, String::new(), "the folder is read only".to_owned()),
                 Some("report") => (0, String::new(), String::new()),
@@ -2492,7 +2915,10 @@ mod tests {
     }
 
     /// The `full` fixture on a window of its own, reading through `exec` and answering the picker with `picker`.
-    fn reads_window(exec: &Arc<Reads>, picker: crate::picker::Picker) -> Harness<'static, App> {
+    fn reads_window<E: Exec + 'static + Send + Sync>(
+        exec: &Arc<E>,
+        picker: crate::picker::Picker,
+    ) -> Harness<'static, App> {
         let mut fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
         fixture.shell.picker = picker;
         let app = App::fixture(fixture, Jobs::new(exec.clone()));
@@ -2754,8 +3180,165 @@ mod tests {
         let mut h = reads_window(&exec, picker);
         open_bug_report(&mut h);
         h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
-        until(&mut h, |h| h.query_by_label_contains(NO_DIALOG).is_some());
-        assert!(h.query_by_label_contains(NO_DIALOG).is_some());
+        // The dialog has its own words now (B32): it names no field, because the failed view has none.
+        until(&mut h, |h| {
+            h.query_by_label_contains(crate::pages::bug_report::NO_DIALOG_HERE)
+                .is_some()
+        });
+        assert!(
+            h.query_by_label_contains(crate::pages::bug_report::NO_DIALOG_HERE)
+                .is_some()
+        );
+    }
+
+    /// While the save dialog is open the form takes nothing, so no second dialog is asked for (B49).
+    #[test]
+    fn the_bug_report_form_is_read_only_while_the_save_dialog_is_open() {
+        use crate::pages::bug_report::{CANCEL, HIDE, SAVE_ZIP, SAVED_TITLE};
+        use crate::picker::{Picker, Reply, fake::Answers};
+        use egui_kittest::kittest::NodeT;
+        let exec = Arc::new(Reads::default());
+        let backend = Arc::new(Answers::held(Reply::Chosen("/out/r.zip".into())));
+        let mut h = reads_window(&exec, Picker::with(backend.clone()));
+        open_bug_report(&mut h);
+        h.get_by_label(SAVE_ZIP).click();
+        until(&mut h, |h| {
+            h.get_by_label(SAVE_ZIP).accesskit_node().is_disabled()
+        });
+        assert!(h.get_by_label(CANCEL).accesskit_node().is_disabled());
+        assert!(
+            h.get_by_role_and_label(egui::accesskit::Role::Switch, HIDE)
+                .accesskit_node()
+                .is_disabled(),
+            "the choices cannot change under the answer"
+        );
+        h.get_by_label(SAVE_ZIP).click();
+        h.run_steps(4);
+        backend.release();
+        until(&mut h, |h| h.query_by_label(SAVED_TITLE).is_some());
+        assert_eq!(backend.asked.lock().unwrap().len(), 1, "asked once");
+    }
+
+    /// "Show in folder" hands the system the folder of the zip, its spaces encoded (B44).
+    #[test]
+    fn show_in_folder_opens_the_folder_of_the_zip() {
+        use crate::pages::bug_report::{SAVE_ZIP, SAVED_TITLE, SHOW_FOLDER};
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let exec = Arc::new(Reads::default());
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen(
+            "/out/my reports/r.zip".into(),
+        ))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(SAVE_ZIP).click();
+        until(&mut h, |h| h.query_by_label(SAVED_TITLE).is_some());
+        h.run_steps(4);
+        h.get_by_label(SHOW_FOLDER).click();
+        assert_eq!(opened(&mut h), Some("file:///out/my%20reports".to_owned()));
+    }
+
+    /// The address the next frame asks the system to open.
+    fn opened(h: &mut Harness<'static, App>) -> Option<String> {
+        h.step();
+        h.output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            })
+    }
+
+    /// The demo's Download cache row names the Instance's downloads folder and opens it. There is no clean-up: no
+    /// command does one.
+    #[test]
+    fn the_download_cache_row_names_the_folder_and_opens_it() {
+        let mut h = window("full");
+        expand(&mut h, SECTION_STORAGE);
+        assert!(h.query_by_label(LABEL_DOWNLOAD_CACHE).is_some());
+        let folder = download_cache("/users/player/raul-storage/instance");
+        assert!(
+            h.query_by_label(&folder.display().to_string()).is_some(),
+            "the row says where the archives are"
+        );
+        assert!(h.query_by_label_contains("Clean up").is_none());
+        h.get_by_label(OPEN_FOLDER).click();
+        assert_eq!(
+            opened(&mut h),
+            Some("file:///users/player/raul-storage/instance/downloads".to_owned())
+        );
+    }
+
+    /// The first read of the settings does not hold the window: the load returns while the read is still on its way,
+    /// and the page shows that it is reading (A40, as LOD settings do).
+    #[test]
+    fn the_first_read_of_the_settings_does_not_hold_the_window() {
+        struct Slow;
+        impl Exec for Slow {
+            fn run(&self, _: &[String]) -> Result<Output, String> {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                Err("late".to_owned())
+            }
+        }
+        let mut jobs = Jobs::new(Arc::new(Slow)).scripted(&["config-list"]);
+        let mut page = Settings::default();
+        let mut shell = crate::pages::ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        page.load(&mut PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        });
+        assert!(
+            !jobs.wait_all(std::time::Duration::ZERO),
+            "the load returned before the read ended"
+        );
+        assert_eq!(page.state_line(), STATE_READING);
+        assert!(jobs.wait_all(std::time::Duration::from_secs(10)));
+    }
+
+    /// The waiting card of the first read has its spinner from the start: it asks for the next frame at once.
+    #[test]
+    fn the_waiting_card_of_the_first_read_spins_at_once() {
+        /// Answers only once the test releases it, or after ten seconds.
+        struct Unanswered(Arc<std::sync::atomic::AtomicBool>);
+        impl Exec for Unanswered {
+            fn run(&self, _: &[String]) -> Result<Output, String> {
+                for _ in 0..2000 {
+                    if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err("late".to_owned())
+            }
+        }
+        let release = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let jobs = Jobs::new(Arc::new(Unanswered(Arc::clone(&release)))).scripted(&["config-list"]);
+        let mut app = App::new(jobs);
+        app.open(View::Page(PageId::Settings));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_all_by_label(STATE_READING).count() > 0);
+        assert_eq!(
+            h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+            std::time::Duration::ZERO,
+            "the spinner turns"
+        );
+        release.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(10))
+        );
     }
 
     #[test]
@@ -2768,5 +3351,410 @@ mod tests {
         h.run_steps(8);
         assert!(h.query_by_label(crate::pages::bug_report::TITLE).is_none());
         assert!(!called(&exec, &["report"]));
+    }
+
+    /// Answers `raul report bug` slowly, so the Making state of the dialog can be seen and left.
+    struct SlowReport(Arc<Reads>);
+
+    impl Exec for SlowReport {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if args.first().map(String::as_str) == Some("report") {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+            self.0.run(args)
+        }
+    }
+
+    /// The Making dialog shows that it works and can be left: Cancel closes it while the report runs (B31).
+    #[test]
+    fn the_making_bug_report_says_it_works_and_can_be_left() {
+        use crate::picker::{Picker, Reply, fake::Answers};
+        let reads = Arc::new(Reads::default());
+        let exec = Arc::new(SlowReport(reads.clone()));
+        let picker = Picker::with(Arc::new(Answers::new(Reply::Chosen("/out/r.zip".into()))));
+        let mut h = reads_window(&exec, picker);
+        open_bug_report(&mut h);
+        h.get_by_label(crate::pages::bug_report::SAVE_ZIP).click();
+        until(&mut h, |h| {
+            h.query_by_label(crate::pages::bug_report::BUSY_TITLE)
+                .is_some()
+        });
+        h.get_by_label(crate::pages::bug_report::CANCEL).click();
+        // The report goes on for its 400 ms; while it does, the dialog stays closed and the Saved view,
+        // which the job's answer would bring, is never shown.
+        let mut seen = Vec::new();
+        for _ in 0..100 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            if h.query_by_label(crate::pages::bug_report::TITLE).is_some()
+                || h.query_by_label(crate::pages::bug_report::SAVED_TITLE)
+                    .is_some()
+            {
+                seen.push(true);
+            }
+        }
+        assert!(
+            seen.is_empty(),
+            "the closed dialog came back while the report ran"
+        );
+        assert!(called(&reads, &["report"]), "the report itself went on");
+    }
+
+    /// A Nexus whose key is refused, or that cannot be reached, is not a success: the footer and the account row
+    /// say so (B24).
+    #[test]
+    fn a_refused_or_unreachable_check_is_not_a_success() {
+        for (transport, toast, why) in [
+            (
+                Arc::new(Refused) as Arc<dyn raul_core::nexus::Transport + Send + Sync>,
+                NEXUS_REFUSED_TOAST,
+                NEXUS_REFUSED_ROW,
+            ),
+            (
+                Arc::new(Down) as Arc<dyn raul_core::nexus::Transport + Send + Sync>,
+                NEXUS_OFFLINE_TOAST,
+                NEXUS_OFFLINE_ROW,
+            ),
+        ] {
+            let keyring = Arc::new(Memory::default());
+            let (mut h, dir) = check_window(keyring, "check-fails", transport);
+            until(&mut h, |h| h.query_by_label(NEXUS_NO_KEY).is_some());
+            h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
+                .click();
+            h.run_steps(4);
+            h.get_by_role_and_label(egui::Role::PasswordInput, LABEL_NEXUS_KEY)
+                .type_text(TYPED);
+            h.run_steps(4);
+            // The save checks the key by itself (B43); this check does not succeed.
+            h.get_by_label(NEXUS_SAVE).click();
+            until(&mut h, |h| h.query_by_label(toast).is_some());
+            assert!(
+                h.query_by_label_contains(why).is_some(),
+                "the account row says why the account is not known"
+            );
+            assert!(
+                h.query_all_by_label(NEXUS_NOT_CHECKED_SHORT).count() > 0,
+                "the account is not checked"
+            );
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn the_engine_channel_cannot_be_clicked_until_the_toolbox_can_set_it() {
+        use egui_kittest::kittest::NodeT;
+        let mut page = Settings::with(State::loaded(demo_config()));
+        page.ttw_installed = Some(true);
+        let page = page.with_parts(Arc::new(FakeParts::demo()));
+        let app = App::fixture(
+            Fixture::new("channel-reason", page),
+            Jobs::new(Arc::new(Reads::default())),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        expand(&mut h, SECTION_UPDATES);
+        assert!(h.query_by_label(LABEL_ENGINE_CHANNEL).is_some());
+        assert!(
+            h.get_by_label(CHANNEL_ROLLING)
+                .accesskit_node()
+                .is_disabled(),
+            "the channel control is disabled"
+        );
+        assert!(
+            h.query_by_label_contains(CHANNEL_READ_ONLY).is_some(),
+            "the row says why"
+        );
+    }
+
+    /// Answers `raul detect` slowly and everything else as [`Reads`] does.
+    struct SlowFind(Arc<Reads>);
+
+    impl Exec for SlowFind {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            if args.first().map(String::as_str) == Some("detect") {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+                return Ok(Output {
+                    code: Some(1),
+                    stdout: String::new(),
+                    stderr: "no game found".to_owned(),
+                });
+            }
+            self.0.run(args)
+        }
+    }
+
+    #[test]
+    fn find_shows_that_it_is_looking_and_cannot_be_pressed_while_it_runs() {
+        use egui_kittest::kittest::NodeT;
+        let reads = Arc::new(Reads::default());
+        let exec = Arc::new(SlowFind(reads));
+        let fixture = fixtures().into_iter().find(|f| f.name == "full").unwrap();
+        let app = App::fixture(fixture, Jobs::new(exec).scripted(&["detect"]));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        h.get_all_by_label(FIND).next().unwrap().click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(MARK_LOOKING).is_some(),
+            "the row says it is looking"
+        );
+        assert!(
+            h.get_all_by_label(FIND)
+                .next()
+                .unwrap()
+                .accesskit_node()
+                .is_disabled(),
+            "Find waits for the answer"
+        );
+        until(&mut h, |h| h.query_by_label(MARK_NOT_SAVED).is_some());
+    }
+
+    #[test]
+    fn a_failed_free_space_read_is_not_a_found_mark_and_can_be_asked_again() {
+        let exec = Arc::new(Reads {
+            fail_space: true,
+            ..Reads::default()
+        });
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_STORAGE);
+        until(&mut h, |h| h.query_by_label(MARK_SPACE_UNKNOWN).is_some());
+        assert!(
+            h.query_by_label_contains("GB free").is_none(),
+            "a failed read is not a green Found"
+        );
+        let spaces = |exec: &Arc<Reads>| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.first().map(String::as_str) == Some("space"))
+                .count()
+        };
+        let before = spaces(&exec);
+        h.get_by_label(RETRY).click();
+        until(&mut h, |_| spaces(&exec) > before);
+    }
+
+    #[test]
+    fn the_status_column_is_fixed_so_the_buttons_do_not_move_between_rows() {
+        use egui_kittest::kittest::NodeT;
+        let h = window("partial");
+        let x1s: Vec<f64> = h
+            .query_all_by_label(BROWSE)
+            .filter_map(|b| b.accesskit_node().raw_bounds().map(|r| r.x1))
+            .collect();
+        assert!(x1s.len() >= 2, "the game rows and the storage row");
+        // "Found" and "Not set" have different widths; the Browse buttons do not move (the demo's fixed column).
+        assert!(
+            (x1s[0] - x1s[1]).abs() < 0.5,
+            "Browse moved between rows: {x1s:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_update_check_setting_is_said_and_can_be_read_again() {
+        use egui_kittest::kittest::NodeT;
+        /// Records every call, so the retry can be counted (B35: the setting can be read again).
+        struct Broken {
+            calls: Mutex<Vec<Vec<String>>>,
+        }
+        impl Exec for Broken {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                self.calls.lock().unwrap().push(args.to_vec());
+                if args.first().map(String::as_str) == Some("update") {
+                    return Ok(Output {
+                        code: Some(1),
+                        stdout: String::new(),
+                        stderr: "the setting file is read only".to_owned(),
+                    });
+                }
+                Reads::default().run(args)
+            }
+        }
+        let exec = Arc::new(Broken {
+            calls: Mutex::new(Vec::new()),
+        });
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_UPDATES);
+        until(&mut h, |h| {
+            h.query_by_label(AUTO_CHECK_UNREAD.what).is_some()
+        });
+        assert!(
+            h.get_by_role_and_label(egui::Role::Switch, LABEL_AUTO_CHECK)
+                .accesskit_node()
+                .is_disabled(),
+            "the switch is off with the reason shown"
+        );
+        let reads = |exec: &Arc<Broken>| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.first().map(String::as_str) == Some("update"))
+                .count()
+        };
+        let before = reads(&exec);
+        h.get_by_label(RETRY).click();
+        until(&mut h, |_| reads(&exec) > before);
+    }
+
+    #[test]
+    fn an_update_check_answer_nobody_understands_is_said_in_words_under_both_rows() {
+        use egui_kittest::kittest::NodeT;
+        /// The update command goes through but answers something else than the setting.
+        struct Odd;
+        impl Exec for Odd {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                if args.first().map(String::as_str) == Some("update") {
+                    return Ok(Output {
+                        code: Some(0),
+                        stdout: "{}".to_owned(),
+                        stderr: String::new(),
+                    });
+                }
+                Reads::default().run(args)
+            }
+        }
+        let mut h = reads_window(&Arc::new(Odd), crate::picker::Picker::default());
+        expand(&mut h, SECTION_UPDATES);
+        until(&mut h, |h| {
+            h.query_by_label(AUTO_CHECK_UNREAD.what).is_some()
+        });
+        assert!(
+            h.query_by_label_contains(AUTO_CHECK_NOT_UNDERSTOOD)
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("exited with code").is_none());
+        let top = |label: &str| {
+            h.get_by_label(label)
+                .accesskit_node()
+                .raw_bounds()
+                .expect("the label has bounds")
+                .y0
+        };
+        assert!(
+            top(AUTO_CHECK_UNREAD.what) > top(LABEL_ENGINE_CHANNEL),
+            "the error does not part the rows of the card"
+        );
+    }
+
+    #[test]
+    fn a_failed_write_of_the_update_check_says_so_instead_of_flipping_back_silently() {
+        /// Records every call (B35). The read of the setting goes through; only the write is refused.
+        struct BrokenWrite {
+            calls: Mutex<Vec<Vec<String>>>,
+        }
+        impl Exec for BrokenWrite {
+            fn run(&self, args: &[String]) -> Result<Output, String> {
+                self.calls.lock().unwrap().push(args.to_vec());
+                if args.first().map(String::as_str) == Some("update") {
+                    if args.len() > 2 {
+                        return Ok(Output {
+                            code: Some(1),
+                            stdout: String::new(),
+                            stderr: "the setting file is read only".to_owned(),
+                        });
+                    }
+                    return Ok(Output {
+                        code: Some(0),
+                        stdout: "update check at start: on\n".to_owned(),
+                        stderr: String::new(),
+                    });
+                }
+                Reads::default().run(args)
+            }
+        }
+        let exec = Arc::new(BrokenWrite {
+            calls: Mutex::new(Vec::new()),
+        });
+        let mut h = reads_window(&exec, crate::picker::Picker::default());
+        expand(&mut h, SECTION_UPDATES);
+        until(&mut h, |_| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.first().map(String::as_str) == Some("update"))
+        });
+        h.get_by_role_and_label(egui::Role::Switch, LABEL_AUTO_CHECK)
+            .click();
+        until(&mut h, |h| {
+            h.query_by_label(AUTO_CHECK_NOT_SAVED.what).is_some()
+        });
+    }
+
+    #[test]
+    fn a_mod_list_that_cannot_be_read_is_not_a_not_installed_row() {
+        // The mod list read runs through the command line, so the test scripts it and answers it with a document
+        // that is not a mod list.
+        let exec = Arc::new(Reads {
+            mods_ok: false,
+            ..Reads::default()
+        });
+        let mut jobs = Jobs::new(exec).scripted(&["mods-list"]);
+        let mut page = Settings::with(State::loaded(partial_config()));
+        let mut shell = crate::pages::ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            page.read_ttw(&mut cx);
+        }
+        jobs.wait_all(std::time::Duration::from_millis(500));
+        {
+            let mut cx = PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            page.take_answers(&mut cx);
+        }
+        assert!(page.ttw_installed.is_none(), "the list was not read");
+        let app = App::fixture(Fixture::new("ttw-unknown", page), jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(8);
+        assert!(h.query_by_label(MARK_TTW_UNKNOWN).is_some());
+        assert!(h.query_by_label(TTW_READ_AGAIN).is_some());
+        assert!(
+            h.query_by_label(INSTALL_TTW).is_none(),
+            "no install is offered for an unknown state"
+        );
+    }
+
+    #[test]
+    fn a_browse_without_a_dialog_says_so_too() {
+        use crate::picker::Picker;
+        let exec = Arc::new(Recording::default());
+        let mut h = settings_window(Picker::default(), &exec);
+        h.get_all_by_label(BROWSE).next().unwrap().click();
+        h.run_steps(8);
+        assert!(
+            h.query_by_label_contains(NO_DIALOG).is_some(),
+            "the row says that no dialog can open"
+        );
+        assert_eq!(writes(&exec), Vec::<Vec<String>>::new());
     }
 }
