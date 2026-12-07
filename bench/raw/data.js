@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796604495893,
+  "lastUpdate": 1796639763634,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20922,6 +20922,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.1815050000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "abe933ba6fdbd8c6cf8ceeb4ee0e4b15f6120ccb",
+          "message": "fix(gui): Home, Play and Collections repairs from the UI audit (#912)\n\n* wip: partial repair before the connection dropped\n\n* wip(r2-play): attempt 4\n\n* wip(r2-play): attempt 2\n\n* wip(r2-play): attempt 4\n\n* fix(gui): Home and Play repairs after merging the paused Play branch (A70, A72, A54, A56)\n\n* fix(gui): Revert appears after a stability pass even when Home was never open (A72)\n\n* fix(gui): Collections page repairs, demo first (A7, A9, A10, A11, A16, A18)\n\n* docs(design): rebuild the demo page from its sources\n\n* fix(gui): Collections install, answers and test log repairs, demo first (A17, A19, A1, A4, A3, A20, A21, C5)\n\n* fix(gui): Collections search, test log detail and offline tests; install stays not cancellable until the CLI reads its cancel (A13)\n\n* test(gui): the footer test follows the job line from main\n\nMain now names the running job in the footer (B15), so a running benchmark shows\n\"benchmark · 0 %\" rather than \"Working…\". The test checks that the cancel note\nreplaces that line.\n\n* chore(deps): hold two serde_json RawValue advisories until the fix is a week old\n\nRUSTSEC-2026-0649 and RUSTSEC-2026-0650 concern RawValue. Neither workspace enables\nserde_json's raw_value feature and nothing deserializes RawValue. The fixed 1.0.157\nwas published on 2026-12-07, so the 7-day publish age holds it back until 2026-12-14;\nthe ignores say to bump then and drop them.\n\n* fix(site): fetch playwright-core from the public npm registry again\n\nLock file maintenance (#914) resolved playwright-core 1.65.1 through the package\nmirror, which the Pages runner cannot read (npm E401). The public registry serves\nthe same tarball: its integrity matches the lock's.",
+          "timestamp": "2026-12-07T11:34:04+01:00",
+          "tree_id": "25cc88e9d645f64e843c6ba16458f6f8792ac67a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/abe933ba6fdbd8c6cf8ceeb4ee0e4b15f6120ccb"
+        },
+        "date": 1796639762769,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.201509,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.346455,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.461012,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.491185,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.133396,
             "unit": "ms"
           }
         ]
