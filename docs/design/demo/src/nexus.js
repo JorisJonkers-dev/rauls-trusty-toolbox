@@ -60,7 +60,6 @@ function nxPrompt(L, c, mine) {
   if (!need || !c.missing) return '';
   const n = nxState(), ck = n.check;
   let h = '';
-  if (n.run && n.run.list === L.id) h += nxCard(L, n.run);
   /* the reason is not dismissable: it stays until the key changes */
   if (!nxHas()) return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download by hand.</div></div><div class="ba">${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`;
   if (ck === 'free') h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div></div>`;
@@ -71,7 +70,7 @@ function nxPrompt(L, c, mine) {
 const nxMissing = (L, c) => L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus');
 function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
-  if (running) return btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
+  if (running) return `<span class="muted" role="status">Downloading ${Math.min(r.i + 1, r.queue.length)} of ${r.queue.length}</span>` + btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
   if (r && r.list === L.id && (r.state === 'paused' || r.state === 'stopped' || r.state === 'limit')) return btn('Cancel download', { k: 'ghost', act: 'nxCancel', arg: '' }) + btn('Resume download', { k: 'sec', icon: 'play', act: 'nxResume', arg: '' });
   /* shown while mods are missing, never dismissed: without a Premium key it is disabled and the notice says why */
   const k = nxMissing(L, c).length;
@@ -79,6 +78,12 @@ function nxPlanActions(L, c, mine, need) {
   const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
+}
+/* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
+function nxResult(L) {
+  const r = nxState().run;
+  if (!r || r.list !== L.id || r.state === 'running' || r.state === 'paused') return '';
+  return nxCard(L, r);
 }
 /* the card of a download run, over the list */
 function nxCard(L, r) {
