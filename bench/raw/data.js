@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796737956539,
+  "lastUpdate": 1796739456752,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21412,6 +21412,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.441569,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c54c2c558702fc4b1e9661e9b4d5864fc12c6531",
+          "message": "test(gui): wait for answers, not frames, in the tests that fail on busy runners (#928)\n\n* test(gui): wait for answers instead of counting frames in the slow tests\n\nPart of #910\n\n* test(gui): the profile menu tests wait until its actions can be pressed\n\nPart of #910\n\n* test(gui): the settings Browse test waits for the save\n\nPart of #910",
+          "timestamp": "2026-12-08T15:15:07+01:00",
+          "tree_id": "c04f173d8b8ba2925b506f4c5474732bef366b27",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c54c2c558702fc4b1e9661e9b4d5864fc12c6531"
+        },
+        "date": 1796739454896,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.727475,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.801221,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 54.326288,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.144888,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.06031,
             "unit": "ms"
           }
         ]
