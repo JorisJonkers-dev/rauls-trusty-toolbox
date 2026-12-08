@@ -3,7 +3,7 @@
 //! banner for a setup nobody tested, the stability test card with the last result and the setups known stable, and the
 //! log of the runs.
 //!
-//! The test runs: Run starts `raul scene sweep` over the Mojave places (and the Capital Wasteland ones with Tale of Two
+//! The test runs: Run starts `raul stability` (the sweep `raul scene sweep` also runs) over the Mojave places (and the Capital Wasteland ones with Tale of Two
 //! Wastelands) as a job in this process ([`raul_ui_service::stability`]), the card follows the place it is at, and
 //! Cancel ends it. A pass is handed to the shell, which gives it to the page that owns the Known stable record (Home);
 //! this page keeps no record of its own, it lists the one it is shown. The log keeps the warnings and errors of the runs,
