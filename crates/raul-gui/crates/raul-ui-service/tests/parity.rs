@@ -268,7 +268,7 @@ fn every_action_has_a_label_and_the_mod_list_install_is_named() {
     }
     assert_eq!(Action::Modlist.label(), "Install a Mod list");
     assert_eq!(Action::Modlist.invocation(), "raul modlist");
-    assert!(!Action::Modlist.cancellable());
+    assert!(Action::Modlist.cancellable());
 }
 
 #[test]

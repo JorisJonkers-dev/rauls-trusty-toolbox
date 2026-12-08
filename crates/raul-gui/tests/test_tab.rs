@@ -459,6 +459,20 @@ fn log_texts(h: &Harness<'static, App>) -> Vec<String> {
         .collect()
 }
 
+/// Runs frames until `done` holds, up to ten seconds: a wait on the state the test checks, so a slow runner takes
+/// longer rather than failing.
+fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'static, App>) -> bool) {
+    let start = std::time::Instant::now();
+    while !done(h) {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "waited for {what}"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Steps the window until `label` shows, for at most a few seconds: a toast lives only a few frames of a real clock.
 fn until_shown(h: &mut Harness<'static, App>, label: &str) -> bool {
     for _ in 0..300 {
@@ -732,16 +746,22 @@ fn the_status_line_says_where_the_cancel_went_instead_of_the_generic_working() {
     let mut h = f.app(Script::Pass, Bench::Deaf(latch.clone(), 58.0));
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
-    h.run_steps(6);
-    // The footer names the running job (B15): its phase and how far it is.
+    // The footer names the running job (B15): its phase and how far it is. Wait for that line, not for frames.
     let job_line = "benchmark · 0 %";
+    until(&mut h, "the footer to name the running job", |h| {
+        h.query_by_label(job_line).is_some()
+    });
     assert!(
         h.query_by_label(job_line).is_some(),
         "a job in flight is named in the footer"
     );
     h.get_by_label(CANCEL_RUN).click();
-    h.run_steps(2);
-    // The job is still on its way out, so the footer would keep naming it on its own (A63).
+    // The job is still on its way out, so the footer would keep naming it on its own (A63). Wait for the note.
+    until(
+        &mut h,
+        "the status line to say where the Cancel went",
+        |h| h.query_by_label(STOPPING_BENCH).is_some(),
+    );
     assert!(
         h.query_by_label(STOPPING_BENCH).is_some(),
         "the status line says where the Cancel went"

@@ -93,17 +93,17 @@ mod tests {
         cancelled(&download_missing("tiny", "/inst", "Default"));
     }
 
-    /// `raul modlist install` (and `fill` with its install) reads no stop: it is offered no Cancel, and a Cancel is
-    /// refused rather than said to stop what runs on.
+    /// `raul modlist install` (and `fill` with its install) ends between two Mods when asked: it is offered Cancel,
+    /// and the Cancel is taken and told to the run.
     #[test]
-    fn a_running_collection_install_is_offered_no_cancel() {
+    fn a_running_collection_install_is_offered_cancel_and_told_to_stop() {
         for command in [
             install_missing("tiny", "/inst", "Default"),
             Command::write("modlist-install", 2, &["modlist", "install", "tiny"]),
         ] {
             let args = command.words[1..].to_vec();
             let spec = JobSpec::new(JobId(1), Action::Modlist, args).writing();
-            assert!(!spec.cancellable, "{:?}", command.words);
+            assert!(spec.cancellable, "{:?}", command.words);
             let mut table = JobTable::default();
             table.apply(JobEvent::Started {
                 id: JobId(1),
@@ -112,12 +112,9 @@ mod tests {
                 cancellable: spec.cancellable,
             });
             let handle = CancelHandle::new();
-            assert!(cancel_job(&mut table, JobId(1), &handle).is_err());
-            assert!(!handle.is_requested(), "nothing is told to stop");
+            assert_eq!(cancel_job(&mut table, JobId(1), &handle), Ok(()));
+            assert!(handle.is_requested(), "the run is told to stop");
         }
-        let download = download_missing("tiny", "/inst", "Default");
-        let spec = JobSpec::new(JobId(2), Action::Modlist, download.words[1..].to_vec());
-        assert!(spec.cancellable, "the download alone can be stopped");
     }
 
     #[test]

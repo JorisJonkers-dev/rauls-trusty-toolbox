@@ -2437,16 +2437,24 @@ mod tests {
                 });
             h.run_steps(8);
             h.get_all_by_label(BROWSE).next().unwrap().click();
-            for _ in 0..50 {
+            let set_now = || {
+                exec.calls.lock().unwrap().iter().any(|c| {
+                    c.starts_with(&["config".to_owned(), "set".into(), "game.newvegas".into()])
+                        && c[3] == "/picked/new-vegas"
+                })
+            };
+            // A save is waited for (up to ten seconds on a slow runner); a cancel gets the same frames to show
+            // that nothing is saved.
+            let start = std::time::Instant::now();
+            for i in 0.. {
                 h.run_steps(2);
                 std::thread::sleep(std::time::Duration::from_millis(10));
+                if (saved && set_now()) || (!saved && i >= 50) || start.elapsed().as_secs() >= 10 {
+                    break;
+                }
             }
             let calls = exec.calls.lock().unwrap().clone();
-            let set = calls.iter().any(|c| {
-                c.starts_with(&["config".to_owned(), "set".into(), "game.newvegas".into()])
-                    && c[3] == "/picked/new-vegas"
-            });
-            assert_eq!(set, saved, "{calls:?}");
+            assert_eq!(set_now(), saved, "{calls:?}");
         }
     }
 
