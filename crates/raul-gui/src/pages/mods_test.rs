@@ -15,9 +15,6 @@ crate::texts!(TEXTS {
     STABILITY = "Stability test";
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
-    STABLE_NOW = "This version passed a stability test.";
-    NOT_STABLE = "This version has not been tested yet.";
-    NOT_STABLE_SUB = "The test loads places and travels across the map, roughly 20 minutes. Run it before you rely on these mods.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
     LIST_READING_HOVER = "The mod list is still being read.";
@@ -28,11 +25,6 @@ crate::texts!(TEXTS {
     BANNER_TESTING = "Being tested";
     TESTING_NOW = "Testing now";
     STABILITY_BUSY_HOVER = "Another test is running.";
-    KNOWN_STABLE = "Known stable versions";
-    KNOWN_NONE = "None yet. A passed test adds the setup here.";
-    FORGET = "Forget";
-    KNOWN_PASSED = "Passed {date}";
-    MATCHES_NOW = "Matches now";
     STARTED = "Stability test started";
     FINISHED = "Stability test finished";
     FINISHED_PASSED = "Passed";
@@ -45,6 +37,14 @@ crate::texts!(TEXTS {
     LOG = "Log";
     LOG_CLEAN = "Clean";
     LOG_SCROLL = "Full log";
+    EXPORT_LOG = "Export log";
+    LOG_RUN = "Run";
+    EXPAND_LOG = "Expand log";
+    SHRINK_LOG = "Shrink log";
+    EXPORT_LOG_TITLE = "Export the log";
+    EXPORT_FILE = "stability-log.txt";
+    EXPORT_DONE = "Log saved";
+    EXPORT_FAILED = "The log could not be saved";
     WARNING = "Warning";
     ERROR = "Error";
     LOG_NONE = "No warnings or errors from the last runs.";
@@ -73,37 +73,6 @@ pub(super) fn setup_refusal(
         Some(_) => None,
     }
 }
-
-/// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
-/// technology), and the demo's round fold button at its right end: the chevron points right, and down when `open`.
-pub(super) fn fold_title(ui: &mut egui::Ui, t: &Tokens, text: &str, open: bool) {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        egui::FontId::proportional(crate::theme::base(ui.ctx())),
-        t.muted.color(),
-    );
-    let row = ui.max_rect();
-    let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
-    ui.painter().galley(rect.min, galley, t.muted.color());
-    let centre = egui::pos2(row.right() - FOLD_BUTTON / 2.0, row.center().y);
-    ui.painter()
-        .circle_filled(centre, FOLD_BUTTON / 2.0, t.raise.color());
-    let angle = if open {
-        std::f32::consts::FRAC_PI_2
-    } else {
-        0.0
-    };
-    crate::icons::paint_turned(
-        ui.painter(),
-        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
-        Icon::Chev,
-        t.muted.color(),
-        angle,
-    );
-}
-
-/// The diameter of the round fold button (the demo's `.fold`).
-pub(super) const FOLD_BUTTON: f32 = 32.0;
 
 /// What the stability card was asked.
 pub(super) enum Click {

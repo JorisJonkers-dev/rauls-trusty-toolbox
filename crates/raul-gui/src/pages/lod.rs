@@ -22,9 +22,9 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
-    BlockStatus, Estimate, Freshness, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
-    estimate_command, generate_command, parse_estimate, parse_plan, plan_command, read_result,
-    stage_of,
+    BlockStatus, Estimate, Freshness, Outcome, Phase, Plan, Problem, Progress, STAGES, State,
+    Written, estimate_command, generate_command, parse_estimate, parse_plan, plan_command,
+    read_result, stage_of,
 };
 use raul_ui_model::pages::lod_quality::{
     PRESETS, Preset, custom_texture, preset_commands, preset_of,

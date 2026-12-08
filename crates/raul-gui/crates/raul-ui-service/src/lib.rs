@@ -35,6 +35,8 @@ pub mod images;
 pub mod inproc;
 pub mod jobs;
 pub mod lifecycle;
+pub mod local_zone;
+pub mod log_export;
 pub mod mod_facts;
 pub mod nexus;
 pub mod parts;

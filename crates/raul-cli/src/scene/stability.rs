@@ -66,7 +66,8 @@ pub struct SweepWhere {
 /// A warning or an error the engine logged while a sweep ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineLine {
-    /// Seconds after the first line the sweep's logs hold (the engine stamps each line with the clock).
+    /// When the engine wrote the line: Unix seconds (UTC) of its `ts`; 0 when the line has none. Never a count from
+    /// the sweep's first line: lines of different sources must be set on the same clock.
     pub at_secs: u64,
     /// An error (or fatal) line; otherwise a warning.
     pub error: bool,
@@ -81,7 +82,7 @@ pub struct EngineLine {
 pub struct PlaceLine {
     /// The place's name.
     pub name: String,
-    /// Seconds after the first line the sweep's logs hold, when the engine sent the player there.
+    /// When the engine sent the player there: Unix seconds (UTC) of the line's `ts`; 0 when it has none.
     pub at_secs: u64,
     /// Seconds the place took to load; `None` when it never finished loading (or the engine does not say).
     pub load_secs: Option<f64>,
@@ -109,6 +110,8 @@ pub struct SweepEnd {
     pub hitches: u32,
     /// The report, `sweep.md`.
     pub report: PathBuf,
+    /// The folder of the sweep: the report and a folder for each start of the engine, with its logs.
+    pub out: PathBuf,
     /// The sweep was stopped before it ended.
     pub stopped: bool,
     /// The warnings and errors the engine logged, oldest first (at most [`ENGINE_LINES_MAX`]).
@@ -203,12 +206,14 @@ pub fn sweep_built_in(
                 engine_log: logs.engine,
                 places_log,
                 report: r.report,
+                out,
                 stopped: stopped || r.cancelled,
             })
         }
         Err(_) if stopped => Ok(SweepEnd {
             places: names.len(),
             report,
+            out,
             stopped,
             ..SweepEnd::default()
         }),
@@ -341,7 +346,6 @@ fn log_files(out: &Path) -> Vec<PathBuf> {
 fn read_logs(out: &Path) -> Logs {
     let mut found: Vec<(u64, bool, String, String)> = Vec::new();
     let mut places: Vec<(u64, PlaceLine)> = Vec::new();
-    let mut earliest: Option<u64> = None;
     for file in log_files(out) {
         let Ok(log) = std::fs::read_to_string(&file) else {
             continue;
@@ -356,9 +360,6 @@ fn read_logs(out: &Path) -> Logs {
                 .and_then(serde_json::Value::as_str)
                 .and_then(epoch_of)
                 .unwrap_or(0);
-            if at > 0 {
-                earliest = Some(earliest.map_or(at, |e| e.min(at)));
-            }
             let text = v
                 .get("message")
                 .and_then(serde_json::Value::as_str)
@@ -393,13 +394,12 @@ fn read_logs(out: &Path) -> Logs {
     }
     found.sort_by_key(|f| f.0);
     found.dedup_by(|a, b| a.1 == b.1 && a.2 == b.2 && a.3 == b.3);
-    let first = earliest.unwrap_or(0);
     Logs {
         engine: found
             .into_iter()
             .take(ENGINE_LINES_MAX)
             .map(|(at, error, text, place)| EngineLine {
-                at_secs: at.saturating_sub(first),
+                at_secs: at,
                 error,
                 text,
                 place,
@@ -408,7 +408,7 @@ fn read_logs(out: &Path) -> Logs {
         places: places
             .into_iter()
             .map(|(at, mut p)| {
-                p.at_secs = at.saturating_sub(first);
+                p.at_secs = at;
                 p
             })
             .collect(),
@@ -478,6 +478,19 @@ fn epoch_of(ts: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 2026-11-16T09:40:00Z, the minute the test engine logs are stamped in.
+    const T0: u64 = 1_794_822_000;
+
+    /// The bug behind issue 986: the times of the log were counted from the first line of the engine's logs, so they could
+    /// not be set beside a line of the Toolbox's own. A line says when it was written, on the one clock every source shares.
+    #[test]
+    fn the_engine_time_stamp_is_unix_seconds_in_utc() {
+        assert_eq!(epoch_of("2026-11-16T09:40:00.000Z"), Some(T0));
+        assert_eq!(epoch_of("2026-12-08T20:28:32.283Z"), Some(1_796_761_712));
+        assert_eq!(epoch_of("1970-01-01T00:00:01Z"), Some(1));
+        assert_eq!(epoch_of("not a time"), None);
+    }
 
     #[test]
     fn the_lists_are_the_ones_nv_rs_keeps() {
@@ -583,9 +596,9 @@ mod tests {
         assert_eq!(
             seen,
             [
-                (0, false, "Missing texture"),
-                (41, true, "Out of memory"),
-                (192, true, "Access violation"),
+                (T0 + 19, false, "Missing texture"),
+                (T0 + 60, true, "Out of memory"),
+                (T0 + 211, true, "Access violation"),
             ]
         );
     }
@@ -657,9 +670,9 @@ mod tests {
         assert_eq!(
             seen,
             [
-                ("Goodsprings", 0, Some(2.4), Some(3), true, "done"),
-                ("Primm", 6, Some(3.0), None, false, "turning"),
-                ("Novac", 20, None, None, true, "done"),
+                ("Goodsprings", T0 + 10, Some(2.4), Some(3), true, "done"),
+                ("Primm", T0 + 16, Some(3.0), None, false, "turning"),
+                ("Novac", T0 + 30, None, None, true, "done"),
             ]
         );
         let said: Vec<_> = logs

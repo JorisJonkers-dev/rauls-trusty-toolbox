@@ -1,33 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The log card of the Stability tests page: the last warnings and errors with their times, and the full log under a fold with the
-//! filter All, Warnings and Errors and a search.
+//! filter All, Warnings and Errors, a search and Export log.
 //!
-//! The full log is drawn a screenful at a time and what the filter and the search let through is worked out again only
-//! when the filter, the search or the log changed, so a log of thousands of lines scrolls as fast as one of ten.
+//! The full log is text, not rows: one read-only text field over every line that shows, so it is selected like text in any
+//! app (drag over lines, Ctrl+A or Cmd+A for all of it while it has focus, Ctrl+C or Cmd+C to copy). What the filter and
+//! the search let through, and the text laid out from it, are worked out again only when the filter, the search, the
+//! log or the theme changed.
 
 use super::{
-    ERROR, FULL_LOG, LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NOTHING_MATCHES, SEARCH_LOG, WARNING,
-    card_header, count,
+    ERROR, EXPAND_LOG, EXPORT_LOG, LOG, LOG_CLEAN, LOG_NONE, LOG_RUN, LOG_SCROLL, NOTHING_MATCHES,
+    SEARCH_LOG, SHRINK_LOG, WARNING, card_header, count,
 };
 use crate::icons::Icon;
 use crate::theme::Tokens;
-use crate::widgets::{self, Tone, segmented, tag};
+use crate::widgets::{self, ButtonKind, Tone, segmented, tag};
 use eframe::egui::{self, RichText};
-use raul_ui_model::pages::mods_test::{Level, LogFilter, LogLine, State};
-use std::ops::Range;
-use std::sync::Arc;
+use raul_ui_model::pages::mods_test::{Level, LogFilter, State};
 
-/// The height of one line of the full log.
-const ROW_H: f32 = 40.0;
-/// The height of the box the full log scrolls in.
+/// The height of the box the log scrolls in, and of its large view.
 const BOX_H: f32 = 360.0;
+const BOX_H_LARGE: f32 = 760.0;
 
-/// What the full log worked out and keeps until the log, the filter or the search changes.
+/// What the full log worked out and keeps until the log, the filter, the search or the theme changes.
 #[derive(Debug, Default)]
 pub struct Shown {
     key: Option<(LogFilter, String, u64, usize)>,
     /// The lines that show, by index in the log.
     pub lines: Vec<usize>,
+    /// The text of those lines, as it is laid out and as it is copied, and how each part of it looks.
+    text: Option<(egui::Color32, egui::text::LayoutJob)>,
+    /// The log shows in its large view.
+    pub large: bool,
 }
 
 impl Shown {
@@ -37,43 +40,72 @@ impl Shown {
             state.filter,
             state.query.clone(),
             state.revision,
-            state.log.len(),
+            state.lines().len(),
         );
         if self.key.as_ref() != Some(&key) {
             self.lines = state.shown();
             self.key = Some(key);
+            self.text = None;
         }
         &self.lines
     }
+
+    /// The laid out text of the lines that show, in the colours of `t`.
+    fn job(&mut self, t: &Tokens, state: &State) -> &egui::text::LayoutJob {
+        let colour = t.text.color();
+        if self.text.as_ref().is_none_or(|(c, _)| *c != colour) {
+            let lines: Vec<usize> = self.of(state).to_vec();
+            self.text = Some((colour, text_of(t, state, &lines)));
+        }
+        self.text.as_ref().map(|(_, job)| job).expect("just made")
+    }
 }
 
-/// The rows of `count` that a window `from..to` (in points from the top of the list) touches, when row `open` is `extra`
-/// points taller than the others.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
-pub fn visible(count: usize, open: Option<(usize, f32)>, from: f32, to: f32) -> Range<usize> {
-    let top = |i: usize| -> f32 {
-        i as f32 * ROW_H
-            + open
-                .filter(|(at, _)| *at < i)
-                .map_or(0.0, |(_, extra)| extra)
+/// The text of the lines `shown` of `state`: for each the time, the level and the line, and its detail indented under it.
+/// The one place the format is made, so what is painted is what is copied.
+pub fn text_of(t: &Tokens, state: &State, shown: &[usize]) -> egui::text::LayoutJob {
+    use egui::text::{LayoutJob, TextFormat};
+    let format = |font: egui::FontId, color: egui::Color32| TextFormat {
+        font_id: font,
+        color,
+        line_height: Some(22.0),
+        ..TextFormat::default()
     };
-    let mut first = ((from.max(0.0) / ROW_H) as usize).min(count);
-    while first > 0 && top(first) > from {
-        first -= 1;
+    let mono = egui::FontId::monospace(13.0);
+    let mut job = LayoutJob::default();
+    for i in shown {
+        let line = &state.lines()[*i];
+        let tone = match line.level {
+            Level::Info => t.muted.color(),
+            Level::Warning => t.warn.color(),
+            Level::Error => t.err.color(),
+        };
+        job.append(&line.time, 0.0, format(mono.clone(), t.muted.color()));
+        job.append(
+            &format!("  {:<7}  ", level_word(line.level)),
+            0.0,
+            format(mono.clone(), tone),
+        );
+        job.append(
+            &line.text.replace('\n', " "),
+            0.0,
+            format(egui::FontId::proportional(14.5), t.text.color()),
+        );
+        job.append("\n", 0.0, format(mono.clone(), t.text.color()));
+        for detail in line.detail.lines() {
+            job.append(
+                &format!("    {detail}\n"),
+                0.0,
+                format(egui::FontId::proportional(13.8), t.muted.color()),
+            );
+        }
     }
-    let mut end = first;
-    while end < count && top(end) < to {
-        end += 1;
-    }
-    first..end
+    job
 }
 
 /// The log card.
-pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) {
+pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) -> Asked {
+    let mut asked = Asked::default();
     let (warnings, errors) = (state.warnings(), state.errors());
     widgets::card(ui, |ui| {
         card_header(ui, LOG, None, |ui| {
@@ -88,30 +120,64 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
             }
         });
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
-        let preview: Vec<LogLine> = state.preview().into_iter().cloned().collect();
-        if preview.is_empty() {
-            widgets::card_text(ui, RichText::new(LOG_NONE).color(t.muted.color()));
-        }
-        for line in &preview {
-            line_row(ui, t, line, false, false);
-        }
-        let title = format!("{FULL_LOG} · {} lines", state.log.len());
-        let open = state.full_log_open;
-        let response = widgets::fold_row(
-            ui,
-            &title,
-            open,
-            |ui| super::fold_title(ui, t, &title, open),
-            |ui| full_log(ui, t, state, shown),
-        );
-        if response.clicked() {
-            state.full_log_open = !open;
+        if state.lines().is_empty() && state.runs.is_empty() {
+            ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
+        } else {
+            asked = full_log(ui, t, state, shown);
         }
     });
+    asked
 }
 
-#[allow(clippy::cast_precision_loss)]
-fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) {
+/// What the full log asked for in this frame.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// Export log was clicked.
+    pub export: bool,
+}
+
+/// "Run": the run the log shows, and the others to open, newest first; the current run is the first.
+fn run_picker(ui: &mut egui::Ui, state: &mut State) {
+    if state.runs.is_empty() {
+        return;
+    }
+    let offset = crate::local_time::offset_secs();
+    let shown = state
+        .shown_run()
+        .map_or_else(|| LOG_RUN.to_owned(), |m| m.label(offset));
+    let mut pick: Option<Option<usize>> = None;
+    ui.horizontal(|ui| {
+        let combo = egui::ComboBox::from_id_salt("test-log-run")
+            .width(300.0)
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                if let Some(run) = &state.run {
+                    let on = state.viewing.is_none();
+                    if ui
+                        .selectable_label(on, format!("{} (this run)", run.label(offset)))
+                        .clicked()
+                    {
+                        pick = Some(None);
+                    }
+                }
+                for (i, r) in state.runs.iter().enumerate().rev() {
+                    let on = state.viewing == Some(i);
+                    if ui.selectable_label(on, r.meta.label(offset)).clicked() {
+                        pick = Some(Some(i));
+                    }
+                }
+            });
+        combo
+            .response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, LOG_RUN));
+    });
+    ui.add_space(crate::layout::SECTION_HEADER_GAP);
+    if let Some(index) = pick {
+        state.view(index);
+    }
+}
+
+fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown) -> Asked {
     let labels: Vec<String> = LogFilter::ALL
         .iter()
         .map(|f| f.label().to_owned())
@@ -120,115 +186,62 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         .iter()
         .position(|f| *f == state.filter)
         .unwrap_or(0);
+    let mut asked = Asked::default();
+    run_picker(ui, state);
     let clicked = super::search::bar(ui, t, &mut state.query, SEARCH_LOG, 200.0, |ui| {
-        segmented(ui, &labels, at)
+        let picked = segmented(ui, &labels, at);
+        let (icon, label) = if shown.large {
+            (Icon::Down, SHRINK_LOG)
+        } else {
+            (Icon::Up, EXPAND_LOG)
+        };
+        if widgets::button_icon(ui, ButtonKind::Secondary, Some(icon), label).clicked() {
+            shown.large = !shown.large;
+        }
+        asked.export =
+            widgets::button_icon(ui, ButtonKind::Secondary, Some(Icon::Dl), EXPORT_LOG).clicked();
+        picked
     });
     if let Some(i) = clicked {
         state.filter = LogFilter::ALL[i];
     }
-    let lines: Vec<usize> = shown.of(state).to_vec();
-    if lines.is_empty() {
+    if shown.of(state).is_empty() {
         ui.label(RichText::new(NOTHING_MATCHES).color(t.muted.color()));
-        return;
+        return asked;
     }
-    let open_at = state
-        .opened
-        .and_then(|o| lines.iter().position(|l| *l == o));
+    let job = shown.job(t, state).clone();
+    let mut layouter = |ui: &egui::Ui, _: &dyn egui::TextBuffer, wrap_width: f32| {
+        let mut job = job.clone();
+        job.wrap.max_width = wrap_width;
+        ui.painter().layout_job(job)
+    };
+    let mut read_only: &str = &job.text;
     egui::Frame::new()
         .fill(t.sunk.color())
         .corner_radius(widgets::sizes::ROW_RADIUS)
+        .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
-            let scroll = egui::ScrollArea::vertical()
+            egui::ScrollArea::vertical()
                 .id_salt("test-full-log")
-                .max_height(BOX_H)
-                .auto_shrink([false, true]);
-            let out = scroll.show_viewport(ui, |ui, viewport| {
-                // The open line's detail is laid out once: its height makes room for exactly what is painted.
-                let width = ui.available_width();
-                let opened = open_at.map(|p| &state.log[lines[p]]);
-                let detail = opened.and_then(|line| detail_galley(ui, t, line, width));
-                let extra = detail.as_ref().map_or(0.0, |g| g.size().y + 12.0);
-                ui.set_height(lines.len() as f32 * ROW_H + extra);
-                let range = visible(
-                    lines.len(),
-                    open_at.map(|p| (p, extra)),
-                    viewport.min.y,
-                    viewport.max.y,
-                );
-                let origin = ui.min_rect().min;
-                let mut clicked = None;
-                for pos in range {
-                    let line = &state.log[lines[pos]];
-                    let shift = open_at.filter(|p| *p < pos).map_or(0.0, |_| extra);
-                    let open = open_at == Some(pos);
-                    let height = ROW_H + if open { extra } else { 0.0 };
-                    let rect = egui::Rect::from_min_size(
-                        origin + egui::vec2(0.0, pos as f32 * ROW_H + shift),
-                        egui::vec2(ui.available_width(), height),
-                    );
-                    let detail = detail.as_ref().filter(|_| open);
-                    let index = lines[pos];
-                    let response = draw_line(ui, t, rect, (index, line), open, detail);
-                    if response.clicked() {
-                        clicked = Some(index);
-                    }
-                }
-                clicked
-            });
-            if let Some(i) = out.inner {
-                state.toggle_line(i);
-            }
-        })
-        .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, LOG_SCROLL));
-}
-
-/// The detail of an opened line, wrapped to a list `width` wide; `None` for a line that has none.
-fn detail_galley(
-    ui: &egui::Ui,
-    t: &Tokens,
-    line: &LogLine,
-    width: f32,
-) -> Option<Arc<egui::Galley>> {
-    (!line.detail.is_empty()).then(|| {
-        ui.painter().layout(
-            line.detail.clone(),
-            egui::FontId::proportional(13.8),
-            t.muted.color(),
-            (width - 56.0).max(40.0),
-        )
-    })
-}
-
-/// One line in a list that is laid out by hand: the icon of its level, its time, its text, and its detail when open.
-/// `index` is the line's place in the log: its widget keeps that id wherever the list is scrolled to.
-fn draw_line(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    rect: egui::Rect,
-    (index, line): (usize, &LogLine),
-    open: bool,
-    detail: Option<&Arc<egui::Galley>>,
-) -> egui::Response {
-    let id = ui.scope_id().with(("log-line", index));
-    let response = ui.interact(
-        egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), ROW_H)),
-        id,
-        egui::Sense::click(),
-    );
-    let response = widgets::hand(response);
-    let label = format!("{} {} {}", level_word(line.level), line.time, line.text);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
-    paint_line(ui, t, rect, line, open, response.hovered());
-    if let Some(galley) = detail {
-        // The detail is painted, not a widget of its own.
-        ui.painter().galley(
-            egui::pos2(rect.left() + 40.0, rect.top() + ROW_H),
-            Arc::clone(galley),
-            t.muted.color(),
-        );
-    }
-    response
+                .max_height(if shown.large { BOX_H_LARGE } else { BOX_H })
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    let out = egui::TextEdit::multiline(&mut read_only)
+                        .id_salt("test-full-log-text")
+                        .frame(egui::Frame::NONE)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(1)
+                        .layouter(&mut layouter)
+                        .show(ui);
+                    // Named "Full log", and holding all of its text for assistive technology.
+                    out.response.widget_info(|| {
+                        let mut info = egui::WidgetInfo::text_edit(true, "", &job.text, "");
+                        info.label = Some(LOG_SCROLL.to_owned());
+                        info
+                    });
+                });
+        });
+    asked
 }
 
 fn level_word(level: Level) -> &'static str {
@@ -239,81 +252,11 @@ fn level_word(level: Level) -> &'static str {
     }
 }
 
-fn level_tone(level: Level) -> Tone {
-    match level {
-        Level::Info => Tone::Neutral,
-        Level::Warning => Tone::Warn,
-        Level::Error => Tone::Err,
-    }
-}
-
-fn paint_line(
-    ui: &egui::Ui,
-    t: &Tokens,
-    rect: egui::Rect,
-    line: &LogLine,
-    open: bool,
-    hovered: bool,
-) {
-    let painter = ui.painter();
-    if open || hovered {
-        painter.rect_filled(
-            rect,
-            widgets::sizes::ROW_RADIUS,
-            if open { t.sel.color() } else { t.hover.color() },
-        );
-    }
-    let mid = rect.top() + ROW_H / 2.0;
-    let tone = level_tone(line.level);
-    let icon_rect =
-        egui::Rect::from_center_size(egui::pos2(rect.left() + 22.0, mid), egui::vec2(16.0, 16.0));
-    if line.level == Level::Info {
-        crate::icons::paint(painter, icon_rect, Icon::Info, t.muted.color());
-    } else {
-        widgets::paint_tone_icon(ui, icon_rect, tone);
-    }
-    let mono = egui::FontId::monospace(13.0);
-    painter.text(
-        egui::pos2(rect.left() + 40.0, mid),
-        egui::Align2::LEFT_CENTER,
-        &line.time,
-        mono,
-        t.muted.color(),
-    );
-    let text_x = rect.left() + 40.0 + 64.0;
-    let galley = painter.layout(
-        line.text.clone(),
-        egui::FontId::proportional(14.5),
-        t.text.color(),
-        (rect.right() - text_x - 12.0).max(40.0),
-    );
-    let clipped = painter.with_clip_rect(egui::Rect::from_min_max(
-        egui::pos2(text_x, rect.top()),
-        egui::pos2(rect.right() - 8.0, rect.top() + ROW_H),
-    ));
-    clipped.galley(
-        egui::pos2(text_x, mid - galley.size().y.min(ROW_H) / 2.0),
-        galley,
-        t.text.color(),
-    );
-}
-
-/// A line of the preview, a little taller than the full log's and not folding.
-fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &LogLine, open: bool, hovered: bool) {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), ROW_H),
-        egui::Sense::hover(),
-    );
-    let label = format!("{} {} {}", level_word(line.level), line.time, line.text);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
-    paint_line(ui, t, rect, line, open, hovered);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
     use raul_ui_model::pages::mods_test::LogLine;
 
     /// The log card of `state` alone in a window.
@@ -333,93 +276,182 @@ mod tests {
         h
     }
 
-    /// Where the text `text` was painted in the last frame, if it was.
-    fn painted_text(h: &Harness<'static, (State, Shown)>, text: &str) -> Option<egui::Rect> {
-        fn find(shape: &egui::Shape, text: &str) -> Option<egui::Rect> {
-            match shape {
-                egui::Shape::Text(shape) if shape.galley.job.text == text => {
-                    Some(shape.galley.rect.translate(shape.pos.to_vec2()))
-                }
-                egui::Shape::Vec(all) => all.iter().find_map(|s| find(s, text)),
-                _ => None,
-            }
-        }
-        h.output().shapes.iter().find_map(|c| find(&c.shape, text))
-    }
-
-    #[test]
-    fn a_long_detail_wraps_inside_the_card() {
-        let detail = "a made-up detail that goes on "
-            .repeat(12)
-            .trim()
-            .to_owned();
+    fn lines(n: usize) -> State {
         let mut state = State::default();
-        state.push_log(LogLine::new(Level::Info, "00:00", "one line", &detail));
-        state.full_log_open = true;
-        state.toggle_line(0);
-        let h = harness(state);
-        let list = h.get_by_label(LOG_SCROLL).rect();
-        assert!(
-            h.query_by_label(&detail).is_none(),
-            "the detail is drawn, not a node"
-        );
-        let said = painted_text(&h, &detail).expect("the detail is painted");
-        assert!(said.height() > 30.0, "{said:?} takes several lines");
-        assert!(
-            said.left() >= list.left() && said.right() <= list.right(),
-            "{said:?} stays inside {list:?}"
-        );
-        assert!(said.bottom() <= list.bottom(), "{said:?} in {list:?}");
-    }
-
-    #[test]
-    fn a_row_keeps_its_id_while_the_log_scrolls() {
-        let mut state = State::default();
-        for i in 0..60 {
+        for i in 0..n {
             state.push_log(LogLine::new(
-                Level::Info,
-                "00:00",
+                if i == 1 { Level::Warning } else { Level::Info },
+                &format!("14:02:{i:02}"),
                 &format!("line {i:02}"),
-                "",
+                if i == 1 { "its detail" } else { "" },
             ));
         }
         state.full_log_open = true;
-        let mut h = harness(state);
-        let row = h.get_by_label_contains("line 05");
-        let (id, top) = (row.accesskit_node().id(), row.rect().top());
-        row.hover();
-        h.run_steps(2);
-        h.event(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -60.0),
-            phase: egui::TouchPhase::Move,
+        state
+    }
+
+    #[test]
+    fn the_text_of_the_log_is_what_is_painted_and_what_is_copied() {
+        let state = lines(3);
+        let job = text_of(&crate::theme::DARK, &state, &[0, 1, 2]);
+        assert_eq!(
+            job.text,
+            "14:02:00           line 00\n14:02:01  Warning  line 01\n    its detail\n14:02:02           line 02\n"
+        );
+        assert!(text_of(&crate::theme::DARK, &state, &[]).is_empty());
+    }
+
+    #[test]
+    fn the_full_log_is_one_text_the_whole_of_which_can_be_selected_and_copied() {
+        let mut h = harness(lines(40));
+        let log = h.get_by_label(LOG_SCROLL);
+        let r = log.rect();
+        let at = egui::pos2(r.left() + 40.0, r.top() + 10.0);
+        h.event(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(2);
+        }
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(3);
+        h.event(egui::Event::Copy);
+        h.step();
+        let copied: Vec<String> = h
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+        let text = copied.last().expect("Cmd+C copies");
+        assert!(text.starts_with("14:02:00  "), "{text}");
+        assert!(
+            text.contains("Warning  line 01\n    its detail\n"),
+            "{text}"
+        );
+        assert!(
+            text.trim_end().ends_with("line 39"),
+            "all of it, not what is on screen: {text}"
+        );
+        assert_eq!(text.lines().count(), 41);
+    }
+
+    #[test]
+    fn dragging_over_lines_selects_them_and_the_log_cannot_be_typed_into() {
+        let mut h = harness(lines(6));
+        let r = h.get_by_label(LOG_SCROLL).rect();
+        let (from, to) = (
+            egui::pos2(r.left() + 12.0, r.top() + 5.0),
+            egui::pos2(r.left() + 200.0, r.top() + 5.0 + 22.0 * 2.0),
+        );
+        h.event(egui::Event::PointerMoved(from));
+        h.event(egui::Event::PointerButton {
+            pos: from,
+            button: egui::PointerButton::Primary,
+            pressed: true,
             modifiers: egui::Modifiers::NONE,
-            source: egui::MouseWheelSource::Wheel,
         });
-        h.run_steps(30);
-        let row = h.get_by_label_contains("line 05");
-        assert!(row.rect().top() < top, "the list scrolled");
-        assert_eq!(row.accesskit_node().id(), id);
+        h.run_steps(2);
+        h.event(egui::Event::PointerMoved(to));
+        h.run_steps(2);
+        h.event(egui::Event::PointerButton {
+            pos: to,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+        h.event(egui::Event::Copy);
+        h.step();
+        let copied = h
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .rev()
+            .find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            })
+            .expect("a drag selected something");
+        assert!(copied.contains(":02:00"), "{copied}");
+        assert!(
+            copied.contains("14:02:01") && !copied.contains("14:02:05"),
+            "{copied}"
+        );
+        h.event(egui::Event::Text("typed".to_owned()));
+        h.run_steps(2);
+        assert!(h.query_by_label_contains("typed").is_none());
+        assert_eq!(h.state().0.log.len(), 6);
+    }
+
+    /// The height of the box the log scrolls in: the sunk fill behind the text.
+    fn box_height(h: &Harness<'static, (State, Shown)>) -> f32 {
+        fn find(shape: &egui::Shape, fill: egui::Color32) -> Option<f32> {
+            match shape {
+                egui::Shape::Rect(r) if r.fill == fill => Some(r.rect.height()),
+                egui::Shape::Vec(all) => all.iter().find_map(|s| find(s, fill)),
+                _ => None,
+            }
+        }
+        let fill = crate::theme::DARK.sunk.color();
+        h.output()
+            .shapes
+            .iter()
+            .find_map(|c| find(&c.shape, fill))
+            .expect("the box is painted")
     }
 
     #[test]
-    fn only_the_rows_in_the_window_are_drawn() {
-        assert_eq!(visible(0, None, 0.0, 360.0), 0..0);
-        assert_eq!(visible(5, None, 0.0, 360.0), 0..5);
-        assert_eq!(visible(1000, None, 0.0, 360.0), 0..9);
-        assert_eq!(visible(1000, None, 4000.0, 4360.0), 100..109);
-        assert_eq!(visible(1000, None, 39_990.0, 40_350.0), 999..1000);
-        assert_eq!(visible(1000, None, 99_999.0, 100_300.0), 1000..1000);
+    fn the_log_is_always_shown_and_expands_to_a_large_view_and_back() {
+        let mut h = harness(lines(60));
+        assert!(
+            h.query_by_label(LOG_SCROLL).is_some(),
+            "no fold to open first"
+        );
+        let small = box_height(&h);
+        assert!((small - BOX_H - 12.0).abs() < 2.0, "{small}");
+        h.get_by_label(EXPAND_LOG).click();
+        h.run_steps(4);
+        assert!(
+            box_height(&h) > small + 100.0,
+            "{small} then {}",
+            box_height(&h)
+        );
+        h.get_by_label(SHRINK_LOG).click();
+        h.run_steps(4);
+        assert!((box_height(&h) - small).abs() < 1.0);
     }
 
     #[test]
-    fn an_open_row_pushes_the_rows_after_it_down() {
-        // Row 2 is 100 points taller: row 3 starts at 220, so a window at 200 still touches row 2 (its tail) and row 3.
-        assert_eq!(visible(10, Some((2, 100.0)), 200.0, 260.0), 2..4);
-        assert_eq!(visible(10, Some((2, 100.0)), 0.0, 40.0), 0..1);
-        // Rows after the open one are further down than they would be.
-        assert_eq!(visible(100, Some((0, 400.0)), 400.0, 440.0), 0..1);
-        assert_eq!(visible(100, Some((0, 400.0)), 440.0, 480.0), 1..2);
+    fn export_log_is_asked_for_by_its_button() {
+        let mut h = harness(lines(2));
+        assert!(h.query_by_label(EXPORT_LOG).is_some());
+        let mut asked = Vec::new();
+        let mut h2 = Harness::builder().with_size([700.0, 900.0]).build_ui_state(
+            |ui, (state, shown, asked): &mut (State, Shown, Vec<Asked>)| {
+                if crate::is_set_up(ui.ctx()) {
+                    asked.push(card(ui, &crate::theme::DARK, state, shown));
+                } else {
+                    crate::set_up(ui.ctx());
+                    ui.ctx().request_repaint();
+                }
+            },
+            (lines(2), Shown::default(), std::mem::take(&mut asked)),
+        );
+        h2.run_steps(6);
+        h2.get_by_label(EXPORT_LOG).click();
+        h2.run_steps(4);
+        assert!(h2.state().2.iter().any(|a| a.export));
+        h.run_steps(1);
     }
 
     #[test]

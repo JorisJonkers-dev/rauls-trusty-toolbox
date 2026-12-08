@@ -16,11 +16,11 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
-    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, FORGET, INTERRUPTED,
-    KNOWN_STABLE, NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW,
-    TESTING_NOW,
+    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, INTERRUPTED, NO_INSTANCE_HOVER,
+    NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
+use raul_ui_model::pages::mods_test::Chip;
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
@@ -290,7 +290,7 @@ fn setup() -> Setup {
 fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
     let f = Fixture::new();
     let (mut h, sweep) = f.app(Script::Pass);
-    assert!(h.query_by_label(NOT_STABLE).is_some());
+    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     assert!(
         h.state_mut().shell_mut().stability.is_some(),
         "Home owns the record"
@@ -304,7 +304,7 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         "the card says it passed"
     );
     assert!(
-        h.query_by_label(STABLE_NOW).is_some(),
+        h.query_all_by_label(Chip::TestedStable.label()).count() >= 1,
         "the chip is read from the record"
     );
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
@@ -481,26 +481,6 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
 }
 
 #[test]
-fn forgetting_a_known_stable_setup_takes_it_off_the_record_and_the_chip_follows() {
-    let f = Fixture::new();
-    let (mut h, _) = f.app(Script::Pass);
-    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
-    settle(&mut h);
-    let record = h.state_mut().shell_mut().stability.clone().unwrap();
-    assert!(record.is_known_stable(&signature(&setup())));
-    h.get_by_label_contains(KNOWN_STABLE).click();
-    settle(&mut h);
-    h.get_by_label(FORGET).click();
-    settle(&mut h);
-    let record = h.state_mut().shell_mut().stability.clone().unwrap();
-    assert!(
-        !record.is_known_stable(&signature(&setup())),
-        "the forgotten setup left the record"
-    );
-    assert!(h.query_by_label(NOT_STABLE).is_some());
-}
-
-#[test]
 fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::StopAt(3));
@@ -510,9 +490,16 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
-        h.query_all_by_label_contains(&place).count() >= 2,
-        "the card and the log name {place}"
+        h.query_all_by_label_contains(&place).count() >= 1,
+        "the card names {place}"
     );
+    let log = h
+        .get_by_label("Full log")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(log.contains(&place), "the log names {place}: {log}");
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
     assert!(
