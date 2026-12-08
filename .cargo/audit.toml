@@ -1,6 +1,0 @@
-# serde_json RUSTSEC-2026-0649 and -0650 (RawValue): the raw_value feature is off and nothing deserializes RawValue.
-# The fix (1.0.157) was published on 2026-12-07 and is held back by the 7-day publish age; bump to it and drop these
-# from 2026-12-14 (also in deny.toml).
-# serde_json RUSTSEC-2026-0659 (bool map keys): no code here has a bool-keyed map; the same 2026-12-14 bump drops it.
-[advisories]
-ignore = ["RUSTSEC-2026-0649", "RUSTSEC-2026-0650", "RUSTSEC-2026-0659"]
