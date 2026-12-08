@@ -104,7 +104,6 @@ crate::texts!(TEXTS {
     SPACE_BODY = "Free some space or move the Toolbox storage.";
     DONE_TITLE = "Tale of Two Wastelands is in your mods";
     DONE_BODY = "Switch it on or off per profile in Mods.";
-    MINUTES_LEFT = "about {m} min left";
     SPACE_READING = "Checking the free space";
     SPACE_ENOUGH = "{need} GB of {free} GB free";
     SPACE_SHORT = "{need} GB, only {free} GB free";
@@ -1112,21 +1111,20 @@ impl Ttw {
     /// The install on its way: the turning mark, the phase, the share done and the minutes left, and the bar.
     fn progress_body(&self, ui: &mut egui::Ui, t: &Tokens) {
         let p = self.state.progress.clone().unwrap_or_default();
-        let mut line = String::new();
-        if let Some(f) = p.fraction() {
-            line = format!("{} %", percent(f));
-            if let Some(m) = self.minutes_left(f) {
-                line.push_str(" · ");
-                line.push_str(&MINUTES_LEFT.replace("{m}", &m.to_string()));
-            }
-        }
-        let what = if line.is_empty() {
-            phase_words(&p.phase).to_owned()
-        } else {
-            format!("{} {line}", phase_words(&p.phase))
-        };
-        // A phase without a total has no share to show: the bar slides.
-        crate::blocks::working_card(ui, t, &what, Some(p.fraction()));
+        // The title names the phase; the shared widget carries the percentage and the times. A phase without a total
+        // has no share to show: the bar slides.
+        let hint = p
+            .fraction()
+            .and_then(|f| self.minutes_left(f))
+            .map(|m| f64::from(u32::try_from(m).unwrap_or(u32::MAX)) * 60.0);
+        crate::blocks::working_card_timed(
+            ui,
+            t,
+            phase_words(&p.phase),
+            Some(p.fraction()),
+            "",
+            hint,
+        );
     }
 
     /// Whole minutes the install still needs, from the time it took so far; none before it has run a while.
@@ -1504,13 +1502,6 @@ fn redirected_note(r: &Report) -> Option<(String, String)> {
         );
     }
     Some((line, list))
-}
-
-/// A share as a whole percentage, 0 to 100.
-fn percent(fraction: f32) -> u8 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let p = (fraction.clamp(0.0, 1.0) * 100.0).round() as u8;
-    p
 }
 
 fn step_name(step: Step) -> &'static str {
@@ -2008,7 +1999,6 @@ mod tests {
             Ttw::with(State::default()).title(),
             "Add Tale of Two Wastelands"
         );
-        assert_eq!(MINUTES_LEFT.replace("{m}", "14"), "about 14 min left");
         let page = Ttw::with(installing(36, Some(100)));
         assert_eq!(page.minutes_left(0.36), None, "no estimate before it ran");
         assert_eq!(minutes_left(0.36, 2.0), None, "none before it ran a while");
@@ -2047,7 +2037,6 @@ mod tests {
             problem(&INSTALL_FAILED, ""),
         );
         assert_eq!(Ttw::with(done).state_line(), "Step 4 of 4");
-        assert_eq!(percent(2.0), 100);
         assert_eq!(phase_words("something new"), PHASE_WORKING);
         assert_eq!(phase_words(""), PHASE_STARTING);
     }

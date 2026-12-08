@@ -2266,13 +2266,8 @@ fn job_snackbar(
                 *cancel = Some(job.id);
             }
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                let words = if job.phase.is_empty() {
-                    job.label.to_owned()
-                } else {
-                    format!("{} · {}", job.label, job.phase)
-                };
-                ui.add(egui::Label::new(words).wrap());
-                widgets::progress(ui, job.fraction);
+                ui.add(egui::Label::new(job.label).wrap());
+                widgets::job_progress_timed(ui, job.id, job.fraction, &job.phase, None);
             });
         });
     });
