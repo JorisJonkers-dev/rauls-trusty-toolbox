@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796730905206,
+  "lastUpdate": 1796732055505,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21314,6 +21314,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.72076,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d4c43ea4b81bc7f1f76b5209c7b79b5cf70bb188",
+          "message": "fix(deps): update rust crate zip to v9.9.0 (#916)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-08T12:11:08Z",
+          "tree_id": "1769627b061da08295b83c55e229f1994cb38c2e",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d4c43ea4b81bc7f1f76b5209c7b79b5cf70bb188"
+        },
+        "date": 1796732054294,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.055069,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 17.045249,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 55.130538,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.152619,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.146298,
             "unit": "ms"
           }
         ]
