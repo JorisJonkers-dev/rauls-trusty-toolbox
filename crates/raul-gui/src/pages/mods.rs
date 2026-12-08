@@ -1619,6 +1619,7 @@ impl Mods {
     }
 
     /// The inside of one group's card.
+    #[allow(clippy::too_many_lines)]
     fn group_card(
         &mut self,
         ui: &mut egui::Ui,
@@ -1661,42 +1662,63 @@ impl Mods {
         let mut toggled = None;
         let mut clicked = None;
         let mut moved: Option<(String, usize)> = None;
-        for row in &s.rows {
-            let Some(m) = self.state.mods.iter().find(|m| m.name == row.name).cloned() else {
-                continue;
-            };
-            let open = self.state.selected.as_deref() == Some(m.name.as_str());
-            let facts = self.facts.get(&m.name).cloned();
-            let needs = self.needs.get(&m.name).cloned();
-            let shown = Shown {
-                facts: facts.as_ref(),
-                needs: needs.as_ref(),
-            };
-            // The row keeps its identity by the Mod, so a banner or a row that appears above it between a press and
-            // a release does not lose the click, the drag or the focus.
-            let response = stable(ui, ("mods-row", &m.name), |ui| {
-                widgets::fold_row(
-                    ui,
-                    &m.name,
-                    open,
-                    |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
-                    |ui| self.detail(ui, cx, t, instance, &m),
-                )
-            })
-            .inner;
-            if response.clicked() {
-                clicked = Some(m.name.clone());
-            }
-            if self.focus_due(ui, &m.name) {
-                response.request_focus();
-            }
-            if let Some(drop) = self.row_drop(&response, &m) {
-                moved = Some(drop);
-            }
-            if let Some(to) = self.row_key_move(ui, &response, &m) {
-                moved = Some((m.name.clone(), to));
-            }
-        }
+        let selected = self.state.selected.clone();
+        let focusing = self.focus_next.as_ref().map(|(n, _)| n.clone());
+        let names: Vec<String> = {
+            let known: HashSet<&str> = self.state.mods.iter().map(|m| m.name.as_str()).collect();
+            s.rows
+                .iter()
+                .filter(|r| known.contains(r.name.as_str()))
+                .map(|r| r.name.clone())
+                .collect()
+        };
+        widgets::windowed(
+            ui,
+            ("mods-rows", &s.title),
+            &names,
+            String::clone,
+            |name| {
+                selected.as_deref() == Some(name.as_str())
+                    || focusing.as_deref() == Some(name.as_str())
+            },
+            |ui, _, name| {
+                let Some(m) = self.state.mods.iter().find(|m| &m.name == name).cloned() else {
+                    return;
+                };
+                let open = self.state.selected.as_deref() == Some(m.name.as_str());
+                let facts = self.facts.get(&m.name).cloned();
+                let needs = self.needs.get(&m.name).cloned();
+                let shown = Shown {
+                    facts: facts.as_ref(),
+                    needs: needs.as_ref(),
+                };
+                // The row keeps its identity by the Mod, so a banner or a row that appears above it between a press
+                // and a release does not lose the click, the drag or the focus.
+                let response = stable(ui, ("mods-row", &m.name), |ui| {
+                    widgets::fold_row(
+                        ui,
+                        &m.name,
+                        open,
+                        |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
+                        |ui| self.detail(ui, cx, t, instance, &m),
+                    )
+                })
+                .inner;
+                if response.clicked() {
+                    clicked = Some(m.name.clone());
+                }
+                if self.focus_due(ui, &m.name) {
+                    response.request_focus();
+                }
+                if let Some(drop) = self.row_drop(&response, &m) {
+                    moved = Some(drop);
+                }
+                if let Some(to) = self.row_key_move(ui, &response, &m) {
+                    moved = Some((m.name.clone(), to));
+                }
+            },
+            |_, _, _| {},
+        );
         if let Some(name) = clicked {
             if self.state.selected.as_deref() == Some(name.as_str()) {
                 self.state.selected = None;

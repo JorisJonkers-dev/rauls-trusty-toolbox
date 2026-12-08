@@ -1983,6 +1983,80 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
+    /// Runs `windowed` over 300 rows of 40 px in a 400 px scroll area at `offset`; returns the rows drawn and skipped
+    /// in the last frame.
+    fn windowed_frame(
+        offset: &Arc<Mutex<f32>>,
+        drawn: &Arc<Mutex<Vec<usize>>>,
+        skipped: &Arc<Mutex<Vec<usize>>>,
+        forced: Option<usize>,
+    ) -> Harness<'static> {
+        let (offset, drawn, skipped) = (offset.clone(), drawn.clone(), skipped.clone());
+        let rows: Vec<usize> = (0..300).collect();
+        Harness::builder()
+            .with_size([400.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                drawn.lock().unwrap().clear();
+                skipped.lock().unwrap().clear();
+                egui::ScrollArea::vertical()
+                    .vertical_scroll_offset(*offset.lock().unwrap())
+                    .show(ui, |ui| {
+                        windowed(
+                            ui,
+                            "rows",
+                            &rows,
+                            ToString::to_string,
+                            |n| Some(*n) == forced,
+                            |ui, i, _| {
+                                drawn.lock().unwrap().push(i);
+                                ui.allocate_exact_size(
+                                    egui::vec2(100.0, 40.0 - ui.spacing().item_spacing.y),
+                                    egui::Sense::hover(),
+                                );
+                            },
+                            |i, _, _| skipped.lock().unwrap().push(i),
+                        );
+                    });
+            })
+    }
+
+    #[test]
+    fn a_long_list_draws_only_the_rows_near_the_view_once_measured() {
+        let offset = Arc::new(Mutex::new(0.0));
+        let drawn = Arc::new(Mutex::new(Vec::new()));
+        let skipped = Arc::new(Mutex::new(Vec::new()));
+        let mut h = windowed_frame(&offset, &drawn, &skipped, None);
+        h.run_steps(2);
+        h.run_steps(2);
+        let near = drawn.lock().unwrap().clone();
+        assert!(
+            near.len() < 30,
+            "only the rows near the view: {}",
+            near.len()
+        );
+        assert_eq!(near[0], 0);
+        assert_eq!(skipped.lock().unwrap().len(), 300 - near.len());
+        // Scrolled far down, the rows there are drawn, the first ones are not, and the gaps keep the height.
+        *offset.lock().unwrap() = 6000.0;
+        h.run_steps(3);
+        let there = drawn.lock().unwrap().clone();
+        assert!(there.contains(&150), "row 150 is at 6000 px: {there:?}");
+        assert!(!there.contains(&0));
+        assert!(there.len() < 30);
+    }
+
+    #[test]
+    fn a_forced_row_is_drawn_even_far_from_the_view() {
+        let offset = Arc::new(Mutex::new(0.0));
+        let drawn = Arc::new(Mutex::new(Vec::new()));
+        let skipped = Arc::new(Mutex::new(Vec::new()));
+        let mut h = windowed_frame(&offset, &drawn, &skipped, Some(250));
+        h.run_steps(4);
+        assert!(drawn.lock().unwrap().contains(&250));
+        assert!(!skipped.lock().unwrap().contains(&250));
+    }
+
     /// Reads back what the drawing closure recorded on its last frame.
     fn drawn<T: Copy>(seen: &Arc<Mutex<Option<T>>>) -> T {
         seen.lock().unwrap().expect("the widget was drawn")
@@ -2769,4 +2843,61 @@ mod tests {
         let h = narrow_window(ttw);
         assert_bar_buttons_inside(&h, &["Install", "Check again", "Back", "Close"]);
     }
+}
+
+/// How far above and below the visible part of a scroll area a row is still drawn, so a quick scroll does not show
+/// an empty gap before the next frame.
+const WINDOW_MARGIN: f32 = 240.0;
+
+/// The measured heights of the rows of one [`windowed`] list, for the width they were measured at.
+#[derive(Clone, Default)]
+struct RowHeights {
+    width: f32,
+    by_row: std::collections::HashMap<String, f32>,
+}
+
+/// Lays out `items` one under the other, but only the ones in or near the visible part of the scroll area around
+/// them. A row that is far off screen and was measured before is not laid out: a gap of its measured height stands
+/// in its place, so the scroll bar and the position stay right while a list of hundreds of rows costs a frame of
+/// about a screenful. A row never measured, one at this `width`, is laid out once to learn its height, and a row
+/// `force` names (the selected one, the one that is to take the focus) is always laid out. `skipped` is told the
+/// rectangle of every row that was not laid out.
+pub fn windowed<T>(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    items: &[T],
+    key: impl Fn(&T) -> String,
+    force: impl Fn(&T) -> bool,
+    mut draw: impl FnMut(&mut egui::Ui, usize, &T),
+    mut skipped: impl FnMut(usize, &T, egui::Rect),
+) {
+    let store = egui::Id::unique(("windowed", ui.scope_id(), id));
+    let width = ui.available_width();
+    let mut heights = ui
+        .data_mut(|d| d.get_temp::<RowHeights>(store))
+        .filter(|h| (h.width - width).abs() < 0.5)
+        .unwrap_or_else(|| RowHeights {
+            width,
+            by_row: std::collections::HashMap::new(),
+        });
+    let clip = ui.clip_rect().expand2(egui::vec2(0.0, WINDOW_MARGIN));
+    let gap = ui.spacing().item_spacing.y;
+    for (i, item) in items.iter().enumerate() {
+        let row = key(item);
+        let top = ui.cursor().min.y;
+        if let Some(&known) = heights.by_row.get(&row)
+            && !force(item)
+            && (top + known < clip.top() || top > clip.bottom())
+        {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(width, (known - gap).max(0.0)),
+                egui::Sense::hover(),
+            );
+            skipped(i, item, rect);
+            continue;
+        }
+        draw(ui, i, item);
+        heights.by_row.insert(row, ui.cursor().min.y - top);
+    }
+    ui.data_mut(|d| d.insert_temp(store, heights));
 }
