@@ -169,6 +169,8 @@ fn a_list_that_does_not_load_is_refused() {
 fn without_a_key_each_missing_file_is_named_with_its_page() {
     let f = Fixture::new("fill-no-key");
     let out = fill(&f, &["--no-install"], Some("bad\"key"));
+    // Files left for a hand download are no failure: a caller that reads only the exit code (the window) must see success.
+    assert!(out.status.success(), "{out:?}");
     let stdout = text(&out.stdout);
     assert!(stdout.contains("0 to fetch, 2 to fill by hand"), "{stdout}");
     assert!(

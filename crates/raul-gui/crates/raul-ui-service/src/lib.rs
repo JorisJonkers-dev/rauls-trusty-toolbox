@@ -27,6 +27,7 @@ pub mod direct;
 pub mod download;
 pub mod dto;
 pub mod exec;
+pub mod failure_log;
 pub mod fake;
 pub mod fomod_session;
 pub mod hold;
