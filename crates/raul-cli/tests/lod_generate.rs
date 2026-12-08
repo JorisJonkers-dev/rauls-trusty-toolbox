@@ -1396,6 +1396,12 @@ fn lod_estimate_is_a_first_estimate_until_a_build_is_recorded_then_follows_it_an
     assert!(run.model_seconds > 0 && run.model_bytes > 0, "{run:?}");
     assert!(run.steps.iter().any(|st| st.step == "pack"), "{run:?}");
     assert!(run.steps.iter().any(|st| st.step == "add_mod"), "{run:?}");
+    let counts = run.counts.expect("the build records what it was made from");
+    assert!(counts.plugins > 0 && counts.worlds == 1, "{counts:?}");
+    assert!(
+        inst.join(".raul/lod-runs/Default.content.json").is_file(),
+        "the counts are kept under a hash of the content"
+    );
     let out = f.raul(&["lod", "estimate", "--json", "--instance", s(&inst)]);
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["basis"], "measured", "{doc}");

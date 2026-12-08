@@ -22,8 +22,8 @@ use super::marker::{self, LEGACY_MOD_NAME, META_FILE, Marker, mod_name};
 use super::run_lock::RunLock;
 use super::stale::{self, Fingerprint};
 use super::{
-    CONTRACT, LodError, LodErrorCode, LodEstimate, LodResult, MANIFEST_FILE, SCHEMA_VERSION,
-    SHARED_OUTPUT_DIR, WORK_DIR, plan, read_manifest,
+    CONTRACT, LodError, LodErrorCode, LodResult, MANIFEST_FILE, SCHEMA_VERSION, SHARED_OUTPUT_DIR,
+    WORK_DIR, plan, read_manifest,
 };
 use crate::Stop;
 use crate::events::{Event, Status, ToolInfo};
@@ -471,7 +471,7 @@ fn run_record(
     plan: &super::Plan,
     doc: &lodwright_contract::ResultDoc,
     manifest: &Value,
-    model: &LodEstimate,
+    model: &super::Raw,
     seconds: f64,
     add_mod: f64,
 ) -> Option<RunRecord> {
@@ -521,14 +521,15 @@ fn run_record(
             .as_str()
             .unwrap_or_default()
             .to_owned(),
-        worlds: model.worlds.clone(),
+        worlds: model.estimate.worlds.clone(),
         levels,
-        threads: model.threads,
-        model_seconds: model.expected_seconds,
-        model_bytes: model.output_bytes,
+        threads: model.estimate.threads,
+        model_seconds: model.estimate.expected_seconds,
+        model_bytes: model.estimate.output_bytes,
         seconds,
         steps,
         output_bytes,
+        counts: Some(model.counts),
     })
 }
 
@@ -692,7 +693,7 @@ fn generate_stopped(
         );
         std::thread::spawn(move || {
             let instance = NvmodInstance::open_read_only(&root).map_err(|e| e.to_string())?;
-            super::plan_estimate(&instance, &profile, &worlds, allow)
+            super::raw(&instance, &profile, &worlds, allow)
         })
     };
     let began = Instant::now();
