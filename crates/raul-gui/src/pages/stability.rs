@@ -53,6 +53,8 @@ pub struct StabilityPage {
     run_profile: Option<String>,
     /// Cancel was pressed; the job has not ended yet.
     stopping: bool,
+    /// The window is quitting: the run's end is logged as interrupted, not as cancelled.
+    quitting: bool,
     /// The palette or the Home banner asked for a run: it starts when the page is drawn with an Instance.
     pub autostart: bool,
     /// Whether the list of known stable setups is open.
@@ -227,9 +229,14 @@ impl StabilityPage {
         self.refused = None;
         let setup = self.run_setup.take();
         if std::mem::take(&mut self.stopping) {
-            // The run was cancelled: the log says it ended, so no start stands without an end.
-            self.state
-                .push_log(LogLine::new(Level::Info, &clock(elapsed), CANCELLED, ""));
+            // The run was cancelled: the log says it ended, so no start stands without an end. A quit says it was
+            // interrupted, so the next start does not read it as a crash or a pass (#943, #989).
+            let line = if self.quitting {
+                LogLine::new(Level::Info, &clock(elapsed), INTERRUPTED, INTERRUPTED_WHY)
+            } else {
+                LogLine::new(Level::Info, &clock(elapsed), CANCELLED, "")
+            };
+            self.state.push_log(line);
             return;
         }
         let at = now_secs();
@@ -565,6 +572,10 @@ impl Page for StabilityPage {
         if self.job == Some(id) {
             self.stop_run(cx);
         }
+    }
+
+    fn quitting(&mut self) {
+        self.quitting = true;
     }
 
     fn background(&mut self, cx: &mut PageCx<'_>) {

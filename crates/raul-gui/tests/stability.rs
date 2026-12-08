@@ -16,8 +16,9 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
-    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, FORGET, KNOWN_STABLE,
-    NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW, TESTING_NOW,
+    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, FORGET, INTERRUPTED,
+    KNOWN_STABLE, NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW,
+    TESTING_NOW,
 };
 use raul_gui::shell::App;
 use raul_ui_service::benchmark::BenchRunner;
@@ -777,4 +778,113 @@ fn a_running_stability_test_shows_a_snackbar_on_another_page_and_cancel_stops_it
     assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
     open_page(&mut h, msg::PAGE_STABILITY);
     assert!(h.query_all_by_label(RUN_STABILITY).last().is_some());
+}
+
+/// What the window gets when its close button, Alt+F4 or the system's close is used (#989).
+fn close_window(h: &mut Harness<'static, App>) {
+    h.input_mut()
+        .viewports
+        .entry(eframe::egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(eframe::egui::ViewportEvent::Close);
+    h.run_steps(3);
+}
+
+const QUIT_ACTION: &str = "Quit and stop";
+
+#[test]
+fn closing_the_window_with_a_benchmark_running_asks_first_and_the_quit_stops_it() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    close_window(&mut h);
+    assert!(!h.state().quitting(), "the window waits for the answer");
+    assert!(
+        h.query_by_label_contains("Benchmark is running").is_some(),
+        "the dialog names the job"
+    );
+    h.get_by_label(QUIT_ACTION).click();
+    h.run_steps(4);
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the benchmark was stopped"
+    );
+    // The window closes once the job has ended.
+    for _ in 0..50 {
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(h.state().quitting());
+    assert_eq!(
+        h.state_mut().jobs_mut().in_flight(),
+        0,
+        "nothing runs any more"
+    );
+}
+
+#[test]
+fn answering_no_to_the_quit_leaves_the_benchmark_running() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    close_window(&mut h);
+    h.key_press(eframe::egui::Key::Escape);
+    h.run_steps(4);
+    assert!(!h.state().quitting());
+    assert!(h.query_by_label(CANCEL_RUN).is_some(), "it still runs");
+    assert!(h.query_by_label_contains("Benchmark is running").is_none());
+    // Cancel it, so no job outlives the test.
+    h.get_by_label(CANCEL_RUN).click();
+    h.run_steps(4);
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+}
+
+#[test]
+fn closing_the_window_with_nothing_running_does_not_ask() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::Pass);
+    close_window(&mut h);
+    assert!(h.query_by_label(QUIT_ACTION).is_none(), "no dialog");
+    assert!(h.state().quitting(), "the window closes");
+}
+
+#[test]
+fn a_quit_stops_a_running_stability_test_and_records_it_as_interrupted() {
+    let f = Fixture::new();
+    let file = f.path("state.json");
+    let sweep = Arc::new(Sweep {
+        script: Script::WaitForStop,
+        lists: Mutex::new(Vec::new()),
+    });
+    let jobs = Jobs::in_context(f.context()).with_sweep(sweep);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            App::new(jobs).with_store(raul_gui::store::Store::at(file.clone()), &cc.egui_ctx)
+        });
+    settle(&mut h);
+    open_page(&mut h, msg::PAGE_STABILITY);
+    settle(&mut h);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    h.run_steps(8);
+    close_window(&mut h);
+    assert!(
+        h.query_by_label_contains("Stability test is running")
+            .is_some()
+    );
+    h.get_by_label(QUIT_ACTION).click();
+    for _ in 0..10 {
+        h.run_steps(4);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+    h.run_steps(8);
+    let log = raul_gui::store::Store::at(file).load().test_log();
+    let texts: Vec<&str> = log.iter().map(|l| l.text.as_str()).collect();
+    assert!(
+        texts.contains(&INTERRUPTED),
+        "the saved log says the run was interrupted: {texts:?}"
+    );
+    assert!(!texts.contains(&raul_gui::pages::mods_test::CANCELLED) && !texts.contains(&PASSED));
+    assert!(!texts.contains(&CRASHED));
 }

@@ -8,6 +8,8 @@ use raul_testkit as _;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // Started by a window, this program ends when the window does, even when the window was killed (#989).
+    raul_runner::exit_with_owner();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The game runs in a child of raul's own binary (ADR-0016); nothing else may run before it.
     if raul_engine::is_play_mode(&args) {
