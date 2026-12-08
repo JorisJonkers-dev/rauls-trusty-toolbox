@@ -14,7 +14,9 @@ use super::{
 use crate::theme::Tokens;
 use crate::widgets::{self, Tone, tag};
 use eframe::egui::{self, RichText};
-use raul_ui_model::pages::mods_test::chart::{CHART_RUNS, Scale, point_text, step_focus};
+use raul_ui_model::pages::mods_test::chart::{
+    CHART_RUNS, MAX_TICKS, Scale, point_text, step_focus,
+};
 use raul_ui_model::pages::mods_test::short_date;
 use raul_ui_service::benchmark::{BenchmarkRecord, BenchmarkResult, BenchmarkRun, SetupChange};
 
@@ -262,6 +264,40 @@ impl Plot {
     }
 }
 
+/// How many grid lines a plot `height` tall holds when each label is `label_height` tall and needs as much air again.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+pub(super) fn ticks_that_fit(height: f32, label_height: f32) -> usize {
+    let pitch = (label_height * 2.0).max(1.0);
+    (((height / pitch).floor().max(0.0) as usize) + 1).clamp(2, MAX_TICKS)
+}
+
+/// The grid lines and their labels down the left of the plot; the box of every label, lowest value first.
+fn axis(painter: &egui::Painter, plot: &Plot, t: &Tokens, font: &egui::FontId) -> Vec<egui::Rect> {
+    plot.scale
+        .ticks()
+        .iter()
+        .map(|tick| {
+            let at = plot.y(*tick);
+            painter.hline(
+                plot.area.x_range(),
+                at,
+                egui::Stroke::new(1.0, t.line.color()),
+            );
+            painter.text(
+                egui::pos2(plot.area.left() - 8.0, at),
+                egui::Align2::RIGHT_CENTER,
+                format!("{tick:.0}"),
+                font.clone(),
+                t.muted.color(),
+            )
+        })
+        .collect()
+}
+
 /// The history chart: the last [`CHART_RUNS`] runs, the legend and the line that reads the point chosen.
 #[allow(clippy::too_many_lines)]
 fn history(
@@ -285,16 +321,22 @@ fn history(
         .into_iter()
         .filter(|c| c.at > first)
         .collect();
-    let Some(scale) = Scale::of(
-        runs.iter()
-            .flat_map(|r| [r.result.avg_fps, r.result.low1_fps]),
-    ) else {
-        return;
-    };
+    let font = egui::FontId::proportional(12.0);
+    // The lines the height has room for: a label and the same again as air, so two labels never touch, at any text size.
+    let label_height = ui.fonts_mut(|f| f.row_height(&font));
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), 214.0),
         egui::Sense::hover(),
     );
+    let plot_height = rect.height() - 64.0;
+    let room = ticks_that_fit(plot_height, label_height);
+    let Some(scale) = Scale::of(
+        runs.iter()
+            .flat_map(|r| [r.result.avg_fps, r.result.low1_fps]),
+        room,
+    ) else {
+        return;
+    };
     let plot = Plot {
         area: egui::Rect::from_min_max(
             rect.min + egui::vec2(44.0, 20.0),
@@ -304,22 +346,7 @@ fn history(
         scale,
     };
     let painter = ui.painter_at(rect);
-    let font = egui::FontId::proportional(12.0);
-    for tick in scale.ticks() {
-        let at = plot.y(tick);
-        painter.hline(
-            plot.area.x_range(),
-            at,
-            egui::Stroke::new(1.0, t.line.color()),
-        );
-        painter.text(
-            egui::pos2(plot.area.left() - 8.0, at),
-            egui::Align2::RIGHT_CENTER,
-            format!("{tick:.0}"),
-            font.clone(),
-            t.muted.color(),
-        );
-    }
+    axis(&painter, &plot, t, &font);
     // The labels under the points: all of them when they fit, else every few.
     #[allow(
         clippy::cast_precision_loss,
@@ -500,5 +527,66 @@ mod tests {
         assert_eq!(labels, ["25 Nov", "28 Nov 00:00", "28 Nov 01:00", "30 Nov"]);
         assert_eq!(labels_of(&[]).len(), 0);
         assert_eq!(hour_minute(day + 14 * 3600 + 5 * 60), "14:05");
+    }
+
+    /// The boxes of the axis labels of a plot `height` tall with text `size` points high, for `values`.
+    fn axis_boxes(values: [f64; 2], height: f32, size: f32) -> Vec<egui::Rect> {
+        let font = egui::FontId::proportional(size);
+        let boxes = std::cell::RefCell::new(Vec::new());
+        let mut harness = egui_kittest::Harness::new_ui(|ui| {
+            let label_height = ui.fonts_mut(|f| f.row_height(&font));
+            let room = ticks_that_fit(height, label_height);
+            let scale = Scale::of(values, room).expect("finite values");
+            let plot = Plot {
+                area: egui::Rect::from_min_size(egui::pos2(60.0, 20.0), egui::vec2(300.0, height)),
+                n: 2,
+                scale,
+            };
+            *boxes.borrow_mut() = axis(
+                ui.painter(),
+                &plot,
+                &crate::theme::Display::default().tokens(),
+                &font,
+            );
+        });
+        harness.run();
+        drop(harness);
+        boxes.into_inner()
+    }
+
+    #[test]
+    fn the_axis_labels_are_few_and_never_overlap_at_any_height_or_text_size() {
+        for values in [[23.0, 177.0], [58.0, 62.0], [60.0, 60.0], [0.0, 1000.0]] {
+            for height in [20.0, 40.0, 70.0, 100.0, 150.0, 300.0, 600.0] {
+                for size in [10.0, 12.0, 16.0, 24.0, 36.0] {
+                    let boxes = axis_boxes(values, height, size);
+                    assert!(
+                        (2..=6).contains(&boxes.len()),
+                        "{values:?} {height} {size}: {} labels",
+                        boxes.len()
+                    );
+                    for pair in boxes.windows(2) {
+                        // Lowest value first, so each next label is higher on the screen.
+                        assert!(
+                            pair[1].bottom() <= pair[0].top() + 0.5 || height < size * 1.5, // two labels cannot fit below one line of text
+                            "{values:?} {height} {size}: {:?} overlaps {:?}",
+                            pair[0],
+                            pair[1]
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            axis_boxes([23.0, 177.0], 150.0, 12.0).len() >= 4,
+            "a normal chart has 4 to 6 lines"
+        );
+    }
+
+    #[test]
+    fn a_taller_chart_holds_more_lines_up_to_six() {
+        assert_eq!(ticks_that_fit(0.0, 14.0), 2);
+        assert_eq!(ticks_that_fit(56.0, 14.0), 3);
+        assert_eq!(ticks_that_fit(10_000.0, 14.0), MAX_TICKS);
     }
 }
