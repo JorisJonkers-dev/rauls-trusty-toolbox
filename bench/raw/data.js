@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796639763634,
+  "lastUpdate": 1796720800079,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -20971,6 +20971,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.133396,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f541be27f06597f7640f9450eb7bc14ef2da89af",
+          "message": "feat(cli): give the stability test its own command word, raul stability (#917)\n\nThe GUI's Stability test and Side by side's Take pictures both ran as\nAction::Scene, so the job list and the command parity could not tell them\napart. raul stability runs the same sweep as raul scene sweep (which stays),\nanswers under its own name in its results, refusal and usage lines, and the\nUI service gets Action::Stability for the stability-sweep command.\n\nCloses #907",
+          "timestamp": "2026-12-08T10:04:26+01:00",
+          "tree_id": "e05363175f491b0b3a20f6abbbfcb04d25b1fb8a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f541be27f06597f7640f9450eb7bc14ef2da89af"
+        },
+        "date": 1796720798069,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.264439,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.663906,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.743101,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.086913999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.340931,
             "unit": "ms"
           }
         ]
