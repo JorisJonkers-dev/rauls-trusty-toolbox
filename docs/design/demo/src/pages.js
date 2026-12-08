@@ -236,10 +236,11 @@ const picPick = which => { const p = P(), vcur = p.versions.find(v => v.id === p
 /* The benchmark, stability and picture cards, one page each */
 function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
+  const noMod = !p.mods.some(m => m.on), noModWhy = 'No mod is on, so there is nothing to test.';
   const last = p.bench[p.bench.length - 1], prev = p.bench[p.bench.length - 2];
   const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="empty">No benchmark for ${esc(p.name)} yet.</div>`;
   const benchRun = jb ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Running the benchmark route</b><span class="muted">${['Loading Goodsprings', 'Walking to Primm', 'Crossing the Strip', 'Back to the start'][Math.min(3, Math.floor(jb.p * 4))]} · ${Math.round(55 + Math.sin(jb.p * 20) * 9)} fps</span></div>${pbar(jb.p)}</div>` : '';
-  const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '' }))}${benchRun || tiles}
+  const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '', dis: noMod, title: noMod ? noModWhy : undefined }))}${benchRun || tiles}
     <div style="margin-top:12px">${benchChart(p)}</div><div class="bar" style="margin:8px 0 0">${tag('Average fps', 'acc')}${tag('1 % low, dashed')}${p.events.length ? tag('Changes to the setup', 'info', 'mods') : ''}${p.bench.some(b => b.ex) ? tag('Includes example runs') : ''}</div>
     </div>`;
   /* stability */
@@ -251,7 +252,7 @@ function testParts(p) {
     ${sRun || `<div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>`}
     <div class="sech click" data-act="sec" data-arg="stablelist" style="min-height:40px;padding-top:12px"><span class="muted">Known stable versions · ${p.stable.length}</span><span class="r8"></span>${fold(so, 'sec', 'stablelist', 'Known stable versions')}</div>
     ${so ? `<div class="rows">${p.stable.length ? p.stable.map((s, i) => `<div class="r"><span class="nm">${s.sig.split('|')[0].replace(/^T?;/, '').split(',').filter(Boolean).length} mods${s.sig.startsWith('T') ? ' + TTW' : ''}</span><span class="sub">Passed ${fdate(s.t)}</span><span class="end">${s.sig === sig(p) ? tag('Matches now', 'ok') : ''}${btn('Forget', { k: 'ghost', cls: 'sm', act: 'forgetStable', arg: i })}</span></div>`).join('') : '<div class="empty">None yet. A passed test adds the setup here.</div>'}</div>` : ''}
-    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab' })}</div></div>`;
+    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
   if (!allPlaces.find(x => x[0] === U.picPlace)) U.picPlace = allPlaces[0][0];

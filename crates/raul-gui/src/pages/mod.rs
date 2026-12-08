@@ -70,6 +70,18 @@ pub enum SetupOffer {
     Resume,
 }
 
+/// How the Mods page's read of the list went, so the tests pages tell "not read yet" from "read, no mod on".
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ModRead {
+    /// The list has not been read yet: there is no setup to test or measure.
+    #[default]
+    Unread,
+    /// The list was read, and [`ShellState::mod_setup`] holds it.
+    Read,
+    /// The last read failed: [`ShellState::mod_setup`] is empty, and the pages say why rather than "no mod on".
+    Failed,
+}
+
 /// What the shell shares with the page it draws.
 #[derive(Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -131,9 +143,13 @@ pub struct ShellState {
     pub undone: Vec<raul_ui_model::toast::UndoTarget>,
     /// The names of all profiles, which the setup wizard's profile step checks a new name against.
     pub profile_names: Vec<String>,
-    /// The mod setup of the active profile as the Mods page holds it; the Stability tests page tests it. Mods sets it every
-    /// frame, so it is `None` until the Mods page has been drawn once.
+    /// The mod setup of the active profile as the Mods page holds it; the Stability tests page tests it. Mods sets it once
+    /// the list has been read, so `None` means "not read yet" (or a failed read, see [`ShellState::mod_read`]) and never
+    /// "read, no mod on".
     pub mod_setup: Option<raul_core::stability::Setup>,
+    /// How the read that gives [`ShellState::mod_setup`] went, so a page can say "still reading" or "could not be read"
+    /// instead of "no mod is on" when there is no setup.
+    pub mod_read: ModRead,
     /// The name of the active profile, which is the one the wizard names (it may keep its own name).
     pub active_profile: String,
     /// A name the setup wizard gave the active profile, with the Instance it is in; the shell renames it there and

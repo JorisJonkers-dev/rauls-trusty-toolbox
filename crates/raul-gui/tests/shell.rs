@@ -4,7 +4,7 @@
 
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::versions::{CHECK_AGAIN, TOOLBOX_LABEL};
@@ -410,7 +410,13 @@ fn play_with_a_game_asks_home_to_start_it() {
     app.open(View::Page(PageId::Versions));
     let mut h = harness(1280.0, app);
     h.get_by_label(msg::PLAY).click();
-    h.run();
+    // Home reads the setup on threads, so the frames to settle depend on the runner: wait for the reads, not frames.
+    h.run_steps(4);
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.run_steps(4);
     assert_eq!(h.state().view(), View::Page(PageId::Home));
     // Home has the press now. The game folder is known, but in this fixture the setup is not complete, so Home
     // says on the page what is missing instead of opening a dialog, and that is not the game folder.
@@ -708,6 +714,16 @@ fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
     // The profiles, the active one checked, then the four actions.
     assert!(h.query_by_label("Hardcore").is_some());
     assert!(h.query_by_label("New profile\u{2026}").is_some());
+    // The menu holds its items while the window's first reads run; a click on a held item does nothing.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h
+        .query_by_label("Hardcore")
+        .is_none_or(|n| n.accesskit_node().is_disabled())
+        && std::time::Instant::now() < deadline
+    {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     h.get_by_label("Hardcore").click();
     // The switch is written by a job: wait for it with a deadline rather than a count of frames, which a busy runner
     // outruns.

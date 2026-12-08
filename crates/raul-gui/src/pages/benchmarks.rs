@@ -92,6 +92,25 @@ impl BenchmarksPage {
         self.job.is_some()
     }
 
+    /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
+    /// run never starts what the button would not, and an empty setup nobody read is never measured.
+    fn cannot_start(
+        setup: Option<&Setup>,
+        read: super::ModRead,
+        has_instance: bool,
+        idle: bool,
+    ) -> Option<&'static str> {
+        if !has_instance {
+            Some(BENCHMARK_HOVER)
+        } else if let Some(why) = super::mods_test::setup_refusal(setup, read) {
+            Some(why)
+        } else if !idle {
+            Some(BENCHMARK_BUSY_HOVER)
+        } else {
+            None
+        }
+    }
+
     /// Starts the benchmark as a job, for `setup` of the profile the request names.
     fn start(
         &mut self,
@@ -101,6 +120,7 @@ impl BenchmarksPage {
         request: &BenchmarkRequest,
     ) {
         if self.running() || cx.jobs.in_flight() > 0 {
+            self.state.error = Some(BENCHMARK_BUSY_HOVER.to_owned());
             return;
         }
         match cx.jobs.start_benchmark(request) {
@@ -200,8 +220,7 @@ impl BenchmarksPage {
         ui: &mut egui::Ui,
         t: &Tokens,
         profile: &str,
-        has_instance: bool,
-        idle: bool,
+        refuse: Option<&'static str>,
     ) -> Click {
         let mut click = Click::None;
         let running = self.state.running;
@@ -213,8 +232,7 @@ impl BenchmarksPage {
                     }
                     return;
                 }
-                let can = idle && has_instance;
-                let button = ui.add_enabled_ui(can, |ui| {
+                let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
                     widgets::small_button_icon(
                         ui,
                         ButtonKind::Primary,
@@ -223,13 +241,10 @@ impl BenchmarksPage {
                     )
                 });
                 let clicked = button.inner.clicked();
-                let hover = if has_instance {
-                    BENCHMARK_BUSY_HOVER
-                } else {
-                    BENCHMARK_HOVER
-                };
-                button.response.on_disabled_hover_text(hover);
-                if can && clicked {
+                button
+                    .response
+                    .on_disabled_hover_text(refuse.unwrap_or(BENCHMARK_BUSY_HOVER));
+                if refuse.is_none() && clicked {
                     click = Click::Run;
                 }
             });
@@ -291,21 +306,23 @@ impl Page for BenchmarksPage {
             instance: Some(i.into()),
             profile: Some(profile.clone()).filter(|p| !p.is_empty()),
         });
+        // Until the Mods page has read its list there is no setup to measure, and the refusal says which (A59).
+        let setup = cx.shell.mod_setup.clone();
         let idle = cx.jobs.in_flight() == 0;
-        let mut click = self.card(ui, &t, &profile, request.is_some(), idle);
-        if std::mem::take(&mut self.autostart) && request.is_some() {
+        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), idle);
+        let mut click = self.card(ui, &t, &profile, refuse);
+        if std::mem::take(&mut self.autostart) {
             click = Click::Run;
         }
         match (click, request) {
             (Click::Run, Some(request)) => {
-                // Until the Mods page has been drawn there is no list, so there is no setup to measure.
-                let setup = cx.shell.mod_setup.clone().unwrap_or(Setup {
-                    mods: Vec::new(),
-                    plugins: Vec::new(),
-                    ttw: false,
-                });
-                self.start(ui, cx, setup, &request);
+                if let Some(why) = refuse {
+                    self.state.error = Some(why.to_owned());
+                } else if let Some(setup) = setup {
+                    self.start(ui, cx, setup, &request);
+                }
             }
+            (Click::Run, None) => self.state.error = Some(BENCHMARK_HOVER.to_owned()),
             (Click::Cancel, _) => self.stop(cx),
             _ => {}
         }
