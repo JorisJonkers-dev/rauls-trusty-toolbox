@@ -148,7 +148,7 @@ usage:
                               the stability test, the same sweep as raul scene sweep, under its own command word
   raul scene places [--out <dir>]
                               write the place files raul carries (mojave-day, mojave-night) to edit
-  raul bench game --suite quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
+  raul bench game --suite route|quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
                   [--profile <name>]
                               the in-engine benchmark: starts the game, takes the machine's game lock exclusively and
                               is never run by CI. raul bench game compare <a.json> <b.json> compares two summaries; raul bench game summary <summary.json> prints one as JSON.

@@ -270,6 +270,7 @@ fn soak_request(s: &Start) -> tool::SoakRequest {
 /// takes a few steps in 60 frames, none of them a warm-up; a place is ready after 30 still frames; a place that takes more
 /// than 90 s to load, or a log silent that long, is a hang. A place passes when the engine gets through without stopping.
 /// `--frames` changes the length of the look; the engine reads the look and the settle from its environment.
+/// The game window is the one the person chose (the setting the benchmark uses, [`benchmark::window_env`]).
 fn sweep_soak(s: &Start) -> tool::SoakRequest {
     let mut req = tool::SweepRequest::new(lib_start(s)).soak;
     req.frames = if s.frames > 0 { s.frames } else { LOOK_FRAMES };
@@ -284,6 +285,7 @@ fn sweep_soak(s: &Start) -> tool::SoakRequest {
         LOOK_SETTLE_FRAMES.to_string(),
     ));
     req.overlay = s.overlays.first().cloned();
+    req.start.env.extend(benchmark::window_env(s.window));
     req
 }
 
@@ -802,7 +804,10 @@ pub(crate) fn bench_game(
         return benchmark::print_summary(Path::new(file), out, err);
     }
     if flags.suite.is_none() {
-        return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");
+        return crate::usage(
+            err,
+            "bench game needs --suite route|quick|mojave|soak|capital",
+        );
     }
     one_start(ctx, "bench", "raul scene bench", &flags, out, err)
 }
@@ -1354,6 +1359,24 @@ mod tests {
         assert_eq!(env("NV_SCENE_SETTLE_FRAMES"), Some("30"));
         s.frames = 20;
         assert_eq!(sweep_soak(&s).frames, 20);
+    }
+
+    #[test]
+    fn a_sweep_starts_the_game_in_the_window_the_person_chose() {
+        let mut s = start();
+        for mode in BenchWindow::ALL {
+            s.window = mode;
+            let env = sweep_soak(&s).start.env;
+            assert_eq!(env, benchmark::window_env(mode), "{mode:?}");
+        }
+        s.window = BenchWindow::Headless;
+        assert!(
+            sweep_soak(&s)
+                .start
+                .env
+                .contains(&("NV_D3D9_OFFSCREEN".to_owned(), "1".to_owned())),
+            "headless makes no window"
+        );
     }
 
     #[test]
