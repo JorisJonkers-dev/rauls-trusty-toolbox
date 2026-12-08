@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796721601263,
+  "lastUpdate": 1796722263490,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21069,6 +21069,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.111998000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9bb62a517b1b8345a5d4ff85839b6cb5c2088b30",
+          "message": "test(gui): the Doctor's sidebar badge updates while another page is shown (#918)\n\nUI audit A64: the Doctor took its job answer and stepped its reveal only\nwhile its page was drawn. Main already does that work in background(); this\ntest holds it there. It starts a run, opens Settings, and waits for the\nDoctor's badge to appear in the sidebar while Settings stays on screen.\nWithout the background step it fails with \"the Doctor's badge never came\nwhile Settings was on screen\".\n\nPart of #908 (A64; A52 was already fixed on main)",
+          "timestamp": "2026-12-08T10:28:37+01:00",
+          "tree_id": "3f2ebe352ba31741fc9f38e66d715b6b7bfe65b6",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9bb62a517b1b8345a5d4ff85839b6cb5c2088b30"
+        },
+        "date": 1796722262234,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.703808,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.830731,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 54.010298,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.119013000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.3071,
             "unit": "ms"
           }
         ]
