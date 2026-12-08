@@ -4,7 +4,7 @@
 
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::versions::{CHECK_AGAIN, TOOLBOX_LABEL};
@@ -714,6 +714,16 @@ fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
     // The profiles, the active one checked, then the four actions.
     assert!(h.query_by_label("Hardcore").is_some());
     assert!(h.query_by_label("New profile\u{2026}").is_some());
+    // The menu holds its items while the window's first reads run; a click on a held item does nothing.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h
+        .query_by_label("Hardcore")
+        .is_none_or(|n| n.accesskit_node().is_disabled())
+        && std::time::Instant::now() < deadline
+    {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     h.get_by_label("Hardcore").click();
     // The switch is written by a job: wait for it with a deadline rather than a count of frames, which a busy runner
     // outruns.
