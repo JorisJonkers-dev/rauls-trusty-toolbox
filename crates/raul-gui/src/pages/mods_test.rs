@@ -19,6 +19,8 @@ crate::texts!(TEXTS {
     NOT_STABLE = "This version has no passed test yet.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
+    LIST_READING_HOVER = "The mod list is still being read.";
+    LIST_UNREAD_HOVER = "The mod list could not be read. Open Installed to see why.";
     NO_INSTANCE_HOVER = "There is no Instance to test.";
     CANNOT_START = "The stability test cannot start";
     BUSY_REASON = "A job is running. The test can start when it ends.";
@@ -54,6 +56,20 @@ crate::texts!(TEXTS {
     JOB_ENDED = "That job had already ended.";
     CANCELLED = "Cancelled";
 });
+
+/// Why the setup the Mods page shares cannot be tested or measured, if it cannot: a list not read yet, one that could not
+/// be read, or one with no mod on. A list that is not read is never "no mod is on" (A59).
+pub(super) fn setup_refusal(
+    setup: Option<&raul_core::stability::Setup>,
+    read: super::ModRead,
+) -> Option<&'static str> {
+    match setup {
+        None if read == super::ModRead::Failed => Some(LIST_UNREAD_HOVER),
+        None => Some(LIST_READING_HOVER),
+        Some(s) if !s.mods.iter().any(|(_, on)| *on) => Some(NO_MOD_HOVER),
+        Some(_) => None,
+    }
+}
 
 /// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
 /// technology), and the demo's round fold button at its right end: the chevron points right, and down when `open`.
@@ -152,4 +168,37 @@ pub(super) fn run_panel(
             ui.add_space(6.0);
             widgets::progress(ui, fraction.into());
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pages::ModRead;
+    use raul_core::stability::Setup;
+
+    fn setup(on: bool) -> Setup {
+        Setup {
+            mods: vec![("Alpha".to_owned(), on)],
+            plugins: Vec::new(),
+            ttw: false,
+        }
+    }
+
+    /// A list not read yet, one that could not be read and one with no mod on each say their own reason (A59).
+    #[test]
+    fn a_setup_that_cannot_be_tested_says_why() {
+        assert_eq!(
+            setup_refusal(None, ModRead::Unread),
+            Some(LIST_READING_HOVER)
+        );
+        assert_eq!(
+            setup_refusal(None, ModRead::Failed),
+            Some(LIST_UNREAD_HOVER)
+        );
+        assert_eq!(
+            setup_refusal(Some(&setup(false)), ModRead::Read),
+            Some(NO_MOD_HOVER)
+        );
+        assert_eq!(setup_refusal(Some(&setup(true)), ModRead::Read), None);
+    }
 }

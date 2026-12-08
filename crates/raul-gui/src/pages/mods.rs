@@ -11,7 +11,7 @@ use super::home::{
 };
 use super::mods_install::{self as install_panel, Panel};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
-use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
+use super::{Fixture, ModRead, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::changes;
 use crate::dialog::{Answer, Dialog};
@@ -3102,7 +3102,15 @@ impl Page for Mods {
         // The Stability tests page tests the setup this list holds, so the list is read whichever page is open and the
         // setup is handed over every frame.
         self.follow_instance(cx);
-        cx.shell.mod_setup = Some(self.setup());
+        // Only a list that was read is a setup: before the first read lands there is none, so the test pages say the
+        // list is still being read rather than "no mod is on" (A59).
+        (cx.shell.mod_setup, cx.shell.mod_read) = if self.state.profile.is_some() {
+            (Some(self.setup()), ModRead::Read)
+        } else if self.state.problem.is_some() && self.state.phase == Phase::Listed {
+            (None, ModRead::Failed)
+        } else {
+            (None, ModRead::Unread)
+        };
         self.take_answers(cx);
         self.take_facts(cx);
         self.install.follow_profile(self.wanted.clone());
@@ -3668,6 +3676,63 @@ mod tests {
         fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
             Err("not asked".to_owned())
         }
+    }
+
+    /// What `background` hands the test pages for `page`, in a window whose shell is on `instance`.
+    fn shared(
+        page: &mut Mods,
+        instance: Option<&str>,
+    ) -> (Option<raul_core::stability::Setup>, ModRead) {
+        let tokens = crate::theme::DARK;
+        let mut shell = ShellState {
+            instance: instance.map(str::to_owned),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = crate::jobs::Jobs::new(std::sync::Arc::new(Silent)).scripted(&[]);
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        page.background(&mut cx);
+        (shell.mod_setup, shell.mod_read)
+    }
+
+    /// Until the list is read there is no setup: the test pages must not take an empty one for "no mod is on" (A59).
+    #[test]
+    fn the_setup_is_shared_only_once_the_list_was_read() {
+        let mut page = Mods::default();
+        assert_eq!(
+            shared(&mut page, None),
+            (None, ModRead::Unread),
+            "nothing read yet"
+        );
+
+        let mut read = grouped();
+        let instance = read.state.instance.clone();
+        let (setup, how) = shared(&mut read, instance.as_deref());
+        assert_eq!(how, ModRead::Read);
+        assert_eq!(
+            setup,
+            Some(read.setup()),
+            "the list that was read is the setup"
+        );
+
+        let mut failed = Mods::default();
+        failed.state.instance = Some("/an/instance".to_owned());
+        failed.state.failed(Problem {
+            id: LIST_FAILED.id,
+            cause: "the list could not be read".to_owned(),
+            command: None,
+        });
+        assert_eq!(
+            shared(&mut failed, Some("/an/instance")),
+            (None, ModRead::Failed),
+            "a read that failed is not an empty list"
+        );
     }
 
     #[test]

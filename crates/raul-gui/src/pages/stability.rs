@@ -14,10 +14,9 @@ use super::home::Mark;
 use super::mods_test::{
     BUSY_REASON, CANCEL_RUN, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
     FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
-    NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY,
-    SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN,
-    STOPPING_TEST, TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason,
-    run_panel,
+    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
+    STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
+    TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, run_panel,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
 use crate::icons::Icon;
@@ -108,15 +107,15 @@ impl StabilityPage {
     /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
     /// run never starts what the button would not, and an empty setup nobody read is never tested.
     fn cannot_start(
-        setup: &Setup,
-        has_setup: bool,
+        setup: Option<&Setup>,
+        read: super::ModRead,
         has_instance: bool,
         idle: bool,
     ) -> Option<&'static str> {
         if !has_instance {
             Some(NO_INSTANCE_HOVER)
-        } else if !has_setup || !setup.mods.iter().any(|(_, on)| *on) {
-            Some(NO_MOD_HOVER)
+        } else if let Some(why) = super::mods_test::setup_refusal(setup, read) {
+            Some(why)
         } else if !idle {
             Some(BUSY_REASON)
         } else {
@@ -495,9 +494,8 @@ impl Page for StabilityPage {
             crate::blocks::notice_card(ui, &t, Mark::Warning, CANNOT_START, why, |_| {});
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
         }
-        // Until the Mods page has been drawn there is no list, so there is no setup to test.
+        // Until the Mods page has read its list there is no setup to test, and the refusal says which (A59).
         let setup = cx.shell.mod_setup.clone();
-        let has_setup = setup.is_some();
         let shown = setup.clone().unwrap_or(Setup {
             mods: Vec::new(),
             plugins: Vec::new(),
@@ -509,7 +507,7 @@ impl Page for StabilityPage {
             ttw: shown.ttw,
         });
         let idle = Self::idle(cx);
-        let refuse = Self::cannot_start(&shown, has_setup, request.is_some(), idle);
+        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), idle);
         let mut run = self.stability_card(ui, cx, &t, &shown, refuse);
         cx.shell.stability_forgets.append(&mut self.forgotten);
         if std::mem::take(&mut self.autostart) {

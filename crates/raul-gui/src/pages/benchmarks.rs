@@ -10,7 +10,7 @@
 mod chart;
 
 use super::mods_test::{
-    CANCEL_RUN, Click, NO_MOD_HOVER, REASON_UNKNOWN, card_header, count, refused_reason, run_panel,
+    CANCEL_RUN, Click, REASON_UNKNOWN, card_header, count, refused_reason, run_panel,
 };
 use super::{Page, PageCx, Task};
 use crate::icons::Icon;
@@ -92,15 +92,15 @@ impl BenchmarksPage {
     /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
     /// run never starts what the button would not, and an empty setup nobody read is never measured.
     fn cannot_start(
-        setup: &Setup,
-        has_setup: bool,
+        setup: Option<&Setup>,
+        read: super::ModRead,
         has_instance: bool,
         idle: bool,
     ) -> Option<&'static str> {
         if !has_instance {
             Some(BENCHMARK_HOVER)
-        } else if !has_setup || !setup.mods.iter().any(|(_, on)| *on) {
-            Some(NO_MOD_HOVER)
+        } else if let Some(why) = super::mods_test::setup_refusal(setup, read) {
+            Some(why)
         } else if !idle {
             Some(BENCHMARK_BUSY_HOVER)
         } else {
@@ -287,16 +287,10 @@ impl Page for BenchmarksPage {
             instance: Some(i.into()),
             profile: Some(profile.clone()).filter(|p| !p.is_empty()),
         });
-        // Until the Mods page has been drawn there is no list, so there is no setup to measure.
+        // Until the Mods page has read its list there is no setup to measure, and the refusal says which (A59).
         let setup = cx.shell.mod_setup.clone();
-        let has_setup = setup.is_some();
-        let shown = setup.clone().unwrap_or(Setup {
-            mods: Vec::new(),
-            plugins: Vec::new(),
-            ttw: false,
-        });
         let idle = cx.jobs.in_flight() == 0;
-        let refuse = Self::cannot_start(&shown, has_setup, request.is_some(), idle);
+        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), idle);
         let mut click = self.card(ui, &t, &profile, refuse);
         if std::mem::take(&mut self.autostart) {
             click = Click::Run;
