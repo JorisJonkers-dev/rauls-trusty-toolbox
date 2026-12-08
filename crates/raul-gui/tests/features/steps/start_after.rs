@@ -16,14 +16,14 @@ use raul_ui_model::profiles::{Profile, Profiles};
 const PROFILES: [&str; 4] = ["Vanilla+", "Beautiful", "Hardcore", "Empty"];
 
 /// The banner of an untested setup, which the stability steps look for.
-const UNTESTED: &str = "This version hasn't been tested yet";
+const UNTESTED: &str = "Not tested yet";
 
 /// The text that every banner of Home's stability card carries; "hidden" means none of them is on screen.
 const BANNERS: [&str; 4] = [
     UNTESTED,
     "Run stability test",
     "Revert to last stable",
-    "Stability test running",
+    "Being tested",
 ];
 
 /// The part of a feature text before its count: "Before you play: N warnings" is "Before you play:", since the count

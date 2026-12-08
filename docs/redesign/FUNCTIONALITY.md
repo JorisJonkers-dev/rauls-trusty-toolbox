@@ -365,7 +365,7 @@ Single column; no recent sessions, no run settings, no toolbox or storage rows u
 
 ### F-HOME-02 Stability banner
 
-Shown when the exact mod set and order is untested. Buttons: Not now (hides until the setup changes again, toast "Hidden until the mod setup changes"), Revert to last stable (only if one exists), Run stability test. While a test runs it shows "Stability test running · N %" and Show test. Same card on Installed, Load order and Versions.
+Shown when the exact mod set and order is untested. Buttons: Not now (hides until the setup changes again, toast "Hidden until the mod setup changes"), Revert to last stable (only if one exists), Run stability test. While a test runs it shows "Being tested · N %" and Show test. Same card on Installed, Load order and Versions.
 
 - Demo handlers: `A.recDismiss`, `A.vRevertStable`, `A.stabGo`, `A.stabShow`
 - Stories: US-START-10, US-TESTS-13, US-MODS-22

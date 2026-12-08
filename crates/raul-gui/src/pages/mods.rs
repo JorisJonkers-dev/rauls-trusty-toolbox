@@ -3774,10 +3774,10 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        h.get_by_label_contains("hasn't been tested yet");
+        h.get_by_label("Not now");
         h.get_by_label("Not now").click();
         h.run_steps(4);
-        assert!(h.query_by_label_contains("hasn't been tested").is_none());
+        assert!(h.query_by_label("Not now").is_none());
     }
 
     #[test]
