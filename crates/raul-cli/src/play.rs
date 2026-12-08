@@ -54,15 +54,25 @@ pub fn request_stop(run_dir: &Path) -> std::io::Result<()> {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RaulLauncher;
 
-struct Child(raul_runner::Started);
+/// A program `raul run` started. When it is dropped without a wait (the game, which outlives the run) its exit is
+/// still collected, so the app that runs `raul run` in process sees the game end (#950).
+struct Child(Option<raul_runner::Started>);
 
 impl Running for Child {
     fn pid(&self) -> u32 {
-        self.0.pid()
+        self.0.as_ref().map_or(0, raul_runner::Started::pid)
     }
 
-    fn wait(self: Box<Self>) -> Result<i32, String> {
-        self.0.wait()
+    fn wait(mut self: Box<Self>) -> Result<i32, String> {
+        self.0.take().map_or(Ok(1), raul_runner::Started::wait)
+    }
+}
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        if let Some(started) = self.0.take() {
+            started.reap_in_background();
+        }
     }
 }
 
@@ -76,7 +86,7 @@ impl Launcher for RaulLauncher {
             attached,
             spec.log.as_deref(),
         )
-        .map(|started| Box::new(Child(started)) as Box<dyn Running>)
+        .map(|started| Box::new(Child(Some(started))) as Box<dyn Running>)
     }
 }
 
@@ -469,5 +479,56 @@ mod tests {
         ] {
             assert_eq!(with_viewer(&words(same), exe), words(same), "{same}");
         }
+    }
+
+    /// #950: a game that `raul run` started and let go of must not stay a zombie of this process once it ends, or
+    /// "is it running" keeps answering yes for as long as the app lives.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_let_go_of_is_collected_when_it_ends_so_it_no_longer_counts_as_running() {
+        let dir = scratch("reap");
+        let spec = LaunchSpec {
+            program: "sleep".to_owned(),
+            args: vec!["0.3".to_owned()],
+            env: std::collections::BTreeMap::new(),
+            working_dir: dir,
+            log: None,
+        };
+        let running = RaulLauncher.start(&spec, false).unwrap();
+        let pid = running.pid();
+        assert!(nvmod_run::pid_alive(pid), "it runs");
+        drop(running); // `raul run` returns and lets go of the game.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while nvmod_run::pid_alive(pid) {
+            assert!(
+                std::time::Instant::now() < end,
+                "the ended program still counts as running"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn a_program_that_is_waited_for_gives_its_exit_code_once() {
+        let spec = LaunchSpec {
+            program: if cfg!(windows) { "cmd" } else { "sh" }.to_owned(),
+            args: if cfg!(windows) {
+                words("/C exit 3")
+            } else {
+                words("-c")
+            }
+            .into_iter()
+            .chain(if cfg!(windows) {
+                vec![]
+            } else {
+                vec!["exit 3".to_owned()]
+            })
+            .collect(),
+            env: std::collections::BTreeMap::new(),
+            working_dir: scratch("wait"),
+            log: None,
+        };
+        let running = RaulLauncher.start(&spec, false).unwrap();
+        assert_eq!(running.wait(), Ok(3));
     }
 }
