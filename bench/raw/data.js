@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796748348340,
+  "lastUpdate": 1796766822690,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21706,6 +21706,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.364929,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "36dfe0947b79e6f71dad76e98dca572e57d1c111",
+          "message": "fix(ci): nv-rs on Rust 1.100.1, and accept main's zip and toml_parser lock drift (#953)\n\n* fix(ci): accept main's zip 9.9.0 and toml_parser 1.1.7 lock drift\n\n* chore(deps): move components/nv-rs to Rust 1.100.1 (JorisJonkers-dev/nv-rs#1241)",
+          "timestamp": "2026-12-08T22:51:39+01:00",
+          "tree_id": "88f2079a316bf176709a1ccc44d7d9d999700958",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/36dfe0947b79e6f71dad76e98dca572e57d1c111"
+        },
+        "date": 1796766822015,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.1700160000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.360587,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.338931000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5065140000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.2583150000000005,
             "unit": "ms"
           }
         ]
