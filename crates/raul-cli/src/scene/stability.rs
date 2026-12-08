@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The stability sweeps as a call the window makes: `raul scene sweep` over the place lists nv-rs keeps, with the
+//! The stability sweeps as a call the window makes: `raul stability` (also `raul scene sweep`) over the place lists nv-rs keeps, with the
 //! place it is at reported while it runs, and a stop that reaches the game start.
 //!
 //! The engine's sweep library tells an observer which place it is loading (`fork_scene::tool::sweep_observed`), so the
