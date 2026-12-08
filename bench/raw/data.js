@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796722263490,
+  "lastUpdate": 1796725979017,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21118,6 +21118,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.3071,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c946f43b76589ca9a4cc2a33a0af36f10dd852e9",
+          "message": "fix(demo): show the loading row while the game pickers scan the disks (#920)\n\nThe app's New Vegas and Fallout 3 pickers open with \"Looking in your\nSteam and GOG libraries…\" and no found copies until the scan ends; the\ndemo opened straight onto the list. The demo now holds a short timed\nscan for those pickers with the app's words, and only the Other row,\nthen shows the copies. Storage and the TTW file picker get no scan, as\nin the app.\n\nPart of #911",
+          "timestamp": "2026-12-08T11:30:52+01:00",
+          "tree_id": "4508d5f4d775e594f9fca14d95806dfe03623dd0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c946f43b76589ca9a4cc2a33a0af36f10dd852e9"
+        },
+        "date": 1796725977631,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.247625,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.579305000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.221377999999994,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.94877,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.216356,
             "unit": "ms"
           }
         ]
