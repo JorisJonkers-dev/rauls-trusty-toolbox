@@ -42,8 +42,9 @@ pub fn window_env(window: BenchWindow) -> Vec<(String, String)> {
 }
 
 /// The environment of the game start for the benchmark window `window`: the start goes straight to the first place (no
-/// main menu and no movie, which run at a locked 60 fps and measure nothing), keeps the people and creatures (a large
-/// part of the cost of a busy place), walks the same short look at every place in every pass (a full turn, a few steps
+/// main menu and no movie, which run at a locked 60 fps and measure nothing), keeps the people and creatures with their AI
+/// running (a large part of the cost of a busy place: they are processed as well as drawn, while the hour, the weather
+/// and the interface stay frozen), walks the same short look at every place in every pass (a full turn, a few steps
 /// out and back), plays no sound, and the window is as [`window_env`] says. `live`, when given, is the file the engine
 /// keeps the current place and frame rate in. An engine that does not know a setting ignores it.
 pub fn bench_env(window: BenchWindow, live: Option<&Path>) -> Vec<(String, String)> {
@@ -51,6 +52,7 @@ pub fn bench_env(window: BenchWindow, live: Option<&Path>) -> Vec<(String, Strin
         ("NV_SCENE_MENU", "0"),
         ("NV_SCENE_INTRO", "0"),
         ("NV_SCENE_ACTORS", "1"),
+        ("NV_SCENE_AI", "1"),
         ("NV_SCENE_LOOK", "pass"),
     ]
     .into_iter()
@@ -543,6 +545,7 @@ mod tests {
                 ("NV_SCENE_MENU", "0"),
                 ("NV_SCENE_INTRO", "0"),
                 ("NV_SCENE_ACTORS", "1"),
+                ("NV_SCENE_AI", "1"),
                 ("NV_SCENE_LOOK", "pass"),
                 ("NV_WINDOW_INPUT", "off"),
             ] {

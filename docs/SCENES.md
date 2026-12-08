@@ -67,9 +67,12 @@ with the frame rate counter on. Keys and the mouse never reach the game, in any 
 run). Sound is off in every mode, and off whenever the game's window is minimized. The stability test starts the game in
 the same window. Every window setting is passed in every mode, so the engine's own default (minimized) never fills one in.
 
-The Benchmarks page runs the `route` suite: Goodsprings outside, Hoover Dam, Freeside, the Strip and Big MT (skipped, with
-a log line, when Old World Blues is not in the load order). At each place the player turns once around, then walks a few
-steps out and back, the same in every timed pass, so two runs compare. People and creatures stay (`NV_SCENE_ACTORS=1`),
+The Benchmarks page runs the `route` suite: Goodsprings's street, the top of Hoover Dam, Freeside's main street, the
+Strip's street and Big MT's plaza in front of the Think Tank (skipped, with a log line, when Old World Blues is not in the
+load order). Each place stands on a marker the game puts people on, or where a door or gate the player walks through
+leads. At each place the player turns once around, then walks a few
+steps out and back, the same in every timed pass, so two runs compare. People and creatures stay, with their AI running
+(`NV_SCENE_ACTORS=1`, `NV_SCENE_AI=1`; the hour, the weather and the interface stay frozen),
 and no movie plays (the opening quest's intro movie included).
 A place the engine finds at a frame cap (a limiter, or a rate at a usual cap value) is flagged in the summary, left out of
 the run's numbers, and named under the result in the window. While a run goes, the Benchmarks card shows the place and the
