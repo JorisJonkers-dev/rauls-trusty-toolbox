@@ -1838,7 +1838,7 @@ impl eframe::App for App {
 pub fn about() -> Dialog {
     let mut body = vec![
         msg::ABOUT_BODY.to_owned(),
-        format!("{} {}", msg::ABOUT_VERSION, env!("CARGO_PKG_VERSION")),
+        format!("{} {}", msg::ABOUT_VERSION, raul_core::build_info::label()),
         msg::ABOUT_ASSETS.to_owned(),
     ];
     body.extend(
@@ -2573,7 +2573,7 @@ pub fn copy_text(doing: &str, title: &str, detail: &str) -> String {
         doing,
         title,
         detail,
-        env!("CARGO_PKG_VERSION"),
+        &raul_core::build_info::label(),
         &system,
         home().as_deref(),
     )
