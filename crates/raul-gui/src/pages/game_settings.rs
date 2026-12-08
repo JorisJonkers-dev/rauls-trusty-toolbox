@@ -786,7 +786,10 @@ impl Setting {
                             *open_ini.borrow_mut() = true;
                         }
                         let texts = option_texts(v, id).join(" / ");
-                        ui.label(RichText::new(texts).monospace().color(t.muted.color()));
+                        crate::widgets::copyable(
+                            ui,
+                            RichText::new(texts).monospace().color(t.muted.color()),
+                        );
                     } else {
                         let mut next_value = v.clone();
                         let changed = self.control(ui, t, &mut next_value, page);
@@ -1216,9 +1219,15 @@ fn match_row(page: &mut GameSettings, ui: &mut egui::Ui, t: &Tokens) {
             ui.horizontal(|ui| {
                 // The two numbers are shown, but no control writes them yet (ADR 0030): they are read-only.
                 ui.label(RichText::new(MATCH_SENSITIVITY).color(t.muted.color()));
-                ui.label(RichText::new(page.match_sensitivity.as_str()).color(t.text.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(page.match_sensitivity.as_str()).color(t.text.color()),
+                );
                 ui.label(RichText::new(MATCH_DPI).color(t.muted.color()));
-                ui.label(RichText::new(page.match_dpi.as_str()).color(t.text.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(page.match_dpi.as_str()).color(t.text.color()),
+                );
             });
             ui.label(RichText::new(MATCH_NEEDS_MEASURE).color(t.muted.color()));
         });
