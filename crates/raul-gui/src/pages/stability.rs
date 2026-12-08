@@ -15,8 +15,8 @@ use super::mods_test::{
     BUSY_REASON, CANCEL_RUN, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
     FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
     NO_INSTANCE_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
-    STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
-    TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, run_panel,
+    STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST, TESTING_NOW, TEXTS,
+    card_header, count, fold_title, now_secs, refused_reason, run_panel,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
 use crate::icons::Icon;
@@ -99,9 +99,9 @@ impl StabilityPage {
         ui.ctx().request_repaint();
     }
 
-    /// Whether a run that needs the game can start: none of this page's and no other job runs.
-    fn idle(cx: &PageCx<'_>) -> bool {
-        cx.jobs.in_flight() == 0
+    /// Why a run that needs the game cannot start: another run of the game is going. Other jobs do not matter.
+    fn busy(cx: &PageCx<'_>) -> Option<&'static str> {
+        super::mods_test::game_busy(cx.jobs, cx.shell)
     }
 
     /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
@@ -110,16 +110,14 @@ impl StabilityPage {
         setup: Option<&Setup>,
         read: super::ModRead,
         has_instance: bool,
-        idle: bool,
+        busy: Option<&'static str>,
     ) -> Option<&'static str> {
         if !has_instance {
             Some(NO_INSTANCE_HOVER)
         } else if let Some(why) = super::mods_test::setup_refusal(setup, read) {
             Some(why)
-        } else if !idle {
-            Some(BUSY_REASON)
         } else {
-            None
+            busy
         }
     }
 
@@ -149,7 +147,11 @@ impl StabilityPage {
         setup: &Setup,
         request: StabilityRequest,
     ) {
-        if !Self::idle(cx) || !self.state.start(place_count(request.ttw)) {
+        if let Some(why) = Self::busy(cx) {
+            self.refuse(ui, why);
+            return;
+        }
+        if !self.state.start(place_count(request.ttw)) {
             self.refuse(ui, BUSY_REASON);
             return;
         }
@@ -396,7 +398,6 @@ impl StabilityPage {
                             ButtonKind::Primary
                         };
                         let hover = match refuse {
-                            Some(BUSY_REASON) => STABILITY_BUSY_HOVER,
                             Some(why) => why,
                             None => STABILITY_HOVER,
                         };
@@ -506,8 +507,8 @@ impl Page for StabilityPage {
             profile: Some(cx.shell.active_profile.clone()).filter(|p| !p.is_empty()),
             ttw: shown.ttw,
         });
-        let idle = Self::idle(cx);
-        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), idle);
+        let busy = Self::busy(cx);
+        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);
         let mut run = self.stability_card(ui, cx, &t, &shown, refuse);
         cx.shell.stability_forgets.append(&mut self.forgotten);
         if std::mem::take(&mut self.autostart) {

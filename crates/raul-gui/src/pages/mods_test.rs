@@ -23,6 +23,10 @@ crate::texts!(TEXTS {
     LIST_UNREAD_HOVER = "The mod list could not be read. Open Installed to see why.";
     NO_INSTANCE_HOVER = "There is no Instance to test.";
     CANNOT_START = "The stability test cannot start";
+    BUSY_PICTURES = "Pictures are being taken.";
+    BUSY_BENCHMARK = "A benchmark is running.";
+    BUSY_STABILITY = "A stability test is running.";
+    BUSY_GAME = "The game is running.";
     BUSY_REASON = "A job is running. The test can start when it ends.";
     BANNER_TESTING = "This version is being tested.";
     TESTING_NOW = "Testing now";
@@ -168,6 +172,19 @@ pub(super) fn run_panel(
             ui.add_space(6.0);
             widgets::progress(ui, fraction.into());
         });
+}
+
+/// Why a run that starts the game cannot start now: another picture run, benchmark or stability test is going, or the
+/// game itself is. Other jobs (key checks, reads, watchers) do not start the game, so they are no reason.
+pub fn game_busy(jobs: &crate::jobs::Jobs, shell: &super::ShellState) -> Option<&'static str> {
+    use raul_ui_service::registry::Action;
+    match jobs.game_run() {
+        Some(Action::Scene) => Some(BUSY_PICTURES),
+        Some(Action::Bench) => Some(BUSY_BENCHMARK),
+        Some(Action::Stability) => Some(BUSY_STABILITY),
+        _ if shell.playing_since.is_some() || shell.starting_game => Some(BUSY_GAME),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
