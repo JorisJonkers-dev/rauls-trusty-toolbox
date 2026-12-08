@@ -39,6 +39,7 @@ fn data(fps: f64, stable: &str) -> ProfileData {
         frame_ms: 18.0,
         p99_ms: 25.0,
         samples: vec![fps],
+        capped: Vec::new(),
     };
     data.benchmark.push(result, stable, &[stable.to_owned()]);
     data.test_log

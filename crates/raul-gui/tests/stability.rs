@@ -561,10 +561,12 @@ impl BenchRunner for Bench {
                 BenchPlace {
                     place: "a".into(),
                     fps: avg - 4.0,
+                    capped: None,
                 },
                 BenchPlace {
                     place: "b".into(),
                     fps: avg + 4.0,
+                    capped: None,
                 },
             ],
         }))

@@ -18,11 +18,12 @@ use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_core::stability::Setup;
+use raul_core::update::{BenchWindow, Settings};
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::benchmarks::State;
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::benchmark::{
-    BenchmarkRecord, BenchmarkRequest, BenchmarkResult, parse_result,
+    BenchmarkRecord, BenchmarkRequest, BenchmarkResult, live_text, parse_result,
 };
 use std::time::{Duration, Instant};
 
@@ -35,6 +36,15 @@ crate::texts!(TEXTS {
     BENCHMARK_RUNNING = "Running the benchmark route";
     BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places · {s} s";
     BENCHMARK_PLACES_NOTE = "{n} of {m} places measured · {s} s";
+    BENCHMARK_LIVE_NOTE = "{live} · {note}";
+    LABEL_WINDOW = "Game window";
+    WINDOW_HEADLESS = "Headless";
+    WINDOW_MINIMIZED = "Minimized";
+    WINDOW_FULL_SCREEN = "Full screen";
+    HINT_HEADLESS = "No window: nothing to watch, and the benchmark starts fastest.";
+    HINT_MINIMIZED = "The game starts minimized and silent. Open its window to watch; it ignores keys and clicks until the benchmark ends.";
+    HINT_FULL_SCREEN = "The game fills the screen with a frame rate counter, silent. It ignores keys and clicks; close its window to cancel.";
+    CAPPED_NOTE = "Left out of the numbers, measured at a frame cap: {places}";
     BENCH_DONE = "Benchmark done: {fps} fps average";
     COULD_NOT_BENCH = "The benchmark could not run";
     STOPPING_BENCH = "Stopping the benchmark";
@@ -72,6 +82,12 @@ pub struct BenchmarksPage {
     stopping: bool,
     /// The places measured and the places of the route, once the run tells them (A62).
     places: Option<(u64, u64)>,
+    /// The place the game is at and its frame rate, as the run last told them (`Docs house · 62 fps`).
+    live: Option<String>,
+    /// How the game's window is while a run goes: the person's setting, read when the page first draws.
+    window: Option<BenchWindow>,
+    /// The window control changed the setting since it was last kept.
+    window_changed: bool,
     /// The palette asked for a run: it starts when the page is drawn with an Instance.
     pub autostart: bool,
     /// What the chart remembers between frames: the point the pointer or the keyboard last chose.
@@ -160,6 +176,12 @@ impl BenchmarksPage {
             .table()
             .get(id)
             .and_then(|j| j.total.filter(|of| *of > 1).map(|of| (j.done.min(of), of)));
+        self.live = cx
+            .jobs
+            .table()
+            .get(id)
+            .and_then(|j| live_text(&j.log_tail))
+            .map(str::to_owned);
         if !cx.jobs.is_over(id) {
             if let Some(ctx) = ctx {
                 ctx.request_repaint_after(Duration::from_millis(500));
@@ -170,6 +192,7 @@ impl BenchmarksPage {
         self.state.running = false;
         self.started = None;
         self.places = None;
+        self.live = None;
         let setup = self.run_setup.take();
         if std::mem::take(&mut self.stopping) {
             return;
@@ -213,6 +236,57 @@ impl BenchmarksPage {
         );
         self.state.error = None;
         self.bench.push(r, &sig, &mods);
+    }
+
+    /// The Game window row: how the game's window is while a benchmark runs. A choice is kept at once.
+    fn window_row(&mut self, ui: &mut egui::Ui) {
+        let window = self.window.unwrap_or_default();
+        let hint = match window {
+            BenchWindow::Headless => HINT_HEADLESS,
+            BenchWindow::Minimized => HINT_MINIMIZED,
+            BenchWindow::FullScreen => HINT_FULL_SCREEN,
+        };
+        let mut chosen = None;
+        widgets::Row {
+            title: LABEL_WINDOW,
+            sub: Some(hint),
+            selected: false,
+        }
+        .show_named_sub(ui, |ui| {
+            let labels = [
+                WINDOW_HEADLESS.to_owned(),
+                WINDOW_MINIMIZED.to_owned(),
+                WINDOW_FULL_SCREEN.to_owned(),
+            ];
+            let at = BenchWindow::ALL.iter().position(|w| *w == window);
+            chosen = widgets::segmented(ui, &labels, at.unwrap_or(1))
+                .and_then(|i| BenchWindow::ALL.get(i).copied());
+        });
+        if let Some(w) = chosen.filter(|w| *w != window) {
+            self.window = Some(w);
+            self.window_changed = true;
+        }
+    }
+
+    /// The person's setting, read once; written when the control changed it.
+    fn sync_window(&mut self, cx: &PageCx<'_>) -> BenchWindow {
+        let file = cx.jobs.context().settings_file();
+        if self.window.is_none() {
+            self.window = Some(
+                file.as_deref()
+                    .map_or_else(BenchWindow::default, |f| Settings::load(f).benchmark_window),
+            );
+        }
+        let window = self.window.unwrap_or_default();
+        if std::mem::take(&mut self.window_changed)
+            && let Some(file) = file
+        {
+            let mut settings = Settings::load(&file);
+            settings.benchmark_window = window;
+            // A setting that cannot be written still holds for this visit.
+            let _ = settings.save(&file);
+        }
+        window
     }
 
     /// The benchmark card: Run (or Cancel), the progress while it runs, the last failure, the last result and its history.
@@ -267,8 +341,16 @@ impl BenchmarksPage {
                         None,
                     ),
                 };
+                let note = match &self.live {
+                    Some(live) => BENCHMARK_LIVE_NOTE
+                        .replace("{live}", live)
+                        .replace("{note}", &note),
+                    None => note,
+                };
                 run_panel(ui, t, BENCHMARK_RUNNING, &note, fraction);
                 ui.add_space(crate::layout::SECTION_HEADER_GAP);
+            } else {
+                self.window_row(ui);
             }
             if let Some(why) = &self.state.error {
                 widgets::row_frame(ui, false, |ui| {
@@ -279,6 +361,16 @@ impl BenchmarksPage {
             }
             if self.bench.last().is_some() {
                 chart::result_view(ui, t, &self.bench, &mut self.chart, profile);
+                if let Some(last) = self.bench.last().filter(|r| !r.capped.is_empty()) {
+                    ui.add_space(crate::layout::SECTION_HEADER_GAP);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(CAPPED_NOTE.replace("{places}", &last.capped.join(", ")))
+                                .color(t.muted.color()),
+                        )
+                        .wrap(),
+                    );
+                }
             } else if !running {
                 ui.label(RichText::new(NO_BENCHMARK).color(t.muted.color()));
                 ui.add_space(crate::layout::SECTION_HEADER_GAP);
@@ -305,9 +397,11 @@ impl Page for BenchmarksPage {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let profile = cx.shell.active_profile.clone();
+        let window = self.sync_window(cx);
         let request = cx.shell.instance.as_deref().map(|i| BenchmarkRequest {
             instance: Some(i.into()),
             profile: Some(profile.clone()).filter(|p| !p.is_empty()),
+            window: Some(window),
         });
         // Until the Mods page has read its list there is no setup to measure, and the refusal says which (A59).
         let setup = cx.shell.mod_setup.clone();
@@ -373,6 +467,7 @@ fn result(at_secs: u64, avg: f64) -> BenchmarkResult {
         frame_ms: 1000.0 / avg,
         p99_ms: 1000.0 / avg * 1.7,
         samples: Vec::new(),
+        capped: Vec::new(),
     }
 }
 
