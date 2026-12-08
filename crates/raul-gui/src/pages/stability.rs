@@ -12,13 +12,9 @@
 
 use super::home::Mark;
 use super::mods_test::{
-    BUSY_REASON, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED,
-    FORGET, INTERRUPTED, INTERRUPTED_WHY, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
-    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
-    STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
-    TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, running_section,
+    BUSY_REASON, CANCELLED, CANCEL_RUN, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED, FORGET, INTERRUPTED, INTERRUPTED_WHY, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW, NOT_STABLE, NOT_STABLE_SUB, NO_INSTANCE_HOVER, PASSED, REASON_UNKNOWN, RUN_STABILITY, SHOW_IN_LOG, STABILITY, STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST, TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, running_section,
 };
-use super::{Page, PageCx, StabilityPass, Task, Untested};
+use super::{Page, PageCx, StabilityPass, Task};
 use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone, tag};
@@ -123,24 +119,6 @@ impl StabilityPage {
             Some(BUSY_REASON)
         } else {
             None
-        }
-    }
-
-    /// The untested-setup banner, the same as on Home and Load order: "Run stability test" starts the run here.
-    fn banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if cx.shell.untested != Untested::Shown {
-            return;
-        }
-        let running = cx.shell.stability_running;
-        match super::home::untested_banner(ui, cx.tokens, cx.shell.can_revert_stable, running) {
-            Some(super::home::BannerAction::Run) => self.autostart = true,
-            Some(super::home::BannerAction::Revert) => super::home::revert_to_stable(cx),
-            Some(super::home::BannerAction::NotNow) => {
-                cx.shell.untested = Untested::Dismissed;
-                cx.shell.toast(super::home::BANNER_HIDDEN_TOAST);
-            }
-            // The run is on this page already: the card below shows it.
-            Some(super::home::BannerAction::Show) | None => {}
         }
     }
 
@@ -359,9 +337,10 @@ impl StabilityPage {
             } else {
                 NOT_STABLE
             };
+            let sub = (chip != Some(Chip::TestedStable)).then_some(NOT_STABLE_SUB);
             Row {
                 title: line,
-                sub: None,
+                sub,
                 selected: false,
             }
             .show(ui, |_| {});
@@ -495,7 +474,6 @@ impl Page for StabilityPage {
         if let Some(known) = &cx.shell.stability {
             self.stability.clone_from(known);
         }
-        self.banner(ui, cx);
         if let Some(why) = self.refused {
             crate::blocks::notice_card(ui, &t, Mark::Warning, CANNOT_START, why, |_| {});
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
