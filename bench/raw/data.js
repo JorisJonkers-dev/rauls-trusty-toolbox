@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796725979017,
+  "lastUpdate": 1796727069885,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21167,6 +21167,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.216356,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ed12224584a9343cd2029e5b34ff49f049b4395",
+          "message": "chore(deps): update jdx/mise-action action to v5.4.0 (#915)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-08T10:48:59Z",
+          "tree_id": "c59175696d2a331643f3ab0c3583d6684c5687bc",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3ed12224584a9343cd2029e5b34ff49f049b4395"
+        },
+        "date": 1796727068394,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.278304,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.680768,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.879201,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.090654,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.845968999999999,
             "unit": "ms"
           }
         ]
