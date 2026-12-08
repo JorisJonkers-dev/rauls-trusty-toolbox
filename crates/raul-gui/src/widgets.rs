@@ -1034,6 +1034,12 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
     progress_toned(ui, fraction, Tone::Accent)
 }
 
+/// Where the indeterminate block's left edge is at `phase` (0..1) of a pass: from one block width before the track's
+/// left edge to the track's right edge, so the block slides in from the left and out to the right.
+fn slide_left(track_left: f32, track_width: f32, block: f32, phase: f32) -> f32 {
+    track_left - block + phase.clamp(0.0, 1.0) * (track_width + block)
+}
+
 /// [`progress`] with a fill of another tone: the Storage step's low-space bar is a warning (`.pb.warn`).
 pub fn progress_toned(ui: &mut egui::Ui, fraction: Option<f32>, tone: Tone) -> egui::Response {
     progress_sized(ui, ui.available_width(), fraction, tone)
@@ -1082,12 +1088,14 @@ pub fn progress_sized(
             // Reduced motion: the block sits still, starting at its parking spot of the width.
             rect.left() + rect.width() * park
         } else {
-            // One pass of the slide per period; the repaints keep the block moving.
+            // One pass of the slide per period, as the demo's `slide` (`left: -30%` to `100%`): the block enters from
+            // the left edge and leaves past the right one, clipped to the track, so the next pass follows on smoothly
+            // instead of jumping back. The repaints keep the block moving.
             let time = ui.input(|i| i.time);
             ui.ctx().request_repaint();
             #[allow(clippy::cast_possible_truncation)]
             let phase = (time / f64::from(motion.slide_period)).fract() as f32;
-            rect.left() + phase * (rect.width() - block).max(0.0)
+            slide_left(rect.left(), rect.width(), block, phase)
         };
         (left, block)
     };
@@ -1096,7 +1104,8 @@ pub fn progress_sized(
         Tone::Err => t.err,
         _ => t.accent,
     };
-    ui.painter().rect_filled(
+    // The fill stays inside the track: the sliding block is cut where it runs past either end.
+    ui.painter().with_clip_rect(rect).rect_filled(
         egui::Rect::from_min_size(
             egui::pos2(left, rect.top()),
             egui::vec2(filled, rect.height()),
@@ -1977,6 +1986,26 @@ pub fn centred_edit(edit: egui::TextEdit<'_>, height: f32) -> egui::TextEdit<'_>
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_indeterminate_block_slides_in_from_the_left_and_out_past_the_right_without_a_jump() {
+        let (left, width, block) = (10.0, 200.0, 60.0);
+        // It starts wholly before the track and ends at the right edge, wholly past it once clipped.
+        assert!((super::slide_left(left, width, block, 0.0) - (left - block)).abs() < 1e-4);
+        assert!((super::slide_left(left, width, block, 1.0) - (left + width)).abs() < 1e-4);
+        // The end of one pass and the start of the next are both outside the track, so the wrap is not seen.
+        let end_visible = (left + width) - super::slide_left(left, width, block, 1.0);
+        let start_visible = super::slide_left(left, width, block, 0.0) + block - left;
+        assert!(end_visible <= 0.0 && start_visible <= 0.0);
+        // In between it moves steadily to the right.
+        let mut last = f32::MIN;
+        for step in 0..=20 {
+            #[allow(clippy::cast_precision_loss)]
+            let x = super::slide_left(left, width, block, step as f32 / 20.0);
+            assert!(x > last);
+            last = x;
+        }
+    }
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
