@@ -11,6 +11,7 @@
 use crate::direct::DirectJob;
 use raul_cli::scene::{BenchEnd, BenchLive, BenchSummary};
 use raul_core::context::Context;
+use raul_core::game_settings::{Values, Window};
 use raul_core::update::BenchWindow;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -20,7 +21,7 @@ use std::sync::Arc;
 pub const SUITE: &str = "quick";
 
 /// What the benchmark is asked: which setup.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct BenchmarkRequest {
     /// The Instance; `None`: the one `raul config` names.
     pub instance: Option<PathBuf>,
@@ -28,6 +29,153 @@ pub struct BenchmarkRequest {
     pub profile: Option<String>,
     /// How the game's window is while it runs; `None`: the person's setting.
     pub window: Option<BenchWindow>,
+    /// The game settings of the run, for its own copy of the game configuration; `None`: the same as the game settings
+    /// of the Profile. The person's own game files are never changed either way.
+    pub settings: Option<Values>,
+}
+
+/// Which game settings a benchmark runs with, as the Profile keeps the choice: the same as the game settings (the
+/// default), or settings of its own that hold for the benchmark alone.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SettingsChoice {
+    /// "Custom" is chosen.
+    pub custom: bool,
+    /// The custom settings, kept even while "Same as the game settings" is chosen; `None` until they are first edited.
+    pub values: Option<Values>,
+}
+
+impl SettingsChoice {
+    /// The settings a run takes: the custom ones, or `None` for the same as the game settings.
+    pub fn for_run(&self, game: &Values) -> Option<Values> {
+        self.custom
+            .then(|| self.values.clone().unwrap_or_else(|| game.clone()))
+    }
+
+    /// What a run records of its settings, given the game settings the person has.
+    pub fn recorded(&self, game: &Values) -> RunSettings {
+        RunSettings {
+            custom: self.custom,
+            values: self.for_run(game).unwrap_or_else(|| game.clone()),
+        }
+    }
+}
+
+/// The settings a run ran with, kept with its result.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RunSettings {
+    /// They were the benchmark's own, not the game settings.
+    pub custom: bool,
+    /// The options of the run.
+    pub values: Values,
+}
+
+/// The window mode in words.
+fn window_word(w: Window) -> &'static str {
+    match w {
+        Window::Fullscreen => "Full screen",
+        Window::Borderless => "Borderless",
+        Window::Windowed => "Windowed",
+    }
+}
+
+/// The options that matter for a frame rate in one line: `1920×1080 · Full screen · frame cap 60 · shadows 3`.
+pub fn describe_settings(v: &Values) -> String {
+    let cap = if v.frame_cap == 0 {
+        "no frame cap".to_owned()
+    } else {
+        format!("frame cap {}", v.frame_cap)
+    };
+    format!(
+        "{}\u{d7}{} \u{b7} {} \u{b7} {cap} \u{b7} vsync {} \u{b7} shadows {} \u{b7} filtering {}",
+        v.width,
+        v.height,
+        window_word(v.window),
+        if v.vsync { "on" } else { "off" },
+        v.shadow,
+        if v.anisotropy <= 1 {
+            "off".to_owned()
+        } else {
+            format!("{}\u{d7}", v.anisotropy)
+        },
+    )
+}
+
+/// The options that differ between two sets, each as `Label: before to after`.
+pub fn settings_differences(a: &Values, b: &Values) -> Vec<String> {
+    let onoff = |x: bool| if x { "on" } else { "off" }.to_owned();
+    let rows: [(&str, String, String); 17] = [
+        ("Display", a.display.clone(), b.display.clone()),
+        (
+            "Resolution",
+            format!("{}\u{d7}{}", a.width, a.height),
+            format!("{}\u{d7}{}", b.width, b.height),
+        ),
+        (
+            "Window mode",
+            window_word(a.window).to_owned(),
+            window_word(b.window).to_owned(),
+        ),
+        (
+            "Frame rate cap",
+            a.frame_cap.to_string(),
+            b.frame_cap.to_string(),
+        ),
+        ("Vsync", onoff(a.vsync), onoff(b.vsync)),
+        ("Upscaling", onoff(a.upscaling), onoff(b.upscaling)),
+        ("Look", format!("{:?}", a.look), format!("{:?}", b.look)),
+        (
+            "Shadow distance",
+            a.shadow.to_string(),
+            b.shadow.to_string(),
+        ),
+        (
+            "Texture filtering",
+            a.anisotropy.to_string(),
+            b.anisotropy.to_string(),
+        ),
+        ("Field of view", a.fov.to_string(), b.fov.to_string()),
+        ("Subtitles", onoff(a.subtitles), onoff(b.subtitles)),
+        ("Volume", a.volume.to_string(), b.volume.to_string()),
+        ("Music", onoff(a.music), onoff(b.music)),
+        (
+            "Mouse sensitivity",
+            a.sensitivity.to_string(),
+            b.sensitivity.to_string(),
+        ),
+        ("Mouse acceleration", onoff(a.accel), onoff(b.accel)),
+        (
+            "Vertical mouse match",
+            onoff(a.vertical_match),
+            onoff(b.vertical_match),
+        ),
+        ("Invert Y", onoff(a.invert_y), onoff(b.invert_y)),
+    ];
+    let mut out: Vec<String> = rows
+        .into_iter()
+        .filter(|(_, x, y)| x != y)
+        .map(|(label, x, y)| format!("{label} {x} to {y}"))
+        .collect();
+    if a.hand != b.hand || a.other != b.other {
+        out.push("Lines edited in the INI files".to_owned());
+    }
+    out
+}
+
+/// A change of the game settings between two runs of the history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsChange {
+    /// The run after the change: the change sits between it and the run before it.
+    pub at: usize,
+    /// What differs, one entry per option.
+    pub differences: Vec<String>,
+}
+
+impl SettingsChange {
+    /// "Settings changed: Resolution 1920x1080 to 1280x720".
+    pub fn text(&self) -> String {
+        format!("Different settings: {}", self.differences.join(", "))
+    }
 }
 
 /// What one benchmark measured: the `result` line of the stream.
@@ -83,6 +231,9 @@ pub struct BenchmarkRun {
     pub signature: String,
     /// The mods that were on, in order, so a change of setup can say what changed.
     pub mods: Vec<String>,
+    /// The game settings the run ran with; `None` for a run saved before the window kept them, which no change of
+    /// settings can be told from.
+    pub settings: Option<RunSettings>,
 }
 
 /// A change of the mod setup between two runs of the history.
@@ -127,6 +278,8 @@ pub const RUNS_MAX: usize = 200;
 pub struct BenchmarkRecord {
     /// Every kept run, oldest first.
     pub runs: Vec<BenchmarkRun>,
+    /// Which game settings the next run takes, with the custom ones: kept per profile.
+    pub choice: SettingsChoice,
 }
 
 /// What is read from disk: the history, or the two runs older versions kept.
@@ -134,6 +287,7 @@ pub struct BenchmarkRecord {
 #[serde(default)]
 struct RecordOnDisk {
     runs: Vec<BenchmarkRun>,
+    choice: SettingsChoice,
     last: Option<BenchmarkResult>,
     previous: Option<BenchmarkResult>,
 }
@@ -152,17 +306,32 @@ impl From<RecordOnDisk> for BenchmarkRecord {
                 })
                 .collect();
         }
-        Self { runs }
+        Self {
+            runs,
+            choice: disk.choice,
+        }
     }
 }
 
 impl BenchmarkRecord {
     /// Keeps `result` as the latest run, measured on the setup `signature` with `mods` on.
     pub fn push(&mut self, result: BenchmarkResult, signature: &str, mods: &[String]) {
+        self.push_with(result, signature, mods, None);
+    }
+
+    /// [`BenchmarkRecord::push`] with the game settings the run ran with.
+    pub fn push_with(
+        &mut self,
+        result: BenchmarkResult,
+        signature: &str,
+        mods: &[String],
+        settings: Option<RunSettings>,
+    ) {
         self.runs.push(BenchmarkRun {
             result,
             signature: signature.to_owned(),
             mods: mods.to_vec(),
+            settings,
         });
         if self.runs.len() > RUNS_MAX {
             self.runs.remove(0);
@@ -189,6 +358,29 @@ impl BenchmarkRecord {
         let (last, previous) = (self.last()?, self.previous()?);
         (previous.avg_fps > 0.0)
             .then(|| (last.avg_fps - previous.avg_fps) / previous.avg_fps * 100.0)
+    }
+
+    /// Where the game settings differed between two runs that both know theirs, oldest first.
+    pub fn settings_changes(&self) -> Vec<SettingsChange> {
+        self.runs
+            .windows(2)
+            .enumerate()
+            .filter_map(|(i, w)| {
+                let (a, b) = (w[0].settings.as_ref()?, w[1].settings.as_ref()?);
+                let mut differences = settings_differences(&a.values, &b.values);
+                if differences.is_empty() && a.custom != b.custom {
+                    differences.push(if b.custom {
+                        "Custom settings".to_owned()
+                    } else {
+                        "Same as the game settings".to_owned()
+                    });
+                }
+                (!differences.is_empty()).then_some(SettingsChange {
+                    at: i + 1,
+                    differences,
+                })
+            })
+            .collect()
     }
 
     /// Where the mod setup changed between two runs that both know theirs, oldest first.
@@ -329,6 +521,7 @@ impl BenchRunner for EngineBench {
             self.request.profile.as_deref(),
             SUITE,
             self.request.window,
+            self.request.settings.as_ref(),
             stop,
             progress,
             live,
@@ -762,9 +955,134 @@ mod tests {
                 instance: None,
                 profile: Some("nope".into()),
                 window: Some(BenchWindow::Headless),
+                settings: None,
             },
         );
         assert!(runner.bench(&|| false).is_err());
         assert!(now_secs() > 1_700_000_000);
+    }
+    fn at_size(w: u32, h: u32) -> RunSettings {
+        RunSettings {
+            custom: true,
+            values: Values {
+                width: w,
+                height: h,
+                ..Values::default()
+            },
+        }
+    }
+
+    #[test]
+    fn the_choice_is_the_game_settings_until_custom_is_chosen_and_a_run_records_what_it_took() {
+        let game = Values {
+            width: 2560,
+            height: 1440,
+            ..Values::default()
+        };
+        let mut choice = SettingsChoice::default();
+        assert_eq!(choice.for_run(&game), None);
+        assert_eq!(
+            choice.recorded(&game),
+            RunSettings {
+                custom: false,
+                values: game.clone()
+            }
+        );
+        choice.custom = true;
+        assert_eq!(
+            choice.for_run(&game),
+            Some(game.clone()),
+            "custom starts from the game settings"
+        );
+        choice.values = at_size(1280, 720).values.into();
+        assert_eq!(choice.for_run(&game).unwrap().width, 1280);
+        assert!(choice.recorded(&game).custom);
+    }
+
+    #[test]
+    fn runs_with_different_settings_are_told_apart_and_runs_without_them_never_are() {
+        let result = BenchmarkResult::default();
+        let mut record = BenchmarkRecord::default();
+        record.push(result.clone(), "a", &[]);
+        record.push_with(result.clone(), "a", &[], Some(at_size(1920, 1080)));
+        record.push_with(result.clone(), "a", &[], Some(at_size(1920, 1080)));
+        record.push_with(result.clone(), "a", &[], Some(at_size(1280, 720)));
+        let same = RunSettings {
+            custom: false,
+            values: at_size(1280, 720).values,
+        };
+        record.push_with(result, "a", &[], Some(same));
+        let changes = record.settings_changes();
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0].at, 3);
+        assert_eq!(
+            changes[0].text(),
+            "Different settings: Resolution 1920\u{d7}1080 to 1280\u{d7}720"
+        );
+        assert_eq!(changes[1].at, 4);
+        assert_eq!(changes[1].differences, ["Same as the game settings"]);
+    }
+
+    #[test]
+    fn every_option_that_differs_is_named_and_the_description_names_the_look_of_the_run() {
+        let a = Values::default();
+        let b = Values {
+            display: "Second".into(),
+            window: Window::Windowed,
+            frame_cap: 0,
+            vsync: false,
+            upscaling: true,
+            look: raul_core::game_settings::Look::Modern,
+            shadow: 5,
+            anisotropy: 1,
+            fov: 90,
+            subtitles: false,
+            volume: 10,
+            music: false,
+            sensitivity: 2.0,
+            accel: false,
+            vertical_match: true,
+            invert_y: true,
+            ..Values::default()
+        };
+        assert_eq!(settings_differences(&a, &b).len(), 16);
+        assert!(settings_differences(&a, &a).is_empty());
+        let mut hand = a.clone();
+        hand.hand.insert("fov".into(), vec!["80".into()]);
+        assert_eq!(
+            settings_differences(&a, &hand),
+            ["Lines edited in the INI files"]
+        );
+        assert_eq!(
+            describe_settings(&a),
+            "1920\u{d7}1080 \u{b7} Full screen \u{b7} frame cap 60 \u{b7} vsync on \u{b7} shadows 3 \u{b7} filtering 8\u{d7}"
+        );
+        assert!(describe_settings(&b).contains("no frame cap"));
+        assert!(describe_settings(&b).ends_with("filtering off"));
+        assert_eq!(window_word(Window::Borderless), "Borderless");
+    }
+
+    #[test]
+    fn the_choice_and_the_settings_of_a_run_are_kept_and_an_older_record_has_none() {
+        let mut record = BenchmarkRecord {
+            choice: SettingsChoice {
+                custom: true,
+                values: Some(Values::default()),
+            },
+            ..BenchmarkRecord::default()
+        };
+        record.push_with(
+            BenchmarkResult::default(),
+            "a",
+            &[],
+            Some(at_size(800, 600)),
+        );
+        let back: BenchmarkRecord =
+            serde_json::from_str(&serde_json::to_string(&record).unwrap()).unwrap();
+        assert_eq!(back, record);
+        let old: BenchmarkRecord =
+            serde_json::from_str(r#"{"runs":[{"result":{"at_secs":1,"avg_fps":1,"low1_fps":1,"frame_ms":1,"p99_ms":1,"samples":[]}}]}"#).unwrap();
+        assert_eq!(old.runs[0].settings, None);
+        assert_eq!(old.choice, SettingsChoice::default());
     }
 }

@@ -267,6 +267,7 @@ pub fn bench_built_in_observed(
         profile,
         suite,
         None,
+        None,
         stop,
         progress,
         &mut |_| {},
@@ -274,7 +275,8 @@ pub fn bench_built_in_observed(
 }
 
 /// [`bench_built_in_observed`] in the game window `window` (`None`: the person's setting) that also tells `live` the place
-/// the game is at and its frame rate, about once a second, whenever either changes.
+/// the game is at and its frame rate, about once a second, whenever either changes. `settings` are the game settings
+/// the benchmark runs with in its own copy of the game configuration (`None`: the ones the Profile's game files hold).
 ///
 /// # Errors
 /// As [`bench_built_in`].
@@ -285,6 +287,7 @@ pub fn bench_built_in_live(
     profile: Option<&str>,
     suite: &str,
     window: Option<BenchWindow>,
+    settings: Option<&raul_core::game_settings::Values>,
     stop: &(dyn Fn() -> bool + Sync),
     progress: &mut dyn FnMut(u32, u32),
     live: &mut dyn FnMut(&BenchLive),
@@ -294,6 +297,7 @@ pub fn bench_built_in_live(
         profile: profile.map(str::to_owned),
         suite: Some(suite.to_owned()),
         window,
+        settings: settings.cloned(),
         ..Flags::default()
     };
     let s = setup(ctx, "bench", &flags)?;
