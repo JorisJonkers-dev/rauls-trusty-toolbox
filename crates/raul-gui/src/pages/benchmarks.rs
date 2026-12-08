@@ -34,6 +34,7 @@ crate::texts!(TEXTS {
     BENCHMARK_BUSY_HOVER = "Another test is running.";
     BENCHMARK_RUNNING = "Running the benchmark route";
     BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places · {s} s";
+    BENCHMARK_PLACES_NOTE = "{n} of {m} places measured · {s} s";
     BENCH_DONE = "Benchmark done: {fps} fps average";
     COULD_NOT_BENCH = "The benchmark could not run";
     STOPPING_BENCH = "Stopping the benchmark";
@@ -68,6 +69,8 @@ pub struct BenchmarksPage {
     run_setup: Option<Setup>,
     /// Cancel was pressed; the job has not ended yet.
     stopping: bool,
+    /// The places measured and the places of the route, once the run tells them (A62).
+    places: Option<(u64, u64)>,
     /// The palette asked for a run: it starts when the page is drawn with an Instance.
     pub autostart: bool,
     /// What the chart remembers between frames: the point the pointer or the keyboard last chose.
@@ -130,6 +133,12 @@ impl BenchmarksPage {
         let Some(id) = self.job else {
             return;
         };
+        // The run's first line says it started and counts nothing (0 of 1); the places come after it.
+        self.places = cx
+            .jobs
+            .table()
+            .get(id)
+            .and_then(|j| j.total.filter(|of| *of > 1).map(|of| (j.done.min(of), of)));
         if !cx.jobs.is_over(id) {
             if let Some(ctx) = ctx {
                 ctx.request_repaint_after(Duration::from_millis(500));
@@ -139,6 +148,7 @@ impl BenchmarksPage {
         self.job = None;
         self.state.running = false;
         self.started = None;
+        self.places = None;
         let setup = self.run_setup.take();
         if std::mem::take(&mut self.stopping) {
             return;
@@ -226,13 +236,22 @@ impl BenchmarksPage {
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
             if running {
                 let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
-                run_panel(
-                    ui,
-                    t,
-                    BENCHMARK_RUNNING,
-                    &BENCHMARK_RUNNING_NOTE.replace("{s}", &secs.to_string()),
-                    None,
-                );
+                // The bar fills with the places measured once the run tells them, and moves until then (A62).
+                let (note, fraction) = match self.places {
+                    Some((n, m)) => (
+                        BENCHMARK_PLACES_NOTE
+                            .replace("{n}", &n.to_string())
+                            .replace("{m}", &m.to_string())
+                            .replace("{s}", &secs.to_string()),
+                        #[allow(clippy::cast_precision_loss)]
+                        Some(n as f32 / m as f32),
+                    ),
+                    None => (
+                        BENCHMARK_RUNNING_NOTE.replace("{s}", &secs.to_string()),
+                        None,
+                    ),
+                };
+                run_panel(ui, t, BENCHMARK_RUNNING, &note, fraction);
                 ui.add_space(crate::layout::SECTION_HEADER_GAP);
             }
             if let Some(why) = &self.state.error {

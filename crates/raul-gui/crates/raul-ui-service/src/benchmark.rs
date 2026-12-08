@@ -223,6 +223,20 @@ pub trait BenchRunner: Send + Sync {
     /// # Errors
     /// Why it could not run at all (no game, no engine, the game lock is held).
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String>;
+
+    /// [`BenchRunner::bench`] that tells `progress` the places measured and the places of the suite as it goes. A runner
+    /// that cannot tell runs as [`BenchRunner::bench`], and the card's bar stays the moving one.
+    ///
+    /// # Errors
+    /// As [`BenchRunner::bench`].
+    fn bench_with_progress(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+    ) -> Result<BenchEnd, String> {
+        let _ = progress;
+        self.bench(stop)
+    }
 }
 
 /// The real run: the engine's tool, linked into `raul`, over the Profile of the Instance.
@@ -244,12 +258,21 @@ impl EngineBench {
 
 impl BenchRunner for EngineBench {
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
-        raul_cli::scene::bench_built_in(
+        self.bench_with_progress(stop, &mut |_, _| {})
+    }
+
+    fn bench_with_progress(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+    ) -> Result<BenchEnd, String> {
+        raul_cli::scene::bench_built_in_observed(
             &self.context,
             self.request.instance.as_deref(),
             self.request.profile.as_deref(),
             SUITE,
             stop,
+            progress,
         )
     }
 }
@@ -297,7 +320,13 @@ fn run(
     say(serde_json::json!({
         "event": "progress", "phase": "benchmark", "done": 0, "of": 1, "message": "Running the benchmark",
     }));
-    match runner.bench(stop) {
+    // The places measured out of the suite's, as the runner tells them: the card's bar fills with them (A62).
+    let mut places = |done: u32, of: u32| {
+        say(serde_json::json!({
+            "event": "progress", "phase": "benchmark", "done": done, "of": of, "message": "Running the benchmark",
+        }));
+    };
+    match runner.bench_with_progress(stop, &mut places) {
         Err(why) => {
             finish(&mut say, "failed", 4, Some(&why));
             (4, Some(why))
@@ -390,6 +419,49 @@ mod tests {
         );
         assert_eq!(r.samples, [68.0, 71.0]);
         assert_eq!(out.code, Some(0));
+    }
+
+    /// A runner that measures three places, telling each one as the engine would, and then finishes as [`Script::Done`].
+    struct ThreePlaces;
+
+    impl BenchRunner for ThreePlaces {
+        fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
+            Script::Done.bench(stop)
+        }
+
+        fn bench_with_progress(
+            &self,
+            stop: &(dyn Fn() -> bool + Sync),
+            progress: &mut dyn FnMut(u32, u32),
+        ) -> Result<BenchEnd, String> {
+            for done in 0..=3 {
+                progress(done, 3);
+            }
+            self.bench(stop)
+        }
+    }
+
+    /// The job carries the places measured out of the suite's, so the card's bar fills instead of moving (A62).
+    #[test]
+    fn the_job_reports_the_places_measured_out_of_the_suite() {
+        let mut table = JobTable::default();
+        let mut seen = Vec::new();
+        let spec = JobSpec::new(JobId(1), Action::Bench, Vec::new());
+        let out = crate::direct::run_direct(
+            &spec,
+            job(Arc::new(ThreePlaces), || 1),
+            &mut |e| {
+                table.apply(e);
+                if let Some(j) = table.get(JobId(1)) {
+                    seen.push((j.done, j.total));
+                }
+            },
+            &CancelHandle::new(),
+        );
+        assert_eq!(out.code, Some(0));
+        for step in [(1, Some(3)), (2, Some(3)), (3, Some(3))] {
+            assert!(seen.contains(&step), "{step:?} in {seen:?}");
+        }
     }
 
     #[test]

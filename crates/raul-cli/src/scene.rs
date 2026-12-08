@@ -18,7 +18,9 @@ use raul_core::context::Context;
 mod benchmark;
 mod pictures;
 mod stability;
-pub use benchmark::{BenchEnd, BenchPlace, BenchSummary, bench_built_in, parse_summary};
+pub use benchmark::{
+    BenchEnd, BenchPlace, BenchSummary, bench_built_in, bench_built_in_observed, parse_summary,
+};
 pub use pictures::{
     PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
     read_picture, write_picture,
