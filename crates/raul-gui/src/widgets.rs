@@ -2186,6 +2186,51 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::cast_precision_loss)]
+    fn a_long_list_of_uneven_rows_scrolls_to_its_end_and_no_further() {
+        // Rows of 20 to 100 px: the gaps stand in for the rows far from the view, and the content height is the
+        // height of all the rows, whether it is drawn at the top or after a scroll to the very end.
+        let rows: Vec<usize> = (0..300).collect();
+        let height_of = |i: usize| 20.0 + (i % 5) as f32 * 20.0;
+        let offset = Arc::new(Mutex::new(0.0_f32));
+        let seen = Arc::new(Mutex::new((0.0_f32, 0.0_f32)));
+        let (o, sn) = (offset.clone(), seen.clone());
+        let mut h = Harness::builder()
+            .with_size([400.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                let out = egui::ScrollArea::vertical()
+                    .vertical_scroll_offset(*o.lock().unwrap())
+                    .show(ui, |ui| {
+                        windowed(
+                            ui,
+                            "rows",
+                            &rows,
+                            ToString::to_string,
+                            |_| false,
+                            |ui, i, _| {
+                                ui.allocate_exact_size(
+                                    egui::vec2(100.0, height_of(i) - ui.spacing().item_spacing.y),
+                                    egui::Sense::hover(),
+                                );
+                            },
+                            |_, _, _| {},
+                        );
+                    });
+                *sn.lock().unwrap() = (out.content_size.y, out.state.clamped_offset().y);
+            });
+        h.run_steps(3);
+        // The last row has no spacing after it.
+        let total: f32 = (0..300).map(height_of).sum::<f32>() - 8.0;
+        let (at_top, _) = *seen.lock().unwrap();
+        assert!((at_top - total).abs() < 0.5, "{at_top} against {total}");
+        *offset.lock().unwrap() = 1.0e6;
+        h.run_steps(4);
+        let (at_end, _) = *seen.lock().unwrap();
+        assert!((at_end - total).abs() < 0.5, "{at_end} against {total}");
+    }
+
+    #[test]
     fn a_forced_row_is_drawn_even_far_from_the_view() {
         let offset = Arc::new(Mutex::new(0.0));
         let drawn = Arc::new(Mutex::new(Vec::new()));
