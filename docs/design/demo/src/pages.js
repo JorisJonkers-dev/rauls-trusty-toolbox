@@ -103,8 +103,9 @@ function recSnack() {
   if (!where || !p || stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
   const acts = running ? btn('Show test', { k: 'sec', cls: 'sm', act: 'stabShow', arg: '' })
-    : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where });
-  return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 18)}</span><div class="sb"><div class="bt">${running ? 'This version is being tested.' : 'This version hasn\'t been tested yet.'}</div><div class="bs">${running ? `Stability test running · ${Math.round(running.p * 100)} %` : 'A 20-minute test checks these mods in this order.'}</div><div class="ba">${acts}</div></div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
+    : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where, title: 'A 20-minute test checks these mods in this order.' });
+  const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
+  return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 16)}</span><div class="bt">${title}</div><div class="ba">${acts}</div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
 }
 const homeRows = p => {
   /* short list: game, TTW, mods, load order, LOD; storage, engine and version rows only when they need attention */

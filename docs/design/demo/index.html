@@ -274,12 +274,10 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .toast>span:first-child{flex:1;min-width:0}
 .toast .btn{height:32px;flex:none}
 .toast .btn.icon{width:32px;height:32px}
-.toast.snack{align-items:flex-start;padding:12px 8px 12px 14px;gap:12px}
-.toast.snack>span.bi{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--raise2);color:var(--warn);flex:none}
-.toast.snack .sb{flex:1;min-width:0}
-.toast.snack .bt{font-weight:650}
-.toast.snack .bs{color:var(--muted);font-size:.92rem}
-.toast.snack .ba{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:10px}
+.toast.snack{padding:8px 8px 8px 12px;gap:10px;flex-wrap:wrap}
+.toast.snack>span.bi{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--raise2);color:var(--warn);flex:none}
+.toast.snack .bt{flex:1;min-width:0;font-weight:650;white-space:nowrap}
+.toast.snack .ba{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .pal{width:600px;padding:12px}
 .pal .srch{width:100%;margin-bottom:8px}
 .pal .pi{display:flex;align-items:center;gap:12px;width:100%;height:42px;padding:0 12px;border-radius:10px;text-align:left}
@@ -1193,8 +1191,9 @@ function recSnack() {
   if (!where || !p || stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
   const acts = running ? btn('Show test', { k: 'sec', cls: 'sm', act: 'stabShow', arg: '' })
-    : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where });
-  return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 18)}</span><div class="sb"><div class="bt">${running ? 'This version is being tested.' : 'This version hasn\'t been tested yet.'}</div><div class="bs">${running ? `Stability test running · ${Math.round(running.p * 100)} %` : 'A 20-minute test checks these mods in this order.'}</div><div class="ba">${acts}</div></div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
+    : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where, title: 'A 20-minute test checks these mods in this order.' });
+  const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
+  return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 16)}</span><div class="bt">${title}</div><div class="ba">${acts}</div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
 }
 const homeRows = p => {
   /* short list: game, TTW, mods, load order, LOD; storage, engine and version rows only when they need attention */

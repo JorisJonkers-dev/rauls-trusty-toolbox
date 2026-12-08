@@ -25,7 +25,7 @@ crate::texts!(TEXTS {
     NO_INSTANCE_HOVER = "There is no Instance to test.";
     CANNOT_START = "The stability test cannot start";
     BUSY_REASON = "A job is running. The test can start when it ends.";
-    BANNER_TESTING = "This version is being tested.";
+    BANNER_TESTING = "Being tested";
     TESTING_NOW = "Testing now";
     STABILITY_BUSY_HOVER = "Another test is running.";
     KNOWN_STABLE = "Known stable versions";

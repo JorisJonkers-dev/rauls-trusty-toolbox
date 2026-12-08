@@ -10,7 +10,7 @@
 //! The status mark at the end of this file (colour, icon and word, UI-RULES C3) is shared with Settings, Versions
 //! and the wizard.
 
-use super::mods_test::{BANNER_TESTING, TESTING_NOW};
+use super::mods_test::TESTING_NOW;
 use super::settings::{
     Pending, UNREADABLE, Visits, error_block, failure_of, read_config, settle, share_config, start,
 };
@@ -110,9 +110,9 @@ crate::texts!(TEXTS {
     RAUL_READY = "All set. Go on, the Mojave's waiting.";
     RAUL_ENDED_STOPPED = "The game was stopped as asked. Ready when you are.";
     RAUL_ENDED = "The game has ended. Ready when you are.";
-    BANNER_TITLE = "This version hasn't been tested yet.";
+    BANNER_TITLE = "Not tested yet";
     BANNER_SUB = "A 20-minute test checks these mods in this order.";
-    BANNER_RUNNING = "Stability test running · {p} %";
+    BANNER_RUNNING = "Being tested · {p} %";
     SHOW_TEST = "Show test";
     NOT_NOW = "Not now";
     RUN_STABILITY_TEST = "Run stability test";
@@ -1624,6 +1624,8 @@ pub(super) const BANNER_HIDDEN_TOAST: &str = NOT_NOW_TOAST;
 const SNACKBAR_WIDTH: f32 = 440.0;
 /// The distance from the window's bottom edge to the snackbar: the status bar and the toasts' gap.
 const SNACKBAR_BOTTOM: f32 = 40.0;
+/// The narrowest snackbar that keeps its icon, title, buttons and close on one row.
+const SNACKBAR_ONE_ROW: f32 = 420.0;
 /// Where the shell leaves the height of the toast stack for the snackbar to sit above it.
 pub(crate) fn toast_stack_id() -> egui::Id {
     egui::Id::NULL.with("toast-stack-height")
@@ -1641,7 +1643,6 @@ pub(super) fn untested_banner(
     running: Option<f32>,
 ) -> Option<BannerAction> {
     let ctx = ui.ctx().clone();
-    let warn = t.warn.color();
     let width = SNACKBAR_WIDTH.min(ctx.content_rect().width() - 32.0);
     let lift = ctx
         .data(|d| d.get_temp::<f32>(toast_stack_id()))
@@ -1660,10 +1661,10 @@ pub(super) fn untested_banner(
                 .fill(t.sel.color())
                 .corner_radius(14)
                 .inner_margin(egui::Margin {
-                    left: 14,
+                    left: 12,
                     right: 8,
-                    top: 12,
-                    bottom: 12,
+                    top: 8,
+                    bottom: 8,
                 })
                 .shadow(egui::Shadow {
                     offset: [0, 8],
@@ -1673,94 +1674,113 @@ pub(super) fn untested_banner(
                 })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 12.0;
-                        let (tile, _) =
-                            ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
-                        ui.painter()
-                            .circle_filled(tile.center(), 16.0, t.raise2.color());
-                        icons::paint(
-                            ui.painter(),
-                            egui::Rect::from_center_size(tile.center(), egui::vec2(18.0, 18.0)),
-                            Icon::Flask,
-                            warn,
-                        );
-                        let close = if running.is_some() { 0.0 } else { 32.0 + 12.0 };
-                        let text_width = (ui.available_width() - close).max(120.0);
-                        ui.vertical(|ui| {
-                            ui.set_width(text_width);
-                            ui.label(
-                                RichText::new(if running.is_some() {
-                                    BANNER_TESTING
-                                } else {
-                                    BANNER_TITLE
-                                })
-                                .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                    // One row: icon, title, actions at the right, close. A narrow window, or the extra revert
+                    // button, puts the actions on a second row under the title.
+                    let stacked = width < SNACKBAR_ONE_ROW || (can_revert && running.is_none());
+                    let title = running.map_or_else(
+                        || BANNER_TITLE.to_owned(),
+                        |p| BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0)),
+                    );
+                    ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+                    if stacked {
+                        ui.horizontal(|ui| {
+                            snack_head(ui, t, &title);
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    snack_close(ui, running.is_none(), &mut action);
+                                },
                             );
-                            let sub = running.map_or_else(
-                                || BANNER_SUB.to_owned(),
-                                |p| BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0)),
-                            );
-                            ui.label(RichText::new(sub).color(t.muted.color()));
-                            ui.add_space(6.0);
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                                if running.is_some() {
-                                    if widgets::small_button(
-                                        ui,
-                                        widgets::ButtonKind::Ghost,
-                                        SHOW_TEST,
-                                    )
-                                    .clicked()
-                                    {
-                                        action = Some(BannerAction::Show);
-                                    }
-                                    return;
-                                }
-                                if widgets::small_button(ui, widgets::ButtonKind::Quiet, NOT_NOW)
-                                    .clicked()
-                                {
-                                    action = Some(BannerAction::NotNow);
-                                }
-                                if can_revert
-                                    && widgets::small_button_icon(
-                                        ui,
-                                        widgets::ButtonKind::Ghost,
-                                        Some(Icon::Undo),
-                                        REVERT_STABLE,
-                                    )
-                                    .clicked()
-                                {
-                                    action = Some(BannerAction::Revert);
-                                }
-                                if widgets::small_button_icon(
-                                    ui,
-                                    widgets::ButtonKind::Primary,
-                                    Some(Icon::Play),
-                                    RUN_STABILITY_TEST,
-                                )
-                                .clicked()
-                                {
-                                    action = Some(BannerAction::Run);
-                                }
-                            });
                         });
-                        if running.is_none()
-                            && ui
-                                .add(
-                                    egui::Button::new("×")
-                                        .frame(false)
-                                        .min_size(egui::vec2(32.0, 32.0)),
-                                )
-                                .on_hover_text("Dismiss")
-                                .clicked()
-                        {
-                            action = Some(BannerAction::NotNow);
-                        }
-                    });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            snack_actions(ui, can_revert, running.is_some(), &mut action);
+                        });
+                    } else {
+                        ui.horizontal(|ui| {
+                            snack_head(ui, t, &title);
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    snack_close(ui, running.is_none(), &mut action);
+                                    snack_actions(ui, can_revert, running.is_some(), &mut action);
+                                },
+                            );
+                        });
+                    }
                 });
         });
     action
+}
+
+/// The snackbar's icon tile and title.
+fn snack_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    let (disc, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(disc.center(), 14.0, t.raise2.color());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(disc.center(), egui::vec2(16.0, 16.0)),
+        Icon::Flask,
+        t.warn.color(),
+    );
+    ui.label(RichText::new(text).family(egui::FontFamily::Name(theme::SEMIBOLD.into())));
+}
+
+/// The snackbar's close X (not while a test runs); it answers "Not now". Added first in a right-to-left layout.
+fn snack_close(ui: &mut egui::Ui, shown: bool, action: &mut Option<BannerAction>) {
+    if shown
+        && ui
+            .add(
+                egui::Button::new("×")
+                    .frame(false)
+                    .min_size(egui::vec2(32.0, 32.0)),
+            )
+            .on_hover_text("Dismiss")
+            .clicked()
+    {
+        *action = Some(BannerAction::NotNow);
+    }
+}
+
+/// The snackbar's buttons, laid out right to left: Run (or Show test) at the far right, the revert before it, Not now
+/// first. The Run button's hover text keeps the 20-minute fact the subtitle used to say.
+fn snack_actions(
+    ui: &mut egui::Ui,
+    can_revert: bool,
+    running: bool,
+    action: &mut Option<BannerAction>,
+) {
+    if running {
+        if widgets::small_button(ui, widgets::ButtonKind::Ghost, SHOW_TEST).clicked() {
+            *action = Some(BannerAction::Show);
+        }
+        return;
+    }
+    if widgets::small_button_icon(
+        ui,
+        widgets::ButtonKind::Primary,
+        Some(Icon::Play),
+        RUN_STABILITY_TEST,
+    )
+    .on_hover_text(BANNER_SUB)
+    .clicked()
+    {
+        *action = Some(BannerAction::Run);
+    }
+    if can_revert
+        && widgets::small_button_icon(
+            ui,
+            widgets::ButtonKind::Ghost,
+            Some(Icon::Undo),
+            REVERT_STABLE,
+        )
+        .clicked()
+    {
+        *action = Some(BannerAction::Revert);
+    }
+    if widgets::small_button(ui, widgets::ButtonKind::Quiet, NOT_NOW).clicked() {
+        *action = Some(BannerAction::NotNow);
+    }
 }
 
 /// The chevron at the right end of a row: the demo's `chev` at 16, in `muted`.
@@ -2633,17 +2653,63 @@ mod tests {
         let run = h.get_by_label(RUN_STABILITY_TEST).rect();
         let not_now = h.get_by_label(NOT_NOW).rect();
         let close = h.get_by_label("×").rect();
-        assert!(h.query_by_label(BANNER_SUB).is_some());
         assert!(h.query_by_label(REVERT_STABLE).is_some());
-        // At the bottom centre, 440 wide at most, the close X at its right, the buttons under the text.
+        // At the bottom centre, 440 wide at most, the close X at its right, the buttons under the title (with revert).
         assert!(title.top() > 200.0, "near the bottom: {title:?}");
         assert!(close.right() - title.left() <= SNACKBAR_WIDTH + 1.0);
-        assert!(
-            close.left() > run.left() || close.top() < run.top(),
-            "X at the right"
-        );
-        assert!(not_now.top() > title.bottom());
-        assert!(run.top() >= title.bottom());
+        assert!(close.left() > run.left(), "X at the right");
+        assert!(not_now.top() >= title.bottom() - 1.0);
+        assert!(run.top() >= title.bottom() - 1.0);
+    }
+
+    /// The snackbar at the default width: its tallest and lowest widget bound its height.
+    fn snack_height(can_revert: bool, running: Option<f32>, window: f32) -> (f32, bool) {
+        let t = crate::theme::Display::default().tokens();
+        let mut h = Harness::builder()
+            .with_size([window, 400.0])
+            .build_ui(move |ui| {
+                crate::set_up(ui.ctx());
+                let _ = untested_banner(ui, &t, can_revert, running);
+            });
+        h.run_steps(4);
+        let title = h
+            .get_by_label(if running.is_some() {
+                "Being tested · 40 %"
+            } else {
+                BANNER_TITLE
+            })
+            .rect();
+        let last = if running.is_some() {
+            h.get_by_label(SHOW_TEST).rect()
+        } else {
+            h.get_by_label(RUN_STABILITY_TEST).rect()
+        };
+        let close = h.query_by_label("×").map(|n| n.rect());
+        let top = title.top().min(last.top());
+        let mut bottom = title.bottom().max(last.bottom());
+        if let Some(c) = close {
+            bottom = bottom.max(c.bottom());
+        }
+        let one_row = (title.center().y - last.center().y).abs() < 4.0;
+        (bottom - top, one_row)
+    }
+
+    #[test]
+    fn the_snackbar_is_one_toast_high_at_the_default_width() {
+        // 36 px row plus the frame's padding (8 + 8) is 52; allow a little for the frame's rounding.
+        let (height, one_row) = snack_height(false, None, 900.0);
+        assert!(one_row, "title and buttons share a row");
+        assert!(height <= 60.0, "the snackbar is {height} px high");
+        let (height, one_row) = snack_height(false, Some(0.4), 900.0);
+        assert!(one_row, "the running variant is one row");
+        assert!(height <= 60.0, "the running snackbar is {height} px high");
+        // The revert button takes a second row, but stays compact.
+        let (height, one_row) = snack_height(true, None, 900.0);
+        assert!(!one_row);
+        assert!(height <= 100.0, "with revert: {height} px");
+        // A narrow window wraps the actions under the title.
+        let (_, one_row) = snack_height(false, None, 380.0);
+        assert!(!one_row, "narrow: the actions wrap");
     }
 
     #[test]
@@ -3163,7 +3229,7 @@ mod tests {
     #[test]
     fn not_now_hides_the_banner_for_that_setup() {
         let mut h = show_home(ready_home(&[("A", true)]));
-        assert!(h.query_by_label(BANNER_TITLE).is_some());
+        assert!(h.query_by_label(NOT_NOW).is_some());
         assert!(h.query_by_label(RUN_STABILITY_TEST).is_some());
         assert!(
             !h.get_by_label(RUN_STABILITY_TEST)
@@ -3178,7 +3244,7 @@ mod tests {
         );
         h.get_by_label(NOT_NOW).click();
         h.run_steps(3);
-        assert!(h.query_by_label(BANNER_TITLE).is_none());
+        assert!(h.query_by_label(NOT_NOW).is_none());
         assert!(h.query_by_label(NOT_NOW_TOAST).is_some());
     }
 
@@ -3422,8 +3488,7 @@ mod tests {
         });
         h.state_mut().open(View::Page(PageId::Home));
         until(&mut h, "Home says how far the test is", |h| {
-            h.query_by_label_contains("Stability test running · ")
-                .is_some()
+            h.query_by_label_contains("Being tested · ").is_some()
         });
         let p = h.state_mut().shell_mut().stability_running.unwrap();
         let said = BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0));
