@@ -37,6 +37,7 @@ crate::texts!(TEXTS {
     TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";
     TAKE_PICTURES_OF_THIS = "Take pictures of this version";
     NO_DATA_FOLDER = "Raul has no data folder here, so it has nowhere to keep pictures.";
+    TAKE_PICTURES_OLDER = "Pictures are taken of the version the Profile has now, not of an older one.";
     NO_PICTURES = "No pictures yet.";
     PICTURED = "{n} pictured";
 });
@@ -75,8 +76,7 @@ impl Page for SideBySidePage {
     }
 
     fn background(&mut self, cx: &mut PageCx<'_>) {
-        let ctx = cx.repaint.clone();
-        self.pictures.follow(ctx.as_ref(), cx);
+        self.pictures.follow(cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
