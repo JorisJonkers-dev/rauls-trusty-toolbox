@@ -1157,6 +1157,8 @@ enum Pics {
     Refuse(&'static str),
     /// Waits for the latch (or Cancel), then writes a picture of one place.
     Hold(Arc<AtomicBool>),
+    /// Takes a picture of Goodsprings, then fails at Novac as the engine did, with its log.
+    FailAtNovac,
 }
 
 impl raul_ui_service::pictures::PictureRunner for Pics {
@@ -1172,6 +1174,16 @@ impl raul_ui_service::pictures::PictureRunner for Pics {
                 places.clone()
             }
             Pics::Refuse(why) => return Err((*why).to_owned()),
+            Pics::FailAtNovac => {
+                let variant = request.out.join("profile");
+                write_png(&variant.join("pictures"), "goodsprings", 90);
+                std::fs::write(
+                    variant.join("run.log"),
+                    "hitch: 30 ms\nerror: scene: place novac was not reached within 120 s (screen Menu, top menu 0x0)\n",
+                )
+                .map_err(|e| e.to_string())?;
+                return Err("profile: the engine ended with status 70 after 311 s".to_owned());
+            }
             Pics::Hold(latch) => {
                 while !latch.load(Ordering::SeqCst) {
                     if stop() {
@@ -1525,10 +1537,12 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
         .pictures
         .hold_listings()
         .store(true, Ordering::SeqCst);
+    // Only a frame asked for at once is the card keeping the window awake: the running panel asks again after a quarter
+    // second so its seconds tick, and that is a delay, not a spin.
     let mut settle_frames = 0;
     while Instant::now() < deadline {
         h.run_steps(1);
-        if h.ctx.has_requested_repaint() {
+        if h.ctx.requested_repaint_last_pass() {
             settle_frames = 0;
         } else {
             settle_frames += 1;
@@ -1546,7 +1560,7 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
     let mut settled_at = None;
     while Instant::now() < deadline {
         h.run_steps(1);
-        if h.ctx.has_requested_repaint() {
+        if h.ctx.requested_repaint_last_pass() {
             settled_at = None;
         } else {
             let since = settled_at.get_or_insert_with(Instant::now);
@@ -2306,4 +2320,54 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         ((a.0.x - a.1.right()) - (b.0.x - b.1.right())).abs() < 1.0,
         "{holders:?}"
     );
+}
+
+#[test]
+fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the_log() {
+    let f = Fixture::new();
+    let mut h = f.pictures_app(Pics::FailAtNovac);
+    h.get_by_label("Take pictures").click();
+    settle(&mut h);
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("Export log").is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // The card: the headline and the reason as text to select, the place that failed, and the actions.
+    let card = h
+        .get_by_label("The pictures could not be taken")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default();
+    assert!(card.contains("status 70"), "{card}");
+    assert!(
+        card.contains("Novac: was not reached within 120 s"),
+        "{card}"
+    );
+    assert!(h.query_by_label("Copy").is_some());
+    assert!(h.query_by_label("View log").is_some());
+    assert!(h.query_by_label("Export log").is_some());
+    // The picture that was taken is there, not dropped.
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture B").contains("Goodsprings"));
+    // The failed place can be chosen and says why it has no picture.
+    choose_place(&mut h, "Novac");
+    assert!(
+        h.query_by_label_contains("No picture of Novac: was not reached")
+            .is_some()
+    );
+    // The log opens as text.
+    h.get_by_label("View log").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Hide log").is_some());
+    let log = h
+        .get_by_label("Log of the pictures")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default();
+    assert!(log.contains("hitch: 30 ms"), "{log}");
+    h.get_by_label("Copy").click();
+    h.run_steps(4);
 }

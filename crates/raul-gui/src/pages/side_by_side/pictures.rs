@@ -8,11 +8,13 @@
 //! file shows what is wrong with it in place of the picture.
 
 use super::{
-    COULD_NOT_PICS, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH, PIC_BROKEN, PIC_LOADING,
-    PIC_MISSING, PIC_NEW, PIC_NOT_TAKEN, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_VERSION_NOW,
-    PIC_ZOOM_HINT, PICS_BUSY_TOAST, PICS_RUNNING, PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES,
-    STOPPING_PICS, TAKE_PICTURES, TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE,
-    TAKE_PICTURES_OF_THIS, TAKE_PICTURES_OLDER,
+    COPY_ERROR, COULD_NOT_PICS, EXPORT_DONE, EXPORT_FAILED, EXPORT_FILE, EXPORT_LOG,
+    EXPORT_LOG_TITLE, HIDE_LOG, LOG_NONE, LOG_SCROLL, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH,
+    PIC_BROKEN, PIC_FAILED, PIC_LOADING, PIC_MISSING, PIC_NEW, PIC_NOT_TAKEN, PIC_PICK_A,
+    PIC_PICK_B, PIC_SINGLE_NAME, PIC_VERSION_NOW, PIC_ZOOM_HINT, PICS_BUSY_TOAST, PICS_RUNNING,
+    PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
+    TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS, TAKE_PICTURES_OLDER,
+    VIEW_LOG,
 };
 use crate::icons::Icon;
 use crate::pages::PageCx;
@@ -25,7 +27,8 @@ use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_test::short_date;
 use raul_ui_model::pages::side_by_side::{Compare, State, ZOOMS};
 use raul_ui_service::pictures::{
-    PictureSet, PicturesRequest, list_sets, new_run_folder, parse_result, scene_folder,
+    PictureSet, PicturesRequest, failed_place, list_sets, new_run_folder, parse_result, run_log,
+    scene_folder,
 };
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
@@ -227,6 +230,23 @@ pub struct Listed {
 /// The place the card shows before any picture is taken: the first the engine visits.
 const EMPTY_PLACE: &str = "goodsprings";
 
+/// What the dialog of Export log is asked for, to take its answer.
+const EXPORT_TAG: &str = "pictures.export-log";
+/// The most lines of the log the card shows: the end of it, where the failure is.
+const LOG_LINES: usize = 600;
+
+/// The last `n` lines of `text`.
+fn tail_lines(text: &str, n: usize) -> &str {
+    let mut at = text.len();
+    for _ in 0..n {
+        match text[..at].rfind('\n') {
+            Some(i) if i > 0 => at = i,
+            _ => return text,
+        }
+    }
+    &text[at + 1..]
+}
+
 /// The height the caption above a picture takes, and the room the card keeps under the pictures.
 const CAPTION_ROOM: f32 = 44.0;
 /// The shortest a picture is drawn, however little room the window leaves: the page scrolls then.
@@ -266,13 +286,25 @@ pub struct PicturesTab {
     pub error: Option<String>,
     /// How many sets the card lists, for the page's header.
     pub count: usize,
+    /// The folder the run under way writes to, and the folder of the one that failed last.
+    run_out: Option<PathBuf>,
+    failed_out: Option<PathBuf>,
+    /// The log of the failed round is shown, and its text as it was read.
+    log_open: bool,
+    log_text: Option<String>,
 }
 
 /// The place names of every set, sorted.
 fn places_of(listed: &[Listed]) -> Vec<String> {
     let mut all: Vec<String> = listed
         .iter()
-        .flat_map(|l| l.set.places.iter().cloned())
+        .flat_map(|l| {
+            l.set
+                .places
+                .iter()
+                .cloned()
+                .chain(l.set.failed.iter().map(|(place, _)| place.clone()))
+        })
         .collect();
     all.sort();
     all.dedup();
@@ -480,6 +512,11 @@ impl PicturesTab {
         );
         self.error = Some(why);
         self.taken_for = None;
+        // The failed round keeps its pictures: list them again, and keep the log for the card.
+        self.failed_out = self.run_out.take();
+        self.log_open = false;
+        self.log_text = None;
+        self.ask();
     }
 
     /// Starts the run that takes pictures of `profile` at `instance`, or says why it did not: a press that starts
@@ -494,6 +531,7 @@ impl PicturesTab {
             return;
         };
         let out = new_run_folder(&scene_folder(&data, profile), now_secs());
+        self.run_out = Some(out.clone());
         let request = PicturesRequest {
             instance: Some(instance.into()),
             profile: Some(profile.to_owned()),
@@ -582,16 +620,17 @@ impl PicturesTab {
         let places = places_of(&listed);
         self.state.settle(&places, &keys);
         if let Some(why) = self.error.clone() {
-            widgets::row_frame(ui, false, |ui| {
-                // A press refused because a run is already going says that, once: the headline says the rest.
-                let brief = why == PICS_BUSY_TOAST;
-                widgets::status_text(ui, Tone::Err, if brief { &why } else { COULD_NOT_PICS });
-                if !brief {
-                    ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
-                }
-            });
+            // A press refused because a run is already going says that, once: the headline says the rest.
+            if why == PICS_BUSY_TOAST {
+                widgets::row_frame(ui, false, |ui| {
+                    widgets::status_text(ui, Tone::Err, &why);
+                });
+            } else {
+                self.failure_card(ui, cx, t, &why);
+            }
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
         }
+        self.take_export(cx);
         if self.job.is_some() {
             let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
             run_panel(
@@ -612,6 +651,114 @@ impl PicturesTab {
         if let (Some(profile), Some(instance)) = (take, instance) {
             self.take(ui, cx, &profile, &instance);
         }
+    }
+
+    /// The text of the failure as the card says it: the headline, the engine's reason and the place the round failed at.
+    fn failure_text(&mut self, why: &str) -> String {
+        if self.log_text.is_none() {
+            self.log_text = self
+                .failed_out
+                .as_deref()
+                .and_then(run_log)
+                .and_then(|log| std::fs::read_to_string(log).ok());
+        }
+        let mut text = format!("{COULD_NOT_PICS}\n{why}");
+        if let Some((place, said)) = self.log_text.as_deref().and_then(failed_place) {
+            let _ = write!(text, "\n{}: {said}", place_name(&place));
+        }
+        text
+    }
+
+    /// The card of a round that did not end well: its words as text to select, Copy, and the log of the round to
+    /// view and to export. The pictures the round took are below, with the places that failed marked.
+    fn failure_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, why: &str) {
+        let text = self.failure_text(why);
+        let has_log = self.log_text.is_some();
+        widgets::row_frame(ui, false, |ui| {
+            let mut shown: &str = &text;
+            let out = egui::TextEdit::multiline(&mut shown)
+                .id_salt("pictures-failure-text")
+                .frame(egui::Frame::NONE)
+                .text_color(t.err.color())
+                .desired_width(f32::INFINITY)
+                .desired_rows(1)
+                .show(ui);
+            out.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::text_edit(true, "", &text, "");
+                info.label = Some(COULD_NOT_PICS.to_owned());
+                info
+            });
+            ui.horizontal(|ui| {
+                if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Copy), COPY_ERROR)
+                    .clicked()
+                {
+                    ui.ctx().copy_text(text.clone());
+                    cx.shell.toast(COPY_ERROR);
+                }
+                if has_log {
+                    let label = if self.log_open { HIDE_LOG } else { VIEW_LOG };
+                    if widgets::button_icon(ui, ButtonKind::Ghost, None, label).clicked() {
+                        self.log_open = !self.log_open;
+                    }
+                    if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Dl), EXPORT_LOG)
+                        .clicked()
+                    {
+                        let start = Some(raul_ui_model::pages::ttw::default_downloads(
+                            cx.shell.home.as_deref(),
+                        ));
+                        let ask = crate::picker::Ask::save(
+                            EXPORT_LOG_TITLE,
+                            EXPORT_FILE,
+                            &["txt"],
+                            start,
+                        );
+                        cx.shell.picker.ask(EXPORT_TAG, ask, Some(ui.ctx().clone()));
+                    }
+                }
+            });
+            if let (true, Some(log)) = (self.log_open, self.log_text.as_deref()) {
+                let mut shown: &str = tail_lines(log, LOG_LINES);
+                egui::ScrollArea::vertical()
+                    .id_salt("pictures-failure-log")
+                    .max_height(220.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let out = egui::TextEdit::multiline(&mut shown)
+                            .id_salt("pictures-failure-log-text")
+                            .font(egui::TextStyle::Monospace)
+                            .frame(egui::Frame::NONE)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(1)
+                            .show(ui);
+                        out.response.widget_info(|| {
+                            let mut info = egui::WidgetInfo::text_edit(true, "", shown, "");
+                            info.label = Some(LOG_SCROLL.to_owned());
+                            info
+                        });
+                    });
+            }
+        });
+        if !has_log && self.failed_out.is_some() {
+            ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
+        }
+    }
+
+    /// Writes the log where the dialog of Export log said (where no dialog can open: the Downloads folder) and says so.
+    fn take_export(&mut self, cx: &mut PageCx<'_>) {
+        let path = match cx.shell.picker.take(EXPORT_TAG) {
+            Some(crate::picker::Reply::Chosen(path)) => path,
+            Some(crate::picker::Reply::Unavailable) => {
+                raul_ui_model::pages::ttw::default_downloads(cx.shell.home.as_deref())
+                    .join(EXPORT_FILE)
+            }
+            Some(crate::picker::Reply::Cancelled) | None => return,
+        };
+        let text = self.log_text.clone().unwrap_or_default();
+        let said = match std::fs::write(&path, text) {
+            Ok(()) => format!("{EXPORT_DONE}: {}", path.display()),
+            Err(e) => format!("{EXPORT_FAILED}: {e}"),
+        };
+        cx.shell.toast(said);
     }
 
     /// The place menu and the controls, then the pictures. Returns the profile of the frame that asked for a run.
@@ -975,11 +1122,22 @@ impl PicturesTab {
                     .layout(egui::Layout::top_down(egui::Align::Center)),
             );
             inner.add_space(centred_top(rect.height(), 80.0));
-            inner.label(
-                RichText::new(PIC_MISSING.replace("{place}", &place_name(place)))
-                    .color(t.muted.color()),
-            );
-            if can_take {
+            let failed = set.failed.iter().find(|(p, _)| p == place);
+            match failed {
+                Some((_, why)) => inner.label(
+                    RichText::new(
+                        PIC_FAILED
+                            .replace("{place}", &place_name(place))
+                            .replace("{why}", why),
+                    )
+                    .color(t.err.color()),
+                ),
+                None => inner.label(
+                    RichText::new(PIC_MISSING.replace("{place}", &place_name(place)))
+                        .color(t.muted.color()),
+                ),
+            };
+            if can_take && failed.is_none() {
                 inner.add_space(8.0);
                 // The Profile as it is now is what a run photographs: an older version cannot be asked for, so the
                 // button is drawn dimmed and says why.
@@ -1119,6 +1277,8 @@ mod tests {
             variant: variant.into(),
             folder: PathBuf::new(),
             places: vec![],
+            failed: vec![],
+            log: None,
         })
     }
 
@@ -1177,6 +1337,8 @@ mod tests {
                 variant: "profile".into(),
                 folder: PathBuf::new(),
                 places: vec![],
+                failed: vec![],
+                log: None,
             },
         }
     }
