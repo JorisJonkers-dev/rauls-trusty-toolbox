@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796743239422,
+  "lastUpdate": 1796745224616,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21608,6 +21608,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 35.306731,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6b0a63ea2106121e650020e74e518ae7047bdd9e",
+          "message": "chore(deps): drop the serde_json advisory ignores now that 1.0.157 is in (#931)\n\nserde_json 1.0.157 (#930) fixes RUSTSEC-2026-0649, -0650 and -0659, so the\nignores held \"until 2026-12-14\" go from deny.toml and the GUI workspace's\ndeny.toml. The two audit.toml files existed only for them and are removed.\n\nThe publish-age comment in .cargo/config.toml now says how a security fix\ngets past the 7-day age: pin the patched version with\n`cargo update --precise`, as Renovate's vulnerability PRs do, instead of\nignoring the advisory until the age passes.",
+          "timestamp": "2026-12-08T16:51:10+01:00",
+          "tree_id": "82491f0c1ada28ef9846668594c71d20ad0cdc7d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6b0a63ea2106121e650020e74e518ae7047bdd9e"
+        },
+        "date": 1796745222879,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.9384490000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.875789,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 57.147402,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.631306,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.416754,
             "unit": "ms"
           }
         ]
