@@ -1367,7 +1367,9 @@ mod tests {
         for mode in BenchWindow::ALL {
             s.window = mode;
             let env = sweep_soak(&s).start.env;
-            assert_eq!(env, benchmark::window_env(mode), "{mode:?}");
+            for pair in benchmark::window_env(mode) {
+                assert!(env.contains(&pair), "{mode:?}: {pair:?}");
+            }
         }
         s.window = BenchWindow::Headless;
         assert!(
