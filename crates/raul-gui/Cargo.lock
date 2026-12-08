@@ -5224,6 +5224,7 @@ dependencies = [
  "flate2",
  "jsonschema 0.64.0",
  "lodwright-api",
+ "lodwright-assets",
  "lodwright-contract",
  "lodwright-core",
  "lz4_flex",

@@ -4,6 +4,7 @@
 //! and the manifest lodwright leaves in its output folder. [`generate`] calls lodwright's library API in process with
 //! that request and keeps its output as one Mod per Profile, marked as generated LOD in its `meta.ini`.
 
+mod content;
 mod estimate;
 mod far_shapes;
 mod generate;
@@ -16,7 +17,8 @@ mod run_lock;
 pub mod settings;
 pub mod stale;
 
-pub use estimate::{LodEstimate, StepSeconds, estimate, plan_estimate};
+pub use content::ContentCounts;
+pub use estimate::{LodEstimate, Raw, StepSeconds, estimate, raw};
 pub use generate::{
     LODWRIGHT, LodOutcome, LodRequest, generate, generate_with_cancel, generate_with_stop,
 };

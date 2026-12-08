@@ -10,9 +10,11 @@
 //! Planning reads every plugin of the Load order and rasterises each world, so it takes seconds to a minute on a large
 //! list: a window asks for it after the plan, in the background, and shows nothing until it arrives.
 
-use super::history::{self, Basis, Calibration};
+use super::content::{self, ContentCounts};
+use super::history::{self, Basis, Calibration, Plan};
 use lodwright_contract::{BlockCost, Estimate, Request};
 use lodwright_core::terrain::{LevelSettings, TerrainSettings, plan_world};
+use lodwright_core::worldspace::Worldspace;
 use nvmod_instance::NvmodInstance;
 use serde::{Deserialize, Serialize};
 
@@ -73,26 +75,29 @@ impl LodEstimate {
         clippy::cast_sign_loss
     )]
     pub fn scaled(self, calibration: Option<&Calibration>) -> LodEstimate {
-        let (time, size, runs) = calibration.map_or(
-            (
-                history::FALLBACK_TIME_FACTOR,
-                history::FALLBACK_SIZE_FACTOR,
-                0,
+        let (seconds, bytes, runs, steps) = match calibration {
+            Some(c) => (
+                c.seconds.round() as u64,
+                c.bytes.round() as u64,
+                c.runs,
+                c.steps
+                    .iter()
+                    .map(|(step, seconds)| StepSeconds {
+                        step: step.clone(),
+                        seconds: seconds.round() as u64,
+                    })
+                    .collect(),
             ),
-            |c| (c.time_factor, c.size_factor, c.runs),
-        );
-        let seconds = ((self.expected_seconds as f64 * time).round() as u64).max(1);
-        let steps = calibration.map_or_else(Vec::new, |c| {
-            c.shares
-                .iter()
-                .map(|(step, share)| StepSeconds {
-                    step: step.clone(),
-                    seconds: (seconds as f64 * share).round() as u64,
-                })
-                .collect()
-        });
+            None => (
+                (self.expected_seconds as f64 * history::FALLBACK_TIME_FACTOR).round() as u64,
+                (self.output_bytes as f64 * history::FALLBACK_SIZE_FACTOR).round() as u64,
+                0,
+                Vec::new(),
+            ),
+        };
+        let seconds = seconds.max(1);
         LodEstimate {
-            output_bytes: (self.output_bytes as f64 * size).round() as u64,
+            output_bytes: bytes,
             expected_seconds: seconds,
             covers: vec!["all".to_owned()],
             basis: if calibration.is_some() {
@@ -151,21 +156,114 @@ fn threads_of(request: &Request) -> u32 {
 /// world cannot be planned; each in words.
 pub fn estimate(instance: &NvmodInstance, profile: &str) -> Result<LodEstimate, String> {
     let records = history::load(&instance.root, profile);
-    Ok(plan_estimate(instance, profile, &[], false)?.scaled(history::calibrate(&records).as_ref()))
+    let raw = raw(instance, profile, &[], false)?;
+    let plan = Plan {
+        seconds: raw.estimate.expected_seconds,
+        bytes: raw.estimate.output_bytes,
+    };
+    let calibration = history::calibrate(&records, plan, Some(&raw.counts));
+    Ok(raw.estimate.scaled(calibration.as_ref()))
 }
 
-/// The figures of lodwright's plan alone, for a run over `worlds` (all of the settings' when empty): what a record
-/// keeps beside the measured time and size, so the next estimate can scale by the difference.
+/// The figures of lodwright's plan alone and the counts of the content they were made for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Raw {
+    /// What lodwright's plan expects (terrain only), before any scaling.
+    pub estimate: LodEstimate,
+    /// What the enabled plugins and Mods give the run to make LOD from.
+    pub counts: ContentCounts,
+}
+
+/// The file that keeps the last [`Raw`] of a Profile with the key of what it was made from.
+fn cache_file(root: &std::path::Path, profile: &str) -> std::path::PathBuf {
+    root.join(history::DIR)
+        .join(format!("{profile}.content.json"))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cached {
+    key: String,
+    raw: Raw,
+}
+
+/// The folders of the enabled Mods of `profile`, highest priority first.
+fn enabled_mods(instance: &NvmodInstance, profile: &str) -> Vec<std::path::PathBuf> {
+    let mods = instance.root.join("mods");
+    nvmod_modinstall::mods::list(instance, profile)
+        .into_iter()
+        .filter(|r| r.kind == "mod" && r.state == "enabled")
+        .map(|r| mods.join(r.name))
+        .filter(|d| d.is_dir())
+        .collect()
+}
+
+/// A hash of what the figures depend on: the request (settings, worlds, plugins), each plugin's size and time, and the
+/// enabled Mods in order with the time of each folder. Cheap to make, so the Quality card and the Home row can ask
+/// for the figures again without planning the worlds and counting the files again.
+fn cache_key(plan: &super::Plan, mods: &[std::path::PathBuf]) -> String {
+    use std::fmt::Write as _;
+    use std::time::UNIX_EPOCH;
+    let stamp = |p: &std::path::Path| {
+        std::fs::metadata(p).map_or((0, 0), |m| {
+            let t = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            (m.len(), t)
+        })
+    };
+    let mut text = format!("v1\n{}\n", plan.request);
+    for name in &plan.plugins {
+        let file = lodwright_api::load::find_plugin(&plan.data_folder, name).ok();
+        let (len, time) = file.as_deref().map_or((0, 0), stamp);
+        let _ = writeln!(text, "{name} {len} {time}");
+    }
+    for dir in mods {
+        let (_, time) = stamp(dir);
+        let _ = writeln!(text, "{} {time}", dir.display());
+    }
+    lodwright_contract::sha256_digest(text.as_bytes())
+}
+
+/// The figures of lodwright's plan alone and the counts of the content, for a run over `worlds` (all of the settings'
+/// when empty): what a record keeps beside the measured time and size, so the next estimate can scale by the
+/// difference. The answer is kept per Profile under a hash of the request, the plugins and the enabled Mods, and read
+/// back while that hash stands.
 ///
 /// # Errors
 /// As [`estimate`].
-pub fn plan_estimate(
+pub fn raw(
     instance: &NvmodInstance,
     profile: &str,
     worlds: &[String],
     allow_in_repo: bool,
-) -> Result<LodEstimate, String> {
+) -> Result<Raw, String> {
     let plan = super::plan(instance, profile, worlds, allow_in_repo)?;
+    let mods = enabled_mods(instance, profile);
+    let key = cache_key(&plan, &mods);
+    let file = cache_file(&instance.root, profile);
+    if let Some(hit) = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Cached>(&t).ok())
+        .filter(|c| c.key == key)
+    {
+        return Ok(hit.raw);
+    }
+    let raw = compute(&plan, &mods)?;
+    if let Ok(text) = serde_json::to_string(&Cached {
+        key,
+        raw: raw.clone(),
+    }) {
+        let _ = file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&file, text));
+    }
+    Ok(raw)
+}
+
+fn compute(plan: &super::Plan, mods: &[std::path::PathBuf]) -> Result<Raw, String> {
     let request: Request = serde_json::from_value(plan.request.clone())
         .map_err(|e| format!("the request could not be read: {e}"))?;
     if !request.terrain.enabled {
@@ -173,8 +271,9 @@ pub fn plan_estimate(
     }
     let settings = terrain_settings(&request);
     let threads = threads_of(&request);
-    let worlds = lodwright_api::load::load_worlds(&plan.data_folder, &plan.plugins)
+    let loaded = lodwright_api::load::load_plugins(&plan.data_folder, &plan.plugins)
         .map_err(|e| e.summary)?;
+    let worlds = Worldspace::from_load_order(&loaded.plugins).map_err(|e| e.to_string())?;
     let chosen: Vec<_> = worlds
         .iter()
         .filter(|w| {
@@ -187,13 +286,28 @@ pub fn plan_estimate(
         .collect();
     let mut parts = Vec::new();
     let mut names = Vec::new();
-    for world in chosen {
+    for world in &chosen {
         let terrain =
             plan_world(world, &settings).map_err(|e| format!("world {}: {e}", world.name()))?;
         parts.push(Estimate::of_blocks(&costs(&terrain), threads));
         names.push(world.name().to_owned());
     }
-    Ok(LodEstimate::of(&Estimate::combine(&parts, threads), names))
+    let files = content::count_files(mods, &plan.plugins);
+    let (lod_refs, tree_refs) = content::count_references(&loaded.plugins, &chosen)?;
+    let counts = ContentCounts {
+        plugins: plan.plugins.len() as u64,
+        worlds: names.len() as u64,
+        lod_meshes: files.lod_meshes,
+        lod_mesh_bytes: files.lod_mesh_bytes,
+        lod_refs,
+        tree_refs,
+        atlas_textures: files.atlas_textures,
+        atlas_bytes: files.atlas_bytes,
+    };
+    Ok(Raw {
+        estimate: LodEstimate::of(&Estimate::combine(&parts, threads), names),
+        counts,
+    })
 }
 
 /// What each block of a terrain plan costs.
@@ -287,7 +401,8 @@ mod tests {
     }
 
     use super::super::history::{
-        FALLBACK_SIZE_FACTOR, FALLBACK_TIME_FACTOR, calibrate, tests::run,
+        FALLBACK_SIZE_FACTOR, FALLBACK_TIME_FACTOR, calibrate,
+        tests::{content, plan, run, run_over},
     };
 
     /// What lodwright's plan said for the Beautiful list on the measured Mac: 88 minutes and 10.6 GB.
@@ -304,14 +419,25 @@ mod tests {
         }
     }
 
+    /// The estimate the recorded builds give for `e` over `counts`.
+    fn follow(
+        e: LodEstimate,
+        records: &[history::RunRecord],
+        counts: Option<&ContentCounts>,
+    ) -> LodEstimate {
+        let p = plan(e.expected_seconds, e.output_bytes);
+        let c = calibrate(records, p, counts);
+        e.scaled(c.as_ref())
+    }
+
+    #[test]
     #[allow(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss
     )]
-    #[test]
     fn with_no_record_the_plan_is_scaled_by_the_built_in_factors_and_called_a_first_estimate() {
-        let e = plan_of_the_measured_build().scaled(None);
+        let e = follow(plan_of_the_measured_build(), &[], Some(&content(1)));
         assert_eq!(e.basis, Basis::FirstEstimate);
         assert_eq!(e.runs, 0);
         assert_eq!(e.steps, Vec::new());
@@ -330,13 +456,14 @@ mod tests {
     }
 
     #[test]
-    fn recorded_builds_scale_the_estimate_for_the_same_settings_to_the_time_and_size_they_took() {
+    fn a_build_recorded_without_counts_still_scales_the_estimate_by_its_settings() {
         // This machine took 90 s and wrote 9.0 GB where the plan said 5250 s and 10.6 GB.
         let records = [run(5250, 90.0, 10_600_000_000, 9_000_000_000)];
-        let e = plan_of_the_measured_build().scaled(calibrate(&records).as_ref());
-        assert_eq!(e.basis, Basis::Measured);
-        assert_eq!(e.runs, 1);
-        assert_eq!(e.expected_seconds, 90);
+        let e = follow(plan_of_the_measured_build(), &records, Some(&content(1)));
+        assert_eq!(
+            (e.basis, e.runs, e.expected_seconds),
+            (Basis::Measured, 1, 90)
+        );
         assert!(e.output_bytes.abs_diff(9_000_000_000) < 1_000);
         let steps: Vec<(&str, u64)> = e
             .steps
@@ -344,27 +471,49 @@ mod tests {
             .map(|s| (s.step.as_str(), s.seconds))
             .collect();
         assert_eq!(steps, [("terrain", 54), ("pack", 27), ("add_mod", 9)]);
+        // The plan's figures twice as large take twice as long.
+        let mut bigger = plan_of_the_measured_build();
+        bigger.expected_seconds *= 2;
+        bigger.output_bytes *= 2;
+        assert_eq!(follow(bigger, &records, None).expected_seconds, 180);
     }
 
     #[test]
-    fn settings_that_cost_twice_the_plan_take_twice_as_long_as_the_recorded_build() {
-        let records = [run(1000, 60.0, 1_000_000, 900_000)];
-        let mut bigger = plan_of_the_measured_build();
-        bigger.expected_seconds = 2000;
-        bigger.output_bytes = 2_000_000;
-        let e = bigger.scaled(calibrate(&records).as_ref());
-        assert_eq!(e.expected_seconds, 120);
-        assert_eq!(e.output_bytes, 1_800_000);
+    fn the_same_content_gives_the_recorded_figures_and_more_lod_content_a_larger_estimate() {
+        let records = [run_over(
+            run(5250, 90.0, 10_600_000_000, 9_000_000_000),
+            content(1),
+        )];
+        let same = follow(plan_of_the_measured_build(), &records, Some(&content(1)));
+        assert_eq!(same.expected_seconds, 90);
+        assert!(same.output_bytes.abs_diff(9_000_000_000) < 1_000);
+        let more = follow(plan_of_the_measured_build(), &records, Some(&content(3)));
+        assert!(more.expected_seconds > same.expected_seconds);
+        assert!(more.output_bytes > same.output_bytes);
+        // Fewer LOD meshes, references and textures give less.
+        let mut less = content(1);
+        less.lod_refs /= 4;
+        less.lod_mesh_bytes /= 4;
+        less.atlas_bytes /= 4;
+        let less = follow(plan_of_the_measured_build(), &records, Some(&less));
+        assert!(less.expected_seconds < same.expected_seconds);
+        assert!(less.output_bytes < same.output_bytes);
     }
 
     #[test]
     fn a_newer_build_moves_the_estimate_and_a_faster_machine_shows_in_it() {
         let slow = run(1000, 600.0, 100, 100);
         let fast = run(1000, 100.0, 100, 100);
-        let before =
-            plan_of_the_measured_build().scaled(calibrate(std::slice::from_ref(&slow)).as_ref());
-        let after =
-            plan_of_the_measured_build().scaled(calibrate(&[slow, fast.clone(), fast]).as_ref());
+        let before = follow(
+            plan_of_the_measured_build(),
+            std::slice::from_ref(&slow),
+            None,
+        );
+        let after = follow(
+            plan_of_the_measured_build(),
+            &[slow, fast.clone(), fast],
+            None,
+        );
         assert!(after.expected_seconds < before.expected_seconds);
     }
 
