@@ -145,7 +145,7 @@ impl Fixture {
             (Action::Sort, _) => vec!["--instance", &instance, "--masterlist", "MASTERLIST"],
             (Action::Ttw, _) => vec!["--instance", &instance, "--dry-run"],
             // A place file that is not there: the command understands the words and refuses it before a game starts.
-            (Action::Scene, _) => vec!["--instance", &instance, "--places", "missing.toml"],
+            (Action::Stability, _) => vec!["--instance", &instance, "--places", "missing.toml"],
             // An archive that is not there: the command understands the words and refuses it. The install of a
             // real archive is covered by the service test with a synthetic one.
             (Action::InstallMod, _) => vec!["missing.zip", "--instance", &instance, "--dry-run"],
@@ -248,7 +248,7 @@ fn expected(command: &Command) -> i32 {
         | Action::Run
         | Action::Profile
         | Action::InstallMod
-        | Action::Scene
+        | Action::Stability
         | Action::Stable => 2,
         // lodwright is linked in: the fixture's plugin defines no worldspace with terrain, so the generation fails.
         Action::Lod if command.words.first() == Some(&"generate") => 4,
@@ -642,4 +642,19 @@ fn the_group_commands_are_read_correctly_from_the_real_raul() {
     assert_eq!(unlisted.len(), 1);
     assert_eq!(unlisted[0].name, "Spare");
     assert_eq!(unlisted[0].plugins, ["spare.esp"]);
+}
+
+/// The stability test has its own command word, so the job table tells it from the location pictures, and its
+/// arguments are exactly the words the command line takes after `raul stability`.
+#[test]
+fn the_stability_test_is_its_own_command_word_with_exact_arguments() {
+    let sweep = raul_ui_service::registry::command("stability-sweep")
+        .expect("the stability test is a registered command");
+    assert_eq!(sweep.action.command(), "stability", "its own command word");
+    assert_eq!(sweep.action.invocation(), "raul stability");
+    assert_eq!(
+        sweep.args(["--places".to_owned(), "sweep-mojave".to_owned()]),
+        ["--places", "sweep-mojave"],
+        "no word before the flags: the command word is the action"
+    );
 }

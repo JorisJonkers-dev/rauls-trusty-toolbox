@@ -25,7 +25,7 @@ Status words:
 | `bench` (synthetic fixtures), `bench compare`, `scene compare`, `scene soak`, `scene places` | none | CLI only on purpose: they measure raul itself or compare picture files for developers. The player has the benchmark, the pictures and the stability test on the Benchmarks, Side by side and Stability tests pages. |
 | `bench game --suite` | Benchmarks | shown (F-TEST-03) |
 | `scene run` | Side by side: take pictures | shown (F-TEST-04) |
-| `scene sweep` | Stability tests | shown (F-TEST-01) |
+| `stability` (also `scene sweep`) | Stability tests | shown (F-TEST-01) |
 | `update check`, `status`, `download`, `install` | System: Check again, Update, progress, failed, updated | shown (F-SYSTEM-01, F-SYSTEM-03) |
 | `update rollback` | System, after an update: "Go back to <version>…" | new in this change (F-EXTRA-07) |
 | `update self-check` | none | CLI only on purpose: an installer and script check |
