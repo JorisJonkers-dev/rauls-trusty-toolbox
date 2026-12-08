@@ -178,8 +178,8 @@ A.jobCancel = a => { cancelJob(a); };
 A.stabGo = a => {
   const p = P(); if (U.page !== 'stab') nav('stab'); if (J['stab:' + p.id]) return render();
   const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
-  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 20 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
-    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
+  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 7 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
+    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 4, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
   const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;

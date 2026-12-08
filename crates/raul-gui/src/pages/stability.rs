@@ -26,7 +26,7 @@ use raul_ui_model::pages::mods_test::{
     Chip, Level, LogLine, State, clock, place_count, short_date,
 };
 use raul_ui_model::pages::{PageId, View};
-use raul_ui_service::stability::{StabilityRequest, StabilityResult, parse_result};
+use raul_ui_service::stability::{PlaceEntry, StabilityRequest, StabilityResult, parse_result};
 use std::time::{Duration, Instant};
 
 /// The Stability tests page: the run, the known stable setups and the log.
@@ -59,6 +59,28 @@ pub struct StabilityPage {
     shown: super::mods_test::log::Shown,
     /// Why the last start did not run, shown above the card until a run starts or the test ends.
     refused: Option<&'static str>,
+}
+
+/// The line the log keeps for a place: its name, load time, hitches and result, "Freeside · loaded in 2.4 s · 0 hitches · ok".
+/// A place with hitches is a warning, one the engine did not get through an error. What the engine does not say is left out.
+#[allow(clippy::cast_precision_loss)]
+fn place_line(p: &PlaceEntry) -> LogLine {
+    let mut parts = vec![p.name.clone()];
+    if let Some(ms) = p.load_ms {
+        parts.push(format!("loaded in {:.1} s", ms as f64 / 1000.0));
+    }
+    if let Some(n) = p.hitches {
+        parts.push(format!("{n} {}", if n == 1 { "hitch" } else { "hitches" }));
+    }
+    parts.push(if p.passed { "ok" } else { "failed" }.to_owned());
+    let level = if !p.passed {
+        Level::Error
+    } else if p.hitches.is_some_and(|n| n > 0) {
+        Level::Warning
+    } else {
+        Level::Info
+    };
+    LogLine::new(level, &clock(p.at_secs), &parts.join(" · "), "")
 }
 
 impl StabilityPage {
@@ -245,19 +267,37 @@ impl StabilityPage {
         }
     }
 
-    /// The warnings and errors the engine logged during the run go to the log with the time they were logged at.
+    /// The log of the run: a line for each place (its name, load time, hitches and result) and the warnings and errors the
+    /// engine logged, each with the place it came at, all in the order they happened.
     fn log_engine(&mut self, r: &StabilityResult) {
+        let mut lines: Vec<(u64, LogLine)> = Vec::new();
+        for place in &r.places_log {
+            lines.push((place.at_secs, place_line(place)));
+        }
         for entry in &r.engine_log {
-            self.state.push_log(LogLine::new(
-                if entry.error {
-                    Level::Error
-                } else {
-                    Level::Warning
-                },
-                &clock(entry.at_secs),
-                &entry.text,
-                "",
+            let text = if entry.place.is_empty() {
+                entry.text.clone()
+            } else {
+                format!("{}: {}", entry.place, entry.text)
+            };
+            lines.push((
+                entry.at_secs,
+                LogLine::new(
+                    if entry.error {
+                        Level::Error
+                    } else {
+                        Level::Warning
+                    },
+                    &clock(entry.at_secs),
+                    &text,
+                    "",
+                ),
             ));
+        }
+        // Stable: a place's line stays before what the engine said in it, which was logged after the player was sent.
+        lines.sort_by_key(|l| l.0);
+        for (_, line) in lines {
+            self.state.push_log(line);
         }
     }
 

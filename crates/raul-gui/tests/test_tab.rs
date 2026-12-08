@@ -12,7 +12,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_cli::scene::{
-    BenchEnd, BenchLive, BenchPlace, BenchSummary, EngineLine, SweepEnd, SweepList, SweepWhere,
+    BenchEnd, BenchLive, BenchPlace, BenchSummary, EngineLine, PlaceLine, SweepEnd, SweepList,
+    SweepWhere,
 };
 use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
@@ -52,6 +53,8 @@ enum Script {
     Pass,
     /// Every place loads, and the engine logs these lines.
     PassWith(Vec<EngineLine>),
+    /// Every place loads, and the engine tells a line for each of these places.
+    PassPlaces(Vec<PlaceLine>),
     /// The game stops in the place at this index.
     StopAt(usize),
     /// The sweep cannot start.
@@ -115,6 +118,9 @@ impl SweepRunner for Sweep {
         }
         if let Script::PassWith(lines) = &self.script {
             end.engine_log.clone_from(lines);
+        }
+        if let Script::PassPlaces(places) = &self.script {
+            end.places_log.clone_from(places);
         }
         Ok(end)
     }
@@ -1064,16 +1070,19 @@ fn the_engines_warnings_reach_the_log_with_their_times_and_the_filter_and_search
             at_secs: 192,
             error: false,
             text: "Missing texture in Sample Pack".to_owned(),
+            place: String::new(),
         },
         EngineLine {
             at_secs: 400,
             error: false,
             text: "Slow place load: Freeside".to_owned(),
+            place: String::new(),
         },
         EngineLine {
             at_secs: 641,
             error: true,
             text: "Script error in Quest".to_owned(),
+            place: String::new(),
         },
     ];
     let mut h = f.stability(Script::PassWith(lines), fps(&[]));
@@ -2187,12 +2196,46 @@ fn a_log_of_five_thousand_lines_draws_only_the_lines_in_view_and_stays_fast() {
 }
 
 #[test]
+fn the_log_has_a_line_for_each_place_with_its_load_time_hitches_and_result() {
+    let f = Fixture::new();
+    let place = |name: &str, at: u64, load: f64, hitches: u32| PlaceLine {
+        name: name.to_owned(),
+        at_secs: at,
+        load_secs: Some(load),
+        hitches: Some(hitches),
+        passed: true,
+        last_action: "done".to_owned(),
+    };
+    let places = vec![
+        place("Goodsprings", 10, 2.4, 0),
+        place("Freeside", 25, 3.1, 2),
+    ];
+    let mut h = f.stability(Script::PassPlaces(places), fps(&[]));
+    press_last(&mut h, RUN_STABILITY);
+    settle(&mut h);
+    h.get_by_label_contains("Full log · ").click();
+    h.run_steps(4);
+    assert!(
+        h.query_all_by_label_contains("00:10 Goodsprings · loaded in 2.4 s · 0 hitches · ok")
+            .count()
+            >= 1
+    );
+    assert!(
+        h.query_all_by_label_contains("Warning 00:25 Freeside · loaded in 3.1 s · 2 hitches · ok")
+            .count()
+            >= 1,
+        "a place with hitches is a warning"
+    );
+}
+
+#[test]
 fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
     let f = Fixture::new();
     let lines = vec![EngineLine {
         at_secs: 75,
         error: false,
         text: "Missing texture in Sample Pack".to_owned(),
+        place: String::new(),
     }];
     {
         let mut h = f.stability(Script::PassWith(lines), fps(&[]));

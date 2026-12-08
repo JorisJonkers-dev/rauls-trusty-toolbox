@@ -28,7 +28,7 @@ pub use pictures::{
     read_picture, write_picture,
 };
 pub use stability::{
-    ENGINE_LINES_MAX, EngineLine, SweepEnd, SweepList, SweepWhere, sweep_built_in,
+    ENGINE_LINES_MAX, EngineLine, PlaceLine, SweepEnd, SweepList, SweepWhere, sweep_built_in,
 };
 
 /// What a sweep that was stopped answers with.
@@ -266,15 +266,33 @@ fn soak_request(s: &Start) -> tool::SoakRequest {
     req
 }
 
-/// The soak of a sweep: the sweep's own defaults (300 frames, a shorter timeout, a stall limit) with the same changes.
+/// The soak of a sweep: a short look at each place instead of a long hold (issue 944). The player turns once around and
+/// takes a few steps in 60 frames, none of them a warm-up; a place is ready after 30 still frames; a place that takes more
+/// than 90 s to load, or a log silent that long, is a hang. A place passes when the engine gets through without stopping.
+/// `--frames` changes the length of the look; the engine reads the look and the settle from its environment.
 fn sweep_soak(s: &Start) -> tool::SoakRequest {
     let mut req = tool::SweepRequest::new(lib_start(s)).soak;
-    if s.frames > 0 {
-        req.frames = s.frames;
-    }
+    req.frames = if s.frames > 0 { s.frames } else { LOOK_FRAMES };
+    req.warmup = Some(0);
+    req.start.timeout_s = LOOK_TIMEOUT_S;
+    req.stall_s = LOOK_TIMEOUT_S.into();
+    req.start
+        .env
+        .push(("NV_SCENE_LOOK".to_owned(), "1".to_owned()));
+    req.start.env.push((
+        "NV_SCENE_SETTLE_FRAMES".to_owned(),
+        LOOK_SETTLE_FRAMES.to_string(),
+    ));
     req.overlay = s.overlays.first().cloned();
     req
 }
+
+/// Frames of the look at each place of a stability test.
+const LOOK_FRAMES: u32 = 60;
+/// Seconds a place may take to load, and a log may stay silent, in a stability test.
+const LOOK_TIMEOUT_S: u32 = 90;
+/// Frames the player stands still before the look starts.
+const LOOK_SETTLE_FRAMES: u32 = 30;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The game child: raul's own binary in the play mode.
@@ -1267,7 +1285,21 @@ mod tests {
         assert_eq!((soak.frames, soak.overlay), (40, Some("/m1".into())));
         s.frames = 0;
         assert_eq!(soak_request(&s).frames, 600);
-        assert_eq!(sweep_soak(&s).frames, 300);
+        // A sweep is a short look: 60 frames, no warm-up, the engine told to look and to settle in 30 frames.
+        let look = sweep_soak(&s);
+        assert_eq!((look.frames, look.warmup), (60, Some(0)));
+        assert_eq!((look.start.timeout_s, look.stall_s), (90, 90));
+        let env = |k: &str| {
+            look.start
+                .env
+                .iter()
+                .find(|(n, _)| n == k)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(env("NV_SCENE_LOOK"), Some("1"));
+        assert_eq!(env("NV_SCENE_SETTLE_FRAMES"), Some("30"));
+        s.frames = 20;
+        assert_eq!(sweep_soak(&s).frames, 20);
     }
 
     #[test]
