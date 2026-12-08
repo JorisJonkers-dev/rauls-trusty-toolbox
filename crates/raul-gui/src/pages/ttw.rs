@@ -1959,7 +1959,7 @@ mod tests {
             .find(|f| f.name == "install-space")
             .unwrap();
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run_steps(20);
+        until_label(&mut h, FACT_SPACE);
         for label in [FACT_SPACE, FACT_TIME, FACT_AS] {
             h.get_by_label(label);
         }
@@ -1985,6 +1985,21 @@ mod tests {
         assert_eq!(percent(2.0), 100);
         assert_eq!(phase_words("something new"), PHASE_WORKING);
         assert_eq!(phase_words(""), PHASE_STARTING);
+    }
+
+    /// Runs frames until `label` shows, up to ten seconds. The install step shows its rows and the notices only once the
+    /// check it runs on a worker thread has answered, so a fixed number of frames races that answer on a busy runner.
+    fn until_label(h: &mut egui_kittest::Harness<'static, crate::shell::App>, label: &str) {
+        use egui_kittest::kittest::Queryable;
+        let start = std::time::Instant::now();
+        while h.query_by_label(label).is_none() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(10),
+                "waited for {label}"
+            );
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     /// The commands the page ran that are not reads of the Mods list: the Mods page reads its list in the background,
@@ -2685,7 +2700,7 @@ mod tests {
             .find(|f| f.name == "install-space-short")
             .expect("the short-space fixture");
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run_steps(20);
+        until_label(&mut h, SPACE_TITLE);
         h.get_by_label(SPACE_TITLE);
         h.get_by_label(CHANGE_STORAGE).click();
         h.run_steps(4);
@@ -2728,7 +2743,7 @@ mod tests {
             .find(|f| f.name == "install-space-short")
             .expect("the short-space fixture");
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run_steps(20);
+        until_label(&mut h, FREE_SPACE);
         let free = h.get_by_label(FREE_SPACE).rect();
         let storage = h.get_by_label(CHANGE_STORAGE).rect();
         assert!(free.right() <= storage.left(), "in the demo's order");
