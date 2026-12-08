@@ -30,7 +30,7 @@ use raul_gui::pages::benchmarks::{
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
     CANCEL_RUN, COULD_NOT_RUN, CRASHED, EXPAND_LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NO_MOD_HOVER,
-    NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG,
+    NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
 };
 use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
@@ -1369,12 +1369,10 @@ fn one_start_puts_one_started_line_in_the_log() {
     let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(12);
-    h.get_by_label_contains("Full log · ").click();
-    h.run_steps(4);
     h.get_by_label("All").click();
     h.run_steps(3);
     assert_eq!(
-        h.query_all_by_label_contains(STARTED).count(),
+        full_log(&h).matches(STARTED).count(),
         1,
         "one run, one start line"
     );
