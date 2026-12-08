@@ -157,6 +157,8 @@ pub struct LoadOrder {
     base_open: bool,
     /// The Tale of Two Wastelands section is unfolded.
     ttw_open: bool,
+    /// The profile the two folds belong to: they are kept per profile in the window and the state file.
+    folds_scope: String,
     /// The plugin and the place a move is about, while its command runs.
     moving: Option<Wanted>,
     /// The plugin whose grip is being dragged.
@@ -288,6 +290,25 @@ impl LoadOrder {
                 command: Some(command.shown()),
             }),
         }
+    }
+
+    /// Keeps the two sections' folds per profile: a profile that is shown now takes the folds saved for it, and the
+    /// folds of the profile that stays are saved.
+    fn keep_folds(&mut self, ctx: &egui::Context, profile: &str) {
+        let scope = format!("load-order\u{1f}{profile}");
+        let mine = [("base", &mut self.base_open), ("ttw", &mut self.ttw_open)];
+        let same = self.folds_scope == scope;
+        for (name, open) in mine {
+            let saved = super::settings::group_fold(ctx, &scope, name);
+            if same {
+                if saved != Some(*open) {
+                    super::settings::set_group_fold(ctx, &scope, name, *open);
+                }
+            } else if let Some(saved) = saved {
+                *open = saved;
+            }
+        }
+        self.folds_scope = scope;
     }
 
     /// Follows the Instance and the active Profile the shell knows: a new one is read, none clears the page, and a
@@ -935,6 +956,7 @@ impl Page for LoadOrder {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        self.keep_folds(ui.ctx(), &cx.shell.active_profile);
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         if back && matches!(self.state.phase, Phase::Listed | Phase::Applied) {
