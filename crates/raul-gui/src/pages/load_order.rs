@@ -554,75 +554,91 @@ impl LoadOrder {
                 ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
             }
             let names: Vec<&str> = shown.iter().map(|(_, p)| p.name.as_str()).collect();
-            for (at, (i, p)) in shown.iter().copied().enumerate() {
-                let moved = pending.iter().find(|m| m.name == p.name);
-                let lifted = self.drag.as_deref() == Some(p.name.as_str());
-                let misordered = !preview && out_of_order.contains(&p.name);
-                // While the sorted order is being written the rows rest: only a preview marks the moved ones.
-                let marked = (moved.is_some() && self.state.phase == Phase::Preview) || lifted;
-                let row = widgets::row_frame(ui, marked, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        if let Some(m) = moved {
-                            let n = m.from.abs_diff(m.to).to_string();
-                            let text = if m.up() { TAG_UP } else { TAG_DOWN };
-                            let arrow = if m.up() { Icon::Up } else { Icon::Down };
-                            widgets::tag_icon(
-                                ui,
-                                Tone::Accent,
-                                Some(arrow),
-                                &text.replace("{n}", &n),
-                            );
-                        } else if misordered {
-                            widgets::tag(ui, Tone::Warn, TAG_OUT_OF_ORDER);
-                        }
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                            ui.spacing_mut().item_spacing.x = 12.0;
-                            let grip = grip(ui, t, &p.name, can_switch);
-                            if can_switch && self.refocus.as_deref() == Some(p.name.as_str()) {
-                                self.refocus = None;
-                                grip.request_focus();
+            let drawn = std::cell::RefCell::new(Vec::new());
+            let dragged = self.drag.clone();
+            let refocus = self.refocus.clone();
+            widgets::windowed(
+                ui,
+                "plugins",
+                &shown,
+                |(_, p)| p.name.clone(),
+                |(_, p)| {
+                    dragged.as_deref() == Some(p.name.as_str())
+                        || refocus.as_deref() == Some(p.name.as_str())
+                },
+                |ui, at, &(i, p)| {
+                    let moved = pending.iter().find(|m| m.name == p.name);
+                    let lifted = self.drag.as_deref() == Some(p.name.as_str());
+                    let misordered = !preview && out_of_order.contains(&p.name);
+                    // While the sorted order is being written the rows rest: only a preview marks the moved ones.
+                    let marked = (moved.is_some() && self.state.phase == Phase::Preview) || lifted;
+                    let row = widgets::row_frame(ui, marked, |ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            if let Some(m) = moved {
+                                let n = m.from.abs_diff(m.to).to_string();
+                                let text = if m.up() { TAG_UP } else { TAG_DOWN };
+                                let arrow = if m.up() { Icon::Up } else { Icon::Down };
+                                widgets::tag_icon(
+                                    ui,
+                                    Tone::Accent,
+                                    Some(arrow),
+                                    &text.replace("{n}", &n),
+                                );
+                            } else if misordered {
+                                widgets::tag(ui, Tone::Warn, TAG_OUT_OF_ORDER);
                             }
-                            if grip.drag_started() {
-                                self.drag = Some(p.name.clone());
-                            }
-                            if grip.has_focus() && can_switch {
-                                let up = ui.input_mut(|i| {
-                                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp)
-                                });
-                                let down = ui.input_mut(|i| {
-                                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
-                                });
-                                if up && at > 0 {
-                                    wanted = Some((
-                                        p.name.clone(),
-                                        Place::Before(names[at - 1].to_owned()),
-                                    ));
-                                } else if down && at + 1 < names.len() {
-                                    wanted = Some((
-                                        p.name.clone(),
-                                        Place::After(names[at + 1].to_owned()),
-                                    ));
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                                ui.spacing_mut().item_spacing.x = 12.0;
+                                let grip = grip(ui, t, &p.name, can_switch);
+                                if can_switch && self.refocus.as_deref() == Some(p.name.as_str()) {
+                                    self.refocus = None;
+                                    grip.request_focus();
                                 }
-                            }
-                            let number = RichText::new((i + 1).to_string()).color(t.muted.color());
-                            ui.add_sized([28.0, 24.0], egui::Label::new(number));
-                            let mut on = p.active;
-                            let hover = SWITCH_HOVER.replace("{name}", &p.name);
-                            let switch = ui
-                                .add_enabled_ui(can_switch, |ui| {
-                                    widgets::checkbox(ui, &mut on, &hover)
-                                })
-                                .inner
-                                .on_hover_text(&hover);
-                            if switch.changed() {
-                                toggled = Some((p.name.clone(), on));
-                            }
-                            ui.vertical(|ui| plugin_lines(ui, t, p, moved.is_some()));
+                                if grip.drag_started() {
+                                    self.drag = Some(p.name.clone());
+                                }
+                                if grip.has_focus() && can_switch {
+                                    let up = ui.input_mut(|i| {
+                                        i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp)
+                                    });
+                                    let down = ui.input_mut(|i| {
+                                        i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
+                                    });
+                                    if up && at > 0 {
+                                        wanted = Some((
+                                            p.name.clone(),
+                                            Place::Before(names[at - 1].to_owned()),
+                                        ));
+                                    } else if down && at + 1 < names.len() {
+                                        wanted = Some((
+                                            p.name.clone(),
+                                            Place::After(names[at + 1].to_owned()),
+                                        ));
+                                    }
+                                }
+                                let number =
+                                    RichText::new((i + 1).to_string()).color(t.muted.color());
+                                ui.add_sized([28.0, 24.0], egui::Label::new(number));
+                                let mut on = p.active;
+                                let hover = SWITCH_HOVER.replace("{name}", &p.name);
+                                let switch = ui
+                                    .add_enabled_ui(can_switch, |ui| {
+                                        widgets::checkbox(ui, &mut on, &hover)
+                                    })
+                                    .inner
+                                    .on_hover_text(&hover);
+                                if switch.changed() {
+                                    toggled = Some((p.name.clone(), on));
+                                }
+                                ui.vertical(|ui| plugin_lines(ui, t, p, moved.is_some()));
+                            });
                         });
                     });
-                });
-                rects.push((p.name.clone(), row.response.rect));
-            }
+                    drawn.borrow_mut().push((p.name.clone(), row.response.rect));
+                },
+                |_, &(_, p), rect| drawn.borrow_mut().push((p.name.clone(), rect)),
+            );
+            rects = drawn.into_inner();
         });
         if let Some(to) = self.dragging(ui, t, &rects) {
             wanted = Some(to);

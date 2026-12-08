@@ -88,7 +88,12 @@ pub fn native_options() -> eframe::NativeOptions {
             .with_app_id("dev.jorisjonkers.raul")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([402.0, 480.0]),
-        renderer: eframe::Renderer::Glow,
+        // Metal on macOS and Direct3D on Windows; OpenGL (which software rendering covers) elsewhere.
+        renderer: if cfg!(any(target_os = "macos", target_os = "windows")) {
+            eframe::Renderer::Wgpu
+        } else {
+            eframe::Renderer::Glow
+        },
         ..eframe::NativeOptions::default()
     }
 }

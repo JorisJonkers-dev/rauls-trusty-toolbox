@@ -2935,6 +2935,67 @@ mod tests {
         asked
     }
 
+    /// Which fixtures keep asking for another frame once their first frames are drawn.
+    fn repainting_fixtures() -> Vec<String> {
+        let mut names = Vec::new();
+        for fixture in pages::fixtures() {
+            let name = fixture.name.to_string();
+            let app = App::fixture(
+                fixture,
+                Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
+            );
+            let mut h = egui_kittest::Harness::builder()
+                .with_size([1280.0, 800.0])
+                .with_accessibility_check(false)
+                .build_eframe(|cc| {
+                    crate::set_up(&cc.egui_ctx);
+                    app
+                });
+            h.run_steps(3);
+            if h.try_run().is_err() {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    #[test]
+    fn an_idle_window_does_not_repaint_continuously() {
+        // An idle frame asks for no frame right after it, so a window nobody touches costs nothing, and a scroll
+        // gets the frame time that is not spent repainting. Only the states that show work in progress (a spinner,
+        // a bar, a countdown) may keep asking.
+        const ANIMATED: &[&str] = &[
+            "checking",
+            "running",
+            "install-installing",
+            "loading",
+            "waiting-for-file",
+            "installing",
+            "sorting",
+            "applying",
+            "generating",
+            "generating-objects",
+            "update-checking",
+            "update-installing",
+            "update-downloading",
+            "engine-updating",
+            "demo-running",
+            "saving",
+            "reading",
+            "game-looking",
+            "engine-working",
+            "file-search",
+            "installing-no-estimate",
+            "cancelling",
+            "run-in-progress",
+        ];
+        let busy: Vec<String> = repainting_fixtures()
+            .into_iter()
+            .filter(|n| !ANIMATED.contains(&n.as_str()))
+            .collect();
+        assert!(busy.is_empty(), "these idle fixtures repaint: {busy:?}");
+    }
+
     #[test]
     fn a_change_asked_for_with_no_instance_says_so_and_keeps_the_dialog() {
         let mut app = App::new(Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]));
