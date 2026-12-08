@@ -114,6 +114,7 @@ texts!(SHELL {
     JOB_RUNNING = "running";
     JOB_DONE = "finished";
     COPY_DETAILS = "Copy details";
+    OPEN_LOG = "Open log";
     ENGINE_CHECK_ACCEPTED = "The game folder is ready for the engine";
 });
 

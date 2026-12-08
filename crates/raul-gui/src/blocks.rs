@@ -161,6 +161,21 @@ pub fn error_card(
                     ui.ctx()
                         .copy_text(crate::shell::copy_text(doing, title, copied));
                 }
+                // The failure log holds the whole of what failed; it is offered once there is one to open.
+                if let Some(log) = raul_ui_service::failure_log::path().filter(|p| p.is_file()) {
+                    ui.add_space(4.0);
+                    if widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Ghost,
+                        Some(Icon::Folder),
+                        crate::catalogue::OPEN_LOG,
+                    )
+                    .clicked()
+                    {
+                        ui.ctx()
+                            .open_url(egui::OpenUrl::new_tab(format!("file://{}", log.display())));
+                    }
+                }
             });
         });
     });
