@@ -1281,6 +1281,42 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
     let mut h = f.pictures_app(Pics::Write(vec!["goodsprings", "novac"]));
     assert!(h.query_by_label("No pictures yet.").is_some());
     assert!(!is_disabled(&h, "Take pictures"));
+    // With no picture the page already has its layout: the place and version controls and a tile that says what it will show.
+    let place_menu = h
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        .rect();
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Current version")
+            .is_some(),
+        "the version control is there"
+    );
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Profile of the picture")
+            .is_some(),
+        "the profile control is there"
+    );
+    let tile = h
+        .get_all_by_label_contains("has been taken yet")
+        .next()
+        .unwrap()
+        .rect();
+    let said = "No picture of Goodsprings in";
+    assert!(
+        h.query_all_by_label_contains(said).count() >= 1,
+        "the tile names the place"
+    );
+    assert!(
+        h.query_all_by_label_contains("Current version").count() >= 2,
+        "the tile names the version"
+    );
+    assert!(
+        tile.top() > place_menu.bottom(),
+        "the tile is under the controls"
+    );
+    assert!(
+        tile.width() > 300.0 && tile.height() > 100.0,
+        "a tile with room, not a line of text"
+    );
     h.get_by_label("Take pictures").click();
     settle(&mut h);
     for _ in 0..100 {
@@ -1291,6 +1327,18 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(h.query_by_label("No pictures yet.").is_none());
+    // The picture takes the place of the tile, and the controls stay where they were.
+    assert_eq!(
+        h.query_all_by_label_contains("has been taken yet").count(),
+        0
+    );
+    let after = h
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        .rect();
+    assert!(
+        (after.top() - place_menu.top()).abs() < 1.0,
+        "the controls did not move"
+    );
     assert!(h.query_all_by_label_contains("1 version pictured").count() >= 1);
     assert!(
         h.query_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
