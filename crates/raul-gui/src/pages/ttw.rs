@@ -1084,7 +1084,7 @@ impl Ttw {
                 selected: false,
             }
             .show(ui, |ui| {
-                ui.label(RichText::new(value).color(t.text.color()));
+                crate::widgets::copyable(ui, RichText::new(value).color(t.text.color()));
             });
         }
         if short {
@@ -1640,8 +1640,11 @@ fn picker_row(
                         ui.label(RichText::new(label).color(t.text.color()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let shown = path_tail(ui, value, ui.available_width() - PATH_GAP);
-                            ui.label(RichText::new(shown).monospace().color(t.muted.color()))
-                                .on_hover_text(value);
+                            crate::widgets::copyable(
+                                ui,
+                                RichText::new(shown).monospace().color(t.muted.color()),
+                            )
+                            .on_hover_text(value);
                         });
                     });
                 } else {

@@ -473,7 +473,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
 fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
     widgets::row_frame(ui, false, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&line.name).color(t.text.color()));
+            crate::widgets::copyable(ui, RichText::new(&line.name).color(t.text.color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 match &line.undo {
                     Some(undo) => {
@@ -490,7 +490,7 @@ fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
                 );
                 if let Some(from) = &line.from {
                     ui.label(RichText::new("→").color(t.muted.color()));
-                    ui.label(RichText::new(from).color(t.muted.color()));
+                    crate::widgets::copyable(ui, RichText::new(from).color(t.muted.color()));
                 }
             });
         });

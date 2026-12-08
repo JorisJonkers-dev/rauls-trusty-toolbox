@@ -2435,6 +2435,7 @@ fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
         egui::Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 38.0), sense);
+    let response = widgets::hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, offered, item.checked, &item.label)
     });
@@ -2624,6 +2625,7 @@ fn nav_entry(
         egui::Id::unique(("nav-entry", page)),
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, title));
     let p = ui.painter();
     if current {
@@ -2728,6 +2730,7 @@ fn top_chip(
         egui::vec2(galley.size().x + 24.0 + 16.0 + 7.0, 36.0),
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, what));
     if response.hovered() || response.has_focus() {
         ui.painter().rect_filled(rect, 10.0, t.raise2.color());
@@ -2778,6 +2781,7 @@ fn shortcuts_button(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
         egui::vec2(label.size().x + 8.0 + 22.0 + 8.0, 26.0),
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, msg::SHORTCUTS));
     let colour = if response.hovered() {
         t.text.color()
@@ -2824,6 +2828,7 @@ fn search_pill(ui: &mut egui::Ui, t: &Tokens) -> egui::Response {
         t.muted.color(),
     );
     let (rect, response) = ui.allocate_exact_size(egui::vec2(240.0, 40.0), egui::Sense::click());
+    let response = widgets::hand(response);
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, msg::SEARCH));
     ui.painter().rect_filled(rect, 20.0, t.bg.color());

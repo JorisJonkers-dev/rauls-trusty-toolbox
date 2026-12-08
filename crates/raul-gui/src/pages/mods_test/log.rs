@@ -216,6 +216,7 @@ fn draw_line(
         id,
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     let label = format!("{} {} {}", level_word(line.level), line.time, line.text);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
     paint_line(ui, t, rect, line, open, response.hovered());
