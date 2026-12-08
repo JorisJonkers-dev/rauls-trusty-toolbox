@@ -2247,14 +2247,11 @@ fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
     };
     let before = ids(&h);
     late.open();
-    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
-    h.run_steps(4);
-    assert!(
+    until(&mut h, "the block", |h| {
         h.query_all_by_label_contains("could not be told apart")
             .next()
-            .is_some(),
-        "the block came"
-    );
+            .is_some()
+    });
     assert!(
         h.get_by_label(BETA_BOX).accesskit_node().is_focused(),
         "the focus stayed on the box when the row moved"
