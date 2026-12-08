@@ -349,13 +349,13 @@ function job(key, dur, done, extra = {}) {
   if (!tickT) tickT = setInterval(tick, 120);
   render();
 }
-function cancelJob(key) { delete J[key]; render(); }
+function cancelJob(key) { const j = J[key]; delete J[key]; j && j.end && j.end(); render(); }
 function tick() {
   const now = Date.now(); let any = false;
   for (const k of Object.keys(J)) {
     const j = J[k]; j.p = Math.min(1, (now - j.start) / j.dur);
     if (j.failAt && j.p >= j.failAt) { delete J[k]; j.fail && j.fail(); continue; }
-    if (j.p >= 1) { delete J[k]; j.done && j.done(); } else any = true;
+    if (j.p >= 1) { delete J[k]; j.done && j.done(); j.end && j.end(); } else any = true;
   }
   if (U.run) any = true;
   if (!any && !Object.keys(J).length) { clearInterval(tickT); tickT = null; }
