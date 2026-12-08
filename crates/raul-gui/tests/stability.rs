@@ -7,7 +7,7 @@
 use raul_testkit as _;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_cli::scene::{BenchEnd, BenchPlace, BenchSummary};
 use raul_core::context::Context;
@@ -17,7 +17,7 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
     BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, FORGET, KNOWN_STABLE,
-    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW, TESTING_NOW,
+    NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW, TESTING_NOW,
 };
 use raul_gui::shell::App;
 use raul_ui_service::benchmark::BenchRunner;
@@ -139,6 +139,16 @@ impl Fixture {
         list("plugins.txt", &["FalloutNV.esm"]);
         list("loadorder.txt", &["FalloutNV.esm"]);
         f
+    }
+
+    /// Writes the Profile's mod list with both mods switched off, as a person who disabled them has it.
+    fn no_mod_on(&self) {
+        let text = format!("{HEADER}-Alpha\r\n-Beta\r\n");
+        write_file(
+            &self.path("storage/instance"),
+            "profiles/Default/modlist.txt",
+            text.as_bytes(),
+        );
     }
 
     fn context(&self) -> Context {
@@ -326,6 +336,53 @@ fn a_start_with_no_instance_says_why_and_runs_nothing() {
         "and gives the reason"
     );
     assert!(sweep.lists.lock().unwrap().is_empty(), "no sweep runs");
+}
+
+#[test]
+fn a_palette_start_with_no_mod_on_says_why_and_runs_nothing() {
+    let f = Fixture::new();
+    f.no_mod_on();
+    let (mut h, sweep) = f.app(Script::Pass);
+    assert!(
+        h.get_all_by_label(RUN_STABILITY)
+            .last()
+            .unwrap()
+            .accesskit_node()
+            .is_disabled(),
+        "Run is off with no mod on"
+    );
+    h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(CANNOT_START).is_some(),
+        "the palette start says the test cannot start"
+    );
+    assert!(
+        h.query_by_label(NO_MOD_HOVER).is_some(),
+        "and gives the reason"
+    );
+    assert!(
+        sweep.lists.lock().unwrap().is_empty(),
+        "an empty setup is not tested"
+    );
+}
+
+#[test]
+fn the_run_button_says_why_it_is_off_when_no_mod_is_on() {
+    let f = Fixture::new();
+    f.no_mod_on();
+    let (mut h, _) = f.app(Script::Pass);
+    let run = h.get_all_by_label(RUN_STABILITY).last().unwrap();
+    assert!(run.accesskit_node().is_disabled(), "Run is off");
+    let at = run.rect().center();
+    h.hover_at(at);
+    for _ in 0..40 {
+        h.run_steps(1);
+        if h.query_by_label(NO_MOD_HOVER).is_some() {
+            return;
+        }
+    }
+    panic!("the hover says no mod is on: {NO_MOD_HOVER}");
 }
 
 #[test]

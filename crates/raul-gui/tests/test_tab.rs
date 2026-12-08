@@ -18,14 +18,17 @@ use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
+use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
-    BENCH_DONE, BENCHMARK_RUNNING, CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES,
-    CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK, RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
+    BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
+    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK,
+    RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
     CANCEL_RUN, COULD_NOT_RUN, CRASHED, KNOWN_NONE, KNOWN_STABLE, LOG_CLEAN, LOG_NONE, MATCHES_NOW,
-    NOT_STABLE, NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STABLE_NOW,
+    NO_MOD_HOVER, NOT_STABLE, NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG,
+    STABLE_NOW,
 };
 use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::shell::App;
@@ -207,6 +210,16 @@ impl Fixture {
         list("plugins.txt", &["FalloutNV.esm"]);
         list("loadorder.txt", &["FalloutNV.esm"]);
         f
+    }
+
+    /// Writes the Profile's mod list with both mods switched off, as a person who disabled them has it.
+    fn no_mod_on(&self) {
+        let text = format!("{HEADER}-Alpha\r\n-Beta\r\n");
+        write_file(
+            &self.path("storage/instance"),
+            "profiles/Default/modlist.txt",
+            text.as_bytes(),
+        );
     }
 
     fn context(&self) -> Context {
@@ -722,6 +735,72 @@ fn a_benchmark_that_cannot_run_says_why_under_the_card() {
         "the card says the run could not start"
     );
     assert!(!is_disabled(&h, RUN_BENCHMARK), "Run is ready again");
+}
+
+#[test]
+fn a_palette_benchmark_with_no_instance_says_why_and_runs_nothing() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[58.0]));
+    open_bench(&mut h);
+    h.state_mut().shell_mut().instance = None;
+    h.state_mut().shell_mut().task = Some(Task::RunBenchmark);
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(COULD_NOT_BENCH).is_some(),
+        "the palette start says the benchmark cannot run"
+    );
+    assert!(
+        h.query_by_label(BENCHMARK_HOVER).is_some(),
+        "and gives the reason"
+    );
+    assert!(h.query_by_label(NO_BENCHMARK).is_some(), "nothing ran");
+}
+
+#[test]
+fn a_palette_benchmark_while_one_runs_says_why_and_starts_no_second() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Hold(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    h.run_steps(6);
+    h.state_mut().shell_mut().task = Some(Task::RunBenchmark);
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(COULD_NOT_BENCH).is_some(),
+        "the palette start says the benchmark cannot run"
+    );
+    assert!(
+        h.query_by_label(BENCHMARK_BUSY_HOVER).is_some(),
+        "and gives the reason"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    assert_eq!(
+        h.query_all_by_label("1 run").count(),
+        1,
+        "the first run still finishes and no second one started"
+    );
+}
+
+#[test]
+fn a_palette_benchmark_with_no_mod_on_says_why_and_runs_nothing() {
+    let f = Fixture::new();
+    f.no_mod_on();
+    let mut h = f.app(Script::Pass, fps(&[58.0]));
+    open_bench(&mut h);
+    assert!(is_disabled(&h, RUN_BENCHMARK), "Run is off with no mod on");
+    h.state_mut().shell_mut().task = Some(Task::RunBenchmark);
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(COULD_NOT_BENCH).is_some(),
+        "the palette start says the benchmark cannot run"
+    );
+    assert!(
+        h.query_by_label(NO_MOD_HOVER).is_some(),
+        "and gives the reason"
+    );
+    assert!(h.query_by_label(NO_BENCHMARK).is_some(), "nothing ran");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
