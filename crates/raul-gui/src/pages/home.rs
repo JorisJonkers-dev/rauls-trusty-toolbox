@@ -1630,6 +1630,10 @@ const SNACKBAR_WIDTH: f32 = 440.0;
 const SNACKBAR_BOTTOM: f32 = 40.0;
 /// The narrowest snackbar that keeps its icon, title, buttons and close on one row.
 const SNACKBAR_ONE_ROW: f32 = 420.0;
+/// Where the shell leaves the width of the toast stack, so the untested snackbar lines up with it.
+pub(crate) fn toast_width_id() -> egui::Id {
+    egui::Id::NULL.with("toast-stack-width")
+}
 /// Where the shell leaves the height of the toast stack for the snackbar to sit above it.
 pub(crate) fn toast_stack_id() -> egui::Id {
     egui::Id::NULL.with("toast-stack-height")
@@ -1647,7 +1651,12 @@ pub(super) fn untested_banner(
     running: Option<f32>,
 ) -> Option<BannerAction> {
     let ctx = ui.ctx().clone();
-    let width = SNACKBAR_WIDTH.min(ctx.content_rect().width() - 32.0);
+    let stack_width = ctx
+        .data(|d| d.get_temp::<f32>(toast_width_id()))
+        .unwrap_or(0.0);
+    let width = SNACKBAR_WIDTH
+        .max(stack_width)
+        .min(ctx.content_rect().width() - 32.0);
     let lift = ctx
         .data(|d| d.get_temp::<f32>(toast_stack_id()))
         .filter(|h| *h > 0.0)
@@ -1696,9 +1705,14 @@ pub(super) fn untested_banner(
                                 },
                             );
                         });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            snack_actions(ui, can_revert, running.is_some(), &mut action);
-                        });
+                        // A row of its own height: a centred layout in an area would take the window's.
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(ui.available_width(), 32.0),
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                snack_actions(ui, can_revert, running.is_some(), &mut action);
+                            },
+                        );
                     } else {
                         ui.horizontal(|ui| {
                             snack_head(ui, t, &title);
@@ -1732,16 +1746,7 @@ fn snack_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
 
 /// The snackbar's close X (not while a test runs); it answers "Not now". Added first in a right-to-left layout.
 fn snack_close(ui: &mut egui::Ui, shown: bool, action: &mut Option<BannerAction>) {
-    if shown
-        && ui
-            .add(
-                egui::Button::new("×")
-                    .frame(false)
-                    .min_size(egui::vec2(32.0, 32.0)),
-            )
-            .on_hover_text("Dismiss")
-            .clicked()
-    {
+    if shown && widgets::snack_close_button(ui).clicked() {
         *action = Some(BannerAction::NotNow);
     }
 }

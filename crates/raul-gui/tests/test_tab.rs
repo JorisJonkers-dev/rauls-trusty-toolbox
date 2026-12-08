@@ -1448,6 +1448,23 @@ fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     assert!(h.query_by_label(NOT_STABLE).is_some());
 }
 
+#[test]
+fn closing_the_untested_snackbar_leaves_a_toast_one_row_tall_not_a_strip() {
+    let f = Fixture::new();
+    let mut h = f.stability(Script::Pass, fps(&[]));
+    open_home(&mut h);
+    let close = h.get_by_label("\u{d7}").rect();
+    assert!(close.width() >= 32.0 && close.height() >= 32.0, "{close:?}");
+    h.get_by_label("\u{d7}").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Not now").is_none(), "the snackbar closed");
+    // Whatever is left at the bottom is as tall as its row, not a strip the height of the window.
+    for n in h.query_all_by_label("\u{d7}") {
+        let r = n.rect();
+        assert!(r.height() <= 60.0, "{r:?}");
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The location pictures.
 

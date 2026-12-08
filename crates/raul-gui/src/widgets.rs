@@ -969,6 +969,25 @@ pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Res
     response
 }
 
+/// The close X of a snackbar: a 32 x 32 point hit target with the demo's `x` icon drawn in it, a disc under the
+/// pointer, named "×" for assistive technology and "Dismiss" on hover.
+pub fn snack_close_button(ui: &mut egui::Ui) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, "\u{d7}"));
+    let p = full_opacity(ui);
+    if response.hovered() {
+        p.rect_filled(rect, 16.0, t.hover.color());
+    }
+    icons::paint(
+        &p,
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        Icon::X,
+        t.text.color(),
+    );
+    response.on_hover_text("Dismiss")
+}
+
 /// The tone a status piece draws in: one of section 2's status colours, or none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {

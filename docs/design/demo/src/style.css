@@ -273,7 +273,7 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .menu .mi.danger{color:var(--err)}
 .menu .sepm{height:1px;background:var(--line);margin:6px 8px}
 .menu .mh{font-size:.74rem;letter-spacing:.08em;font-weight:700;color:var(--muted);padding:8px 12px 4px;text-transform:uppercase}
-.toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:40px;width:440px;z-index:55;display:flex;flex-direction:column;gap:8px}
+.toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:40px;width:max-content;min-width:min(440px,calc(100vw - 32px));max-width:min(720px,calc(100vw - 32px));z-index:55;display:flex;flex-direction:column;gap:8px}
 .toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
 .toast>span:first-child{flex:1;min-width:0}
 .toast .btn{height:32px;flex:none}
