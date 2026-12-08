@@ -28,6 +28,7 @@ pub mod layout;
 pub mod overlays;
 pub mod pages;
 pub mod picker;
+pub mod play_state;
 pub mod shell;
 pub mod stepper;
 pub mod store;
