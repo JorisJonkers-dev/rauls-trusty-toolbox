@@ -100,6 +100,24 @@ fn bundle_unit(bundle: &Path, name: &str) -> Result<Vec<String>, extract::Error>
         .collect())
 }
 
+/// The files the running app bundle's list names that the new unit `files` does not have (ADR-0031): the swap takes
+/// them out, so the bundle holds exactly the new release's files. Nothing for other installs, and nothing when the
+/// running bundle has no readable list (no file is known to be the release's).
+fn retired(layout: &Layout, files: &[String]) -> Vec<String> {
+    let Layout::Bundle { parent, name } = layout else {
+        return Vec::new();
+    };
+    extract::listed(&parent.join(name)).map_or_else(
+        |_| Vec::new(),
+        |old| {
+            old.into_iter()
+                .map(|f| format!("{name}/{f}"))
+                .filter(|f| !files.iter().any(|n| n.eq_ignore_ascii_case(f)))
+                .collect()
+        },
+    )
+}
+
 fn updatable(layout: &Layout) -> Result<&Path, Error> {
     match layout {
         Layout::NotHere(reason) => Err(Error::NotHere(reason.plain())),
@@ -234,9 +252,15 @@ pub fn install(
     let program = layout.program().ok_or(Error::NotHere(
         "This copy of raul cannot be updated from here.",
     ))?;
-    let done = install::install(root, &staged.files, &staged.from, &staged.to, &|| {
-        check(&program, &staged.to)
-    });
+    let retired = retired(layout, &staged.files);
+    let done = install::install_retiring(
+        root,
+        &staged.files,
+        &retired,
+        &staged.from,
+        &staged.to,
+        &|| check(&program, &staged.to),
+    );
     // Whatever happened, the staged update is spent: installed, or taken out again.
     forget(root);
     done.map_err(Error::Install)?;
@@ -569,6 +593,102 @@ mod tests {
         assert_eq!(status(&l).unwrap().previous.as_deref(), Some("1.0.0"));
         rollback(&l).unwrap();
         assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 1");
+    }
+
+    /// [`bundle`] whose version 1 also has `Contents/Resources/old.icns` (listed, gone in version 2) and a file its list
+    /// does not name (not the release's, so never touched).
+    fn bundle_with_a_dropped_file() -> (TempDir, Layout) {
+        let (t, l) = bundle();
+        let plist = b"<plist>1.0.0</plist>";
+        write_file(t.path(), "Raul.app/Contents/Resources/old.icns", b"icon 1");
+        write_file(t.path(), "Raul.app/Contents/unlisted", b"not ours");
+        write_file(
+            t.path(),
+            &format!("Raul.app/{INVENTORY}"),
+            format!(
+                "{}  Contents/MacOS/raul\n{}  Contents/Info.plist\n{}  Contents/Resources/old.icns\n",
+                hash(b"raul 1"),
+                hash(plist),
+                hash(b"icon 1")
+            )
+            .as_bytes(),
+        );
+        (t, l)
+    }
+
+    fn exists(t: &TempDir, name: &str) -> bool {
+        t.path().join(name).exists()
+    }
+
+    #[test]
+    fn a_mac_update_takes_out_the_files_the_new_bundle_dropped_and_a_rollback_brings_them_back() {
+        let (t, l) = bundle_with_a_dropped_file();
+        let s = server(BUNDLE_ASSET, &bundle_archive(b"raul 2", "Raul.app"));
+        download(&s, &l, "v2.0.0", "1.0.0", false).unwrap();
+        install(&l, &|_, _| Ok(())).unwrap();
+        assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 2");
+        assert!(!exists(&t, "Raul.app/Contents/Resources/old.icns"));
+        assert_eq!(read(&t, "Raul.app/Contents/unlisted"), "not ours");
+        // The bundle now holds exactly what the new list names (and the file the release never listed).
+        assert!(extract::check_unit(&t.path().join("Raul.app")).is_err());
+        std::fs::remove_file(t.path().join("Raul.app/Contents/unlisted")).unwrap();
+        extract::check_unit(&t.path().join("Raul.app")).expect("exactly the new release's files");
+        write_file(t.path(), "Raul.app/Contents/unlisted", b"not ours");
+        rollback(&l).unwrap();
+        assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 1");
+        assert_eq!(read(&t, "Raul.app/Contents/Resources/old.icns"), "icon 1");
+        assert_eq!(read(&t, "Raul.app/Contents/unlisted"), "not ours");
+        extract::check_unit(&t.path().join("Raul.app")).unwrap_err();
+    }
+
+    #[test]
+    fn a_mac_update_whose_check_fails_puts_back_every_file_of_the_old_bundle() {
+        let (t, l) = bundle_with_a_dropped_file();
+        let s = server(BUNDLE_ASSET, &bundle_archive(b"raul 2", "Raul.app"));
+        download(&s, &l, "v2.0.0", "1.0.0", false).unwrap();
+        let dropped = t.path().join("Raul.app/Contents/Resources/old.icns");
+        let e = install(&l, &|_, _| {
+            // The check runs while the new bundle is in place, without the dropped file.
+            assert!(!dropped.exists());
+            Err("the new version did not start".to_owned())
+        })
+        .unwrap_err();
+        assert!(
+            matches!(e, Error::Install(install::Error::RolledBack(_))),
+            "{e:?}"
+        );
+        assert_eq!(read(&t, "Raul.app/Contents/MacOS/raul"), "raul 1");
+        assert_eq!(
+            read(&t, "Raul.app/Contents/Info.plist"),
+            "<plist>1.0.0</plist>"
+        );
+        assert_eq!(read(&t, "Raul.app/Contents/Resources/old.icns"), "icon 1");
+        assert_eq!(read(&t, "Raul.app/Contents/unlisted"), "not ours");
+        assert_eq!(status(&l).unwrap().staged, None);
+    }
+
+    #[test]
+    fn only_a_bundle_retires_files_and_only_those_its_own_list_names() {
+        let (t, l) = bundle_with_a_dropped_file();
+        let new = [
+            "Raul.app/Contents/Info.plist",
+            "Raul.app/contents/macos/RAUL",
+            "Raul.app/INSTALLED-FILES.sha256",
+        ]
+        .map(str::to_owned);
+        assert_eq!(retired(&l, &new), ["Raul.app/Contents/Resources/old.icns"]);
+        let folder = Layout::Folder {
+            root: t.path().to_path_buf(),
+            exe: "raul".to_owned(),
+            os: super::super::layout::Os::Linux,
+        };
+        assert_eq!(retired(&folder, &new), Vec::<String>::new());
+        std::fs::remove_file(t.path().join(format!("Raul.app/{INVENTORY}"))).unwrap();
+        assert_eq!(
+            retired(&l, &new),
+            Vec::<String>::new(),
+            "no list: nothing is known to be the release's"
+        );
     }
 
     #[test]
