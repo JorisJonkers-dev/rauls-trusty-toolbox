@@ -11,7 +11,7 @@ use super::{
     COULD_NOT_PICS, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH, PIC_BROKEN, PIC_LOADING,
     PIC_MISSING, PIC_NEW, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_ZOOM_HINT, PICS_BUSY_TOAST,
     PICS_RUNNING, PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
-    TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS,
+    TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS, TAKE_PICTURES_OLDER,
 };
 use crate::icons::Icon;
 use crate::pages::PageCx;
@@ -30,7 +30,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Bytes of decoded pictures the card holds at most; the ones not on screen go first.
 pub const BUDGET: u64 = 96 * 1024 * 1024;
@@ -66,6 +66,8 @@ pub struct Loader {
     tick: u64,
     bytes: u64,
     budget: u64,
+    /// Let the tests hold a listing on its way, so the card is seen while one is in flight.
+    hold: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl std::fmt::Debug for Loader {
@@ -96,6 +98,7 @@ impl Loader {
             tick: 0,
             bytes: 0,
             budget,
+            hold: std::sync::Arc::default(),
         }
     }
 
@@ -108,7 +111,11 @@ impl Loader {
     /// Starts listing the sets of `scene` on a thread.
     fn scan(&self, ctx: &egui::Context, scene: &Path) {
         let (tx, ctx, scene) = (self.tx.clone(), ctx.clone(), scene.to_path_buf());
+        let hold = std::sync::Arc::clone(&self.hold);
         std::thread::spawn(move || {
+            while hold.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
             let sets = list_sets(&scene);
             let _ = tx.send(Msg::Sets(scene, sets));
             ctx.request_repaint();
@@ -230,8 +237,17 @@ pub struct PicturesTab {
     found: HashMap<PathBuf, Vec<PictureSet>>,
     /// The scene folders of the profiles now; the listings are read from these.
     scenes: Vec<PathBuf>,
-    /// Listings on their way.
-    pending: usize,
+    /// The scene folders a listing on its way is of.
+    reading: Vec<PathBuf>,
+    /// What each listing on its way was asked for: the folder and the frame that asked. A listing that comes back is
+    /// kept only when the folder still wants one asked for in a frame not older than the answer.
+    asked: Vec<(PathBuf, u64)>,
+    /// Counts the frames, so a listing asked for by a frame is told from one asked for by another.
+    frame: u64,
+    /// The frame the request for the folders stands from: a listing asked for before it does not answer it.
+    stale_at: u64,
+    /// The folders a listing asked for since the request has answered: the request is met once every folder is here.
+    fresh: Vec<PathBuf>,
     /// The sets must be listed again.
     stale: bool,
     /// Notices when the card is shown again: its folders are read then, not on a timer.
@@ -264,10 +280,26 @@ fn set_name(set: &PictureSet) -> String {
     format!("{} · {}", short_date(set.taken_at), set.variant)
 }
 
-/// The profile a press in a frame asks a run for: the frame's own, which the pickers above it may have set to a set of a
-/// profile other than the active one.
-fn asked_profile(entry: &Listed, clicked: bool) -> Option<String> {
-    clicked.then(|| entry.profile.clone())
+/// What a press in a frame asks a run for: the frame's own Profile, which the pickers above it may have set to a set of a
+/// Profile other than the active one, and only while the frame shows the set the Profile is on now, because the engine
+/// takes the pictures of the Profile as it is, not of a version it was.
+fn asked(entry: &Listed, newest: bool, clicked: bool) -> Option<String> {
+    (clicked && newest).then(|| entry.profile.clone())
+}
+
+/// Whether `entry` is the set of its Profile the engine would take again: the newest of that Profile, since a run writes
+/// the Profile as it is now.
+fn is_newest(entry: &Listed, listed: &[Listed]) -> bool {
+    listed
+        .iter()
+        .filter(|l| l.profile == entry.profile)
+        .max_by(|a, b| {
+            a.set
+                .taken_at
+                .cmp(&b.set.taken_at)
+                .then_with(|| a.set.id.cmp(&b.set.id))
+        })
+        .is_some_and(|newest| newest.key == entry.key)
 }
 
 /// The size of a picture of `aspect` (height over width) in a frame `width` wide and `room` high at most: it keeps its
@@ -282,6 +314,21 @@ impl PicturesTab {
     /// Whether a run that takes pictures is going.
     pub fn busy(&self) -> bool {
         self.job.is_some()
+    }
+
+    /// Holds the card's listings on their way while the returned switch is set, so the window's tests can see the card
+    /// with a folder it is still reading.
+    #[doc(hidden)]
+    pub fn hold_listings(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        std::sync::Arc::clone(&self.loader.hold)
+    }
+
+    /// Holds the listings before the card's first frame, so a test can set up a listing that is already on its way when
+    /// the card opens. Returns the switch that lets the listings go.
+    #[doc(hidden)]
+    pub fn hold_listings_from_start(&mut self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        self.loader.hold = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        std::sync::Arc::clone(&self.loader.hold)
     }
 
     /// Every set of the profiles, oldest first; with no data folder there are none.
@@ -313,48 +360,78 @@ impl PicturesTab {
         all
     }
 
+    /// How many sets were read, for the tests that wait for the folders to be read.
+    #[cfg(test)]
+    fn findings(&self) -> usize {
+        self.found.values().map(Vec::len).sum()
+    }
+
+    /// Asks for the folders to be read again: the request stands from this frame, so a listing already on its way does
+    /// not answer it.
+    fn ask(&mut self) {
+        self.stale = true;
+        self.stale_at = self.frame;
+        self.fresh.clear();
+    }
+
     /// Takes the listings that came back, and starts new ones when the profiles' folders changed, were never read, or
-    /// the card is shown again. Nothing is polled: the folders are not walked while the page sits open.
+    /// the card is shown again. The folders are not walked on a timer: while the page sits open, nothing is read until
+    /// something asks for it.
     fn sync(&mut self, ui: &egui::Ui, data: Option<&Path>, profiles: &[String]) {
+        self.frame += 1;
         let scenes: Vec<PathBuf> = data.map_or_else(Vec::new, |d| {
             profiles.iter().map(|p| scene_folder(d, p)).collect()
         });
         if self.scenes != scenes {
             self.found.retain(|scene, _| scenes.contains(scene));
             self.scenes = scenes;
-            self.stale = true;
+            self.ask();
         }
         for (scene, sets) in self.loader.pump(ui.ctx()) {
-            self.pending = self.pending.saturating_sub(1);
-            if self.scenes.contains(&scene) {
+            let Some(at) = self.reading.iter().position(|reading| *reading == scene) else {
+                // A listing nobody waits for: the folder was dropped while it was on its way.
+                continue;
+            };
+            let asked = self.asked.remove(at).1;
+            self.reading.remove(at);
+            // A listing asked for before the folders changed may be missing what the request is about: the request
+            // stands, and the folder is asked for again once this answer is out of the way.
+            if self.scenes.contains(&scene) && asked >= self.stale_at {
+                if !self.fresh.contains(&scene) {
+                    self.fresh.push(scene.clone());
+                }
                 self.found.insert(scene, sets);
             }
         }
-        if !self.scenes.is_empty() && self.pending == 0 && self.stale {
+        if !self.scenes.is_empty() && self.stale {
+            // The request is met once every folder has a listing asked for after it. A folder with no listing on its way
+            // is asked now; one whose listing on its way is older than the request is asked again when that one is back.
             for scene in &self.scenes {
+                if self.fresh.contains(scene) || self.reading.contains(scene) {
+                    continue;
+                }
                 self.loader.scan(ui.ctx(), scene);
-                self.pending += 1;
+                self.reading.push(scene.clone());
+                self.asked.push((scene.clone(), self.frame));
             }
-            self.stale = false;
+            self.stale = !self.scenes.iter().all(|scene| self.fresh.contains(scene));
         }
     }
 
     /// Follows the run that takes pictures: the card knows when it ends, whichever page is open.
-    pub fn follow(&mut self, ctx: Option<&egui::Context>, cx: &mut PageCx<'_>) {
+    pub fn follow(&mut self, cx: &mut PageCx<'_>) {
         let Some(id) = self.job else {
             return;
         };
         if !cx.jobs.is_over(id) {
-            if let Some(ctx) = ctx {
-                ctx.request_repaint_after(Duration::from_millis(500));
-            }
+            // The run brings the frames its progress needs: while it goes, nothing here asks for another.
             return;
         }
         self.job = None;
         self.started = None;
         if std::mem::take(&mut self.stopping) {
             self.taken_for = None;
-            self.stale = true;
+            self.ask();
             return;
         }
         let done = cx
@@ -369,7 +446,7 @@ impl PicturesTab {
                 .take()
                 .unwrap_or_else(|| cx.shell.active_profile.clone());
             cx.shell.toast(PIC_NEW.replace("{name}", &name));
-            self.stale = true;
+            self.ask();
             self.error = None;
             // The new set is the one to look at, against the one that was newest.
             self.state.a = self.state.b.take();
@@ -388,14 +465,15 @@ impl PicturesTab {
         self.taken_for = None;
     }
 
-    /// Starts the run that takes pictures of `profile` at `instance`. A press that starts nothing says why.
+    /// Starts the run that takes pictures of `profile` at `instance`, or says why it did not: a press that starts
+    /// nothing says why.
     fn take(&mut self, ui: &egui::Ui, cx: &mut PageCx<'_>, profile: &str, instance: &str) {
         if self.job.is_some() {
-            cx.shell.toast(PICS_BUSY_TOAST);
+            self.refused(cx, PICS_BUSY_TOAST);
             return;
         }
         let Some(data) = cx.jobs.data_folder() else {
-            cx.shell.toast(NO_DATA_FOLDER);
+            self.refused(cx, NO_DATA_FOLDER);
             return;
         };
         let out = new_run_folder(&scene_folder(&data, profile), now_secs());
@@ -413,8 +491,18 @@ impl PicturesTab {
                 self.error = None;
                 ui.ctx().request_repaint();
             }
-            Err(e) => self.error = Some(refused_reason(&e).to_owned()),
+            Err(e) => self.refused(cx, refused_reason(&e)),
         }
+    }
+
+    /// Says why a press that takes pictures started no run, and nothing else: the button that was pressed was offered by
+    /// the page, so no reason the page has already said on it belongs in a second line. The next frame shows the words.
+    fn refused(&mut self, cx: &mut PageCx<'_>, why: &str) {
+        self.error = Some(why.to_owned());
+        cx.repaint
+            .clone()
+            .as_ref()
+            .inspect(|ctx| ctx.request_repaint());
     }
 
     /// Cancel: the job ends at its next safe point.
@@ -467,7 +555,7 @@ impl PicturesTab {
         let instance = cx.shell.instance.clone();
         // Shown again after another page: the folders may have changed while the card was away.
         if self.visits.returned(ui.ctx()) {
-            self.stale = true;
+            self.ask();
         }
         self.sync(ui, data.as_deref(), &profiles);
         let listed = self.listed(data.as_deref(), &profiles);
@@ -477,8 +565,12 @@ impl PicturesTab {
         self.state.settle(&places, &keys);
         if let Some(why) = self.error.clone() {
             widgets::row_frame(ui, false, |ui| {
-                widgets::status_text(ui, Tone::Err, COULD_NOT_PICS);
-                ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
+                // A press refused because a run is already going says that, once: the headline says the rest.
+                let brief = why == PICS_BUSY_TOAST;
+                widgets::status_text(ui, Tone::Err, if brief { &why } else { COULD_NOT_PICS });
+                if !brief {
+                    ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
+                }
             });
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
         }
@@ -636,7 +728,7 @@ impl PicturesTab {
     }
 
     /// One picture with its caption (the letter, the profile and the version) above it; returns the frame's profile when
-    /// it asked for a run to take the picture it lacks.
+    /// it asked for a run to take the picture it lacks, and only while the frame shows the set the Profile is on now.
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     fn one(
         &mut self,
@@ -783,14 +875,22 @@ impl PicturesTab {
             );
             if can_take {
                 inner.add_space(8.0);
-                let clicked = widgets::button_icon(
-                    &mut inner,
-                    ButtonKind::Ghost,
-                    Some(Icon::Camera),
-                    TAKE_PICTURES_OF_THIS,
-                )
-                .clicked();
-                take = asked_profile(entry, clicked);
+                // The Profile as it is now is what a run photographs: an older version cannot be asked for, so the
+                // button is drawn dimmed and says why.
+                let newest = is_newest(entry, listed);
+                let button = inner.add_enabled_ui(newest, |ui| {
+                    widgets::button_icon(
+                        ui,
+                        ButtonKind::Ghost,
+                        Some(Icon::Camera),
+                        TAKE_PICTURES_OF_THIS,
+                    )
+                });
+                let clicked = button.inner.clicked();
+                // The hover belongs to the dimmed button itself: the card around it is enabled, so a hover on the
+                // card would never show.
+                button.response.on_disabled_hover_text(TAKE_PICTURES_OLDER);
+                take = asked(entry, newest, clicked);
             }
         }
         if response.has_focus() {
@@ -892,6 +992,8 @@ fn now_secs() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use std::time::Duration;
 
     #[test]
     fn a_place_id_reads_as_words() {
@@ -914,21 +1016,80 @@ mod tests {
         })
     }
 
+    /// A window of `PictureRunner` and the `Exec` behind it whose every command lands in `calls`, counted by [`Tally`].
+    #[derive(Default)]
+    struct Tally {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl raul_ui_service::Exec for Tally {
+        fn run(&self, args: &[String]) -> Result<raul_ui_service::Output, String> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            Ok(raul_ui_service::Output {
+                code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+    }
+
     #[test]
-    fn a_frame_takes_pictures_for_the_profile_it_shows() {
-        let entry = Listed {
-            key: "Other/x".into(),
-            profile: "Other".into(),
+    fn a_press_that_starts_no_run_says_why() {
+        let tally = Arc::new(Tally::default());
+        // A window with nowhere to keep pictures: the press has nothing to write to, and does not just do nothing.
+        let mut jobs = crate::jobs::Jobs::new(tally);
+        let tokens = crate::theme::DARK;
+        let mut shell = crate::pages::ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let ctx = egui::Context::default();
+        let mut tab = PicturesTab::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut cx = crate::pages::PageCx {
+                tokens: &tokens,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: Some(ctx.clone()),
+            };
+            tab.take(ui, &mut cx, "Default", "/an/instance");
+        });
+        output.textures_delta.clear();
+        assert_eq!(
+            tab.error.as_deref(),
+            Some(NO_DATA_FOLDER),
+            "a press that starts nothing says why"
+        );
+    }
+
+    fn listed(key: &str, profile: &str, taken_at: u64) -> Listed {
+        Listed {
+            key: key.into(),
+            profile: profile.into(),
             set: PictureSet {
-                id: "x".into(),
-                taken_at: 0,
-                variant: "Default".into(),
+                id: key.into(),
+                taken_at,
+                variant: "profile".into(),
                 folder: PathBuf::new(),
                 places: vec![],
             },
-        };
-        assert_eq!(asked_profile(&entry, true), Some("Other".to_owned()));
-        assert_eq!(asked_profile(&entry, false), None);
+        }
+    }
+
+    #[test]
+    fn a_frame_takes_pictures_for_the_profile_it_shows_and_only_of_its_newest_set() {
+        let older = listed("Other/x", "Other", 1);
+        let newest = listed("Other/y", "Other", 2);
+        let all = vec![older.clone(), newest.clone()];
+        assert_eq!(asked(&newest, true, true), Some("Other".to_owned()));
+        assert_eq!(asked(&newest, true, false), None);
+        // An older version of the Profile: the engine photographs the Profile as it is now, so this asks for nothing.
+        assert_eq!(asked(&older, false, true), None);
+        assert!(is_newest(&newest, &all));
+        assert!(!is_newest(&older, &all));
+        // Each Profile has a newest of its own.
+        let default = listed("Default/z", "Default", 0);
+        let both = vec![default.clone(), older.clone(), newest.clone()];
+        assert!(is_newest(&default, &both), "Default's newest is its own");
     }
 
     #[test]
@@ -1031,5 +1192,64 @@ mod tests {
         let (from, sets) = found.into_iter().next().expect("the listing came back");
         assert_eq!(from, scene);
         assert_eq!(sets.len(), 1);
+    }
+
+    /// Runs a frame of the card with the folders `data` names, and only that one frame.
+    fn frame(tab: &mut PicturesTab, ctx: &egui::Context, data: &Path) {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            tab.sync(ui, Some(data), &["Default".to_owned()]);
+        });
+        output.textures_delta.clear();
+    }
+
+    /// Runs the card's frames until `done`, or gives up at a deadline rather than after a count of frames: a listing
+    /// comes back from a thread when the machine gets to it.
+    fn frames_until(
+        tab: &mut PicturesTab,
+        ctx: &egui::Context,
+        data: &Path,
+        done: &dyn Fn(&PicturesTab) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done(tab) {
+            assert!(Instant::now() < deadline, "the listings did not come back");
+            frame(tab, ctx, data);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_run_that_ends_while_a_listing_is_on_its_way_is_asked_for_again_after_it() {
+        let dir = nvmod_testkit::TempDir::new("pictures-rescan");
+        let ctx = egui::Context::default();
+        let data = dir.path();
+        let scene = data.join("scene").join("Default");
+        std::fs::create_dir_all(&scene).unwrap();
+        let profiles = vec!["Default".to_owned()];
+        // The folders were read, and the listing of the one Profile is on its way.
+        let mut tab = PicturesTab::default();
+        frame(&mut tab, &ctx, data);
+        assert_eq!(tab.reading, vec![scene.clone()], "the first listing");
+        // A frame goes by with that listing on its way, before the run ends: the run is newer than the request.
+        frame(&mut tab, &ctx, data);
+        // The run ends before that listing comes back, and the new set is there to be read.
+        let folder = scene
+            .join("2024-11-28T100000Z")
+            .join("profile")
+            .join("pictures");
+        std::fs::create_dir_all(&folder).unwrap();
+        png(&folder, "novac.png", 4, 4);
+        tab.ask();
+        frames_until(&mut tab, &ctx, data, &|tab| tab.findings() > 0);
+        // The listing asked for before the run ended came back without the set and was not taken: the folders were
+        // read again, and that listing is the one the card shows.
+        let found = tab.listed(Some(data), &profiles);
+        assert_eq!(found.len(), 1, "the set the run wrote is listed");
+        assert_eq!(found[0].set.places, vec!["novac".to_owned()]);
+        assert_eq!(
+            tab.findings(),
+            1,
+            "one set was read, once the folders were asked for again"
+        );
     }
 }
