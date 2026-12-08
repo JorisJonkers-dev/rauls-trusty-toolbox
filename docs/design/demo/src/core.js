@@ -221,7 +221,7 @@ function fresh() {
 let S = null;
 
 /* transient UI state */
-const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];

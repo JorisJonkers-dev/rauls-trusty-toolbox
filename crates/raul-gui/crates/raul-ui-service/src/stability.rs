@@ -48,7 +48,7 @@ impl StabilityRequest {
 /// A warning or an error the engine logged during the run, for the log of the Stability tests page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineEntry {
-    /// Seconds into the run.
+    /// When the engine logged it: Unix seconds (UTC), the same clock as every other line of the log; 0 when unknown.
     pub at_secs: u64,
     /// An error; otherwise a warning.
     pub error: bool,
@@ -62,7 +62,7 @@ pub struct EngineEntry {
 /// One place of the run, the line the log keeps for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaceEntry {
-    /// Seconds into the run when the engine went to the place.
+    /// When the engine went to the place: Unix seconds (UTC); 0 when unknown.
     pub at_secs: u64,
     /// Its name.
     pub name: String,
@@ -97,6 +97,9 @@ pub struct StabilityResult {
     /// A line for each place the engine went to, in order.
     #[serde(default)]
     pub places_log: Vec<PlaceEntry>,
+    /// The folder of each sweep of the run, with the engine's logs of every start, for Export log.
+    #[serde(default)]
+    pub out_dirs: Vec<String>,
 }
 
 /// The result a finished job printed, if it printed one.
@@ -183,8 +186,8 @@ fn run(
     let mut hitches = 0u32;
     let mut engine_log: Vec<EngineEntry> = Vec::new();
     let mut places_log: Vec<PlaceEntry> = Vec::new();
+    let mut out_dirs: Vec<String> = Vec::new();
     for list in request.lists() {
-        let list_began = started.elapsed().as_secs();
         let size = list.places().len();
         let before = done;
         let ended = runner.sweep(list, stop, &mut |at: &SweepWhere| {
@@ -208,15 +211,18 @@ fn run(
             }
             Ok(end) => {
                 hitches += end.hitches;
+                if !end.out.as_os_str().is_empty() {
+                    out_dirs.push(end.out.to_string_lossy().into_owned());
+                }
                 failed.extend(end.failed);
                 engine_log.extend(end.engine_log.into_iter().map(|l| EngineEntry {
-                    at_secs: list_began + l.at_secs,
+                    at_secs: l.at_secs,
                     error: l.error,
                     text: l.text,
                     place: l.place,
                 }));
                 places_log.extend(end.places_log.into_iter().map(|p| PlaceEntry {
-                    at_secs: list_began + p.at_secs,
+                    at_secs: p.at_secs,
                     name: p.name,
                     load_ms: p.load_secs.map(millis),
                     hitches: p.hitches,
@@ -250,6 +256,7 @@ fn run(
         minutes: u32::try_from((secs + 30) / 60).unwrap_or(u32::MAX),
         engine_log,
         places_log,
+        out_dirs,
     };
     let code = u8::from(!result.passed);
     events.say(

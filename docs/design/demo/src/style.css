@@ -199,6 +199,13 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .logbox{background:var(--sunk);border-radius:12px;padding:6px 4px;max-height:260px;overflow:auto}
 .logl{display:flex;gap:10px;align-items:flex-start;padding:6px 10px;border-radius:8px;font-size:.86rem;width:100%;text-align:left}
 .logl:hover{background:var(--raise)}
+.logbox.big{max-height:70vh}
+.logbox,.logbox *{user-select:text;-webkit-user-select:text;cursor:text}
+.logt{padding:3px 10px;font-size:.86rem}
+.logt .tm,.logt .lv{font-family:var(--mono);color:var(--muted);margin-right:10px;display:inline-block}
+.logt .lv{min-width:7ch}
+.logt.warn .lv{color:var(--warn)}.logt.err .lv{color:var(--err)}
+.logt .logd{padding:0 0 0 20px}
 .logl .tm{font-family:var(--mono);color:var(--muted);flex:none}
 .logd{padding:4px 10px 10px 34px;color:var(--muted);font-size:.86rem}
 .pics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}

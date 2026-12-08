@@ -21,6 +21,8 @@ A.filt = a => { U.filt = a; render(); };
 A.lfilt = a => { U.lfilt = a; render(); };
 A.clearFilt = () => { U.q = ''; U.filt = 'all'; render(); };
 A.logF = a => { U.logF = a; render(); };
+A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and the engine logs of every start, with keys and tokens hidden'); render(); };
+A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
 A.zoom = a => { zoomAt(+a, 0.5, 0.5); };
@@ -336,6 +338,7 @@ document.addEventListener('click', ev => {
   run(el.dataset.act, el.dataset.arg, el, ev);
 });
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.in && el.tagName !== 'SELECT') { if (IN[el.dataset.in]) IN[el.dataset.in](el.value, el); else { U[el.dataset.in] = el.value; render(); } } });
+IN.logRun = v => { U.logRun = v; render(); };
 document.addEventListener('change', ev => { const el = ev.target; if (el.tagName === 'SELECT' && el.dataset.in && IN[el.dataset.in]) IN[el.dataset.in](el.value, el); });
 IN.palQ = v => { if (!U.pal) return; U.pal.q = v; U.pal.i = 0; render(); };
 IN.q = v => { U.q = v; render(); };

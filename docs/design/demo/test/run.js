@@ -108,7 +108,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('nav', 'pics')); await click(act('picsGo', '')).catch(() => {}); await shot('side-by-side');
   await click(act('picMenu', 'B:v')); await shot('side-by-side-version-menu'); await pg.keyboard.press('Escape');
   await click(act('zoom', '4')); await shot('side-by-side-zoom'); await click(act('zoom', '1'));
-  await click(act('nav', 'stab')); await click(act('sec', 'fulllog')); await click(act('logF', 'warn')); await shot('stability-log');
+  await click(act('nav', 'stab')); await click(act('logF', 'warn')); await shot('stability-log');
   // stability fail path
   await click(act('nav', 'mods')); await openGroupOf('nvtf'); await click(act('modToggle', 'nvtf')); await click(act('nav', 'stab'));
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'stab')); await pg.keyboard.press('Control+Shift+D');
