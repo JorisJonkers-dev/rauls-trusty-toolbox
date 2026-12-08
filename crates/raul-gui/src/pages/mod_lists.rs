@@ -898,7 +898,19 @@ impl ModLists {
             .filter(|m| !m.separator && !m.foreign)
             .map(|m| (m.name, m.enabled))
             .collect();
-        self.rebuild();
+    }
+
+    /// Builds the rows again once what the reads of the open list brought is all in. The plan, the preview and the
+    /// Mods of the Profile are read apart and answer one by one; rows built from a new plan and the old preview
+    /// would show a state that was never true (a mod back under "To download", then ready), so the rows stay as they
+    /// were until the last answer is in.
+    fn rebuild_after_reads(&mut self) {
+        let reading = [Job::Plan, Job::Preview, Job::Mods, Job::Enabled]
+            .into_iter()
+            .any(|j| self.pending.has(j));
+        if !reading || self.rows.is_empty() {
+            self.rebuild();
+        }
     }
 
     fn start_show(&mut self, cx: &mut PageCx<'_>) {
@@ -913,6 +925,7 @@ impl ModLists {
 
     #[allow(clippy::too_many_lines)] // one arm for each job the page starts
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
+        let mut reread = false;
         for (job, result) in self.pending.finished(cx.jobs) {
             match job {
                 Job::Lists => match read(&result, model::parse_lists) {
@@ -958,7 +971,7 @@ impl ModLists {
                 Job::Plan => match read(&result, model::parse_plan) {
                     Ok(plan) => {
                         self.state.plan = Some(plan);
-                        self.rebuild();
+                        reread = true;
                     }
                     Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                 },
@@ -966,19 +979,23 @@ impl ModLists {
                     Ok(preview) => {
                         self.stopped_at(&preview);
                         self.state.preview = Some(preview);
-                        self.rebuild();
+                        reread = true;
                     }
                     Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                 },
                 Job::Install => self.installed(cx, &result),
                 Job::Watch => self.watched(cx, &result),
                 Job::Mods => match read(&result, mods::parse_list) {
-                    Ok((_, mods)) => self.take_enabled(mods),
+                    Ok((_, mods)) => {
+                        self.take_enabled(mods);
+                        reread = true;
+                    }
                     Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                 },
                 Job::Enabled => {
                     if let Ok((_, mods)) = read(&result, mods::parse_list) {
                         self.take_enabled(mods);
+                        reread = true;
                     }
                 }
                 Job::Order => {
@@ -1062,12 +1079,16 @@ impl ModLists {
                 Job::Download => self.downloaded(cx, &result),
             }
         }
+        if reread {
+            self.rebuild_after_reads();
+        }
         self.start_show(cx);
     }
 
     /// Takes in the end of a download. One that was cancelled is no failure: it stopped.
     fn downloaded(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
         let was = std::mem::take(&mut self.download);
+        self.problem = None;
         let ended = result
             .as_ref()
             .ok()
@@ -1454,7 +1475,8 @@ impl ModLists {
             return;
         };
         let command = download_missing(&id, &instance, Self::profile(cx).as_deref().unwrap_or(""));
-        self.problem = None;
+        // A problem card from before stays until this run ends (`downloaded` replaces it): taking it away on the
+        // click moved every row up by its height and the page seemed to blink.
         match start(cx, &command) {
             Ok(job) => {
                 self.pending.add(Job::Download, job);
@@ -4498,6 +4520,116 @@ mod tests {
         h.get_by_label(ML_CLOSE).click();
         h.run_steps(3);
         assert!(h.query_by_label("1 file downloaded and checked").is_none());
+    }
+
+    #[test]
+    fn pressing_download_never_empties_the_list_on_any_frame() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            2,
+            r#""in_place":["a.7z"],"failed":[],"by_hand":[],"stopped":null"#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        let rows =
+            |h: &Harness<'_, _>| ["Alpha", "Beta", "Gamma"].map(|n| h.query_by_label(n).is_some());
+        assert_eq!(rows(&h), [true, true, true]);
+        h.get_by_label("Download 2 mods").click();
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            h.step();
+            seen.push(rows(&h));
+            if h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_millis(20))
+            {
+                h.step();
+                seen.push(rows(&h));
+            }
+        }
+        settle(&mut h);
+        seen.push(rows(&h));
+        assert!(
+            seen.iter().all(|r| *r == [true, true, true]),
+            "the list vanished on a frame: {seen:?}"
+        );
+        assert!(h.query_by_label("1 file downloaded and checked").is_some());
+    }
+
+    #[test]
+    fn the_list_stays_while_the_download_runs_and_when_it_ends() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            2,
+            r#""in_place":["a.7z"],"failed":[],"by_hand":[],"stopped":null"#,
+        );
+        let gate = Arc::new(Gate::default());
+        *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        let rows = |h: &Harness<'_, _>| ["Alpha", "Beta"].map(|n| h.query_by_label(n).is_some());
+        h.get_by_label("Download 2 mods").click();
+        let mut seen = Vec::new();
+        for _ in 0..10 {
+            h.step();
+            seen.push(rows(&h));
+        }
+        gate.release();
+        for _ in 0..40 {
+            h.step();
+            seen.push(rows(&h));
+            let _ = h
+                .state_mut()
+                .wait_for_jobs(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            seen.iter().all(|r| *r == [true, true]),
+            "the list vanished on a frame: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn the_click_on_download_draws_one_pass_and_keeps_the_rows_where_they_were() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let gate = Arc::new(Gate::default());
+        *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        let at = |h: &Harness<'_, _>| h.get_by_label("Alpha").rect();
+        let before = at(&h);
+        let names = |h: &Harness<'_, _>| -> Vec<String> {
+            h.root()
+                .children_recursive()
+                .filter_map(|n| n.accesskit_node().label())
+                .collect()
+        };
+        let labels_before = names(&h);
+        h.get_by_label("Download 2 mods").click();
+        let mut log = Vec::new();
+        for _ in 0..6 {
+            let passes = h.ctx.cumulative_pass_nr();
+            let frames = h.ctx.cumulative_frame_nr();
+            h.step();
+            let used = h.ctx.cumulative_pass_nr() - passes;
+            let frames = h.ctx.cumulative_frame_nr() - frames;
+            log.push((used, frames, h.query_by_label("Alpha").map(|n| n.rect())));
+        }
+        gate.release();
+        for (used, frames, rect) in &log {
+            assert_eq!(used, frames, "a frame needed a second pass: {log:?}");
+            assert!(rect.is_some(), "the row was not drawn: {log:?}");
+        }
+        let after = names(&h);
+        assert!(
+            labels_before
+                .iter()
+                .all(|l| l == "Download 2 mods" || after.contains(l)),
+            "something left the page at the click: {labels_before:?} -> {after:?}"
+        );
+        assert!(
+            log.iter()
+                .all(|(_, _, r)| r.is_some_and(|r| r.top() >= before.top())),
+            "the rows moved up at the click: {before:?} {log:?}"
+        );
     }
 
     #[test]
