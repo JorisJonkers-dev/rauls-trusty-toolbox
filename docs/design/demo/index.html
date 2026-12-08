@@ -1026,7 +1026,11 @@ function scene(place, o) {
 
 /* benchmark history: average line, 1% low dashed, change markers between runs */
 function benchChart(p) {
-  const runs = p.bench.slice(-8); if (runs.length < 2) return `<div class="empty">Run the benchmark twice to see a history.</div>`;
+  const runs = p.bench.slice(-8);
+  if (!runs.length) { const W = 680, H = 200, L = 34, R = 24, T = 18, B = 42; let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark history for ${esc(p.name)}: empty, run a benchmark to fill this in">`;
+    for (let i = 0; i < 4; i++) { const yy = T + i * (H - T - B) / 3; s += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`; }
+    return s + `<text x="${W / 2}" y="${(T + H - B) / 2 + 4}" text-anchor="middle">Run a benchmark to fill this in.</text></svg>`; }
+  if (runs.length < 2) return `<div class="empty">Run the benchmark twice to see a history.</div>`;
   const W = 680, H = 200, L = 34, R = 24, T = 18, B = 42;
   const vals = runs.flatMap(r => [r.avg, r.low]); const lo = Math.floor((Math.min(...vals) - 6) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 6) / 10) * 10;
   const x = i => L + i * (W - L - R) / (runs.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
@@ -1322,7 +1326,7 @@ function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
   const noMod = !p.mods.some(m => m.on), noModWhy = 'No mod is on, so there is nothing to test.';
   const last = p.bench[p.bench.length - 1], prev = p.bench[p.bench.length - 2];
-  const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="empty">No benchmark for ${esc(p.name)} yet.</div>`;
+  const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv">–</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">–</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">–</div><div class="sl">p99 – ms</div></div><div class="stile"><div class="sl">First run</div><div class="sv">–</div></div></div>`;
   const benchRun = jb ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Running the benchmark route</b><span class="muted">${['Loading Goodsprings', 'Walking to Primm', 'Crossing the Strip', 'Back to the start'][Math.min(3, Math.floor(jb.p * 4))]} · ${Math.round(55 + Math.sin(jb.p * 20) * 9)} fps</span></div>${pbar(jb.p)}</div>` : '';
   const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '', dis: noMod, title: noMod ? noModWhy : undefined }))}${benchRun || tiles}
     <div style="margin-top:12px">${benchChart(p)}</div><div class="bar" style="margin:8px 0 0">${tag('Average fps', 'acc')}${tag('1 % low, dashed')}${p.events.length ? tag('Changes to the setup', 'info', 'mods') : ''}${p.bench.some(b => b.ex) ? tag('Includes example runs') : ''}</div>
