@@ -2713,11 +2713,11 @@ impl Setup {
                     press.replace = Some(false);
                 }
                 press.save = nexus_buttons(ui, busy, self.nexus.draft.is_empty());
-                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                    .password(true)
-                    .hint_text(NEXUS_PASTE)
-                    .desired_width(ui.available_width());
-                let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
+                let response = widgets::TextField::new(&mut self.nexus.draft.0, NEXUS_PASTE)
+                    .password()
+                    .enabled(!busy)
+                    .show(ui)
+                    .accessible_name(NEXUS_LABEL);
                 press.enter =
                     response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             } else {

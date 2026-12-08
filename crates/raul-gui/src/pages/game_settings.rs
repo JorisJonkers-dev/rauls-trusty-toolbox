@@ -517,11 +517,10 @@ impl GameSettings {
                         ini_column(ui, section, wide.then_some(INI_SECTION_WIDTH));
                         let name = RichText::new(key).monospace().color(t.text.color());
                         ini_column(ui, name, wide.then_some(INI_KEY_WIDTH));
-                        let field = ui.add(
-                            egui::TextEdit::singleline(&mut text)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(INI_FIELD_WIDTH.min(ui.max_rect().width())),
-                        );
+                        let field = crate::widgets::TextField::new(&mut text, "")
+                            .monospace()
+                            .width(INI_FIELD_WIDTH.min(ui.max_rect().width()))
+                            .show(ui);
                         field.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::TextInput, true, line.key)
                         });
@@ -1152,7 +1151,9 @@ fn frame_cap_control(
         } else {
             page.cap_text.clone()
         };
-        let field = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(84.0));
+        let field = crate::widgets::TextField::new(&mut typed, "")
+            .width(84.0)
+            .show(ui);
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, CAP_FIELD));
         if field.changed() {
             page.cap_text.clone_from(&typed);

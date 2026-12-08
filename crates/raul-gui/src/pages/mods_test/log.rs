@@ -90,7 +90,7 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
         let preview: Vec<LogLine> = state.preview().into_iter().cloned().collect();
         if preview.is_empty() {
-            ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
+            widgets::card_text(ui, RichText::new(LOG_NONE).color(t.muted.color()));
         }
         for line in &preview {
             line_row(ui, t, line, false, false);

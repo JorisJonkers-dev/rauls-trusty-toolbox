@@ -937,7 +937,7 @@ impl Versions {
         match &self.state.update {
             Update::Idle | Update::Checking | Update::Checked { .. } => {}
             Update::Failed(why) if why == WAITING.what => {
-                widgets::card(ui, |ui| note(ui, &t, WAITING_NOTE));
+                widgets::card(ui, |ui| card_note(ui, &t, WAITING_NOTE));
             }
             Update::Failed(why) => {
                 widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
@@ -1143,7 +1143,7 @@ impl Versions {
             }
             if version.is_none() {
                 match &self.state.shipped {
-                    Fetch::Failed(why) if why == WAITING.what => note(ui, &t, WAITING_NOTE),
+                    Fetch::Failed(why) if why == WAITING.what => card_note(ui, &t, WAITING_NOTE),
                     Fetch::Failed(why) => error_block(ui, &t, &VERSION_UNREADABLE, Some(why)),
                     Fetch::Idle | Fetch::Loading => {
                         waiting(ui, &t, UPDATE_READING, &version_command());
@@ -1279,7 +1279,7 @@ impl Versions {
                         }
                     });
                 }
-                note(ui, &t, BUILDS_NOTE);
+                card_note(ui, &t, BUILDS_NOTE);
             }
         });
         let mut update_loot = false;
@@ -1664,6 +1664,11 @@ fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
 /// A line of secondary text that wraps inside the page instead of reaching past its right edge (UI-RULES A5, A6).
 fn note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+}
+
+/// [`note`] as plain body text of a card, inset like the card's rows.
+fn card_note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    widgets::card_text(ui, RichText::new(text).color(t.muted.color()));
 }
 
 /// What a finished `raul update check` answered, or why there is none: the command failed, or its answer is not the
