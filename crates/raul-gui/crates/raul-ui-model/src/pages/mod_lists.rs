@@ -467,6 +467,8 @@ pub enum StepResult {
     Asks,
     /// It did not go in; why.
     Failed(String),
+    /// A stop came before it started; nothing of it went in.
+    Stopped,
 }
 
 /// One step of an install: a Mod whose archive is in the downloads folder.
@@ -537,6 +539,7 @@ pub fn parse_install(stdout: &str) -> Result<Install, String> {
                     Some("would-install") => StepResult::Would,
                     Some("installed") => StepResult::Installed,
                     Some("needs-answers") => StepResult::Asks,
+                    Some("cancelled") => StepResult::Stopped,
                     Some("failed") => StepResult::Failed(
                         text(s, "why").unwrap_or_else(|| "it did not go in".to_owned()),
                     ),
@@ -1158,6 +1161,23 @@ mod tests {
         assert_eq!((i.steps.len(), i.profile.as_str()), (2, "Default"));
         assert!(parse_install("nothing").is_err());
         assert!(parse_install(r#"{"steps":[{"id":"a","result":"odd"}]}"#).is_err());
+    }
+
+    #[test]
+    fn a_step_a_stop_came_before_is_read_as_stopped_not_refused() {
+        let run = parse_install(
+            r#"{"profile":"Default","present":0,"steps":[
+              {"id":"a","archive":"a.7z","result":"installed"},
+              {"id":"b","archive":"b.7z","result":"cancelled"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(run.steps[0].result, StepResult::Installed);
+        assert_eq!(run.steps[1].result, StepResult::Stopped);
+        assert_eq!(
+            run.failed().count(),
+            0,
+            "a stopped step is not a failed one"
+        );
     }
 
     #[test]

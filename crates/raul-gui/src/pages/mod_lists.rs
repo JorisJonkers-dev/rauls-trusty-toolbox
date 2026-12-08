@@ -1075,7 +1075,13 @@ impl ModLists {
         let Run::Running { list, total } = std::mem::take(&mut self.state.run) else {
             return;
         };
-        if matches!(result, Ok(out) if out.code.is_none()) {
+        // A run that was stopped: the command never answered, or its answer names steps a stop came before.
+        let stopped_steps = read_install(result).is_ok_and(|run| {
+            run.steps
+                .iter()
+                .any(|s| s.result == model::StepResult::Stopped)
+        });
+        if matches!(result, Ok(out) if out.code.is_none()) || stopped_steps {
             self.state.run = Run::Stopped {
                 list,
                 total,
@@ -4713,6 +4719,37 @@ mod tests {
         assert!(h.query_by_label(ML_DONE).is_none());
     }
 
+    /// A stop that reached the command between two mods: it answers, with the mods it never started marked as
+    /// cancelled. The card says the install was stopped, not that it is done (#906).
+    #[test]
+    fn an_answer_with_steps_a_stop_came_before_is_a_stopped_install() {
+        let exec = Arc::new(Canned::new(install_output(
+            r#"{"list":"tiny","profile":"Default","dry_run":false,"present":0,"missing":[],"elsewhere":[],"steps":[
+               {"id":"alpha","archive":"alpha.7z","result":"installed"},
+               {"id":"beta","archive":"beta.7z","result":"cancelled"}]}"#,
+            Some(4),
+        )));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.get_by_label(ML_INSTALL_ONE).click();
+        h.run_steps(3);
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_STOPPED_TITLE).is_some(),
+            "the install says it was stopped"
+        );
+        assert!(
+            h.query_by_label(ML_DONE_ONE).is_none(),
+            "and not that it is done"
+        );
+    }
+
     #[test]
     fn a_run_that_did_not_finish_is_stopped_and_can_be_resumed_or_discarded() {
         let exec = Arc::new(Canned::new(install_output("", None)));
@@ -5834,7 +5871,9 @@ mod tests {
             on_line: &mut dyn FnMut(&str),
             cancel: &CancelHandle,
         ) -> Result<Output, String> {
-            if args.get(1).map(String::as_str) != Some("fill") {
+            let verb = args.get(1).map(String::as_str);
+            let reads = args.iter().any(|a| a == "--dry-run");
+            if reads || !matches!(verb, Some("fill" | "install")) {
                 return self.run_streaming(args, on_line);
             }
             on_line(r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#);
@@ -5940,6 +5979,63 @@ mod tests {
         settle(&mut h);
         assert!(h.query_by_label(ML_STOPPED_TITLE).is_some());
         assert!(h.query_by_label(ML_STOPPING).is_none());
+    }
+
+    /// Cancel on a running install is taken by the job runner and reaches the command (`raul modlist install`), and
+    /// the card says Stopping… at once instead of Installing mods.
+    #[test]
+    fn cancelling_an_install_tells_the_command_and_says_stopping_at_once() {
+        let told = Arc::new(AtomicBool::new(false));
+        let gate = Arc::new(Gate::default());
+        let exec = Downloads {
+            canned: Arc::new(Canned::new(install_output("", None))),
+            told: told.clone(),
+            gate: gate.clone(),
+        };
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_NONE));
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_nexus(no_key_deps())
+            .scripted(&["sort-preview"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.get_by_label(ML_INSTALL_ONE).click();
+        h.run_steps(3);
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        until(&mut h, ML_INSTALLING, |h| {
+            h.query_by_label(ML_INSTALLING).is_some()
+        });
+        h.run_steps(2);
+        assert!(!told.load(Ordering::SeqCst), "nothing is stopped yet");
+        h.get_by_label(ML_CANCEL).click();
+        until(&mut h, "the stop reaching the command", |_| {
+            told.load(Ordering::SeqCst)
+        });
+        h.run_steps(3);
+        assert!(h.query_by_label(ML_INSTALLING).is_none());
+        assert!(
+            h.query_all_by_label(ML_STOPPING).any(|n| {
+                n.accesskit_node().role() == egui::accesskit::Role::Button
+                    && n.accesskit_node().is_disabled()
+            }),
+            "the button says it is stopping and cannot be pressed again"
+        );
+        gate.release();
     }
 
     #[test]
