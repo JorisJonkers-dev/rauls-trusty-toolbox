@@ -28,6 +28,15 @@ pub mod ttw;
 pub mod versions;
 
 use crate::catalogue::ErrorText;
+
+/// A long job a page runs, as the shell lists it: what the sidebar and the snackbar show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunningJob {
+    /// The job in the job table.
+    pub id: raul_ui_model::job::JobId,
+    /// What it does, in the words of the snackbar.
+    pub label: &'static str,
+}
 use crate::dialog::Dialogs;
 use crate::jobs::Jobs;
 use crate::theme::Tokens;
@@ -330,6 +339,17 @@ pub trait Page {
     /// its jobs. The shell calls it for every page before it draws the current one. Nothing by default.
     fn background(&mut self, cx: &mut PageCx<'_>) {
         let _ = cx;
+    }
+
+    /// The long jobs this page runs now, for the sidebar's spinner and the floating snackbar (every page shows the
+    /// same). A job whose Cancel was pressed is no longer listed. Nothing by default.
+    fn running_jobs(&self) -> Vec<RunningJob> {
+        Vec::new()
+    }
+
+    /// Cancel was pressed on the snackbar of the job `id`: stops it as the page's own Cancel would.
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        let _ = (id, cx);
     }
 
     /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot

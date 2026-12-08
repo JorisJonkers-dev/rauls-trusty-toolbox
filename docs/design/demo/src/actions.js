@@ -172,6 +172,7 @@ A.farBuild = a => {
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
+A.jobCancel = a => { cancelJob(a); };
 
 /* tests */
 A.stabGo = a => {

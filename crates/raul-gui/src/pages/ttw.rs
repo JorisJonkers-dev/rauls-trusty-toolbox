@@ -40,6 +40,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 crate::texts!(TEXTS {
+    INSTALL_JOB = "Installing Tale of Two Wastelands";
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_READING = "Reading the sources";
     STATE_STEP = "Step {n} of 4";
@@ -1218,6 +1219,22 @@ impl Ttw {
 }
 
 impl Page for Ttw {
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.install
+            .map(|id| super::RunningJob {
+                id,
+                label: INSTALL_JOB,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.install == Some(id) {
+            self.cancel(cx);
+        }
+    }
+
     fn view(&self) -> View {
         View::Flow(Flow::Ttw)
     }

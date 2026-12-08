@@ -266,6 +266,9 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
 .toast>span:first-child{flex:1;min-width:0}
 .toast .btn{height:32px;flex:none}
+.toast .jt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.nav .jspin{margin-left:auto;display:inline-flex;color:var(--accent)}
+.nav .jspin+.bdg{margin-left:8px}
 .toast .btn.icon{width:32px;height:32px}
 .toast.snack{align-items:flex-start;padding:12px 8px 12px 14px;gap:12px}
 .toast.snack>span.bi{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--raise2);color:var(--warn);flex:none}

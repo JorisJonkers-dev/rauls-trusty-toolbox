@@ -437,6 +437,23 @@ impl Page for BenchmarksPage {
         self.running()
     }
 
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.job
+            .filter(|_| !self.stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: BENCHMARK,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.job == Some(id) {
+            self.stop(cx);
+        }
+    }
+
     fn background(&mut self, cx: &mut PageCx<'_>) {
         let ctx = cx.repaint.clone();
         self.follow(ctx.as_ref(), cx);
