@@ -16,7 +16,8 @@ crate::texts!(TEXTS {
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
     STABLE_NOW = "This version passed a stability test.";
-    NOT_STABLE = "This version has no passed test yet.";
+    NOT_STABLE = "This version has not been tested yet.";
+    NOT_STABLE_SUB = "The test loads places and travels across the map, roughly 20 minutes. Run it before you rely on these mods.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
     LIST_READING_HOVER = "The mod list is still being read.";

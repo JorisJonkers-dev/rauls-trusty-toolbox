@@ -444,11 +444,20 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
         msg::PAGE_LOAD_ORDER,
     ] {
         h.get_all_by_label(page).next().unwrap().click();
-        wait_for_the_running_banner(&mut h, page);
-        assert!(
-            h.query_by_label(BANNER_TESTING).is_some(),
-            "{page}: the banner says the test is being run"
-        );
+        if page == msg::PAGE_STABILITY {
+            // Its card says so; the snackbar is not shown here.
+            h.run_steps(8);
+            assert!(
+                h.query_by_label(BANNER_TESTING).is_none(),
+                "{page}: no snackbar on the page whose card carries the notice"
+            );
+        } else {
+            wait_for_the_running_banner(&mut h, page);
+            assert!(
+                h.query_by_label(BANNER_TESTING).is_some(),
+                "{page}: the snackbar says the test is being run"
+            );
+        }
         assert!(
             h.query_by_label_contains("hasn't been tested").is_none(),
             "{page}: no page says the version has not been tested while a test runs"

@@ -1388,8 +1388,9 @@ impl App {
             .collect();
         let mut dismissed = None;
         let mut undone = None;
+        let mut stack = 0.0_f32;
         if !items.is_empty() {
-            egui::Area::new(egui::Id::unique("toasts"))
+            let shown = egui::Area::new(egui::Id::unique("toasts"))
                 .order(egui::Order::Tooltip)
                 .anchor(
                     egui::Align2::CENTER_BOTTOM,
@@ -1452,7 +1453,10 @@ impl App {
                             });
                     }
                 });
+            stack = shown.response.rect.height();
         }
+        // The snackbar of the untested notice sits above the toasts: it reads this next frame.
+        ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_stack_id(), stack));
         if let Some(id) = dismissed {
             self.shell.toasts.dismiss(id);
         }
