@@ -126,14 +126,28 @@ enum Bench {
     Hold(Arc<AtomicBool>, f64),
     /// Waits for the latch, deaf to Cancel: the job is still on its way out when a test looks.
     Deaf(Arc<AtomicBool>, f64),
+    /// Tells one of three places measured, then waits for the latch as [`Bench::Hold`] does.
+    Places(Arc<AtomicBool>, f64),
 }
 
 impl BenchRunner for Bench {
+    fn bench_with_progress(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+    ) -> Result<BenchEnd, String> {
+        if matches!(self, Bench::Places(..)) {
+            progress(0, 3);
+            progress(1, 3);
+        }
+        self.bench(stop)
+    }
+
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = match self {
             Bench::Fps(list) => list.lock().unwrap().remove(0),
             Bench::Refuse(why) => return Err((*why).to_owned()),
-            Bench::Hold(latch, avg) => {
+            Bench::Hold(latch, avg) | Bench::Places(latch, avg) => {
                 while !latch.load(Ordering::SeqCst) {
                     if stop() {
                         return Ok(BenchEnd::Stopped);
@@ -627,6 +641,35 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     assert!(
         h.query_by_label("Average: 58 fps").is_some(),
         "kept as the latest result"
+    );
+}
+
+/// The run panel's bar fills with the places measured, and says how many of how many, once the run tells them (A62).
+#[test]
+fn the_benchmark_card_counts_the_places_measured() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Places(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while h
+        .query_by_label_contains("1 of 3 places measured")
+        .is_none()
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the card names the places measured"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
+    latch.store(true, Ordering::SeqCst);
+    let toast = BENCH_DONE.replace("{fps}", "58");
+    assert!(
+        until_shown(&mut h, &toast),
+        "the run still ends with its result"
     );
 }
 

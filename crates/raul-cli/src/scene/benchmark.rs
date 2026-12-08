@@ -129,6 +129,39 @@ pub fn bench_built_in(
     suite: &str,
     stop: &(dyn Fn() -> bool + Sync),
 ) -> Result<BenchEnd, String> {
+    bench_built_in_observed(ctx, instance, profile, suite, stop, &mut |_, _| {})
+}
+
+/// The places of the built-in `suite`, if it is one and has any.
+fn suite_places(suite: &str) -> Option<u32> {
+    tool::SUITES
+        .iter()
+        .find(|(name, _)| *name == suite)
+        .map(|(_, text)| u32::try_from(text.matches("[[place]]").count()).unwrap_or(u32::MAX))
+        .filter(|n| *n > 0)
+}
+
+/// The places the engine has measured so far: it appends one row to the report for each place it finishes.
+fn measured(report: &Path) -> u32 {
+    std::fs::read_to_string(report).map_or(0, |text| {
+        u32::try_from(text.lines().filter(|l| l.starts_with("| ")).count()).unwrap_or(u32::MAX)
+    })
+}
+
+/// [`bench_built_in`] that tells `progress` how many of the suite's places are measured, out of how many, as the engine
+/// finishes each one (A62): first with none done, then after every place. A suite whose places are not known tells
+/// nothing, and the bar stays the moving one.
+///
+/// # Errors
+/// As [`bench_built_in`].
+pub fn bench_built_in_observed(
+    ctx: &Context,
+    instance: Option<&Path>,
+    profile: Option<&str>,
+    suite: &str,
+    stop: &(dyn Fn() -> bool + Sync),
+    progress: &mut dyn FnMut(u32, u32),
+) -> Result<BenchEnd, String> {
     let flags = Flags {
         instance: instance.map(Path::to_path_buf),
         profile: profile.map(str::to_owned),
@@ -149,6 +182,28 @@ pub fn bench_built_in(
     request.soak.exclusive = true;
     request.soak.passes = Some(5);
     request.suite = Some(suite.to_owned());
+    // The engine appends a row to this report as it finishes a place; the rows are the progress. The file has to be
+    // there before the run, since the engine only appends to it.
+    let out = request.soak.start.out.clone();
+    let report = suite_places(suite).and_then(|of| {
+        let file = out.join("progress.md");
+        std::fs::create_dir_all(&out)
+            .and_then(|()| std::fs::write(&file, ""))
+            .ok()
+            .map(|()| (file, of))
+    });
+    request.soak.progress = report.as_ref().map(|(file, _)| file.clone());
+    let mut told = None;
+    let mut tell = |progress: &mut dyn FnMut(u32, u32)| {
+        if let Some((file, of)) = &report {
+            let done = measured(file).min(*of);
+            if told != Some(done) {
+                told = Some(done);
+                progress(done, *of);
+            }
+        }
+    };
+    tell(progress);
     let say = |_: &str| {};
     let ended = std::thread::scope(|scope| {
         let worker = scope.spawn(|| tool::bench(&request, &launcher, &say));
@@ -160,6 +215,7 @@ pub fn bench_built_in(
                 halt.stopped.store(true, Ordering::SeqCst);
                 super::stability::end_start(halt.pid.load(Ordering::SeqCst));
             }
+            tell(progress);
             if finished {
                 break;
             }
@@ -245,6 +301,27 @@ mod tests {
         let missing = dir.path().join("none.json");
         assert_eq!(print_summary(&missing, &mut out, &mut err), crate::REFUSED);
         assert!(String::from_utf8(err).unwrap().contains("none.json"));
+    }
+
+    #[test]
+    fn the_quick_suite_has_places_to_count_and_an_unknown_suite_has_none() {
+        assert!(suite_places("quick").is_some_and(|n| n > 0));
+        assert_eq!(suite_places("no-such-suite"), None);
+    }
+
+    #[test]
+    fn the_places_measured_are_the_rows_the_engine_appended() {
+        let dir = nvmod_testkit::TempDir::new("bench-progress");
+        let report = dir.path().join("progress.md");
+        assert_eq!(measured(&report), 0, "no report yet is none measured");
+        std::fs::write(&report, "").unwrap();
+        assert_eq!(measured(&report), 0);
+        std::fs::write(
+            &report,
+            "| a | ok: a frames 10 |\n| b | ok: b frames 10 |\n",
+        )
+        .unwrap();
+        assert_eq!(measured(&report), 2);
     }
 
     #[test]
