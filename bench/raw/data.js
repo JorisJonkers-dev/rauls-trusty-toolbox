@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796739456752,
+  "lastUpdate": 1796740341658,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21461,6 +21461,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.06031,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "378a4d23391110dcc0fa30e9bfdb00208b021878",
+          "message": "fix(deps): update rust crate serde_json to v1.0.157 [security] (#930)\n\n* fix(deps): update rust crate serde_json to v1.0.157 [security]\n\n* fix(deps): lock serde_json 1.0.157 past the 7-day publish age\n\n1.0.157 fixes RUSTSEC-2026-0649, -0650 and -0659 and is 35 hours old, so\nRenovate's lockfile update was refused by global-min-publish-age. Locked with\nCARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow for this package only.\n\n---------\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>\nCo-authored-by: J.W. Jonkers <info@jorisjonkers.dev>",
+          "timestamp": "2026-12-08T14:29:36Z",
+          "tree_id": "584e205d3c54b98ec417f73a138b12f2d00d8dac",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/378a4d23391110dcc0fa30e9bfdb00208b021878"
+        },
+        "date": 1796740340640,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.268872,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.637186999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.414233,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.990085,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.054159,
             "unit": "ms"
           }
         ]
