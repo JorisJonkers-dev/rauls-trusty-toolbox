@@ -1350,14 +1350,16 @@ function testParts(p) {
     </div>`;
   /* stability */
   const lastS = p.stab[p.stab.length - 1], stn = stableNow(p);
-  const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * 40)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">${Math.round(js.p * 20)} of 20 min · crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${pbar(js.p)}</div>` : '';
+  const sStep = js ? (js.p < .55 ? `Loading cells · ${Math.min(40, Math.floor(js.p / .55 * 40) + 1)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading') : '';
+  const sRun = js ? `<div class="stabrun" role="status"><div class="stabstep"><b>${sStep}</b></div><div class="muted" style="margin:2px 0 8px">${Math.round(js.p * 100)} % · about ${Math.max(1, Math.round((1 - js.p) * 20))} min left · crashes 0 · hitches ${Math.floor(js.p * 3)}</div><div style="display:flex;gap:12px;align-items:center"><div style="flex:1;min-width:0">${pbar(js.p)}</div>${btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'stab:' + p.id })}</div></div>` : '';
   const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
   const so = U.secs.stablelist;
-  const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
-    ${sRun || `<div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>`}
+  const stab = js ? `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
+    ${sRun}</div>` : `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
+    <div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>
     <div class="sech click" data-act="sec" data-arg="stablelist" style="min-height:40px;padding-top:12px"><span class="muted">Known stable versions · ${p.stable.length}</span><span class="r8"></span>${fold(so, 'sec', 'stablelist', 'Known stable versions')}</div>
     ${so ? `<div class="rows">${p.stable.length ? p.stable.map((s, i) => `<div class="r"><span class="nm">${s.sig.split('|')[0].replace(/^T?;/, '').split(',').filter(Boolean).length} mods${s.sig.startsWith('T') ? ' + TTW' : ''}</span><span class="sub">Passed ${fdate(s.t)}</span><span class="end">${s.sig === sig(p) ? tag('Matches now', 'ok') : ''}${btn('Forget', { k: 'ghost', cls: 'sm', act: 'forgetStable', arg: i })}</span></div>`).join('') : '<div class="empty">None yet. A passed test adds the setup here.</div>'}</div>` : ''}
-    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
+    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
   if (!allPlaces.find(x => x[0] === U.picPlace)) U.picPlace = allPlaces[0][0];
