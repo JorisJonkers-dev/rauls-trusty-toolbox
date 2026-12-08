@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796740341658,
+  "lastUpdate": 1796741718145,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21510,6 +21510,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.054159,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70da53078dfe0a1f815bf84ebc5cd49ca7c842dc",
+          "message": "fix(gui): Side by side pictures stop rescanning, and Take pictures says why it cannot (#929)\n\nA65-A67: the pictures card listed its folders again on a timer and could\nkeep the window repainting. It now lists a folder only when a run ends, on\na revisit, or when a listing raced a newer run, and stops once every\nfolder's answer is fresh. \"Take pictures of this version\" is offered only\nfor the newest set of a profile; on an older one it is dimmed and its\nhover says why. A press that starts no run says why instead of doing\nnothing, and pictures are taken for the profile the frame shows.\n\nThe demo mirrors the same rule and words.\n\nPart of #908 (A65, A66, A67)",
+          "timestamp": "2026-12-08T15:52:41+01:00",
+          "tree_id": "e5bf9d8216e73d16a4a052e3755ed38083dcdf2b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/70da53078dfe0a1f815bf84ebc5cd49ca7c842dc"
+        },
+        "date": 1796741716545,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.539404,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.014846,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 31.365218,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.087224,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.487262000000001,
             "unit": "ms"
           }
         ]
