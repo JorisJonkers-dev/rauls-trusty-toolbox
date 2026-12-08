@@ -198,8 +198,6 @@ crate::texts!(TEXTS {
     ML_DOWNLOAD_N = "Download {n} mods";
     ML_DOWNLOAD_ONE = "Download 1 mod";
     ML_DOWNLOADING = "Downloading…";
-    ML_DOWNLOADING_TITLE = "Downloading {n} mods";
-    ML_DOWNLOADING_SUB = "The files go to your downloads folder. Install them when they are all here.";
     ML_CHECKING_BUTTON = "Checking…";
     ML_ADDING = "Adding…";
     ML_EXPORTING = "Exporting…";
@@ -1088,7 +1086,14 @@ impl ModLists {
     /// Takes in the end of a download. One that was cancelled is no failure: it stopped.
     fn downloaded(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
         let was = std::mem::take(&mut self.download);
-        self.problem = None;
+        // The card of an earlier failed run goes when this run ends; any other problem is not this run's to clear.
+        if self
+            .problem
+            .as_ref()
+            .is_some_and(|(e, _)| *e == ML_DOWNLOAD_FAILED)
+        {
+            self.problem = None;
+        }
         let ended = result
             .as_ref()
             .ok()
@@ -1572,7 +1577,10 @@ impl ModLists {
             return;
         }
         let mut import_answer = None;
-        if let Some((e, why)) = &self.problem {
+        // A failed download is told under the rows, where the run's other cards are: one above them would move every
+        // row when the run ends.
+        let late = self.download_problem_is_late();
+        if let Some((e, why)) = self.problem.as_ref().filter(|_| !late) {
             error_block(ui, &t, e, Some(why));
             if is_import_error(e) {
                 let gap = (layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0);
@@ -1609,6 +1617,15 @@ impl ModLists {
         }
         self.nexus_window(ui, cx, &t);
         self.export_window(ui, cx, &t);
+    }
+
+    /// Whether the problem is a failed download of the open list, which is drawn under the rows.
+    fn download_problem_is_late(&self) -> bool {
+        self.problem
+            .as_ref()
+            .is_some_and(|(e, _)| *e == ML_DOWNLOAD_FAILED)
+            && self.state.open.is_some()
+            && self.open_doc().is_some()
     }
 
     /// The page's key banner: the heading, its line and a Settings button, for a missing key (which Settings saved is
@@ -1702,6 +1719,13 @@ impl ModLists {
             .clicked()
             {
                 self.start_download(cx);
+            }
+            // The run's Cancel is here, beside the button that says it runs: no card comes in above the rows.
+            if let Fetch::Running { stopping, .. } = self.download {
+                let word = if stopping { ML_STOPPING } else { ML_CANCEL };
+                if widgets::bar_button(ui, !stopping, ButtonKind::Ghost, None, word).clicked() {
+                    self.stop_download(cx);
+                }
             }
         }
         let go = widgets::bar_button(
@@ -2310,7 +2334,6 @@ impl ModLists {
         {
             cx.shell.go_to = Some(View::Page(PageId::Settings));
         }
-        self.download_banner(ui, cx, t, &doc.id, counts.to_download);
         if !self.state.waiting.is_empty() && self.waiting_list_is_open() {
             let stop =
                 blocks::notice_card(ui, t, Mark::Working, ML_WATCH_TITLE, ML_WATCH_BODY, |ui| {
@@ -2324,37 +2347,19 @@ impl ModLists {
         Self::tiles(ui, t, &counts);
         filter_bar(ui, t, &mut self.view, &counts);
         self.groups(ui, cx, t, &doc);
+        // What a download came to is under the rows, so the rows stay where they are as a run starts and ends.
+        self.download_banner(ui, cx, t, &doc.id);
+        if self.download_problem_is_late()
+            && let Some((e, why)) = &self.problem
+        {
+            error_block(ui, t, e, Some(why));
+        }
     }
 
-    /// The card of a download: running, with Cancel, which says Stopping… until the job has ended; or cancelled,
-    /// with the way on.
-    fn download_banner(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        open: &str,
-        missing: usize,
-    ) {
+    /// The card of a download that was cancelled, with the way on, or one that ended, with what came of it. A run
+    /// that is going is in the action bar (Cancel and the progress), not here.
+    fn download_banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, open: &str) {
         match self.download.clone() {
-            Fetch::Running { stopping, .. } => {
-                let title = if stopping {
-                    ML_STOPPING.to_owned()
-                } else {
-                    ML_DOWNLOADING_TITLE.replace("{n}", &missing.to_string())
-                };
-                let label = if stopping { ML_STOPPING } else { ML_CANCEL };
-                let cancel =
-                    blocks::notice_card(ui, t, Mark::Working, &title, ML_DOWNLOADING_SUB, |ui| {
-                        ui.add_enabled_ui(!stopping, |ui| {
-                            widgets::button(ui, ButtonKind::Quiet, label).clicked()
-                        })
-                        .inner
-                    });
-                if cancel {
-                    self.stop_download(cx);
-                }
-            }
             Fetch::Stopped { list } if list == open => {
                 let (discard, resume) = blocks::notice_card(
                     ui,
@@ -2397,7 +2402,7 @@ impl ModLists {
                     self.download = Fetch::Idle;
                 }
             }
-            Fetch::Idle | Fetch::Stopped { .. } | Fetch::Ended { .. } => {}
+            Fetch::Idle | Fetch::Running { .. } | Fetch::Stopped { .. } | Fetch::Ended { .. } => {}
         }
     }
 
@@ -4385,8 +4390,8 @@ mod tests {
             "the button is busy and cannot be pressed again"
         );
         assert!(
-            h.query_by_label(&ML_DOWNLOADING_TITLE.replace("{n}", "2"))
-                .is_some()
+            h.query_by_label(ML_CANCEL).is_some(),
+            "Cancel is in the action bar while the run goes"
         );
         gate.release();
         settle(&mut h);
@@ -4549,6 +4554,10 @@ mod tests {
     #[test]
     fn the_click_on_download_draws_one_pass_and_keeps_the_rows_where_they_were() {
         let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            2,
+            r#""in_place":["a.7z"],"failed":[{"name":"b.7z","reason":"damaged"}],"by_hand":[],"stopped":null"#,
+        );
         let gate = Arc::new(Gate::default());
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
@@ -4564,31 +4573,43 @@ mod tests {
         let labels_before = names(&h);
         h.get_by_label("Download 2 mods").click();
         let mut log = Vec::new();
-        for _ in 0..6 {
+        let frame = |h: &mut Harness<'static, App>, log: &mut Vec<_>| {
             let passes = h.ctx.cumulative_pass_nr();
             let frames = h.ctx.cumulative_frame_nr();
             h.step();
             let used = h.ctx.cumulative_pass_nr() - passes;
             let frames = h.ctx.cumulative_frame_nr() - frames;
             log.push((used, frames, h.query_by_label("Alpha").map(|n| n.rect())));
+        };
+        for _ in 0..6 {
+            frame(&mut h, &mut log);
         }
-        gate.release();
-        for (used, frames, rect) in &log {
-            assert_eq!(used, frames, "a frame needed a second pass: {log:?}");
-            assert!(rect.is_some(), "the row was not drawn: {log:?}");
-        }
-        let after = names(&h);
+        let running = names(&h);
         assert!(
             labels_before
                 .iter()
-                .all(|l| l == "Download 2 mods" || after.contains(l)),
-            "something left the page at the click: {labels_before:?} -> {after:?}"
+                .all(|l| l == "Download 2 mods" || running.contains(l)),
+            "something left the page at the click: {labels_before:?} -> {running:?}"
         );
+        gate.release();
+        for _ in 0..30 {
+            frame(&mut h, &mut log);
+            let _ = h
+                .state_mut()
+                .wait_for_jobs(std::time::Duration::from_millis(10));
+        }
         assert!(
-            log.iter()
-                .all(|(_, _, r)| r.is_some_and(|r| r.top() >= before.top())),
-            "the rows moved up at the click: {before:?} {log:?}"
+            h.query_by_label("1 file downloaded and checked").is_some(),
+            "the run ended and said so"
         );
+        for (used, frames, rect) in &log {
+            assert_eq!(used, frames, "a frame needed a second pass: {log:?}");
+            let rect = rect.expect("the row was drawn on every frame");
+            assert!(
+                (rect.top() - before.top()).abs() < 0.5,
+                "the rows moved from {before:?} to {rect:?} (from the click to the end of the run): {log:?}"
+            );
+        }
     }
 
     #[test]
@@ -6221,6 +6242,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_by_label("Download 2 mods").click();
         until(&mut h, ML_CANCEL, |h| h.query_by_label(ML_CANCEL).is_some());
+        h.run_steps(3);
         h.get_by_label(ML_CANCEL).click();
         until(&mut h, "the stop reaching the command", |_| {
             told.load(Ordering::SeqCst)

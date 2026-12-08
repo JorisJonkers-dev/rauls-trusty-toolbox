@@ -2053,7 +2053,7 @@ function mlPlanParts(p, L) {
   const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn(mine.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'mlCancel', arg: '', dis: !!mine.stopping }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(`Enable all for ${p.name}`, { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Install Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
   return { head, top, tiles, bar, secs, none, actsH, openN, nxb, canGo, ready, running, c };
 }
-function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + x.tiles + x.bar + x.secs + x.none); }
+function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + x.tiles + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
@@ -2209,7 +2209,6 @@ function nxPrompt(L, c, mine) {
   if (!need || !c.missing) return '';
   const n = nxState(), ck = n.check;
   let h = '';
-  if (n.run && n.run.list === L.id) h += nxCard(L, n.run);
   /* the reason is not dismissable: it stays until the key changes */
   if (!nxHas()) return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download by hand.</div></div><div class="ba">${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`;
   if (ck === 'free') h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div></div>`;
@@ -2220,7 +2219,7 @@ function nxPrompt(L, c, mine) {
 const nxMissing = (L, c) => L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus');
 function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
-  if (running) return btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
+  if (running) return `<span class="muted" role="status">Downloading ${Math.min(r.i + 1, r.queue.length)} of ${r.queue.length}</span>` + btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
   if (r && r.list === L.id && (r.state === 'paused' || r.state === 'stopped' || r.state === 'limit')) return btn('Cancel download', { k: 'ghost', act: 'nxCancel', arg: '' }) + btn('Resume download', { k: 'sec', icon: 'play', act: 'nxResume', arg: '' });
   /* shown while mods are missing, never dismissed: without a Premium key it is disabled and the notice says why */
   const k = nxMissing(L, c).length;
@@ -2228,6 +2227,12 @@ function nxPlanActions(L, c, mine, need) {
   const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
+}
+/* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
+function nxResult(L) {
+  const r = nxState().run;
+  if (!r || r.list !== L.id || r.state === 'running' || r.state === 'paused') return '';
+  return nxCard(L, r);
 }
 /* the card of a download run, over the list */
 function nxCard(L, r) {
