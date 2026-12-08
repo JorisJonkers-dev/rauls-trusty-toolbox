@@ -410,7 +410,13 @@ fn play_with_a_game_asks_home_to_start_it() {
     app.open(View::Page(PageId::Versions));
     let mut h = harness(1280.0, app);
     h.get_by_label(msg::PLAY).click();
-    h.run();
+    // Home reads the setup on threads, so the frames to settle depend on the runner: wait for the reads, not frames.
+    h.run_steps(4);
+    assert!(
+        h.state_mut()
+            .wait_for_jobs(std::time::Duration::from_secs(10))
+    );
+    h.run_steps(4);
     assert_eq!(h.state().view(), View::Page(PageId::Home));
     // Home has the press now. The game folder is known, but in this fixture the setup is not complete, so Home
     // says on the page what is missing instead of opening a dialog, and that is not the game folder.
