@@ -300,6 +300,8 @@ pub struct PartsSource(Arc<dyn Parts + Send + Sync>);
 /// The page's parts are read through the `raul` command line in this process: the real source.
 impl Default for PartsSource {
     fn default() -> Self {
+        // The real page is made at start: note where the install is before any update swaps its files.
+        let _ = install_program();
         Self(Arc::new(CliParts::new(InProcessExec::new())))
     }
 }
@@ -1686,13 +1688,27 @@ fn banner(
     });
 }
 
+/// The install's own path to start again, taken from the install layout the first time it is asked, which is when the page
+/// is made, before any swap: after one, `current_exe` can name the previous version (it follows the renamed file on Linux).
+fn install_program() -> Option<std::path::PathBuf> {
+    static PROGRAM: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    PROGRAM
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+            Some(raul_core::selfupdate::layout::restart_program(
+                &exe,
+                appimage.as_deref(),
+                raul_core::selfupdate::layout::Os::current(),
+            ))
+        })
+        .clone()
+}
+
 /// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
 /// window stays, so nothing is lost; answers whether this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
-    let program = std::env::var_os("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
-        .ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    let program = install_program().ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
     raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;

@@ -149,6 +149,17 @@ impl Layout {
     }
 }
 
+/// The program to start again after an update, for the program that was running `exe` (with `appimage` set, if it came
+/// from an `AppImage`). Call it before the swap: on Linux `current_exe` follows the file when it is renamed, so after the
+/// swap it can name the previous version. The install's own path does not change. A program that is not an updatable
+/// install is started again from the `AppImage` or `exe` as given.
+#[must_use]
+pub fn restart_program(exe: &Path, appimage: Option<&Path>, os: Os) -> PathBuf {
+    detect(exe, appimage, os)
+        .program()
+        .unwrap_or_else(|| appimage.map_or_else(|| exe.to_path_buf(), Path::to_path_buf))
+}
+
 /// The program inside a macOS app bundle, relative to the bundle's folder.
 pub const BUNDLE_PROGRAM: &str = "Contents/MacOS/raul";
 
@@ -369,6 +380,41 @@ mod tests {
             );
         }
         assert_eq!(Layout::NotHere(Reason::Nix).asset("1.0.0"), None);
+    }
+
+    #[test]
+    fn after_a_swap_the_restart_target_is_the_new_binary_not_the_previous_one() {
+        let t = TempDir::new("layout-restart");
+        write_file(t.path(), "raul", b"old");
+        write_file(t.path(), INVENTORY, b"");
+        let exe = t.path().join("raul");
+        // Captured before the swap, while the running program is still at its install path.
+        let target = restart_program(&exe, None, Os::Linux);
+        // The swap: the running file is moved to the previous folder, the new one takes its place.
+        let previous = t.path().join(".raul-update/previous");
+        std::fs::create_dir_all(&previous).unwrap();
+        std::fs::rename(&exe, previous.join("raul")).unwrap();
+        write_file(t.path(), "raul", b"new");
+        assert_eq!(target, exe);
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        // What `current_exe` can answer on Linux after the rename is a different path.
+        assert_ne!(target, previous.join("raul"));
+    }
+
+    #[test]
+    fn a_restart_target_without_an_updatable_install_is_the_running_path_or_the_appimage() {
+        assert_eq!(
+            restart_program(Path::new("/usr/bin/raul"), None, Os::Linux),
+            PathBuf::from("/usr/bin/raul")
+        );
+        assert_eq!(
+            restart_program(
+                Path::new("/usr/bin/raul"),
+                Some(Path::new("/gone/raul.AppImage")),
+                Os::Linux
+            ),
+            PathBuf::from("/gone/raul.AppImage")
+        );
     }
 
     #[cfg(unix)]
