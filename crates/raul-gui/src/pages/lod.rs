@@ -896,6 +896,23 @@ impl Lod {
 }
 
 impl Page for Lod {
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.generate
+            .filter(|_| self.state.phase != Phase::Stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: msg::BUILDING_LOD,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.generate == Some(id) {
+            self.stop(cx);
+        }
+    }
+
     /// A plan, a build or a read in flight belongs to the profile it started on: the switch waits until it ends, so
     /// its answer never lands on the next profile's page (C8).
     fn holds_profile(&self) -> bool {

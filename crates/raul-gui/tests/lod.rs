@@ -333,7 +333,10 @@ fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_rea
     // Stop shows as soon as the run is asked for; the status bar names the build once its first event is in.
     for _ in 0..600 {
         h.run_steps(2);
-        if h.query_by_label_contains(msg::BUILDING_LOD).is_some() {
+        if h.query_all_by_label_contains(msg::BUILDING_LOD)
+            .next()
+            .is_some()
+        {
             break;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -344,7 +347,9 @@ fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_rea
     );
     h.run_steps(4);
     assert!(
-        h.query_by_label_contains(msg::BUILDING_LOD).is_some(),
+        h.query_all_by_label_contains(msg::BUILDING_LOD)
+            .next()
+            .is_some(),
         "the status bar says the LOD is building"
     );
     h.get_all_by_label(msg::PAGE_LOD).next().unwrap().click();
@@ -360,7 +365,9 @@ fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_rea
     release.store(true, Ordering::SeqCst);
     settle(&mut h);
     assert!(
-        h.query_by_label_contains(msg::BUILDING_LOD).is_none(),
+        h.query_all_by_label_contains(msg::BUILDING_LOD)
+            .next()
+            .is_none(),
         "nothing builds any more"
     );
 }

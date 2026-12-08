@@ -674,3 +674,107 @@ fn a_stability_pass_that_ends_after_a_new_profile_was_made_is_saved_to_the_profi
     };
     assert_eq!((stable("default"), stable("second")), (true, false));
 }
+
+/// A benchmark that goes on until it is stopped.
+struct EndlessBench;
+
+impl BenchRunner for EndlessBench {
+    fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
+        while !stop() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Err("the benchmark was stopped".to_owned())
+    }
+}
+
+/// The window on the Benchmarks page with a benchmark that goes on until it is stopped, and the run started.
+fn running_benchmark(f: &Fixture) -> Harness<'static, App> {
+    let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(EndlessBench));
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            App::new(jobs)
+        });
+    settle(&mut h);
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    h.get_by_label("Run benchmark").click();
+    h.run_steps(8);
+    h
+}
+
+fn open_page(h: &mut Harness<'static, App>, page: &str) {
+    h.get_all_by_label(page).next().unwrap().click();
+    h.run_steps(8);
+}
+
+const RUNNING_NOTE: &str = "Running the benchmark route";
+
+#[test]
+fn a_running_benchmark_is_still_shown_with_cancel_after_leaving_the_page_and_coming_back() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    assert!(h.query_by_label(RUNNING_NOTE).is_some(), "running");
+    open_page(&mut h, msg::PAGE_STABILITY);
+    assert!(h.query_by_label(RUNNING_NOTE).is_none());
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(
+        h.query_by_label(RUNNING_NOTE).is_some(),
+        "the progress is shown again"
+    );
+    // The page has the progress and its own Cancel; the snackbar is for the other pages.
+    assert!(h.query_by_label("Go to").is_none());
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label(RUNNING_NOTE).is_none());
+    assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
+    assert_eq!(h.query_all_by_label(CANCEL_RUN).count(), 0, "nothing runs");
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the run stopped"
+    );
+}
+
+#[test]
+fn a_running_benchmark_shows_a_snackbar_on_every_page_that_cancels_it_and_goes_to_its_page() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    for page in [msg::PAGE_STABILITY, msg::PAGE_GAME_SETTINGS] {
+        open_page(&mut h, page);
+        assert!(h.query_by_label("Go to").is_some(), "{page}: Go to");
+        assert!(h.query_by_label(CANCEL_RUN).is_some(), "{page}: Cancel");
+    }
+    open_page(&mut h, msg::PAGE_STABILITY);
+    h.get_by_label("Go to").click();
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(RUNNING_NOTE).is_some(),
+        "Go to opens the Benchmarks page, which shows the run"
+    );
+    open_page(&mut h, msg::PAGE_STABILITY);
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the run stopped"
+    );
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
+    assert!(h.query_by_label("Could not run").is_none());
+}
+
+#[test]
+fn a_running_stability_test_shows_a_snackbar_on_another_page_and_cancel_stops_it() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::WaitForStop);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    h.run_steps(8);
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(h.query_by_label("Go to").is_some(), "Go to");
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
+    open_page(&mut h, msg::PAGE_STABILITY);
+    assert!(h.query_all_by_label(RUN_STABILITY).last().is_some());
+}
