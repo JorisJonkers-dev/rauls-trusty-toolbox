@@ -216,7 +216,17 @@ A.ttwClose = () => { U.ttwFlow = null; nav('mods'); };
 A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands installed'); commit(); }, { label: 'Installing TTW' }); };
 
 /* folders, storage */
-A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
+/* the game and Fallout 3 pickers open with the loading line while the disks are scanned, as the app's do; a short
+   timed state stands in for the scan */
+const SCAN_KINDS = ['fnv', 'fo3', 'wfnv', 'wfo3'], SCAN_MS = 900;
+A.pickFolder = a => {
+  const d = { t: 'folder', kind: a, sel: null };
+  if (SCAN_KINDS.includes(a)) {
+    d.scan = Date.now() + SCAN_MS;
+    setTimeout(() => { delete d.scan; if (U.dlg === d) render(); }, SCAN_MS);
+  }
+  openDlg(d);
+};
 // The row for a folder the list does not show: the system dialog opens in the app; the demo keeps the list as it is.
 A.folderOther = () => { U.focus = 'folder:other'; render(); };
 A.folderSel = a => { U.dlg.sel = +a; U.focus = 'folder:' + a; render(); };
