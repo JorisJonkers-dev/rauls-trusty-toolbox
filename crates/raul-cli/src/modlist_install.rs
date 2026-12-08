@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use nvmod_api::downloads::{InstallRequest, downloads_dir};
 use nvmod_api::install::{InstallOutput, LimitOverrides, Placement};
@@ -80,7 +81,87 @@ enum Result_ {
     Installed,
     Planned,
     NeedsAnswers,
+    /// The run was asked to stop before this step began; nothing of it was written.
+    Cancelled,
     Failed(String),
+}
+
+/// Makes SIGINT and SIGTERM a stop request instead of the end of the process, as `raul setup`, `raul ttw` and
+/// `raul lod` do: the run stops at its next safe point (between two Mods, between two downloads) and says so. The
+/// window's Cancel asks the same way without a signal ([`nvmod_core::cancel::request`], which the window clears after
+/// each command), so every stop is read through [`nvmod_core::cancel::requested`]. A handler that is already there
+/// (another command set it) asks the same thing, so a refused second one changes nothing.
+pub(crate) fn listen_for_stop() {
+    let _ = ctrlc::set_handler(nvmod_core::cancel::request);
+}
+
+/// How the plugin sort after the Mods ended.
+#[derive(Debug, PartialEq, Eq)]
+enum SortEnd {
+    Sorted,
+    /// A stop came while it ran: the order is as it was before the sort.
+    Stopped,
+    Failed(String),
+}
+
+/// What the run says about the sort, whether the sort failed, and whether the run counts as stopped. A stop that
+/// came after the last Mod began (so no step reads as cancelled) still stops the run: `stop_now` is asked once more
+/// here, and the sort does not start. A sort a stop ended is a stopped run too, never "sorted".
+fn after_steps(
+    installed: usize,
+    steps_cancelled: bool,
+    stop_now: bool,
+    wants_sort: bool,
+    sort: impl FnOnce() -> SortEnd,
+) -> (Option<String>, bool, bool) {
+    let mut cancelled = steps_cancelled || stop_now;
+    if installed == 0 || !wants_sort {
+        return (None, false, cancelled);
+    }
+    if cancelled {
+        return (Some(NOT_SORTED_STOPPED.to_owned()), false, true);
+    }
+    match sort() {
+        SortEnd::Sorted => (Some("sorted with loot-rs".to_owned()), false, false),
+        SortEnd::Stopped => {
+            cancelled = true;
+            (Some(NOT_SORTED_STOPPED.to_owned()), false, cancelled)
+        }
+        SortEnd::Failed(why) => (
+            Some(format!("the sort failed, the Mods stay installed: {why}")),
+            true,
+            false,
+        ),
+    }
+}
+
+/// The sort's line when the run was stopped before or during it.
+const NOT_SORTED_STOPPED: &str =
+    "not sorted: the run was stopped, the Mods installed so far stay installed";
+
+/// Runs `install` for each of `steps` in order. When `stop` says so before a step, that step and the rest are not
+/// started and are reported as cancelled; the steps already done stay done. A dry run has nothing to stop.
+fn run_steps<'a>(
+    steps: &'a [Step],
+    dry_run: bool,
+    stop: &dyn Fn() -> bool,
+    mut install: impl FnMut(&Step) -> Result_,
+) -> Vec<(&'a Step, Result_)> {
+    let mut stopped = false;
+    steps
+        .iter()
+        .map(|step| {
+            stopped = stopped || (!dry_run && stop());
+            let r = if dry_run {
+                Result_::Planned
+            } else if stopped {
+                Result_::Cancelled
+            } else {
+                install(step)
+            };
+            (step, r)
+        })
+        .collect()
 }
 
 fn place_text(place: &Place) -> String {
@@ -132,15 +213,14 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
     let plan = plan_install(&list, &present, &archives_in(&dir));
 
-    let mut results: Vec<(&Step, Result_)> = Vec::new();
-    for step in &plan.steps {
-        let r = if flags.dry_run {
-            Result_::Planned
-        } else {
-            install_step(&root, &profile, flags.downloads.as_deref(), step)
-        };
-        results.push((step, r));
-    }
+    listen_for_stop();
+    let results = run_steps(
+        &plan.steps,
+        flags.dry_run,
+        &nvmod_core::cancel::requested,
+        |step| install_step(&root, &profile, flags.downloads.as_deref(), step),
+    );
+    let steps_cancelled = results.iter().any(|(_, r)| matches!(r, Result_::Cancelled));
     let installed = results
         .iter()
         .filter(|(_, r)| matches!(r, Result_::Installed))
@@ -149,17 +229,13 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         .iter()
         .filter(|(_, r)| matches!(r, Result_::Failed(_)))
         .count();
-    let mut sort_note: Option<String> = None;
-    let mut sort_failed = false;
-    if installed > 0 && !flags.no_sort && list.plugins == PluginOrder::Loot {
-        match sort_plugins(&root, &profile, flags.masterlist.as_deref()) {
-            Ok(()) => sort_note = Some("sorted with loot-rs".to_owned()),
-            Err(why) => {
-                sort_failed = true;
-                sort_note = Some(format!("the sort failed, the Mods stay installed: {why}"));
-            }
-        }
-    }
+    let (sort_note, sort_failed, cancelled) = after_steps(
+        installed,
+        steps_cancelled,
+        !flags.dry_run && nvmod_core::cancel::requested(),
+        !flags.no_sort && list.plugins == PluginOrder::Loot,
+        || sort_plugins(&root, &profile, flags.masterlist.as_deref()),
+    );
     if installed > 0
         && let Err(why) = write_state(&root, &list, &profile, &results)
     {
@@ -186,7 +262,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let code = crate::write_or_fail(out, err, &text);
     if code != crate::OK {
         code
-    } else if failed > 0 || sort_failed {
+    } else if failed > 0 || sort_failed || cancelled {
         crate::FAILED
     } else {
         crate::OK
@@ -338,10 +414,13 @@ fn install_step(root: &Path, profile: &str, downloads: Option<&Path>, step: &Ste
     Result_::Installed
 }
 
-fn sort_plugins(root: &Path, profile: &str, given: Option<&Path>) -> Result<(), String> {
+fn sort_plugins(root: &Path, profile: &str, given: Option<&Path>) -> SortEnd {
     let file = match given {
         Some(f) => f.to_path_buf(),
-        None => masterlist(root, &MasterlistPin::default()).map_err(|e| format!("{e:?}"))?,
+        None => match masterlist(root, &MasterlistPin::default()) {
+            Ok(f) => f,
+            Err(e) => return SortEnd::Failed(format!("{e:?}")),
+        },
     };
     let request = SortRequest {
         instance: root.to_path_buf(),
@@ -350,10 +429,27 @@ fn sort_plugins(root: &Path, profile: &str, given: Option<&Path>) -> Result<(), 
         apply: true,
         mode: SortMode::default(),
     };
-    match nvmod_api::loadorder::sort(&request, &mut NoProgress, &CancelToken::new()) {
-        Ok(Outcome::Done(_)) => Ok(()),
-        Ok(Outcome::Cancelled) => Err("cancelled".to_owned()),
-        Err(e) => Err(e.summary),
+    // The sort obeys its own token only, so a stop asked for while it runs is handed to that token.
+    let token = CancelToken::new();
+    let over = AtomicBool::new(false);
+    let ended = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !over.load(Ordering::SeqCst) {
+                if nvmod_core::cancel::requested() {
+                    token.cancel();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let ended = nvmod_api::loadorder::sort(&request, &mut NoProgress, &token);
+        over.store(true, Ordering::SeqCst);
+        ended
+    });
+    match ended {
+        Ok(Outcome::Done(_)) => SortEnd::Sorted,
+        Ok(Outcome::Cancelled) => SortEnd::Stopped,
+        Err(e) => SortEnd::Failed(e.summary),
     }
 }
 
@@ -411,6 +507,7 @@ fn status(r: &Result_) -> (&'static str, Option<&str>) {
         Result_::Installed => ("installed", None),
         Result_::Planned => ("would-install", None),
         Result_::NeedsAnswers => ("needs-answers", None),
+        Result_::Cancelled => ("cancelled", None),
         Result_::Failed(why) => ("failed", Some(why.as_str())),
     }
 }
@@ -496,4 +593,87 @@ fn text_of(
         s.push_str("\nPlugins: would be sorted with loot-rs\n");
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn step(position: usize, name: &str) -> Step {
+        Step {
+            position,
+            id: name.to_lowercase(),
+            name: name.to_owned(),
+            archive: format!("{name}.7z"),
+            place: Place::Top,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn a_stop_between_two_mods_keeps_the_first_and_leaves_the_second() {
+        let steps = [step(1, "Alpha"), step(2, "Beta")];
+        let asked = Cell::new(false);
+        let mut installed = Vec::new();
+        let results = run_steps(&steps, false, &|| asked.get(), |s| {
+            installed.push(s.name.clone());
+            asked.set(true); // Cancel is pressed while the first Mod is being installed
+            Result_::Installed
+        });
+        assert_eq!(installed, ["Alpha"], "the second Mod is not started");
+        assert!(matches!(results[0].1, Result_::Installed));
+        assert!(matches!(results[1].1, Result_::Cancelled));
+        let doc = document(&plan_of(&steps), "Default", &results, false, None);
+        assert_eq!(doc["steps"][0]["result"], "installed");
+        assert_eq!(doc["steps"][1]["result"], "cancelled");
+    }
+
+    #[test]
+    fn a_stop_during_the_last_mod_skips_the_sort_and_fails_the_run() {
+        // The last Mod's step began before the stop, so no step reads as cancelled; the stop is still there.
+        let (note, sort_failed, cancelled) =
+            after_steps(1, false, true, true, || panic!("the sort must not start"));
+        assert!(cancelled, "the run counts as stopped");
+        assert!(!sort_failed);
+        assert_eq!(note.as_deref(), Some(NOT_SORTED_STOPPED));
+    }
+
+    #[test]
+    fn a_stop_during_the_sort_is_a_stopped_run_not_a_sorted_one() {
+        let (note, sort_failed, cancelled) =
+            after_steps(1, false, false, true, || SortEnd::Stopped);
+        assert!(cancelled);
+        assert!(!sort_failed);
+        assert_eq!(note.as_deref(), Some(NOT_SORTED_STOPPED));
+    }
+
+    #[test]
+    fn without_a_stop_the_sort_runs_and_says_so() {
+        let (note, sort_failed, cancelled) = after_steps(2, false, false, true, || SortEnd::Sorted);
+        assert_eq!(
+            (note.as_deref(), sort_failed, cancelled),
+            (Some("sorted with loot-rs"), false, false)
+        );
+        let (_, failed, _) = after_steps(2, false, false, true, || SortEnd::Failed("x".into()));
+        assert!(failed);
+    }
+
+    #[test]
+    fn a_dry_run_has_nothing_to_stop() {
+        let steps = [step(1, "Alpha")];
+        let results = run_steps(&steps, true, &|| true, |_| Result_::Installed);
+        assert!(matches!(results[0].1, Result_::Planned));
+    }
+
+    fn plan_of(steps: &[Step]) -> InstallPlan {
+        InstallPlan {
+            list: "tiny".into(),
+            present: 0,
+            skipped: 0,
+            steps: steps.to_vec(),
+            missing: Vec::new(),
+            elsewhere: Vec::new(),
+        }
+    }
 }

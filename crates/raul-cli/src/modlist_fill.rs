@@ -10,7 +10,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use nvmod_api::downloads::downloads_dir;
 use raul_core::context::Context;
@@ -226,7 +226,8 @@ impl<'a> Report<'a> {
     }
 }
 
-/// Fetches `files` into `dir` through `api` and `fetcher`, reporting each event as it happens.
+/// Fetches `files` into `dir` through `api` and `fetcher`, reporting each event as it happens (the tests' form: nothing stops it).
+#[cfg(test)]
 fn fetch_all(
     api: &dyn NexusApi,
     fetcher: &dyn Fetcher,
@@ -234,9 +235,27 @@ fn fetch_all(
     dir: &Path,
     report: &mut Report<'_>,
 ) -> Summary {
-    let stop = AtomicBool::new(false);
-    download::run(api, fetcher, files, dir, &stop, |event| {
+    fetch_all_until(api, fetcher, files, dir, report, &AtomicBool::new(false))
+}
+
+/// [`fetch_all`] that ends before the next file once a stop is asked for: `stop` set by the caller, or a stop request
+/// ([`nvmod_core::cancel::requested`], which Ctrl+C and the window's Cancel make), read after every event of the queue.
+fn fetch_all_until(
+    api: &dyn NexusApi,
+    fetcher: &dyn Fetcher,
+    files: &[Wanted],
+    dir: &Path,
+    report: &mut Report<'_>,
+    stop: &AtomicBool,
+) -> Summary {
+    if nvmod_core::cancel::requested() {
+        stop.store(true, Ordering::SeqCst);
+    }
+    download::run(api, fetcher, files, dir, stop, |event| {
         report.event(&event);
+        if nvmod_core::cancel::requested() {
+            stop.store(true, Ordering::SeqCst);
+        }
     })
 }
 
@@ -347,7 +366,9 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             let curl = CurlFetcher {
                 curl: PathBuf::from("curl"),
             };
-            let summary = fetch_all(&client, &curl, &files, &dir, &mut report);
+            crate::modlist_install::listen_for_stop();
+            let stop = AtomicBool::new(false);
+            let summary = fetch_all_until(&client, &curl, &files, &dir, &mut report, &stop);
             report.stopped(&summary);
             for (i, page) in &summary.by_hand {
                 pages.push((wanted[*i].0.clone(), page.clone()));
@@ -930,5 +951,71 @@ mod tests {
             &mut Report::new(&mut out, false, files.clone()),
         );
         assert!(matches!(summary.stopped, Some(Stop::RateLimited(_))));
+    }
+
+    /// A CDN that asks the run to stop while it serves its first file, as Cancel in the window does mid-download.
+    struct CancelOnFirst {
+        fetched: std::sync::atomic::AtomicUsize,
+        /// The stop flag the run reads ([`nvmod_core::cancel::enter`]), standing in for the window's request.
+        stop: std::sync::Arc<AtomicBool>,
+    }
+
+    impl Fetcher for CancelOnFirst {
+        fn fetch(&self, _: &str, into: &Path) -> Result<(), TransportError> {
+            self.fetched.fetch_add(1, Ordering::SeqCst);
+            self.stop.store(true, Ordering::SeqCst);
+            std::fs::write(into, "abc").map_err(|e| TransportError(e.to_string()))
+        }
+    }
+
+    /// The window's Cancel asks with [`nvmod_core::cancel::request`] and sends no signal: the queue must read that
+    /// request and start no further file (#906).
+    #[test]
+    fn a_cancel_during_the_first_download_starts_no_second_one() {
+        // This thread's own stop flag, so the request does not reach the other tests that run beside this one.
+        let flag = std::sync::Arc::new(AtomicBool::new(false));
+        let _scope = nvmod_core::cancel::enter(flag.clone());
+        let dir = fill_dir("fill-cancel-mid");
+        let files = vec![file("one.7z", 1), file("two.7z", 2), file("three.7z", 3)];
+        let cdn = CancelOnFirst {
+            fetched: std::sync::atomic::AtomicUsize::new(0),
+            stop: flag.clone(),
+        };
+        let mut out = Vec::new();
+        let summary = fetch_all_until(
+            &Api::new(vec![Ok(link()), Ok(link()), Ok(link())]),
+            &cdn,
+            &files,
+            &dir.path().join("dl"),
+            &mut Report::new(&mut out, false, files.clone()),
+            &AtomicBool::new(false),
+        );
+        assert_eq!(
+            cdn.fetched.load(Ordering::SeqCst),
+            1,
+            "no second file was started"
+        );
+        assert_eq!(summary.stopped, Some(Stop::Cancelled));
+    }
+
+    #[test]
+    fn a_stop_ends_the_download_queue_before_the_next_file() {
+        let dir = fill_dir("fill-cancel");
+        let files = vec![file("one.7z", 1), file("two.7z", 2)];
+        let mut out = Vec::new();
+        let stop = AtomicBool::new(true);
+        let summary = fetch_all_until(
+            &Api::new(vec![]),
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut Report::new(&mut out, false, files.clone()),
+            &stop,
+        );
+        assert_eq!(summary.stopped, Some(Stop::Cancelled));
+        assert_eq!(summary.done.len(), 0, "no file was fetched");
     }
 }

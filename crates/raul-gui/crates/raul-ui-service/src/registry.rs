@@ -168,22 +168,25 @@ impl Action {
         }
     }
 
-    /// Whether a run of it can be stopped from the GUI: the long ones that write. A Mod list is not one of them:
-    /// `raul modlist install` runs nvmod's jobs with tokens of its own and never reads the stop, so it runs to its end.
+    /// Whether a run of it can be stopped from the GUI: the long ones that write. A Mod list is one of them: the
+    /// download of its missing files ends at the next file and `raul modlist install` ends between two Mods, leaving
+    /// the Mods it finished in place.
     pub fn cancellable(self) -> bool {
         matches!(
             self,
-            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene | Self::Bench
+            Self::Setup
+                | Self::Ttw
+                | Self::InstallMod
+                | Self::Lod
+                | Self::Scene
+                | Self::Bench
+                | Self::Modlist
         )
     }
 
-    /// Whether the run of it with the words `args` can be stopped from the GUI: [`Action::cancellable`], and the
-    /// download of a Mod list's missing files (`modlist fill --no-install`), whose `curl` the stop ends.
-    pub fn cancellable_run(self, args: &[String]) -> bool {
+    /// Whether the run of it with the words `args` can be stopped from the GUI: [`Action::cancellable`].
+    pub fn cancellable_run(self, _args: &[String]) -> bool {
         self.cancellable()
-            || (self == Self::Modlist
-                && args.first().is_some_and(|w| w == "fill")
-                && args.iter().any(|a| a == "--no-install"))
     }
 
     /// Whether the command takes `--json`. `init`, `profile`, `target` and `scene` print text only.
