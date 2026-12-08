@@ -95,6 +95,8 @@ crate::texts!(TEXTS {
     DETAIL_ORDER_VALID = "The Doctor finds no error in the load order.";
     DETAIL_LOD_GENERATED = "A generated LOD Mod is in your mod list.";
     DETAIL_LOD = "Generated and checked on its own page";
+    DETAIL_LOD_STALE = "Mods or the load order changed since the last build. Rebuild it on the LOD page.";
+    WORD_LOD_STALE = "Out of date";
     MARK_OK = "OK";
     MARK_INSTALLED = "Installed";
     MARK_WARNING = "Warning";
@@ -704,6 +706,8 @@ fn step_text(step: Step) -> &'static str {
 impl Page for Home {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.take_answers(cx);
+        // The LOD page checks how up to date the LOD is whenever the mods change; the row follows its last answer.
+        self.state.lod_freshness = cx.shell.lod_freshness;
         self.look_for_stable_point(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
@@ -1811,6 +1815,7 @@ fn row_detail(row: &Row) -> String {
         Why::TtwInstalled => DETAIL_TTW_INSTALLED.to_owned(),
         Why::OrderValid => DETAIL_ORDER_VALID.to_owned(),
         Why::LodGenerated => DETAIL_LOD_GENERATED.to_owned(),
+        Why::LodStale => DETAIL_LOD_STALE.to_owned(),
         Why::OnItsPage if row.id == RowId::Lod => DETAIL_LOD.to_owned(),
         Why::OnItsPage => DETAIL_LOAD_ORDER.to_owned(),
     }
@@ -1828,6 +1833,7 @@ fn mark_of(level: Level) -> Mark {
 
 fn mark_word(row: &Row) -> &'static str {
     match (row.level, &row.why) {
+        (Level::Warning, Why::LodStale) => WORD_LOD_STALE,
         (Level::Ok, Why::TtwInstalled) => MARK_INSTALLED,
         (Level::Ok, _) => MARK_OK,
         (Level::Warning, _) => MARK_WARNING,

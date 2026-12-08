@@ -205,6 +205,25 @@ pub fn read_result(stdout: &str) -> Result<Outcome, String> {
     })
 }
 
+/// How up to date the built LOD is, as every page that shows its status tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    /// It matches the mods and the load order.
+    Current,
+    /// Something changed that may show in it.
+    MayBeStale,
+    /// The mods or the settings changed since it was built.
+    Stale,
+}
+
+impl Freshness {
+    /// Whether a rebuild is called for.
+    #[must_use]
+    pub fn needs_rebuild(self) -> bool {
+        self != Freshness::Current
+    }
+}
+
 /// Where the page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
