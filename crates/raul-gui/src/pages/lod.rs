@@ -780,7 +780,7 @@ impl Lod {
                         retry = true;
                     }
                 });
-                ui.label(RichText::new(why.as_str()).color(t.muted.color()));
+                crate::widgets::copyable(ui, RichText::new(why.as_str()).color(t.muted.color()));
             } else if loading {
                 ui.label(RichText::new(QUALITY_UNKNOWN).color(t.muted.color()));
             } else {
@@ -870,12 +870,12 @@ impl Lod {
                 .show(ui, |ui| {
                     for (label, value) in rows {
                         ui.label(RichText::new(label).color(t.muted.color()));
-                        ui.add(egui::Label::new(value).wrap());
+                        ui.add(egui::Label::new(value).wrap().selectable(true));
                         ui.end_row();
                     }
                     ui.label(RichText::new(DETAIL_MODS).color(t.muted.color()));
                     ui.horizontal(|ui| {
-                        ui.add(egui::Label::new(mods).wrap());
+                        ui.add(egui::Label::new(mods).wrap().selectable(true));
                         if manageable && !narrow && manage_button(ui) {
                             opened = true;
                         }

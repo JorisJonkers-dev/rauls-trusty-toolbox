@@ -240,6 +240,7 @@ pub fn section_header_icon(
             egui::Sense::hover()
         },
     );
+    let response = hand(response);
     response.widget_info(|| {
         if foldable {
             egui::WidgetInfo::selected(egui::Role::Button, true, false, title)
@@ -2899,6 +2900,29 @@ mod tests {
                 "{label}"
             );
         }
+    }
+
+    #[test]
+    fn a_folding_section_header_shows_the_hand_and_a_plain_one_the_arrow() {
+        let seen = Arc::new(Mutex::new(egui::CursorIcon::Default));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    section_header_open(ui, "Folding", Some(true));
+                    section_header(ui, "Plain");
+                    *seen.lock().unwrap() = ui.ctx().output(|o| o.cursor_icon);
+                })
+        };
+        h.run();
+        h.get_by_label("Folding").hover();
+        h.run_steps(3);
+        assert_eq!(*seen.lock().unwrap(), egui::CursorIcon::PointingHand);
+        h.get_by_label("Plain").hover();
+        h.run_steps(3);
+        assert_eq!(*seen.lock().unwrap(), egui::CursorIcon::Default);
     }
 
     #[test]

@@ -2094,7 +2094,7 @@ impl Setup {
             false,
         );
         if let Some(why) = find_failed.filter(|w| w != WAITING.what) {
-            ui.label(RichText::new(why).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(why).monospace().color(t.muted.color()));
         }
         if (refused && wrong_path) || (not_found && !looking) {
             let title = if refused { BAN_WRONG } else { BAN_NOT_FOUND };
@@ -2150,7 +2150,7 @@ impl Setup {
         );
         // A path the configuration refused is said under the row, as the TTW step says its refusals.
         if let Some(why) = refusal_of(&self.state.storage) {
-            ui.label(RichText::new(why).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
         }
         let fraction = free.map(|g| {
             #[allow(clippy::cast_precision_loss)]
@@ -2281,7 +2281,7 @@ impl Setup {
             locked,
         );
         if let Some(why) = fo3_refusal {
-            ui.label(RichText::new(why).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
         }
         // The installer file row.
         let s = &self.state;
@@ -2322,7 +2322,7 @@ impl Setup {
             locked,
         );
         if let Some(why) = package_refusal {
-            ui.label(RichText::new(why).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
         }
         match &self.state.ttw_run {
             TtwRun::Installing(percent, phase) => {
@@ -2448,14 +2448,14 @@ impl Setup {
         match self.state.profile_name() {
             Err(NameError::Duplicate) => {
                 if let Some(text) = NameError::Duplicate.text(Named::Profile) {
-                    ui.label(RichText::new(text).color(t.err.color()));
+                    crate::widgets::copyable(ui, RichText::new(text).color(t.err.color()));
                 }
             }
             Err(NameError::TooLong) => {
                 // The name is too long, not taken: the error says what is wrong with it. The name dialog has no
                 // words for it (the demo's name field takes no more than NAME_MAX characters), so the step says it.
                 let text = PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string());
-                ui.label(RichText::new(text).color(t.err.color()));
+                crate::widgets::copyable(ui, RichText::new(text).color(t.err.color()));
             }
             Err(_) | Ok(_) => {}
         }
@@ -2665,11 +2665,11 @@ impl Setup {
                     &mut ask,
                 );
             } else if let Some(why) = &self.nexus.failed {
-                ui.label(RichText::new(why).color(t.err.color()));
+                crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
             } else if let Fetch::Failed(why) = &self.nexus.status {
                 // A status read that failed is said too, so the row never looks like "no key" when the read
                 // itself could not be made.
-                ui.label(RichText::new(why).color(t.err.color()));
+                crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
             }
         });
         if press.remove {
