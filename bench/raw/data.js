@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796727069885,
+  "lastUpdate": 1796730342232,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21216,6 +21216,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.845968999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6fac6a3ba6a47bbffc3af4731d5623d45002984",
+          "message": "fix(setup): say \"Looking for copies on your drives…\" while the pickers scan (#921)\n\nThe scan looks at every drive, not only Steam and GOG libraries, so the\nold line undersold it. The app's pickers and the demo now use the same\nnew words.\n\nPart of #911",
+          "timestamp": "2026-12-08T12:43:42+01:00",
+          "tree_id": "b9fc3d26ee193ca83036ff72a5efb13eaca90631",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f6fac6a3ba6a47bbffc3af4731d5623d45002984"
+        },
+        "date": 1796730341142,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2671560000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.592992,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.116117,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.070619,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.047794,
             "unit": "ms"
           }
         ]
