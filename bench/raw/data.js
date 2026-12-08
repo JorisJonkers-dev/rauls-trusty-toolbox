@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796741718145,
+  "lastUpdate": 1796743239422,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21559,6 +21559,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.487262000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42458656b1297483eafc73056104f9d5ecb29175",
+          "message": "fix(gui): Stability and Benchmarks start only with a read setup, and say why not (#924)\n\n* fix(gui): a palette start on Stability and Benchmarks goes through the Run button's checks\n\nA Run asked for from the command palette took its autostart flag before the\nInstance check and skipped the Run button's gates, so it could do nothing\nwithout a word or test a setup that was never read. Both pages now refuse\nthe button and the palette start through one check and say why: no\nInstance, no mod on, or a run already going. The demo disables both Run\nbuttons with the same reason when no mod is on.\n\nPart of #908 (A59, A73 guard test)\n\n* fix(gui): a setup is shared only once the mod list was read\n\nThe Mods page handed the shell an empty setup before its list was read, so\nStability and Benchmarks treated \"not read yet\" and \"could not be read\" as\n\"no mod is on\". The shell now records whether the list was read, and the\nRun buttons and palette starts say which of the three it is: still being\nread, could not be read (open Installed to see why), or no mod is on.\n\nPart of #908 (A59)\n\n* test(gui): the Play test waits for Home's reads instead of a frame count\n\nPart of #910\n\n* test(gui): the profile chip test waits until Hardcore can be pressed\n\nPart of #910",
+          "timestamp": "2026-12-08T16:18:26+01:00",
+          "tree_id": "470ec13733f150ea2561903db8b39f0d8fa62a95",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/42458656b1297483eafc73056104f9d5ecb29175"
+        },
+        "date": 1796743237977,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.521765,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.621956,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 42.879393,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.96292,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 35.306731,
             "unit": "ms"
           }
         ]
