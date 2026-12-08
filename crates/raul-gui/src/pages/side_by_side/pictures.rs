@@ -9,9 +9,10 @@
 
 use super::{
     COULD_NOT_PICS, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH, PIC_BROKEN, PIC_LOADING,
-    PIC_MISSING, PIC_NEW, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_ZOOM_HINT, PICS_BUSY_TOAST,
-    PICS_RUNNING, PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
-    TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS, TAKE_PICTURES_OLDER,
+    PIC_MISSING, PIC_NEW, PIC_NOT_TAKEN, PIC_PICK_A, PIC_PICK_B, PIC_SINGLE_NAME, PIC_VERSION_NOW,
+    PIC_ZOOM_HINT, PICS_BUSY_TOAST, PICS_RUNNING, PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES,
+    STOPPING_PICS, TAKE_PICTURES, TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE,
+    TAKE_PICTURES_OF_THIS, TAKE_PICTURES_OLDER,
 };
 use crate::icons::Icon;
 use crate::pages::PageCx;
@@ -222,6 +223,9 @@ pub struct Listed {
     /// The set as the engine stored it.
     pub set: PictureSet,
 }
+
+/// The place the card shows before any picture is taken: the first the engine visits.
+const EMPTY_PLACE: &str = "goodsprings";
 
 /// The height the caption above a picture takes, and the room the card keeps under the pictures.
 const CAPTION_ROOM: f32 = 44.0;
@@ -597,12 +601,9 @@ impl PicturesTab {
             );
             return;
         }
-        if listed.is_empty() {
-            ui.label(RichText::new(NO_PICTURES).color(t.muted.color()));
-            return;
-        }
         let can_take = data.is_some() && instance.is_some() && cx.jobs.in_flight() == 0;
-        let take = self.browser(ui, t, &listed, &profiles, &places, can_take);
+        let active = cx.shell.active_profile.clone();
+        let take = self.browser(ui, t, &listed, (&profiles, &active), &places, can_take);
         // The frame that asked carries its own profile: the active one is not always the one on screen.
         if let (Some(profile), Some(instance)) = (take, instance) {
             self.take(ui, cx, &profile, &instance);
@@ -615,10 +616,14 @@ impl PicturesTab {
         ui: &mut egui::Ui,
         t: &Tokens,
         listed: &[Listed],
-        profiles: &[String],
+        (profiles, active): (&[String], &str),
         places: &[String],
         can_take: bool,
     ) -> Option<String> {
+        // Before the first run the card still has its whole layout, with a place to stand in for the ones to come.
+        let empty = listed.is_empty();
+        let stand_in = [EMPTY_PLACE.to_owned()];
+        let places = if empty { &stand_in[..] } else { places };
         let shown: Vec<String> = self
             .state
             .places_shown(places)
@@ -629,6 +634,7 @@ impl PicturesTab {
             .state
             .place
             .as_deref()
+            .or(empty.then_some(EMPTY_PLACE))
             .map_or_else(String::new, place_name);
         let mut chosen: Option<String> = None;
         search::bar(ui, t, &mut self.state.query, SEARCH_PLACES, 200.0, |ui| {
@@ -651,10 +657,16 @@ impl PicturesTab {
             self.state.choose_place(&place);
         }
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
-        let place = self.state.place.clone()?;
+        let place = self
+            .state
+            .place
+            .clone()
+            .or_else(|| empty.then(|| EMPTY_PLACE.to_owned()))?;
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(place_name(&place)).strong());
-            ui.label(RichText::new(PIC_ZOOM_HINT).color(t.muted.color()));
+            // With no picture there is nothing to zoom: the hint's place says that none has been taken.
+            let hint = if empty { NO_PICTURES } else { PIC_ZOOM_HINT };
+            ui.label(RichText::new(hint).color(t.muted.color()));
             let labels: Vec<String> = Compare::ALL.iter().map(|c| c.label().to_owned()).collect();
             let at = Compare::ALL
                 .iter()
@@ -669,7 +681,77 @@ impl PicturesTab {
             }
         });
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
+        if empty {
+            Self::placeholders(ui, t, active, &place);
+            return None;
+        }
         self.pictures(ui, t, listed, profiles, &place, can_take)
+    }
+
+    /// The tiles where the pictures will be, before any is taken: laid out as the pictures are, each with its caption and
+    /// the words that say which place and which version it will show and that none has been taken.
+    fn placeholders(ui: &mut egui::Ui, t: &Tokens, profile: &str, place: &str) {
+        // The first run makes one set, which the card shows alone: the one tile is as wide as that picture will be.
+        let gap = crate::layout::CARD_GAP;
+        let width = ui.available_width();
+        let room = (ui.clip_rect().bottom() - ui.cursor().top() - CAPTION_ROOM).max(MIN_FRAME);
+        let size = fit(width, 9.0 / 16.0, room - ui.spacing().item_spacing.y);
+        let letters: &[char] = &['B'];
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for which in letters {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, 0.0),
+                    egui::Layout::top_down(egui::Align::LEFT),
+                    |ui| {
+                        ui.set_width(width);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(which.to_string()).strong());
+                            let menu =
+                                egui::ComboBox::from_id_salt(("side-by-side-profile", which))
+                                    .selected_text(profile)
+                                    .show_ui(ui, |ui| {
+                                        let _ = ui.selectable_label(true, profile);
+                                    });
+                            menu.response.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::Role::ComboBox,
+                                    true,
+                                    "Profile of the picture",
+                                )
+                            });
+                            let menu =
+                                egui::ComboBox::from_id_salt(("side-by-side-version", which))
+                                    .selected_text(PIC_VERSION_NOW)
+                                    .show_ui(ui, |ui| {
+                                        let _ = ui.selectable_label(true, PIC_VERSION_NOW);
+                                    });
+                            // Not the name of a picture's menu: no picture is there to choose a version of yet.
+                            menu.response.accessible_name(PIC_VERSION_NOW);
+                        });
+                        let said = PIC_NOT_TAKEN
+                            .replace("{place}", &place_name(place))
+                            .replace("{profile}", profile)
+                            .replace("{version}", PIC_VERSION_NOW);
+                        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Image, true, &said)
+                        });
+                        ui.painter()
+                            .rect_filled(rect, widgets::sizes::ROW_RADIUS, t.sunk.color());
+                        let mut inner = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(rect.shrink(12.0))
+                                .layout(egui::Layout::top_down(egui::Align::Center)),
+                        );
+                        inner.add_space(centred_top(rect.height(), 48.0));
+                        inner.add(
+                            egui::Label::new(RichText::new(&said).color(t.muted.color())).wrap(),
+                        );
+                    },
+                );
+            }
+        });
     }
 
     /// The picture of the place from set A and from set B (or from B alone). Returns the profile of the frame that asked
