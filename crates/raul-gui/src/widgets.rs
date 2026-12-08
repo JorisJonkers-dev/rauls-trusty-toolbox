@@ -1950,27 +1950,25 @@ impl<'a> TextField<'a> {
         } else {
             egui::Align2::LEFT_CENTER
         };
+        // The padding is the frame's: a frameless `TextEdit` drops its own margin, which left the text on the box's
+        // edge.
         let edit = centred_edit(edit, FIELD_HEIGHT)
             .align(align)
-            .margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
-            .desired_width(width);
-        let shown = egui::Frame::new()
+            .margin(egui::Margin::ZERO)
+            .desired_width((width - 2.0 * FIELD_PADDING_X).max(0.0));
+        let framed = egui::Frame::new()
             .fill(fill)
             .corner_radius(FIELD_RADIUS)
+            .inner_margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .show(ui, |ui| {
                 ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner
-            })
-            .inner;
+            });
+        let field = framed.response.rect;
+        let shown = framed.inner;
         let text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
         let response = shown.response.response;
         ui.ctx().data_mut(|d| {
-            d.insert_temp(
-                response.id,
-                FieldGeometry {
-                    field: response.rect,
-                    text,
-                },
-            );
+            d.insert_temp(response.id, FieldGeometry { field, text });
         });
         response
     }

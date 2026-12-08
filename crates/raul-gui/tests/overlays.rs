@@ -170,6 +170,12 @@ fn the_new_profile_name_sits_centred_in_a_field_of_the_demo_height() {
         geometry.text,
         geometry.field
     );
+    let left = geometry.text.left() - geometry.field.left();
+    assert!(
+        (left - raul_gui::widgets::FIELD_PADDING_X).abs() <= 1.0,
+        "the text starts {} points in, like the demo's input padding; found {left}",
+        raul_gui::widgets::FIELD_PADDING_X
+    );
 }
 
 #[test]
