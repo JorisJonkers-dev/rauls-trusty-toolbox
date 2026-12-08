@@ -47,7 +47,7 @@ function dlgHTML() {
   const d = U.dlg;
   const wrap = (title, body, acts, wide) => `<div class="dlg ${wide === 'xl' ? 'wide xl' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><h2 id="dlgT">${title}</h2>${body}<div class="cca">${acts}</div></div>`;
   if (d.t === 'changes') return changesDlg(d, wrap);
-  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
+  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: d.cancelAct || 'dlgClose', arg: d.cancelArg || '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
   if (d.t === 'name') return wrap(d.title, `<div class="field"><label for="nameIn">${d.label || 'Name'}</label><input id="nameIn" class="inp" value="${esc(d.v)}" data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" autocomplete="off" maxlength="40">${d.err ? `<span class="err-text" role="alert">${d.err}</span>` : ''}</div>${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
     /* while the scan runs the app shows its loading row (setup.rs LOOKING_IN) and no found copies yet, only Other */

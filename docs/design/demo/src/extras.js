@@ -56,6 +56,17 @@ function mlDlgExtra(d, wrap) {
 const SCEN_MORE = [['mlDisk', 'List install: disk fills up', 'Stops on the fourth mod'], ['mlFail', 'List install: one mod fails', 'A damaged archive; Retry or Skip'], ['nxFree', 'Nexus check: Free account', 'Downloads by hand'], ['nxRefuse', 'Nexus check: key refused', 'The key is kept but does not work'], ['nxOffline', 'Nexus check: no connection', 'The key is kept, not checked'], ['nxNoRing', 'No keyring on this computer', 'The key is kept in a private file'], ['nxEnv', 'Key set by the environment', 'It cannot be changed here'], ['nxBad', 'Download: a file is damaged', 'It is downloaded again'], ['nxLimit', 'Download: limit reached', 'It pauses and says when it goes on'], ['nxEnd', 'Download: Premium ends', 'It stops partway'], ['ttwFile', 'TTW file not in Downloads', 'Find it, or watch the folder']];
 SCEN.push(...SCEN_MORE);
 
+/* the watch of the Downloads folder asks before it saves what it found; Ignore keeps watching */
+function askTtwFile() {
+  if (!UT.watch) return;
+  openDlg({ t: 'confirm', title: `Found ${esc(S.g.ttwFile)}. Use this file?`, ok: 'Use', act: 'ttwUseWatch', cancel: 'Ignore', cancelAct: 'ttwIgnoreWatch' });
+}
+function armTtwWatch() {
+  UT.watch = true;
+  clearTimeout(UT.t);
+  UT.t = setTimeout(askTtwFile, 6000);
+}
+
 function extraHooks(A, IN) {
   Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
@@ -63,7 +74,9 @@ function extraHooks(A, IN) {
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
-    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) { UT.watch = true; clearTimeout(UT.t); UT.t = setTimeout(() => { if (!UT.watch) return; UT.watch = false; UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; toast(`${S.g.ttwFile} arrived in your Downloads`); commit(); }, 6000); } else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); }
+    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) armTtwWatch(); else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); },
+    ttwUseWatch: () => { closeDlg(); UT.watch = false; UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; toast(`${S.g.ttwFile} is the TTW package`); commit(); },
+    ttwIgnoreWatch: () => { closeDlg(); armTtwWatch(); }
   });
   const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
   const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { found: false, path: '', watch: false }); rs(); };
