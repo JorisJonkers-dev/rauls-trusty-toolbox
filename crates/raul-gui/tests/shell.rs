@@ -700,6 +700,16 @@ fn with_two_profiles() -> App {
 fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
     let mut h = harness(1280.0, with_two_profiles());
     h.run_steps(4);
+    // The start-up jobs run in process and answer when they answer: on a busy runner an answer can land while the menu
+    // is open, and the click on Hardcore then misses (the menu also disables switching while a job runs). Let them end,
+    // and the shell take their answers, before opening it.
+    for _ in 0..3 {
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(10))
+        );
+        h.run_steps(4);
+    }
     h.get_all_by_label_contains("Profile Default")
         .next()
         .unwrap()
