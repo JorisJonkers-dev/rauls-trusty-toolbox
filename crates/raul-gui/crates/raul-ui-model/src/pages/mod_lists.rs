@@ -118,6 +118,79 @@ pub fn install_text(stdout: &str) -> String {
     }
 }
 
+/// How a download run (`raul modlist fill --json`) ended, read from its `start` and `done` lines.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FillOutcome {
+    /// How many files the run set out to fetch.
+    pub to_fetch: usize,
+    /// How many files are in place now (fetched, or there already and intact).
+    pub in_place: usize,
+    /// The files that failed, each with the reason.
+    pub failed: Vec<(String, String)>,
+    /// The mods left for a hand download, each with why.
+    pub by_hand: Vec<(String, String)>,
+    /// Why the run ended before the end of its list, when it did.
+    pub stopped: Option<String>,
+}
+
+/// The outcome of a download run in what it printed, or `None` when it printed no `done` line.
+#[must_use]
+pub fn parse_fill(stdout: &str) -> Option<FillOutcome> {
+    let mut out = FillOutcome::default();
+    let mut done = false;
+    for line in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v.get("stream").and_then(Value::as_str) != Some(crate::events::FILL_STREAM) {
+            continue;
+        }
+        let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+        match v.get("event").and_then(Value::as_str) {
+            Some("start") => {
+                out.to_fetch = v
+                    .get("to_fetch")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(0);
+            }
+            Some("done") => {
+                done = true;
+                let list = |key: &str| {
+                    v.get(key)
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                out.in_place = list("in_place").len();
+                out.failed = list("failed")
+                    .iter()
+                    .map(|f| {
+                        (
+                            text(f, "name").unwrap_or_default(),
+                            text(f, "reason").unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                out.by_hand = list("by_hand")
+                    .iter()
+                    .map(|h| {
+                        (
+                            text(h, "name").unwrap_or_default(),
+                            text(h, "why")
+                                .or_else(|| text(h, "page"))
+                                .unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                out.stopped = text(&v, "stopped");
+            }
+            _ => {}
+        }
+    }
+    done.then_some(out)
+}
+
 /// What `raul modlist nexus --json` says about a collection before it is added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NexusCheck {
@@ -958,6 +1031,34 @@ mod tests {
         let text = install_text(fill);
         assert_eq!(text, r#"{"installed":0,"list":"t"}"#);
         assert_eq!(install_text(r#"{"list":"t"}"#), r#"{"list":"t"}"#);
+    }
+
+    #[test]
+    fn the_outcome_of_a_fill_is_read_from_its_start_and_done_lines() {
+        let fill = concat!(
+            "{\"stream\":\"modlist-fill\",\"seq\":1,\"event\":\"start\",\"to_fetch\":4}\n",
+            "{\"stream\":\"modlist-fill\",\"seq\":2,\"event\":\"progress\"}\n",
+            "{\"stream\":\"modlist-fill\",\"seq\":9,\"event\":\"done\",\"in_place\":[\"a\",\"b\"],",
+            "\"by_hand\":[{\"name\":\"M\",\"page\":\"p\",\"why\":\"no Nexus file is named for it\"},{\"name\":\"N\",\"page\":\"q\"}],",
+            "\"failed\":[{\"name\":\"c\",\"reason\":\"damaged\"}],\"stopped\":\"Nexus asked to slow down\"}\n"
+        );
+        let out = parse_fill(fill).unwrap();
+        assert_eq!((out.to_fetch, out.in_place), (4, 2));
+        assert_eq!(out.failed, vec![("c".to_owned(), "damaged".to_owned())]);
+        assert_eq!(
+            out.by_hand[0],
+            ("M".to_owned(), "no Nexus file is named for it".to_owned())
+        );
+        assert_eq!(
+            out.by_hand[1].1, "q",
+            "the page stands in for a missing reason"
+        );
+        assert_eq!(out.stopped.as_deref(), Some("Nexus asked to slow down"));
+        assert_eq!(
+            parse_fill("{\"stream\":\"modlist-fill\",\"event\":\"start\"}"),
+            None
+        );
+        assert_eq!(parse_fill("nothing"), None);
     }
 
     #[test]
