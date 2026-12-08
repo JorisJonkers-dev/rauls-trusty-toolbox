@@ -148,6 +148,42 @@ fn measured(report: &Path) -> u32 {
     })
 }
 
+/// The count of a run's measured places against the suite's, told once for each new count.
+struct Places {
+    /// The report the engine appends a row to per finished place.
+    file: PathBuf,
+    /// The places of the suite.
+    of: u32,
+    /// The count told last.
+    told: Option<u32>,
+}
+
+impl Places {
+    /// The empty report in `out` for the built-in `suite`: `None` when the suite's places are not known or the file
+    /// cannot be made, and the run then tells nothing. The engine only appends, so the file is made before the run.
+    fn start(out: &Path, suite: &str) -> Option<Self> {
+        let of = suite_places(suite)?;
+        let file = out.join("progress.md");
+        std::fs::create_dir_all(out)
+            .and_then(|()| std::fs::write(&file, ""))
+            .ok()?;
+        Some(Self {
+            file,
+            of,
+            told: None,
+        })
+    }
+
+    /// Tells `progress` the places measured, out of the suite's, when the count changed since it last told.
+    fn tell(&mut self, progress: &mut dyn FnMut(u32, u32)) {
+        let done = measured(&self.file).min(self.of);
+        if self.told != Some(done) {
+            self.told = Some(done);
+            progress(done, self.of);
+        }
+    }
+}
+
 /// [`bench_built_in`] that tells `progress` how many of the suite's places are measured, out of how many, as the engine
 /// finishes each one (A62): first with none done, then after every place. A suite whose places are not known tells
 /// nothing, and the bar stays the moving one.
@@ -182,25 +218,12 @@ pub fn bench_built_in_observed(
     request.soak.exclusive = true;
     request.soak.passes = Some(5);
     request.suite = Some(suite.to_owned());
-    // The engine appends a row to this report as it finishes a place; the rows are the progress. The file has to be
-    // there before the run, since the engine only appends to it.
-    let out = request.soak.start.out.clone();
-    let report = suite_places(suite).and_then(|of| {
-        let file = out.join("progress.md");
-        std::fs::create_dir_all(&out)
-            .and_then(|()| std::fs::write(&file, ""))
-            .ok()
-            .map(|()| (file, of))
-    });
-    request.soak.progress = report.as_ref().map(|(file, _)| file.clone());
-    let mut told = None;
+    // The engine appends a row to this report as it finishes a place; the rows are the progress.
+    let mut places = Places::start(&request.soak.start.out, suite);
+    request.soak.progress = places.as_ref().map(|p| p.file.clone());
     let mut tell = |progress: &mut dyn FnMut(u32, u32)| {
-        if let Some((file, of)) = &report {
-            let done = measured(file).min(*of);
-            if told != Some(done) {
-                told = Some(done);
-                progress(done, *of);
-            }
+        if let Some(places) = places.as_mut() {
+            places.tell(progress);
         }
     };
     tell(progress);
@@ -322,6 +345,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(measured(&report), 2);
+    }
+
+    /// The run makes the empty report before the engine starts, tells none measured first, then each new count once,
+    /// never more than the suite has (A62).
+    #[test]
+    fn the_places_are_told_once_for_each_new_count_and_never_past_the_suite() {
+        let dir = nvmod_testkit::TempDir::new("bench-places");
+        let out = dir.path().join("run");
+        assert!(
+            Places::start(&out, "no-such-suite").is_none(),
+            "a suite whose places are not known tells nothing"
+        );
+        let mut places = Places::start(&out, "quick").expect("the quick suite's report");
+        let of = suite_places("quick").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&places.file).unwrap(),
+            "",
+            "made empty before the run"
+        );
+        let mut heard = Vec::new();
+        places.tell(&mut |done, of| heard.push((done, of)));
+        places.tell(&mut |done, of| heard.push((done, of)));
+        let row = "| a | ok: a frames 10 |\n";
+        std::fs::write(&places.file, row).unwrap();
+        places.tell(&mut |done, of| heard.push((done, of)));
+        std::fs::write(&places.file, row.repeat(usize::try_from(of).unwrap() + 3)).unwrap();
+        places.tell(&mut |done, of| heard.push((done, of)));
+        assert_eq!(heard, vec![(0, of), (1, of), (of, of)]);
     }
 
     #[test]
