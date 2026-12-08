@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796730342232,
+  "lastUpdate": 1796730905206,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21265,6 +21265,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.047794,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8793b8284eb89ca0b7c9077ae2082f792983d1dc",
+          "message": "chore(deps): install with pnpm and a 7-day minimum release age (#922)\n\npnpm reads minimumReleaseAge from pnpm-workspace.yaml and refuses a release\nyounger than a week; Renovate reads the same setting and adds a vulnerability\nfix to minimumReleaseAgeExclude so the fix installs at once. The lockfile is\nimported from package-lock.json, so resolved versions are unchanged.",
+          "timestamp": "2026-12-08T12:52:56+01:00",
+          "tree_id": "ad8547b0dfcab3a015bbd712690143744323cbac",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8793b8284eb89ca0b7c9077ae2082f792983d1dc"
+        },
+        "date": 1796730903479,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2967679999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.705716,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.112730000000006,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.085064,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.72076,
             "unit": "ms"
           }
         ]
