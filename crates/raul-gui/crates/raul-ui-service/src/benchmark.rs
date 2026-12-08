@@ -17,8 +17,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The suite the benchmark runs: the engine's heavy places (Goodsprings outside, Hoover Dam, Freeside, the Strip, Big MT
-/// when Old World Blues is in the load order), with a short walk and a turn at each (nv-rs `docs/fork/scenes/bench-route.toml`).
+/// The suite the benchmark runs: the engine's heavy places (Goodsprings's street, the top of Hoover Dam, Freeside and
+/// the Strip inside, Big MT when Old World Blues is in the load order), with a short walk and a turn at each (nv-rs
+/// `docs/fork/scenes/bench-route.toml`).
 pub const SUITE: &str = "route";
 
 /// What the benchmark is asked: which setup.
