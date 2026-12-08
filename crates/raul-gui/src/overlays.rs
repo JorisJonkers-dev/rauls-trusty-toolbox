@@ -262,6 +262,7 @@ fn row(
 ) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::click());
+    let response = crate::widgets::hand(response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if on || response.hovered() {
         ui.painter().rect_filled(rect, 10.0, t.sel.color());

@@ -475,6 +475,7 @@ impl Row<'_> {
         let height = (block_h + 2.0 * sizes::ROW_PADDING_Y).max(sizes::ROW_MIN_HEIGHT);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+        let response = hand(response);
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, true, self.selected, self.title)
         });
@@ -632,6 +633,24 @@ pub enum ButtonKind {
     Secondary,
 }
 
+/// The one cursor rule for things that can be clicked: a pointing hand while the pointer is over `response`, unless
+/// it is disabled or does not sense clicks. Every clickable widget draws through this, so a page gets it for free;
+/// a page that makes its own click target passes the response through it.
+pub fn hand(response: egui::Response) -> egui::Response {
+    if response.enabled() && response.sense.senses_click() {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// Text worth copying (error details, paths, versions, commit ids, log lines, mod and file names, result
+/// numbers): drag-selectable, Cmd/Ctrl+C copies it, and the pointer is an I-beam over it. Everything else in the app
+/// is chrome and not selectable (see [`crate::theme::apply`]).
+pub fn copyable(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response {
+    ui.add(egui::Label::new(text.into()).selectable(true))
+}
+
 /// A button (`.btn`): 40 high, 18 px horizontal padding, a pill of the kind's fill with the semibold label
 /// centred in it.
 pub fn button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::Response {
@@ -782,6 +801,7 @@ fn text_button(
     let lead = icon.map_or(0.0, |_| icon_size + sizes::BUTTON_ICON_GAP);
     let size = egui::vec2(lead + galley.size().x + 2.0 * padding_x, height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, label));
     let (fill, text) = match kind {
         ButtonKind::Primary => (t.accent.color(), t.on_accent.color()),
@@ -865,6 +885,7 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
         egui::vec2(sizes::ICON_BUTTON, sizes::ICON_BUTTON),
         egui::Sense::click(),
     );
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, icon));
     let p = full_opacity(ui);
     let under = t.raise.color();
@@ -892,6 +913,7 @@ pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Res
         egui::vec2(sizes::ICON_BUTTON, sizes::ICON_BUTTON),
         egui::Sense::click(),
     );
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, name));
     let fill = if response.hovered() {
         t.hover
@@ -1127,10 +1149,11 @@ pub fn switch_mixed(ui: &mut egui::Ui, on: &mut bool, mixed: bool, label: &str) 
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
-    let (rect, mut response) = ui.allocate_exact_size(
+    let (rect, response) = ui.allocate_exact_size(
         egui::vec2(sizes::SWITCH_WIDTH, sizes::SWITCH_HEIGHT),
         egui::Sense::click(),
     );
+    let mut response = hand(response);
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
@@ -1209,10 +1232,11 @@ pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
-    let (rect, mut response) = ui.allocate_exact_size(
+    let (rect, response) = ui.allocate_exact_size(
         egui::vec2(sizes::CHECKBOX, sizes::CHECKBOX),
         egui::Sense::click(),
     );
+    let mut response = hand(response);
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
@@ -1264,6 +1288,7 @@ pub fn fold_row(
         egui::vec2(width, sizes::ROW_MIN_HEIGHT),
         egui::Sense::click(),
     );
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
     let inner = egui::Rect::from_min_max(
         egui::pos2(rect.left() + sizes::ROW_PADDING_X, rect.top()),
@@ -1363,6 +1388,7 @@ pub fn segmented_with(
             egui::Sense::click()
         };
         let response = ui.interact(cell, whole.id.with(i), sense);
+        let response = hand(response);
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, !off, i == selected, &labels[i])
         });
@@ -1569,6 +1595,7 @@ pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) ->
     let height = if filled { 32.0 } else { 36.0 };
     let width = 12.0 + 16.0 + 6.0 + galley.size().x + 6.0 + 14.0 + 10.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let response = hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label} {name}"))
     });
@@ -2768,5 +2795,68 @@ mod tests {
             .expect("the failed check of the TTW flow");
         let h = narrow_window(ttw);
         assert_bar_buttons_inside(&h, &["Install", "Check again", "Back", "Close"]);
+    }
+
+    /// The cursor icon after the pointer rests over the node `label`, in a ui showing one of each kind of text and
+    /// control. It is read in the frame that drew them, as the shell hands it to the window.
+    fn cursor_over(label: &str) -> egui::CursorIcon {
+        let seen = Arc::new(Mutex::new(egui::CursorIcon::Default));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    ui.label("Caption");
+                    copyable(ui, "C:/Games/FalloutNV");
+                    button(ui, ButtonKind::Primary, "Update");
+                    let mut on = false;
+                    switch(ui, &mut on, "Notify");
+                    let mut tick = false;
+                    checkbox(ui, &mut tick, "Tick");
+                    ui.add_enabled_ui(false, |ui| button(ui, ButtonKind::Ghost, "Locked"));
+                    segmented(ui, &["One".to_owned(), "Two".to_owned()], 0);
+                    *seen.lock().unwrap() = ui.ctx().output(|o| o.cursor_icon);
+                })
+        };
+        h.run();
+        h.get_by_label(label).hover();
+        h.run_steps(3);
+        *seen.lock().unwrap()
+    }
+
+    #[test]
+    fn clickable_widgets_show_the_pointing_hand() {
+        for label in ["Update", "Notify", "Tick", "Two"] {
+            assert_eq!(
+                cursor_over(label),
+                egui::CursorIcon::PointingHand,
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_disabled_button_keeps_the_arrow() {
+        assert_eq!(cursor_over("Locked"), egui::CursorIcon::Default);
+    }
+
+    #[test]
+    fn copyable_text_shows_the_text_cursor_and_chrome_the_arrow() {
+        assert_eq!(cursor_over("C:/Games/FalloutNV"), egui::CursorIcon::Text);
+        assert_eq!(cursor_over("Caption"), egui::CursorIcon::Default);
+    }
+
+    #[test]
+    fn labels_are_not_selectable_unless_they_ask_to_be() {
+        let h = Harness::builder()
+            .with_context_setup(crate::set_up)
+            .build_ui(|_| {});
+        let style = h.ctx.global_style();
+        assert!(!style.interaction.selectable_labels);
+        assert_eq!(
+            style.visuals.interact_cursor,
+            Some(egui::CursorIcon::PointingHand)
+        );
     }
 }

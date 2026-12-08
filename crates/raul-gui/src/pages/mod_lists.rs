@@ -2940,6 +2940,7 @@ fn back_button(ui: &mut egui::Ui, t: &Tokens) -> bool {
         egui::vec2(widgets::sizes::ICON_BUTTON, widgets::sizes::ICON_BUTTON),
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ML_BACK));
     let fill = if response.hovered() {
         t.hover
@@ -2973,6 +2974,7 @@ fn tall_click_row(
         egui::vec2(ui.available_width(), height),
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     let fill = if response.hovered() {
         t.hover
@@ -3068,6 +3070,7 @@ fn plan_row(
         egui::vec2(width, ROW_HEIGHT + facts_height),
         egui::Sense::click(),
     );
+    let response = widgets::hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, true, view.open, row.item.name.as_str())
     });

@@ -87,7 +87,7 @@ fn run_details(ui: &mut egui::Ui, t: &Tokens, profile: &str, run: &BenchmarkRun)
         RichText::new(RUN_MODS.replace("{n}", &run.mods.len().to_string())).color(t.muted.color()),
     );
     for name in run.mods.iter().take(MODS_SHOWN) {
-        ui.label(RichText::new(name).color(t.muted.color()));
+        crate::widgets::copyable(ui, RichText::new(name).color(t.muted.color()));
     }
     if run.mods.len() > MODS_SHOWN {
         let more = run.mods.len() - MODS_SHOWN;
@@ -355,6 +355,7 @@ fn history(
                 egui::Sense::click(),
             )
             .on_hover_ui(|ui| run_details(ui, t, profile, run));
+        let response = widgets::hand(response);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
         let focused = response.has_focus();
         if focused {
@@ -428,7 +429,11 @@ fn history(
                 .as_deref(),
         )
     });
-    ui.add(egui::Label::new(RichText::new(reading).color(t.muted.color())).wrap());
+    ui.add(
+        egui::Label::new(RichText::new(reading).color(t.muted.color()))
+            .wrap()
+            .selectable(true),
+    );
 }
 
 #[cfg(test)]

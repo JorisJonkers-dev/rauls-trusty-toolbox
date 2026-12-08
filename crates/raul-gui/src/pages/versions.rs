@@ -1353,13 +1353,19 @@ fn toolbox_trailing(
     match (&version, &newer) {
         (Some(v), Some(n)) => {
             let line = format!("{v} → {n}");
-            ui.label(RichText::new(line).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(line).monospace().color(t.muted.color()));
         }
         (Some(v), None) => {
-            ui.label(RichText::new(v.as_str()).monospace().color(t.muted.color()));
+            crate::widgets::copyable(
+                ui,
+                RichText::new(v.as_str()).monospace().color(t.muted.color()),
+            );
         }
         (None, Some(n)) => {
-            ui.label(RichText::new(n.as_str()).monospace().color(t.muted.color()));
+            crate::widgets::copyable(
+                ui,
+                RichText::new(n.as_str()).monospace().color(t.muted.color()),
+            );
         }
         (None, None) => {}
     }
@@ -1501,7 +1507,10 @@ fn engine_row(
                 } else {
                     format!("{} → {up}", e.version)
                 };
-                ui.label(RichText::new(line).monospace().color(t.muted.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(line).monospace().color(t.muted.color()),
+                );
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
                     let pressed = ui
@@ -1528,7 +1537,10 @@ fn engine_row(
             indented(ui, |ui| {
                 if let Some(up) = &e.update_to {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(up).monospace().strong().color(t.text.color()));
+                        crate::widgets::copyable(
+                            ui,
+                            RichText::new(up).monospace().strong().color(t.text.color()),
+                        );
                         widgets::tag(ui, Tone::Info, IN_ENGINE_UPDATE);
                     });
                 }

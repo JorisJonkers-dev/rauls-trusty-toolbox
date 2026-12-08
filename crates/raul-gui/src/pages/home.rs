@@ -1039,10 +1039,10 @@ impl Home {
                         });
                         ui.end_row();
                         ui.label(RichText::new(FACT_LAST_PLAYED).color(t.muted.color()));
-                        ui.label(&last_played);
+                        crate::widgets::copyable(ui, &last_played);
                         ui.end_row();
                         ui.label(RichText::new(FACT_PLAYTIME).color(t.muted.color()));
-                        ui.label(&playtime);
+                        crate::widgets::copyable(ui, &playtime);
                         ui.end_row();
                     });
             };
