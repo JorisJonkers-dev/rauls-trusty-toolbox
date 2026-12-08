@@ -302,6 +302,8 @@ pub struct Mods {
     open_after: Option<String>,
     /// Which groups are folded. The groups themselves are the separators of `modlist.txt`; only this is the page's.
     folds: BTreeMap<String, bool>,
+    /// The page and profile the folds belong to: they are kept per profile in the window and the state file.
+    folds_scope: String,
     /// The change in flight: read again, planned, asked about, or running.
     stage: Stage,
     /// The installed Mods this profile does not list.
@@ -1099,6 +1101,22 @@ impl Mods {
     /// The groups of the list as the Instance has it: its separators, nothing the page holds.
     fn groups(&self) -> Groups {
         Groups::from_entries(&self.state.mods)
+    }
+
+    /// Keeps the folds per profile: a profile that is shown now takes the folds saved for it, and the folds of the
+    /// profile that stays are saved.
+    fn keep_folds(&mut self, ctx: &egui::Context, profile: &str) {
+        let scope = format!("installed\u{1f}{profile}");
+        if self.folds_scope == scope {
+            for (group, open) in &self.folds {
+                if super::settings::group_fold(ctx, &scope, group) != Some(*open) {
+                    super::settings::set_group_fold(ctx, &scope, group, *open);
+                }
+            }
+        } else {
+            self.folds = super::settings::group_folds(ctx, &scope);
+            self.folds_scope = scope;
+        }
     }
 
     /// Whether a group is unfolded: all are until folded.
@@ -3012,6 +3030,7 @@ impl Page for Mods {
     #[allow(clippy::too_many_lines)] // one page: the tabs, the dialogs' answers and the list
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        self.keep_folds(ui.ctx(), &cx.shell.active_profile);
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         if back && self.state.phase == Phase::Listed {

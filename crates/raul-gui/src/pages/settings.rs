@@ -1111,6 +1111,33 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
     ctx.data_mut(|d| d.insert_temp(folds_id(), folds));
 }
 
+/// The key of a group's fold: a group is kept per page and profile (and list), named by `scope`.
+fn scoped_key(scope: &str, group: &str) -> String {
+    format!("{scope}\u{1f}{group}")
+}
+
+/// Whether the group `group` of `scope` was left open (`Some(true)`) or folded (`Some(false)`); `None` when the person
+/// has not touched it, so the page's own start applies.
+pub(crate) fn group_fold(ctx: &egui::Context, scope: &str, group: &str) -> Option<bool> {
+    folds(ctx).get(&scoped_key(scope, group)).copied()
+}
+
+/// Every group fold kept for `scope`, by group name.
+pub(crate) fn group_folds(ctx: &egui::Context, scope: &str) -> Folds {
+    let prefix = scoped_key(scope, "");
+    folds(ctx)
+        .into_iter()
+        .filter_map(|(k, v)| k.strip_prefix(&prefix).map(|g| (g.to_owned(), v)))
+        .collect()
+}
+
+/// Remembers that the group `group` of `scope` is `open`, in the window and in the state file.
+pub(crate) fn set_group_fold(ctx: &egui::Context, scope: &str, group: &str, open: bool) {
+    let mut all = folds(ctx);
+    all.insert(scoped_key(scope, group), open);
+    set_folds(ctx, all);
+}
+
 /// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The folds are kept in
 /// the window and saved in the state file.
 pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {

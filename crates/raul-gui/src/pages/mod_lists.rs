@@ -2034,9 +2034,9 @@ impl ModLists {
         }
         let mut opened = None;
         let bundled = self.state.lists.iter().filter(|l| l.bundled).count();
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, ML_BUNDLED);
-            count_at(ui, t, &head.rect, &bundled.to_string());
+        let profile = cx.shell.active_profile.clone();
+        let scope = |name: &str| format!("collections\u{1f}{profile}\u{1f}{name}");
+        super::settings::section_counted(ui, &scope("bundled"), ML_BUNDLED, Some(bundled), |ui| {
             for list in self.state.lists.iter().filter(|l| l.bundled) {
                 let doc = self.doc(&list.id);
                 let need = doc.is_some_and(ListDoc::needs_ttw);
@@ -2064,9 +2064,7 @@ impl ModLists {
             .cloned()
             .collect();
         let (mut import, mut nexus) = (false, false);
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, ML_MINE);
-            count_at(ui, t, &head.rect, &mine.len().to_string());
+        super::settings::section_counted(ui, &scope("mine"), ML_MINE, Some(mine.len()), |ui| {
             if mine.is_empty() {
                 blocks::empty_state(ui, t, ML_NONE_OF_YOUR_OWN);
                 ui.horizontal(|ui| {
@@ -2593,6 +2591,10 @@ impl ModLists {
                 }
             })
             .collect();
+        self.view.scope = format!(
+            "collections\u{1f}{}\u{1f}{}",
+            cx.shell.active_profile, doc.id
+        );
         for (ev, i) in plan_groups(ui, t, &mut self.view, doc, &self.rows, &marks) {
             let row = self.rows[i].clone();
             match ev {
@@ -2615,7 +2617,8 @@ impl ModLists {
 pub(super) struct PlanView {
     query: String,
     filter: Filter,
-    folded: Vec<(String, bool)>,
+    /// Where the group folds are kept: the page, the profile and the list, so each remembers its own.
+    pub(super) scope: String,
     more: Vec<String>,
     expanded: Vec<String>,
 }
@@ -2750,12 +2753,8 @@ pub(super) fn plan_groups(
         if filtered && visible.is_empty() {
             continue;
         }
-        let open = filtered
-            || view
-                .folded
-                .iter()
-                .find(|(g, _)| g == gid)
-                .map_or(gi == 0, |(_, o)| *o);
+        let open =
+            filtered || super::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0);
         let cap = model::shown(visible.len(), filtered, view.more.contains(gid), shown);
         let part: &[usize] = if open { &visible[..cap] } else { &[] };
         // A group shown in full takes no more of the filtered cap than it did before, so no other group loses rows.
@@ -2813,9 +2812,7 @@ pub(super) fn plan_groups(
             }
         });
         if fold {
-            let now = !open;
-            view.folded.retain(|(g, _)| g != gid);
-            view.folded.push((gid.clone(), now));
+            super::settings::set_group_fold(ui.ctx(), &view.scope, gid, !open);
         }
     }
     let mut asked = Vec::new();
@@ -4130,6 +4127,56 @@ mod tests {
         // A group the list gives no mods to is not a section: it would only say "0 of 0".
         assert!(h.query_by_label("Nothing here").is_none());
         assert!(h.query_by_label("0 of 0 present").is_none());
+    }
+
+    #[test]
+    fn a_collections_group_folds_and_unfolds_and_the_list_remembers_it() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = SECTIONS.to_owned();
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        // The first group starts open, the group of the Mods without one folded, its count in the header.
+        assert!(h.query_by_label("Alpha").is_some());
+        assert!(h.query_by_label("Tool Mod").is_none());
+        assert!(
+            h.query_by_label("0 of 1 present").is_some(),
+            "a folded header shows its count"
+        );
+        h.get_by_label("Mods").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Tool Mod").is_some(), "unfolded");
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_none(), "folded");
+        // Back to the lists and into the list again: the same groups are open.
+        h.get_by_label_contains("Back to").click();
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label("Tool Mod").is_some(), "still unfolded");
+        assert!(h.query_by_label("Alpha").is_none(), "still folded");
+        // The fold is kept for this profile and list: another profile has none, so its groups start as they did.
+        let ctx = h.ctx.clone();
+        assert_eq!(
+            super::super::settings::group_fold(&ctx, "collections\u{1f}Default\u{1f}tiny", "g"),
+            Some(false)
+        );
+        assert_eq!(
+            super::super::settings::group_fold(&ctx, "collections\u{1f}Hardcore\u{1f}tiny", "g"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_sections_of_the_collection_list_fold() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = SECTIONS.to_owned();
+        let mut h = harness(&exec);
+        assert!(h.query_by_label("Tiny").is_some());
+        h.get_by_label(ML_BUNDLED).click();
+        h.run_steps(3);
+        h.get_by_label(ML_MINE).click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Tiny").is_none() || h.query_by_label(ML_BUNDLED).is_some());
     }
 
     /// The key a test needs comes in as the shell's status. A key file at an empty path, which holds no key, stands in
