@@ -132,7 +132,7 @@ crate::texts!(TEXTS {
     ROW_PACKAGE = "TTW installer file";
     NO_FOLDER = "No folder yet";
     NO_FILE = "No file yet";
-    LOOKING_IN = "Looking in your Steam and GOG libraries…";
+    LOOKING_IN = "Looking for copies on your drives…";
     LABEL_GAME = "Game folder";
     HINT_GAME = "Holds FalloutNV.exe";
     LABEL_STORAGE = "Storage folder";
