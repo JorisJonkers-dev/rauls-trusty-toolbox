@@ -26,6 +26,10 @@ ignore = [
     # raw_value feature is off and nothing deserializes RawValue. The fix (1.0.157) was published on 2026-12-07 and
     # is held back by the 7-day publish age (.cargo/config.toml); bump to it and drop these from 2026-12-14.
     "RUSTSEC-2026-0649", "RUSTSEC-2026-0650",
+    # serde_json: undefined behaviour when JSON text is deserialized straight into a map keyed by bool
+    # (HashMap<bool, _>). No code here or in the Components has a bool-keyed map. The fix (1.0.156, 2026-12-06) is held
+    # back by the same publish age; the 1.0.157 bump on 2026-12-14 takes it, so drop this then too.
+    "RUSTSEC-2026-0659",
 ]
 yanked = "warn"
 
