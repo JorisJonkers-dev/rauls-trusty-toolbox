@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796745224616,
+  "lastUpdate": 1796748348340,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21657,6 +21657,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.416754,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b5fddc149e05f0f002ba6022fd85ddbce7b4e324",
+          "message": "docs: note how a vulnerability fix gets past the 7-day release age (#946)",
+          "timestamp": "2026-12-08T17:43:30+01:00",
+          "tree_id": "68aa712dc702b1c7f479a38fc22ff2816eb0fe72",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b5fddc149e05f0f002ba6022fd85ddbce7b4e324"
+        },
+        "date": 1796748346973,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.18924,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.334119,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.470994,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.511534,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.364929,
             "unit": "ms"
           }
         ]
