@@ -15,6 +15,14 @@ fn main() -> ExitCode {
         eprintln!("raul: this build does not include the game; use the full raul");
         return ExitCode::from(2);
     }
+    // A parent that already read the Nexus key hands it over on standard input, so this process never opens the keyring.
+    let args = match raul_cli::take_key_handoff(&args, &mut std::io::stdin().lock()) {
+        Ok(args) => args,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::from(2);
+        }
+    };
     if let Some(code) = raul_cli::settle_update_at_start(&args, &mut std::io::stderr()) {
         return ExitCode::from(code);
     }
