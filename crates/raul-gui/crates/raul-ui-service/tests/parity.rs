@@ -268,5 +268,24 @@ fn every_action_has_a_label_and_the_mod_list_install_is_named() {
     }
     assert_eq!(Action::Modlist.label(), "Install a Mod list");
     assert_eq!(Action::Modlist.invocation(), "raul modlist");
-    assert!(!Action::Modlist.cancellable());
+    assert!(Action::Modlist.cancellable());
+}
+
+#[test]
+fn the_stability_test_and_the_location_pictures_are_told_apart_by_their_command_words() {
+    assert_eq!(
+        action_of("raul stability --places sweep-mojave").map(Action::command),
+        Some("stability"),
+        "the stability test is found by its own word"
+    );
+    assert_eq!(
+        action_of("raul scene run --places mojave-day").map(Action::command),
+        Some("scene"),
+        "the location pictures keep the scene word"
+    );
+    let mut words: Vec<&str> = Action::ALL.iter().map(|a| a.command()).collect();
+    words.sort_unstable();
+    let n = words.len();
+    words.dedup();
+    assert_eq!(words.len(), n, "two actions share a command word");
 }

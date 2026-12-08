@@ -1423,7 +1423,7 @@ PAGES.far = () => {
   abar(btn('Fine-tune', { k: 'ghost', icon: 'sliders', act: 'nav', arg: 'farset' }) + (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild LOD', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' })));
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${right}</div></div>
-    <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
+    <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${b ? `Last build: ${b.size} GB · ` : ''}With these settings: about ${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
     <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd>${b && b.key ? `<dt>Built from</dt><dd>${plural(b.np, 'plugin')}</dd><dt></dt><dd>${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'} quality</dd><dt></dt><dd>${b.fine ? 'Custom settings' : 'Default settings'}</dd><dt></dt><dd>lodwright ${esc(b.gen)}</dd>` : ''}</dl>` : ''}</div>`);
 };
 PAGES.farset = () => {
@@ -1593,7 +1593,7 @@ const WIZ = [
     const W = S.wiz, f = J['find:wfnv'], ok = W.game && W.game.ok;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !ok || !!f }));
     const st = f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : W.game ? stt('fail', W.game.path ? 'No game in this folder' : 'Not found') : stt('wait', 'Not checked');
-    return `<h2 style="margin:4px 0 12px">Find Fallout: New Vegas</h2><div class="rows">${wrow('Fallout: New Vegas', W.game && W.game.path ? pth(W.game.path) : f ? 'Looking in your Steam and GOG libraries…' : 'No folder yet', st + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f }))}</div>
+    return `<h2 style="margin:4px 0 12px">Find Fallout: New Vegas</h2><div class="rows">${wrow('Fallout: New Vegas', W.game && W.game.path ? pth(W.game.path) : f ? 'Looking for copies on your drives…' : 'No folder yet', st + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f }))}</div>
       ${W.game && !ok && !f ? `<div class="banner err" style="margin-top:12px" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${W.game.path ? 'That folder has no FalloutNV.exe' : 'Fallout: New Vegas was not found'}</div><div class="bs">Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library.</div></div><div class="ba">${btn('Browse…', { k: 'primary', icon: 'folder', act: 'pickFolder', arg: 'wfnv' })}</div></div>` : ''}
       ${ok ? `<p class="muted" style="margin:10px 4px">Version 1.4.0.525 · all DLC found</p>` : ''}`;
   },
@@ -1710,11 +1710,13 @@ function dlgHTML() {
   const d = U.dlg;
   const wrap = (title, body, acts, wide) => `<div class="dlg ${wide === 'xl' ? 'wide xl' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><h2 id="dlgT">${title}</h2>${body}<div class="cca">${acts}</div></div>`;
   if (d.t === 'changes') return changesDlg(d, wrap);
-  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
+  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: d.cancelAct || 'dlgClose', arg: d.cancelArg || '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
   if (d.t === 'name') return wrap(d.title, `<div class="field"><label for="nameIn">${d.label || 'Name'}</label><input id="nameIn" class="inp" value="${esc(d.v)}" data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" autocomplete="off" maxlength="40">${d.err ? `<span class="err-text" role="alert">${d.err}</span>` : ''}</div>${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
-    const list = FOLDERS[d.kind.replace(/^w/, '')];
-    return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
+    /* while the scan runs the app shows its loading row (setup.rs LOOKING_IN) and no found copies yet, only Other */
+    const scanning = d.scan > Date.now(), list = scanning ? [] : FOLDERS[d.kind.replace(/^w/, '')];
+    const looking = scanning ? `<div role="status" style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Looking for copies on your drives…</b></div>` : '';
+    return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `${looking}<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
@@ -2634,6 +2636,17 @@ function mlDlgExtra(d, wrap) {
 const SCEN_MORE = [['mlDisk', 'List install: disk fills up', 'Stops on the fourth mod'], ['mlFail', 'List install: one mod fails', 'A damaged archive; Retry or Skip'], ['nxFree', 'Nexus check: Free account', 'Downloads by hand'], ['nxRefuse', 'Nexus check: key refused', 'The key is kept but does not work'], ['nxOffline', 'Nexus check: no connection', 'The key is kept, not checked'], ['nxNoRing', 'No keyring on this computer', 'The key is kept in a private file'], ['nxEnv', 'Key set by the environment', 'It cannot be changed here'], ['nxBad', 'Download: a file is damaged', 'It is downloaded again'], ['nxLimit', 'Download: limit reached', 'It pauses and says when it goes on'], ['nxEnd', 'Download: Premium ends', 'It stops partway'], ['ttwFile', 'TTW file not in Downloads', 'Find it, or watch the folder']];
 SCEN.push(...SCEN_MORE);
 
+/* the watch of the Downloads folder asks before it saves what it found; Ignore keeps watching */
+function askTtwFile() {
+  if (!UT.watch) return;
+  openDlg({ t: 'confirm', title: `Found ${esc(S.g.ttwFile)}. Use this file?`, ok: 'Use', act: 'ttwUseWatch', cancel: 'Ignore', cancelAct: 'ttwIgnoreWatch' });
+}
+function armTtwWatch() {
+  UT.watch = true;
+  clearTimeout(UT.t);
+  UT.t = setTimeout(askTtwFile, 6000);
+}
+
 function extraHooks(A, IN) {
   Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
@@ -2641,7 +2654,9 @@ function extraHooks(A, IN) {
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
-    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) { UT.watch = true; clearTimeout(UT.t); UT.t = setTimeout(() => { if (!UT.watch) return; UT.watch = false; UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; toast(`${S.g.ttwFile} arrived in your Downloads`); commit(); }, 6000); } else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); }
+    ttwFind: () => { job('find:ttwfile', 1400, () => { if (S.g.scen.ttwFile) armTtwWatch(); else { UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; } commit(); }, { label: 'Looking for the TTW file' }); },
+    ttwUseWatch: () => { closeDlg(); UT.watch = false; UT.found = true; UT.path = `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`; toast(`${S.g.ttwFile} is the TTW package`); commit(); },
+    ttwIgnoreWatch: () => { closeDlg(); armTtwWatch(); }
   });
   const wfm = A.wizFinish; A.wizFinish = () => { const m = S.wiz.prof === 'mo2' && S.wiz.mo2; if (m) S.wiz.prof = 'empty'; wfm(); if (m) { const p = P(); p.name = m.profile; commit(); } };
   const rs = A.doReset; A.doReset = () => { clearTimeout(UT.t); Object.assign(UT, { found: false, path: '', watch: false }); rs(); };
@@ -3163,7 +3178,17 @@ A.ttwClose = () => { U.ttwFlow = null; nav('mods'); };
 A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands installed'); commit(); }, { label: 'Installing TTW' }); };
 
 /* folders, storage */
-A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
+/* the game and Fallout 3 pickers open with the loading line while the disks are scanned, as the app's do; a short
+   timed state stands in for the scan */
+const SCAN_KINDS = ['fnv', 'fo3', 'wfnv', 'wfo3'], SCAN_MS = 900;
+A.pickFolder = a => {
+  const d = { t: 'folder', kind: a, sel: null };
+  if (SCAN_KINDS.includes(a)) {
+    d.scan = Date.now() + SCAN_MS;
+    setTimeout(() => { delete d.scan; if (U.dlg === d) render(); }, SCAN_MS);
+  }
+  openDlg(d);
+};
 // The row for a folder the list does not show: the system dialog opens in the app; the demo keeps the list as it is.
 A.folderOther = () => { U.focus = 'folder:other'; render(); };
 A.folderSel = a => { U.dlg.sel = +a; U.focus = 'folder:' + a; render(); };

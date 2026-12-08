@@ -46,7 +46,8 @@ list of keys is in nv-rs `docs/fork/SCENE.md`. The hour of a view is a key of it
 
 ```
 raul scene soak  --places mojave-day --frames 300   # hold each place 300 frames; counts stops, errors, warnings
-raul scene sweep --places <list>                    # a place that stops or hangs is recorded, the sweep goes on
+raul stability   --places <list>                    # the stability test: a place that stops or hangs is recorded, the sweep goes on
+raul scene sweep --places <list>                    # the same sweep under its older name
 raul bench game --suite quick --save-baseline mine  # once
 raul bench game --suite quick --baseline mine       # after a change; compares with the baseline
 raul bench game compare <a/summary.json> <b/summary.json>

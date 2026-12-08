@@ -63,7 +63,6 @@ crate::texts!(TEXTS {
     SUB_STALE_MUST = "Mods changed since the last build.";
     SUB_STALE_MAY = "Something changed since the last build that may show.";
     SUB_UNFINISHED = "The last run stopped with a problem. The LOD Mod was not touched.";
-    TAG_FILES = "{n} files";
     HERO_NEAR = "Near · full detail";
     HERO_NO_LOD = "No LOD yet";
     HERO_FAR = "LOD";
@@ -85,7 +84,8 @@ crate::texts!(TEXTS {
     STEP_PACK = "Packing the archive";
     STEP_MANIFEST = "Listing the files written";
     STAGE_OF = "step {n} of {m}";
-    ESTIMATE = "{words}";
+    ESTIMATE = "With these settings: {words}";
+    LAST_BUILD = "Last build: {size}";
     ESTIMATE_HOVER = "What lodwright's plan expects for the terrain. Objects and trees add to it, and the time depends on your machine.";
     STEP_ADD_MOD = "Adding the LOD Mod";
     STEP_WORKING = "Working";
@@ -227,6 +227,10 @@ pub struct Lod {
     /// When the latest read of the quality settings started, while none has answered since, so a read that never
     /// does becomes the failed read with its Try again.
     settings_since: Option<std::time::Instant>,
+    /// The profile whose data the page holds, so a switch of profile drops what belongs to the old one.
+    profile: Option<String>,
+    /// Set by [`Lod::restore`] when the profile changed: the next frame reads the new profile's plan and mod list.
+    switched: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +244,17 @@ enum Job {
 }
 
 impl Lod {
+    /// The profile changed while the page stayed open: what the last one built is gone, so the new one's is read.
+    fn read_after_switch(&mut self, cx: &mut PageCx<'_>) {
+        // A switch while a read is out waits for it: the flag stays until the page can read again.
+        if self.switched && self.state.instance.is_some() && !self.state.busy() {
+            self.switched = false;
+            for job in REFRESH {
+                self.run(cx, job);
+            }
+        }
+    }
+
     /// The words of the header's state.
     fn state_word(&self) -> &'static str {
         match self.state.phase {
@@ -720,6 +735,13 @@ impl Lod {
                 }
             };
             let cost = |ui: &mut egui::Ui| {
+                // The size of the last build stands beside the size these settings would make: the estimate is about
+                // the settings alone, never about what was built (C8).
+                if let Some(size) = self.facts().size {
+                    ui.label(
+                        RichText::new(LAST_BUILD.replace("{size}", &size)).color(t.muted.color()),
+                    );
+                }
                 if let Some(text) = &estimate {
                     ui.label(RichText::new(text).color(t.muted.color()))
                         .on_hover_text(ESTIMATE_HOVER);
@@ -874,6 +896,12 @@ impl Lod {
 }
 
 impl Page for Lod {
+    /// A plan, a build or a read in flight belongs to the profile it started on: the switch waits until it ends, so
+    /// its answer never lands on the next profile's page (C8).
+    fn holds_profile(&self) -> bool {
+        self.state.busy() || self.applying_now()
+    }
+
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
         if *task == Task::BuildLod {
             if self.state.phase == Phase::Planned
@@ -888,6 +916,26 @@ impl Page for Lod {
             say(cx, BUILD_NOT_NOW);
         }
         false
+    }
+
+    /// A profile switch takes the built facts with it: the size, the quality and the record of this session's run
+    /// are the other profile's, and the page stays open across the switch, so nothing would re-read them. What is
+    /// left is dropped; the next frame reads the new profile's plan and mod list, as a change of Instance does (C8).
+    fn restore(&mut self, state: &crate::store::AppState) {
+        let active = state.active_profile();
+        if self.profile.as_deref() == Some(active) {
+            return;
+        }
+        self.profile = Some(active.to_owned());
+        self.built = None;
+        self.built_preset = None;
+        self.settings = None;
+        self.estimate = None;
+        self.state.outcome = None;
+        self.existing = None;
+        self.existing_stale = false;
+        // The reads are started by the next frame: this one carries no way to start a command.
+        self.switched = true;
     }
 
     fn view(&self) -> View {
@@ -998,6 +1046,7 @@ impl Page for Lod {
         let t = *cx.tokens;
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
+        self.read_after_switch(cx);
         if back && self.state.phase == Phase::Planned {
             for job in REFRESH {
                 self.run(cx, job);
@@ -1277,14 +1326,10 @@ impl Lod {
             (None, Some(e)) => e.generated_at.map(raul_drivers::lod::utc_minute),
             (None, None) => None,
         };
+        // The size is the bytes the run wrote, and nothing else: a file count is not a size, so a build known only by
+        // the mod list's `files` (after a restart, or an up-to-date or failed run) has none to show (C8).
         let bytes: u64 = run.map_or(0, |o| o.written.iter().map(|w| w.bytes).sum());
-        let size = if bytes > 0 {
-            Some(size_words(bytes))
-        } else {
-            run.and_then(|o| o.files)
-                .or_else(|| self.existing.as_ref().and_then(|e| e.files))
-                .map(|n| TAG_FILES.replace("{n}", &n.to_string()))
-        };
+        let size = (bytes > 0).then(|| size_words(bytes));
         // The quality the LOD was built with, from the record of the build: the settings as they stand now say
         // nothing about a LOD already built, and the mod list does not hold it.
         let quality = self.built.as_ref().and_then(|b| b.quality);
@@ -2000,7 +2045,143 @@ mod tests {
                 app
             });
         h.run_steps(3);
-        assert!(h.query_by_label("about 1.9 GB · about 15 min").is_some());
+        assert!(
+            h.query_by_label("With these settings: about 1.9 GB · about 15 min")
+                .is_some()
+        );
+    }
+
+    /// The size of the last build stands beside the size these settings would make, and a page without a build has
+    /// only the second (C8): the estimate is about the settings, never about what was built.
+    #[test]
+    fn the_quality_card_shows_the_last_builds_size_beside_the_size_these_settings_would_make() {
+        let mut built = window(
+            named("far-current"),
+            std::sync::Arc::new(Silent),
+            [1280.0, 1400.0],
+        );
+        built.run_steps(4);
+        let last = built.get_by_label("Last build: 1.1 GB").rect();
+        let settings = built
+            .get_by_label("With these settings: about 2.2 GB · about 15 min")
+            .rect();
+        assert!(
+            last.right() <= settings.left(),
+            "the last build stands before the size these settings would make: {last:?} {settings:?}"
+        );
+        assert!(
+            (last.center().y - settings.center().y).abs() < 8.0,
+            "the two sizes stand side by side: {last:?} {settings:?}"
+        );
+
+        let mut none = window(
+            named("never-built"),
+            std::sync::Arc::new(Silent),
+            [1280.0, 1400.0],
+        );
+        none.run_steps(4);
+        assert!(
+            none.query_by_label("With these settings: about 2.2 GB · about 15 min")
+                .is_some(),
+            "the settings' estimate is shown without a build"
+        );
+        assert!(
+            none.query_by_label_contains("Last build").is_none(),
+            "and no last build is named when there is none"
+        );
+    }
+
+    /// The Mod list says how many files the LOD Mod has and nothing of their size. That count is not a size, so the
+    /// line of the last build is left out rather than reading "26 files": a run whose outcome is gone (after a
+    /// restart), or one that was up to date or failed, has no bytes to show (C8).
+    #[test]
+    fn a_mod_list_with_only_a_file_count_shows_no_last_build_line() {
+        // The Mod list after a restart: the LOD Mod is there, its file count with it, and no run on record.
+        let page = with_mod(
+            planned(&["NorthRidge"]),
+            1024,
+            Some(("current", "nothing changed")),
+        );
+        let facts = page.facts();
+        assert!(facts.built.is_some(), "when it was built is known");
+        assert_eq!(facts.size, None, "a file count is not a size");
+
+        let mut h = window(
+            named("existing-mod"),
+            std::sync::Arc::new(Silent),
+            [1280.0, 1400.0],
+        );
+        h.run_steps(4);
+        assert!(
+            h.query_by_label_contains("Last build").is_none(),
+            "a build known only by its file count names no last build"
+        );
+        assert!(
+            h.query_by_label_contains("26,921 files").is_none(),
+            "and its file count is not shown as a size"
+        );
+    }
+
+    /// The size, the quality and the run on record belong to the profile they were read in. A switch of profile
+    /// leaves the page open, and the shell calls `restore` for it: the old profile's size must not stand beside the
+    /// new one's settings (C8).
+    #[test]
+    fn a_switch_of_profile_takes_the_last_build_of_the_old_one_with_it() {
+        let state_of = |active: &str| {
+            let profile = |id: &str| raul_ui_model::profiles::Profile {
+                id: id.to_owned(),
+                name: id.to_owned(),
+                copied_from: None,
+            };
+            crate::store::AppState {
+                shared: crate::store::Shared {
+                    profiles: Some(raul_ui_model::profiles::Profiles::new(
+                        vec![profile("alpha"), profile("beta")],
+                        active.to_owned(),
+                    )),
+                    ..crate::store::Shared::default()
+                },
+                ..crate::store::AppState::default()
+            }
+        };
+        // Profile alpha's run: 1.1 GB over one world, with the quality and the Mod list it read.
+        let mut s = planned(&["A"]);
+        s.generated(outcome(Status::Success, false, &["A"]));
+        let mut page = with_mod(s, 512, Some(("current", "nothing changed")));
+        page.built = Some(fixture_build());
+        page.profile = Some("alpha".to_owned());
+        assert_eq!(page.facts().size.as_deref(), Some("1.1 GB"));
+        assert!(page.facts().quality.is_some(), "alpha's quality is known");
+
+        // A frame in alpha leaves it alone.
+        page.restore(&state_of("alpha"));
+        assert_eq!(page.facts().size.as_deref(), Some("1.1 GB"));
+
+        // Beta becomes active: nothing of alpha's build stands.
+        page.restore(&state_of("beta"));
+        let facts = page.facts();
+        assert_eq!(facts.size, None, "alpha's size is gone");
+        assert_eq!(facts.quality, None, "and so is its quality");
+        assert_eq!(facts.built, None, "and when it was built");
+        assert!(page.existing.is_none(), "and its Mod");
+        assert!(
+            page.switched,
+            "the next frame reads beta's plan and Mod list"
+        );
+    }
+
+    /// A switch of profile while a plan or a build is out would let its answer land on the next profile's page: the
+    /// page holds the profile until the command ends, and the shell switches then (C8).
+    #[test]
+    fn a_plan_or_a_build_in_flight_holds_the_profile_until_it_ends() {
+        let mut page = with_mod(planned(&["A"]), 512, None);
+        assert!(!page.holds_profile(), "an idle page lets a switch through");
+        for phase in [Phase::Planning, Phase::Generating, Phase::Stopping] {
+            page.state.phase = phase;
+            assert!(page.holds_profile(), "{phase:?} holds the profile");
+        }
+        page.state.phase = Phase::Planned;
+        assert!(!page.holds_profile(), "and lets go when it ends");
     }
 
     #[test]
@@ -2999,7 +3180,9 @@ mod tests {
             [600.0, 1400.0],
         );
         h.run_steps(4);
-        let estimate = h.get_by_label("about 2.2 GB · about 15 min").rect();
+        let estimate = h
+            .get_by_label("With these settings: about 2.2 GB · about 15 min")
+            .rect();
         let details = h.get_by_label(SECTION_DETAILS).rect();
         let tune = h
             .query_all_by_label(FINE_TUNE)

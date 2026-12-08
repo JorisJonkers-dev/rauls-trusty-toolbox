@@ -31,6 +31,7 @@ pub use stability::{
 const STOPPED: &str = "the sweep was stopped";
 
 const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite`, `compare` or `summary`";
+const STABILITY_USAGE: &str = "stability takes `--places <file|sweep-mojave|sweep-capital>`, and optionally `--instance <dir>` and `--profile <name>`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
 pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
@@ -665,9 +666,24 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         "places" => places(&flags, out, err),
         "compare" => compare(&flags, out, err),
         "run" => run_variants(ctx, &flags, out, err),
-        "soak" | "sweep" => one_start(ctx, verb, &flags, out, err),
+        "soak" | "sweep" => one_start(ctx, verb, &format!("raul scene {verb}"), &flags, out, err),
         _ => crate::usage(err, USAGE_LINE),
     }
+}
+
+/// `raul stability ...`: the stability test, the sweep `raul scene sweep` runs too; `args` are the words after
+/// `stability` (there is no verb: the command word is the action).
+pub(crate) fn stability_test(
+    ctx: &Context,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let flags = match parse(args) {
+        Ok(f) => f,
+        Err(why) => return crate::usage(err, &format!("{why}\n{STABILITY_USAGE}")),
+    };
+    one_start(ctx, "sweep", "raul stability", &flags, out, err)
 }
 
 /// `raul bench game ...`: `args` are the words after `game`.
@@ -703,7 +719,7 @@ pub(crate) fn bench_game(
     if flags.suite.is_none() {
         return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");
     }
-    one_start(ctx, "bench", &flags, out, err)
+    one_start(ctx, "bench", "raul scene bench", &flags, out, err)
 }
 
 /// Runs a request and turns its result into the exit code, saying plainly what went wrong.
@@ -713,7 +729,12 @@ fn go(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 fn refused(err: &mut dyn Write, verb: &str, why: &str) -> u8 {
-    let _ = writeln!(err, "raul scene {verb}: refused: {why}");
+    refused_as(err, &format!("raul scene {verb}"), why)
+}
+
+/// The refusal under the command's own name, so `raul stability` does not answer as `raul scene sweep`.
+fn refused_as(err: &mut dyn Write, name: &str, why: &str) -> u8 {
+    let _ = writeln!(err, "{name}: refused: {why}");
     crate::REFUSED
 }
 
@@ -1094,25 +1115,29 @@ fn profile_start(s: &Setup) -> Result<Start, String> {
 }
 
 /// A soak, a sweep or a bench: one start over the Profile as it is (or the game's own data without an Instance).
-fn one_start(ctx: &Context, verb: &str, f: &Flags, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+/// `name` is the command as the player typed it, for the lines it prints.
+fn one_start(
+    ctx: &Context,
+    verb: &str,
+    name: &str,
+    f: &Flags,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
     let s = match setup(ctx, verb, f) {
         Ok(s) => s,
-        Err(why) => return refused(err, verb, &why),
+        Err(why) => return refused_as(err, name, &why),
     };
     let start = match profile_start(&s) {
         Ok(start) => start,
-        Err(why) => return refused(err, verb, &why),
+        Err(why) => return refused_as(err, name, &why),
     };
     let request = match verb {
         "soak" => Request::Soak(start),
         "sweep" => Request::Sweep(start),
         _ => Request::Bench(start),
     };
-    let _ = writeln!(
-        out,
-        "raul scene {verb}: results under {}",
-        s.run_dir.display()
-    );
+    let _ = writeln!(out, "{name}: results under {}", s.run_dir.display());
     go(&request, out, err)
 }
 

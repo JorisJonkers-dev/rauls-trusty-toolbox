@@ -248,6 +248,20 @@ fn settle(h: &mut Harness<'static, App>) {
     assert!(h.state_mut().wait_for_jobs(Duration::from_secs(60)));
 }
 
+/// Runs frames until `done` holds, up to ten seconds. The wait ends on the state the test checks, so a slow runner
+/// takes longer rather than failing.
+fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'static, App>) -> bool) {
+    let start = std::time::Instant::now();
+    while !done(h) {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "waited for {what}"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Runs frames until the running banner is up, or panics when a frame budget runs out. A page the test opens starts
 /// reads of its own, and the frames those take depend on how fast the runner is, so the wait is on what the run
 /// itself holds up (the banner) instead of on a fixed number of frames; the assertions after it stay as they are.
@@ -391,9 +405,14 @@ fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
     let hold = Arc::new(AtomicBool::new(false));
     let (mut h, sweep) = f.app(Script::Hold(hold.clone()));
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
-    h.run_steps(8);
+    // The first run is in flight once the sweep has its list: only then is a second start refused as busy.
+    until(&mut h, "the first run to start", |_| {
+        sweep.lists.lock().unwrap().len() == 1
+    });
     h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
-    h.run_steps(8);
+    until(&mut h, "the page to say the test cannot start", |h| {
+        h.query_by_label(CANNOT_START).is_some()
+    });
     assert!(
         h.query_by_label(CANNOT_START).is_some(),
         "the page says the test cannot start"

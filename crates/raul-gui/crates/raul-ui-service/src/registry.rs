@@ -66,10 +66,13 @@ pub enum Action {
     /// `raul nexus key`: the Nexus Mods API key. The GUI runs it as a typed job in process ([`crate::nexus`]); the key
     /// is read from standard input on the command line and is never an argument.
     Nexus,
-    /// `raul scene sweep`: the stability sweep over the place lists raul carries. The GUI runs it as a typed job in
-    /// process ([`crate::stability`]); the command line is its equivalent. The location pictures (`raul scene run`,
-    /// [`crate::pictures`]) share it: an action is told apart by its command word.
+    /// `raul scene run`: the location pictures of the places, one start per variant. The GUI runs them as a typed job
+    /// in process ([`crate::pictures`]); the command line is its equivalent.
     Scene,
+    /// `raul stability`: the stability test, the sweep over the place lists raul carries (`raul scene sweep` runs the
+    /// same one). The GUI runs it as a typed job in process ([`crate::stability`]); the command line is its equivalent.
+    /// Its own command word, because `raul sweep` is the nvmod command that sweeps the Staging tree.
+    Stability,
     /// `raul bench game`: the in-engine benchmark. The GUI runs it as a typed job in process ([`crate::benchmark`]);
     /// the command line is its equivalent.
     Bench,
@@ -93,7 +96,7 @@ pub enum Action {
 
 impl Action {
     /// Every action.
-    pub const ALL: [Action; 33] = [
+    pub const ALL: [Action; 34] = [
         Action::Setup,
         Action::ImportMo2,
         Action::InstallMod,
@@ -120,6 +123,7 @@ impl Action {
         Action::Profile,
         Action::Nexus,
         Action::Scene,
+        Action::Stability,
         Action::Bench,
         Action::Display,
         Action::Game,
@@ -158,6 +162,7 @@ impl Action {
             Self::Profile => "profile",
             Self::Nexus => "nexus",
             Self::Scene => "scene",
+            Self::Stability => "stability",
             Self::Bench => "bench",
             Self::Display => "display",
             Self::Game => "game",
@@ -168,32 +173,36 @@ impl Action {
         }
     }
 
-    /// Whether a run of it can be stopped from the GUI: the long ones that write. A Mod list is not one of them:
-    /// `raul modlist install` runs nvmod's jobs with tokens of its own and never reads the stop, so it runs to its end.
+    /// Whether a run of it can be stopped from the GUI: the long ones that write. A Mod list is one of them: the
+    /// download of its missing files ends at the next file and `raul modlist install` ends between two Mods, leaving
+    /// the Mods it finished in place.
     pub fn cancellable(self) -> bool {
         matches!(
             self,
-            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene | Self::Bench
+            Self::Setup
+                | Self::Ttw
+                | Self::InstallMod
+                | Self::Lod
+                | Self::Scene
+                | Self::Stability
+                | Self::Bench
+                | Self::Modlist
         )
     }
 
-    /// Whether the run of it with the words `args` can be stopped from the GUI: [`Action::cancellable`], and the
-    /// download of a Mod list's missing files (`modlist fill --no-install`), whose `curl` the stop ends.
-    pub fn cancellable_run(self, args: &[String]) -> bool {
+    /// Whether the run of it with the words `args` can be stopped from the GUI: [`Action::cancellable`].
+    pub fn cancellable_run(self, _args: &[String]) -> bool {
         self.cancellable()
-            || (self == Self::Modlist
-                && args.first().is_some_and(|w| w == "fill")
-                && args.iter().any(|a| a == "--no-install"))
     }
 
-    /// Whether the command takes `--json`. `init`, `profile`, `target` and `scene` print text only.
+    /// Whether the command takes `--json`. `init`, `profile`, `target`, `scene` and `stability` print text only.
     /// `bench` is not among them although the window never appends the flag to it (its job runs typed in process):
     /// `raul bench --json` is refused as a usage error, where the parity test's bare `raul bench` would run the
     /// synthetic suite and write its reports.
     pub fn takes_json(self) -> bool {
         !matches!(
             self,
-            Self::Init | Self::Profile | Self::Target | Self::Scene
+            Self::Init | Self::Profile | Self::Target | Self::Scene | Self::Stability
         )
     }
 
@@ -225,7 +234,8 @@ impl Action {
             Self::Space => "Check the free space",
             Self::Profile => "Make the default profile",
             Self::Nexus => "Nexus Mods API key",
-            Self::Scene => "Stability test",
+            Self::Scene => "Take pictures",
+            Self::Stability => "Stability test",
             Self::Bench => "Benchmark",
             Self::Display => "Game display settings",
             Self::Game => "Game settings",
@@ -976,8 +986,8 @@ pub const COMMANDS: &[Command] = &[
     Command {
         // The Stability tests page: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
         id: "stability-sweep",
-        action: Action::Scene,
-        words: &["sweep"],
+        action: Action::Stability,
+        words: &[],
         flags: &["--instance", "--profile", "--places"],
         writes: false,
         awaits: None,

@@ -85,6 +85,9 @@ crate::texts!(TEXTS {
     FINDING = "Looking for the TTW package in your Downloads folder";
     FOUND = "Found the newest TTW package in your Downloads folder:";
     USE_THIS = "Use this file";
+    WATCH_ASK = "Found {file}. Use this file?";
+    USE = "Use";
+    IGNORE = "Ignore";
     NOT_FOUND = "No TTW package in your Downloads folder or in the folders inside it. Download it, then find it again.";
     LOOKED_IN = "Looked in";
     PACKAGE_SAVED = "TTW package saved.";
@@ -216,6 +219,10 @@ pub struct Ttw {
     search: Option<std::sync::mpsc::Receiver<(PathBuf, Option<PackageInfo>)>>,
     /// The watch of the Downloads folder the user agreed to, if one runs.
     watch: Option<Watch>,
+    /// The package the watch found, waiting for Use or Ignore: it is not saved until Use (B36).
+    offered: Option<PackageInfo>,
+    /// The files the person ignored, so the watch does not offer the same one over and over.
+    declined: download::Refused,
     /// When the install started, for the minutes left.
     started: Option<std::time::Instant>,
     /// Why the package found was not saved.
@@ -444,9 +451,10 @@ impl Ttw {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
         let (flag, repaint) = (stop.clone(), cx.repaint.clone());
+        // The files the person ignored stay ignored when the watch starts again.
+        let mut refused = self.declined.clone();
         std::thread::spawn(move || {
             let mut settling: Option<Settling> = None;
-            let mut refused = download::Refused::new();
             while !flag.load(std::sync::atomic::Ordering::SeqCst) {
                 std::thread::sleep(WATCH_EVERY);
                 // The newest file that is the package, or an archive that holds it (the same rule `raul ttw`
@@ -472,22 +480,53 @@ impl Ttw {
         self.watch = Some(Watch { stop, found: rx });
     }
 
-    /// Takes in a package the watch found: it is offered as the one found and saved at once, as if the user had
-    /// pressed "Use this file". A watch thread that is gone (it died) is not waited for either (B38's rule).
-    fn take_watch(&mut self, cx: &mut PageCx<'_>) {
+    /// Takes in a package the watch found and offers it: it is saved only once the person presses Use (B36). A watch
+    /// thread that is gone (it died) is not waited for either (B38's rule).
+    fn take_watch(&mut self, _cx: &mut PageCx<'_>) {
         let Some(watch) = &self.watch else {
             return;
         };
         match watch.found.try_recv() {
             Ok(answer) => {
                 self.watch = None;
-                let info = answer;
-                let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
-                self.state.searched_package(&folder, Some(&info));
-                self.use_found(cx);
+                self.offered = Some(answer);
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => self.watch = None,
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    /// The ask after the watch found a package (B36): Use saves it as the TTW package, Ignore leaves it where it is
+    /// and keeps watching the folders, without offering the same file again.
+    fn watch_offer(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>) {
+        let Some(info) = self.offered.clone() else {
+            return;
+        };
+        let name = info.path.file_name().map_or_else(
+            || info.path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let (mut use_it, mut ignore) = (false, false);
+        crate::blocks::notice_card(
+            ui,
+            t,
+            Mark::Ok,
+            &WATCH_ASK.replace("{file}", &name),
+            "",
+            |ui| {
+                use_it = widgets::small_button(ui, ButtonKind::Primary, USE).clicked();
+                ignore = widgets::small_button(ui, ButtonKind::Quiet, IGNORE).clicked();
+            },
+        );
+        if use_it {
+            self.offered = None;
+            let folder = info.path.parent().unwrap_or(Path::new("")).to_path_buf();
+            self.state.searched_package(&folder, Some(&info));
+            self.use_found(cx);
+        } else if ignore {
+            self.offered = None;
+            self.declined.insert(info.path, info.size);
+            self.start_watch(cx);
         }
     }
 
@@ -560,6 +599,8 @@ impl Ttw {
     /// The flow from its first step, for `instance`; the sources are read again on the next frame.
     fn start_over(&mut self, instance: Option<String>) {
         self.watch = None;
+        self.offered = None;
+        self.declined.clear();
         self.state = State::new(instance);
         self.install = None;
         self.search = None;
@@ -801,7 +842,7 @@ impl Ttw {
     fn ttw_file_step(&mut self, ui: &mut egui::Ui, t: &Tokens, cx: &mut PageCx<'_>, s: &Sources) {
         let found = s.package.is_some();
         let searching = self.state.found == Found::Searching;
-        let watching = self.watch.is_some();
+        let watching = self.watch.is_some() || self.offered.is_some();
         let (tone, status) = if found {
             (Tone::Ok, STATUS_FOUND)
         } else if searching {
@@ -830,6 +871,7 @@ impl Ttw {
         if watch {
             if watching {
                 self.watch = None;
+                self.offered = None;
             } else {
                 self.start_watch(cx);
             }
@@ -842,6 +884,7 @@ impl Ttw {
             ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOAD_URL));
         }
         self.search_result(ui, t, cx);
+        self.watch_offer(ui, t, cx);
     }
 
     /// Browse: the system dialog when one can open, else the field that takes the typed path.
@@ -1229,6 +1272,8 @@ impl Page for Ttw {
         // was not drawn since the last call has been left.
         if !std::mem::take(&mut self.drawn) {
             self.watch = None;
+            // What the watch found goes with it: coming back shows no question of a watch that is no longer on.
+            self.offered = None;
         }
     }
 
@@ -1959,7 +2004,7 @@ mod tests {
             .find(|f| f.name == "install-space")
             .unwrap();
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run_steps(20);
+        until_label(&mut h, FACT_SPACE);
         for label in [FACT_SPACE, FACT_TIME, FACT_AS] {
             h.get_by_label(label);
         }
@@ -1985,6 +2030,21 @@ mod tests {
         assert_eq!(percent(2.0), 100);
         assert_eq!(phase_words("something new"), PHASE_WORKING);
         assert_eq!(phase_words(""), PHASE_STARTING);
+    }
+
+    /// Runs frames until `label` shows, up to ten seconds. The install step shows its rows and the notices only once the
+    /// check it runs on a worker thread has answered, so a fixed number of frames races that answer on a busy runner.
+    fn until_label(h: &mut egui_kittest::Harness<'static, crate::shell::App>, label: &str) {
+        use egui_kittest::kittest::Queryable;
+        let start = std::time::Instant::now();
+        while h.query_by_label(label).is_none() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(10),
+                "waited for {label}"
+            );
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     /// The commands the page ran that are not reads of the Mods list: the Mods page reads its list in the background,
@@ -2124,6 +2184,24 @@ mod tests {
             "a file that is still growing is not used"
         );
         let want = file.display().to_string();
+        let mut asked = false;
+        for _ in 0..1000 {
+            h.run_steps(2);
+            asked = h
+                .query_by_label(&WATCH_ASK.replace("{file}", "TTW_9.9.9.mpi"))
+                .is_some();
+            if asked {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        writer.join().unwrap();
+        assert!(asked, "the package that arrived is offered");
+        assert!(
+            not_list_reads(&exec.calls).is_empty(),
+            "and nothing is saved before Use"
+        );
+        h.get_by_label(USE).click();
         let mut used = false;
         for _ in 0..1000 {
             h.run_steps(2);
@@ -2135,7 +2213,6 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        writer.join().unwrap();
         assert!(used, "the package that arrived is saved and used");
         let _ = std::fs::remove_dir_all(&downloads);
     }
@@ -2172,6 +2249,21 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         std::fs::write(downloads.join("YUPTTW 13.9.1-1234.zip"), patch).unwrap();
         let want = real_path.display().to_string();
+        let mut asked = false;
+        for _ in 0..1000 {
+            h.run_steps(2);
+            asked = h
+                .query_by_label(
+                    &WATCH_ASK.replace("{file}", "Tale of Two Wastelands 3.4-133-[mod.pub].zip"),
+                )
+                .is_some();
+            if asked {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(asked, "the download itself is offered");
+        h.get_by_label(USE).click();
         let mut used = false;
         for _ in 0..1000 {
             h.run_steps(2);
@@ -2184,6 +2276,81 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(used, "the download itself is saved and used");
+    }
+
+    /// The watch asks before it saves what it found (B36): Ignore saves nothing and keeps looking, and a newer file
+    /// is offered in its place.
+    #[test]
+    fn an_ignored_download_is_not_saved_and_the_watch_keeps_looking() {
+        use egui_kittest::kittest::Queryable;
+        let (downloads, exec) = fake_downloads("ignored");
+        let _ = std::fs::remove_dir_all(downloads.join("unpacked"));
+        let mut h = harness(
+            Fixture {
+                page: Box::new(
+                    Ttw::with(at(Step::TtwFile, sources(Some(FALLOUT3), None)))
+                        .looking_in(downloads.clone()),
+                ),
+                ..fixture("fallout3-missing", State::default())
+            },
+            exec.clone(),
+        );
+        h.run();
+        h.get_by_label(WATCH).click();
+        h.run_steps(2);
+        let mut body = vec![0u8; 1_000_000];
+        body[..4].copy_from_slice(b"BSA\0");
+        std::fs::write(downloads.join("TTW_3.4.0.mpi"), &body).unwrap();
+        let ask = |name: &str| format!("Found {name}. Use this file?");
+        let mut asked = false;
+        for _ in 0..1000 {
+            h.run_steps(2);
+            asked = h.query_by_label(&ask("TTW_3.4.0.mpi")).is_some();
+            if asked {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(asked, "the watch asks before it saves");
+        assert!(
+            h.query_by_label("Use").is_some() && h.query_by_label("Ignore").is_some(),
+            "the ask offers Use and Ignore"
+        );
+        assert!(
+            not_list_reads(&exec.calls).is_empty(),
+            "nothing is saved before Use"
+        );
+        h.get_by_label("Ignore").click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(&ask("TTW_3.4.0.mpi")).is_none(),
+            "the ask is gone"
+        );
+        assert!(
+            not_list_reads(&exec.calls).is_empty(),
+            "Ignore saves nothing, and does not use the file"
+        );
+        assert!(
+            h.query_by_label(STOP_WATCH).is_some(),
+            "the watch keeps looking"
+        );
+        // The file it ignored is not offered again; a newer one is.
+        std::fs::write(downloads.join("TTW_9.9.9.mpi"), &body).unwrap();
+        let mut newer = false;
+        for _ in 0..1000 {
+            h.run_steps(2);
+            newer = h.query_by_label(&ask("TTW_9.9.9.mpi")).is_some();
+            if newer {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(newer, "the watch keeps looking and offers the newer file");
+        assert!(
+            not_list_reads(&exec.calls).is_empty(),
+            "and saves nothing until Use"
+        );
+        let _ = std::fs::remove_dir_all(&downloads);
     }
 
     #[test]
@@ -2685,7 +2852,7 @@ mod tests {
             .find(|f| f.name == "install-space-short")
             .expect("the short-space fixture");
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run_steps(20);
+        until_label(&mut h, SPACE_TITLE);
         h.get_by_label(SPACE_TITLE);
         h.get_by_label(CHANGE_STORAGE).click();
         h.run_steps(4);
@@ -2728,7 +2895,7 @@ mod tests {
             .find(|f| f.name == "install-space-short")
             .expect("the short-space fixture");
         let mut h = harness(page, std::sync::Arc::new(Recording::default()));
-        h.run_steps(20);
+        until_label(&mut h, FREE_SPACE);
         let free = h.get_by_label(FREE_SPACE).rect();
         let storage = h.get_by_label(CHANGE_STORAGE).rect();
         assert!(free.right() <= storage.left(), "in the demo's order");
@@ -2756,6 +2923,11 @@ mod tests {
             stop: stop.clone(),
             found: rx,
         });
+        page.offered = Some(PackageInfo {
+            path: "TTW_9.9.9.mpi".into(),
+            size: 1_000_000,
+            needed_bytes: None,
+        });
         page.drawn = true;
         let mut shell = ShellState::default();
         let mut dialogs = crate::dialog::Dialogs::default();
@@ -2772,6 +2944,10 @@ mod tests {
         assert!(page.watch.is_some(), "the flow is on the screen");
         page.background(&mut cx);
         assert!(page.watch.is_none(), "the flow was left");
+        assert!(
+            page.offered.is_none(),
+            "and what the watch found is no longer offered"
+        );
         assert!(
             stop.load(std::sync::atomic::Ordering::SeqCst),
             "the thread that polls the folder is told to end"
