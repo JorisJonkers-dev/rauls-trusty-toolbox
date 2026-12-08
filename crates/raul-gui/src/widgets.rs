@@ -201,16 +201,6 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
     })
 }
 
-/// Plain body text in a card: wrapped, and inset by [`sizes::ROW_PADDING_X`] so it starts where the text of the card's
-/// header and rows starts (they pad their content inside their own box), not at the card's edge.
-pub fn card_text(ui: &mut egui::Ui, text: egui::RichText) -> egui::Response {
-    ui.horizontal_top(|ui| {
-        ui.add_space(sizes::ROW_PADDING_X);
-        ui.add(egui::Label::new(text).wrap())
-    })
-    .inner
-}
-
 /// A section header (`.sech`): the accent tick and the uppercase title on the card itself, with no fill of its own
 /// (the `raise2` fill shows only under the pointer, as the demo's `.sech.click:hover`). It is clickable along its
 /// full width so the caller can fold the section on the response, and draws the round [`fold_button`] at its
@@ -1935,43 +1925,94 @@ impl<'a> TextField<'a> {
     pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
         let fill = theme::display(ui.ctx()).tokens().sunk.color();
         let width = self.width.unwrap_or_else(|| ui.available_width());
-        let mut edit = egui::TextEdit::singleline(self.text)
-            .hint_text(self.hint)
-            .char_limit(self.char_limit)
-            .password(self.password);
-        if let Some(id) = self.id {
-            edit = edit.id(id);
-        }
-        if self.face != Face::Text {
-            edit = edit.font(egui::TextStyle::Monospace);
-        }
-        let align = if self.face == Face::Path {
-            egui::Align2::RIGHT_CENTER
-        } else {
-            egui::Align2::LEFT_CENTER
-        };
-        // The padding is the frame's: a frameless `TextEdit` drops its own margin, which left the text on the box's
-        // edge.
-        let edit = centred_edit(edit, FIELD_HEIGHT)
-            .align(align)
-            .margin(egui::Margin::ZERO)
-            .desired_width((width - 2.0 * FIELD_PADDING_X).max(0.0));
-        let framed = egui::Frame::new()
+        let Self {
+            text,
+            hint,
+            face,
+            password,
+            char_limit,
+            enabled,
+            id,
+            ..
+        } = self;
+        let shown = egui::Frame::new()
             .fill(fill)
             .corner_radius(FIELD_RADIUS)
+            // The padding is the frame's: a `TextEdit` without a frame of its own ignores its margin.
             .inner_margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .show(ui, |ui| {
-                ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner
+                ui.add_enabled_ui(enabled, |ui| {
+                    let id = id.unwrap_or_else(|| ui.next_auto_id());
+                    let font = (face != Face::Text)
+                        .then(|| egui::TextStyle::Monospace.resolve(ui.style()));
+                    // A path that does not fit shows its end, which is what tells paths apart: the start is
+                    // elided while the field is not being edited (the demo's `.pth`, `direction: rtl`).
+                    let mut elided = String::new();
+                    let tail = face == Face::Path
+                        && !ui.memory(|m| m.has_focus(id))
+                        && match &font {
+                            Some(f) => {
+                                elide_start(ui, text, f, width - 2.0 * FIELD_PADDING_X, &mut elided)
+                            }
+                            None => false,
+                        };
+                    let mut edit =
+                        egui::TextEdit::singleline(if tail { &mut elided } else { &mut *text })
+                            .id(id)
+                            .hint_text(hint)
+                            .char_limit(char_limit)
+                            .password(password);
+                    if let Some(f) = font {
+                        edit = edit.font(f);
+                    }
+                    centred_edit(edit, FIELD_HEIGHT)
+                        .desired_width(width - 2.0 * FIELD_PADDING_X)
+                        .show(ui)
+                })
+                .inner
             });
-        let field = framed.response.rect;
-        let shown = framed.inner;
-        let text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
+        let framed = shown.response.rect;
+        let shown = shown.inner;
+        let galley_text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
         let response = shown.response.response;
         ui.ctx().data_mut(|d| {
-            d.insert_temp(response.id, FieldGeometry { field, text });
+            d.insert_temp(
+                response.id,
+                FieldGeometry {
+                    field: framed,
+                    text: galley_text,
+                },
+            );
         });
         response
     }
+}
+
+/// Cuts the start of `text` so that its end fits `room` points in `font` (one monospace character is as wide as
+/// any other), leaving an ellipsis in front. Returns whether it cut, with the shown text in `out`.
+fn elide_start(
+    ui: &egui::Ui,
+    text: &str,
+    font: &egui::FontId,
+    room: f32,
+    out: &mut String,
+) -> bool {
+    let w = ui
+        .painter()
+        .layout_no_wrap("0".to_owned(), font.clone(), egui::Color32::WHITE)
+        .size()
+        .x;
+    let count = text.chars().count();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let fit = (room.max(0.0) / w.max(1.0)).floor() as usize;
+    if w <= 0.0 || count <= fit {
+        return false;
+    }
+    // One column is the ellipsis; one more is spare, as the ellipsis may come from a wider font.
+    let keep = fit.saturating_sub(2);
+    out.push('\u{2026}');
+    out.extend(text.chars().skip(count - keep));
+    true
 }
 
 /// Lays a single-line `edit` out the way the field and the search bars need it: no frame of its own, its text
@@ -2060,6 +2101,64 @@ mod tests {
                 && (icon.height() - sizes::ICON_BUTTON).abs() < 0.5,
             "an icon button is {icon:?}"
         );
+    }
+
+    #[test]
+    fn a_long_path_shows_its_end_and_a_short_one_stays_whole() {
+        let long =
+            "/Users/player/Games/Steam Library/steamapps/common/Fallout New Vegas".to_owned();
+        let short = "/games/fnv".to_owned();
+        let seen = Arc::new(Mutex::new(None::<(FieldGeometry, FieldGeometry)>));
+        let mut h = {
+            let seen = seen.clone();
+            let (mut a, mut b) = (long.clone(), short.clone());
+            Harness::builder()
+                .with_size([400.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let ida = egui::Id::NULL.with("long");
+                    let idb = egui::Id::NULL.with("short");
+                    TextField::new(&mut a, "")
+                        .path()
+                        .id(ida)
+                        .width(240.0)
+                        .show(ui)
+                        .accessible_name("Long");
+                    TextField::new(&mut b, "")
+                        .path()
+                        .id(idb)
+                        .width(240.0)
+                        .show(ui)
+                        .accessible_name("Short");
+                    let get = |id| ui.ctx().data(|d| d.get_temp::<FieldGeometry>(id)).unwrap();
+                    *seen.lock().unwrap() = Some((get(ida), get(idb)));
+                })
+        };
+        h.run_steps(3);
+        let (a, b) = drawn(&seen);
+        // Both texts sit inside the box with the field padding on each side.
+        for g in [a, b] {
+            assert!(
+                g.text.min.x >= g.field.min.x + FIELD_PADDING_X - 0.5,
+                "{g:?}"
+            );
+            assert!(
+                g.text.max.x <= g.field.max.x - FIELD_PADDING_X + 0.5,
+                "{g:?}"
+            );
+        }
+        // The long path is cut at its start: the end is shown, with an ellipsis in front.
+        let values: Vec<String> = h
+            .query_all_by_role(egui::accesskit::Role::TextInput)
+            .filter_map(|n| n.accesskit_node().value())
+            .collect();
+        let cut = &values[0];
+        assert!(
+            cut.starts_with('\u{2026}') && cut.ends_with("Fallout New Vegas"),
+            "{cut}"
+        );
+        assert!(cut.chars().count() < long.chars().count());
+        assert_eq!(values[1], short, "a short path stays whole");
     }
 
     #[test]
@@ -2162,31 +2261,6 @@ mod tests {
             "the first child starts at {}, the card's left edge at {}",
             first.left(),
             card_rect.left()
-        );
-    }
-
-    #[test]
-    fn plain_card_text_starts_where_a_rows_content_starts() {
-        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
-        let mut h = {
-            let seen = seen.clone();
-            Harness::builder()
-                .with_size([600.0, 400.0])
-                .with_context_setup(crate::set_up)
-                .build_ui(move |ui| {
-                    let shown = card(ui, |ui| {
-                        card_text(ui, egui::RichText::new("Nothing yet")).rect
-                    });
-                    *seen.lock().unwrap() = Some((shown.response.rect, shown.inner));
-                })
-        };
-        h.run();
-        let (card_rect, text) = drawn(&seen);
-        let want = card_rect.left() + sizes::CARD_INSET + sizes::ROW_PADDING_X;
-        assert!(
-            (text.left() - want).abs() < 0.5,
-            "the text starts at {}, a row's content at {want}",
-            text.left()
         );
     }
 
