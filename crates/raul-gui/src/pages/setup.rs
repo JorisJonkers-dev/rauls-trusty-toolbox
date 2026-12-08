@@ -226,6 +226,7 @@ crate::texts!(TEXTS {
     ROW_DONE_PROFILE = "Profile";
     ROW_DONE_LOD = "LOD";
     ST_ENGINE_BUILT_IN = "Built in";
+    ST_ENGINE_FROM_SOURCE = "Built from source";
     READING = "Reading the settings";
     RETRY = "Try again";
     NO_STORAGE_YET = "There is no storage folder yet; go back to the Storage step.";
@@ -577,6 +578,16 @@ fn ttw_rows(cx: &PageCx<'_>) -> Option<Vec<PickRow>> {
 }
 
 /// A volume's free space as the picker draws it: `142 GB free`.
+/// What the engine row says when no engine package runs: the engine built into the Toolbox, which a development build
+/// built from source.
+fn engine_built_in(development: bool) -> &'static str {
+    if development {
+        ST_ENGINE_FROM_SOURCE
+    } else {
+        ST_ENGINE_BUILT_IN
+    }
+}
+
 fn free_gb(bytes: u64) -> String {
     format!("{} GB free", bytes / 1_000_000_000)
 }
@@ -2977,11 +2988,10 @@ impl Setup {
             (None, _) => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
         };
         done_row(ui, &t, ROW_DONE_STORAGE, |ui| mark(ui, &t, m, &word));
-        let engine = cx
-            .shell
-            .engine_version
-            .clone()
-            .unwrap_or_else(|| ST_ENGINE_BUILT_IN.to_owned());
+        let engine =
+            cx.shell.engine_version.clone().unwrap_or_else(|| {
+                engine_built_in(raul_core::build_info::development()).to_owned()
+            });
         done_row(ui, &t, ROW_ENGINE, |ui| {
             mark(ui, &t, Mark::Ok, &engine);
         });
@@ -3910,6 +3920,12 @@ pub fn fixtures() -> Vec<Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_engine_that_runs_without_a_package_is_built_in_or_built_from_source() {
+        assert_eq!(engine_built_in(false), "Built in");
+        assert_eq!(engine_built_in(true), "Built from source");
+    }
     use crate::jobs::Jobs;
     use crate::picker::{Picker, fake::Answers};
     use crate::shell::App;

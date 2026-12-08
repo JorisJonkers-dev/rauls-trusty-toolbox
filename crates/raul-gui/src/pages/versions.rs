@@ -1085,7 +1085,7 @@ impl Versions {
     /// way back. The parts that ship inside the Toolbox update with it, so none is listed.
     fn toolbox_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let version = self.state.raul().map(str::to_owned);
+        let version = self.state.raul().map(toolbox_shown);
         let newer = self
             .state
             .newer()
@@ -1176,6 +1176,7 @@ impl Versions {
                 version: r.engine.version.clone(),
                 update_to: r.engine.update_to.clone(),
                 dev_build: r.engine.dev_build,
+                built_from_source: r.engine.built_from_source,
                 unavailable: false,
                 notes: r.engine.notes.clone(),
             }),
@@ -1183,6 +1184,7 @@ impl Versions {
                 version: String::new(),
                 update_to: None,
                 dev_build: false,
+                built_from_source: false,
                 unavailable: true,
                 notes: Vec::new(),
             }),
@@ -1497,7 +1499,7 @@ fn engine_row(
                 }
                 let up = e.update_to.clone().unwrap_or_default();
                 let line = if up.is_empty() {
-                    e.version.clone()
+                    engine_shown(&e.version, e.built_from_source)
                 } else {
                     format!("{} → {up}", e.version)
                 };
@@ -1540,11 +1542,41 @@ fn engine_row(
     (engine_update, clicked && !e.unavailable)
 }
 
+/// How the engine's version shows: "0.24.0 (built from source)" in a development build, the version otherwise
+/// (ADR-0026, decision 6).
+fn engine_shown(version: &str, built_from_source: bool) -> String {
+    raul_core::build_info::engine_label_for(version, built_from_source)
+}
+
+/// How the Toolbox's own version shows: a development build says so, with its commit, instead of a bare `0.0.0`.
+fn toolbox_shown(version: &str) -> String {
+    raul_core::build_info::label_for(version, is_development(), raul_core::build_info::commit())
+}
+
+/// Whether this program is a development build. The tests of this page stand for a release build unless one says
+/// otherwise, because the test program itself is built from the source tree.
+#[cfg(not(test))]
+fn is_development() -> bool {
+    raul_core::build_info::development()
+}
+
+#[cfg(test)]
+thread_local! {
+    static DEVELOPMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn is_development() -> bool {
+    DEVELOPMENT.with(std::cell::Cell::get)
+}
+
 /// The engine row's data.
 struct EngineLine {
     version: String,
     update_to: Option<String>,
     dev_build: bool,
+    /// The engine that runs is the one built from source with a development build.
+    built_from_source: bool,
     unavailable: bool,
     notes: Vec<raul_ui_service::parts::NoteLine>,
 }
@@ -2326,6 +2358,64 @@ mod tests {
             ..State::default()
         })
         .with_parts(parts)
+    }
+
+    #[test]
+    fn a_development_build_names_itself_and_its_engine_and_offers_no_update() {
+        DEVELOPMENT.with(|d| d.set(true));
+        let dev: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::new(Ok(PartsReport {
+            engine: EnginePart {
+                update_to: None,
+                built_from_source: true,
+                ..demo_report().engine
+            },
+            notes: Vec::new(),
+            ..demo_report()
+        })));
+        let page = Versions::with(State {
+            shipped: Fetch::Ready(Shipped {
+                raul: "0.0.0".into(),
+            }),
+            update: Update::Checked {
+                raul: "0.0.0".into(),
+                newer: None,
+            },
+            status: Fetch::Ready(UpdateStatus {
+                updatable: false,
+                reason: Some(raul_core::build_info::NO_UPDATES.into()),
+                ..UpdateStatus::default()
+            }),
+            ..State::default()
+        })
+        .with_parts(dev);
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        let commit = raul_core::build_info::commit();
+        assert!(
+            h.query_by_label(&format!("0.0.0 (local development build, commit {commit})"))
+                .is_some()
+                || commit == "unknown",
+            "the Toolbox row says what it is, with the commit"
+        );
+        assert!(
+            h.query_by_label("0.24.0 (built from source)").is_some(),
+            "the engine row says it is built from source"
+        );
+        assert!(
+            h.query_by_label_contains("Update to ").is_none(),
+            "no update is offered"
+        );
+        assert!(
+            h.query_by_label_contains("is not updated").is_some(),
+            "the page says why"
+        );
+        DEVELOPMENT.with(|d| d.set(false));
+    }
+
+    #[test]
+    fn the_engine_and_toolbox_show_as_themselves_in_a_release_build() {
+        assert_eq!(engine_shown("0.24.0", false), "0.24.0");
+        assert_eq!(engine_shown("0.24.0", true), "0.24.0 (built from source)");
     }
 
     #[test]

@@ -214,7 +214,7 @@ function fresh() {
     wiz: { step: 0, done: false, game: null, store: null, engine: false, fo3: null, ttw: null, prof: 'beaut', far: null, q: 'high' },
     g: { gamePath: null, gameOk: false, fo3Path: null, storePath: null, storeFree: 0, cache: 3.2, ttwInstalled: false, ttwVer: '3.4', ttwFile: 'TTW_3.4.0.mpi', ttwUpdate: false,
       engine: '0.24.0', builds: ['0.24.0', '0.23.0'], tbVer: '0.5.0', lastCheck: 0, autoCheck: true, motion: true, hc: false, big: false, mlAt: Date.now() - 2 * DAY, mlNew: 0,
-      sessions: [], docRun: null, scen: { game: false, engine: false, disk: false, dl: false, stab: false, fo3: false } },
+      sessions: [], docRun: null, scen: { game: false, engine: false, disk: false, dl: false, stab: false, fo3: false, dev: false } },
     profiles: SEED.map(seedProfile), active: 'beaut'
   };
 }
@@ -298,7 +298,15 @@ const farSize = p => { let s = QUAL[p.far.q][1]; if (p.far.fine) s = +(s * (0.6 
 const storeLow = () => S.g.storeFree < 20;
 const TTW_GB = 25, ttwRoom = free => free >= TTW_GB;
 const gameOk = () => S.g.gameOk && !S.g.scen.game;
-const TB = () => PARTS.find(c => c.id === 'toolbox'), updAvail = () => S.g.tbVer !== TB().nw;
+/* A Toolbox built from a local checkout is a development build: it says so wherever its version shows, with the commit,
+   its engine is built from source, and no update (Toolbox or engine) is offered (ADR-0026, decision 6). The test
+   situation "Local development build" turns it on. */
+const DEV_COMMIT = '3f9a1c2', DEV_WHY = 'This is a local development build, made from a checkout, so it is not updated. Updates are for release builds: install a release to get them.';
+const isDev = () => !!S.g.scen.dev;
+const tbNow = () => isDev() ? '0.0.0' : S.g.tbVer;
+const tbShown = v => isDev() ? `${v} (local development build, commit ${DEV_COMMIT})` : v;
+const engShown = v => isDev() ? `${v} (built from source)` : v;
+const TB = () => PARTS.find(c => c.id === 'toolbox'), updAvail = () => !isDev() && S.g.tbVer !== TB().nw;
 
 /* play checks: one list feeds Home, the Play flow and the Doctor */
 function checks(p = P()) {
