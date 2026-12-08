@@ -667,6 +667,19 @@ pub fn button_icon(
     )
 }
 
+/// The footer of a dialog (`.dlg .foot`): one button high, as wide as the dialog, its buttons packed against the
+/// right edge. The first button added is the rightmost, so it is the primary one. A bare
+/// `ui.with_layout(right_to_left, ..)` takes all the height left, which stretches the dialog and leaves its buttons
+/// floating mid-way; this allocates the footer at the button's own height instead.
+pub fn dialog_footer<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), sizes::BUTTON_HEIGHT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        add,
+    )
+    .inner
+}
+
 /// A button of the floating action bar (`.abar .btn`): 36 high with 16 px of padding, the kit's pill with an
 /// optional icon. `enabled` false draws it dimmed and inert, as a disabled ui would.
 pub fn bar_button(
@@ -2041,6 +2054,34 @@ mod tests {
     use egui_kittest::kittest::{NodeT, Queryable};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_dialog_footer_is_one_button_high_and_packs_right() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                dialog_footer(ui, |ui| {
+                    button(ui, ButtonKind::Primary, "Go");
+                    button(ui, ButtonKind::Quiet, "Back");
+                });
+                ui.label("below");
+            });
+        h.run();
+        let go = h.get_by_label("Go").rect();
+        let back = h.get_by_label("Back").rect();
+        let below = h.get_by_label("below").rect();
+        assert!(
+            go.left() > back.right() - 0.5,
+            "the first button is rightmost"
+        );
+        assert!(go.right() > 580.0 - 16.0, "packed against the right edge");
+        assert!(
+            below.top() - go.bottom() < 12.0,
+            "the footer takes only a button's height"
+        );
+    }
 
     /// Reads back what the drawing closure recorded on its last frame.
     fn drawn<T: Copy>(seen: &Arc<Mutex<Option<T>>>) -> T {
