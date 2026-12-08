@@ -133,7 +133,7 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 | The TTW flow reviews with a dry run, then installs | `gui.pages.ttw_flow` | tested on some OSes | `crates/raul-gui/tests/ttw.rs::the_flow_reviews_with_a_dry_run_then_installs_the_mod` |
 | A changed setting is saved through raul config set | `gui.pages.settings_save` | tested on all OSes | `crates/raul-gui/src/pages/settings.rs::leaving_a_changed_field_saves_it_through_raul_config_set` |
 | The update button sits beside the version and checks for updates | `gui.pages.update_button` | tested on all OSes | `crates/raul-gui/src/pages/versions.rs::the_update_button_sits_beside_the_version_and_checks_for_updates` |
-| A blocked Play explains itself and offers the fix | `gui.pages.play_blocked` | tested on all OSes | `crates/raul-gui/src/pages/home.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page` |
+| A blocked Play explains itself and offers the fix | `gui.pages.play_blocked` | tested on all OSes | `crates/raul-gui/src/pages/home.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page`, `crates/raul-gui/src/pages/home.rs::a_play_stopped_by_two_checks_lists_both_and_counts_them` |
 | Every action of the window is a command of the command line | `gui.pages.actions_are_commands` | tested on all OSes | `crates/raul-gui/crates/raul-ui-service/tests/parity.rs::every_action_is_a_command_of_the_real_command_line` |
 
 ### The shell (`gui.shell`)

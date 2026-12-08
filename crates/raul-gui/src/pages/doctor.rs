@@ -982,6 +982,45 @@ mod tests {
         assert_eq!(fix_of(fail), Some((FIX_SHOW_LOAD_ORDER, PageId::LoadOrder)));
     }
 
+    /// The sidebar item's rectangle, so a count drawn inside it is the page's own badge.
+    fn doctor_item(h: &Harness<'_, App>) -> egui::Rect {
+        h.query_all_by_label(crate::catalogue::PAGE_DOCTOR)
+            .map(|node| node.rect())
+            .find(|rect| rect.right() < 260.0)
+            .expect("the Doctor item is in the sidebar")
+    }
+
+    fn has_badge(h: &Harness<'_, App>, item: egui::Rect) -> bool {
+        (1..10).any(|n| {
+            h.query_all_by_label(&n.to_string())
+                .any(|badge| item.contains_rect(badge.rect()))
+        })
+    }
+
+    #[test]
+    fn the_sidebar_badge_updates_while_another_page_is_shown() {
+        let mut h = harness("not-run");
+        h.run_steps(2);
+        h.get_by_label(RUN).click();
+        h.run_steps(2);
+        h.state_mut().open(View::Page(PageId::Settings));
+        assert_eq!(h.state().view(), View::Page(PageId::Settings));
+        let item = doctor_item(&h);
+        assert!(!has_badge(&h, item), "nothing is known before the run ends");
+        for _ in 0..200 {
+            h.run_steps(2);
+            if has_badge(&h, item) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            has_badge(&h, item),
+            "the Doctor's badge never came while Settings was on screen"
+        );
+        assert_eq!(h.state().view(), View::Page(PageId::Settings));
+    }
+
     #[test]
     fn the_sidebar_badge_follows_the_results() {
         let results = fixtures()

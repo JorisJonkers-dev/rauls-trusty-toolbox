@@ -108,7 +108,7 @@ nvmod-instance = { path = "../../components/nvmod-rs/crates/nvmod-instance" }
 nvmod-formats = { path = "../../components/nvmod-rs/crates/nvmod-formats" }
 nvmod-journal = { path = "../../components/nvmod-rs/crates/nvmod-journal" }
 nvmod-run = { path = "../../components/nvmod-rs/crates/nvmod-run" }
-zip = { version = "=9.8.2", default-features = false, features = ["deflate"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["bzip2", "ppmd", "deflate"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"

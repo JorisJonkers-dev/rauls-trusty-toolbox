@@ -52,11 +52,14 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r site/requirements.txt
           "$RUNNER_TEMP/venv/bin/python" site/build.py --out "$RUNNER_TEMP/site" --gh-pages "$RUNNER_TEMP/gh-pages"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
       - name: Check the site
         env:
           PW_CHANNEL: chrome
         run: |
-          npm ci --prefix site --ignore-scripts
+          pnpm install --dir site --frozen-lockfile --ignore-scripts
           node site/check.js "$RUNNER_TEMP/site"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

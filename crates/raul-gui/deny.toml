@@ -17,7 +17,8 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 # serde_json: two RawValue advisories (validation skipped, nesting limit bypassed). Neither applies here: the
 # raw_value feature is off and nothing deserializes RawValue. The fix (1.0.157) was published on 2026-12-07 and is
 # held back by the 7-day publish age (../../.cargo/config.toml); bump to it and drop these from 2026-12-14.
-ignore = ["RUSTSEC-2026-0649", "RUSTSEC-2026-0650"]
+# serde_json RUSTSEC-2026-0659 (bool map keys): no code here has a bool-keyed map; the same 2026-12-14 bump drops it.
+ignore = ["RUSTSEC-2026-0649", "RUSTSEC-2026-0650", "RUSTSEC-2026-0659"]
 yanked = "warn"
 # An unmaintained crate deep in the toolkit (the D-Bus crates the Linux screen-reader bridge uses) is reported
 # only when the GUI depends on it directly; vulnerabilities are always refused.

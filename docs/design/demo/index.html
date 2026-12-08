@@ -1593,7 +1593,7 @@ const WIZ = [
     const W = S.wiz, f = J['find:wfnv'], ok = W.game && W.game.ok;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !ok || !!f }));
     const st = f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : W.game ? stt('fail', W.game.path ? 'No game in this folder' : 'Not found') : stt('wait', 'Not checked');
-    return `<h2 style="margin:4px 0 12px">Find Fallout: New Vegas</h2><div class="rows">${wrow('Fallout: New Vegas', W.game && W.game.path ? pth(W.game.path) : f ? 'Looking in your Steam and GOG libraries…' : 'No folder yet', st + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f }))}</div>
+    return `<h2 style="margin:4px 0 12px">Find Fallout: New Vegas</h2><div class="rows">${wrow('Fallout: New Vegas', W.game && W.game.path ? pth(W.game.path) : f ? 'Looking for copies on your drives…' : 'No folder yet', st + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f }))}</div>
       ${W.game && !ok && !f ? `<div class="banner err" style="margin-top:12px" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${W.game.path ? 'That folder has no FalloutNV.exe' : 'Fallout: New Vegas was not found'}</div><div class="bs">Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library.</div></div><div class="ba">${btn('Browse…', { k: 'primary', icon: 'folder', act: 'pickFolder', arg: 'wfnv' })}</div></div>` : ''}
       ${ok ? `<p class="muted" style="margin:10px 4px">Version 1.4.0.525 · all DLC found</p>` : ''}`;
   },
@@ -1713,8 +1713,10 @@ function dlgHTML() {
   if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: d.danger ? 'dangerp' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
   if (d.t === 'name') return wrap(d.title, `<div class="field"><label for="nameIn">${d.label || 'Name'}</label><input id="nameIn" class="inp" value="${esc(d.v)}" data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" autocomplete="off" maxlength="40">${d.err ? `<span class="err-text" role="alert">${d.err}</span>` : ''}</div>${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
-    const list = FOLDERS[d.kind.replace(/^w/, '')];
-    return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
+    /* while the scan runs the app shows its loading row (setup.rs LOOKING_IN) and no found copies yet, only Other */
+    const scanning = d.scan > Date.now(), list = scanning ? [] : FOLDERS[d.kind.replace(/^w/, '')];
+    const looking = scanning ? `<div role="status" style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Looking for copies on your drives…</b></div>` : '';
+    return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `${looking}<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
@@ -3163,7 +3165,17 @@ A.ttwClose = () => { U.ttwFlow = null; nav('mods'); };
 A.ttwInstall = () => { if (!ttwRoom(S.g.storeFree)) return; job('ttw', 8000, () => { S.g.ttwInstalled = true; S.g.ttwUpdate = false; P().ttwOn = true; if (U.ttwFlow) U.ttwFlow.step = 3; toast('Tale of Two Wastelands installed'); commit(); }, { label: 'Installing TTW' }); };
 
 /* folders, storage */
-A.pickFolder = a => openDlg({ t: 'folder', kind: a, sel: null });
+/* the game and Fallout 3 pickers open with the loading line while the disks are scanned, as the app's do; a short
+   timed state stands in for the scan */
+const SCAN_KINDS = ['fnv', 'fo3', 'wfnv', 'wfo3'], SCAN_MS = 900;
+A.pickFolder = a => {
+  const d = { t: 'folder', kind: a, sel: null };
+  if (SCAN_KINDS.includes(a)) {
+    d.scan = Date.now() + SCAN_MS;
+    setTimeout(() => { delete d.scan; if (U.dlg === d) render(); }, SCAN_MS);
+  }
+  openDlg(d);
+};
 // The row for a folder the list does not show: the system dialog opens in the app; the demo keeps the list as it is.
 A.folderOther = () => { U.focus = 'folder:other'; render(); };
 A.folderSel = a => { U.dlg.sel = +a; U.focus = 'folder:' + a; render(); };

@@ -30,7 +30,7 @@ const WIZ = [
     const W = S.wiz, f = J['find:wfnv'], ok = W.game && W.game.ok;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !ok || !!f }));
     const st = f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : W.game ? stt('fail', W.game.path ? 'No game in this folder' : 'Not found') : stt('wait', 'Not checked');
-    return `<h2 style="margin:4px 0 12px">Find Fallout: New Vegas</h2><div class="rows">${wrow('Fallout: New Vegas', W.game && W.game.path ? pth(W.game.path) : f ? 'Looking in your Steam and GOG libraries…' : 'No folder yet', st + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f }))}</div>
+    return `<h2 style="margin:4px 0 12px">Find Fallout: New Vegas</h2><div class="rows">${wrow('Fallout: New Vegas', W.game && W.game.path ? pth(W.game.path) : f ? 'Looking for copies on your drives…' : 'No folder yet', st + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f }))}</div>
       ${W.game && !ok && !f ? `<div class="banner err" style="margin-top:12px" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${W.game.path ? 'That folder has no FalloutNV.exe' : 'Fallout: New Vegas was not found'}</div><div class="bs">Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library.</div></div><div class="ba">${btn('Browse…', { k: 'primary', icon: 'folder', act: 'pickFolder', arg: 'wfnv' })}</div></div>` : ''}
       ${ok ? `<p class="muted" style="margin:10px 4px">Version 1.4.0.525 · all DLC found</p>` : ''}`;
   },
