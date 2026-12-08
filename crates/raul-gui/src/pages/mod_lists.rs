@@ -1088,6 +1088,7 @@ impl ModLists {
     /// Takes in the end of a download. One that was cancelled is no failure: it stopped.
     fn downloaded(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
         let was = std::mem::take(&mut self.download);
+        self.problem = None;
         let ended = result
             .as_ref()
             .ok()
@@ -1474,7 +1475,8 @@ impl ModLists {
             return;
         };
         let command = download_missing(&id, &instance, Self::profile(cx).as_deref().unwrap_or(""));
-        self.problem = None;
+        // A problem card from before stays until this run ends (`downloaded` replaces it): taking it away on the
+        // click moved every row up by its height and the page seemed to blink.
         match start(cx, &command) {
             Ok(job) => {
                 self.pending.add(Job::Download, job);
@@ -4541,6 +4543,51 @@ mod tests {
         assert!(
             seen.iter().all(|r| *r == [true, true]),
             "the list vanished on a frame: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn the_click_on_download_draws_one_pass_and_keeps_the_rows_where_they_were() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let gate = Arc::new(Gate::default());
+        *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        let at = |h: &Harness<'_, _>| h.get_by_label("Alpha").rect();
+        let before = at(&h);
+        let names = |h: &Harness<'_, _>| -> Vec<String> {
+            h.root()
+                .children_recursive()
+                .filter_map(|n| n.accesskit_node().label())
+                .collect()
+        };
+        let labels_before = names(&h);
+        h.get_by_label("Download 2 mods").click();
+        let mut log = Vec::new();
+        for _ in 0..6 {
+            let passes = h.ctx.cumulative_pass_nr();
+            let frames = h.ctx.cumulative_frame_nr();
+            h.step();
+            let used = h.ctx.cumulative_pass_nr() - passes;
+            let frames = h.ctx.cumulative_frame_nr() - frames;
+            log.push((used, frames, h.query_by_label("Alpha").map(|n| n.rect())));
+        }
+        gate.release();
+        for (used, frames, rect) in &log {
+            assert_eq!(used, frames, "a frame needed a second pass: {log:?}");
+            assert!(rect.is_some(), "the row was not drawn: {log:?}");
+        }
+        let after = names(&h);
+        assert!(
+            labels_before
+                .iter()
+                .all(|l| l == "Download 2 mods" || after.contains(l)),
+            "something left the page at the click: {labels_before:?} -> {after:?}"
+        );
+        assert!(
+            log.iter()
+                .all(|(_, _, r)| r.is_some_and(|r| r.top() >= before.top())),
+            "the rows moved up at the click: {before:?} {log:?}"
         );
     }
 
