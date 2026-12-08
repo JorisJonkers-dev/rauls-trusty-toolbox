@@ -709,7 +709,13 @@ fn the_top_bar_shows_the_profile_chip_and_its_menu_switches_profiles() {
     assert!(h.query_by_label("Hardcore").is_some());
     assert!(h.query_by_label("New profile\u{2026}").is_some());
     h.get_by_label("Hardcore").click();
-    h.run_steps(4);
+    // The switch is written by a job: wait for it with a deadline rather than a count of frames, which a busy runner
+    // outruns.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h.state().profiles().active().name != "Hardcore" && std::time::Instant::now() < deadline {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert_eq!(h.state().profiles().active().name, "Hardcore");
     assert!(
         h.query_by_label("Switched to Hardcore: mods, load order, settings, LOD and tests")

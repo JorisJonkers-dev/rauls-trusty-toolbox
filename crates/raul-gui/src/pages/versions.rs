@@ -2947,7 +2947,12 @@ mod tests {
         h.run_steps(4);
         h.get_by_label(&UPDATE_TO.replace("{version}", "0.25.0"))
             .click();
-        h.run_steps(4);
+        // The update runs as a job off the window's thread: wait for its call with a deadline, not a count of frames.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while fake.calls().is_empty() && std::time::Instant::now() < deadline {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
     }
 

@@ -61,6 +61,23 @@ fn open_profile_menu(h: &mut Harness<'_, App>) {
     h.run_steps(4);
 }
 
+/// Runs frames until the menu item `label` can be pressed, up to ten seconds: the profile menu holds its actions
+/// while the first reads of the window are still running, and a slow runner takes longer for them.
+fn until_enabled(h: &mut Harness<'static, App>, label: &str) {
+    let start = std::time::Instant::now();
+    while h
+        .query_by_label(label)
+        .is_none_or(|n| n.accesskit_node().is_disabled())
+    {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(10),
+            "waited for {label} to be enabled"
+        );
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 fn type_name(h: &mut Harness<'_, App>, text: &str) {
     h.get_by_role(egui::accesskit::Role::TextInput)
         .type_text(text);
@@ -213,6 +230,7 @@ fn duplicate_and_rename_name_the_active_profile() {
     let mut h = harness(two_profiles());
     h.run_steps(4);
     open_profile_menu(&mut h);
+    until_enabled(&mut h, "Duplicate \u{201c}Default\u{201d}\u{2026}");
     h.get_by_label("Duplicate \u{201c}Default\u{201d}\u{2026}")
         .click();
     h.run_steps(3);
@@ -228,6 +246,7 @@ fn duplicate_and_rename_name_the_active_profile() {
         "no toast for a duplicate"
     );
     open_profile_menu(&mut h);
+    until_enabled(&mut h, "Rename \u{201c}Default copy\u{201d}\u{2026}");
     h.get_by_label("Rename \u{201c}Default copy\u{201d}\u{2026}")
         .click();
     h.run_steps(3);
@@ -242,6 +261,7 @@ fn the_delete_confirm_switches_to_the_neighbour() {
     let mut h = harness(two_profiles());
     h.run_steps(4);
     open_profile_menu(&mut h);
+    until_enabled(&mut h, "Delete \u{201c}Default\u{201d}\u{2026}");
     h.get_by_label("Delete \u{201c}Default\u{201d}\u{2026}")
         .click();
     h.run_steps(3);
