@@ -229,6 +229,8 @@ pub fn curl_args(url: &str) -> Vec<String> {
         &MAX_LIST_BYTES.to_string(),
         "--header",
         "Accept: application/vnd.github+json",
+        "--header",
+        "User-Agent: raul-toolbox",
         url,
     ]
     .map(str::to_owned)
@@ -247,6 +249,27 @@ pub fn runner() -> Runner {
     .inherit(NETWORK_ENV)
 }
 
+/// Run `curl` for `url` and return its answer, or the plain words of why it failed (the address, the cause and what
+/// to do, not the exit code alone).
+///
+/// # Errors
+/// When `curl` cannot be started, runs too long or writes too much, or ends with a failure.
+pub fn run_curl(
+    runner: &Runner,
+    curl: &Path,
+    url: &str,
+    args: &[std::ffi::OsString],
+) -> Result<raul_runner::Output, String> {
+    let out = runner
+        .run_any(&Call::new("curl", curl, args))
+        .map_err(|e| e.to_string())?;
+    if out.exit_code == 0 {
+        Ok(out)
+    } else {
+        Err(crate::netfail::explain(url, out.exit_code, &out.stderr))
+    }
+}
+
 /// Fetch the release list with `curl` through `runner` and return every release newer than `current`, newest first.
 ///
 /// # Errors
@@ -257,9 +280,7 @@ pub fn check(runner: &Runner, curl: &Path, current: &str) -> Result<Vec<Release>
         .into_iter()
         .map(Into::into)
         .collect();
-    let out = runner
-        .run(&Call::new("curl", curl, &args))
-        .map_err(|e| e.to_string())?;
+    let out = run_curl(runner, curl, RELEASES_URL, &args)?;
     newer_releases(current, &String::from_utf8_lossy(&out.stdout))
 }
 
