@@ -166,7 +166,7 @@ pub(super) fn run_panel(
             );
             ui.label(RichText::new(facts).color(t.muted.color()));
             ui.add_space(6.0);
-            widgets::progress(ui, fraction.into());
+            widgets::job_progress_timed(ui, "run", fraction.into(), "", None);
         });
 }
 
