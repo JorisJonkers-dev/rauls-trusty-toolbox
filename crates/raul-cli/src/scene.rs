@@ -34,7 +34,7 @@ pub use stability::{
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";
 
-const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` (and `--window headless|minimized|fullscreen`), `compare` or `summary`";
+const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` (and `--window headless|minimized|fullscreen`, `--settings same|<file.json>`), `compare` or `summary`";
 const STABILITY_USAGE: &str = "stability takes `--places <file|sweep-mojave|sweep-capital>`, and optionally `--instance <dir>` and `--profile <name>`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
@@ -580,6 +580,42 @@ fn userdata_template(
     Ok(Some(template))
 }
 
+/// The user data of a benchmark's own copy of the game configuration: the template with the game settings the bench runs
+/// with written into it. `settings` are the bench's own (Custom); without them the copy takes the options of the
+/// player's game files in `player` ("Same as the game settings"). The player's files are only read, never written.
+fn bench_userdata(
+    template: Option<PathBuf>,
+    run_dir: &Path,
+    player: Option<&Path>,
+    settings: Option<&raul_core::game_settings::Values>,
+) -> Result<Option<PathBuf>, String> {
+    use raul_core::game_settings::{Texts, bench_texts, read_run_texts};
+    let own = match player {
+        Some(dir) => read_run_texts(dir).map_err(|e| e.to_string())?,
+        None => Texts::default(),
+    };
+    if settings.is_none() && own == Texts::default() {
+        return Ok(template);
+    }
+    let template = template.unwrap_or_else(|| run_dir.join("userdata-template"));
+    let dir = nvmod_run::my_games(&template);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let seed = std::fs::read_to_string(dir.join("Fallout.ini")).unwrap_or_default();
+    let texts = bench_texts(&seed, &own, settings);
+    for (name, text) in [
+        ("Fallout.ini", &texts.fallout),
+        ("FalloutPrefs.ini", &texts.prefs),
+        ("FalloutCustom.ini", &texts.custom),
+    ] {
+        if text.is_empty() {
+            continue;
+        }
+        let file = dir.join(name);
+        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    }
+    Ok(Some(template))
+}
+
 /// Where the tree of `profile` without its far view is built: raul's own folder of the Instance.
 #[must_use]
 pub fn without_lod_tree(instance: &NvmodInstance, profile: &str) -> PathBuf {
@@ -614,6 +650,8 @@ struct Flags {
     baseline: Option<String>,
     save_baseline: Option<String>,
     window: Option<BenchWindow>,
+    /// A bench: the game settings it runs with, instead of the ones the Profile's game files hold.
+    settings: Option<raul_core::game_settings::Values>,
     noise: Option<PathBuf>,
     rest: Vec<String>,
 }
@@ -668,6 +706,18 @@ fn parse(args: &[String]) -> Result<Flags, String> {
                 f.window = Some(BenchWindow::parse(&word).ok_or_else(|| {
                     format!("--window needs headless, minimized or fullscreen, not {word}")
                 })?);
+            }
+            "--settings" => {
+                let word = value()?;
+                // `same` is the default: the options of the Profile's game files.
+                if word != "same" {
+                    let text = std::fs::read_to_string(&word)
+                        .map_err(|e| format!("--settings {word}: {e}"))?;
+                    f.settings = Some(
+                        serde_json::from_str(&text)
+                            .map_err(|e| format!("--settings {word}: not game settings: {e}"))?,
+                    );
+                }
             }
             "--noise" => f.noise = Some(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
@@ -961,11 +1011,15 @@ fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
             return Err("this raul has no engine in it: pass --viewer <program> naming a game viewer, or use the full raul".into());
         }
     };
-    let userdata = userdata_template(
+    let mut userdata = userdata_template(
         &game,
         instance.as_ref().map(|(i, p)| i.profile_dir(p)).as_deref(),
         &run_dir,
     )?;
+    if verb == "bench" {
+        let player = instance.as_ref().map(|(i, p)| nvmod_run::run_dir(i, p));
+        userdata = bench_userdata(userdata, &run_dir, player.as_deref(), f.settings.as_ref())?;
+    }
     let lock = f
         .lock
         .clone()
@@ -1376,5 +1430,77 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn a_bench_copy_gets_the_custom_settings_and_the_players_files_stay_as_they_are() {
+        use raul_core::game_settings::{Values, Window, read_run, read_run_texts};
+        let root = nvmod_testkit::TempDir::new("bench-userdata");
+        let (player, run_dir) = (root.path().join("player"), root.path().join("run"));
+        let folder = nvmod_run::my_games(&player.join("userdata"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("FalloutPrefs.ini"),
+            "[Display]\r\niSize W=2560\r\niSize H=1440\r\nbFull Screen=1\r\n",
+        )
+        .unwrap();
+        let before = read_run_texts(&player).unwrap();
+        let custom = Values {
+            width: 1280,
+            height: 720,
+            window: Window::Windowed,
+            ..Values::default()
+        };
+        let copy = bench_userdata(None, &run_dir, Some(&player), Some(&custom))
+            .unwrap()
+            .unwrap();
+        let prefs =
+            std::fs::read_to_string(nvmod_run::my_games(&copy).join("FalloutPrefs.ini")).unwrap();
+        assert_eq!(
+            raul_core::game_ini::get(&prefs, "Display", "iSize W").unwrap(),
+            "1280"
+        );
+        assert_eq!(
+            raul_core::game_ini::get(&prefs, "Display", "bFull Screen").unwrap(),
+            "0"
+        );
+        assert_eq!(read_run_texts(&player).unwrap(), before);
+        assert_eq!(read_run(&player).unwrap().width, 2560);
+        // Same as the game settings: the copy holds what the player's files hold.
+        let same = bench_userdata(None, &run_dir, Some(&player), None)
+            .unwrap()
+            .unwrap();
+        let prefs =
+            std::fs::read_to_string(nvmod_run::my_games(&same).join("FalloutPrefs.ini")).unwrap();
+        assert_eq!(
+            raul_core::game_ini::get(&prefs, "Display", "iSize W").unwrap(),
+            "2560"
+        );
+        assert_eq!(read_run_texts(&player).unwrap(), before);
+    }
+
+    #[test]
+    fn a_bench_without_game_files_or_settings_keeps_the_template_it_had() {
+        let root = nvmod_testkit::TempDir::new("bench-userdata-none");
+        assert_eq!(bench_userdata(None, root.path(), None, None).unwrap(), None);
+        let kept = Some(PathBuf::from("/t"));
+        assert_eq!(
+            bench_userdata(kept.clone(), root.path(), None, None).unwrap(),
+            kept
+        );
+    }
+
+    #[test]
+    fn settings_come_from_a_json_file_or_are_the_same_as_the_game() {
+        let dir = nvmod_testkit::TempDir::new("bench-settings-flag");
+        let file = dir.path().join("s.json");
+        std::fs::write(&file, r#"{"width":800,"height":600}"#).unwrap();
+        let args = |w: &str| vec!["--settings".to_owned(), w.to_owned()];
+        assert!(parse(&args("same")).unwrap().settings.is_none());
+        let f = parse(&args(&file.display().to_string())).unwrap();
+        assert_eq!(f.settings.unwrap().width, 800);
+        assert!(parse(&args("/no/such/file.json")).is_err());
+        std::fs::write(&file, "nope").unwrap();
+        assert!(parse(&args(&file.display().to_string())).is_err());
     }
 }

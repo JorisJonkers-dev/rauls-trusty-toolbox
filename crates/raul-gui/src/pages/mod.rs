@@ -113,6 +113,9 @@ pub struct ShellState {
     /// [`Page::background`], whichever page is open; every page only reads it. It decides whether the untested-setup
     /// banner offers "Revert to last stable".
     pub can_revert_stable: bool,
+    /// The game settings as saved, once the Game settings page has them; `None` before. The Game settings page sets it, so
+    /// the Benchmarks page can say what a "Same as the game settings" run used.
+    pub game_settings: Option<raul_core::game_settings::Values>,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
     /// When the game that Home started began, while it runs: the top bar turns Play into Stop with the minutes,

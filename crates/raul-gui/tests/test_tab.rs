@@ -22,8 +22,10 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
-    CHART_EMPTY_NOW, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH,
-    NO_BENCHMARK, RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    CHART_EMPTY_NOW, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW,
+    CHART_LEGEND_SETTINGS, CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE,
+    HINT_SETTINGS_SAME, NO_BENCHMARK, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH,
+    TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -814,6 +816,113 @@ fn the_game_window_control_keeps_the_choice_and_says_what_it_does() {
     assert!(h.query_by_label_contains("No window").is_some());
     let kept = std::fs::read_to_string(f.path("config/settings.toml")).unwrap();
     assert!(kept.contains("benchmark_window = \"headless\""), "{kept}");
+}
+
+/// The settings choice: the game settings by default, custom ones edited with the Game settings controls.
+#[test]
+fn the_settings_choice_is_the_game_settings_until_custom_is_chosen_and_edited_here() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[70.0]));
+    open_bench(&mut h);
+    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
+    assert!(
+        h.query_by_label(EDIT_SETTINGS).is_none(),
+        "nothing to edit while the run takes the game settings"
+    );
+    h.get_by_label(SETTINGS_CUSTOM).click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Custom, for the benchmark alone")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label(EDITOR_NOTE).is_none(),
+        "closed until asked"
+    );
+    h.get_by_label(EDIT_SETTINGS).click();
+    settle(&mut h);
+    assert!(h.query_by_label(EDITOR_NOTE).is_some());
+    // The controls are the Game settings page's own: its cards, rows and choices.
+    assert!(h.query_all_by_label("Window mode").count() >= 1);
+    assert!(h.query_all_by_label("Resolution").count() >= 1);
+    h.get_by_label("Windowed").click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Windowed \u{b7}").is_some(),
+        "the hint says the custom settings now"
+    );
+    // The choice and the settings are kept with the profile.
+    let kept = std::fs::read_to_string(f.path("state.json")).unwrap();
+    assert!(kept.contains("\"custom\": true"), "{kept}");
+    assert!(kept.contains("windowed"), "{kept}");
+    h.get_by_label(CLOSE_SETTINGS).click();
+    settle(&mut h);
+    assert!(h.query_by_label(EDITOR_NOTE).is_none());
+    // Back to the game settings: nothing of the editor stays open, and the custom ones are kept for later.
+    h.get_by_label(SETTINGS_SAME).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
+    assert!(h.query_by_label(EDIT_SETTINGS).is_none());
+    h.get_by_label(SETTINGS_CUSTOM).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Windowed \u{b7}").is_some());
+}
+
+/// Each result keeps the settings it ran with, and the list says when two results used different ones.
+#[test]
+fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[50.0, 60.0, 61.0]));
+    open_bench(&mut h);
+    h.get_by_label(SETTINGS_CUSTOM).click();
+    settle(&mut h);
+    run_benchmark(&mut h);
+    assert!(
+        h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Fullscreen")
+            .is_none(),
+        "the window mode is worded as the page words it"
+    );
+    assert!(
+        h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Full screen")
+            .is_some()
+    );
+    h.get_by_label(EDIT_SETTINGS).click();
+    settle(&mut h);
+    h.get_by_label("Windowed").click();
+    settle(&mut h);
+    h.get_by_label(CLOSE_SETTINGS).click();
+    settle(&mut h);
+    run_benchmark(&mut h);
+    assert!(
+        h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Windowed")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label(CHART_LEGEND_SETTINGS).is_some(),
+        "the two results used different settings"
+    );
+    assert!(
+        h.query_by_label("Different settings: Window mode Full screen to Windowed")
+            .is_some(),
+        "the marker says what differed"
+    );
+    // Two runs with the same settings between them add no mark: the third run is like the second.
+    run_benchmark(&mut h);
+    assert_eq!(
+        h.query_all_by_label("Different settings: Window mode Full screen to Windowed")
+            .count(),
+        1,
+        "one marker, between the first two runs"
+    );
+    let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
+    assert!(
+        points[1]
+            .accesskit_node()
+            .label()
+            .unwrap()
+            .contains("Before it: Different settings"),
+        "a point says what differed before it"
+    );
 }
 
 /// A place measured under a frame cap is named under the result as left out of the numbers.

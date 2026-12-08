@@ -39,9 +39,19 @@ const GS_MODINIS = [
 ];
 /* game settings are one set for every profile; edits stay pending until Save changes */
 const gsSaved = () => S.g.gs || (S.g.gs = { res: '1920 × 1080', cap: '60', up: 'Off', look: 'Original', vsync: true });
-const gsG = () => U.gsDraft || gsSaved();
-const gsW = () => U.gsDraft || (U.gsDraft = clone(gsSaved()));
-const gsDone = () => { if (JSON.stringify(U.gsDraft) === JSON.stringify(gsSaved())) U.gsDraft = null; render(); };
+/* the Benchmarks page edits the benchmark's own custom set with these same controls; they hold at once, with no Save bar */
+const gsBench = () => U.page === 'bench';
+const bsCfg = p => p.benchSet || (p.benchSet = { custom: false, set: null });
+const bsSet = p => { const c = bsCfg(p); return c.set || (c.set = clone(gsSaved())); };
+const gsG = () => gsBench() ? bsSet(P()) : U.gsDraft || gsSaved();
+const gsW = () => gsBench() ? bsSet(P()) : U.gsDraft || (U.gsDraft = clone(gsSaved()));
+const gsDone = () => { if (gsBench()) return commit(); if (JSON.stringify(U.gsDraft) === JSON.stringify(gsSaved())) U.gsDraft = null; render(); };
+/* what a benchmark ran with: the custom set, or the game settings; every option with its value, kept with the run */
+const bsVals = s => Object.fromEntries(GS_FIELDS.map(f => [f.id, s[f.id] === undefined ? f.def : s[f.id]]));
+const bsRun = p => { const c = bsCfg(p), v = bsVals(c.custom ? bsSet(p) : gsSaved()); return { custom: c.custom, vals: v }; };
+const bsDesc = r => `${r.custom ? 'Custom' : 'Same as the game settings'} · ${r.vals.res} · ${r.vals.win} · frame cap ${r.vals.cap} · shadows ${r.vals.shadow}`;
+const bsDiff = (a, b) => GS_FIELDS.filter(f => a.vals[f.id] !== b.vals[f.id]).map(f => `${f.label} ${gsShow(f, a.vals[f.id])} to ${gsShow(f, b.vals[f.id])}`);
+const bsChanges = runs => runs.map((r, i) => { const a = runs[i - 1] && runs[i - 1].set, b = r.set; if (!a || !b) return null; const d = bsDiff(a, b); if (!d.length && a.custom !== b.custom) d.push(b.custom ? 'Custom settings' : 'Same as the game settings'); return d.length ? 'Different settings: ' + d.join(', ') : null; });
 const gsVal = (p, f) => gsG()[f.id] === undefined ? f.def : (f.type === 'range' ? +gsG()[f.id] : gsG()[f.id]);
 const gsRaw = (p, f) => (gsG().ini || {})[f.id];
 const gsFile = (p, file) => { /* the lines of one file: set in Options, edited in the INI, or with no option */
@@ -108,6 +118,8 @@ IN.gsSensIn = (v, el) => { const s = gsSens(); s[el.dataset.id] = v; s.applied =
 Object.assign(A, {
   gsSensGame: a => { const s = gsSens(); s.game = a; s.applied = null; render(); },
   gsSensUse: () => { const p = P(), m = gsMatch(); if (!m || gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'))) return; const g = gsW(); g.sens = String(m.val); g.accel = false; g.vsame = true; gsSens().applied = m.val.toFixed(1); gsDone(); },
+  benchSet: a => { const c = bsCfg(P()); c.custom = a === 'custom'; if (c.custom) bsSet(P()); else U.benchEdit = false; commit(); },
+  benchEdit: () => { U.benchEdit = !U.benchEdit; render(); },
   gsTab: a => { U.gtab = a; U.hl = null; U.scrollTop = true; render(); },
   gsOpen: a => { const O = U.gopen || (U.gopen = {}); O[a] = !O[a]; U.focus = 'gsrow:' + a; render(); },
   gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
