@@ -228,7 +228,7 @@ impl Jobs {
         self.start_direct(Action::Scene, job, false)
     }
 
-    /// Starts the benchmark (`raul bench game` over the quick suite) as a job that runs in this process. Its result is
+    /// Starts the benchmark (`raul bench game` over the route suite) as a job that runs in this process. Its result is
     /// read with [`raul_ui_service::benchmark::parse_result`] from [`Jobs::output`]. It holds no Instance lock itself, so
     /// it is no writing job.
     ///

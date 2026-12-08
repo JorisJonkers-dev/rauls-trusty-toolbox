@@ -266,13 +266,15 @@ fn soak_request(s: &Start) -> tool::SoakRequest {
     req
 }
 
-/// The soak of a sweep: the sweep's own defaults (300 frames, a shorter timeout, a stall limit) with the same changes.
+/// The soak of a sweep: the sweep's own defaults (300 frames, a shorter timeout, a stall limit) with the same changes, in
+/// the game window the person chose (the setting the benchmark uses, [`benchmark::window_env`]).
 fn sweep_soak(s: &Start) -> tool::SoakRequest {
     let mut req = tool::SweepRequest::new(lib_start(s)).soak;
     if s.frames > 0 {
         req.frames = s.frames;
     }
     req.overlay = s.overlays.first().cloned();
+    req.start.env.extend(benchmark::window_env(s.window));
     req
 }
 
@@ -734,7 +736,10 @@ pub(crate) fn bench_game(
         return benchmark::print_summary(Path::new(file), out, err);
     }
     if flags.suite.is_none() {
-        return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");
+        return crate::usage(
+            err,
+            "bench game needs --suite route|quick|mojave|soak|capital",
+        );
     }
     one_start(ctx, "bench", "raul scene bench", &flags, out, err)
 }
@@ -1268,6 +1273,24 @@ mod tests {
         s.frames = 0;
         assert_eq!(soak_request(&s).frames, 600);
         assert_eq!(sweep_soak(&s).frames, 300);
+    }
+
+    #[test]
+    fn a_sweep_starts_the_game_in_the_window_the_person_chose() {
+        let mut s = start();
+        for mode in BenchWindow::ALL {
+            s.window = mode;
+            let env = sweep_soak(&s).start.env;
+            assert_eq!(env, benchmark::window_env(mode), "{mode:?}");
+        }
+        s.window = BenchWindow::Headless;
+        assert!(
+            sweep_soak(&s)
+                .start
+                .env
+                .contains(&("NV_D3D9_OFFSCREEN".to_owned(), "1".to_owned())),
+            "headless makes no window"
+        );
     }
 
     #[test]

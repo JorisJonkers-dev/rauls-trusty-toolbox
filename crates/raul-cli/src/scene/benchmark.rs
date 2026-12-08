@@ -15,34 +15,48 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+/// How the game's window is for `window`, in the engine's own settings (nv-rs `docs/fork/SCENE.md`, "bench"), every one
+/// of them spelled out in every mode: the engine's tool fills in what a start does not say with its own default
+/// (minimized), so a headless start that said nothing about the window got a minimized window (issue 984). Headless makes
+/// no window (`NV_D3D9_OFFSCREEN=1`); minimized makes one that starts minimised and runs unpaced; full screen covers the
+/// screen with the frame rate counter. Keys and the mouse never reach the game, in any mode; closing the window still
+/// ends the run. The benchmark and the stability test both start the game this way.
+pub fn window_env(window: BenchWindow) -> Vec<(String, String)> {
+    let (offscreen, start, unpaced, borderless, fps) = match window {
+        BenchWindow::Headless => ("1", "normal", "0", "0", "0"),
+        // An empty NV_D3D9_OFFSCREEN is none: the game makes its window.
+        BenchWindow::Minimized => ("", "minimized", "1", "0", "0"),
+        BenchWindow::FullScreen => ("", "normal", "0", "1", "1"),
+    };
+    [
+        ("NV_D3D9_OFFSCREEN", offscreen),
+        ("NV_WINDOW_START", start),
+        ("NV_WINDOW_UNPACED", unpaced),
+        ("NV_BORDERLESS", borderless),
+        ("NV_SHOW_FPS", fps),
+        ("NV_WINDOW_INPUT", "off"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect()
+}
+
 /// The environment of the game start for the benchmark window `window`: the start goes straight to the first place (no
-/// main menu and no intro movie, which run at a locked 60 fps and measure nothing), plays no sound, and a windowed run
-/// ignores input. `live`, when given, is the file the engine keeps the current place and frame rate in. These are the
-/// engine's own settings (nv-rs `docs/fork/SCENE.md`, "bench"); an engine that does not know one ignores it.
+/// main menu and no movie, which run at a locked 60 fps and measure nothing), keeps the people and creatures (a large
+/// part of the cost of a busy place), walks the same short look at every place in every pass (a full turn, a few steps
+/// out and back), plays no sound, and the window is as [`window_env`] says. `live`, when given, is the file the engine
+/// keeps the current place and frame rate in. An engine that does not know a setting ignores it.
 pub fn bench_env(window: BenchWindow, live: Option<&Path>) -> Vec<(String, String)> {
-    let mut env: Vec<(&str, &str)> = vec![("NV_SCENE_MENU", "0"), ("NV_SCENE_INTRO", "0")];
-    match window {
-        BenchWindow::Headless => {}
-        BenchWindow::Minimized => env.extend([
-            // An empty NV_D3D9_OFFSCREEN is none: the game makes its window.
-            ("NV_D3D9_OFFSCREEN", ""),
-            ("NV_WINDOW_START", "minimized"),
-            ("NV_WINDOW_INPUT", "off"),
-            ("NV_WINDOW_UNPACED", "1"),
-            ("NV_BORDERLESS", "0"),
-            ("NV_SHOW_FPS", "0"),
-        ]),
-        BenchWindow::FullScreen => env.extend([
-            ("NV_D3D9_OFFSCREEN", ""),
-            ("NV_WINDOW_INPUT", "off"),
-            ("NV_BORDERLESS", "1"),
-            ("NV_SHOW_FPS", "1"),
-        ]),
-    }
-    let mut env: Vec<(String, String)> = env
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .collect();
+    let mut env: Vec<(String, String)> = [
+        ("NV_SCENE_MENU", "0"),
+        ("NV_SCENE_INTRO", "0"),
+        ("NV_SCENE_ACTORS", "1"),
+        ("NV_SCENE_LOOK", "pass"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    env.extend(window_env(window));
     if let Some(file) = live {
         env.push(("NV_SCENE_LIVE".to_owned(), file.display().to_string()));
     }
@@ -501,30 +515,66 @@ mod tests {
         assert_eq!(s.places[1].capped, None);
     }
 
-    /// The window decides what the game start is told: every mode skips the menu and the intro; the windowed ones also
-    /// make a real window and ignore input; the live file is named when asked for.
+    /// The window decides what the game start is told: every mode skips the menu and every movie, keeps the actors, walks
+    /// the look and ignores input; every mode says every window setting, so the engine's own default (minimized) never
+    /// fills one in; the live file is named when asked for.
     #[test]
     fn each_window_mode_tells_the_game_start_how_to_run() {
-        let has = |env: &[(String, String)], k: &str, v: &str| {
-            env.iter().any(|(key, value)| key == k && value == v)
+        let value = |env: &[(String, String)], k: &str| {
+            let all: Vec<&str> = env
+                .iter()
+                .filter(|(key, _)| key == k)
+                .map(|(_, v)| v.as_str())
+                .collect();
+            assert!(all.len() <= 1, "{k} is said once: {all:?}");
+            all.first().map(|v| (*v).to_owned())
         };
+        let window_keys = [
+            "NV_D3D9_OFFSCREEN",
+            "NV_WINDOW_START",
+            "NV_WINDOW_UNPACED",
+            "NV_BORDERLESS",
+            "NV_SHOW_FPS",
+            "NV_WINDOW_INPUT",
+        ];
         for mode in BenchWindow::ALL {
             let env = bench_env(mode, None);
-            assert!(
-                has(&env, "NV_SCENE_MENU", "0") && has(&env, "NV_SCENE_INTRO", "0"),
-                "{mode:?}"
-            );
-            assert!(!env.iter().any(|(k, _)| k == "NV_SCENE_LIVE"));
+            for (k, v) in [
+                ("NV_SCENE_MENU", "0"),
+                ("NV_SCENE_INTRO", "0"),
+                ("NV_SCENE_ACTORS", "1"),
+                ("NV_SCENE_LOOK", "pass"),
+                ("NV_WINDOW_INPUT", "off"),
+            ] {
+                assert_eq!(value(&env, k).as_deref(), Some(v), "{mode:?} {k}");
+            }
+            for k in window_keys {
+                assert!(value(&env, k).is_some(), "{mode:?} says {k}");
+            }
+            assert_eq!(value(&env, "NV_SCENE_LIVE"), None);
+            assert_eq!(window_env(mode).len(), window_keys.len(), "{mode:?}");
         }
-        let headless = bench_env(BenchWindow::Headless, None);
-        assert!(!headless.iter().any(|(k, _)| k == "NV_D3D9_OFFSCREEN"));
+        let words = |mode: BenchWindow| {
+            let env = bench_env(mode, None);
+            window_keys.map(|k| value(&env, k).unwrap())
+        };
+        assert_eq!(
+            words(BenchWindow::Headless),
+            ["1", "normal", "0", "0", "0", "off"]
+        );
+        assert_eq!(
+            words(BenchWindow::Minimized),
+            ["", "minimized", "1", "0", "0", "off"]
+        );
+        assert_eq!(
+            words(BenchWindow::FullScreen),
+            ["", "normal", "0", "1", "1", "off"]
+        );
         let min = bench_env(BenchWindow::Minimized, Some(Path::new("/run/live.txt")));
-        assert!(has(&min, "NV_D3D9_OFFSCREEN", "") && has(&min, "NV_WINDOW_START", "minimized"));
-        assert!(has(&min, "NV_WINDOW_INPUT", "off") && has(&min, "NV_SHOW_FPS", "0"));
-        assert!(has(&min, "NV_SCENE_LIVE", "/run/live.txt"));
-        let full = bench_env(BenchWindow::FullScreen, None);
-        assert!(has(&full, "NV_BORDERLESS", "1") && has(&full, "NV_SHOW_FPS", "1"));
-        assert!(!has(&full, "NV_WINDOW_START", "minimized"));
+        assert_eq!(
+            value(&min, "NV_SCENE_LIVE").as_deref(),
+            Some("/run/live.txt")
+        );
     }
 
     #[test]

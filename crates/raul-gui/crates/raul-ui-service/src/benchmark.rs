@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The in-engine benchmark as a typed job of the window (ADR-0016): `raul bench game` over the built-in `quick` suite, in
+//! The in-engine benchmark as a typed job of the window (ADR-0016): `raul bench game` over the built-in `route` suite, in
 //! this process, with a Cancel that ends the game start and one result document.
 //!
 //! The job prints `raul-events` lines (a progress line, then `result` and `finished`) so the job table follows it like
@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The suite the benchmark runs: a short walk over a few places.
-pub const SUITE: &str = "quick";
+/// The suite the benchmark runs: the engine's heavy places (Goodsprings outside, Hoover Dam, Freeside, the Strip, Big MT
+/// when Old World Blues is in the load order), with a short walk and a turn at each (nv-rs `docs/fork/scenes/bench-route.toml`).
+pub const SUITE: &str = "route";
 
 /// What the benchmark is asked: which setup.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
