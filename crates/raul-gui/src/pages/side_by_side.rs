@@ -42,6 +42,17 @@ crate::texts!(TEXTS {
     NO_PICTURES = "No pictures yet.";
     PIC_NOT_TAKEN = "No picture of {place} in {profile}, {version}, has been taken yet.";
     PIC_VERSION_NOW = "Current version";
+    PIC_FAILED = "No picture of {place}: {why}";
+    COPY_ERROR = "Copy";
+    VIEW_LOG = "View log";
+    HIDE_LOG = "Hide log";
+    EXPORT_LOG = "Export log";
+    EXPORT_LOG_TITLE = "Export the log of the pictures";
+    EXPORT_FILE = "pictures-log.txt";
+    EXPORT_DONE = "Log exported";
+    EXPORT_FAILED = "The log could not be exported";
+    LOG_NONE = "The run left no log.";
+    LOG_SCROLL = "Log of the pictures";
     PICTURED = "{n} pictured";
 });
 

@@ -21,7 +21,7 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
-    BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
+    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
     CHART_EMPTY_NOW, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW,
     CHART_LEGEND_SETTINGS, CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE,
     HINT_SETTINGS_SAME, NO_BENCHMARK, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME,
@@ -1079,7 +1079,7 @@ fn a_palette_benchmark_while_one_runs_says_why_and_starts_no_second() {
         "the palette start says the benchmark cannot run"
     );
     assert!(
-        h.query_by_label(BENCHMARK_BUSY_HOVER).is_some(),
+        h.query_by_label("A benchmark is running.").is_some(),
         "and gives the reason"
     );
     latch.store(true, Ordering::SeqCst);
@@ -1497,6 +1497,8 @@ enum Pics {
     Refuse(&'static str),
     /// Waits for the latch (or Cancel), then writes a picture of one place.
     Hold(Arc<AtomicBool>),
+    /// Takes a picture of Goodsprings, then fails at Novac as the engine did, with its log.
+    FailAtNovac,
 }
 
 impl raul_ui_service::pictures::PictureRunner for Pics {
@@ -1512,6 +1514,16 @@ impl raul_ui_service::pictures::PictureRunner for Pics {
                 places.clone()
             }
             Pics::Refuse(why) => return Err((*why).to_owned()),
+            Pics::FailAtNovac => {
+                let variant = request.out.join("profile");
+                write_png(&variant.join("pictures"), "goodsprings", 90);
+                std::fs::write(
+                    variant.join("run.log"),
+                    "hitch: 30 ms\nerror: scene: place novac was not reached within 120 s (screen Menu, top menu 0x0)\n",
+                )
+                .map_err(|e| e.to_string())?;
+                return Err("profile: the engine ended with status 70 after 311 s".to_owned());
+            }
             Pics::Hold(latch) => {
                 while !latch.load(Ordering::SeqCst) {
                     if stop() {
@@ -1865,10 +1877,12 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
         .pictures
         .hold_listings()
         .store(true, Ordering::SeqCst);
+    // Only a frame asked for at once is the card keeping the window awake: the running panel asks again after a quarter
+    // second so its seconds tick, and that is a delay, not a spin.
     let mut settle_frames = 0;
     while Instant::now() < deadline {
         h.run_steps(1);
-        if h.ctx.has_requested_repaint() {
+        if h.ctx.requested_repaint_last_pass() {
             settle_frames = 0;
         } else {
             settle_frames += 1;
@@ -1886,7 +1900,7 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
     let mut settled_at = None;
     while Instant::now() < deadline {
         h.run_steps(1);
-        if h.ctx.has_requested_repaint() {
+        if h.ctx.requested_repaint_last_pass() {
             settled_at = None;
         } else {
             let since = settled_at.get_or_insert_with(Instant::now);
@@ -2582,4 +2596,143 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
     assert!(!is_disabled(&h, RUN_BENCHMARK));
     open_stability(&mut h);
     assert!(!is_disabled(&h, RUN_STABILITY));
+}
+
+#[test]
+fn take_pictures_waits_only_for_a_run_of_the_game_and_names_which() {
+    // A benchmark in flight: pictures cannot start, and the hover says the benchmark is why.
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Hold(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    h.run_steps(6);
+    open_side_by_side_now(&mut h);
+    assert!(is_disabled(&h, "Take pictures"));
+    h.get_by_label("Take pictures").hover();
+    let mut said = false;
+    for _ in 0..300 {
+        h.run_steps(1);
+        if h.query_by_label("A benchmark is running.").is_some() {
+            said = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(said, "the hover names the benchmark");
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    // Nothing of the game runs now, and the button is back, though the window has had other jobs in flight meanwhile.
+    open_side_by_side(&mut h);
+    assert!(!is_disabled(&h, "Take pictures"));
+}
+
+/// The rect of the picture holder (the placeholder or the picture): the one image on the page.
+fn holder_rect(h: &Harness<'static, App>) -> egui::Rect {
+    let found: Vec<_> = h.query_all_by_role(egui::accesskit::Role::Image).collect();
+    assert_eq!(found.len(), 1, "one holder: {}", found.len());
+    found[0].rect()
+}
+
+#[test]
+fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_picture() {
+    let sizes = [egui::vec2(1046.0, 700.0), egui::vec2(1280.0, 900.0)];
+    let mut holders = Vec::new();
+    for size in sizes {
+        let f = Fixture::new();
+        let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
+        h.set_size(size);
+        h.run_steps(6);
+        let empty = holder_rect(&h);
+        // It reaches the bottom of the window and the right edge of the page, less the page's own margin.
+        assert!(
+            (empty.bottom() - size.y).abs() < 60.0,
+            "{empty:?} in {size:?}"
+        );
+        assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
+        h.get_by_label("Take pictures").click();
+        settle(&mut h);
+        for _ in 0..300 {
+            h.run_steps(2);
+            let loading = named(&h, egui::accesskit::Role::Image, "Picture")
+                .iter()
+                .any(|n| {
+                    n.accesskit_node()
+                        .label()
+                        .is_some_and(|l| l.contains("loading"))
+                });
+            if h.query_by_label("No pictures yet.").is_none() && !loading {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let full = holder_rect(&h);
+        assert!(
+            (full.min - empty.min).abs().max_elem() < 1.0
+                && (full.size() - empty.size()).abs().max_elem() < 1.0,
+            "{full:?} against {empty:?}"
+        );
+        holders.push((size, full));
+    }
+    // The holder ends the same distance from the bottom and right edge at both sizes: it takes all the room left, however
+    // the controls above it wrap.
+    let (a, b) = (holders[0], holders[1]);
+    assert!(
+        ((a.0.y - a.1.bottom()) - (b.0.y - b.1.bottom())).abs() < 1.0,
+        "{holders:?}"
+    );
+    assert!(
+        ((a.0.x - a.1.right()) - (b.0.x - b.1.right())).abs() < 1.0,
+        "{holders:?}"
+    );
+}
+
+#[test]
+fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the_log() {
+    let f = Fixture::new();
+    let mut h = f.pictures_app(Pics::FailAtNovac);
+    h.get_by_label("Take pictures").click();
+    settle(&mut h);
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("Export log").is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // The card: the headline and the reason as text to select, the place that failed, and the actions.
+    let card = h
+        .get_by_label("The pictures could not be taken")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default();
+    assert!(card.contains("status 70"), "{card}");
+    assert!(
+        card.contains("Novac: was not reached within 120 s"),
+        "{card}"
+    );
+    assert!(h.query_by_label("Copy").is_some());
+    assert!(h.query_by_label("View log").is_some());
+    assert!(h.query_by_label("Export log").is_some());
+    // The picture that was taken is there, not dropped.
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture B").contains("Goodsprings"));
+    // The failed place can be chosen and says why it has no picture.
+    choose_place(&mut h, "Novac");
+    assert!(
+        h.query_by_label_contains("No picture of Novac: was not reached")
+            .is_some()
+    );
+    // The log opens as text.
+    h.get_by_label("View log").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Hide log").is_some());
+    let log = h
+        .get_by_label("Log of the pictures")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default();
+    assert!(log.contains("hitch: 30 ms"), "{log}");
+    h.get_by_label("Copy").click();
+    h.run_steps(4);
 }

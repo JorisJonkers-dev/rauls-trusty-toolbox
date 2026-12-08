@@ -16,7 +16,7 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
-    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, INTERRUPTED, NO_INSTANCE_HOVER,
+    BANNER_TESTING, CANCEL_RUN, CANNOT_START, CRASHED, INTERRUPTED, NO_INSTANCE_HOVER,
     NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
@@ -419,7 +419,7 @@ fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
         "the page says the test cannot start"
     );
     assert!(
-        h.query_by_label(BUSY_REASON).is_some(),
+        h.query_by_label("A stability test is running.").is_some(),
         "and gives the reason"
     );
     assert_eq!(sweep.lists.lock().unwrap().len(), 1, "no second run starts");
