@@ -118,6 +118,9 @@ pub struct Wanted {
     pub name: String,
     /// The size Nexus gives, in bytes.
     pub size: u64,
+    /// The size is only known to the kilobyte (Nexus's file list gives no more), so a file within a kilobyte of it is
+    /// right; `0` with this set means no size is known and any file with content passes.
+    pub size_approx: bool,
     /// The md5 Nexus gives, lowercase hex; `None` when the list does not name one (the size is then the check).
     pub md5: Option<String>,
 }
@@ -175,7 +178,14 @@ pub fn place(dest: &Path, wanted: &Wanted) -> PathBuf {
 /// When the file cannot be read; a file that is wrong is `Ok(false)`.
 pub fn is_intact(path: &Path, wanted: &Wanted) -> std::io::Result<bool> {
     let size = std::fs::metadata(path)?.len();
-    if size != wanted.size {
+    let right = if !wanted.size_approx {
+        size == wanted.size
+    } else if wanted.size == 0 {
+        size > 0
+    } else {
+        size.abs_diff(wanted.size) <= 1024
+    };
+    if !right {
         return Ok(false);
     }
     match &wanted.md5 {
@@ -347,6 +357,7 @@ mod tests {
             file_id: id,
             name: name.into(),
             size: 3,
+            size_approx: false,
             md5: Some(GOOD_MD5.into()),
         }
     }
@@ -783,5 +794,32 @@ mod tests {
                 .fetch("https://cdn.example/a.7z", &std::env::temp_dir().join("x"))
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_file_known_to_the_kilobyte_is_intact_within_a_kilobyte_and_one_without_a_size_when_it_has_content()
+     {
+        let d = dir("approx");
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("f.7z");
+        std::fs::write(&path, "abc").unwrap();
+        let mut w = file("f.7z", 1);
+        w.md5 = None;
+        w.size_approx = true;
+        w.size = 1024;
+        assert!(
+            is_intact(&path, &w).unwrap(),
+            "3 bytes is within a kilobyte of 1 KB"
+        );
+        w.size = 4096;
+        assert!(!is_intact(&path, &w).unwrap());
+        w.size = 0;
+        assert!(is_intact(&path, &w).unwrap());
+        std::fs::write(&path, "").unwrap();
+        assert!(
+            !is_intact(&path, &w).unwrap(),
+            "an empty file is not a download"
+        );
+        let _ = std::fs::remove_dir_all(d);
     }
 }

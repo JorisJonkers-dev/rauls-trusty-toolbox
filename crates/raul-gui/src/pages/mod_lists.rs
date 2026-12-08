@@ -23,7 +23,8 @@ use raul_ui_model::dialog::{NameError, validate_name};
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::load_order;
 use raul_ui_model::pages::mod_lists::{
-    self as model, Counts, Filter, Install, ListDoc, Plan, PlanRow, Row, RunOverlay, Summary, Where,
+    self as model, Counts, FillOutcome, Filter, Install, ListDoc, Plan, PlanRow, Row, RunOverlay,
+    Summary, Where,
 };
 use raul_ui_model::pages::mods::{self, in_profile};
 use raul_ui_model::pages::nexus::{self as nexus_status, KeyStatus};
@@ -125,6 +126,15 @@ crate::texts!(TEXTS {
     ML_SORT = "Sort…";
     ML_DOWNLOAD_STOPPED_TITLE = "Download stopped";
     ML_DOWNLOAD_STOPPED_BODY = "You cancelled it. The files so far stay in your downloads.";
+    ML_FILL_NOTHING_TITLE = "Nothing to download";
+    ML_FILL_NOTHING_BODY = "No mod of this list is left that Nexus can give.";
+    ML_FILL_DONE_ONE = "1 file downloaded and checked";
+    ML_FILL_DONE_N = "{n} files downloaded and checked";
+    ML_FILL_NONE = "No file was downloaded";
+    ML_FILL_STOPPED_SUFFIX = "The run stopped: {why}.";
+    ML_FILL_FAILED = "Failed ({n}): {list}.";
+    ML_FILL_BY_HAND = "Left to get by hand ({n}): {list}.";
+    ML_DOWNLOAD_DONE_BODY = "They are in your downloads, ready to install.";
     ML_DONE = "Done";
     ML_SHOW = "Show";
     ML_CONFIRM_TITLE = "Install {n} mods into {profile}?";
@@ -345,6 +355,70 @@ enum Fetch {
     },
     /// It was cancelled; the files that came in stay.
     Stopped { list: String },
+    /// It ended; what came of it stays on the page until it is closed.
+    Ended { list: String, outcome: FillOutcome },
+}
+
+/// The title and the lines of the card that says how a download ended: what was fetched, what failed and why, and
+/// what is left for the person and why. A run that had nothing to fetch says so.
+fn outcome_text(o: &FillOutcome) -> (String, String) {
+    // Reasons are said once each, with the mods they hold for; a long run of mods is cut short.
+    fn group(items: &[(String, String)]) -> String {
+        let mut by_reason: Vec<(&str, Vec<&str>)> = Vec::new();
+        for (name, why) in items {
+            match by_reason.iter_mut().find(|(w, _)| w == why) {
+                Some((_, names)) => names.push(name),
+                None => by_reason.push((why, vec![name])),
+            }
+        }
+        by_reason
+            .iter()
+            .map(|(why, names)| {
+                let shown: Vec<&str> = names.iter().take(3).copied().collect();
+                let more = names.len() - shown.len();
+                let who = if more > 0 {
+                    format!("{} and {more} more", shown.join(", "))
+                } else {
+                    shown.join(", ")
+                };
+                format!("{why} ({who})")
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+    let mut lines = Vec::new();
+    if !o.failed.is_empty() {
+        lines.push(
+            ML_FILL_FAILED
+                .replace("{n}", &o.failed.len().to_string())
+                .replace("{list}", &group(&o.failed)),
+        );
+    }
+    if !o.by_hand.is_empty() {
+        lines.push(
+            ML_FILL_BY_HAND
+                .replace("{n}", &o.by_hand.len().to_string())
+                .replace("{list}", &group(&o.by_hand)),
+        );
+    }
+    if let Some(why) = &o.stopped {
+        lines.push(ML_FILL_STOPPED_SUFFIX.replace("{why}", why));
+    }
+    if o.in_place == 0 && lines.is_empty() {
+        return (
+            ML_FILL_NOTHING_TITLE.to_owned(),
+            ML_FILL_NOTHING_BODY.to_owned(),
+        );
+    }
+    let title = match o.in_place {
+        0 => ML_FILL_NONE.to_owned(),
+        1 => ML_FILL_DONE_ONE.to_owned(),
+        n => ML_FILL_DONE_N.replace("{n}", &n.to_string()),
+    };
+    if lines.is_empty() {
+        lines.push(ML_DOWNLOAD_DONE_BODY.to_owned());
+    }
+    (title, lines.join(" "))
 }
 
 /// What the Nexus key lets the Collections page do. `Ok` for a Premium account, which downloads the files itself;
@@ -751,7 +825,7 @@ impl ModLists {
         self.show_queue.clear();
         self.showing = None;
         self.order = Order::Unknown;
-        if matches!(self.download, Fetch::Stopped { .. }) {
+        if matches!(self.download, Fetch::Stopped { .. } | Fetch::Ended { .. }) {
             self.download = Fetch::Idle;
         }
         if key.is_some() {
@@ -994,6 +1068,16 @@ impl ModLists {
     /// Takes in the end of a download. One that was cancelled is no failure: it stopped.
     fn downloaded(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
         let was = std::mem::take(&mut self.download);
+        let ended = result
+            .as_ref()
+            .ok()
+            .and_then(|out| model::parse_fill(&out.stdout));
+        if let (Fetch::Running { list, .. }, Some(outcome)) = (&was, ended) {
+            self.download = Fetch::Ended {
+                list: list.clone(),
+                outcome,
+            };
+        }
         if let Err(why) = read(result, |_| Ok(())) {
             match was {
                 Fetch::Running {
@@ -2266,7 +2350,23 @@ impl ModLists {
                     self.start_download(cx);
                 }
             }
-            Fetch::Idle | Fetch::Stopped { .. } => {}
+            Fetch::Ended { list, outcome } if list == open => {
+                let (title, body) = outcome_text(&outcome);
+                let mark = if outcome.failed.is_empty()
+                    && outcome.by_hand.is_empty()
+                    && outcome.stopped.is_none()
+                {
+                    Mark::Ok
+                } else {
+                    Mark::Warning
+                };
+                if blocks::notice_card(ui, t, mark, &title, &body, |ui| {
+                    widgets::button(ui, ButtonKind::Quiet, ML_CLOSE).clicked()
+                }) {
+                    self.download = Fetch::Idle;
+                }
+            }
+            Fetch::Idle | Fetch::Stopped { .. } | Fetch::Ended { .. } => {}
         }
     }
 
@@ -3810,6 +3910,8 @@ mod tests {
         show: Mutex<String>,
         /// The download's command is refused.
         fail_fill: AtomicBool,
+        /// What the download prints (its stream, ending with the `done` line).
+        fill: Mutex<String>,
         /// The watch's answer cannot be read.
         unread: AtomicBool,
         /// Every watch answers that the list wants nothing more.
@@ -3831,6 +3933,7 @@ mod tests {
                 calls: Mutex::new(Vec::new()),
                 show: Mutex::new(LIST.to_owned()),
                 fail_fill: AtomicBool::new(false),
+                fill: Mutex::new("{}".to_owned()),
                 unread: AtomicBool::new(false),
                 all_in: AtomicBool::new(false),
                 moved: AtomicBool::new(false),
@@ -3886,7 +3989,8 @@ mod tests {
                     stdout: String::new(),
                     stderr: "raul modlist fill: refused: the downloads folder is gone".to_owned(),
                 },
-                Some("fill" | "generate") => ok("{}"),
+                Some("fill") => ok(&self.fill.lock().unwrap()),
+                Some("generate") => ok("{}"),
                 Some("nexus") if args.iter().any(|a| a == "--save") => ok(
                     r#"{"slug":"tiny-one","name":"Tiny","revision":3,"mods":2,"total_size":3072,"target":"vanilla","files":[],"saved":"/c/tiny-one.toml"}"#,
                 ),
@@ -4361,6 +4465,73 @@ mod tests {
                 .lines()
                 .any(|l| l.starts_with("modlist install") && !l.contains("--dry-run")),
             "the download does not install: {calls}"
+        );
+    }
+
+    /// The stream of a download that ended: its `start` and `done` lines.
+    fn fill_stream(to_fetch: usize, done: &str) -> String {
+        format!(
+            "{{\"stream\":\"modlist-fill\",\"seq\":1,\"event\":\"start\",\"to_fetch\":{to_fetch}}}\n\
+             {{\"stream\":\"modlist-fill\",\"seq\":2,\"event\":\"done\",{done}}}\n"
+        )
+    }
+
+    #[test]
+    fn a_download_that_ends_says_what_was_fetched_what_failed_and_what_is_left_by_hand_and_why() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            3,
+            r#""in_place":["a.7z"],"failed":[{"name":"b.7z","reason":"the file is damaged"}],"by_hand":[{"name":"Gamma","page":null,"why":"no Nexus file is named for it"},{"name":"Delta","page":null,"why":"no Nexus file is named for it"}],"stopped":null"#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(h.query_by_label("1 file downloaded and checked").is_some());
+        let said =
+            |h: &Harness<'_, _>, part: &str| h.query_all_by_label_contains(part).next().is_some();
+        assert!(said(&h, "Failed (1): the file is damaged (b.7z)"));
+        assert!(said(
+            &h,
+            "Left to get by hand (2): no Nexus file is named for it (Gamma, Delta)"
+        ));
+        h.get_by_label(ML_CLOSE).click();
+        h.run_steps(3);
+        assert!(h.query_by_label("1 file downloaded and checked").is_none());
+    }
+
+    #[test]
+    fn a_download_with_nothing_to_fetch_says_so_instead_of_ending_without_a_word() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            0,
+            r#""in_place":[],"failed":[],"by_hand":[],"stopped":null"#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(h.query_by_label(ML_FILL_NOTHING_TITLE).is_some());
+        assert!(h.query_by_label(ML_FILL_NOTHING_BODY).is_some());
+    }
+
+    #[test]
+    fn a_run_stopped_by_nexus_names_the_reason_and_the_download_count_stays_what_the_plan_holds() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            2,
+            r#""in_place":[],"failed":[],"by_hand":[{"name":"Alpha","page":"p","why":"not looked up yet: Nexus asked to slow down; run again later"}],"stopped":"Nexus asked to slow down""#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        assert!(h.query_by_label("Download 2 mods").is_some());
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(h.query_by_label(ML_FILL_NONE).is_some());
+        assert!(
+            h.query_all_by_label_contains("The run stopped: Nexus asked to slow down.")
+                .next()
+                .is_some()
         );
     }
 
