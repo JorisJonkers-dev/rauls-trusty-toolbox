@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796720800079,
+  "lastUpdate": 1796721601263,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21020,6 +21020,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.340931,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "37c87c25f64ae246aa97837d44b0e894bb71068c",
+          "message": "chore(deps): hold RUSTSEC-2026-0659 until the serde_json 1.0.157 bump (#919)\n\nserde_json before 1.0.156 has undefined behaviour when JSON text is\ndeserialized straight into a bool-keyed map. Nothing in the Toolbox or its\nComponents has such a map. The fix is held back by the 7-day publish age, so\nthe advisory is ignored with the two RawValue ones until the 2026-12-14 bump.",
+          "timestamp": "2026-12-08T10:17:44+01:00",
+          "tree_id": "52c056e677145a7eb67b538477d498f7a48b48d2",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/37c87c25f64ae246aa97837d44b0e894bb71068c"
+        },
+        "date": 1796721599833,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.189968,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.449982,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.665197,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5119440000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.111998000000001,
             "unit": "ms"
           }
         ]
