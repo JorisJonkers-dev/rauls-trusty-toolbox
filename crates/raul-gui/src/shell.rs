@@ -1396,58 +1396,44 @@ impl App {
         running.retain(|r| r.view != view);
         let mut cancel_job = None;
         let mut go_to = None;
+        let mut stack = 0.0_f32;
+        // One width for the whole stack: the widest content on one row, up to the maximum.
+        let width = snackbar_width(
+            ctx,
+            running.iter().map(|job| job_natural_width(ctx, job)).chain(
+                items
+                    .iter()
+                    .map(|(_, text, undo)| toast_natural_width(ctx, text, undo.is_some())),
+            ),
+        );
         if !items.is_empty() || !running.is_empty() {
-            egui::Area::new(egui::Id::unique("toasts"))
+            let shown = egui::Area::new(egui::Id::unique("toasts"))
                 .order(egui::Order::Tooltip)
                 .anchor(
                     egui::Align2::CENTER_BOTTOM,
                     egui::vec2(0.0, -(FOOT_HEIGHT + 8.0)),
                 )
                 .show(ctx, |ui| {
-                    ui.set_width(440.0_f32.min(ctx.content_rect().width() - 32.0));
+                    ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 8.0;
                     for job in &running {
-                        job_snackbar(ui, &t, job, &mut cancel_job, &mut go_to);
+                        job_snackbar(ui, &t, width, job, &mut cancel_job, &mut go_to);
                     }
                     for (id, text, undo) in &items {
-                        toast_frame(&t).show(ui, |ui| {
-                            ui.set_min_height(36.0);
-                            ui.set_width(ui.available_width());
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .add(
-                                            egui::Button::new("×")
-                                                .frame(false)
-                                                .min_size(egui::vec2(32.0, 32.0)),
-                                        )
-                                        .on_hover_text("Dismiss")
-                                        .clicked()
-                                    {
-                                        dismissed = Some(*id);
-                                    }
-                                    if undo.is_some()
-                                        && widgets::small_button(
-                                            ui,
-                                            widgets::ButtonKind::Ghost,
-                                            "Undo",
-                                        )
-                                        .clicked()
-                                    {
-                                        undone = Some(*id);
-                                    }
-                                    ui.with_layout(
-                                        egui::Layout::left_to_right(egui::Align::Center),
-                                        |ui| {
-                                            ui.add(egui::Label::new(text).wrap());
-                                        },
-                                    );
-                                },
-                            );
-                        });
+                        toast_row(
+                            ui,
+                            &t,
+                            width,
+                            (*id, text, undo.is_some()),
+                            &mut dismissed,
+                            &mut undone,
+                        );
                     }
                 });
+            stack = shown.response.rect.height();
+            ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_width_id(), width));
+        } else {
+            ctx.data_mut(|d| d.remove_temp::<f32>(crate::pages::home::toast_width_id()));
         }
         if let Some(id) = cancel_job {
             self.cancel_running(ctx, id);
@@ -1458,6 +1444,8 @@ impl App {
         if !running.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
+        // The snackbar of the untested notice sits above the toasts: it reads this next frame.
+        ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_stack_id(), stack));
         if let Some(id) = dismissed {
             self.shell.toasts.dismiss(id);
         }
@@ -1964,6 +1952,52 @@ struct Running {
     phase: String,
 }
 
+/// The narrowest snackbar: the old fixed width, kept so a short toast does not shrink to nothing.
+const SNACKBAR_MIN_WIDTH: f32 = 440.0;
+/// The frame's side margins (16 left, 8 right): what a snackbar's content is narrower than the snackbar.
+const TOAST_PADDING: f32 = 24.0;
+/// The widest snackbar before its words wrap.
+const SNACKBAR_MAX_WIDTH: f32 = 720.0;
+/// The space kept free at each side of the window.
+const SNACKBAR_MARGIN: f32 = 16.0;
+
+/// The width of every snackbar in the stack: the widest `natural` width, between the minimum and the maximum (which
+/// is smaller in a narrow window). Only a text longer than that wraps.
+fn snackbar_width(ctx: &egui::Context, natural: impl Iterator<Item = f32>) -> f32 {
+    let cap = SNACKBAR_MAX_WIDTH.min(ctx.content_rect().width() - 2.0 * SNACKBAR_MARGIN);
+    let widest = natural.fold(0.0_f32, f32::max);
+    widest.clamp(SNACKBAR_MIN_WIDTH.min(cap), cap.max(1.0))
+}
+
+/// How wide `text` is on one line, in the body font.
+fn one_line_width(ctx: &egui::Context, text: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(&ctx.global_style());
+    ctx.layer_painter(egui::LayerId::background())
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x
+}
+
+/// The width a toast needs for its text on one row: the margins, the text, Undo when it has one and the close X.
+fn toast_natural_width(ctx: &egui::Context, text: &str, undo: bool) -> f32 {
+    let undo = if undo { 80.0 } else { 0.0 };
+    24.0 + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
+}
+
+/// The width a job snackbar needs for its words on one row: the margins, the words, Cancel and Go to.
+fn job_natural_width(ctx: &egui::Context, job: &Running) -> f32 {
+    24.0 + one_line_width(ctx, &job_words(job)) + 16.0 + 200.0
+}
+
+/// What a job snackbar says: the job and, when it has one, its phase.
+fn job_words(job: &Running) -> String {
+    if job.phase.is_empty() {
+        job.label.to_owned()
+    } else {
+        format!("{} · {}", job.label, job.phase)
+    }
+}
+
 /// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
 fn toast_frame(t: &Tokens) -> egui::Frame {
     egui::Frame::new()
@@ -1983,34 +2017,64 @@ fn toast_frame(t: &Tokens) -> egui::Frame {
         })
 }
 
+/// A toast: its words, then Undo when it has one and the close X at the right. `toast` is its id, text and whether it
+/// has Undo; the id of the one that was closed or undone goes to `dismissed` or `undone`.
+fn toast_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    width: f32,
+    toast: (u64, &str, bool),
+    dismissed: &mut Option<u64>,
+    undone: &mut Option<u64>,
+) {
+    let (id, text, undo) = toast;
+    toast_frame(t).show(ui, |ui| {
+        ui.set_width(width - TOAST_PADDING);
+        egui::containers::Sides::new().height(32.0).wrap().show(
+            ui,
+            |ui| {
+                ui.add(egui::Label::new(text).wrap());
+            },
+            |ui| {
+                if widgets::snack_close_button(ui).clicked() {
+                    *dismissed = Some(id);
+                }
+                if undo && widgets::small_button(ui, widgets::ButtonKind::Ghost, "Undo").clicked() {
+                    *undone = Some(id);
+                }
+            },
+        );
+    });
+}
+
 /// A snackbar for a running job: what it does, how far it is, Cancel and Go to its page.
 fn job_snackbar(
     ui: &mut egui::Ui,
     t: &Tokens,
+    width: f32,
     job: &Running,
     cancel: &mut Option<JobId>,
     go_to: &mut Option<View>,
 ) {
     toast_frame(t).show(ui, |ui| {
-        ui.set_min_height(36.0);
-        ui.set_width(ui.available_width());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::small_button(ui, widgets::ButtonKind::Ghost, JOB_GO_TO).clicked() {
-                *go_to = Some(job.view);
-            }
-            if widgets::small_button(ui, widgets::ButtonKind::Quiet, msg::CANCEL).clicked() {
-                *cancel = Some(job.id);
-            }
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                let words = if job.phase.is_empty() {
-                    job.label.to_owned()
-                } else {
-                    format!("{} · {}", job.label, job.phase)
-                };
-                ui.add(egui::Label::new(words).wrap());
-                widgets::progress(ui, job.fraction);
-            });
-        });
+        ui.set_width(width - TOAST_PADDING);
+        egui::containers::Sides::new().height(32.0).wrap().show(
+            ui,
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.add(egui::Label::new(job_words(job)).wrap());
+                    widgets::progress(ui, job.fraction);
+                });
+            },
+            |ui| {
+                if widgets::small_button(ui, widgets::ButtonKind::Ghost, JOB_GO_TO).clicked() {
+                    *go_to = Some(job.view);
+                }
+                if widgets::small_button(ui, widgets::ButtonKind::Quiet, msg::CANCEL).clicked() {
+                    *cancel = Some(job.id);
+                }
+            },
+        );
     });
 }
 

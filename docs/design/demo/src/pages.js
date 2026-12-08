@@ -96,10 +96,17 @@ function footHTML() {
 }
 
 /* ---------- Home ---------- */
-function recCard(p, where) {
-  if (stableNow(p) || p.dismissed.includes(sig(p))) return '';
+/* The "not tested yet" notice is a snackbar in the toast stack (see overlays.js), so it stays in view while the page scrolls.
+   It shows on Home, Installed and Load order; the Stability tests page does not, because its card says it. */
+const SNACK_PAGES = { home: 'home', mods: 'mods', load: 'load' };
+function recSnack() {
+  const p = P(), where = SNACK_PAGES[U.page];
+  if (!where || !p || stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
-  return `<div class="banner warn rec" role="note"><span class="bi">${ic('flask', 22)}</span><div><div class="bt">${running ? 'This version is being tested.' : 'This version hasn\'t been tested yet.'}</div><div class="bs">${running ? `Stability test running · ${Math.round(running.p * 100)} %` : 'A 20-minute test checks these mods in this order.'}</div></div><div class="ba">${running ? btn('Show test', { k: 'sec', act: 'stabShow', arg: '' }) : btn('Not now', { k: 'ghost', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', icon: 'play', act: 'stabGo', arg: where })}</div></div>`;
+  const acts = running ? btn('Show test', { k: 'sec', cls: 'sm', act: 'stabShow', arg: '' })
+    : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where, title: 'A 20-minute test checks these mods in this order.' });
+  const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
+  return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 16)}</span><div class="bt">${title}</div><div class="ba">${acts}</div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
 }
 const homeRows = p => {
   /* short list: game, TTW, mods, load order, LOD; storage, engine and version rows only when they need attention */
@@ -123,7 +130,7 @@ PAGES.home = () => {
   } else if (pl && pl.state === 'warned') {
     const w = pl.list.filter(c => c.st === 'warn');
     status = 'Ready, with warnings'; rows = pl.list.map(c => shortRow(c, p));
-    card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('warn', 24, 'warnc')}<h2 style="margin:0;font-size:1.15rem">Before you play: ${plural(w.length, 'warning')}</h2></div><div class="rows">${w.map(c => `<div class="r"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'warn', 'warn')}${c.id === 'stab' && lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : ''}${btn(c.fix[0], { k: 'sec', cls: 'sm', act: c.fix[1], arg: c.fix[2] })}</span></div>`).join('')}</div><div class="cca">${btn('Cancel', { k: 'ghost', act: 'playCancel', arg: '' })}</div></div>`;
+    card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('warn', 24, 'warnc')}<h2 style="margin:0;font-size:1.15rem">Before you play: ${plural(w.length, 'warning')}</h2></div><div class="rows">${w.map(c => `<div class="r"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'warn', 'warn')}${c.id === 'stab' && lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : ''}${btn(c.fix[0], { k: 'sec', cls: 'sm', act: c.fix[1], arg: c.fix[2] })}</span></div>`).join('')}</div><div class="cca">${btn('Cancel', { k: 'ghost', act: 'playCancel', arg: '' })}${btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' })}</div></div>`;
     big = [stt('warn', 'Ready, with warnings'), 'You can play, or fix these first'];
   } else if (U.run) { status = 'Playing'; big = [stt('ok', 'Playing'), `${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`]; }
   else if (pl && pl.state === 'starting') { status = 'Starting'; big = [stt('run', 'Starting the game'), 'Loading your mods']; }
@@ -134,7 +141,7 @@ PAGES.home = () => {
   }
   const tot = S.g.sessions.reduce((a, s) => a + s.mins, 0), last = S.g.sessions[S.g.sessions.length - 1];
   const listH = rows.map(c => `<div class="r click" role="button" tabindex="0" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}"><span class="nm">${c.n}</span><span class="end">${c.st === 'fail' && c.why ? tag(c.why, 'err') : ''}${stt(c.st, c.t)}${ic('chev', 16, 'muted')}</span></div>`).join('');
-  return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') +
+  return pageWrap('home', hdr('home', 'Home', status) + card +
     `<div class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div style="font-size:1.35rem;font-weight:700;margin-bottom:4px">${big[0]}</div><div class="muted">${big[1]}</div></div>
      <dl class="kv" style="grid-template-columns:auto auto;margin:0;align-items:center"><dt>Version</dt><dd>${esc(vName(p.versions.find(v => v.id === p.cur) || p.versions[0]))} ${stableChip(p)}</dd><dt>Last played</dt><dd>${last ? `${dayLabel(last.t)} · ${hm(last.mins)}` : 'Not yet'}</dd><dt>Playtime</dt><dd>${tot ? hm(tot) : '0 h'}</dd></dl></div>` +
     `<div class="sec">${sech('Checks')}<div class="rows">${listH}</div></div>`);
@@ -147,11 +154,11 @@ PAGES.colls = () => listsTab(P());
 PAGES.mods = () => {
   const p = P(), on = p.mods.filter(m => m.on).length;
   const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} enabled`, stableChip(p));
-  return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
+  return pageWrap('mods-list', head + modList(p));
 };
-PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
+PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + versionsTab(p)); };
 PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
-PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
+PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + t.stab + t.log); };
 PAGES.pics = () => { const p = P(), j = J['pics:' + p.id]; abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '' })); return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`)}${testParts(p).pics}</div>`; };
 function modMatches(m, q, filt, p) {
   const c = CAT[m.id];
@@ -250,7 +257,7 @@ function testParts(p) {
   const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
   const so = U.secs.stablelist;
   const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
-    ${sRun || `<div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>`}
+    ${sRun || `<div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has not been tested yet.'}</span>${stn ? '' : '<span class="sub">The test loads places and travels across the map, roughly 20 minutes. Run it before you rely on these mods.</span>'}</div>${sRes}</div>`}
     <div class="sech click" data-act="sec" data-arg="stablelist" style="min-height:40px;padding-top:12px"><span class="muted">Known stable versions · ${p.stable.length}</span><span class="r8"></span>${fold(so, 'sec', 'stablelist', 'Known stable versions')}</div>
     ${so ? `<div class="rows">${p.stable.length ? p.stable.map((s, i) => `<div class="r"><span class="nm">${s.sig.split('|')[0].replace(/^T?;/, '').split(',').filter(Boolean).length} mods${s.sig.startsWith('T') ? ' + TTW' : ''}</span><span class="sub">Passed ${fdate(s.t)}</span><span class="end">${s.sig === sig(p) ? tag('Matches now', 'ok') : ''}${btn('Forget', { k: 'ghost', cls: 'sm', act: 'forgetStable', arg: i })}</span></div>`).join('') : '<div class="empty">None yet. A passed test adds the setup here.</div>'}</div>` : ''}
     <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
@@ -321,7 +328,7 @@ PAGES.load = () => {
   abar(prev ? btn('Cancel', { k: 'ghost', act: 'sortCancel', arg: '' }) + btn(prev.moves.length ? `Apply ${plural(prev.moves.length, 'move')}` : 'Nothing to move', { k: 'primary', icon: 'check', act: 'sortApply', arg: '', dis: !prev.moves.length })
     : (ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Sort…', { k: ooo ? 'primary' : 'sec', icon: 'load', act: 'sortGo', arg: '' }));
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where LOOT’s sorting rules want it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
-  return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
+  return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard +
     `<div class="bar">${srch('Search plugins', 'Search plugins', q, 'lq', 'in:lq')}${seg(prev ? [['all', `All ${order.length}`], ['moved', `Moved ${prev.moves.length}`]] : [['all', `All ${vis.length}`], ['ooo', `Out of order ${ooo}`]], filt, 'lfilt', 'Filter plugins')}</div>` +
     lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '') +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
