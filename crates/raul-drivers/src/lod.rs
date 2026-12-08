@@ -7,6 +7,7 @@
 mod estimate;
 mod far_shapes;
 mod generate;
+pub mod history;
 mod include_rules;
 mod inproc;
 mod marker;
@@ -15,7 +16,7 @@ mod run_lock;
 pub mod settings;
 pub mod stale;
 
-pub use estimate::{LodEstimate, estimate};
+pub use estimate::{LodEstimate, StepSeconds, estimate, plan_estimate};
 pub use generate::{
     LODWRIGHT, LodOutcome, LodRequest, generate, generate_with_cancel, generate_with_stop,
 };
