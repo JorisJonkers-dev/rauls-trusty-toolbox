@@ -487,8 +487,14 @@ A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor ===
 mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); gameHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
 
 /* start */
-A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your profiles are saved.', 'Quit', 'quitDo', '');
-A.quitDo = () => { U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
+/* Quitting asks only while something runs ("A stability test is running. Quit and stop it?"); with nothing running the window just closes. SIGTERM and logging out skip the question: the app stops the jobs and closes. */
+A.quitAsk = () => {
+  const run = runningJobs();
+  if (!run.length) return A.quitDo();
+  const what = run.length === 1 ? `${run[0].label.replace(/\.\.\.$|…$/, '')} is running` : `${run.length} jobs are running`;
+  confirmDlg('Quit Raul’s Toolbox?', `${what}. Quit and stop ${run.length === 1 ? 'it' : 'them'}? A stopped run is kept as interrupted.`, 'Quit and stop', 'quitDo', '', true);
+};
+A.quitDo = () => { Object.keys(J).forEach(k => { if (runningJobs().some(j => j.key === k)) delete J[k]; }); U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
 A.reopen = () => location.reload();
 document.getElementById('tbi').innerHTML = ic('app', 16);
 fitWin();

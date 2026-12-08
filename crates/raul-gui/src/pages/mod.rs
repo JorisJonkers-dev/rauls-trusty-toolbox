@@ -352,6 +352,10 @@ pub trait Page {
         let _ = (id, cx);
     }
 
+    /// The window is quitting and stops the page's jobs: what the page then records about them says they were interrupted
+    /// by the quit, not cancelled by the person. Nothing by default.
+    fn quitting(&mut self) {}
+
     /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot
     /// right now (nothing to sort, no Instance) does nothing.
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {
