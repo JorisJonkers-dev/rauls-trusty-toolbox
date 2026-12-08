@@ -400,15 +400,41 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             ctx,
             doc,
             &mut install_args,
-            flags.no_install,
+            flags
+                .no_install
+                .then(|| fetched_code(outcome.as_ref(), err)),
             &mut report,
             err,
         );
     }
     if flags.no_install {
-        return crate::FOUND;
+        return fetched_code(outcome.as_ref(), err);
     }
     crate::modlist_install::run(ctx, &install_args, out, err)
+}
+
+/// The exit code of a fill that does not install (`--no-install`): success when the fetch reached its end without a
+/// failed file, so a caller that only looks at the code does not take files left for a hand download for a failure.
+/// A failed file or a stop other than the person's own is named on standard error and ends in [`crate::FOUND`].
+fn fetched_code(outcome: Option<&Summary>, err: &mut dyn Write) -> u8 {
+    let Some(summary) = outcome else {
+        return crate::OK;
+    };
+    if let Some((_, why)) = summary.failed.first() {
+        let _ = writeln!(
+            err,
+            "raul modlist fill: {} file(s) were not downloaded: {why}",
+            summary.failed.len()
+        );
+        return crate::FOUND;
+    }
+    match &summary.stopped {
+        Some(Stop::Cancelled) | None => crate::OK,
+        Some(stop) => {
+            let _ = writeln!(err, "raul modlist fill: stopped: {stop}");
+            crate::FOUND
+        }
+    }
 }
 
 /// Runs the install for a `--json` fill (unless asked not to) and ends the stream with the `done` line, which has the
@@ -417,12 +443,12 @@ fn finish_json(
     ctx: &Context,
     mut doc: serde_json::Value,
     install_args: &mut Vec<String>,
-    no_install: bool,
+    fetch_only: Option<u8>,
     report: &mut Report<'_>,
     err: &mut dyn Write,
 ) -> u8 {
-    let code = if no_install {
-        crate::FOUND
+    let code = if let Some(code) = fetch_only {
+        code
     } else {
         install_args.push("--json".into());
         let mut install_out = Vec::new();
@@ -572,6 +598,38 @@ mod tests {
             "schema = \"raul-modlist/1\"\nid = \"t\"\nname = \"T\"\ngame = \"fnv\"\ntarget = \"vanilla\"\nplugins = \"loot\"\n{mods}"
         );
         toml::from_str(&text).expect("the synthetic list parses")
+    }
+
+    #[test]
+    fn a_fetch_only_fill_succeeds_unless_a_file_failed_or_it_was_stopped_by_more_than_the_person() {
+        let summary = |failed: Vec<(usize, String)>, stopped| Summary {
+            done: vec![],
+            by_hand: vec![(0, "page".into())],
+            failed,
+            stopped,
+        };
+        let code = |s: Option<&Summary>| {
+            let mut err = Vec::new();
+            (
+                fetched_code(s, &mut err),
+                String::from_utf8(err).expect("utf-8"),
+            )
+        };
+        assert_eq!(code(None), (crate::OK, String::new()));
+        assert_eq!(code(Some(&summary(vec![], None))).0, crate::OK);
+        assert_eq!(
+            code(Some(&summary(vec![], Some(Stop::Cancelled)))).0,
+            crate::OK
+        );
+        let (c, err) = code(Some(&summary(vec![(0, "md5 differs".into())], None)));
+        assert_eq!(c, crate::FOUND);
+        assert!(
+            err.contains("1 file(s) were not downloaded: md5 differs"),
+            "{err}"
+        );
+        let (c, err) = code(Some(&summary(vec![], Some(Stop::PremiumEnded))));
+        assert_eq!(c, crate::FOUND);
+        assert!(err.contains("stopped:"), "{err}");
     }
 
     #[test]
