@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796732055505,
+  "lastUpdate": 1796737956539,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21363,6 +21363,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.146298,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "830367396b577590c148b2d393b4c90a4dba71cb",
+          "message": "fix(gui): LOD names the last build beside the settings' estimate, and TTW asks before it uses a found file (#926)\n\nC8: the LOD card showed one size that was either the last build or the\nestimate of the chosen settings, and a profile switch left the old\nprofile's build on the page. The card now shows \"Last build: {size}\" from\nthe bytes a build wrote (never a file count) beside \"With these settings:\n{estimate}\". A switch clears the old profile's build, quality, settings and\nMod and reads the new one's. A plan or build in flight holds the switch\nuntil it ends, so its answer never lands on the next profile's page.\n\nB36: the TTW watch of the Downloads folder used the first package it found\nwithout asking. It now asks \"Found {file}. Use this file?\" with Use and\nIgnore. An ignored file is not offered again, and leaving the page clears\nthe question along with the watch.\n\nThe demo carries the same words.\n\nCloses #911",
+          "timestamp": "2026-12-08T14:50:18+01:00",
+          "tree_id": "e12be70b2d6c874e22f637fcb8efae0f82bf865c",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/830367396b577590c148b2d393b4c90a4dba71cb"
+        },
+        "date": 1796737955227,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2910169999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.717093,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.734275,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.187233,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.441569,
             "unit": "ms"
           }
         ]
