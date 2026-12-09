@@ -15,6 +15,7 @@ mod loot;
 mod modlist;
 mod modlist_export;
 mod modlist_fill;
+mod modlist_groups;
 mod modlist_install;
 mod modlist_nexus;
 mod modlist_watch;
@@ -43,7 +44,8 @@ pub use game::answer as game_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
 pub use lod::{
     Refusal as LodRefusal, estimate_document as lod_estimate_document,
-    mods_document as lod_mods_document, plan_document as lod_plan_document,
+    masters_document as lod_masters_document, mods_document as lod_mods_document,
+    plan_document as lod_plan_document,
 };
 pub use lod_settings::answer as lod_settings_answer;
 pub use stable::answer as stable_answer;
@@ -141,14 +143,16 @@ usage:
                               the difference between two pictures, or two folders of pictures by name
   raul scene soak --places <file> [--frames <n>] [--instance <dir>] [--profile <name>]
                               hold every place for n frames and count stops, errors and warnings
-  raul scene sweep --places <file|sweep-mojave|sweep-capital> [--instance <dir>] [--profile <name>]
+  raul scene sweep --places <file|sweep-mojave|sweep-capital|sweep-rapid> [--instance <dir>] [--profile <name>]
                               the stability sweep: a place that stops or hangs is recorded and the sweep goes on (sweep-mojave: 80
                               places; sweep-capital: 42 Capital Wasteland places for Tale of Two Wastelands)
-  raul stability --places <file|sweep-mojave|sweep-capital> [--instance <dir>] [--profile <name>]
-                              the stability test, the same sweep as raul scene sweep, under its own command word
+  raul stability --suite <rapid|extended> [--instance <dir>] [--profile <name>]
+                              the stability test, the same sweep as raul scene sweep, under its own command word; rapid
+                              loads the 10 places most likely to crash (sweep-rapid), extended the Mojave places
+                              (sweep-mojave); --places <file|sweep-mojave|sweep-capital|sweep-rapid> names a list instead
   raul scene places [--out <dir>]
                               write the place files raul carries (mojave-day, mojave-night) to edit
-  raul bench game --suite quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
+  raul bench game --suite route|quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
                   [--profile <name>]
                               the in-engine benchmark: starts the game, takes the machine's game lock exclusively and
                               is never run by CI. raul bench game compare <a.json> <b.json> compares two summaries; raul bench game summary <summary.json> prints one as JSON.
@@ -196,6 +200,7 @@ usage:
   raul lod mods [--instance <dir>] [--profile <name>] [--json]
                               the generated LOD Mods the profile lists, highest priority first; nothing is written
   raul lod estimate [--instance <dir>] [--profile <name>] [--json]
+  raul lod masters [--instance <dir>] [--profile <name>] [--json]
                               the size and time lodwright's plan expects for a run (terrain only; objects and trees
                               are not in the plan); reads the plugins, writes nothing
   raul lod settings show [--instance <dir>] [--profile <name>] [--json]
@@ -283,7 +288,12 @@ usage:
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
                               A Mod with no archive is reported and left; a FOMOD that asks questions is left staged. When
                               the list says plugins = loot the Plugins are then sorted with loot-rs (--no-sort skips that).
-                              --dry-run lists what would be installed and writes nothing
+                              --dry-run lists what would be installed and writes nothing. The Mods then sit on the Installed
+                              mods page in groups named after the list's own groups, in its order; a Mod already in a group
+                              stays, and the person's own groups are left alone
+  raul modlist enable <list> [--off] [--instance <dir>] [--profile <name>] [--json]
+                              switch on (--off: switch off) the Mods of the list the Profile has, as one change, and put the
+                              ones that are in no group into the list's groups; the groups are kept when switched off
 
   raul nexus key set [--file]|clear|status [--json]
                               the Nexus Mods API key: set reads it from standard input (never the command line) and keeps it
@@ -467,6 +477,26 @@ fn gone_install_nv_rs(err: &mut dyn Write) -> u8 {
     USAGE
 }
 
+/// At start, for a `raul` that a parent started: when the first argument is `--key-on-stdin`, reads the key the
+/// parent handed over on `input` (one line, the key or nothing), makes it this process's answer for the keyring so it
+/// never opens the keyring, and returns the arguments without the flag. A command line without the flag (a command
+/// run by hand) is returned as it is and nothing is read.
+///
+/// # Errors
+/// What went wrong reading the handed-over key, never the key itself.
+pub fn take_key_handoff(
+    args: &[String],
+    input: &mut dyn std::io::BufRead,
+) -> Result<Vec<String>, String> {
+    use raul_core::nexus::key;
+    if args.first().map(String::as_str) != Some(key::KEY_ON_STDIN_FLAG) {
+        return Ok(args.to_vec());
+    }
+    let handed = key::read_handoff(input).map_err(|e| format!("raul: {e}"))?;
+    key::hand_over(handed);
+    Ok(args[1..].to_vec())
+}
+
 /// At start, before anything else: settle an update that is half done or not yet confirmed (ADR-0020). Returns an exit
 /// code when this program must stop because the old version was put back (the person starts raul again), else `None`.
 #[must_use]
@@ -509,6 +539,24 @@ mod tests {
         for command in ["catalog", "sort", "init", "plugins", "nvmod-help"] {
             assert_eq!(route(&words(&[command])), Route::Nvmod, "{command}");
         }
+    }
+
+    #[test]
+    fn the_key_handoff_flag_is_taken_off_and_a_hand_run_reads_nothing() {
+        struct Never;
+        impl std::io::Read for Never {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                panic!("standard input was read");
+            }
+        }
+        let args = words(&["modlist", "fill"]);
+        // No flag: the arguments come back and standard input is not touched.
+        let mut never = std::io::BufReader::new(Never);
+        assert_eq!(take_key_handoff(&args, &mut never).unwrap(), args);
+        // A line that is not a key is an error that does not echo it.
+        let with_flag = words(&["--key-on-stdin", "modlist"]);
+        let err = take_key_handoff(&with_flag, &mut &b"has space\n"[..]).unwrap_err();
+        assert!(!err.contains("has space"), "{err}");
     }
 
     #[test]

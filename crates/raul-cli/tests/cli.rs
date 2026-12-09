@@ -24,6 +24,8 @@ fn version_as_json_names_the_toolbox_version() {
     assert!(out.status.success());
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["raul"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(v["development"], true, "a build from the source tree");
+    assert!(v["commit"].as_str().is_some_and(|c| !c.is_empty()), "{v}");
     assert!(v.get("known_good_set").is_none(), "{v}");
 }
 
@@ -34,7 +36,7 @@ fn version_as_text_is_one_line_with_the_toolbox_version() {
     assert!(out.status.success());
     assert_eq!(
         stdout(&out),
-        format!("raul {}\n", env!("CARGO_PKG_VERSION"))
+        format!("raul {}\n", raul_core::build_info::label())
     );
 }
 

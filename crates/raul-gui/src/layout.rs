@@ -23,6 +23,20 @@
 pub const PAGE_MARGIN_X: f32 = 24.0;
 /// `.mscroll` padding above the page header.
 pub const PAGE_MARGIN_TOP: f32 = 18.0;
+use eframe::egui;
+
+/// Where the room of the page ends, in the coordinates of the page's content as it is drawn now: the bottom of the
+/// window's viewport less the room kept after the last block, whatever the page is scrolled to.
+pub fn set_page_bottom(ctx: &egui::Context, bottom: f32) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("page-bottom"), bottom));
+}
+
+/// The room left from `top` to the end of the page's viewport, when the shell drew the page (`None` in a bare frame).
+pub fn page_room_from(ctx: &egui::Context, top: f32) -> Option<f32> {
+    ctx.data(|d| d.get_temp::<f32>(egui::Id::unique("page-bottom")))
+        .map(|bottom| bottom - top)
+}
+
 /// `.mscroll` padding below the last block: room to scroll the last row clear of the action bar.
 pub const PAGE_END_ROOM: f32 = 84.0;
 /// The wizard's column (`.wiz .inner`), centred.

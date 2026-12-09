@@ -300,6 +300,8 @@ pub struct PartsSource(Arc<dyn Parts + Send + Sync>);
 /// The page's parts are read through the `raul` command line in this process: the real source.
 impl Default for PartsSource {
     fn default() -> Self {
+        // The real page is made at start: note where the install is before any update swaps its files.
+        let _ = install_program();
         Self(Arc::new(CliParts::new(InProcessExec::new())))
     }
 }
@@ -937,7 +939,7 @@ impl Versions {
         match &self.state.update {
             Update::Idle | Update::Checking | Update::Checked { .. } => {}
             Update::Failed(why) if why == WAITING.what => {
-                widgets::card(ui, |ui| note(ui, &t, WAITING_NOTE));
+                widgets::card(ui, |ui| card_note(ui, &t, WAITING_NOTE));
             }
             Update::Failed(why) => {
                 widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
@@ -1085,7 +1087,7 @@ impl Versions {
     /// way back. The parts that ship inside the Toolbox update with it, so none is listed.
     fn toolbox_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let version = self.state.raul().map(str::to_owned);
+        let version = self.state.raul().map(toolbox_shown);
         let newer = self
             .state
             .newer()
@@ -1143,7 +1145,7 @@ impl Versions {
             }
             if version.is_none() {
                 match &self.state.shipped {
-                    Fetch::Failed(why) if why == WAITING.what => note(ui, &t, WAITING_NOTE),
+                    Fetch::Failed(why) if why == WAITING.what => card_note(ui, &t, WAITING_NOTE),
                     Fetch::Failed(why) => error_block(ui, &t, &VERSION_UNREADABLE, Some(why)),
                     Fetch::Idle | Fetch::Loading => {
                         waiting(ui, &t, UPDATE_READING, &version_command());
@@ -1176,6 +1178,7 @@ impl Versions {
                 version: r.engine.version.clone(),
                 update_to: r.engine.update_to.clone(),
                 dev_build: r.engine.dev_build,
+                built_from_source: r.engine.built_from_source,
                 unavailable: false,
                 notes: r.engine.notes.clone(),
             }),
@@ -1183,6 +1186,7 @@ impl Versions {
                 version: String::new(),
                 update_to: None,
                 dev_build: false,
+                built_from_source: false,
                 unavailable: true,
                 notes: Vec::new(),
             }),
@@ -1279,7 +1283,7 @@ impl Versions {
                         }
                     });
                 }
-                note(ui, &t, BUILDS_NOTE);
+                card_note(ui, &t, BUILDS_NOTE);
             }
         });
         let mut update_loot = false;
@@ -1353,13 +1357,19 @@ fn toolbox_trailing(
     match (&version, &newer) {
         (Some(v), Some(n)) => {
             let line = format!("{v} → {n}");
-            ui.label(RichText::new(line).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(line).monospace().color(t.muted.color()));
         }
         (Some(v), None) => {
-            ui.label(RichText::new(v.as_str()).monospace().color(t.muted.color()));
+            crate::widgets::copyable(
+                ui,
+                RichText::new(v.as_str()).monospace().color(t.muted.color()),
+            );
         }
         (None, Some(n)) => {
-            ui.label(RichText::new(n.as_str()).monospace().color(t.muted.color()));
+            crate::widgets::copyable(
+                ui,
+                RichText::new(n.as_str()).monospace().color(t.muted.color()),
+            );
         }
         (None, None) => {}
     }
@@ -1497,11 +1507,14 @@ fn engine_row(
                 }
                 let up = e.update_to.clone().unwrap_or_default();
                 let line = if up.is_empty() {
-                    e.version.clone()
+                    engine_shown(&e.version, e.built_from_source)
                 } else {
                     format!("{} → {up}", e.version)
                 };
-                ui.label(RichText::new(line).monospace().color(t.muted.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(line).monospace().color(t.muted.color()),
+                );
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
                     let pressed = ui
@@ -1528,7 +1541,10 @@ fn engine_row(
             indented(ui, |ui| {
                 if let Some(up) = &e.update_to {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(up).monospace().strong().color(t.text.color()));
+                        crate::widgets::copyable(
+                            ui,
+                            RichText::new(up).monospace().strong().color(t.text.color()),
+                        );
                         widgets::tag(ui, Tone::Info, IN_ENGINE_UPDATE);
                     });
                 }
@@ -1540,11 +1556,41 @@ fn engine_row(
     (engine_update, clicked && !e.unavailable)
 }
 
+/// How the engine's version shows: "0.24.0 (built from source)" in a development build, the version otherwise
+/// (ADR-0026, decision 6).
+fn engine_shown(version: &str, built_from_source: bool) -> String {
+    raul_core::build_info::engine_label_for(version, built_from_source)
+}
+
+/// How the Toolbox's own version shows: a development build says so, with its commit, instead of a bare `0.0.0`.
+fn toolbox_shown(version: &str) -> String {
+    raul_core::build_info::label_for(version, is_development(), raul_core::build_info::commit())
+}
+
+/// Whether this program is a development build. The tests of this page stand for a release build unless one says
+/// otherwise, because the test program itself is built from the source tree.
+#[cfg(not(test))]
+fn is_development() -> bool {
+    raul_core::build_info::development()
+}
+
+#[cfg(test)]
+thread_local! {
+    static DEVELOPMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn is_development() -> bool {
+    DEVELOPMENT.with(std::cell::Cell::get)
+}
+
 /// The engine row's data.
 struct EngineLine {
     version: String,
     update_to: Option<String>,
     dev_build: bool,
+    /// The engine that runs is the one built from source with a development build.
+    built_from_source: bool,
     unavailable: bool,
     notes: Vec<raul_ui_service::parts::NoteLine>,
 }
@@ -1642,16 +1688,41 @@ fn banner(
     });
 }
 
-/// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
-/// window stays, so nothing is lost; answers whether this window was closed with it.
+/// The install's own path to start again, taken from the install layout the first time it is asked, which is when the page
+/// is made, before any swap: after one, `current_exe` can name the previous version (it follows the renamed file on Linux).
+fn install_program() -> Option<std::path::PathBuf> {
+    static PROGRAM: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    PROGRAM
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+            Some(raul_core::selfupdate::layout::restart_program(
+                &exe,
+                appimage.as_deref(),
+                raul_core::selfupdate::layout::Os::current(),
+            ))
+        })
+        .clone()
+}
+
+/// Start raul again and close this window: the new version runs in a fresh process (on a Mac, the app bundle is opened
+/// again as a new instance, ADR-0031). When it cannot be started the window stays, so nothing is lost; answers whether
+/// this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
-    let program = std::env::var_os("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
-        .ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    use raul_core::selfupdate::layout::{Os, relaunch};
+    let program = install_program().ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    let again = relaunch(&program, appimage.as_deref(), Os::current());
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
-    raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;
+    raul_runner::start_program(
+        &again.program.to_string_lossy(),
+        &again.args,
+        &env,
+        &cwd,
+        false,
+        None,
+    )?;
     Ok(match repaint {
         Some(ctx) => {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1664,6 +1735,11 @@ fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
 /// A line of secondary text that wraps inside the page instead of reaching past its right edge (UI-RULES A5, A6).
 fn note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+}
+
+/// [`note`] as plain body text of a card, inset like the card's rows.
+fn card_note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    widgets::card_text(ui, RichText::new(text).color(t.muted.color()));
 }
 
 /// What a finished `raul update check` answered, or why there is none: the command failed, or its answer is not the
@@ -2321,6 +2397,64 @@ mod tests {
             ..State::default()
         })
         .with_parts(parts)
+    }
+
+    #[test]
+    fn a_development_build_names_itself_and_its_engine_and_offers_no_update() {
+        DEVELOPMENT.with(|d| d.set(true));
+        let dev: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::new(Ok(PartsReport {
+            engine: EnginePart {
+                update_to: None,
+                built_from_source: true,
+                ..demo_report().engine
+            },
+            notes: Vec::new(),
+            ..demo_report()
+        })));
+        let page = Versions::with(State {
+            shipped: Fetch::Ready(Shipped {
+                raul: "0.0.0".into(),
+            }),
+            update: Update::Checked {
+                raul: "0.0.0".into(),
+                newer: None,
+            },
+            status: Fetch::Ready(UpdateStatus {
+                updatable: false,
+                reason: Some(raul_core::build_info::NO_UPDATES.into()),
+                ..UpdateStatus::default()
+            }),
+            ..State::default()
+        })
+        .with_parts(dev);
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        let commit = raul_core::build_info::commit();
+        assert!(
+            h.query_by_label(&format!("0.0.0 (local development build, commit {commit})"))
+                .is_some()
+                || commit == "unknown",
+            "the Toolbox row says what it is, with the commit"
+        );
+        assert!(
+            h.query_by_label("0.24.0 (built from source)").is_some(),
+            "the engine row says it is built from source"
+        );
+        assert!(
+            h.query_by_label_contains("Update to ").is_none(),
+            "no update is offered"
+        );
+        assert!(
+            h.query_by_label_contains("is not updated").is_some(),
+            "the page says why"
+        );
+        DEVELOPMENT.with(|d| d.set(false));
+    }
+
+    #[test]
+    fn the_engine_and_toolbox_show_as_themselves_in_a_release_build() {
+        assert_eq!(engine_shown("0.24.0", false), "0.24.0");
+        assert_eq!(engine_shown("0.24.0", true), "0.24.0 (built from source)");
     }
 
     #[test]

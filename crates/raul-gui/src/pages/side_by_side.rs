@@ -16,6 +16,7 @@ use eframe::egui;
 use raul_ui_model::pages::{PageId, View};
 
 crate::texts!(TEXTS {
+    PICS_JOB = "Taking pictures";
     SEARCH_PLACES = "Search places";
     PLACE_PICK = "Place";
     NO_PLACE_MATCH = "No place matches.";
@@ -29,16 +30,30 @@ crate::texts!(TEXTS {
     PIC_NEW = "New pictures of {name}";
     COULD_NOT_PICS = "The pictures could not be taken";
     STOPPING_PICS = "Stopping the pictures";
-    PICS_RUNNING = "Taking pictures";
+    PICS_RUNNING = "The game is taking pictures";
+    PICS_STEP = "Taking pictures: {place} ({n} of {total})";
     PICS_BUSY_TOAST = "Pictures are already being taken.";
-    PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
+    PICS_RUNNING_NOTE = "The game starts and takes pictures of each location · {s} s";
     TAKE_PICTURES = "Take pictures";
-    TAKE_PICTURES_HOVER = "Another test is running.";
+    TAKE_PICTURES_HOVER = "The game starts and takes pictures of each location.";
     TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";
     TAKE_PICTURES_OF_THIS = "Take pictures of this version";
     NO_DATA_FOLDER = "Raul has no data folder here, so it has nowhere to keep pictures.";
     TAKE_PICTURES_OLDER = "Pictures are taken of the version the Profile has now, not of an older one.";
     NO_PICTURES = "No pictures yet.";
+    PIC_NOT_TAKEN = "No picture of {place} in {profile}, {version}, has been taken yet.";
+    PIC_VERSION_NOW = "Current version";
+    PIC_FAILED = "No picture of {place}: {why}";
+    COPY_ERROR = "Copy";
+    VIEW_LOG = "View log";
+    HIDE_LOG = "Hide log";
+    EXPORT_LOG = "Export log";
+    EXPORT_LOG_TITLE = "Export the log of the pictures";
+    EXPORT_FILE = "pictures-log.txt";
+    EXPORT_DONE = "Log exported";
+    EXPORT_FAILED = "The log could not be exported";
+    LOG_NONE = "The run left no log.";
+    LOG_SCROLL = "Log of the pictures";
     PICTURED = "{n} pictured";
 });
 
@@ -77,6 +92,21 @@ impl Page for SideBySidePage {
 
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.pictures.follow(cx);
+    }
+
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.pictures
+            .running()
+            .map(|id| super::RunningJob {
+                id,
+                label: PICS_JOB,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        self.pictures.cancel_running(id, cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {

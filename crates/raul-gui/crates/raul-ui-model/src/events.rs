@@ -227,6 +227,27 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
 /// The `stream` tag of the lines `raul modlist fill --json` prints (ADR-0027).
 pub const FILL_STREAM: &str = "modlist-fill";
 
+/// What a download's job says before its first line comes.
+pub const FILL_STARTING: &str = "Starting…";
+
+/// A size in words: `12.3 MB`.
+#[must_use]
+pub fn bytes_words(b: u64) -> String {
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    #[allow(clippy::cast_precision_loss)]
+    let mut v = b as f64;
+    let mut unit = 0;
+    while v >= 1024.0 && unit < UNITS.len() - 1 {
+        v /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{b} B")
+    } else {
+        format!("{v:.1} {}", UNITS[unit])
+    }
+}
+
 /// One line of `raul modlist fill --json` as a job event: a `progress` line moves the count of files, the others
 /// are log lines. The `done` line is no event of its own: the job ends with the command's exit code.
 pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
@@ -247,20 +268,62 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
         "start" => JobEvent::Progress {
             id,
             seq,
-            phase: "Fetching".to_owned(),
+            phase: FILL_STARTING.to_owned(),
             done: 0,
             total: number("to_fetch").filter(|n| *n > 0),
             message: None,
             minutes_left: None,
         },
+        "lookup" => {
+            let of = number("of").unwrap_or(0);
+            let index = number("index").unwrap_or(0);
+            JobEvent::Progress {
+                id,
+                seq,
+                phase: format!("Looking up files on Nexus ({index} of {of})"),
+                done: index.saturating_sub(1),
+                total: Some(of).filter(|n| *n > 0),
+                message: None,
+                minutes_left: None,
+            }
+        }
+        "resolved" => log(format!(
+            "chose {} for {}",
+            file,
+            text_of("mod").unwrap_or_default()
+        )),
+        "unresolved" => log(format!(
+            "{}: {}",
+            text_of("mod").unwrap_or_default(),
+            text_of("why").unwrap_or_default()
+        )),
         "progress" => JobEvent::Progress {
             id,
             seq,
-            phase: "Fetching".to_owned(),
+            phase: {
+                let verb = if text_of("phase").as_deref() == Some("fetching") {
+                    "Downloading"
+                } else {
+                    "Downloaded"
+                };
+                let n = if verb == "Downloading" {
+                    number("index")
+                } else {
+                    number("finished")
+                }
+                .unwrap_or(0);
+                let size = number("size")
+                    .filter(|b| *b > 0)
+                    .map_or_else(String::new, |b| format!(" · {}", bytes_words(b)));
+                format!("{verb} {file} · {n} of {}{size}", number("of").unwrap_or(0))
+            },
             done: number("finished").unwrap_or(0),
             total: number("of").filter(|n| *n > 0),
-            message: Some(match text_of("phase").as_deref() {
-                Some("fetching") => format!("Fetching {file}"),
+            message: Some(match (text_of("phase").as_deref(), text_of("mod")) {
+                (Some("fetching"), _) => format!("Fetching {file}"),
+                (_, Some(who)) if !who.is_empty() => {
+                    format!("{}{who}", crate::job::LANDED_PREFIX)
+                }
                 _ => format!("Done with {file}"),
             }),
             minutes_left: None,
@@ -271,6 +334,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
             number("attempt").unwrap_or(0),
             text_of("why").unwrap_or_default()
         )),
+        "skipped" => log(format!("skipped: {file}")),
         "by_hand" => log(format!("by hand: {file}")),
         "failed" => log(format!(
             "failed: {file}: {}",
@@ -499,7 +563,25 @@ mod tests {
             line(r#"{"stream":"modlist-fill","seq":7,"event":"stopped","why":"cancelled"}"#),
             Some(JobEvent::Log { line, .. }) if line == "stopped: cancelled"
         ));
-        assert!(line(r#"{"stream":"modlist-fill","seq":8,"event":"unknown"}"#).is_none());
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":8,"event":"lookup","mod":"A","index":3,"of":9}"#),
+            Some(JobEvent::Progress { phase, done: 2, total: Some(9), .. })
+                if phase == "Looking up files on Nexus (3 of 9)"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":9,"event":"progress","phase":"fetching","file":"a.7z","index":2,"finished":1,"of":4,"size":3145728}"#),
+            Some(JobEvent::Progress { phase, done: 1, total: Some(4), .. })
+                if phase == "Downloading a.7z · 2 of 4 · 3.0 MB"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":10,"event":"resolved","mod":"A","file":"a.7z"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "chose a.7z for A"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":12,"event":"progress","phase":"finished","file":"a.7z","mod":"Alpha","index":1,"finished":1,"of":4}"#),
+            Some(JobEvent::Progress { message: Some(m), .. }) if m == "landed: Alpha"
+        ));
+        assert!(line(r#"{"stream":"modlist-fill","seq":11,"event":"unknown"}"#).is_none());
         assert!(line(r#"{"stream":"modlist-fill","event":"verified"}"#).is_none());
     }
 }

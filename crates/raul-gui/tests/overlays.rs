@@ -170,6 +170,12 @@ fn the_new_profile_name_sits_centred_in_a_field_of_the_demo_height() {
         geometry.text,
         geometry.field
     );
+    let left = geometry.text.left() - geometry.field.left();
+    assert!(
+        (left - raul_gui::widgets::FIELD_PADDING_X).abs() <= 1.0,
+        "the text starts {} points in, like the demo's input padding; found {left}",
+        raul_gui::widgets::FIELD_PADDING_X
+    );
 }
 
 #[test]
@@ -277,4 +283,144 @@ fn the_delete_confirm_switches_to_the_neighbour() {
         h.query_by_label("Deleted Default. Now on Hardcore")
             .is_some()
     );
+}
+
+/// A harness at `width` by 800.
+fn harness_wide(width: f32) -> Harness<'static, App> {
+    Harness::builder()
+        .with_size([width, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app()
+        })
+}
+
+const LONG_TOAST: &str =
+    "Installed 212 mods from the collection and moved the 14 that needed a newer engine to the end";
+
+#[test]
+fn a_long_snackbar_in_a_wide_window_is_one_row_and_wider_than_the_old_fixed_width() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast(LONG_TOAST);
+    h.run_steps(3);
+    let rect = h.get_by_label_contains("Installed 212 mods").rect();
+    assert!(
+        rect.width() > 440.0,
+        "the words are wider than the old 440: {}",
+        rect.width()
+    );
+    assert!(
+        rect.height() < 30.0,
+        "one row, not wrapped: {}",
+        rect.height()
+    );
+    // It stays centred.
+    assert!((rect.center().x - 800.0).abs() < 80.0, "centred: {rect:?}");
+}
+
+#[test]
+fn a_snackbar_wraps_only_past_the_maximum_width_or_in_a_narrow_window() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast(LONG_TOAST.repeat(3));
+    h.run_steps(3);
+    let rect = h.get_by_label_contains("Installed 212 mods").rect();
+    assert!(rect.width() <= 720.0, "capped: {}", rect.width());
+    assert!(rect.height() > 30.0, "wrapped: {}", rect.height());
+
+    let mut narrow = harness_wide(500.0);
+    narrow.run_steps(4);
+    narrow.state_mut().shell_mut().toast(LONG_TOAST);
+    narrow.run_steps(3);
+    let rect = narrow.get_by_label_contains("Installed 212 mods").rect();
+    assert!(rect.width() <= 468.0, "inside the window: {}", rect.width());
+}
+
+#[test]
+fn stacked_snackbars_share_one_width() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast(LONG_TOAST);
+    h.state_mut().shell_mut().toast("Saved");
+    h.run_steps(12);
+    let long = h.get_by_label_contains("Installed 212 mods").rect();
+    let dismiss: Vec<_> = h.get_all_by_label("\u{d7}").map(|n| n.rect()).collect();
+    assert_eq!(dismiss.len(), 2);
+    assert!(
+        (dismiss[0].right() - dismiss[1].right()).abs() < 1.0,
+        "their close buttons line up: {dismiss:?}"
+    );
+    assert!(long.width() > 440.0);
+}
+
+/// The height of the toasts area: the box that holds the close X of the first toast and what is under it.
+fn first_close_bottom(h: &Harness<'_, App>) -> f32 {
+    h.query_all_by_label("\u{d7}")
+        .map(|n| n.rect().bottom())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn the_close_x_is_a_32_point_target_and_closing_leaves_no_strip() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast("Saved the thing");
+    h.run_steps(3);
+    let close = h.get_by_label("\u{d7}").rect();
+    assert!(close.width() >= 32.0 && close.height() >= 32.0, "{close:?}");
+    // The toast is as tall as its row, not the window.
+    assert!(close.top() > 600.0, "near the bottom: {close:?}");
+    h.get_by_label("\u{d7}").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("\u{d7}").is_none());
+    assert!(h.query_by_label("Saved the thing").is_none());
+    assert_eq!(first_close_bottom(&h), 0.0);
+}
+
+#[test]
+fn closing_one_of_two_toasts_leaves_the_other_no_taller_than_its_row() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast("First");
+    h.state_mut().shell_mut().toast("Second");
+    h.run_steps(3);
+    let before = h.get_by_label("Second").rect();
+    h.get_all_by_label("\u{d7}")
+        .next()
+        .expect("a close")
+        .click();
+    h.run_steps(3);
+    let left = h.get_all_by_label("\u{d7}").count();
+    assert_eq!(left, 1);
+    let after = h
+        .query_by_label("First")
+        .or_else(|| h.query_by_label("Second"))
+        .expect("one toast is left")
+        .rect();
+    assert!(after.height() < 40.0, "{after:?} (was {before:?})");
+    let close = h.get_by_label("\u{d7}").rect();
+    assert!(close.bottom() < 800.0 && close.top() > 600.0, "{close:?}");
+}
+
+#[test]
+fn a_running_job_an_error_and_a_plain_toast_share_their_edges_and_text_start() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast("Could not save the thing");
+    h.state_mut().shell_mut().toast("Saved the other thing");
+    h.run_steps(3);
+    let bad = h.get_by_label("Could not save the thing").rect();
+    let good = h.get_by_label("Saved the other thing").rect();
+    assert!(
+        (bad.left() - good.left()).abs() < 0.5,
+        "the words start at one x: {bad:?} {good:?}"
+    );
+    let closes: Vec<_> = h.get_all_by_label("\u{d7}").map(|n| n.rect()).collect();
+    assert_eq!(closes.len(), 2);
+    assert!(
+        (closes[0].right() - closes[1].right()).abs() < 0.5,
+        "the controls end at one inset: {closes:?}"
+    );
+    assert!((closes[0].width() - 32.0).abs() < 0.5);
 }
