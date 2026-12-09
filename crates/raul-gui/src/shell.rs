@@ -84,7 +84,6 @@ crate::texts!(TEXTS {
     INSTANCE_UNREAD = "The Instance could not be read: {why}. Trying again in a moment.";
     JOB_MORE = "{n} more";
     JOB_RUNNING = "Running";
-    JOB_GO_TO = "Go to";
     QUIT_TITLE = "Quit Raul’s Toolbox?";
     QUIT_ACTION = "Quit and stop";
     QUIT_THE_GAME = "The game";
@@ -1496,7 +1495,6 @@ impl App {
         let view = self.view;
         let mut running = self.running();
         running.retain(|r| r.view != view);
-        let mut cancel_job = None;
         let mut go_to = None;
         let mut stack = 0.0_f32;
         // One width for the whole stack: the widest content on one row, up to the maximum.
@@ -1519,7 +1517,7 @@ impl App {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 8.0;
                     for job in &running {
-                        job_snackbar(ui, &t, width, job, &mut cancel_job, &mut go_to);
+                        job_snackbar(ui, &t, width, job, &mut go_to);
                     }
                     for (id, text, undo) in &items {
                         toast_row(
@@ -1536,9 +1534,6 @@ impl App {
             ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_width_id(), width));
         } else {
             ctx.data_mut(|d| d.remove_temp::<f32>(crate::pages::home::toast_width_id()));
-        }
-        if let Some(id) = cancel_job {
-            self.cancel_running(ctx, id);
         }
         if let Some(view) = go_to {
             self.shell.go_to = Some(view);
@@ -1577,16 +1572,22 @@ impl App {
                     continue;
                 }
                 all.push(Running {
-                    id: job.id,
                     label: job.label,
                     view: page.view(),
-                    fraction: seen.and_then(|j| {
-                        j.total.filter(|total| *total > 1).map(|total| {
-                            #[allow(clippy::cast_precision_loss)]
-                            let share = j.done.min(total) as f32 / total as f32;
-                            share
+                    // The stability test's page shows the share the shell keeps for it: the snackbar says the same.
+                    fraction: if page.view() == View::Page(PageId::Stability)
+                        && self.shell.stability_running.is_some()
+                    {
+                        self.shell.stability_running
+                    } else {
+                        seen.and_then(|j| {
+                            j.total.filter(|total| *total > 1).map(|total| {
+                                #[allow(clippy::cast_precision_loss)]
+                                let share = j.done.min(total) as f32 / total as f32;
+                                share
+                            })
                         })
-                    }),
+                    },
                     phase: seen.map_or_else(String::new, |j| j.phase.trim().to_owned()),
                 });
             }
@@ -1718,25 +1719,6 @@ impl App {
     #[must_use]
     pub fn quitting(&self) -> bool {
         matches!(self.quit, Quit::Stopping(_) | Quit::Closing)
-    }
-
-    /// Cancel on a snackbar: the page that runs the job stops it as its own Cancel does.
-    fn cancel_running(&mut self, ctx: &egui::Context, id: JobId) {
-        let tokens = self.tokens;
-        for page in &mut self.pages {
-            if page.running_jobs().iter().any(|j| j.id == id) {
-                let mut cx = PageCx {
-                    tokens: &tokens,
-                    shell: &mut self.shell,
-                    dialogs: &mut self.dialogs,
-                    jobs: &mut self.jobs,
-                    repaint: Some(ctx.clone()),
-                };
-                page.cancel_running(id, &mut cx);
-                ctx.request_repaint();
-                return;
-            }
-        }
     }
 
     /// The undo targets of toasts whose Undo was pressed and which nothing has read yet.
@@ -2206,7 +2188,6 @@ fn footer_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
 
 /// A long job as the sidebar and the snackbar show it.
 struct Running {
-    id: JobId,
     label: &'static str,
     /// The page that runs it, which Go to opens.
     view: View,
@@ -2218,8 +2199,10 @@ struct Running {
 
 /// The narrowest snackbar: the old fixed width, kept so a short toast does not shrink to nothing.
 const SNACKBAR_MIN_WIDTH: f32 = 440.0;
-/// The frame's side margins (16 left, 8 right): what a snackbar's content is narrower than the snackbar.
-const TOAST_PADDING: f32 = 24.0;
+/// The frame's side margins (12 left, 8 right): what a snackbar's content is narrower than the snackbar.
+const TOAST_PADDING: f32 = 20.0;
+/// The first column of every snackbar: its 28 point indicator disc and the gap before the words.
+const INDICATOR_COLUMN: f32 = 38.0;
 /// The widest snackbar before its words wrap.
 const SNACKBAR_MAX_WIDTH: f32 = 720.0;
 /// The space kept free at each side of the window.
@@ -2245,30 +2228,41 @@ fn one_line_width(ctx: &egui::Context, text: &str) -> f32 {
 /// The width a toast needs for its text on one row: the margins, the text, Undo when it has one and the close X.
 fn toast_natural_width(ctx: &egui::Context, text: &str, undo: bool) -> f32 {
     let undo = if undo { 80.0 } else { 0.0 };
-    24.0 + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
+    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
 }
 
 /// The width a job snackbar needs for its words on one row: the margins, the words, Cancel and Go to.
 fn job_natural_width(ctx: &egui::Context, job: &Running) -> f32 {
-    24.0 + one_line_width(ctx, &job_words(job)) + 16.0 + 200.0
+    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, &job_words(job)) + 16.0 + 140.0
 }
 
-/// What a job snackbar says: the job and, when it has one, its phase.
+/// What a job snackbar says: the job and how far it is, or its step when the length is not known.
 fn job_words(job: &Running) -> String {
-    if job.phase.is_empty() {
-        job.label.to_owned()
-    } else {
-        format!("{} · {}", job.label, job.phase)
+    match (job.fraction, job.phase.as_str()) {
+        (Some(f), _) => format!("{} · {:.0} %", job.label, f.clamp(0.0, 1.0) * 100.0),
+        (None, "") => job.label.to_owned(),
+        (None, step) => format!("{} · {step}", job.label),
+    }
+}
+
+/// The icon of a job's snackbar and the words of its button, by the page that runs the job.
+fn job_look(view: View) -> (Icon, &'static str) {
+    match view {
+        View::Page(PageId::Stability) => (Icon::Flask, "Show test"),
+        View::Page(PageId::Benchmarks) => (Icon::Bolt, "Show benchmark"),
+        View::Page(PageId::SideBySide) => (Icon::Camera, "Show pictures"),
+        View::Page(PageId::Lod) => (Icon::Lod, "Show LOD"),
+        _ => (Icon::Dl, "Show downloads"),
     }
 }
 
 /// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
-fn toast_frame(t: &Tokens) -> egui::Frame {
+pub(crate) fn toast_frame(t: &Tokens) -> egui::Frame {
     egui::Frame::new()
         .fill(t.sel.color())
         .corner_radius(14)
         .inner_margin(egui::Margin {
-            left: 16,
+            left: 12,
             right: 8,
             top: 8,
             bottom: 8,
@@ -2279,6 +2273,27 @@ fn toast_frame(t: &Tokens) -> egui::Frame {
             spread: 0,
             color: egui::Color32::from_black_alpha(120),
         })
+}
+
+/// Whether a toast reports a failure, so its indicator is the error mark.
+fn toast_failed(text: &str) -> bool {
+    let low = text.to_lowercase();
+    ["could not", "couldn't", "failed", "error"]
+        .iter()
+        .any(|w| low.contains(w))
+}
+
+/// The first column of a snackbar: a 28 point disc with a 16 point `icon`, the same place and size in every snackbar.
+pub(crate) fn snack_indicator(ui: &mut egui::Ui, t: &Tokens, icon: Icon, colour: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), 14.0, t.raise2.color());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        icon,
+        colour,
+    );
 }
 
 /// A toast: its words, then Undo when it has one and the close X at the right. `toast` is its id, text and whether it
@@ -2297,6 +2312,12 @@ fn toast_row(
         egui::containers::Sides::new().height(32.0).wrap().show(
             ui,
             |ui| {
+                let (icon, colour) = if toast_failed(text) {
+                    (Icon::Err, t.err.color())
+                } else {
+                    (Icon::Info, t.muted.color())
+                };
+                snack_indicator(ui, t, icon, colour);
                 ui.add(egui::Label::new(text).wrap());
             },
             |ui| {
@@ -2311,31 +2332,27 @@ fn toast_row(
     });
 }
 
-/// A snackbar for a running job: what it does, how far it is, Cancel and Go to its page.
+/// A snackbar for a running job, one row: its icon, "job · how far" and a button to its page. Cancel and the bar stay
+/// on the job's own page.
 fn job_snackbar(
     ui: &mut egui::Ui,
     t: &Tokens,
     width: f32,
     job: &Running,
-    cancel: &mut Option<JobId>,
     go_to: &mut Option<View>,
 ) {
+    let (icon, show) = job_look(job.view);
     toast_frame(t).show(ui, |ui| {
         ui.set_width(width - TOAST_PADDING);
-        egui::containers::Sides::new().height(32.0).wrap().show(
+        egui::containers::Sides::new().height(32.0).truncate().show(
             ui,
             |ui| {
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(job.label).wrap());
-                    widgets::job_progress_timed(ui, job.id, job.fraction, &job.phase, None);
-                });
+                snack_indicator(ui, t, icon, t.accent.color());
+                ui.add(egui::Label::new(job_words(job)).truncate());
             },
             |ui| {
-                if widgets::small_button(ui, widgets::ButtonKind::Ghost, JOB_GO_TO).clicked() {
+                if widgets::small_button(ui, widgets::ButtonKind::Ghost, show).clicked() {
                     *go_to = Some(job.view);
-                }
-                if widgets::small_button(ui, widgets::ButtonKind::Quiet, msg::CANCEL).clicked() {
-                    *cancel = Some(job.id);
                 }
             },
         );

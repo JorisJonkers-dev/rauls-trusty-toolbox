@@ -288,10 +288,13 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .menu .sepm{height:1px;background:var(--line);margin:6px 8px}
 .menu .mh{font-size:.74rem;letter-spacing:.08em;font-weight:700;color:var(--muted);padding:8px 12px 4px;text-transform:uppercase}
 .toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:40px;width:max-content;min-width:min(440px,calc(100vw - 32px));max-width:min(720px,calc(100vw - 32px));z-index:55;display:flex;flex-direction:column;gap:8px}
-.toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
-.toast>span:first-child{flex:1;min-width:0}
+.toast{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
+.toast>span.bt{flex:1;min-width:0}
+.toast>span.bi{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--raise2);color:var(--muted);flex:none}
+.toast>span.bi.bad{color:var(--err)}
+.toast.job>span.bi{color:var(--accent)}
 .toast .btn{height:32px;flex:none}
-.toast .jt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.toast.job>span.bt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav .jspin{margin-left:auto;display:inline-flex;color:var(--accent)}
 .nav .jspin+.bdg{margin-left:8px}
 .toast .btn.icon{width:32px;height:32px}
@@ -395,6 +398,8 @@ div.sec>.sech:last-child{margin-bottom:0}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* icons: 24 px grid, 1.6 px stroke, round caps */
 const I = {
+  camera:'<rect x="3" y="7" width="18" height="13" rx="2.4"/><circle cx="12" cy="13.5" r="3.6"/><path d="M8.5 7l1.4-2.5h4.2L15.5 7"/>',
+  flask:'<path d="M9 3.5h6M10 3.5v5.2L4.6 18.2c-.6 1.1.2 2.3 1.4 2.3h12c1.2 0 2-1.2 1.4-2.3L14 8.7V3.5M7.4 14h9.2"/>',
   home:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="M12 3v5.4M12 15.6V21M3 12h5.4M15.6 12H21M5.6 5.6l3.8 3.8M14.6 14.6l3.8 3.8M18.4 5.6l-3.8 3.8M9.4 14.6l-3.8 3.8"/>',
   mods:'<path d="M3.5 8L12 4l8.5 4v8.6L12 20.5l-8.5-3.9z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.6 4"/>',
   load:'<rect x="3" y="3.5" width="18" height="4.6" rx="1.4"/><rect x="3" y="9.7" width="18" height="4.6" rx="1.4"/><rect x="3" y="15.9" width="18" height="4.6" rx="1.4"/><path d="M6.6 5.8h3.2M6.6 12h3.2M6.6 18.2h3.2M15.5 5.8h2.6M15.5 12h2.6M15.5 18.2h2.6"/>',
@@ -946,11 +951,15 @@ function jbar(j, step, cls = '') {
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
    Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
 const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+/* A running job's snackbar: its icon and the button to its page. One row; Cancel and the bar stay on the page. */
+const JOBLOOK = { stab: ['flask', 'Show test'], bench: ['bolt', 'Show benchmark'], pics: ['camera', 'Show pictures'], far: ['lod', 'Show LOD'] };
 function runningJobs() {
   return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', step: J[k].step || '', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
 }
 
 /* ===== toasts ===== */
+/* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
+const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
   setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);
@@ -1260,6 +1269,7 @@ function footHTML() {
 function recCard(p, where) {
   if (stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
+  if (running) return ''; /* a running test is the job's own snackbar (overlays.js), never a second one */
   const acts = running ? btn('Show test', { k: 'sec', cls: 'sm', act: 'stabShow', arg: '' })
     : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where, title: 'A 20-minute test checks these mods in this order.' });
   const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
@@ -1759,7 +1769,7 @@ function overlays() {
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
-  h += `<div class="toasts" aria-live="polite">${U.dlg ? '' : recSnack()}${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><div class="jt"><span>${esc(j.label)} · ${Math.round(j.p * 100)} %</span>${pbar(j.p)}</div>${btn('Cancel', { k: 'ghost', act: j.cancel, arg: j.cancel === 'jobCancel' ? j.key : '', key: 'jobcancel:' + j.key })}${btn('Go to', { k: 'sec', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
+  h += `<div class="toasts" aria-live="polite">${U.dlg ? '' : recSnack()}${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><span class="bi">${ic(JOBLOOK[j.page] ? JOBLOOK[j.page][0] : 'dl', 16)}</span><span class="bt">${esc(j.label)}${j.p != null ? ' · ' + Math.round(j.p * 100) + ' %' : j.step ? ' · ' + j.step : ''}</span>${btn(JOBLOOK[j.page] ? JOBLOOK[j.page][1] : 'Show downloads', { k: 'ghost', cls: 'sm', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span class="bi${toastBad(t.text) ? ' bad' : ''}">${ic(toastBad(t.text) ? 'err' : 'info', 16)}</span><span class="bt">${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
   return h;
 }
 function menuHTML() {
