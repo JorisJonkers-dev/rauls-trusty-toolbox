@@ -61,6 +61,9 @@ Source types, all in version 1 because the Beautiful list needs them:
 | `generated` | `tool` | Built last by a Component (the generated LOD, [ADR-0021](0021-one-generated-lod-mod-per-profile.md)) |
 | `addon` | `id` | One of the add-ons raul carries (`raul addons`), made on the person's machine |
 
+A Mod may also carry the choices of its FOMOD installer in a `[mods.fomod]` table
+([ADR-0034](0034-collections-carry-each-mods-fomod-choices.md)).
+
 The parser checks the schema name, unique ids, that every `group` exists, that a `nexus` source has a mod id, that a
 `url` source has a `sha256`, and that a `disabled` Mod says why. A newer major schema is refused with a plain line.
 

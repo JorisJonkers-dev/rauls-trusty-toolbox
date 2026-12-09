@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! `raul modlist install` with a collection's FOMOD choices (ADR-0034), on a synthetic Instance, a synthetic list and a
+//! synthetic FOMOD archive. No game or mod data is used.
+#![allow(clippy::disallowed_methods)] // the tests run the built binary
+use raul_testkit as _;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, ZipBuilder, write_file};
+use serde_json::Value;
+
+/// The installer: the step "Extras" comes first here, the list names "Look" first, so matching is by name only.
+const MODULE: &[u8] = br#"<config><moduleName>Chooser</moduleName>
+<installSteps order="Explicit">
+ <installStep name="Extras"><optionalFileGroups order="Explicit">
+  <group name="Bits" type="SelectAny"><plugins order="Explicit">
+   <plugin name="Sound"><description>A sound</description>
+    <files><file source="sound.txt" destination="sound.txt"/></files>
+    <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+   <plugin name="Patch"><description>A patch</description>
+    <files><file source="patch.txt" destination="patch.txt"/></files>
+    <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+  </plugins></group>
+ </optionalFileGroups></installStep>
+ <installStep name="Look"><optionalFileGroups order="Explicit">
+  <group name="Style" type="SelectExactlyOne"><plugins order="Explicit">
+   <plugin name="Plain"><description>The plain one</description>
+    <files><file source="plain.txt" destination="style.txt"/></files>
+    <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+   <plugin name="Fancy"><description>The fancy one</description>
+    <files><file source="fancy.txt" destination="style.txt"/></files>
+    <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+  </plugins></group>
+ </optionalFileGroups></installStep>
+</installSteps></config>"#;
+
+fn list(style: &str) -> String {
+    format!(
+        r#"
+schema = "raul-modlist/1"
+id = "picks"
+name = "Picks"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[mods]]
+id = "chooser"
+name = "Chooser"
+source = {{ type = "nexus", game = "newvegas", mod = 100, file = 7, file_name = "Chooser.zip" }}
+
+[mods.fomod]
+message = "Set up for the collection's look."
+
+[[mods.fomod.choices]]
+step = "Look"
+group = "Style"
+[[mods.fomod.choices.options]]
+name = "{style}"
+why = "Matches the rest."
+locked = true
+reason = "The collection's textures expect it."
+
+[[mods.fomod.choices]]
+step = "extras"
+group = "bits"
+[[mods.fomod.choices.options]]
+name = "patch"
+
+[[mods]]
+id = "plain-mod"
+name = "Plain Mod"
+source = {{ type = "nexus", game = "newvegas", mod = 200, file = 8, file_name = "Plain Mod.zip" }}
+"#
+    )
+}
+
+struct Fixture {
+    root: TempDir,
+}
+
+fn s(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+impl Fixture {
+    fn new(label: &str, style: &str) -> Fixture {
+        let f = Fixture {
+            root: TempDir::new(label),
+        };
+        let base = f.path("FalloutNV");
+        BaseBuilder::steam()
+            .exe_version([1, 4, 0, 525])
+            .write(&base);
+        write_file(
+            &base,
+            "Data/FalloutNV.esm",
+            &PluginBuilder::master().build(),
+        );
+        let inst = f.path("instance");
+        f.ok(&["init", "--base", s(&base), "--instance", s(&inst)]);
+        f.ok(&["profile", "create", "--instance", s(&inst)]);
+        std::fs::create_dir_all(f.path("Downloads")).unwrap();
+        ZipBuilder::new()
+            .file("fomod/ModuleConfig.xml", MODULE)
+            .file("plain.txt", b"plain")
+            .file("fancy.txt", b"fancy")
+            .file("patch.txt", b"patch")
+            .file("sound.txt", b"sound")
+            .write(&f.path("Downloads/Chooser.zip"));
+        ZipBuilder::new()
+            .file("Plain.esp", &PluginBuilder::new().build())
+            .write(&f.path("Downloads/Plain Mod.zip"));
+        std::fs::write(f.path("picks.toml"), list(style)).unwrap();
+        f
+    }
+
+    fn path(&self, p: &str) -> PathBuf {
+        self.root.path().join(p)
+    }
+
+    fn raul(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_raul"))
+            .args(args)
+            .env("RAUL_CONFIG_DIR", self.path("config"))
+            .env("NVMOD_STATE_DIR", self.path("state"))
+            .output()
+            .expect("raul runs")
+    }
+
+    fn ok(&self, args: &[&str]) -> Output {
+        let out = self.raul(args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        out
+    }
+
+    fn install(&self, extra: &[&str]) -> (Output, Value) {
+        let (list, inst, dl) = (
+            self.path("picks.toml"),
+            self.path("instance"),
+            self.path("Downloads"),
+        );
+        let mut args = vec![
+            "modlist",
+            "install",
+            s(&list),
+            "--instance",
+            s(&inst),
+            "--downloads",
+            s(&dl),
+            "--no-sort",
+            "--json",
+        ];
+        args.extend_from_slice(extra);
+        let out = self.raul(&args);
+        let doc = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        (out, doc)
+    }
+
+    /// The files of the Mod `name`, relative, sorted, without nvmod's own records.
+    fn files(&self, name: &str) -> Vec<String> {
+        let root = self.path("instance/mods").join(name);
+        let mut out = Vec::new();
+        let mut stack = vec![root.clone()];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                let rel = p
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if rel.starts_with(".nvmod") || rel == "meta.ini" {
+                    continue;
+                }
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    out.push(rel);
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+}
+
+fn step<'a>(doc: &'a Value, id: &str) -> &'a Value {
+    doc["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap_or_else(|| panic!("no step {id}: {doc}"))
+}
+
+#[test]
+fn the_recommended_choices_install_the_files_they_pick_without_asking() {
+    let f = Fixture::new("fomod-recommended", "Fancy");
+    let (out, doc) = f.install(&[]);
+    assert!(out.status.success(), "{out:?}");
+    let chooser = step(&doc, "chooser");
+    assert_eq!(chooser["result"], "installed", "{doc}");
+    assert_eq!(chooser["choices"], "recommended");
+    assert_eq!(step(&doc, "plain-mod")["result"], "installed");
+    assert_eq!(f.files("Chooser"), ["patch.txt", "style.txt"]);
+    let style = std::fs::read_to_string(f.path("instance/mods/Chooser/style.txt")).unwrap();
+    assert_eq!(style, "fancy");
+    let state = std::fs::read_to_string(f.path("instance/.raul/modlist-state.json")).unwrap();
+    assert!(state.contains("\"choices\": \"recommended\""), "{state}");
+    // Installed as recommended: the plan marks no Mod as custom.
+    let plan = f.ok(&[
+        "modlist",
+        "plan",
+        s(&f.path("picks.toml")),
+        "--instance",
+        s(&f.path("instance")),
+        "--json",
+    ]);
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    assert_eq!(plan["custom_choices"], serde_json::json!([]));
+}
+
+#[test]
+fn a_stale_option_asks_the_person_says_why_and_the_rest_installs() {
+    let f = Fixture::new("fomod-stale", "Shiny");
+    let (out, doc) = f.install(&[]);
+    assert!(
+        out.status.success(),
+        "waiting for answers is not a failure: {out:?}"
+    );
+    let chooser = step(&doc, "chooser");
+    assert_eq!(chooser["result"], "needs-answers");
+    let why = chooser["why"].as_str().unwrap();
+    assert!(
+        why.contains("`Shiny`") && why.contains("Look/Style"),
+        "{why}"
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Chooser waits for your choices"),
+        "the mismatch is logged: {out:?}"
+    );
+    assert_eq!(step(&doc, "plain-mod")["result"], "installed");
+    assert!(
+        !f.path("instance/mods/Chooser").exists(),
+        "nothing is guessed"
+    );
+}
+
+#[test]
+fn ask_leaves_every_fomod_for_the_person_and_only_with_answers_installs_one_as_custom() {
+    let f = Fixture::new("fomod-ask", "Fancy");
+    let (out, doc) = f.install(&["--fomod", "ask"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(step(&doc, "chooser")["result"], "needs-answers");
+    assert!(step(&doc, "chooser")["why"].is_string());
+    let answers = f.path("answers.json");
+    std::fs::write(
+        &answers,
+        r#"{"answers":{"Look/Style":["Plain"],"Extras/Bits":["Patch"]}}"#,
+    )
+    .unwrap();
+    let (out, doc) = f.install(&["--only", "chooser", "--answers", s(&answers)]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        doc["steps"].as_array().unwrap().len(),
+        1,
+        "only the one Mod"
+    );
+    assert_eq!(step(&doc, "chooser")["choices"], "custom");
+    let style = std::fs::read_to_string(f.path("instance/mods/Chooser/style.txt")).unwrap();
+    assert_eq!(style, "plain");
+    let plan = f.ok(&[
+        "modlist",
+        "plan",
+        s(&f.path("picks.toml")),
+        "--instance",
+        s(&f.path("instance")),
+        "--json",
+    ]);
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    assert_eq!(plan["custom_choices"], serde_json::json!(["chooser"]));
+    // The export carries the choices, with the collection's notes for the options still chosen.
+    let exported = f.ok(&[
+        "modlist",
+        "export",
+        "--instance",
+        s(&f.path("instance")),
+        "--notes",
+        s(&f.path("picks.toml")),
+    ]);
+    let text = String::from_utf8_lossy(&exported.stdout);
+    assert!(text.contains("[mods.fomod]"), "{text}");
+    assert!(text.contains("name = \"Plain\""), "{text}");
+    assert!(text.contains("Set up for the collection's look."), "{text}");
+    assert!(
+        !text.contains("locked = true"),
+        "Plain was not the locked option: {text}"
+    );
+}
+
+#[test]
+fn a_list_with_choices_goes_through_toml_and_back() {
+    let f = Fixture::new("fomod-roundtrip", "Fancy");
+    let list =
+        raul_modlist::ModList::parse(&std::fs::read_to_string(f.path("picks.toml")).unwrap())
+            .unwrap();
+    let again = raul_modlist::ModList::parse(&list.to_toml().unwrap()).unwrap();
+    assert_eq!(again, list);
+    let c = list.mods[0].fomod.as_ref().unwrap();
+    assert!(c.choices[0].options[0].locked);
+    assert!(list.mods[1].fomod.is_none());
+}

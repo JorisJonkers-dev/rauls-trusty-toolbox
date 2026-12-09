@@ -3127,6 +3127,47 @@ mod tests {
     }
 
     #[test]
+    fn the_time_left_is_never_negative_when_the_estimate_runs_out() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.86, 3, Left::Seconds(1))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        assert!(h.query_by_label("almost done").is_some());
+        assert!(h.query_by_label_contains("-0:0").is_none());
+        // Longer than the estimate: the words, no sign.
+        *shown.lock().unwrap() = job(0.86, 900, Left::Over);
+        h.run();
+        assert!(h.query_by_label_contains("-").is_none());
+    }
+
+    #[test]
+    fn the_time_left_ends_where_the_bar_ends_also_with_the_percentage_and_in_a_narrow_card() {
+        use raul_ui_model::progress::Left;
+        for (width, left) in [(600.0, Left::Seconds(1)), (320.0, Left::Seconds(75)), (320.0, Left::Over)] {
+            let words = left.words();
+            let seen = Arc::new(Mutex::new(None::<egui::Rect>));
+            let shown = seen.clone();
+            let mut h = Harness::builder()
+                .with_size([width + 40.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    ui.set_width(width);
+                    let p = job(0.86, 3, left);
+                    *shown.lock().unwrap() = Some(job_progress(ui, &p).rect);
+                });
+            h.run();
+            let bar = drawn(&seen);
+            let at = h.get_by_label(&words).rect();
+            assert!(h.query_by_label_contains("86 %").is_some(), "the percentage is shown");
+            assert!(
+                (at.right() - bar.right()).abs() <= 1.0 && at.top() >= bar.bottom(),
+                "{words}: the time left {at:?} ends where the bar {bar:?} does (width {width})"
+            );
+        }
+    }
+
+    #[test]
     fn the_bar_and_the_labels_stay_put_while_the_times_and_the_percentage_change() {
         use raul_ui_model::progress::Left;
         let shown = Arc::new(Mutex::new(job(0.09, 9, Left::Seconds(81))));

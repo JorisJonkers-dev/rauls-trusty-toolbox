@@ -14,6 +14,8 @@ const MIN_ELAPSED_SECONDS: f64 = 3.0;
 pub const ESTIMATING: &str = "estimating";
 /// The words once a job runs past its estimate; never a negative time.
 pub const OVER_ESTIMATE: &str = "taking longer than expected";
+/// What stands where the time left would be once under a second is left: never `-0:00`.
+pub const ALMOST_DONE: &str = "almost done";
 
 /// The time a job still needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -32,6 +34,7 @@ impl Left {
     pub fn words(self) -> String {
         match self {
             Self::Estimating => ESTIMATING.to_owned(),
+            Self::Seconds(0 | 1) => ALMOST_DONE.to_owned(),
             Self::Seconds(s) => format!("-{}", clock(s)),
             Self::Over => OVER_ESTIMATE.to_owned(),
         }
