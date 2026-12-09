@@ -1,5 +1,5 @@
 /* The redesign proposal (docs/design/actions.md) for the pages that were still in the old style, a "What changed" list that points at each item,
-   and the outcome summary card. Add ?old to the address to see the pages as they are today. */
+   and the outcome summary card. */
 
 /* keep the first `keep` blocks under the header; the rest go behind a fold that stays as it was left */
 function calmFold(html, keep, key, title) {
@@ -11,8 +11,8 @@ function calmFold(html, keep, key, title) {
 }
 const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
 
-calmPage('system', o => calmFold(o(), 2, 'system', 'Details: versions, engine, folders'));
-calmPage('far', o => calmFold(o(), 2, 'far', 'Details: profile, plugins left out, build'));
+calmPage('system', o => sysTabs(o()));
+calmPage('far', o => farTabs(o()));
 calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
 calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
 calmPage('game', () => {

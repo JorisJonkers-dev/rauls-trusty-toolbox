@@ -1353,12 +1353,11 @@ const swRow = ctl => { const m = /^<button type="button" class="sw" role="switch
 const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>`;
 
 /* Actions proposal (docs/design/actions.md): the page's actions sit in its header, top right, as one primary button and a
-   "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes). Add ?old to the address to see the
-   floating bars as they were. */
+   "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes).  */
 /* a "Details" or "Advanced" fold that stays as it was left across redraws */
 let det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
 const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
-const PROP = () => !/[?&]old\b/.test(location.search) && PROP_PAGES.includes(U.page);
+const PROP = () => PROP_PAGES.includes(U.page);
 function headActions(bar) {
   const doc = new DOMParser().parseFromString(bar, 'text/html'), bs = [...doc.querySelectorAll('button')];
   if (!bs.length) return '';
@@ -2240,7 +2239,7 @@ function seedAdd(L, m, pid) {
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
 }
 const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
-const CALM = () => !/[?&]old\b/.test(location.search);
+const CALM = () => true;
 const UM = { hand: {}, open: null, q: '', filt: 'all', g: {}, gf: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
 /* A group's fold is kept per profile and list, so another list or profile starts as it did. */
@@ -4004,7 +4003,7 @@ render();
 document.addEventListener('scroll', e => { const m = e.target; if (!m || !m.classList || !m.classList.contains('mscroll')) return; const h = m.querySelector('.pg>.phdr'); if (h) h.classList.toggle('scrolled', m.scrollTop > 4); }, true);
 
 /* The redesign proposal (docs/design/actions.md) for the pages that were still in the old style, a "What changed" list that points at each item,
-   and the outcome summary card. Add ?old to the address to see the pages as they are today. */
+   and the outcome summary card. */
 
 /* keep the first `keep` blocks under the header; the rest go behind a fold that stays as it was left */
 function calmFold(html, keep, key, title) {
@@ -4016,8 +4015,8 @@ function calmFold(html, keep, key, title) {
 }
 const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
 
-calmPage('system', o => calmFold(o(), 2, 'system', 'Details: versions, engine, folders'));
-calmPage('far', o => calmFold(o(), 2, 'far', 'Details: profile, plugins left out, build'));
+calmPage('system', o => sysTabs(o()));
+calmPage('far', o => farTabs(o()));
 calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
 calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
 calmPage('game', () => {
@@ -4162,6 +4161,31 @@ function utabsSplit(key, lab, pg, rh) {
   return (ph ? ph.outerHTML : '') + utabs(key, [['a', lab[0], 0, main], ['b', lab[1], 0, rh]].map(([i, l, n, h]) => [i, l, n, h]));
 }
 { const od = det; det = (key, title, body) => { if (!PROP()) return od(key, title, body); const o = !!(U.det && U.det[key]); if (o) SIDE = `<aside class="sidep" aria-label="${esc(title)}"><div class="sph"><span style="flex:1">${esc(title.replace(/^Details: /, ''))}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'detToggle', arg: key, title: 'Close' })}</div><div class="spb">${body}</div></aside>`; return `<div class="bar" style="justify-content:flex-end">${btn('', { k: o ? 'sec' : 'ghost', cls: 'icon', icon: 'sliders', act: 'detToggle', arg: key, title: title.replace(/^Details: /, '') })}</div>`; }; }
+
+/* LOD: Build / Settings / Profile tabs */
+function parts2(html) { const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild, kids = [...pg.children]; return { pg, ph: kids.find(k => k.classList.contains('phdr')), rest: kids.filter(k => !k.classList.contains('phdr')) }; }
+function farTabs(html) {
+  const { pg, ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), build = rest.filter(k => !k.classList.contains('sec'));
+  const strip = k => { const h = k && k.querySelector('.sech'); if (h) h.remove(); return k ? k.outerHTML : ''; };
+  const q = secs[0], dtl = secs[1], dd = dtl ? dtl.querySelector('dl') : null;
+  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.map(k => k.outerHTML).join('')], ['s', 'Settings', 0, strip(q)], ['p', 'Profile', 0, dd ? `<div class="card">${dd.outerHTML}</div>` : '<div class="empty">Nothing to show.</div>']])}</div>`;
+}
+/* System: Updates / Versions / Folders */
+function sysTabs(html) {
+  const { pg, ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
+  U.secs.engines = true;
+  const g = S.g, fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
+  const folders = `<div class="dlist">${fr('folder', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'Found' : 'Not found')}${fr('folder', 'Fallout 3', g.fo3Path, g.fo3Path ? 'Found' : 'Optional')}${fr('archive', 'Toolbox storage', g.storePath, `${g.storeFree} GB free`)}</div>`;
+  const rows = secs.filter((k, i) => i === 0 || i === secs.length - 1).map(k => k.outerHTML).join(''), vers = secs.slice(1, -1).map(k => k.outerHTML).join('');
+  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, rows], ['v', 'Versions', 0, vers], ['f', 'Folders', 0, folders]])}</div>`;
+}
+/* Stability: History tab and Log tab under the hero */
+{ const o = stabV2; stabV2 = function () {
+  const h = o(), p = P(), log = testLog(p), warns = log.filter(l => l.k === 'warn').length;
+  const rows = p.stab.slice().reverse().map(r => `<div class="drow" style="grid-template-columns:24px 90px minmax(0,1fr) 90px 110px"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="muted" style="text-align:right">${r.mins ? r.mins + ' min' : ''}</span><span class="muted" style="text-align:right">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('');
+  const lg = `<div class="logbox" role="log">${log.map(l => logText(l)).join('')}</div>`;
+  return h.replace(/<\/div>$/, utabs('stab', [['h', 'History', p.stab.length, `<div class="dlist">${rows || '<div class="empty">No runs yet.</div>'}</div>`], ['l', 'Log', warns, lg]]) + '</div>');
+}; }
 
 </script>
 </body>

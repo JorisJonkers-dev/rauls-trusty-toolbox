@@ -13,7 +13,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
     const kids = [...page.children].filter(c => !c.classList.contains('phdr') && c.getBoundingClientRect().height > 0), bad = [];
     for (let i = 1; i < kids.length; i++) { const a = kids[i - 1].getBoundingClientRect(), b = kids[i].getBoundingClientRect(); if (b.top - a.bottom < 8 && b.top >= a.top) bad.push(`${kids[i - 1].className || kids[i - 1].tagName} / ${kids[i].className || kids[i].tagName}: ${Math.round(b.top - a.bottom)} px`); }
     const bar = document.querySelector('.abar'), last = kids[kids.length - 1], under = bar && last ? (m.scrollTop = m.scrollHeight, last.getBoundingClientRect().bottom > bar.getBoundingClientRect().top - 8) : false;
-    const left = kids[0] ? Math.round(kids[0].getBoundingClientRect().left - m.getBoundingClientRect().left) : 16;
+    const sc = m.getBoundingClientRect().width / m.offsetWidth, k0 = kids.find(k => !k.classList.contains('utabs')), left = k0 ? Math.round((k0.getBoundingClientRect().left - m.getBoundingClientRect().left) / sc) : 16;
     return { bad, under, left, scrolls: m.scrollHeight > m.clientHeight };
   });
   for (const page of ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'system', 'doctor', 'game', 'settings']) {
@@ -21,11 +21,20 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
     const r = await measure();
     ok(r && !r.bad.length, `${page}: no two blocks touch ${r && r.bad.join('; ')}`);
     ok(r && !r.under, `${page}: nothing hides under the floating bar`);
-    ok(r && r.left >= 12, `${page}: content has side padding (${r && r.left} px)`);
+    ok(r && r.left === 16, `${page}: content has 16 px side padding (${r && r.left} px)`);
   }
   for (const page of ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'system', 'doctor', 'game', 'settings']) { await pg.evaluate(p => nav(p), page); await pg.waitForTimeout(250); ok(await pg.evaluate(() => !document.querySelector('.mscroll').innerText.includes('Details') && !document.querySelector('details.det')), `${page}: no Details disclosure`); }
   await pg.evaluate(() => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }); await pg.waitForTimeout(300);
   const cols = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.mrow.calm>.r')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')))]);
   ok(cols.length === 1, `collection rows: every column at the same x (${cols.length} layouts)`);
+  await pg.evaluate(() => { U.gcat = 'Graphics'; nav('game'); }); await pg.waitForTimeout(250);
+  const gbar = () => pg.evaluate(() => [!!document.querySelector('[data-act=gsSave]'), document.querySelector('.gpre .on').innerText]);
+  ok((await gbar())[0] === false, 'game settings: no Apply bar while nothing changed');
+  await pg.click('[data-act=gsPreset][data-arg=Ultra]'); await pg.waitForTimeout(250);
+  ok(JSON.stringify(await gbar()) === '[true,"Ultra"]', 'game settings: a change shows Apply and Revert');
+  await pg.click('[data-act=gsDiscard]'); await pg.waitForTimeout(250);
+  ok((await gbar())[0] === false, 'game settings: Revert puts it back');
+  await pg.click('[data-act=gsPreset][data-arg=Low]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
+  ok(JSON.stringify(await gbar()) === '[false,"Low"]', 'game settings: Apply keeps the preset');
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

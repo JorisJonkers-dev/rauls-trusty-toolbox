@@ -13,12 +13,11 @@ const swRow = ctl => { const m = /^<button type="button" class="sw" role="switch
 const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>`;
 
 /* Actions proposal (docs/design/actions.md): the page's actions sit in its header, top right, as one primary button and a
-   "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes). Add ?old to the address to see the
-   floating bars as they were. */
+   "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes).  */
 /* a "Details" or "Advanced" fold that stays as it was left across redraws */
 let det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
 const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
-const PROP = () => !/[?&]old\b/.test(location.search) && PROP_PAGES.includes(U.page);
+const PROP = () => PROP_PAGES.includes(U.page);
 function headActions(bar) {
   const doc = new DOMParser().parseFromString(bar, 'text/html'), bs = [...doc.querySelectorAll('button')];
   if (!bs.length) return '';

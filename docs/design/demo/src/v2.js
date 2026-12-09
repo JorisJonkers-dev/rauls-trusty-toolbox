@@ -80,3 +80,28 @@ function utabsSplit(key, lab, pg, rh) {
   return (ph ? ph.outerHTML : '') + utabs(key, [['a', lab[0], 0, main], ['b', lab[1], 0, rh]].map(([i, l, n, h]) => [i, l, n, h]));
 }
 { const od = det; det = (key, title, body) => { if (!PROP()) return od(key, title, body); const o = !!(U.det && U.det[key]); if (o) SIDE = `<aside class="sidep" aria-label="${esc(title)}"><div class="sph"><span style="flex:1">${esc(title.replace(/^Details: /, ''))}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'detToggle', arg: key, title: 'Close' })}</div><div class="spb">${body}</div></aside>`; return `<div class="bar" style="justify-content:flex-end">${btn('', { k: o ? 'sec' : 'ghost', cls: 'icon', icon: 'sliders', act: 'detToggle', arg: key, title: title.replace(/^Details: /, '') })}</div>`; }; }
+
+/* LOD: Build / Settings / Profile tabs */
+function parts2(html) { const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild, kids = [...pg.children]; return { pg, ph: kids.find(k => k.classList.contains('phdr')), rest: kids.filter(k => !k.classList.contains('phdr')) }; }
+function farTabs(html) {
+  const { pg, ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), build = rest.filter(k => !k.classList.contains('sec'));
+  const strip = k => { const h = k && k.querySelector('.sech'); if (h) h.remove(); return k ? k.outerHTML : ''; };
+  const q = secs[0], dtl = secs[1], dd = dtl ? dtl.querySelector('dl') : null;
+  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.map(k => k.outerHTML).join('')], ['s', 'Settings', 0, strip(q)], ['p', 'Profile', 0, dd ? `<div class="card">${dd.outerHTML}</div>` : '<div class="empty">Nothing to show.</div>']])}</div>`;
+}
+/* System: Updates / Versions / Folders */
+function sysTabs(html) {
+  const { pg, ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
+  U.secs.engines = true;
+  const g = S.g, fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
+  const folders = `<div class="dlist">${fr('folder', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'Found' : 'Not found')}${fr('folder', 'Fallout 3', g.fo3Path, g.fo3Path ? 'Found' : 'Optional')}${fr('archive', 'Toolbox storage', g.storePath, `${g.storeFree} GB free`)}</div>`;
+  const rows = secs.filter((k, i) => i === 0 || i === secs.length - 1).map(k => k.outerHTML).join(''), vers = secs.slice(1, -1).map(k => k.outerHTML).join('');
+  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, rows], ['v', 'Versions', 0, vers], ['f', 'Folders', 0, folders]])}</div>`;
+}
+/* Stability: History tab and Log tab under the hero */
+{ const o = stabV2; stabV2 = function () {
+  const h = o(), p = P(), log = testLog(p), warns = log.filter(l => l.k === 'warn').length;
+  const rows = p.stab.slice().reverse().map(r => `<div class="drow" style="grid-template-columns:24px 90px minmax(0,1fr) 90px 110px"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="muted" style="text-align:right">${r.mins ? r.mins + ' min' : ''}</span><span class="muted" style="text-align:right">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('');
+  const lg = `<div class="logbox" role="log">${log.map(l => logText(l)).join('')}</div>`;
+  return h.replace(/<\/div>$/, utabs('stab', [['h', 'History', p.stab.length, `<div class="dlist">${rows || '<div class="empty">No runs yet.</div>'}</div>`], ['l', 'Log', warns, lg]]) + '</div>');
+}; }
