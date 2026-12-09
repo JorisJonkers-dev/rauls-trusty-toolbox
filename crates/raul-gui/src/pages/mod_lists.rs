@@ -862,6 +862,7 @@ impl ModLists {
         if self.fixed {
             return;
         }
+        self.live.catch_up(cx.jobs.bus());
         self.run_read(
             cx,
             Job::Plan,
@@ -1015,7 +1016,11 @@ impl ModLists {
                     Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                 },
                 Job::Install => self.installed(cx, &result),
-                Job::Watch => self.watched(cx, &result),
+                Job::Watch => {
+                    // What the look took in is the page's own news: it reads it with the plan when it needs to.
+                    self.live.catch_up(cx.jobs.bus());
+                    self.watched(cx, &result);
+                }
                 Job::Mods => match read(&result, mods::parse_list) {
                     Ok((_, mods)) => {
                         self.take_enabled(mods);
