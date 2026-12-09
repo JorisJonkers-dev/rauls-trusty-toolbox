@@ -65,6 +65,10 @@ A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v |
 A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; commit(); };
 A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; commit(); };
 A.newGroup = () => nameDlg('New group', '', 'Create group', 'grpNew');
+A.modMenu = a => { const anchor = 'modMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'mrow', mid: a, anchor, fresh: true }; render(); };
+A.modNewGroup = a => { U.menu = null; nameDlg('New group', '', 'Create group and move', 'grpNewMove:' + a); };
+A.modToGroup = a => { const [mid, gid] = a.split(':'); U.menu = null; change(`Moved ${modName(mid)}`, pp => { pp.mods.find(x => x.id === mid).g = gid; }); };
+A.grpAll = a => { const [gid, on] = a.split(':'); U.menu = null; const g = P().groups.find(x => x.id === gid); change(`${g.name}: all ${on === '1' ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === gid) m.on = on === '1'; })); };
 A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); nameDlg('Rename group', g.name, 'Rename', 'grpRename:' + a); };
 A.nameOk = () => {
   const d = U.dlg, v = d.v.trim(), p = P(); if (!v) return;
@@ -75,6 +79,7 @@ A.nameOk = () => {
   if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, pending: null, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; return commit(); }
   if (d.kind === 'profRename') { p.name = v; return commit(); }
   if (d.kind === 'grpNew') { const id = uid(); change(`New group ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); }); U.focus = 'grp:' + id; return; }
+  if (d.kind.startsWith('grpNewMove:')) { const mid = d.kind.split(':')[1], id = uid(); change(`Moved ${modName(mid)} to ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); pp.mods.find(x => x.id === mid).g = id; }); return; }
   if (d.kind.startsWith('grpRename')) { const id = d.kind.split(':')[1]; change(`Renamed group to ${v}`, pp => { pp.groups.find(g => g.id === id).name = v; }); }
 };
 IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };

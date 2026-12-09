@@ -19,8 +19,15 @@ function menuHTML() {
     items.push({ sep: 1 });
     items.push({ label: 'New profile…', icon: 'plus', act: 'profNew', arg: '' }, { label: `Duplicate “${P().name}”…`, icon: 'dup', act: 'profDup', arg: '' }, { label: `Rename “${P().name}”…`, icon: 'edit', act: 'profRename', arg: '' }, { label: `Delete “${P().name}”…`, icon: 'trash', act: 'profDelete', arg: '', danger: 1, dis: S.profiles.length < 2 || busy });
   }
+  if (m.id === 'mrow') {
+    const p = P(), mod = p.mods.find(x => x.id === m.mid);
+    items.push({ label: 'Move to new group…', icon: 'plus', act: 'modNewGroup', arg: m.mid }, { sep: 1 }, { head: 'Move to group' });
+    p.groups.forEach(g => items.push({ label: g.name, icon: g.id === mod.g ? 'check' : 'folder', act: 'modToGroup', arg: m.mid + ':' + g.id, cur: g.id === mod.g }));
+  }
   if (m.id === 'grp') {
     const p = P(), g = p.groups.find(x => x.id === m.gid), gi = p.groups.indexOf(g);
+    const gmods = p.mods.filter(x => x.g === g.id);
+    items.push({ label: 'Enable all', icon: 'check', act: 'grpAll', arg: g.id + ':1', dis: !gmods.length || gmods.every(x => x.on) }, { label: 'Disable all', icon: 'off', act: 'grpAll', arg: g.id + ':0', dis: !gmods.length || gmods.every(x => !x.on) }, { sep: 1 });
     if (g.id !== 'ug') items.push({ label: 'Rename…', icon: 'edit', act: 'grpRename', arg: g.id });
     items.push({ label: 'Move up', icon: 'up', act: 'grpMove', arg: g.id + ':-1', dis: gi === 0 }, { label: 'Move down', icon: 'down', act: 'grpMove', arg: g.id + ':1', dis: gi === p.groups.length - 1 });
     if (g.id !== 'ug') items.push({ sep: 1 }, { label: 'Delete group…', icon: 'trash', act: 'grpDelete', arg: g.id, danger: 1, title: belowOf(p, g.id).id === 'ug' ? 'Its mods move to Ungrouped' : 'Its mods join ' + belowOf(p, g.id).name });
