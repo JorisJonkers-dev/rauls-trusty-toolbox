@@ -31,7 +31,9 @@ use raul_ui_model::pages::mods::{self, in_profile};
 use raul_ui_model::pages::nexus::{self as nexus_status, KeyStatus};
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
-use raul_ui_service::collection_install::{download_missing, install_missing};
+use raul_ui_service::collection_install::{
+    download_missing, download_one, install_missing, install_one,
+};
 use raul_ui_service::dto::SortReport;
 
 crate::texts!(TEXTS {
@@ -203,6 +205,11 @@ crate::texts!(TEXTS {
     ML_DOWNLOAD_N = "Download {n} mods";
     ML_DOWNLOAD_ONE = "Download 1 mod";
     ML_DOWNLOADING = "Downloading…";
+    ML_DOWNLOAD_ROW = "Download";
+    ML_ROW_DOWNLOADING = "Downloading";
+    ML_ROW_QUEUED = "Queued";
+    ML_INSTALL_ROW = "Install";
+    ML_ROW_INSTALLING = "Installing…";
     ML_CHECKING_BUTTON = "Checking…";
     ML_ADDING = "Adding…";
     ML_EXPORTING = "Exporting…";
@@ -328,6 +335,10 @@ enum Job {
     Key,
     /// `raul modlist fill --no-install`: the missing files of the list are downloaded, not installed.
     Download,
+    /// `raul modlist fill --no-install --only <mod>`: the one file of a row's own Download.
+    DownloadOne,
+    /// `raul modlist install --only <mod>`: the one downloaded file of a row's own Install.
+    InstallOne,
     /// `raul mods list` while no list is open, for the Add from Nexus dialog; a read that fails says nothing.
     Enabled,
     /// `raul sort`, a proposal only: whether the load order is sorted, for the card of a finished install.
@@ -775,6 +786,14 @@ pub struct ModLists {
     enabled_asked: std::collections::BTreeSet<String>,
     /// The file whose log is open.
     log_file: Option<String>,
+    /// The rows' own Downloads still to run, as (list, Mod id), one at a time in the order they were asked.
+    one_queue: std::collections::VecDeque<(String, String)>,
+    /// The row download that runs: its Mod id and its job.
+    one_run: Option<(String, JobId)>,
+    /// The row install that runs: its Mod id and its job.
+    inst_run: Option<(String, JobId)>,
+    /// Why the last own Download of a Mod failed, by Mod id, until it is tried again.
+    one_failed: std::collections::BTreeMap<String, String>,
 }
 
 impl ModLists {
@@ -1132,12 +1151,134 @@ impl ModLists {
                     cx.shell.nexus_key = Some(key);
                 }
                 Job::Download => self.downloaded(cx, &result),
+                Job::DownloadOne => self.downloaded_one(cx, &result),
+                Job::InstallOne => self.installed_one(cx, &result),
             }
         }
         if reread {
             self.rebuild_after_reads();
         }
         self.start_show(cx);
+        self.pump_one(cx);
+    }
+
+    /// Asks for the own Download of one row: it waits its turn behind the ones asked before it.
+    fn ask_one(&mut self, cx: &mut PageCx<'_>, id: &str) {
+        let Some(list) = self.state.open.clone() else {
+            return;
+        };
+        let known = self.one_run.as_ref().is_some_and(|(m, _)| m == id)
+            || self.one_queue.iter().any(|(l, m)| *l == list && m == id);
+        if !known {
+            self.one_failed.remove(id);
+            self.one_queue.push_back((list, id.to_owned()));
+        }
+        self.pump_one(cx);
+    }
+
+    /// Installs the one Mod of a Ready row from the downloads folder.
+    fn install_row(&mut self, cx: &mut PageCx<'_>, id: &str) {
+        let (Some(list), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
+        else {
+            return;
+        };
+        if self.inst_run.is_some() || self.pending.has(Job::Install) {
+            return;
+        }
+        let command = install_one(
+            &list,
+            &instance,
+            Self::profile(cx).as_deref().unwrap_or(""),
+            id,
+        );
+        self.one_failed.remove(id);
+        match start(cx, &command) {
+            Ok(job) => {
+                self.pending.add(Job::InstallOne, job);
+                self.inst_run = Some((id.to_owned(), job));
+            }
+            Err(e) => {
+                self.one_failed
+                    .insert(id.to_owned(), model::plain_reason(e.what));
+                self.problem = Some((e, command.shown()));
+            }
+        }
+    }
+
+    /// Takes in the end of a row's own Install: the row moves to Installed with the plan and the Profile read again,
+    /// as after any change; a failure says why on the row.
+    fn installed_one(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
+        let Some((id, _)) = self.inst_run.take() else {
+            return;
+        };
+        match read(result, |_| Ok(())) {
+            Ok(()) => {
+                self.one_failed.remove(&id);
+            }
+            Err(why) => {
+                self.one_failed.insert(id, model::plain_reason(&why));
+            }
+        }
+        self.reload(cx);
+    }
+
+    /// Starts the next row download when none runs (and the whole-list download does not).
+    fn pump_one(&mut self, cx: &mut PageCx<'_>) {
+        if self.one_run.is_some() || self.pending.has(Job::Download) {
+            return;
+        }
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        let Some((list, id)) = self.one_queue.pop_front() else {
+            return;
+        };
+        let command = download_one(
+            &list,
+            &instance,
+            Self::profile(cx).as_deref().unwrap_or(""),
+            &id,
+        );
+        match start(cx, &command) {
+            Ok(job) => {
+                self.pending.add(Job::DownloadOne, job);
+                self.one_run = Some((id, job));
+            }
+            Err(e) => {
+                self.one_failed.insert(id, model::plain_reason(e.what));
+                self.problem = Some((e, command.shown()));
+            }
+        }
+    }
+
+    /// Takes in the end of a row's own Download: the reason it failed stays on that row, and the plan is read again.
+    fn downloaded_one(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
+        let Some((id, _)) = self.one_run.take() else {
+            return;
+        };
+        let outcome = result
+            .as_ref()
+            .ok()
+            .and_then(|out| model::parse_fill(&out.stdout));
+        let reason = match (read(result, |_| Ok(())), outcome) {
+            (Err(why), None) => Some(why),
+            (_, Some(o)) => o
+                .failed
+                .first()
+                .or_else(|| o.by_hand.first())
+                .map(|(_, why)| why.clone())
+                .or(o.stopped),
+            (Ok(()), None) => None,
+        };
+        match reason {
+            Some(why) => {
+                self.one_failed.insert(id, model::plain_reason(&why));
+            }
+            None => {
+                self.one_failed.remove(&id);
+            }
+        }
+        self.reload(cx);
     }
 
     /// Takes in the end of a download. One that was cancelled is no failure: it stopped.
@@ -1764,6 +1905,7 @@ impl ModLists {
             .count();
         if missing > 0 {
             let busy = self.pending.has(Job::Download);
+            let one_busy = self.one_run.is_some() || !self.one_queue.is_empty();
             let premium = key_reason(cx.shell.nexus_key.as_ref()).is_ok();
             let label = if busy {
                 ML_DOWNLOADING.to_owned()
@@ -1774,7 +1916,7 @@ impl ModLists {
             };
             if widgets::bar_button(
                 ui,
-                premium && !busy,
+                premium && !busy && !one_busy,
                 ButtonKind::Secondary,
                 Some(Icon::Dl),
                 &label,
@@ -1793,7 +1935,7 @@ impl ModLists {
         }
         let go = widgets::bar_button(
             ui,
-            !need && n > 0,
+            !need && n > 0 && self.inst_run.is_none(),
             ButtonKind::Primary,
             Some(Icon::Dl),
             &label,
@@ -2830,6 +2972,7 @@ impl ModLists {
             .map(|(idx, row)| {
                 let key = &row.item.id;
                 RowMarks {
+                    fetch: self.row_fetch(cx, row),
                     master: model::waiting_for(&self.rows, idx),
                     on: self.profile_on(row),
                     locked,
@@ -2842,6 +2985,11 @@ impl ModLists {
                         .iter()
                         .find(|(w, _)| w == key)
                         .map(|(_, why)| why.clone())
+                        .or_else(|| {
+                            matches!(row.row, Row::ToDownload | Row::Ready)
+                                .then(|| self.one_failed.get(&row.item.id).cloned())
+                                .flatten()
+                        })
                         .or_else(|| {
                             let file = row.item.file.as_ref()?;
                             let raw = self.fill_failed.get(file)?;
@@ -2875,8 +3023,55 @@ impl ModLists {
                 Event::Switch(on) => {
                     self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
                 }
+                Event::Download => self.ask_one(cx, &row.item.id),
+                Event::Install => self.install_row(cx, &row.item.id),
                 Event::Answer | Event::Toggle => {}
             }
+        }
+    }
+
+    /// What a row's own Download is doing: nothing to offer, its button, waiting its turn, or running.
+    fn row_fetch(&self, cx: &PageCx<'_>, row: &PlanRow) -> RowFetch {
+        if row.row == Row::Ready {
+            if let Some((id, _)) = &self.inst_run
+                && *id == row.item.id
+            {
+                return RowFetch::Installing;
+            }
+            let free = cx.shell.instance.is_some()
+                && self.inst_run.is_none()
+                && !self.pending.has(Job::Install)
+                && !self.pending.has(Job::Download)
+                && self.one_run.is_none();
+            return if free {
+                RowFetch::Install
+            } else {
+                RowFetch::InstallBlocked
+            };
+        }
+        if row.row != Row::ToDownload || row.item.from != Where::Nexus {
+            return RowFetch::None;
+        }
+        if let Some((id, job)) = &self.one_run
+            && *id == row.item.id
+        {
+            let fraction = cx
+                .jobs
+                .table()
+                .get(*job)
+                .and_then(|j| j.progress_fraction());
+            return RowFetch::Running(fraction);
+        }
+        if self.one_queue.iter().any(|(_, m)| *m == row.item.id) {
+            return RowFetch::Queued;
+        }
+        let ready = key_reason(cx.shell.nexus_key.as_ref()).is_ok()
+            && cx.shell.instance.is_some()
+            && !self.pending.has(Job::Download);
+        if ready {
+            RowFetch::Idle
+        } else {
+            RowFetch::Blocked
         }
     }
 }
@@ -2890,6 +3085,9 @@ pub(super) struct PlanView {
     /// Where the group folds are kept: the page, the profile and the list, so each remembers its own.
     pub(super) scope: String,
     expanded: Vec<String>,
+    /// The groups the person folded while a search or filter showed them all: only until the search or filter ends,
+    /// when the folds kept in `scope` apply again.
+    shut_while_filtered: std::collections::BTreeSet<String>,
 }
 
 impl PlanView {
@@ -2898,6 +3096,7 @@ impl PlanView {
         self.query.clear();
         self.filter = Filter::All;
         self.expanded.clear();
+        self.shut_while_filtered.clear();
     }
 }
 
@@ -2919,6 +3118,30 @@ pub(super) struct RowMarks {
     pub(super) wrong: Option<String>,
     /// The Mod whose files this one's plugins need and which is not in the Profile yet.
     pub(super) master: Option<String>,
+    /// What the row's own Download is doing.
+    pub(super) fetch: RowFetch,
+}
+
+/// What the row's own Download is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(super) enum RowFetch {
+    /// None is offered: the row has no Nexus file to fetch, or is not one to download.
+    #[default]
+    None,
+    /// The Download button.
+    Idle,
+    /// A Ready row's Install button.
+    Install,
+    /// The Install button, off: something else is writing the Profile.
+    InstallBlocked,
+    /// Installing this one.
+    Installing,
+    /// The Download button, off: no Premium key, or the whole list is being downloaded.
+    Blocked,
+    /// Asked, and waiting for the ones before it.
+    Queued,
+    /// Running, with the share done when the job knows it.
+    Running(Option<f32>),
 }
 
 /// The search field and the filter, as chips in a wide window and as buttons in a narrow one.
@@ -2960,6 +3183,9 @@ pub(super) fn plan_groups(
     marks: &[RowMarks],
 ) -> Vec<(Event, usize)> {
     let filtered = !view.query.is_empty() || view.filter != Filter::All;
+    if !filtered {
+        view.shut_while_filtered.clear();
+    }
     // The list's groups, then one section of its own for the Mods that name no group of the list (a Mod of no group
     // has the id `""` here). A group the list gives no Mods to is no section at all.
     let known = |gid: &Option<String>| {
@@ -3022,8 +3248,13 @@ pub(super) fn plan_groups(
         if filtered && visible.is_empty() {
             continue;
         }
-        let open =
-            filtered || super::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0);
+        // With no search or filter the fold the person kept wins. A search or filter shows the groups open so nothing it
+        // finds is hidden, yet a click on a header still folds the group until the search or filter ends.
+        let open = if filtered {
+            !view.shut_while_filtered.contains(gid)
+        } else {
+            super::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0)
+        };
         let part: &[usize] = if open { &visible } else { &[] };
         let present = members
             .iter()
@@ -3054,6 +3285,7 @@ pub(super) fn plan_groups(
                     timed_out: mark.timed_out,
                     wrong: mark.wrong.clone(),
                     master: mark.master.clone(),
+                    fetch: mark.fetch,
                     open: view.expanded.contains(&key),
                     list_len: doc.mods.len(),
                     group: title.clone(),
@@ -3064,7 +3296,13 @@ pub(super) fn plan_groups(
                 }
             }
         });
-        if fold {
+        if fold && filtered {
+            if open {
+                view.shut_while_filtered.insert(gid.clone());
+            } else {
+                view.shut_while_filtered.remove(gid);
+            }
+        } else if fold {
             super::settings::set_group_fold(ui.ctx(), &view.scope, gid, !open);
         }
     }
@@ -3100,6 +3338,10 @@ pub(super) enum Event {
     ShowLog,
     /// Copies the words the command gave for the failure.
     CopyReason,
+    /// The row's own Download: this one Mod's file only.
+    Download,
+    /// The row's own Install: this one Mod's downloaded file only.
+    Install,
 }
 
 #[allow(clippy::struct_excessive_bools)] // each is a fact about the row: the Profile's switch, waiting, found, timed out
@@ -3111,6 +3353,7 @@ struct RowView {
     timed_out: bool,
     wrong: Option<String>,
     master: Option<String>,
+    fetch: RowFetch,
     open: bool,
     list_len: usize,
     group: String,
@@ -3366,18 +3609,57 @@ fn plan_row(
     if let Some(master) = &view.master {
         sub = Some(ML_WAITING_FOR.replace("{master}", master));
     }
+    // The row's own Download: the button goes at the right end of the action, left of the row's other buttons.
+    let download = |trailing: &mut egui::Ui| match view.fetch {
+        RowFetch::Idle => widgets::small_button_icon(
+            trailing,
+            ButtonKind::Secondary,
+            Some(Icon::Dl),
+            ML_DOWNLOAD_ROW,
+        )
+        .clicked(),
+        RowFetch::Blocked => {
+            trailing
+                .add_enabled_ui(false, |ui| {
+                    widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        ML_DOWNLOAD_ROW,
+                    );
+                })
+                .inner;
+            false
+        }
+        _ => false,
+    };
     if row.row == Row::ToDownload {
-        if view.waiting {
+        if let RowFetch::Running(fraction) = view.fetch {
+            let text = fraction.map_or_else(
+                || format!("{ML_ROW_DOWNLOADING}…"),
+                |f| format!("{ML_ROW_DOWNLOADING} {} %", (f * 100.0).round()),
+            );
+            widgets::status_text(&mut trailing, Tone::Accent, &text);
+            widgets::progress_sized(&mut trailing, 80.0, fraction, Tone::Accent);
+        } else if view.fetch == RowFetch::Queued {
+            widgets::status_text(&mut trailing, Tone::Neutral, ML_ROW_QUEUED);
+        } else if view.waiting {
             widgets::status_text(&mut trailing, Tone::Accent, ML_WAITING_FOR_FILE);
         } else if view.found {
             widgets::status_text(&mut trailing, Tone::Ok, ML_FOUND_FILE);
         } else if view.timed_out {
             widgets::status_text(&mut trailing, Tone::Warn, ML_NOT_FOUND_YET);
+            if download(&mut trailing) {
+                event = Some(Event::Download);
+            }
             if widgets::small_button(&mut trailing, ButtonKind::Secondary, ML_RETRY).clicked() {
                 event = Some(Event::Open);
             }
             sub = Some(ML_TIMED_OUT_SUB.replace("{min}", &WAIT_MINUTES.to_string()));
         } else if let Some(why) = &view.wrong {
+            if download(&mut trailing) {
+                event = Some(Event::Download);
+            }
             if widgets::small_button_icon(
                 &mut trailing,
                 ButtonKind::Ghost,
@@ -3408,16 +3690,21 @@ fn plan_row(
                 event = Some(Event::Open);
             }
             sub.clone_from(&row.item.note);
-        } else if row.page.is_some()
-            && widgets::small_button_icon(
-                &mut trailing,
-                ButtonKind::Secondary,
-                Some(Icon::Ext),
-                ML_OPEN_PAGE,
-            )
-            .clicked()
-        {
-            event = Some(Event::Open);
+        } else {
+            if download(&mut trailing) {
+                event = Some(Event::Download);
+            }
+            if row.page.is_some()
+                && widgets::small_button_icon(
+                    &mut trailing,
+                    ButtonKind::Secondary,
+                    Some(Icon::Ext),
+                    ML_OPEN_PAGE,
+                )
+                .clicked()
+            {
+                event = Some(Event::Open);
+            }
         }
     }
     match &row.row {
@@ -3433,6 +3720,38 @@ fn plan_row(
             }
         }
         Row::Ready => {
+            match view.fetch {
+                RowFetch::Installing => {
+                    widgets::status_text(&mut trailing, Tone::Accent, ML_ROW_INSTALLING);
+                    widgets::progress_sized(&mut trailing, 80.0, None, Tone::Accent);
+                }
+                RowFetch::Install => {
+                    if widgets::small_button_icon(
+                        &mut trailing,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        ML_INSTALL_ROW,
+                    )
+                    .clicked()
+                    {
+                        event = Some(Event::Install);
+                    }
+                }
+                RowFetch::InstallBlocked => {
+                    trailing.add_enabled_ui(false, |ui| {
+                        widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Secondary,
+                            Some(Icon::Dl),
+                            ML_INSTALL_ROW,
+                        );
+                    });
+                }
+                _ => {}
+            }
+            if let Some(why) = &view.wrong {
+                sub = Some(why.clone());
+            }
             widgets::tag_icon(
                 &mut trailing,
                 Tone::Accent,
@@ -4103,6 +4422,8 @@ mod tests {
         calls: Mutex<Vec<String>>,
         /// What `modlist show` prints; the tiny list unless a test sets another.
         show: Mutex<String>,
+        /// What `modlist plan` prints, unless Alpha was moved into the Profile; the tiny plan unless a test sets another.
+        plan: Mutex<String>,
         /// The download's command is refused.
         fail_fill: AtomicBool,
         /// What the download prints (its stream, ending with the `done` line).
@@ -4127,6 +4448,7 @@ mod tests {
                 install: Mutex::new(install),
                 calls: Mutex::new(Vec::new()),
                 show: Mutex::new(LIST.to_owned()),
+                plan: Mutex::new(PLAN.to_owned()),
                 fail_fill: AtomicBool::new(false),
                 fill: Mutex::new("{}".to_owned()),
                 unread: AtomicBool::new(false),
@@ -4197,10 +4519,12 @@ mod tests {
                 },
                 Some("nexus") => ok(NEXUS_CHECK),
                 Some("show") => ok(&self.show.lock().unwrap()),
-                Some("plan") if self.moved.load(Ordering::SeqCst) => {
-                    ok(&PLAN.replacen(r#""state":"missing""#, r#""state":"present""#, 1))
-                }
-                Some("plan") => ok(PLAN),
+                Some("plan") if self.moved.load(Ordering::SeqCst) => ok(&self
+                    .plan
+                    .lock()
+                    .unwrap()
+                    .replacen(r#""state":"missing""#, r#""state":"present""#, 1)),
+                Some("plan") => ok(&self.plan.lock().unwrap()),
                 Some("watch") if self.unread.load(Ordering::SeqCst) => ok("not a watch report"),
                 Some("watch") if self.all_in.load(Ordering::SeqCst) => {
                     ok(r#"{"found":[],"refused":[],"imported":0,"wanted":0}"#)
@@ -4456,6 +4780,203 @@ mod tests {
         assert_eq!(
             super::super::settings::group_fold(&ctx, "collections\u{1f}Hardcore\u{1f}tiny", "g"),
             None
+        );
+    }
+
+    /// How many Download buttons of rows the page shows: the bar's "Download 2 mods" is another name.
+    fn row_downloads(h: &Harness<'_, App>) -> usize {
+        h.query_all_by_label(ML_DOWNLOAD_ROW).count()
+    }
+
+    #[test]
+    fn clicking_a_group_header_hides_its_rows_and_clicking_again_shows_them() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label("Alpha").is_some(),
+            "the first group starts open"
+        );
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_none(), "folded");
+        assert!(h.query_by_label("Beta").is_none(), "folded");
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_some(), "unfolded");
+        assert!(h.query_by_label("Beta").is_some(), "unfolded");
+    }
+
+    #[test]
+    fn a_fold_survives_a_page_switch_and_a_filter_does_not_take_it_away() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_none());
+        // Another page, and back: the group is still folded.
+        leave_and_return(&mut h);
+        assert!(
+            h.query_by_label("Alpha").is_none(),
+            "still folded after a page switch"
+        );
+        // A filter shows what it matches, even in a folded group, and the header still folds it while it is on.
+        h.get_by_label_contains("To download").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Alpha").is_some(),
+            "the filter opens the group"
+        );
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Alpha").is_none(),
+            "a click folds it while filtered"
+        );
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_some(), "and opens it again");
+        // Without the filter the fold kept before wins again.
+        h.get_by_label_contains("All ").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Alpha").is_none(),
+            "the kept fold applies with no filter"
+        );
+    }
+
+    #[test]
+    fn a_rows_download_starts_a_job_for_that_mod_only() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            1,
+            r#""in_place":["alpha.7z"],"failed":[],"by_hand":[],"stopped":null"#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        assert_eq!(row_downloads(&h), 2, "Alpha and Beta each have their own");
+        h.query_all_by_label(ML_DOWNLOAD_ROW)
+            .next()
+            .unwrap()
+            .click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        let fill: Vec<&str> = calls
+            .lines()
+            .filter(|l| l.starts_with("modlist fill"))
+            .collect();
+        assert_eq!(fill.len(), 1, "{calls}");
+        assert!(
+            fill[0].contains("--no-install") && fill[0].contains("--only alpha"),
+            "{calls}"
+        );
+    }
+
+    #[test]
+    fn row_downloads_run_one_at_a_time_in_the_order_asked_and_a_failure_stays_on_its_row() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            1,
+            r#""in_place":[],"failed":[{"name":"alpha.7z","reason":"the file is damaged"}],"by_hand":[],"stopped":null"#,
+        );
+        let gate = Arc::new(Gate::default());
+        *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.query_all_by_label(ML_DOWNLOAD_ROW)
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(3);
+        // Alpha runs; Beta's button is asked next and waits.
+        h.query_all_by_label(ML_DOWNLOAD_ROW)
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label_contains(ML_ROW_DOWNLOADING).is_some(),
+            "Alpha runs"
+        );
+        assert!(
+            h.query_by_label(ML_ROW_QUEUED).is_some(),
+            "Beta waits its turn"
+        );
+        let fills = |exec: &Canned| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|l| l.starts_with("modlist fill"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fills(&exec).len(), 1, "one job at a time");
+        gate.release();
+        settle(&mut h);
+        let all = fills(&exec);
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert!(
+            all[0].contains("--only alpha") && all[1].contains("--only beta"),
+            "{all:?}"
+        );
+        assert!(
+            h.query_all_by_label_contains("The file that came does not match")
+                .next()
+                .is_some(),
+            "the reason is on the row"
+        );
+    }
+
+    #[test]
+    fn a_ready_rows_install_runs_the_install_for_that_mod_only() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        // Alpha's file is in the downloads folder: the preview would install it.
+        exec.found.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            "Alpha is Ready"
+        );
+        assert_eq!(
+            h.query_all_by_label(ML_INSTALL_ROW).count(),
+            1,
+            "the Ready row has its own Install"
+        );
+        h.get_by_label(ML_INSTALL_ROW).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        let run: Vec<&str> = calls
+            .lines()
+            .filter(|l| l.starts_with("modlist install") && !l.contains("--dry-run"))
+            .collect();
+        assert_eq!(run.len(), 1, "{calls}");
+        assert!(
+            run[0].contains("--only alpha") && run[0].contains("--no-sort"),
+            "{calls}"
+        );
+    }
+
+    #[test]
+    fn a_by_hand_row_has_no_download_button_and_keeps_its_source_link() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.plan.lock().unwrap() = PLAN.replace(
+            r#""state":"skipped","acquire":null"#,
+            r#""state":"missing","acquire":{"how":"manual","page":"https://example.org/gamma"}"#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        assert!(h.query_by_label("Gamma").is_some());
+        assert_eq!(row_downloads(&h), 2, "only the two Nexus rows");
+        assert!(
+            h.query_by_label(ML_SOURCE_LINK).is_some(),
+            "the by-hand action stays"
         );
     }
 
@@ -5388,6 +5909,7 @@ mod tests {
             found: false,
             wrong: None,
             master: None,
+            fetch: RowFetch::None,
             open: true,
             list_len: doc.mods.len(),
             group: "Textures".to_owned(),
