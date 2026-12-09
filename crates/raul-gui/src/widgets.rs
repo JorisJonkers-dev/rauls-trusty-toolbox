@@ -1198,16 +1198,15 @@ pub fn progress_sized(
     response
 }
 
-/// The characters of the fixed slots at the ends of the bar: wide enough for `1:02:09` and for `estimating`.
-const JOB_SLOT_CHARS: usize = 10;
-/// The space between a slot and the bar.
-const JOB_GAP: f32 = 8.0;
+/// The space between the step line and the bar, and between the bar and the row of times under it.
+const JOB_GAP: f32 = 4.0;
 
-/// The one progress widget of every long job, laid out as a video player is: the step line, then one row with the
-/// time taken at the left of the bar and the time left (`-9:12`) at its right, then the percentage, centred and
-/// small. The times and the percentage are set in the monospace face inside slots of a fixed width, so the bar and
-/// the labels stay where they are while the numbers tick. A job without a fraction shows the indeterminate bar.
-/// The title of the job does not carry the percentage.
+/// The one progress widget of every long job: the step line centred just above a bar as wide as the widget, then one
+/// row under the bar with the time taken at its left end, the percentage centred and the time left (`-9:12`) at its
+/// right end. The times and the percentage are set in the monospace face, and each keeps to its own anchor (left,
+/// centre, right), so nothing moves while the numbers tick. A job without a fraction shows the indeterminate bar. The
+/// title of the job does not carry the percentage. The widget adds no padding of its own: its card gives the same
+/// space above and below.
 ///
 /// Returns the response of the bar.
 pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress) -> egui::Response {
@@ -1216,11 +1215,9 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
     let t = display.tokens();
     let muted = t.muted.color();
     let mono = egui::FontId::monospace(12.0);
-    let slot = ui
-        .painter()
-        .layout_no_wrap("0".repeat(JOB_SLOT_CHARS), mono.clone(), muted)
-        .size();
     ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = JOB_GAP;
+        let width = ui.available_width();
         let mut line = p.step.clone();
         if p.left == Left::Over {
             if !line.is_empty() {
@@ -1229,55 +1226,53 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
             line.push_str(raul_ui_model::progress::OVER_ESTIMATE);
         }
         if !line.is_empty() {
-            ui.label(egui::RichText::new(line).color(muted));
-        }
-        let width = ui.available_width();
-        let bar_width = (width - 2.0 * (slot.x + JOB_GAP)).max(40.0);
-        let bar = ui
-            .horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = JOB_GAP;
-                ui.allocate_ui_with_layout(
-                    slot,
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.set_min_size(slot);
-                        ui.label(
-                            egui::RichText::new(p.elapsed.map_or_else(String::new, clock))
-                                .font(mono.clone())
-                                .color(muted),
-                        );
-                    },
-                );
-                let bar = progress_sized(ui, bar_width, p.fraction, Tone::Accent);
-                ui.allocate_ui_with_layout(
-                    slot,
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        ui.set_min_size(slot);
-                        let words = match p.left {
-                            Left::Over => "over".to_owned(),
-                            other => other.words(),
-                        };
-                        ui.label(egui::RichText::new(words).font(mono.clone()).color(muted));
-                    },
-                );
-                bar
-            })
-            .inner;
-        if let Some(percent) = p.percent_words() {
             ui.allocate_ui_with_layout(
-                egui::vec2(width, slot.y),
+                egui::vec2(width, 0.0),
                 egui::Layout::top_down(egui::Align::Center),
                 |ui| {
                     ui.set_width(width);
-                    ui.label(
-                        egui::RichText::new(format!("{percent:>5}"))
-                            .font(egui::FontId::monospace(11.0))
-                            .color(muted),
-                    );
+                    ui.label(egui::RichText::new(line).color(muted));
                 },
             );
         }
+        let bar = progress_sized(ui, width, p.fraction, Tone::Accent);
+        let row_height = ui
+            .painter()
+            .layout_no_wrap("0".to_owned(), mono.clone(), muted)
+            .size()
+            .y;
+        let (row, _) = ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::hover());
+        let mut put = |layout: egui::Layout, text: String, font: egui::FontId| {
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(row).layout(layout),
+                |ui| {
+                    ui.add(egui::Label::new(
+                        egui::RichText::new(text).font(font).color(muted),
+                    ));
+                },
+            );
+        };
+        put(
+            egui::Layout::left_to_right(egui::Align::Center),
+            p.elapsed.map_or_else(String::new, clock),
+            mono.clone(),
+        );
+        if let Some(percent) = p.percent_words() {
+            put(
+                egui::Layout::top_down(egui::Align::Center),
+                percent,
+                egui::FontId::monospace(11.0),
+            );
+        }
+        let words = match p.left {
+            Left::Over => "over".to_owned(),
+            other => other.words(),
+        };
+        put(
+            egui::Layout::right_to_left(egui::Align::Center),
+            words,
+            mono,
+        );
         bar
     })
     .inner
@@ -2693,31 +2688,67 @@ mod tests {
     }
 
     #[test]
-    fn the_job_progress_has_the_times_in_the_row_of_the_bar_and_the_percentage_under_it() {
+    fn the_job_progress_centres_the_step_over_a_full_width_bar_with_the_times_under_its_ends() {
         use raul_ui_model::progress::Left;
         let shown = Arc::new(Mutex::new(job(0.49, 87, Left::Seconds(552))));
         let bar = Arc::new(Mutex::new(None));
         let mut h = job_harness(&shown, &bar);
         h.run();
         let bar = drawn(&bar);
+        let step = h
+            .get_by_label_contains("Building distant land \u{b7} step 2 of 5")
+            .rect();
         let elapsed = h.get_by_label("1:27").rect();
         let left = h.get_by_label("-9:12").rect();
         let percent = h.get_by_label_contains("49 %").rect();
         assert!(
-            elapsed.right() <= bar.left() && (elapsed.center().y - bar.center().y).abs() < 6.0,
-            "the time taken {elapsed:?} sits at the left of the bar {bar:?}"
+            (step.center().x - bar.center().x).abs() <= 1.0,
+            "the step {step:?} is centred over the bar {bar:?}"
         );
         assert!(
-            left.left() >= bar.right() && (left.center().y - bar.center().y).abs() < 6.0,
-            "the time left {left:?} sits at the right of the bar {bar:?}"
+            step.bottom() <= bar.top() && bar.top() - step.bottom() <= 6.0,
+            "the step {step:?} sits close above the bar {bar:?}"
         );
         assert!(
-            percent.top() >= bar.bottom() && (percent.center().x - bar.center().x).abs() < 6.0,
-            "the percentage {percent:?} is centred under the bar {bar:?}"
+            (elapsed.left() - bar.left()).abs() <= 1.0 && elapsed.top() >= bar.bottom(),
+            "the time taken {elapsed:?} is under the left end of the bar {bar:?}"
         );
         assert!(
-            h.query_by_label_contains("Building distant land · step 2 of 5")
-                .is_some()
+            (left.right() - bar.right()).abs() <= 1.0 && left.top() >= bar.bottom(),
+            "the time left {left:?} is under the right end of the bar {bar:?}"
+        );
+        assert!(
+            percent.top() >= bar.bottom()
+                && (percent.center().x - bar.center().x).abs() <= 1.0
+                && (percent.center().y - elapsed.center().y).abs() <= 2.0,
+            "the percentage {percent:?} is centred under the bar {bar:?}, in the row of the times"
+        );
+    }
+
+    #[test]
+    fn the_job_progress_bar_spans_the_content_width_of_its_card() {
+        use raul_ui_model::progress::Left;
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let p = job(0.3, 5, Left::Seconds(20));
+                    let inner = egui::Frame::new().inner_margin(20.0).show(ui, |ui| {
+                        let content = ui.max_rect();
+                        (job_progress(ui, &p).rect, content)
+                    });
+                    *seen.lock().unwrap() = Some(inner.inner);
+                })
+        };
+        h.run();
+        let (bar, content) = drawn(&seen);
+        assert!(
+            (bar.left() - content.left()).abs() <= 1.0
+                && (bar.right() - content.right()).abs() <= 1.0,
+            "the bar {bar:?} spans the content {content:?}"
         );
     }
 
