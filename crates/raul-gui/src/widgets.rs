@@ -1132,6 +1132,156 @@ pub fn progress_sized(
     response
 }
 
+/// The characters of the fixed slots at the ends of the bar: wide enough for `1:02:09` and for `estimating`.
+const JOB_SLOT_CHARS: usize = 10;
+/// The space between a slot and the bar.
+const JOB_GAP: f32 = 8.0;
+
+/// The one progress widget of every long job, laid out as a video player is: the step line, then one row with the
+/// time taken at the left of the bar and the time left (`-9:12`) at its right, then the percentage, centred and
+/// small. The times and the percentage are set in the monospace face inside slots of a fixed width, so the bar and
+/// the labels stay where they are while the numbers tick. A job without a fraction shows the indeterminate bar.
+/// The title of the job does not carry the percentage.
+///
+/// Returns the response of the bar.
+pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress) -> egui::Response {
+    use raul_ui_model::progress::{Left, clock};
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let muted = t.muted.color();
+    let mono = egui::FontId::monospace(12.0);
+    let slot = ui
+        .painter()
+        .layout_no_wrap("0".repeat(JOB_SLOT_CHARS), mono.clone(), muted)
+        .size();
+    ui.vertical(|ui| {
+        let mut line = p.step.clone();
+        if p.left == Left::Over {
+            if !line.is_empty() {
+                line.push_str(" · ");
+            }
+            line.push_str(raul_ui_model::progress::OVER_ESTIMATE);
+        }
+        if !line.is_empty() {
+            ui.label(egui::RichText::new(line).color(muted));
+        }
+        let width = ui.available_width();
+        let bar_width = (width - 2.0 * (slot.x + JOB_GAP)).max(40.0);
+        let bar = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = JOB_GAP;
+                ui.allocate_ui_with_layout(
+                    slot,
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_size(slot);
+                        ui.label(
+                            egui::RichText::new(p.elapsed.map_or_else(String::new, clock))
+                                .font(mono.clone())
+                                .color(muted),
+                        );
+                    },
+                );
+                let bar = progress_sized(ui, bar_width, p.fraction, Tone::Accent);
+                ui.allocate_ui_with_layout(
+                    slot,
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_size(slot);
+                        let words = match p.left {
+                            Left::Over => "over".to_owned(),
+                            other => other.words(),
+                        };
+                        ui.label(egui::RichText::new(words).font(mono.clone()).color(muted));
+                    },
+                );
+                bar
+            })
+            .inner;
+        if let Some(percent) = p.percent_words() {
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, slot.y),
+                egui::Layout::top_down(egui::Align::Center),
+                |ui| {
+                    ui.set_width(width);
+                    ui.label(
+                        egui::RichText::new(format!("{percent:>5}"))
+                            .font(egui::FontId::monospace(11.0))
+                            .color(muted),
+                    );
+                },
+            );
+        }
+        bar
+    })
+    .inner
+}
+
+/// What a job's widget remembers between frames: when it was first drawn, when it was last drawn and its smoothed
+/// estimate.
+#[derive(Clone, Copy)]
+struct JobClock {
+    start: f64,
+    seen: f64,
+    eta: raul_ui_model::progress::Smoother,
+}
+
+/// A frame gap longer than this means the job's widget was away (another page, or a new job under the same key), so
+/// its clock starts again.
+const JOB_CLOCK_GAP: f64 = 3.0;
+
+/// [`job_progress`] for a job that does not keep its own time: the widget times it from the first frame it is drawn
+/// under `key`, smooths the estimate (a `left_hint` in seconds, when the job names one, feeds it too) and asks for a
+/// repaint each quarter second so the times tick. `fraction` is `None` for a job of unknown length, which shows the
+/// indeterminate bar and "estimating".
+pub fn job_progress_timed(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> egui::Response {
+    let shown = timed(ui, key, fraction, step, left_hint);
+    job_progress(ui, &shown)
+}
+
+/// The clock of a job's widget: what it shows now.
+fn timed(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> raul_ui_model::progress::JobProgress {
+    let id = ui.scope_id().with(("job-clock", key));
+    let now = ui.input(|i| i.time);
+    let mut clock = ui
+        .data(|d| d.get_temp::<JobClock>(id))
+        .filter(|c| now - c.seen <= JOB_CLOCK_GAP)
+        .unwrap_or(JobClock {
+            start: now,
+            seen: now,
+            eta: raul_ui_model::progress::Smoother::new(),
+        });
+    let elapsed = (now - clock.start).max(0.0);
+    clock.seen = now;
+    clock.eta.observe(elapsed, fraction);
+    if let Some(left) = left_hint {
+        clock.eta.observe_left(elapsed, left);
+    }
+    ui.data_mut(|d| d.insert_temp(id, clock));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(250));
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    let shown = raul_ui_model::progress::JobProgress {
+        fraction,
+        elapsed: Some(elapsed as u64),
+        left: clock.eta.left(elapsed),
+        step: step.to_owned(),
+    };
+    shown
+}
+
 /// A switch (`.sw`): a 44 x 24 pill track, `accent` when on and `ctl` when off, with a round knob at its
 /// right end when on and its left when off. A click flips `on`; the returned response reports `changed`.
 /// `label` names it for screen readers.
@@ -2111,6 +2261,121 @@ mod tests {
         assert!(
             (bar.width() - width).abs() < 0.5,
             "the progress bar spans {bar:?}, the available width is {width}"
+        );
+    }
+
+    /// A harness drawing the shared job progress from `shown`, which a test changes between frames.
+    fn job_harness(
+        shown: &Arc<Mutex<raul_ui_model::progress::JobProgress>>,
+        bar: &Arc<Mutex<Option<egui::Rect>>>,
+    ) -> Harness<'static> {
+        let shown = shown.clone();
+        let bar = bar.clone();
+        Harness::builder()
+            .with_size([600.0, 200.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                let p = shown.lock().unwrap().clone();
+                *bar.lock().unwrap() = Some(job_progress(ui, &p).rect);
+            })
+    }
+
+    fn job(
+        fraction: f32,
+        elapsed: u64,
+        left: raul_ui_model::progress::Left,
+    ) -> raul_ui_model::progress::JobProgress {
+        raul_ui_model::progress::JobProgress {
+            fraction: Some(fraction),
+            elapsed: Some(elapsed),
+            left,
+            step: "Building distant land · step 2 of 5".to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_job_progress_has_the_times_in_the_row_of_the_bar_and_the_percentage_under_it() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.49, 87, Left::Seconds(552))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        let bar = drawn(&bar);
+        let elapsed = h.get_by_label("1:27").rect();
+        let left = h.get_by_label("-9:12").rect();
+        let percent = h.get_by_label_contains("49 %").rect();
+        assert!(
+            elapsed.right() <= bar.left() && (elapsed.center().y - bar.center().y).abs() < 6.0,
+            "the time taken {elapsed:?} sits at the left of the bar {bar:?}"
+        );
+        assert!(
+            left.left() >= bar.right() && (left.center().y - bar.center().y).abs() < 6.0,
+            "the time left {left:?} sits at the right of the bar {bar:?}"
+        );
+        assert!(
+            percent.top() >= bar.bottom() && (percent.center().x - bar.center().x).abs() < 6.0,
+            "the percentage {percent:?} is centred under the bar {bar:?}"
+        );
+        assert!(
+            h.query_by_label_contains("Building distant land · step 2 of 5")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn the_job_progress_says_estimating_and_taking_longer_never_a_negative_time() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.0, 1, Left::Estimating)));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        assert!(h.query_by_label("estimating").is_some());
+        *shown.lock().unwrap() = job(0.9, 900, Left::Over);
+        h.run();
+        assert!(
+            h.query_by_label_contains("taking longer than expected")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("-").is_none());
+    }
+
+    #[test]
+    fn the_bar_and_the_labels_stay_put_while_the_times_and_the_percentage_change() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.09, 9, Left::Seconds(81))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        let before = (
+            drawn(&bar),
+            h.get_by_label("0:09").rect(),
+            h.get_by_label("-1:21").rect(),
+            h.get_by_label_contains("9 %").rect(),
+        );
+        *shown.lock().unwrap() = job(1.0, 3_599, Left::Seconds(1_000));
+        h.run();
+        let after = (
+            drawn(&bar),
+            h.get_by_label("59:59").rect(),
+            h.get_by_label("-16:40").rect(),
+            h.get_by_label_contains("100 %").rect(),
+        );
+        assert_eq!(before.0, after.0, "the bar moved");
+        let (e0, e1) = (before.1, after.1);
+        assert!(
+            (e0.left() - e1.left()).abs() < 0.5 && (e0.center().y - e1.center().y).abs() < 0.5,
+            "the time taken moved: {e0:?} then {e1:?}"
+        );
+        let (l0, l1) = (before.2, after.2);
+        assert!(
+            (l0.right() - l1.right()).abs() < 0.5 && (l0.center().y - l1.center().y).abs() < 0.5,
+            "the time left moved: {l0:?} then {l1:?}"
+        );
+        let (p0, p1) = (before.3, after.3);
+        assert!(
+            (p0.center().x - p1.center().x).abs() < 0.5
+                && (p0.center().y - p1.center().y).abs() < 0.5,
+            "the percentage moved: {p0:?} then {p1:?}"
         );
     }
 

@@ -32,7 +32,7 @@ crate::texts!(TEXTS {
     STOPPING_PICS = "Stopping the pictures";
     PICS_RUNNING = "Taking pictures";
     PICS_BUSY_TOAST = "Pictures are already being taken.";
-    PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
+    PICS_RUNNING_NOTE = "The game starts and visits each place";
     TAKE_PICTURES = "Take pictures";
     TAKE_PICTURES_HOVER = "Another test is running.";
     TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";

@@ -1646,6 +1646,10 @@ pub(super) fn untested_banner(
     can_revert: bool,
     running: Option<f32>,
 ) -> Option<BannerAction> {
+    // A running test is one snackbar, the job's own: the shell draws it on every page but the test's.
+    if running.is_some() {
+        return None;
+    }
     let ctx = ui.ctx().clone();
     let stack_width = ctx
         .data(|d| d.get_temp::<f32>(toast_width_id()))
@@ -2648,18 +2652,8 @@ mod tests {
                 let _ = untested_banner(ui, &t, can_revert, running);
             });
         h.run_steps(4);
-        let title = h
-            .get_by_label(if running.is_some() {
-                "Being tested · 40 %"
-            } else {
-                BANNER_TITLE
-            })
-            .rect();
-        let last = if running.is_some() {
-            h.get_by_label(SHOW_TEST).rect()
-        } else {
-            h.get_by_label(RUN_STABILITY_TEST).rect()
-        };
+        let title = h.get_by_label(BANNER_TITLE).rect();
+        let last = h.get_by_label(RUN_STABILITY_TEST).rect();
         let close = h.query_by_label("×").map(|n| n.rect());
         let top = title.top().min(last.top());
         let mut bottom = title.bottom().max(last.bottom());
@@ -2676,9 +2670,6 @@ mod tests {
         let (height, one_row) = snack_height(false, None, 900.0);
         assert!(one_row, "title and buttons share a row");
         assert!(height <= 60.0, "the snackbar is {height} px high");
-        let (height, one_row) = snack_height(false, Some(0.4), 900.0);
-        assert!(one_row, "the running variant is one row");
-        assert!(height <= 60.0, "the running snackbar is {height} px high");
         // The revert button takes a second row, but stays compact.
         let (height, one_row) = snack_height(true, None, 900.0);
         assert!(!one_row);
@@ -2716,11 +2707,10 @@ mod tests {
                 }
             });
         h.run_steps(4);
+        // A running test is the job's own snackbar, drawn by the shell: the notice draws nothing.
         assert!(h.query_by_label(RUN_STABILITY_TEST).is_none());
+        assert!(h.query_by_label(SHOW_TEST).is_none());
         assert!(h.query_by_label("×").is_none());
-        h.get_by_label(SHOW_TEST).click();
-        h.run_steps(3);
-        assert_eq!(answer.get(), Some(BannerAction::Show));
     }
 
     #[test]
@@ -3464,11 +3454,12 @@ mod tests {
         });
         h.state_mut().open(View::Page(PageId::Home));
         until(&mut h, "Home says how far the test is", |h| {
-            h.query_by_label_contains("Being tested · ").is_some()
+            h.query_by_label_contains("Stability test · ").is_some()
         });
-        let p = h.state_mut().shell_mut().stability_running.unwrap();
-        let said = BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0));
-        assert!(h.query_by_label(&said).is_some(), "{said}");
+        assert!(
+            h.query_by_label_contains("Being tested · ").is_none(),
+            "one snackbar, the job's"
+        );
         assert!(
             h.query_by_label(RUN_STABILITY_TEST).is_none(),
             "no second test is offered"

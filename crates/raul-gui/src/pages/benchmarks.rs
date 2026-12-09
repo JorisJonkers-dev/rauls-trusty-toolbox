@@ -33,8 +33,8 @@ crate::texts!(TEXTS {
     BENCHMARK_HOVER = "There is no Instance to test.";
     BENCHMARK_BUSY_HOVER = "Another test is running.";
     BENCHMARK_RUNNING = "Running the benchmark route";
-    BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places · {s} s";
-    BENCHMARK_PLACES_NOTE = "{n} of {m} places measured · {s} s";
+    BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places";
+    BENCHMARK_PLACES_NOTE = "{n} of {m} places measured";
     BENCH_DONE = "Benchmark done: {fps} fps average";
     COULD_NOT_BENCH = "The benchmark could not run";
     STOPPING_BENCH = "Stopping the benchmark";

@@ -289,7 +289,8 @@ fn harness_wide(width: f32) -> Harness<'static, App> {
         })
 }
 
-const LONG_TOAST: &str = "Installed 212 mods from the collection and moved the 14 that needed a newer engine to the end";
+const LONG_TOAST: &str =
+    "Installed 212 mods from the collection and moved the 14 that needed a newer engine to the end";
 
 #[test]
 fn a_long_snackbar_in_a_wide_window_is_one_row_and_wider_than_the_old_fixed_width() {

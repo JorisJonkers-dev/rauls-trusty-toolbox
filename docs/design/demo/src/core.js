@@ -363,11 +363,31 @@ function tick() {
 }
 const jp = k => J[k] ? J[k].p : 0;
 
+/* ===== the one progress widget of every long job, as a video player shows it =====
+   The step line, then one row: time taken | bar | time left (-9:12), then the percentage centred under the bar.
+   The times and the percentage sit in fixed, tabular slots so nothing moves while they tick; the title of a job never
+   carries the percentage. The time left is smoothed, says "estimating" until it exists and never goes negative. */
+const clockT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
+function jobEta(j) {
+  const el = (Date.now() - j.start) / 1000;
+  if (j.p >= 1) j.tot = el;
+  else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
+  return { el, left: j.tot == null ? null : j.tot - el };
+}
+function jbar(j, step, cls = '') {
+  const e = jobEta(j), over = e.left != null && e.left <= 0;
+  const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
+  const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
+  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${pbar(j.p, cls)}<span class="jpt r">${left}</span></div><div class="jpc">${Math.round(j.p * 100)} %</div></div>`;
+}
+
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
    Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
 const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+/* A running job's snackbar: its icon and the button to its page. One row; Cancel and the bar stay on the page. */
+const JOBLOOK = { stab: ['flask', 'Show test'], bench: ['bolt', 'Show benchmark'], pics: ['camera', 'Show pictures'], far: ['lod', 'Show LOD'] };
 function runningJobs() {
-  return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
+  return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', step: J[k].step || '', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
 }
 
 /* ===== toasts ===== */
