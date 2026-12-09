@@ -1070,7 +1070,8 @@ mod tests {
             volume: 10,
             music: false,
             sensitivity: 2.0,
-            accel: false,
+            // Mouse acceleration is off by default (05521099), so the other run turns it on.
+            accel: true,
             vertical_match: true,
             invert_y: true,
             ..Values::default()
