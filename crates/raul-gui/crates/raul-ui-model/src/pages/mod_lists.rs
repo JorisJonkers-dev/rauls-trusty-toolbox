@@ -66,6 +66,18 @@ pub fn export_command(
     Command::read("modlist-export", 2, &words)
 }
 
+/// `raul modlist enable <list> [--off] --instance <dir> [--profile <name>]`: switches the Mods of the list that the
+/// Profile has on (or off) as one change, and puts the ones in no group into the list's own groups on the Installed
+/// page. The groups stay when the Mods are switched off.
+pub fn enable_command(list: &str, instance: &str, profile: Option<&str>, on: bool) -> Command {
+    let mut words = vec!["modlist", "enable", list, "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    if !on {
+        words.push("--off");
+    }
+    Command::write("modlist-enable", 2, &words)
+}
+
 /// `raul profile create --name <name> --instance <dir>`: a new Profile, for a collection added as everything on.
 pub fn profile_create_command(instance: &str, name: &str) -> Command {
     Command::write(
@@ -1199,6 +1211,28 @@ mod tests {
         );
         assert!(parse_lists("nothing").is_err());
         assert!(parse_lists(r#"{"other":1}"#).is_err());
+    }
+
+    #[test]
+    fn enable_names_the_list_the_profile_and_only_off_when_switching_off() {
+        let on = enable_command("tiny", "/inst", Some("Default"), true);
+        assert_eq!(on.id, "modlist-enable");
+        assert!(on.writes);
+        assert_eq!(
+            on.words,
+            [
+                "modlist",
+                "enable",
+                "tiny",
+                "--instance",
+                "/inst",
+                "--profile",
+                "Default"
+            ]
+        );
+        let off = enable_command("tiny", "/inst", None, false);
+        assert_eq!(off.words.last().map(String::as_str), Some("--off"));
+        assert!(!off.words.iter().any(|w| w == "--profile"));
     }
 
     #[test]
