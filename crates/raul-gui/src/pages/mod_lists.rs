@@ -2737,9 +2737,10 @@ impl ModLists {
             }
         }
         self.download_status(ui, cx, t, &counts);
-        self.by_hand_section(ui, cx, t, &doc.id);
         filter_bar(ui, t, &mut self.view, &counts);
         self.groups(ui, cx, t, &doc);
+        // The by-hand entries can be many: they come under the rows, so the chips and the rows are never pushed away.
+        self.by_hand_section(ui, cx, t, &doc.id);
         // What a download came to is under the rows, so the rows stay where they are as a run starts and ends.
         self.download_banner(ui, cx, t, &doc.id);
         self.file_log(ui, cx);
@@ -5681,6 +5682,48 @@ mod tests {
         h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
         settle(&mut h);
         assert_eq!(looks(&exec), 2, "the button looks again");
+    }
+
+    #[test]
+    fn a_collection_with_by_hand_entries_still_shows_its_chips_rows_and_action_bar() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_HAND_TITLE).is_some(),
+            "the by-hand section"
+        );
+        assert!(
+            h.query_all_by_label_contains("All ").next().is_some(),
+            "the filter chips are shown"
+        );
+        assert!(
+            h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some(),
+            "the rows of the groups are shown"
+        );
+        assert!(
+            h.query_all_by_label_contains("Download").next().is_some(),
+            "the action bar is shown"
+        );
+        // The chips and the rows come first; the by-hand section, which can be long, is under them.
+        let hand = h.get_by_label(ML_HAND_TITLE).rect();
+        let chips = h.get_by_label_contains("All ").rect();
+        let alpha = h.get_by_label("Alpha").rect();
+        assert!(
+            chips.top() < hand.top(),
+            "chips {chips:?} under by-hand {hand:?}"
+        );
+        assert!(
+            alpha.top() < hand.top(),
+            "rows {alpha:?} under by-hand {hand:?}"
+        );
     }
 
     #[test]
