@@ -40,7 +40,7 @@ function nxSettings() {
   if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
   if (!has || NX.replacing) {
     const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
-    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
+    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px 6px -10px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
   }
   const left = n.left ? `${n.left.h} requests left this hour` : '';
   const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
@@ -75,7 +75,7 @@ function nxPlanActions(L, c, mine, need) {
   /* shown while mods are missing, never dismissed: without a Premium key it is disabled and the notice says why */
   const k = nxMissing(L, c).length;
   if (!k) return '';
-  const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
+  const label = k === 1 ? 'Download 1 from Nexus' : `Download ${k} from Nexus`;
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads manually.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
 }

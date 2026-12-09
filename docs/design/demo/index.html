@@ -624,7 +624,7 @@ body{line-height:1.35}
 .r,.drow,.grow,.hrow,.loc,.bar,.phdr,.chr,.orow,.eng{align-items:center}
 .r>svg,.drow>span>svg,.grow svg,.chr svg{flex:none}
 .drow>span:first-child,.chr>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}
-.mscroll .sec.grp:not(.calm) .mrow>.r{display:grid;grid-template-columns:20px 36px 36px minmax(0,1fr) 200px 220px 28px;gap:8px;align-items:center}
+.mscroll .sec.grp:not(.calm) .mrow>.r{display:grid;grid-template-columns:20px 36px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center}
 .mscroll .sec.grp:not(.calm) .mrow>.r .end{display:contents}
 .mscroll .sec.grp:not(.calm) .mrow>.r .tg{display:flex;gap:6px;align-items:center;justify-content:flex-start}
 .mscroll .sec.grp:not(.calm) .mrow>.r .ver{text-align:left;font-family:var(--mono,monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -908,6 +908,7 @@ body{line-height:1.35}
 .lrow.vr .vdot{width:10px;height:10px;border-radius:50%;background:var(--sel)}.lrow.vr.cur .vdot{background:var(--accent)}
 .lrow.vr .la .btn{width:auto;flex:1}
 .lrow.vr .va{display:grid;grid-template-columns:1fr 1fr 32px;gap:6px;align-items:center}.lrow.vr .va .btn{width:100%}
+.hsel[data-hsel="lod:trees"],.hsel[data-hsel="lod:trees"] *,[data-hsel="lod:trees"] [role=option]{text-transform:capitalize}
 </style>
 </head>
 <body>
@@ -1956,7 +1957,7 @@ function modList(p) {
   const cnt = { all: p.mods.length, on: p.mods.filter(m => m.on).length, off: p.mods.filter(m => !m.on).length, att };
   const bar = `<div class="bar">${srch('Search mods', 'Search mods', q, 'q', 'in:q')}${seg([['all', `All ${cnt.all}`], ['on', `Enabled ${cnt.on}`], ['off', `Disabled ${cnt.off}`], ['att', `Attention ${cnt.att}`]], filt, 'filt', 'Filter mods')}</div>`;
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
-  const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
+  const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span><span class="mspace"></span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
   const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
   const lockCtl = `<span class="muted" title="Always enabled with TTW" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
@@ -1968,7 +1969,7 @@ function modList(p) {
   const TTWD = [['anchorage', 'Operation Anchorage', 'Anchorage.esm'], ['pitt', 'The Pitt', 'ThePitt.esm'], ['steel', 'Broken Steel', 'BrokenSteel.esm'], ['lookout', 'Point Lookout', 'PointLookout.esm'], ['zeta', 'Mothership Zeta', 'Zeta.esm']];
   const tparts = p.ttwParts || {}, tpOn = id => p.ttwOn && tparts[id] !== false;
   let ttw;
-  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, 1, '', sysRow({ n: 1, ctl: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not installed')}${btn('Install…', { k: 'primary', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
+  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, 1, '', sysRow({ n: 1, ctl: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not installed')}${btn('Install…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
   else {
     const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Disabled</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
     const lockRow = (n, name, file) => sysRow({ n, ctl: lockCtl, name, dim: !p.ttwOn, end: '', ver: file });
@@ -2245,13 +2246,7 @@ PAGES.system = () => {
     return `<div class="mrow ${o ? 'open' : ''}">${listRow({ icon: ic(c.icon, 20), name: c.n, sub: esc(c.role), cols: [`<span class="ver">${upd ? `${cur} → ${c.nw}` : eng ? engShown(cur) : isDev() ? tbShown(tbNow()) : cur}</span>`], cw: '170px', aw: '260px', action: act, chevron: true, open: o, cls: 'click', attrs: `role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}"` })}
     ${o ? `<div class="mdet" style="display:block;padding-left:48px">${eng ? '' : '<div class="muted" style="margin:4px 0">What’s new</div>'}${vlist(c)}</div>` : ''}</div>`;
   }).join('');
-  const eo = U.secs.engines;
-  /* The engine and the LOOT rules are read when System opens. A read that could not happen says why, offers Try again,
-     and leaves out the builds it could not list. */
-  const partsErr = S.g.scen.engine ? 'The engine could not be read.' : '';
-  const eng = partsErr ? '' : `<div class="sec">${sech('Engine builds', `${S.g.builds.length}`, { fold: eo, click: ['sec', 'engines'], plain: 'Engine builds' })}${eo ? `<div class="rows">${S.g.builds.map(v => `<div class="r">${ic('bolt', 18)}<span class="nm">Engine <span class="mono">${v}</span></span><span class="end">${v === S.g.engine ? tag('In use', 'ok') : btn('Use this build…', { k: 'sec', cls: 'sm', act: 'useBuild', arg: v }) + btn('Remove…', { k: 'ghost', cls: 'sm', act: 'removeBuild', arg: v })}</span></div>`).join('')}</div><p class="muted" style="margin:8px 6px 2px">Older builds stay so you can go back if a new one misbehaves.</p>` : ''}</div>`;
-  const mlH = `<div class="sec">${sech('LOOT sorting rules', `<span class="muted">${ml ? 'Updating…' : partsErr ? 'Not read' : `Updated ${ago(S.g.mlAt)}`}</span>`)}<div class="rows"><div class="r"><span class="nm">LOOT’s community rules for sorting plugins</span><span class="sub">${partsErr ? esc(partsErr) : S.g.mlNew ? plural(S.g.mlNew, 'new message') : 'Used by Sort on Load order'}</span><span class="end">${ml ? `<div style="width:140px">${pbar(ml.p)}</div>` : partsErr ? btn('Try again', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'partsRead', arg: '' }) : btn('Update LOOT rules', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'mlUpdate', arg: '' })}</span></div></div></div>`;
-  return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and engine')}<div class="rows">${rowsH}</div></div>` + eng + mlH);
+  return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and engine')}<div class="rows">${rowsH}</div></div>`);
 };
 
 /* ---------- Doctor ---------- */
@@ -3108,7 +3103,7 @@ function nxSettings() {
   if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
   if (!has || NX.replacing) {
     const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
-    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
+    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px 6px -10px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
   }
   const left = n.left ? `${n.left.h} requests left this hour` : '';
   const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
@@ -3143,7 +3138,7 @@ function nxPlanActions(L, c, mine, need) {
   /* shown while mods are missing, never dismissed: without a Premium key it is disabled and the notice says why */
   const k = nxMissing(L, c).length;
   if (!k) return '';
-  const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
+  const label = k === 1 ? 'Download 1 from Nexus' : `Download ${k} from Nexus`;
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads manually.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
 }
@@ -4833,7 +4828,7 @@ document.addEventListener('keydown', ev => { if (ev.key === ' ' && ev.target.mat
 function ovExtra(L, p, c, x, handN) {
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
   const nxt = x.canGo ? [`Install ${plural(x.ready, 'mod')}`, 'dl', 'mlInstall', 'rd'] : c.missing - handN > 0 ? [`Download ${plural(c.missing - handN, 'mod')}`, 'dl', 'mlTab', 'dl'] : handN ? [`${handN} need manual action`, 'hand', 'mlTab', 'hand'] : null;
-  const next = `<div class="card ovn"><span class="muted" style="display:inline-flex">${ic('play', 18)}</span><div class="ovt"><b>Next step</b><span class="muted">${nxt ? esc(nxt[0]) : 'Nothing left to do'}</span></div>${nxt ? btn(nxt[2] === 'mlInstall' ? 'Install' : 'Open', { k: 'primary', cls: 'sm', icon: nxt[1], act: nxt[2], arg: nxt[2] === 'mlInstall' ? '' : nxt[3] }) : ''}</div>`;
+  const next = `<div class="card ovn"><span class="muted" style="display:inline-flex">${ic('play', 18)}</span><div class="ovt"><b>Next step</b><span class="muted">${nxt ? esc(nxt[0]) : 'Nothing left to do'}</span></div>${nxt ? btn(nxt[2] === 'mlInstall' ? 'Install' : 'Open', { k: 'sec', cls: 'sm', icon: nxt[1], act: nxt[2], arg: nxt[2] === 'mlInstall' ? '' : nxt[3] }) : ''}</div>`;
   const grid = `<div class="card" style="padding:8px 12px"><div class="gh2" style="padding:0 0 4px">Groups</div><div class="dlist">${groups.map(g => { const gm = L.mods.filter(m => (m.g || '') === g.id), tl = Math.max(1, gm.length), n = k => gm.filter(m => c.st.get(m.id) === k).length, ok = n('present'), rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length; return `<div class="drow ovg"><span class="nm">${esc(g.title)}</span>${segbar([['ok', ok, 'Installed'], ['ready', rd, 'Not installed'], ['fail', n('failed'), 'Failed']], tl)}<span class="muted" style="text-align:left">${ok} of ${gm.length} installed</span></div>`; }).join('')}</div></div>`;
   const r = mlRun(), last = r && r.list === L.id ? r : null;
   const lastLine = `<div class="card ovn"><span class="muted" style="display:inline-flex">${ic('term', 18)}</span><div class="ovt"><b>Last run</b><span class="muted">${last ? (last.state === 'done' ? `Finished · ${Object.values(last.done || {}).filter(v => v === 'ok').length} installed` : 'Running') : 'No run yet'}</span></div>${btn('Run log', { k: 'ghost', cls: 'sm', act: 'mlTab', arg: 'log' })}</div>`;
