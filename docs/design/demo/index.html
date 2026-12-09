@@ -393,6 +393,7 @@ div.sec>.sech:last-child{margin-bottom:0}
 .scen{max-height:640px;overflow:auto}
 .empty.over{border-color:var(--accent);color:var(--text)}
 .dlg .rows>*{flex:none}
+.r.hand .chip{display:inline-block;background:var(--sunk);border-radius:4px;padding:2px 6px}
 </style>
 </head>
 <body>
@@ -2204,6 +2205,7 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + (typeof nxStatus === 'function' ? nxStatus(L, x.c) : '') + x.hand + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
+/* A hand entry that points at a Nexus mod page and names its file is a Nexus file: the Toolbox finds it by name, so it is not here. */
 /* every manual action still needed, in one place: why it is manual, the page, the exact file, the steps, and where it stands */
 function mlHandStatus(L, m, st) {
   if (st === 'present' || UM.hand[L.id + ':' + m.id]) return 'done';
@@ -2217,7 +2219,8 @@ function mlHandSection(L, c) {
     const why = m.url ? `${(m.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || 'This site'} cannot be downloaded by the Toolbox.` : 'The list names no page to download it from.';
     const status = s === 'done' ? stt('ok', 'Done') : s === 'found' ? tag('Found in Downloads', 'acc', 'archive') : stt('run', 'Waiting');
     const acts = (m.url ? btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }) : '') + (needs && s !== 'done' ? btn('Mark done', { k: 'sec', cls: 'sm', icon: 'check', act: 'mlHandDone', arg: m.id }) : '') + (UM.hand[k] ? btn('Not done', { k: 'ghost', cls: 'sm', act: 'mlHandUndo', arg: m.id }) : '');
-    return `<div class="r" style="min-height:52px;align-items:flex-start"><div style="min-width:0;flex:1"><div class="nm">${esc(m.name)}</div><div class="sub">${esc(why)}${m.file ? ` File: <span class="mono">${esc(m.file)}</span>.` : ''}</div>${m.how ? `<div class="sub">${esc(m.how)}</div>` : ''}</div><span class="end">${status}${acts}</span></div>`;
+    const steps = (m.how || '').split(/(?<=[.\n])\s+/).map(x => x.trim()).filter(Boolean);
+    return `<div class="r hand" style="min-height:52px;align-items:center"><div style="min-width:0;flex:1"><div class="nm">${esc(m.name)}</div><div class="sub" style="color:var(--text)">${esc(why)}</div>${m.file ? `<div style="margin:4px 0"><span class="mono chip">${esc(m.file)}</span></div>` : ''}${steps.length ? `<ol class="steps" style="margin:6px 0 0 18px;padding:0;color:var(--text)">${steps.map(x => `<li style="margin:2px 0">${esc(x)}</li>`).join('')}</ol>` : ''}</div><span class="end" style="align-items:center">${status}${acts}</span></div>`;
   }).join('');
   const left = ms.filter(m => mlHandStatus(L, m, c.st.get(m.id)) !== 'done').length;
   return `<div class="sec" data-key="mlhand"><div class="sech"><span class="t" style="text-transform:uppercase">Still to do by hand</span><span class="r8">${left} of ${ms.length} left</span></div><div class="rows">${rows}</div></div>`;
