@@ -1542,6 +1542,8 @@ enum Pics {
     FailAtNovac,
     /// Takes a picture of Goodsprings at once, then waits for the latch (or Cancel) with the run going.
     OneThenHold(Arc<AtomicBool>),
+    /// Takes a picture for each step the counter has made (the first places, in order), and ends when it passes 99.
+    Steps(Arc<std::sync::atomic::AtomicUsize>),
 }
 
 impl raul_ui_service::pictures::PictureRunner for Pics {
@@ -1573,6 +1575,28 @@ impl raul_ui_service::pictures::PictureRunner for Pics {
                     folder: request.out.join("profile").join("pictures"),
                     taken: 1,
                 });
+            }
+            Pics::Steps(count) => {
+                let names = ["goodsprings", "novac", "strip-skyline-from-south"];
+                let folder = request.out.join("profile").join("pictures");
+                let mut written = 0;
+                loop {
+                    let want = count.load(Ordering::SeqCst);
+                    if want > 99 {
+                        return Ok(raul_cli::scene::PicturesEnd::Done {
+                            folder,
+                            taken: written,
+                        });
+                    }
+                    if stop() {
+                        return Ok(raul_cli::scene::PicturesEnd::Stopped);
+                    }
+                    while written < want.min(names.len()) {
+                        write_png(&folder, names[written], 90);
+                        written += 1;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
             }
             Pics::FailAtNovac => {
                 let variant = request.out.join("profile");
@@ -2877,5 +2901,63 @@ fn the_holder_does_not_grow_frame_after_frame_and_the_page_does_not_scroll_when_
             seen[2].size(),
             "scrolled, picture: {with_picture}"
         );
+    }
+}
+
+/// The elapsed time the running card shows (its "m:ss" label), if there is one.
+fn elapsed_shown(h: &Harness<'static, App>) -> Option<u64> {
+    let found: Vec<_> = h.query_all_by_label_contains(":").collect();
+    found.iter().find_map(|n| {
+        let node = n.accesskit_node();
+        let label = node.label().or_else(|| node.value())?;
+        let (m, s) = label.split_once(':')?;
+        if !(m.chars().all(|c| c.is_ascii_digit())
+            && !m.is_empty()
+            && s.len() == 2
+            && s.chars().all(|c| c.is_ascii_digit()))
+        {
+            return None;
+        }
+        Some(m.parse::<u64>().ok()? * 60 + s.parse::<u64>().ok()?)
+    })
+}
+
+#[test]
+fn the_elapsed_time_of_a_picture_run_counts_from_its_start_and_never_goes_down() {
+    let f = Fixture::new();
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut h = f.pictures_app(Pics::Steps(Arc::clone(&count)));
+    h.get_by_label("Take pictures").click();
+    let mut seen: Vec<u64> = Vec::new();
+    // The run goes through its phases: the game starting, then a picture, then more, each frame a quarter second on.
+    for frame in 0..90 {
+        if frame == 20 || frame == 45 || frame == 70 {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(15));
+        if let Some(secs) = elapsed_shown(&h) {
+            seen.push(secs);
+        }
+    }
+    assert!(seen.len() > 60, "the card shows its elapsed time: {seen:?}");
+    assert!(
+        seen.windows(2).all(|w| w[0] <= w[1]),
+        "the elapsed time never goes down: {seen:?}"
+    );
+    assert!(
+        *seen.last().unwrap() >= 10,
+        "it counts the whole run, not the last phase: {seen:?}"
+    );
+    count.store(100, Ordering::SeqCst);
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("The game is taking pictures").is_none()
+            && h.query_by_label("Taking pictures: Novac (2 of 4)")
+                .is_none()
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
