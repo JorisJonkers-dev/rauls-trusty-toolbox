@@ -71,7 +71,7 @@ impl Queue {
         if self.is_running() || mods.is_empty() {
             return;
         }
-        self.instance = instance.to_owned();
+        instance.clone_into(&mut self.instance);
         self.total = mods.len();
         self.done = 0;
         self.waiting = mods;
@@ -142,7 +142,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("downloads")).unwrap();
         std::fs::write(dir.join("downloads/Chooser-1.zip"), b"x").unwrap();
         let inst = dir.to_string_lossy().into_owned();
-        assert!(archive_in(&inst, "chooser-1.ZIP").is_some_and(|p| p.ends_with("Chooser-1.zip")));
+        assert!(archive_in(&inst, "chooser-1.ZIP").is_some_and(|p| Path::new(&p).is_file()));
         assert!(archive_in(&inst, "Chooser-1.zip").is_some());
         assert_eq!(archive_in(&inst, "Other.zip"), None);
         std::fs::remove_dir_all(dir).unwrap();

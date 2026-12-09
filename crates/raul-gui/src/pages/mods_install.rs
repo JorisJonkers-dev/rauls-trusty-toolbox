@@ -305,7 +305,13 @@ impl Panel {
 
     /// Opens the dialog for `archive`, skipping the choice of archive: its install options show at once, and the Mod is
     /// installed as `name` into the profile on screen. `note` is a line above the title (where in a queue this is).
-    pub fn open_archive(&mut self, instance: &str, archive: &str, name: &str, note: Option<String>) {
+    pub fn open_archive(
+        &mut self,
+        instance: &str,
+        archive: &str,
+        name: &str,
+        note: Option<String>,
+    ) {
         self.state.open(Vec::new());
         self.state.pick(archive);
         self.instance = Some(instance.to_owned());

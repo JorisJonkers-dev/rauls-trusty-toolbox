@@ -6308,10 +6308,15 @@ mod tests {
         );
         assert!(h.query_by_label(ML_WAITING_ANSWERS).is_some());
         let install = h.get_by_label(choices::INSTALL_ASKS);
-        assert!(!install.accesskit_node().is_disabled(), "the row Install is enabled");
+        assert!(
+            !install.accesskit_node().is_disabled(),
+            "the row Install is enabled"
+        );
         assert!(h.query_by_label(choices::CHOOSE).is_some());
         assert!(
-            !h.get_by_label(ML_INSTALL_ONE).accesskit_node().is_disabled(),
+            !h.get_by_label(ML_INSTALL_ONE)
+                .accesskit_node()
+                .is_disabled(),
             "the bulk Install counts the mod that asks"
         );
     }
@@ -6325,12 +6330,27 @@ mod tests {
             .without_run_log();
         let base = root.path().join("base");
         BaseBuilder::steam().write(&base);
-        write_file(&base, "Data/FalloutNV.esm", &PluginBuilder::master().build());
+        write_file(
+            &base,
+            "Data/FalloutNV.esm",
+            &PluginBuilder::master().build(),
+        );
         let instance = root.path().join("instance");
         let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
         for args in [
-            vec!["init".to_owned(), "--base".into(), s(&base), "--instance".into(), s(&instance)],
-            vec!["profile".to_owned(), "create".into(), "--instance".into(), s(&instance)],
+            vec![
+                "init".to_owned(),
+                "--base".into(),
+                s(&base),
+                "--instance".into(),
+                s(&instance),
+            ],
+            vec![
+                "profile".to_owned(),
+                "create".into(),
+                "--instance".into(),
+                s(&instance),
+            ],
         ] {
             let out = raul_ui_service::InProcessExec::with_context(context.clone())
                 .run(&args)
@@ -6360,7 +6380,6 @@ mod tests {
 
     #[test]
     fn install_on_a_mod_that_asks_opens_its_install_options_in_the_dialog() {
-        use raul_ui_service::Exec as _;
         let (_root, instance) = instance_with_fomod("Alpha-Fix-1.2.ZIP");
         let mut fixture = fixtures()
             .into_iter()
@@ -6397,8 +6416,15 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(shown, "the install options of the archive show");
-        assert!(h.query_by_label_contains("Alpha Fix · install options").is_some(), "named as the collection names it");
-        assert!(h.query_by_label(choices::CHOICES_ONE).is_some(), "the queue says how many wait");
+        assert!(
+            h.query_by_label_contains("Alpha Fix · install options")
+                .is_some(),
+            "named as the collection names it"
+        );
+        assert!(
+            h.query_by_label(choices::CHOICES_ONE).is_some(),
+            "the queue says how many wait"
+        );
         assert!(h.query_by_label("Fancy").is_some());
         assert!(h.query_by_label("Plain").is_some());
     }
