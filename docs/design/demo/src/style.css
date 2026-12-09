@@ -888,3 +888,7 @@ body{line-height:1.35}
 .infoc,.banner.info .bi,.mscroll .banner.info .bi{color:var(--muted)!important}
 .tag.info,.stt.info{background:var(--raise2);color:var(--muted)}
 .stt.info .d,.stt.info i{background:var(--muted)}
+/* no blue anywhere: the info token is a neutral grey */
+:root,[data-theme]{--info:#A3ADB8}
+.bdg.upd,.bdg.info{background:var(--accent)!important;color:var(--on-accent)!important}
+.farhero .btn.manage{margin-left:-10px}

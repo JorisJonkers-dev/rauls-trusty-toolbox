@@ -178,3 +178,10 @@ Buttons in one column of a list always have the same width and the same left x: 
 ## One entry point per action per page
 
 Each action has one entry point on a page, and the in-context one wins over a toolbar button: "New group" is the row at the end of the group list, "Add a collection" is the row at the end of the collection list. A toolbar or tab-bar button repeats nothing that a row already offers.
+
+## The profile switcher
+
+- The profile switcher is the first control in the sidebar, above Play's page list: an initial tile, the profile name in bold, and a second line with the current version and whether it is tested. One control owns profile choice; no other page repeats it.
+- Its menu lists the profiles with their status, then "New profile…", Duplicate, Rename and Delete.
+- Pages that belong to one profile (Installed, Collections, Versions, Load order, LOD, Benchmarks, Stability, Side by side) show the profile name quietly in the footer next to the status, as "Profile · <name>". Pages that do not belong to a profile (System, Doctor, Settings) do not.
+- Status colours: info is neutral grey; teal marks "update available" and the selected state. Blue is not used.
