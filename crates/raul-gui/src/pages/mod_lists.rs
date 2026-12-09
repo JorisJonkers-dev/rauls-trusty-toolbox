@@ -305,6 +305,15 @@ const WAIT_MINUTES: u32 = 30;
 const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
 /// The height of the download's status slot: the progress card of the widget, and room around it.
 const STATUS_HEIGHT: f32 = 112.0;
+
+/// The steps a list's note for a hand entry says, one for each sentence, for a numbered list.
+fn hand_steps(how: &str) -> Vec<String> {
+    how.split_inclusive(['.', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 /// Seconds before a key status that could not be read is read again.
 const KEY_AGAIN: f64 = 30.0;
 /// What is seen of the download folders: each folder that is there, and the size and time of change of each archive in
@@ -1631,32 +1640,56 @@ impl ModLists {
                         .as_deref()
                         .is_some_and(|h| h.to_lowercase().contains("installer"));
                 widgets::row_frame(ui, false, |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(&row.item.name).strong());
-                            let why = match row.page.as_deref().and_then(model::site_of) {
-                                Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
-                                None => ML_HAND_WHY_NONE.to_owned(),
-                            };
-                            let file = row
-                                .item
-                                .file
-                                .as_deref()
-                                .map(|f| ML_HAND_FILE.replace("{file}", f));
-                            let line = [Some(why), file].into_iter().flatten().collect::<Vec<_>>();
-                            ui.label(RichText::new(line.join(" ")).color(t.muted.color()));
-                            if let Some(how) = &row.item.how {
-                                ui.label(RichText::new(how).color(t.muted.color()));
+                    let full = ui.available_width();
+                    // The words on the left, as a block; the status and the buttons on the right, centred on the row.
+                    let words = ui.scope(|ui| {
+                        ui.set_max_width((full - 330.0).max(200.0));
+                        ui.label(RichText::new(&row.item.name).strong());
+                        let why = match row.page.as_deref().and_then(model::site_of) {
+                            Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
+                            None => ML_HAND_WHY_NONE.to_owned(),
+                        };
+                        ui.label(RichText::new(why).color(t.text.color()));
+                        if let Some(file) = row.item.file.as_deref() {
+                            egui::Frame::new()
+                                .fill(t.sunk.color())
+                                .corner_radius(4.0)
+                                .inner_margin(egui::Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.add(egui::Label::new(RichText::new(file).monospace()).wrap());
+                                });
+                        }
+                        if let Some(how) = &row.item.how {
+                            ui.add_space(4.0);
+                            for (n, step) in hand_steps(how).iter().enumerate() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!("{}. {step}", n + 1))
+                                            .color(t.text.color()),
+                                    )
+                                    .wrap(),
+                                );
                             }
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        }
+                    });
+                    let rect = words.response.rect;
+                    let right = ui.max_rect().right();
+                    let cell = egui::Rect::from_min_max(
+                        egui::pos2(right - 320.0, rect.top()),
+                        egui::pos2(right, rect.bottom()),
+                    );
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(cell)
+                            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                        |ui| {
                             if done {
                                 if widgets::small_button(ui, ButtonKind::Ghost, ML_NOT_DONE)
                                     .clicked()
                                 {
                                     mark = Some((row.item.id.clone(), false));
                                 }
-                                widgets::status_text(ui, Tone::Ok, ML_HAND_DONE);
+                                widgets::tag(ui, Tone::Ok, ML_HAND_DONE);
                             } else {
                                 if needs_action
                                     && widgets::small_button(
@@ -1669,9 +1702,9 @@ impl ModLists {
                                     mark = Some((row.item.id.clone(), true));
                                 }
                                 if row.row == Row::Ready && !needs_action {
-                                    widgets::status_text(ui, Tone::Accent, ML_HAND_FOUND);
+                                    widgets::tag(ui, Tone::Accent, ML_HAND_FOUND);
                                 } else {
-                                    widgets::status_text(ui, Tone::Warn, ML_HAND_WAITING);
+                                    widgets::tag(ui, Tone::Warn, ML_HAND_WAITING);
                                 }
                             }
                             if row.page.is_some()
@@ -1685,8 +1718,8 @@ impl ModLists {
                             {
                                 open = Some(row.clone());
                             }
-                        });
-                    });
+                        },
+                    );
                 });
             }
         });
@@ -5723,6 +5756,30 @@ mod tests {
         assert!(
             alpha.top() < hand.top(),
             "rows {alpha:?} under by-hand {hand:?}"
+        );
+    }
+
+    #[test]
+    fn a_by_hand_row_keeps_its_status_and_buttons_on_one_centre_line_with_numbered_steps() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        settle(&mut h);
+        let status = h.get_by_label(ML_HAND_WAITING).rect();
+        let mark = h.get_by_label(ML_MARK_DONE).rect();
+        assert!(
+            (status.center().y - mark.center().y).abs() <= 1.0,
+            "status {status:?} and button {mark:?} are not on one centre line"
+        );
+        assert!(
+            h.query_by_label_contains("1. ").is_some(),
+            "the steps are a numbered list"
         );
     }
 

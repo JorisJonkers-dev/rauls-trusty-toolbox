@@ -117,6 +117,25 @@ fn ask_of(list: &ModList, id: &str) -> Option<Ask> {
             size: *size,
             md5: md5.clone(),
         }),
+        // A hand entry that points at a Nexus Mod page and names its file is a Nexus file: the API finds it by name.
+        Source::Manual {
+            url: Some(url),
+            file_name: Some(file_name),
+            ..
+        } => {
+            let (game, mod_id) = plan::nexus_mod_of_url(url)?;
+            Some(Ask {
+                game,
+                mod_id,
+                name: entry.name.clone(),
+                file_id: None,
+                file_name: Some(file_name.clone()),
+                version: entry.version.clone(),
+                uploaded: None,
+                size: None,
+                md5: None,
+            })
+        }
         _ => None,
     }
 }

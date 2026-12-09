@@ -222,3 +222,20 @@ fn a_mod_that_is_present_or_off_needs_nothing() {
             .all(|i| i.acquire.is_none())
     );
 }
+
+#[test]
+fn a_nexus_mod_page_gives_its_game_and_id() {
+    use raul_modlist::plan::nexus_mod_of_url;
+    assert_eq!(
+        nexus_mod_of_url("https://www.nexusmods.com/newvegas/mods/43135?tab=files"),
+        Some(("newvegas".to_owned(), 43135))
+    );
+    assert_eq!(
+        nexus_mod_of_url("https://example.org/newvegas/mods/1"),
+        None
+    );
+    assert_eq!(
+        nexus_mod_of_url("https://www.nexusmods.com/newvegas/users/1"),
+        None
+    );
+}
