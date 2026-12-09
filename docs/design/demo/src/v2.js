@@ -211,3 +211,32 @@ function choicesV2(L, p) {
   const detail = `<div class="chd"><div class="bar"><b style="font-size:1.05rem">${esc(m.n)}</b>${tag(chState(m)[3], chState(m)[0] === 'custom' ? 'warn' : chState(m)[0] === 'asks' ? 'info' : 'ok')}</div>${steps}${groups}</div>`;
   return `<div class="chwrap">${master}${detail}</div>`;
 }
+
+/* LOD: Build / Settings / Plugins / History. Every section is a tab; nothing lives in a menu. */
+function farTabs2(html) {
+  U.secs.lodAdv = true;
+  const { ph, rest } = parts2(html), p = P(), build = rest.filter(k => !k.classList.contains('sec'));
+  const f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
+  const Q = Object.entries(QUAL), cap = x => x[0].toUpperCase() + x.slice(1);
+  const row = (l, h, c) => `<div class="grow" style="min-height:44px"><span class="gl">${l}<span class="muted" style="display:block;font-size:.85rem">${h}</span></span><span class="gc">${c}</span></div>`;
+  const settings = `<div class="gh2" style="padding-top:0"><b>Quality</b></div>` +
+    row('Preset', QUAL[p.far.q][3], hsel('lod:q', Q.map(x => x[1][0]), p.far.fine ? 'Custom' : QUAL[p.far.q][0], x => { const k = Q.find(y => y[1][0] === x); if (k) A.farQ(k[0]); }, 'LOD quality')) +
+    `<div class="gh2"><b>Fine-tune</b></div>` +
+    row('Texture size', 'Bigger looks sharper and uses more video memory.', hsel('lod:tex', ['256', '512', '1024'], String(f.tex), x => A.fine('tex:' + x), 'Texture size')) +
+    row('Distance', `How far LOD reaches · ${['', 'Near', 'Short', 'Normal', 'Far', 'Very far'][f.dist]}`, `<input type="range" class="rng" min="1" max="5" step="1" value="${f.dist}" data-val="${f.dist}" data-in="fineDist" data-k="fineDist" aria-label="Distance">`) +
+    row('Tree density', 'Trees and big shrubs in the distance.', hsel('lod:trees', ['sparse', 'normal', 'dense'], f.trees, x => A.fine('trees:' + x), 'Tree density')) +
+    row('Far desert plants', 'Small desert plants in the distance. Costs some frames.', sw(f.plants, 'fine', 'plants:' + (!f.plants), 'Far desert plants')) +
+    `<div class="bar" style="padding-top:12px">${btn('Restore defaults', { k: 'ghost', cls: 'sm', icon: 'undo', act: 'fineReset', arg: '', dis: !lodRestorable(p).length })}${p.far.rp ? btn('Undo restore', { k: 'ghost', cls: 'sm', icon: 'undo', act: 'fineUndo', arg: '' }) : ''}</div>` + lodAdvancedHTML(p);
+  const lo = lodLeftOut(p), inc = p.plugins ? p.plugins.length : 0;
+  const plugins = `<div class="bar"><span class="okc" style="display:inline-flex;gap:6px;align-items:center">${ic('ok', 16)}<b>${Math.max(0, p.mods.filter(m => m.on).length)}</b> mods included</span>${lo.length ? `<span class="warnc" style="display:inline-flex;gap:6px;align-items:center">${ic('warn', 16)}<b>${lo.length}</b> left out</span>` : ''}</div>` + (lo.length ? `<div class="dlist">${lo.map(x => `<div class="drow" style="grid-template-columns:24px minmax(0,1fr) minmax(0,1fr)"><span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x[0])}">${esc(x[0])}</span><span class="muted">needs ${esc(x[1])}, which is not installed</span></div>`).join('')}</div>` : '<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">' + ic('ok', 16) + 'Every plugin is in the build.</div>');
+  const b = p.far.built, hist = b ? `<div class="dlist"><div class="drow" style="grid-template-columns:24px 120px minmax(0,1fr) 90px 90px"><span class="okc" style="display:inline-flex">${ic('ok', 16)}</span><span class="muted">${ago(b.t)}</span><span>${(QUAL[b.q] || ['Custom'])[0]} · ${b.n} mods</span><span class="muted" style="text-align:right">${b.size} GB</span><span>${tag('Current', 'acc')}</span></div></div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('info', 16) + 'No build yet.</div>';
+  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('')], ['s', 'Settings', 0, settings], ['p', 'Plugins', lo.length, plugins], ['h', 'History', b ? 1 : 0, hist]])}</div>`;
+}
+
+/* a sample finished run, shown when the scenario is on, so the Run log can be reviewed populated */
+const sampleRun = (L, c) => { const ids = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => m.id), rd = L.mods.filter(m => c.st.get(m.id) === 'ready').map(m => m.id); const done = {}; rd.slice(0, 6).forEach(id => { done[id] = 'ok'; }); if (rd[6]) done[rd[6]] = 'failed'; return { done, fail: rd[6] ? { [rd[6]]: 'The archive is damaged: checksum does not match' } : {}, t: Date.now() - 3600e3, mins: 3, sample: 1 }; };
+U.rlRun = U.rlRun || 'This run';
+{ const o = runLogV2; runLogV2 = function (L, p, r, c) { if (!r && S.g.scen && S.g.scen.runSample) r = sampleRun(L, c); const h = o(L, p, r, c); if (!r || !r.sample) return h; const pick = hsel('rl:run', ['This run', 'Yesterday 21:40', '2 Dec 19:12'], U.rlRun, x => { U.rlRun = x; render(); }, 'Run'); return h.replace(/<div class="dlist">/, `<div class="bar">${pick}</div><div class="dlist">`); }; }
+
+/* every plain progress bar is the same segmented component (a run that has only one kind of progress is one segment) */
+{ const o = pbar; pbar = (p, cls = '') => /ind|warn|err|seg/.test(cls) ? o(p, cls) : segbar([['ready', Math.max(0.02, p) * 100]], 100); }

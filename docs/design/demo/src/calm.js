@@ -12,7 +12,7 @@ function calmFold(html, keep, key, title) {
 const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
 
 calmPage('system', o => sysTabs(o()));
-calmPage('far', o => farTabs(o()));
+calmPage('far', o => farTabs2(o()));
 calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
 calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
 calmPage('game', () => {
@@ -25,6 +25,7 @@ calmPage('doctor', o => {
   const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun;
   const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'] };
   const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
+  if (S.g.scen && S.g.scen.docSample) { Object.assign(it, { store: { n: 'Toolbox storage', st: 'warn', t: '11 GB free', fix: ['Free up space…', 'nav', 'settings'] }, load: { ...(it.load || {}), n: 'Load order', st: 'fail', t: '1 missing master', fix: ['Open Load order', 'nav', 'load'] }, lod: { ...(it.lod || {}), n: 'LOD', st: 'warn', t: 'Out of date', fix: ['Rebuild LOD', 'farBuild', ''] } }); ['store', 'load', 'lod'].forEach(k => { if (!keys.includes(k)) keys.push(k); }); }
   const bad = keys.filter(k => it[k].st === 'fail' || it[k].st === 'warn');
   const hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
   const look = !ran ? '<div class="empty">Not run yet. Press Run all checks.</div>' : bad.length ? `<div class="dlist">${bad.map(row).join('')}</div>` : '<div class="empty okc">Everything is fine.</div>';

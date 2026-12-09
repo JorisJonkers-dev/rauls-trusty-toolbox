@@ -156,3 +156,7 @@ that was asked for, each with a "Go to" that opens the page and state that shows
 | Versions | The current version first; version actions on hover. |
 | Setup wizard | Flat footer for Back and Next (a flow), not a floating pill. |
 | Collection, Run log | The per-file outcome card first: downloaded, already there, failed, by hand. |
+
+## Tabs and the "⋯" menu
+
+When a page has tabs, every section is a tab. Settings, plugins and history are tabs, never content hidden behind a menu or a disclosure. The "⋯" menu holds only rare one-off actions (Export, Reset, Undo), never content or settings. A page with a single mode has no tab bar. Applied in the demo: Collections, Benchmarks, Stability, LOD, System, Doctor, Settings, and the installer choices of a collection.

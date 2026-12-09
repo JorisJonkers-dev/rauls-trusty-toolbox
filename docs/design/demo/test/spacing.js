@@ -43,7 +43,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok(await pg.evaluate(() => { const hs = [...document.querySelectorAll('.sec.grp.calm .gh')]; if (hs.length < 2) return true; const xs = hs.map(h => [...h.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')); return new Set(xs).size === 1; }), 'collection group headers: every column at the same x');
   /* the tab bar stays above scrolled content */
   await pg.evaluate(() => { const m = document.querySelector('.mscroll'); m.scrollTop = 600; }); await pg.waitForTimeout(200);
-  ok(await pg.evaluate(() => { const tb = document.querySelector('.utabs'), r = tb.getBoundingClientRect(), mx = document.elementFromPoint(r.left + r.width / 2 + 300, r.top + r.height / 2); return !!mx && !!mx.closest('.utabs'); }), 'collection: scrolled content never covers the tab bar');
+  ok(await pg.evaluate(() => { const tb = document.querySelector('.utabs'), r = tb.getBoundingClientRect(); for (let i = 1; i < 40; i++) for (const dy of [.2, .5, .8]) { const e = document.elementFromPoint(r.left + r.width * i / 40, r.top + r.height * dy); if (!e || !e.closest('.utabs')) return false; } return true; }), 'collection: scrolled content never covers any part of the tab bar');
   /* hybrid choice control */
   await pg.evaluate(() => { U.gcat = 'Display'; nav('game'); }); await pg.waitForTimeout(250);
   const hs = '.hsel[data-hsel="gs:win"]', val = () => pg.evaluate(s => [document.querySelector(s + ' b').textContent, !!document.querySelector('.hlist')], hs);
