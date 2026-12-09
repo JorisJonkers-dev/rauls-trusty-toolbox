@@ -14,9 +14,8 @@ use super::home::Mark;
 use super::mods_test::{
     BUSY_REASON, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED,
     INTERRUPTED, INTERRUPTED_WHY, NO_INSTANCE_HOVER, PASSED, REASON_UNKNOWN, RUN_STABILITY,
-    SHOW_IN_LOG, STABILITY, STABILITY_HOVER, STARTED, STOPPED_IN,
-    STOPPING_TEST, TESTING_NOW, TEXTS, card_header, count, now_secs, refused_reason,
-    running_section,
+    SHOW_IN_LOG, STABILITY, STABILITY_HOVER, STARTED, STOPPED_IN, STOPPING_TEST, TESTING_NOW,
+    TEXTS, card_header, count, now_secs, refused_reason, running_section,
 };
 use super::mods_test::{EXPORT_DONE, EXPORT_FAILED, EXPORT_FILE, EXPORT_LOG_TITLE};
 use super::{Page, PageCx, StabilityPass, Task};

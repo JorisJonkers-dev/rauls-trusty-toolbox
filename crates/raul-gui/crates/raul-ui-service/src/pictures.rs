@@ -151,6 +151,36 @@ fn any_picture(out: &Path) -> bool {
         .any(|variant| !png_places(&variant.path().join("pictures")).is_empty())
 }
 
+/// The places the pictures are taken of, in the order the engine visits them: the names in the built-in place file.
+pub fn picture_places() -> Vec<String> {
+    raul_cli::scene::BUILT_IN_PLACES
+        .iter()
+        .find(|(name, _)| *name == raul_cli::scene::PICTURE_PLACES)
+        .map_or_else(Vec::new, |(_, text)| place_names(text))
+}
+
+/// The `name = "..."` of each `[[place]]` of a place file's text.
+fn place_names(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("name = \""))
+        .filter_map(|l| l.split('"').next())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The places of the run writing to `out` that have a picture so far, sorted: the pictures show how far a run has got.
+pub fn taken_places(out: &Path) -> Vec<String> {
+    let mut all: Vec<String> = std::fs::read_dir(out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flat_map(|variant| png_places(&variant.path().join("pictures")))
+        .collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// The names of the PNGs in `folder`, unsorted.
 fn png_places(folder: &Path) -> Vec<String> {
     std::fs::read_dir(folder)
@@ -604,6 +634,24 @@ mod tests {
             std::fs::create_dir_all(request.out.join("profile")).unwrap();
             Err("no game".to_owned())
         }
+    }
+
+    #[test]
+    fn the_places_of_a_run_are_the_built_in_ones_and_the_pictures_show_how_far_it_got() {
+        assert_eq!(
+            picture_places(),
+            [
+                "goodsprings",
+                "novac",
+                "strip-skyline-from-south",
+                "hoover-dam-from-the-south"
+            ]
+        );
+        let dir = nvmod_testkit::TempDir::new("pictures-progress");
+        assert!(taken_places(&dir.path().join("none")).is_empty());
+        png(&dir.path().join("profile/pictures"), "novac");
+        png(&dir.path().join("profile/pictures"), "goodsprings");
+        assert_eq!(taken_places(dir.path()), ["goodsprings", "novac"]);
     }
 
     #[test]
