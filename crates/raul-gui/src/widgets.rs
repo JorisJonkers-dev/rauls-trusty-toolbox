@@ -1215,7 +1215,7 @@ fn segment_rects(
     let Some(shares) = counts.shares() else {
         return Vec::new();
     };
-    let tones = [Tone::Err, Tone::Warn, Tone::Accent];
+    let tones = [Tone::Err, Tone::Info, Tone::Accent];
     let mut left = track.left();
     let mut parts = Vec::new();
     for (share, tone) in shares.into_iter().zip(tones) {
@@ -1260,7 +1260,7 @@ pub fn progress_segmented(
     for (i, (part, tone)) in parts.into_iter().enumerate() {
         let colour = match tone {
             Tone::Err => t.err,
-            Tone::Warn => t.warn,
+            Tone::Info => t.info,
             _ => t.accent,
         };
         let r = sizes::PROGRESS_RADIUS;
@@ -1388,7 +1388,7 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
         if let Some(counts) = &p.counts {
             for (n, word, colour) in [
                 (counts.failed, "failed", t.err),
-                (counts.skipped, "skipped", t.warn),
+                (counts.skipped, "already there", t.info),
             ] {
                 if n > 0 {
                     let gap = if middle.text.is_empty() { 0.0 } else { 8.0 };
@@ -1410,8 +1410,10 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
                 },
             );
         }
+        // With nothing left to do there is nothing to estimate.
         let words = match p.left {
             Left::Over => "over".to_owned(),
+            Left::Estimating if p.fraction.is_some_and(|f| f >= 1.0) => String::new(),
             other => other.words(),
         };
         put(
@@ -1453,7 +1455,7 @@ pub fn job_progress_timed(
 }
 
 /// [`job_progress_timed`] for a run that counts its items: the bar fills from the left with the failed items (`err`),
-/// then the skipped (`warn`), then the done (`accent`), each in proportion to the total, and the row under the bar
+/// then the files already there (`info`), then the done (`accent`), each in proportion to the total, and the row under the bar
 /// names the failed and skipped counts that are not zero. Without `counts` it is the plain bar.
 pub fn job_progress_timed_counted(
     ui: &mut egui::Ui,
@@ -2910,7 +2912,7 @@ mod tests {
     }
 
     #[test]
-    fn the_segments_of_a_counted_bar_run_red_orange_blue_each_as_wide_as_its_share() {
+    fn the_segments_of_a_counted_bar_run_red_blue_accent_each_as_wide_as_its_share() {
         let track = egui::Rect::from_min_size(egui::pos2(10.0, 0.0), egui::vec2(400.0, 8.0));
         let counts = raul_ui_model::progress::Counts {
             done: 10,
@@ -2920,7 +2922,7 @@ mod tests {
         };
         let parts = segment_rects(track, &counts);
         let tones: Vec<Tone> = parts.iter().map(|(_, t)| *t).collect();
-        assert_eq!(tones, vec![Tone::Err, Tone::Warn, Tone::Accent]);
+        assert_eq!(tones, vec![Tone::Err, Tone::Info, Tone::Accent]);
         let widths: Vec<f32> = parts.iter().map(|(r, _)| r.width()).collect();
         for (got, want) in widths.iter().zip([60.0, 40.0, 100.0]) {
             assert!((got - want).abs() <= 0.5, "{widths:?}");
@@ -2961,7 +2963,7 @@ mod tests {
         let mut h = job_harness(&shown, &bar);
         h.run();
         assert!(h.query_by_label_contains("failed").is_none());
-        assert!(h.query_by_label_contains("skipped").is_none());
+        assert!(h.query_by_label_contains("already there").is_none());
         let mut p = job(0.5, 30, Left::Seconds(30));
         p.counts = Some(Counts {
             done: 10,
@@ -2973,7 +2975,7 @@ mod tests {
         h.run();
         assert!(h.query_by_label_contains("3 failed").is_some());
         assert!(
-            h.query_by_label_contains("skipped").is_none(),
+            h.query_by_label_contains("already there").is_none(),
             "a zero count is not shown"
         );
         p.counts = Some(Counts {
@@ -2987,7 +2989,7 @@ mod tests {
         let bar = drawn(&bar);
         let both = h.get_by_label_contains("50 %").rect();
         assert!(h.query_by_label_contains("3 failed").is_some());
-        assert!(h.query_by_label_contains("2 skipped").is_some());
+        assert!(h.query_by_label_contains("2 already there").is_some());
         assert!(
             both.top() >= bar.bottom() && (both.center().x - bar.center().x).abs() <= 1.0,
             "the percentage and the counts {both:?} are centred under the bar {bar:?}"
