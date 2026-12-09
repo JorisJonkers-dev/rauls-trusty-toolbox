@@ -32,7 +32,9 @@ use raul_ui_model::pages::mods::{self, in_profile};
 use raul_ui_model::pages::nexus::{self as nexus_status, KeyStatus};
 use raul_ui_model::pages::{Flow, PageId, View};
 use raul_ui_service::Output;
-use raul_ui_service::collection_install::{download_missing, install_missing};
+use raul_ui_service::collection_install::{
+    download_missing, download_one, install_missing, install_one,
+};
 use raul_ui_service::dto::SortReport;
 
 crate::texts!(TEXTS {
@@ -65,7 +67,7 @@ crate::texts!(TEXTS {
     ML_ENABLE_ALL = "Enable all";
     ML_ENABLE_SOME = "Enable {n} of {total}";
     ML_AUTO_ENABLE = "Enable the rest when they arrive";
-    ML_WAITING_FOR = "Waiting for {master}: not enabled yet";
+    ML_WAITING_FOR = "Waiting for {master}";
     ML_SHOW_LOG = "Show log";
     ML_HIDE_LOG = "Hide log";
     ML_COPY_REASON = "Copy reason";
@@ -84,6 +86,11 @@ crate::texts!(TEXTS {
     ML_OPEN_AGAIN = "Open page again";
     ML_WAITING_FOR_FILE = "Watching Downloads…";
     ML_PICKED_UP = "Picked up {file}";
+    ML_REPORT_TITLE = "Downloaded {d} · Already there {t} · Failed {f} · By hand {h}";
+    ML_REPORT_DOWNLOADED = "Downloaded";
+    ML_REPORT_THERE = "Already there";
+    ML_REPORT_FAILED = "Failed";
+    ML_REPORT_HAND = "Left for you";
     ML_FOUND_FILE = "Found the file";
     ML_ANSWER = "Answer…";
     ML_SWITCHED_OFF_WHY = "Disabled: {why}";
@@ -220,6 +227,11 @@ crate::texts!(TEXTS {
     ML_DOWNLOAD_N = "Download {n} mods";
     ML_DOWNLOAD_ONE = "Download 1 mod";
     ML_DOWNLOADING = "Downloading…";
+    ML_DOWNLOAD_ROW = "Download";
+    ML_ROW_DOWNLOADING = "Downloading";
+    ML_ROW_QUEUED = "Queued";
+    ML_INSTALL_ROW = "Install";
+    ML_ROW_INSTALLING = "Installing…";
     ML_CHECKING_BUTTON = "Checking…";
     ML_ADDING = "Adding…";
     ML_EXPORTING = "Exporting…";
@@ -305,6 +317,15 @@ const WAIT_MINUTES: u32 = 30;
 const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
 /// The height of the download's status slot: the progress card of the widget, and room around it.
 const STATUS_HEIGHT: f32 = 112.0;
+
+/// The steps a list's note for a hand entry says, one for each sentence, for a numbered list.
+fn hand_steps(how: &str) -> Vec<String> {
+    how.split_inclusive(['.', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 /// Seconds before a key status that could not be read is read again.
 const KEY_AGAIN: f64 = 30.0;
 /// What is seen of the download folders: each folder that is there, and the size and time of change of each archive in
@@ -329,6 +350,8 @@ enum Job {
     Watch,
     /// `raul mods list`: which of the Mods the Profile has are enabled.
     Mods,
+    /// `raul modlist masters`: the masters the installed plugins name in their headers.
+    Masters,
     /// `raul mods enable|disable`: switches of Mods of the Profile.
     Switch,
     /// `raul modlist nexus --json`: what a collection link holds.
@@ -345,6 +368,10 @@ enum Job {
     Key,
     /// `raul modlist fill --no-install`: the missing files of the list are downloaded, not installed.
     Download,
+    /// `raul modlist fill --no-install --only <mod>`: the one file of a row's own Download.
+    DownloadOne,
+    /// `raul modlist install --only <mod>`: the one downloaded file of a row's own Install.
+    InstallOne,
     /// `raul mods list` while no list is open, for the Add from Nexus dialog; a read that fails says nothing.
     Enabled,
     /// `raul sort`, a proposal only: whether the load order is sorted, for the card of a finished install.
@@ -379,6 +406,19 @@ enum Fetch {
     Stopped { list: String },
     /// It ended; what came of it stays on the page until it is closed.
     Ended { list: String, outcome: FillOutcome },
+}
+
+/// What a download run did for each file, kept for the summary card until it is closed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct RunReport {
+    /// The Mods whose file came in.
+    downloaded: Vec<String>,
+    /// The Mods whose file was there already.
+    there: Vec<String>,
+    /// The files that failed, with why.
+    failed: Vec<(String, String)>,
+    /// The Mods left for a hand download, with why.
+    by_hand: Vec<(String, String)>,
 }
 
 /// The title and the lines of the card that says how a download ended: what was fetched, what failed and why, and
@@ -741,6 +781,10 @@ pub struct ModLists {
     look_round: u64,
     /// Mods found a moment ago, with when.
     found: Vec<(String, f64)>,
+    /// What the last download did for each file, for the summary card.
+    report: Option<RunReport>,
+    /// The files already told of as picked up (file, Mod), so a later look that finds one again stays quiet.
+    told: std::collections::BTreeSet<(String, String)>,
     /// When each file that is waited for started to be waited for, on the shell's clock.
     watch_since: Vec<(String, f64)>,
     /// The download folders as of the last look; `None` asks for a look once they hold steady.
@@ -793,12 +837,26 @@ pub struct ModLists {
     fill_failed: std::collections::BTreeMap<String, String>,
     /// How many of the job's failures the page has taken in.
     failed_seen: usize,
+    /// The mods whose file the run could not choose, with why: what a person has to do by hand.
+    unresolved: std::collections::BTreeMap<String, String>,
+    /// How many of the job's unresolved mods the page has taken in.
+    unresolved_seen: usize,
     /// Whether the person turned off switching on what arrives later.
     keep_off: bool,
     /// The names already asked to be switched on, so each is asked once.
     enabled_asked: std::collections::BTreeSet<String>,
+    /// The plugins of the installed Mods and the masters their headers name.
+    masters: Vec<model::ModPlugins>,
     /// The file whose log is open.
     log_file: Option<String>,
+    /// The rows' own Downloads still to run, as (list, Mod id), one at a time in the order they were asked.
+    one_queue: std::collections::VecDeque<(String, String)>,
+    /// The row download that runs: its Mod id and its job.
+    one_run: Option<(String, JobId)>,
+    /// The row install that runs: its Mod id and its job.
+    inst_run: Option<(String, JobId)>,
+    /// Why the last own Download of a Mod failed, by Mod id, until it is tried again.
+    one_failed: std::collections::BTreeMap<String, String>,
     /// The Mods whose installer asks questions, installed one after another through the install dialog.
     choices: choices::Queue,
     /// The change events the open list follows (ADR-0032): Mods, Plugins and archives changed elsewhere.
@@ -863,6 +921,12 @@ impl ModLists {
                 self.fill_failed.insert(file.clone(), why.clone());
             }
             self.failed_seen = view.failures.len();
+        }
+        if view.unresolved.len() > self.unresolved_seen {
+            for (who, why) in &view.unresolved[self.unresolved_seen..] {
+                self.unresolved.insert(who.clone(), why.clone());
+            }
+            self.unresolved_seen = view.unresolved.len();
         }
         if view.landed.len() <= self.landed_seen {
             return;
@@ -954,6 +1018,11 @@ impl ModLists {
         );
         let mods = in_profile(mods::list_command(&instance), profile.as_deref());
         self.run_read(cx, Job::Mods, &mods);
+        self.run_read(
+            cx,
+            Job::Masters,
+            &model::masters_command(&instance, profile.as_deref()),
+        );
         // The card of a finished install says whether the load order is sorted.
         let installed = match &self.state.run {
             Run::Done {
@@ -993,9 +1062,15 @@ impl ModLists {
     /// would show a state that was never true (a mod back under "To download", then ready), so the rows stay as they
     /// were until the last answer is in.
     fn rebuild_after_reads(&mut self) {
-        let reading = [Job::Plan, Job::Preview, Job::Mods, Job::Enabled]
-            .into_iter()
-            .any(|j| self.pending.has(j));
+        let reading = [
+            Job::Plan,
+            Job::Preview,
+            Job::Mods,
+            Job::Masters,
+            Job::Enabled,
+        ]
+        .into_iter()
+        .any(|j| self.pending.has(j));
         if !reading || self.rows.is_empty() {
             // What the run put in place is in the read plan now (unless the run is still going).
             if !reading && !matches!(self.download, Fetch::Running { .. }) {
@@ -1111,6 +1186,11 @@ impl ModLists {
                     }
                     Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                 },
+                Job::Masters => {
+                    // A header that could not be read leaves the plugins unjudged: nothing waits.
+                    self.masters = read(&result, model::parse_masters).unwrap_or_default();
+                    reread = true;
+                }
                 Job::Enabled => {
                     if let Ok((_, mods)) = read(&result, mods::parse_list) {
                         self.take_enabled(mods);
@@ -1196,12 +1276,134 @@ impl ModLists {
                     cx.shell.nexus_key = Some(key);
                 }
                 Job::Download => self.downloaded(cx, &result),
+                Job::DownloadOne => self.downloaded_one(cx, &result),
+                Job::InstallOne => self.installed_one(cx, &result),
             }
         }
         if reread {
             self.rebuild_after_reads();
         }
         self.start_show(cx);
+        self.pump_one(cx);
+    }
+
+    /// Asks for the own Download of one row: it waits its turn behind the ones asked before it.
+    fn ask_one(&mut self, cx: &mut PageCx<'_>, id: &str) {
+        let Some(list) = self.state.open.clone() else {
+            return;
+        };
+        let known = self.one_run.as_ref().is_some_and(|(m, _)| m == id)
+            || self.one_queue.iter().any(|(l, m)| *l == list && m == id);
+        if !known {
+            self.one_failed.remove(id);
+            self.one_queue.push_back((list, id.to_owned()));
+        }
+        self.pump_one(cx);
+    }
+
+    /// Installs the one Mod of a Ready row from the downloads folder.
+    fn install_row(&mut self, cx: &mut PageCx<'_>, id: &str) {
+        let (Some(list), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
+        else {
+            return;
+        };
+        if self.inst_run.is_some() || self.pending.has(Job::Install) {
+            return;
+        }
+        let command = install_one(
+            &list,
+            &instance,
+            Self::profile(cx).as_deref().unwrap_or(""),
+            id,
+        );
+        self.one_failed.remove(id);
+        match start(cx, &command) {
+            Ok(job) => {
+                self.pending.add(Job::InstallOne, job);
+                self.inst_run = Some((id.to_owned(), job));
+            }
+            Err(e) => {
+                self.one_failed
+                    .insert(id.to_owned(), model::plain_reason(e.what));
+                self.problem = Some((e, command.shown()));
+            }
+        }
+    }
+
+    /// Takes in the end of a row's own Install: the row moves to Installed with the plan and the Profile read again,
+    /// as after any change; a failure says why on the row.
+    fn installed_one(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
+        let Some((id, _)) = self.inst_run.take() else {
+            return;
+        };
+        match read(result, |_| Ok(())) {
+            Ok(()) => {
+                self.one_failed.remove(&id);
+            }
+            Err(why) => {
+                self.one_failed.insert(id, model::plain_reason(&why));
+            }
+        }
+        self.reload(cx);
+    }
+
+    /// Starts the next row download when none runs (and the whole-list download does not).
+    fn pump_one(&mut self, cx: &mut PageCx<'_>) {
+        if self.one_run.is_some() || self.pending.has(Job::Download) {
+            return;
+        }
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        let Some((list, id)) = self.one_queue.pop_front() else {
+            return;
+        };
+        let command = download_one(
+            &list,
+            &instance,
+            Self::profile(cx).as_deref().unwrap_or(""),
+            &id,
+        );
+        match start(cx, &command) {
+            Ok(job) => {
+                self.pending.add(Job::DownloadOne, job);
+                self.one_run = Some((id, job));
+            }
+            Err(e) => {
+                self.one_failed.insert(id, model::plain_reason(e.what));
+                self.problem = Some((e, command.shown()));
+            }
+        }
+    }
+
+    /// Takes in the end of a row's own Download: the reason it failed stays on that row, and the plan is read again.
+    fn downloaded_one(&mut self, cx: &mut PageCx<'_>, result: &Result<Output, String>) {
+        let Some((id, _)) = self.one_run.take() else {
+            return;
+        };
+        let outcome = result
+            .as_ref()
+            .ok()
+            .and_then(|out| model::parse_fill(&out.stdout));
+        let reason = match (read(result, |_| Ok(())), outcome) {
+            (Err(why), None) => Some(why),
+            (_, Some(o)) => o
+                .failed
+                .first()
+                .or_else(|| o.by_hand.first())
+                .map(|(_, why)| why.clone())
+                .or(o.stopped),
+            (Ok(()), None) => None,
+        };
+        match reason {
+            Some(why) => {
+                self.one_failed.insert(id, model::plain_reason(&why));
+            }
+            None => {
+                self.one_failed.remove(&id);
+            }
+        }
+        self.reload(cx);
     }
 
     /// Takes in the end of a download. One that was cancelled is no failure: it stopped.
@@ -1219,6 +1421,28 @@ impl ModLists {
             .as_ref()
             .ok()
             .and_then(|out| model::parse_fill(&out.stdout));
+        if let (Fetch::Running { job, .. }, Some(outcome)) = (&was, &ended) {
+            let view = cx.jobs.table().get(*job);
+            let there: Vec<String> = view.map(|j| j.there.clone()).unwrap_or_default();
+            let mut downloaded: Vec<String> = view.map(|j| j.landed.clone()).unwrap_or_default();
+            downloaded.retain(|n| !there.contains(n));
+            let mut failed: Vec<(String, String)> = outcome.failed.clone();
+            if failed.is_empty() {
+                failed = view.map(|j| j.failures.clone()).unwrap_or_default();
+            }
+            let mut by_hand = outcome.by_hand.clone();
+            for (who, why) in view.map(|j| j.unresolved.clone()).unwrap_or_default() {
+                if !by_hand.iter().any(|(n, _)| *n == who) {
+                    by_hand.push((who, why));
+                }
+            }
+            self.report = Some(RunReport {
+                downloaded,
+                there,
+                failed,
+                by_hand,
+            });
+        }
         if let (Fetch::Running { list, .. }, Some(outcome)) = (&was, ended) {
             self.download = Fetch::Ended {
                 list: list.clone(),
@@ -1380,7 +1604,10 @@ impl ModLists {
         let now = cx.shell.now;
         let mut changed = false;
         for (file, name) in &report.found {
-            cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
+            // Each file is told of once: later looks that find the same file in Downloads say nothing.
+            if self.told.insert((file.clone(), name.clone())) {
+                cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
+            }
             if let Some(m) = self
                 .open_doc()
                 .and_then(|d| d.mods.iter().find(|m| m.name == *name))
@@ -1601,32 +1828,58 @@ impl ModLists {
                         .as_deref()
                         .is_some_and(|h| h.to_lowercase().contains("installer"));
                 widgets::row_frame(ui, false, |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(&row.item.name).strong());
-                            let why = match row.page.as_deref().and_then(model::site_of) {
-                                Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
-                                None => ML_HAND_WHY_NONE.to_owned(),
-                            };
-                            let file = row
-                                .item
-                                .file
-                                .as_deref()
-                                .map(|f| ML_HAND_FILE.replace("{file}", f));
-                            let line = [Some(why), file].into_iter().flatten().collect::<Vec<_>>();
-                            ui.label(RichText::new(line.join(" ")).color(t.muted.color()));
-                            if let Some(how) = &row.item.how {
-                                ui.label(RichText::new(how).color(t.muted.color()));
+                    let full = ui.available_width();
+                    // The words on the left, as a block; the status and the buttons on the right, centred on the row.
+                    let words = ui.scope(|ui| {
+                        ui.set_max_width((full - 330.0).max(200.0));
+                        ui.label(RichText::new(&row.item.name).strong());
+                        let why = match row.page.as_deref().and_then(model::site_of) {
+                            Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
+                            None => ML_HAND_WHY_NONE.to_owned(),
+                        };
+                        ui.label(RichText::new(why).color(t.text.color()));
+                        if let Some(file) = row.item.file.as_deref() {
+                            egui::Frame::new()
+                                .fill(t.sunk.color())
+                                .corner_radius(4.0)
+                                .inner_margin(egui::Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.add(
+                                        egui::Label::new(RichText::new(file).monospace()).wrap(),
+                                    );
+                                });
+                        }
+                        if let Some(how) = &row.item.how {
+                            ui.add_space(4.0);
+                            for (n, step) in hand_steps(how).iter().enumerate() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!("{}. {step}", n + 1))
+                                            .color(t.text.color()),
+                                    )
+                                    .wrap(),
+                                );
                             }
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        }
+                    });
+                    let rect = words.response.rect;
+                    let right = ui.max_rect().right();
+                    let cell = egui::Rect::from_min_max(
+                        egui::pos2(right - 320.0, rect.top()),
+                        egui::pos2(right, rect.bottom()),
+                    );
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(cell)
+                            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                        |ui| {
                             if done {
                                 if widgets::small_button(ui, ButtonKind::Ghost, ML_NOT_DONE)
                                     .clicked()
                                 {
                                     mark = Some((row.item.id.clone(), false));
                                 }
-                                widgets::status_text(ui, Tone::Ok, ML_HAND_DONE);
+                                widgets::tag(ui, Tone::Ok, ML_HAND_DONE);
                             } else {
                                 if needs_action
                                     && widgets::small_button(
@@ -1639,9 +1892,9 @@ impl ModLists {
                                     mark = Some((row.item.id.clone(), true));
                                 }
                                 if row.row == Row::Ready && !needs_action {
-                                    widgets::status_text(ui, Tone::Accent, ML_HAND_FOUND);
+                                    widgets::tag(ui, Tone::Accent, ML_HAND_FOUND);
                                 } else {
-                                    widgets::status_text(ui, Tone::Warn, ML_HAND_WAITING);
+                                    widgets::tag(ui, Tone::Warn, ML_HAND_WAITING);
                                 }
                             }
                             if row.page.is_some()
@@ -1655,8 +1908,8 @@ impl ModLists {
                             {
                                 open = Some(row.clone());
                             }
-                        });
-                    });
+                        },
+                    );
                 });
             }
         });
@@ -1776,10 +2029,13 @@ impl ModLists {
         let command = download_missing(&id, &instance, Self::profile(cx).as_deref().unwrap_or(""));
         // A problem card from before stays until this run ends (`downloaded` replaces it): taking it away on the
         // click moved every row up by its height and the page seemed to blink.
+        self.report = None;
         self.landed.clear();
         self.landed_seen = 0;
         self.fill_failed.clear();
         self.failed_seen = 0;
+        self.unresolved.clear();
+        self.unresolved_seen = 0;
         match start(cx, &command) {
             Ok(job) => {
                 self.pending.add(Job::Download, job);
@@ -2042,6 +2298,7 @@ impl ModLists {
             .count();
         if missing > 0 {
             let busy = self.pending.has(Job::Download);
+            let one_busy = self.one_run.is_some() || !self.one_queue.is_empty();
             let premium = key_reason(cx.shell.nexus_key.as_ref()).is_ok();
             let label = if busy {
                 ML_DOWNLOADING.to_owned()
@@ -2052,7 +2309,7 @@ impl ModLists {
             };
             if widgets::bar_button(
                 ui,
-                premium && !busy,
+                premium && !busy && !one_busy,
                 ButtonKind::Secondary,
                 Some(Icon::Dl),
                 &label,
@@ -2071,7 +2328,7 @@ impl ModLists {
         }
         let go = widgets::bar_button(
             ui,
-            !need && n > 0,
+            !need && n > 0 && self.inst_run.is_none(),
             ButtonKind::Primary,
             Some(Icon::Dl),
             &label,
@@ -2705,9 +2962,10 @@ impl ModLists {
             }
         }
         self.download_status(ui, cx, t, &counts);
-        self.by_hand_section(ui, cx, t, &doc.id);
         filter_bar(ui, t, &mut self.view, &counts);
         self.groups(ui, cx, t, &doc);
+        // The by-hand entries can be many: they come under the rows, so the chips and the rows are never pushed away.
+        self.by_hand_section(ui, cx, t, &doc.id);
         // What a download came to is under the rows, so the rows stay where they are as a run starts and ends.
         self.download_banner(ui, cx, t, &doc.id);
         self.file_log(ui, cx);
@@ -2755,6 +3013,67 @@ impl ModLists {
         }
     }
 
+    /// The summary of a run: what came in, what was there already and what failed or waits for a hand, each list
+    /// open on a click with the mod, the file and why.
+    fn report_card(ui: &mut egui::Ui, t: &Tokens, report: &RunReport) {
+        widgets::card(ui, |ui| {
+            ui.label(
+                RichText::new(
+                    ML_REPORT_TITLE
+                        .replace("{d}", &report.downloaded.len().to_string())
+                        .replace("{t}", &report.there.len().to_string())
+                        .replace("{f}", &report.failed.len().to_string())
+                        .replace("{h}", &report.by_hand.len().to_string()),
+                )
+                .strong(),
+            );
+            let lines = |ui: &mut egui::Ui, id: &str, head: String, rows: Vec<String>| {
+                if rows.is_empty() {
+                    return;
+                }
+                egui::CollapsingHeader::new(head)
+                    .id_salt(("run-report", id))
+                    .show(ui, |ui| {
+                        for row in rows {
+                            ui.label(RichText::new(row).color(t.text.color()));
+                        }
+                    });
+            };
+            lines(
+                ui,
+                "downloaded",
+                format!("{ML_REPORT_DOWNLOADED} ({})", report.downloaded.len()),
+                report.downloaded.clone(),
+            );
+            lines(
+                ui,
+                "there",
+                format!("{ML_REPORT_THERE} ({})", report.there.len()),
+                report.there.clone(),
+            );
+            lines(
+                ui,
+                "failed",
+                format!("{ML_REPORT_FAILED} ({})", report.failed.len()),
+                report
+                    .failed
+                    .iter()
+                    .map(|(f, why)| format!("{f}: {}", model::plain_reason(why)))
+                    .collect(),
+            );
+            lines(
+                ui,
+                "hand",
+                format!("{ML_REPORT_HAND} ({})", report.by_hand.len()),
+                report
+                    .by_hand
+                    .iter()
+                    .map(|(m, why)| format!("{m}: {why}"))
+                    .collect(),
+            );
+        });
+    }
+
     fn download_banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, open: &str) {
         match self.download.clone() {
             Fetch::Stopped { list } if list == open => {
@@ -2797,6 +3116,10 @@ impl ModLists {
                     widgets::button(ui, ButtonKind::Quiet, ML_CLOSE).clicked()
                 }) {
                     self.download = Fetch::Idle;
+                    self.report = None;
+                }
+                if let Some(report) = &self.report {
+                    Self::report_card(ui, t, report);
                 }
             }
             Fetch::Idle | Fetch::Running { .. } | Fetch::Stopped { .. } | Fetch::Ended { .. } => {}
@@ -3041,7 +3364,9 @@ impl ModLists {
         counts: &Counts,
     ) {
         let running = matches!(self.download, Fetch::Running { .. });
-        if counts.to_download == 0 && matches!(self.download, Fetch::Idle) {
+        // The slot takes space only while a run goes, from the click to the end: what the run came to is the card
+        // under the rows.
+        if !running {
             return;
         }
         let top = ui.cursor().top();
@@ -3068,7 +3393,7 @@ impl ModLists {
                 );
             });
         }
-        let _ = (running, t);
+        let _ = t;
         let used = ui.cursor().top() - top;
         ui.add_space((STATUS_HEIGHT - used).max(0.0));
     }
@@ -3088,7 +3413,7 @@ impl ModLists {
     /// The installed Mods of the open list that the Profile has switched off.
     /// The Mods that can be switched on now: those in the Profile that are off and whose masters are in it too.
     fn enable_now(&self) -> Vec<String> {
-        model::enable_targets(&self.rows, &|r| self.profile_on(r))
+        model::enable_targets(&self.rows, &self.masters, &|r| self.profile_on(r))
     }
 
     /// Switches on what has arrived since, unless the person turned that off: each Mod is asked once.
@@ -3143,7 +3468,8 @@ impl ModLists {
             .map(|(idx, row)| {
                 let key = &row.item.id;
                 RowMarks {
-                    master: model::waiting_for(&self.rows, idx),
+                    fetch: self.row_fetch(cx, row),
+                    master: model::waiting_for(&self.rows, &self.masters, idx),
                     on: self.profile_on(row),
                     locked,
                     waiting: self.state.waiting.contains(key),
@@ -3156,9 +3482,19 @@ impl ModLists {
                         .find(|(w, _)| w == key)
                         .map(|(_, why)| why.clone())
                         .or_else(|| {
+                            matches!(row.row, Row::ToDownload | Row::Ready)
+                                .then(|| self.one_failed.get(&row.item.id).cloned())
+                                .flatten()
+                        })
+                        .or_else(|| {
                             let file = row.item.file.as_ref()?;
                             let raw = self.fill_failed.get(file)?;
                             (row.row == Row::ToDownload).then(|| model::plain_reason(raw))
+                        })
+                        .or_else(|| {
+                            // A mod the run could not choose a file for says why, and waits for a hand.
+                            let why = self.unresolved.get(&row.item.name)?;
+                            (row.row == Row::ToDownload).then(|| why.clone())
                         }),
                 }
             })
@@ -3188,9 +3524,56 @@ impl ModLists {
                 Event::Switch(on) => {
                     self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
                 }
+                Event::Download => self.ask_one(cx, &row.item.id),
+                Event::Install => self.install_row(cx, &row.item.id),
                 Event::Answer => self.ask_choices(cx, Some(&row.item.id)),
                 Event::Toggle => {}
             }
+        }
+    }
+
+    /// What a row's own Download is doing: nothing to offer, its button, waiting its turn, or running.
+    fn row_fetch(&self, cx: &PageCx<'_>, row: &PlanRow) -> RowFetch {
+        if row.row == Row::Ready {
+            if let Some((id, _)) = &self.inst_run
+                && *id == row.item.id
+            {
+                return RowFetch::Installing;
+            }
+            let free = cx.shell.instance.is_some()
+                && self.inst_run.is_none()
+                && !self.pending.has(Job::Install)
+                && !self.pending.has(Job::Download)
+                && self.one_run.is_none();
+            return if free {
+                RowFetch::Install
+            } else {
+                RowFetch::InstallBlocked
+            };
+        }
+        if row.row != Row::ToDownload || row.item.from != Where::Nexus {
+            return RowFetch::None;
+        }
+        if let Some((id, job)) = &self.one_run
+            && *id == row.item.id
+        {
+            let fraction = cx
+                .jobs
+                .table()
+                .get(*job)
+                .and_then(|j| j.progress_fraction());
+            return RowFetch::Running(fraction);
+        }
+        if self.one_queue.iter().any(|(_, m)| *m == row.item.id) {
+            return RowFetch::Queued;
+        }
+        let ready = key_reason(cx.shell.nexus_key.as_ref()).is_ok()
+            && cx.shell.instance.is_some()
+            && !self.pending.has(Job::Download);
+        if ready {
+            RowFetch::Idle
+        } else {
+            RowFetch::Blocked
         }
     }
 }
@@ -3204,6 +3587,9 @@ pub(super) struct PlanView {
     /// Where the group folds are kept: the page, the profile and the list, so each remembers its own.
     pub(super) scope: String,
     expanded: Vec<String>,
+    /// The groups the person folded while a search or filter showed them all: only until the search or filter ends,
+    /// when the folds kept in `scope` apply again.
+    shut_while_filtered: std::collections::BTreeSet<String>,
 }
 
 impl PlanView {
@@ -3212,6 +3598,7 @@ impl PlanView {
         self.query.clear();
         self.filter = Filter::All;
         self.expanded.clear();
+        self.shut_while_filtered.clear();
     }
 }
 
@@ -3233,6 +3620,30 @@ pub(super) struct RowMarks {
     pub(super) wrong: Option<String>,
     /// The Mod whose files this one's plugins need and which is not in the Profile yet.
     pub(super) master: Option<String>,
+    /// What the row's own Download is doing.
+    pub(super) fetch: RowFetch,
+}
+
+/// What the row's own Download is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(super) enum RowFetch {
+    /// None is offered: the row has no Nexus file to fetch, or is not one to download.
+    #[default]
+    None,
+    /// The Download button.
+    Idle,
+    /// A Ready row's Install button.
+    Install,
+    /// The Install button, off: something else is writing the Profile.
+    InstallBlocked,
+    /// Installing this one.
+    Installing,
+    /// The Download button, off: no Premium key, or the whole list is being downloaded.
+    Blocked,
+    /// Asked, and waiting for the ones before it.
+    Queued,
+    /// Running, with the share done when the job knows it.
+    Running(Option<f32>),
 }
 
 /// The search field and the filter, as chips in a wide window and as buttons in a narrow one.
@@ -3274,6 +3685,9 @@ pub(super) fn plan_groups(
     marks: &[RowMarks],
 ) -> Vec<(Event, usize)> {
     let filtered = !view.query.is_empty() || view.filter != Filter::All;
+    if !filtered {
+        view.shut_while_filtered.clear();
+    }
     // The list's groups, then one section of its own for the Mods that name no group of the list (a Mod of no group
     // has the id `""` here). A group the list gives no Mods to is no section at all.
     let known = |gid: &Option<String>| {
@@ -3336,8 +3750,13 @@ pub(super) fn plan_groups(
         if filtered && visible.is_empty() {
             continue;
         }
-        let open =
-            filtered || super::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0);
+        // With no search or filter the fold the person kept wins. A search or filter shows the groups open so nothing it
+        // finds is hidden, yet a click on a header still folds the group until the search or filter ends.
+        let open = if filtered {
+            !view.shut_while_filtered.contains(gid)
+        } else {
+            super::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0)
+        };
         let part: &[usize] = if open { &visible } else { &[] };
         let present = members
             .iter()
@@ -3368,6 +3787,7 @@ pub(super) fn plan_groups(
                     timed_out: mark.timed_out,
                     wrong: mark.wrong.clone(),
                     master: mark.master.clone(),
+                    fetch: mark.fetch,
                     open: view.expanded.contains(&key),
                     list_len: doc.mods.len(),
                     group: title.clone(),
@@ -3378,7 +3798,13 @@ pub(super) fn plan_groups(
                 }
             }
         });
-        if fold {
+        if fold && filtered {
+            if open {
+                view.shut_while_filtered.insert(gid.clone());
+            } else {
+                view.shut_while_filtered.remove(gid);
+            }
+        } else if fold {
             super::settings::set_group_fold(ui.ctx(), &view.scope, gid, !open);
         }
     }
@@ -3412,6 +3838,10 @@ pub(super) enum Event {
     ShowLog,
     /// Copies the words the command gave for the failure.
     CopyReason,
+    /// The row's own Download: this one Mod's file only.
+    Download,
+    /// The row's own Install: this one Mod's downloaded file only.
+    Install,
 }
 
 #[allow(clippy::struct_excessive_bools)] // each is a fact about the row: the Profile's switch, waiting, found, timed out
@@ -3423,6 +3853,7 @@ struct RowView {
     timed_out: bool,
     wrong: Option<String>,
     master: Option<String>,
+    fetch: RowFetch,
     open: bool,
     list_len: usize,
     group: String,
@@ -3678,18 +4109,57 @@ fn plan_row(
     if let Some(master) = &view.master {
         sub = Some(ML_WAITING_FOR.replace("{master}", master));
     }
+    // The row's own Download: the button goes at the right end of the action, left of the row's other buttons.
+    let download = |trailing: &mut egui::Ui| match view.fetch {
+        RowFetch::Idle => widgets::small_button_icon(
+            trailing,
+            ButtonKind::Secondary,
+            Some(Icon::Dl),
+            ML_DOWNLOAD_ROW,
+        )
+        .clicked(),
+        RowFetch::Blocked => {
+            trailing
+                .add_enabled_ui(false, |ui| {
+                    widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        ML_DOWNLOAD_ROW,
+                    );
+                })
+                .inner;
+            false
+        }
+        _ => false,
+    };
     if row.row == Row::ToDownload {
-        if view.waiting {
+        if let RowFetch::Running(fraction) = view.fetch {
+            let text = fraction.map_or_else(
+                || format!("{ML_ROW_DOWNLOADING}…"),
+                |f| format!("{ML_ROW_DOWNLOADING} {} %", (f * 100.0).round()),
+            );
+            widgets::status_text(&mut trailing, Tone::Accent, &text);
+            widgets::progress_sized(&mut trailing, 80.0, fraction, Tone::Accent);
+        } else if view.fetch == RowFetch::Queued {
+            widgets::status_text(&mut trailing, Tone::Neutral, ML_ROW_QUEUED);
+        } else if view.waiting {
             widgets::status_text(&mut trailing, Tone::Accent, ML_WAITING_FOR_FILE);
         } else if view.found {
             widgets::status_text(&mut trailing, Tone::Ok, ML_FOUND_FILE);
         } else if view.timed_out {
             widgets::status_text(&mut trailing, Tone::Warn, ML_NOT_FOUND_YET);
+            if download(&mut trailing) {
+                event = Some(Event::Download);
+            }
             if widgets::small_button(&mut trailing, ButtonKind::Secondary, ML_RETRY).clicked() {
                 event = Some(Event::Open);
             }
             sub = Some(ML_TIMED_OUT_SUB.replace("{min}", &WAIT_MINUTES.to_string()));
         } else if let Some(why) = &view.wrong {
+            if download(&mut trailing) {
+                event = Some(Event::Download);
+            }
             if widgets::small_button_icon(
                 &mut trailing,
                 ButtonKind::Ghost,
@@ -3725,16 +4195,21 @@ fn plan_row(
                 .clone()
                 .or_else(|| ModLists::hand_wait_words(row))
                 .or_else(|| Some(ML_HAND_NO_SOURCE.to_owned()));
-        } else if row.page.is_some()
-            && widgets::small_button_icon(
-                &mut trailing,
-                ButtonKind::Secondary,
-                Some(Icon::Ext),
-                ML_OPEN_PAGE,
-            )
-            .clicked()
-        {
-            event = Some(Event::Open);
+        } else {
+            if download(&mut trailing) {
+                event = Some(Event::Download);
+            }
+            if row.page.is_some()
+                && widgets::small_button_icon(
+                    &mut trailing,
+                    ButtonKind::Secondary,
+                    Some(Icon::Ext),
+                    ML_OPEN_PAGE,
+                )
+                .clicked()
+            {
+                event = Some(Event::Open);
+            }
         }
     }
     match &row.row {
@@ -3750,6 +4225,38 @@ fn plan_row(
             }
         }
         Row::Ready => {
+            match view.fetch {
+                RowFetch::Installing => {
+                    widgets::status_text(&mut trailing, Tone::Accent, ML_ROW_INSTALLING);
+                    widgets::progress_sized(&mut trailing, 80.0, None, Tone::Accent);
+                }
+                RowFetch::Install => {
+                    if widgets::small_button_icon(
+                        &mut trailing,
+                        ButtonKind::Secondary,
+                        Some(Icon::Dl),
+                        ML_INSTALL_ROW,
+                    )
+                    .clicked()
+                    {
+                        event = Some(Event::Install);
+                    }
+                }
+                RowFetch::InstallBlocked => {
+                    trailing.add_enabled_ui(false, |ui| {
+                        widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Secondary,
+                            Some(Icon::Dl),
+                            ML_INSTALL_ROW,
+                        );
+                    });
+                }
+                _ => {}
+            }
+            if let Some(why) = &view.wrong {
+                sub = Some(why.clone());
+            }
             widgets::tag_icon(
                 &mut trailing,
                 Tone::Accent,
@@ -4815,6 +5322,196 @@ mod tests {
         );
     }
 
+    /// How many Download buttons of rows the page shows: the bar's "Download 2 mods" is another name.
+    fn row_downloads(h: &Harness<'_, App>) -> usize {
+        h.query_all_by_label(ML_DOWNLOAD_ROW).count()
+    }
+
+    #[test]
+    fn clicking_a_group_header_hides_its_rows_and_clicking_again_shows_them() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label("Alpha").is_some(),
+            "the first group starts open"
+        );
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_none(), "folded");
+        assert!(h.query_by_label("Beta").is_none(), "folded");
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_some(), "unfolded");
+        assert!(h.query_by_label("Beta").is_some(), "unfolded");
+    }
+
+    #[test]
+    fn a_fold_survives_a_page_switch_and_a_filter_does_not_take_it_away() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_none());
+        // Another page, and back: the group is still folded.
+        leave_and_return(&mut h);
+        assert!(
+            h.query_by_label("Alpha").is_none(),
+            "still folded after a page switch"
+        );
+        // A filter shows what it matches, even in a folded group, and the header still folds it while it is on.
+        h.get_by_label_contains("To download").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Alpha").is_some(),
+            "the filter opens the group"
+        );
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Alpha").is_none(),
+            "a click folds it while filtered"
+        );
+        h.get_by_label("Things").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Alpha").is_some(), "and opens it again");
+        // Without the filter the fold kept before wins again.
+        h.get_by_label_contains("All ").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Alpha").is_none(),
+            "the kept fold applies with no filter"
+        );
+    }
+
+    #[test]
+    fn a_rows_download_starts_a_job_for_that_mod_only() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            1,
+            r#""in_place":["alpha.7z"],"failed":[],"by_hand":[],"stopped":null"#,
+        );
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        assert_eq!(row_downloads(&h), 2, "Alpha and Beta each have their own");
+        h.query_all_by_label(ML_DOWNLOAD_ROW)
+            .next()
+            .unwrap()
+            .click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        let fill: Vec<&str> = calls
+            .lines()
+            .filter(|l| l.starts_with("modlist fill"))
+            .collect();
+        assert_eq!(fill.len(), 1, "{calls}");
+        assert!(
+            fill[0].contains("--no-install") && fill[0].contains("--only alpha"),
+            "{calls}"
+        );
+    }
+
+    #[test]
+    fn row_downloads_run_one_at_a_time_in_the_order_asked_and_a_failure_stays_on_its_row() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = fill_stream(
+            1,
+            r#""in_place":[],"failed":[{"name":"alpha.7z","reason":"the file is damaged"}],"by_hand":[],"stopped":null"#,
+        );
+        let gate = Arc::new(Gate::default());
+        *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.query_all_by_label(ML_DOWNLOAD_ROW)
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(3);
+        // Alpha runs; Beta's button is asked next and waits.
+        h.query_all_by_label(ML_DOWNLOAD_ROW)
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label_contains(ML_ROW_DOWNLOADING).is_some(),
+            "Alpha runs"
+        );
+        assert!(
+            h.query_by_label(ML_ROW_QUEUED).is_some(),
+            "Beta waits its turn"
+        );
+        let fills = |exec: &Canned| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|l| l.starts_with("modlist fill"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fills(&exec).len(), 1, "one job at a time");
+        gate.release();
+        settle(&mut h);
+        let all = fills(&exec);
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert!(
+            all[0].contains("--only alpha") && all[1].contains("--only beta"),
+            "{all:?}"
+        );
+        assert!(
+            h.query_all_by_label_contains("The file that came does not match")
+                .next()
+                .is_some(),
+            "the reason is on the row"
+        );
+    }
+
+    #[test]
+    fn a_ready_rows_install_runs_the_install_for_that_mod_only() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        // Alpha's file is in the downloads folder: the preview would install it.
+        exec.found.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(
+            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            "Alpha is Ready"
+        );
+        assert_eq!(
+            h.query_all_by_label(ML_INSTALL_ROW).count(),
+            1,
+            "the Ready row has its own Install"
+        );
+        h.get_by_label(ML_INSTALL_ROW).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        let run: Vec<&str> = calls
+            .lines()
+            .filter(|l| l.starts_with("modlist install") && !l.contains("--dry-run"))
+            .collect();
+        assert_eq!(run.len(), 1, "{calls}");
+        assert!(
+            run[0].contains("--only alpha") && run[0].contains("--no-sort"),
+            "{calls}"
+        );
+    }
+
+    #[test]
+    fn a_by_hand_row_has_no_download_button() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        assert!(h.query_all_by_label("Gamma").count() >= 1);
+        assert_eq!(row_downloads(&h), 2, "only the two Nexus rows");
+    }
+
     #[test]
     fn the_sections_of_the_collection_list_fold() {
         let exec = Arc::new(Canned::new(ok("{}")));
@@ -5115,6 +5812,46 @@ mod tests {
     }
 
     #[test]
+    fn the_end_of_a_run_keeps_a_summary_that_counts_what_was_there_already_and_names_each_file() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = [
+            r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#,
+            r#"{"stream":"modlist-fill","seq":2,"event":"in_place","mod":"Alpha"}"#,
+            r#"{"stream":"modlist-fill","seq":3,"event":"failed","file":"b.7z","why":"the file is damaged"}"#,
+            r#"{"stream":"modlist-fill","seq":4,"event":"done","in_place":["a.7z"],"failed":[{"name":"b.7z","reason":"the file is damaged"}],"by_hand":[],"stopped":null}"#,
+        ]
+        .join("\n")
+            + "\n";
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
+                .is_some(),
+            "the summary counts each kind"
+        );
+        h.get_by_label_contains("Already there (1)").click();
+        settle(&mut h);
+        assert!(
+            h.query_all_by_label("Alpha").count() >= 2,
+            "the file is named in the opened list, as well as on its row"
+        );
+        // It stays until it is closed.
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
+                .is_some()
+        );
+        h.get_by_label(ML_CLOSE).click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn pressing_download_never_empties_the_list_on_any_frame() {
         let exec = Arc::new(Canned::new(ok("{}")));
         *exec.fill.lock().unwrap() = fill_stream(
@@ -5235,12 +5972,24 @@ mod tests {
             h.query_by_label("1 file downloaded and checked").is_some(),
             "the run ended and said so"
         );
-        for (used, frames, rect) in &log {
+        for (used, frames, _) in &log {
             assert_eq!(used, frames, "a frame needed a second pass: {log:?}");
-            let rect = rect.expect("the row was drawn on every frame");
+        }
+        // The status slot is there from the click to the end of the run and takes no space after it: the rows are
+        // where they were before the click (no gap is left under the header), and they hold still while it runs.
+        let rects: Vec<egui::Rect> = log
+            .iter()
+            .map(|(_, _, r)| r.expect("the row was drawn on every frame"))
+            .collect();
+        let at_end = rects.last().expect("frames were drawn");
+        assert!(
+            (at_end.top() - before.top()).abs() < 0.5,
+            "a gap was left after the run: the rows are at {at_end:?}, they were at {before:?}"
+        );
+        for r in &rects[1..6] {
             assert!(
-                (rect.top() - before.top()).abs() < 0.5,
-                "the rows moved from {before:?} to {rect:?} (from the click to the end of the run): {log:?}"
+                (r.top() - rects[1].top()).abs() < 0.5,
+                "the rows moved while the run went: {log:?}"
             );
         }
     }
@@ -5605,6 +6354,22 @@ mod tests {
     }
 
     #[test]
+    fn looks_that_find_the_same_file_again_toast_once() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        settle(&mut h);
+        for _ in 0..3 {
+            h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
+            settle(&mut h);
+            assert!(
+                h.query_all_by_label_contains("Picked up").count() <= 1,
+                "the same file was told of twice"
+            );
+        }
+    }
+
+    #[test]
     fn a_list_opened_looks_in_downloads_by_itself_and_the_button_looks_again() {
         let exec = Arc::new(Canned::new(ok("{}")));
         exec.fetch_finds.store(true, Ordering::SeqCst);
@@ -5630,6 +6395,72 @@ mod tests {
         h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
         settle(&mut h);
         assert_eq!(looks(&exec), 2, "the button looks again");
+    }
+
+    #[test]
+    fn a_collection_with_by_hand_entries_still_shows_its_chips_rows_and_action_bar() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_HAND_TITLE).is_some(),
+            "the by-hand section"
+        );
+        assert!(
+            h.query_all_by_label_contains("All ").next().is_some(),
+            "the filter chips are shown"
+        );
+        assert!(
+            h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some(),
+            "the rows of the groups are shown"
+        );
+        assert!(
+            h.query_all_by_label_contains("Download").next().is_some(),
+            "the action bar is shown"
+        );
+        // The chips and the rows come first; the by-hand section, which can be long, is under them.
+        let hand = h.get_by_label(ML_HAND_TITLE).rect();
+        let chips = h.get_by_label_contains("All ").rect();
+        let alpha = h.get_by_label("Alpha").rect();
+        assert!(
+            chips.top() < hand.top(),
+            "chips {chips:?} under by-hand {hand:?}"
+        );
+        assert!(
+            alpha.top() < hand.top(),
+            "rows {alpha:?} under by-hand {hand:?}"
+        );
+    }
+
+    #[test]
+    fn a_by_hand_row_keeps_its_status_and_buttons_on_one_centre_line_with_numbered_steps() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        settle(&mut h);
+        let status = h.get_by_label(ML_HAND_WAITING).rect();
+        let mark = h.get_by_label(ML_MARK_DONE).rect();
+        assert!(
+            (status.center().y - mark.center().y).abs() <= 1.0,
+            "status {status:?} and button {mark:?} are not on one centre line"
+        );
+        assert!(
+            h.query_by_label_contains("1. ").is_some(),
+            "the steps are a numbered list"
+        );
     }
 
     #[test]
@@ -5901,6 +6732,7 @@ mod tests {
             found: false,
             wrong: None,
             master: None,
+            fetch: RowFetch::None,
             open: true,
             list_len: doc.mods.len(),
             group: "Textures".to_owned(),
@@ -7190,6 +8022,9 @@ mod tests {
             on_line(
                 r#"{"stream":"modlist-fill","seq":2,"event":"failed","file":"alpha.7z","why":"curl exit 28: operation timed out"}"#,
             );
+            on_line(
+                r#"{"stream":"modlist-fill","seq":3,"event":"unresolved","mod":"Beta","why":"Nexus has no such mod","page":"https://x"}"#,
+            );
             self.gate.wait();
             Ok(ok("{}"))
         }
@@ -7224,7 +8059,16 @@ mod tests {
                 .next()
                 .is_some()
         });
-        h.get_by_label(ML_SHOW_LOG).click();
+        assert!(
+            h.query_all_by_label_contains("Nexus has no such mod")
+                .next()
+                .is_some(),
+            "a mod the run could not choose a file for says why on its row"
+        );
+        h.get_all_by_label(ML_SHOW_LOG)
+            .next()
+            .expect("the first row's button")
+            .click();
         h.run_steps(3);
         assert!(
             h.query_all_by_label_contains("operation timed out")
@@ -7232,10 +8076,135 @@ mod tests {
                 .is_some(),
             "the raw words are in the log"
         );
-        h.get_by_label(ML_COPY_REASON).click();
+        h.get_all_by_label(ML_COPY_REASON)
+            .next()
+            .expect("the first row's button")
+            .click();
         until(&mut h, "the copy", |h| {
             h.query_by_label(ML_REASON_COPIED).is_some()
         });
+        gate.release();
+        settle(&mut h);
+    }
+
+    #[test]
+    fn a_plugin_whose_header_master_is_missing_waits_and_enable_skips_it() {
+        let mut state = fixture_state(&["alpha-fix", "beta-patch"], &[]);
+        state.enabled = vec![
+            ("Alpha Fix".to_owned(), false),
+            ("Beta Patch".to_owned(), false),
+        ];
+        let total = fixture_doc().mods.len();
+        let mut page = ModLists::with(state);
+        page.masters = vec![
+            model::ModPlugins {
+                name: "Alpha Fix".to_owned(),
+                plugins: vec![("Alpha.esp".to_owned(), vec!["FalloutNV.esm".to_owned()])],
+            },
+            model::ModPlugins {
+                name: "Beta Patch".to_owned(),
+                plugins: vec![(
+                    "Beta.esp".to_owned(),
+                    vec!["FalloutNV.esm".to_owned(), "TTW Reputations.esm".to_owned()],
+                )],
+            },
+        ];
+        page.rebuild();
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let h = harness_of(page_of("masters", page), &exec);
+        assert!(
+            h.query_by_label(
+                &ML_ENABLE_SOME
+                    .replace("{n}", "1")
+                    .replace("{total}", &total.to_string())
+            )
+            .is_some(),
+            "Enable counts only the plugin whose masters are there"
+        );
+        assert!(
+            h.query_all_by_label_contains("Waiting for TTW Reputations.esm")
+                .next()
+                .is_some(),
+            "the row says what it waits for"
+        );
+    }
+
+    /// A download that verifies both files of the list, one after the other, and then holds.
+    struct Verifying {
+        canned: Arc<Canned>,
+        gate: Arc<Gate>,
+    }
+
+    impl Exec for Verifying {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.canned.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            _: &CancelHandle,
+        ) -> Result<Output, String> {
+            let verb = args.get(1).map(String::as_str);
+            if args.iter().any(|a| a == "--dry-run") || verb != Some("fill") {
+                return self.run_streaming(args, on_line);
+            }
+            for line in [
+                r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#,
+                r#"{"stream":"modlist-fill","seq":2,"event":"verified","file":"alpha.7z"}"#,
+                r#"{"stream":"modlist-fill","seq":3,"event":"progress","phase":"finished","file":"alpha.7z","mod":"Alpha","index":1,"finished":1,"of":2}"#,
+                r#"{"stream":"modlist-fill","seq":4,"event":"tally","done":1,"skipped":0,"failed":0,"by_hand":0,"total":2}"#,
+                r#"{"stream":"modlist-fill","seq":5,"event":"verified","file":"beta.7z"}"#,
+                r#"{"stream":"modlist-fill","seq":6,"event":"progress","phase":"finished","file":"beta.7z","mod":"Beta","index":2,"finished":2,"of":2}"#,
+                r#"{"stream":"modlist-fill","seq":7,"event":"tally","done":2,"skipped":0,"failed":0,"by_hand":0,"total":2}"#,
+            ] {
+                on_line(line);
+            }
+            self.gate.wait();
+            Ok(ok("{}"))
+        }
+    }
+
+    #[test]
+    fn a_fill_that_verifies_two_files_moves_the_downloaded_count_by_two_while_it_runs() {
+        let gate = Arc::new(Gate::default());
+        let exec = Verifying {
+            canned: Arc::new(Canned::new(ok("{}"))),
+            gate: gate.clone(),
+        };
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_PREMIUM));
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_nexus(no_key_deps())
+            .scripted(&["mods-list"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label("Ready 0").is_some());
+        assert!(h.query_by_label("To download 2").is_some());
+        h.get_by_label("Download 2 mods").click();
+        until(&mut h, "both files counted", |h| {
+            h.query_by_label("Ready 2").is_some()
+        });
+        assert!(
+            h.query_by_label("To download 0").is_some(),
+            "the To download chip fell by two while the run went"
+        );
+        assert!(
+            h.query_all_by_label_contains("Downloaded beta.7z · 2 of 2")
+                .next()
+                .is_some(),
+            "the status names the file and the count while the run is still going"
+        );
         gate.release();
         settle(&mut h);
     }

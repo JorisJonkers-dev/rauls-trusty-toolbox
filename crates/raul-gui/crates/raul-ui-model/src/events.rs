@@ -287,13 +287,27 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
                 minutes_left: None,
             }
         }
+        "in_place" => log(format!(
+            "{}{}",
+            crate::job::THERE_PREFIX,
+            text_of("mod").unwrap_or_default()
+        )),
+        "tally" => log(format!(
+            "{} {} {} {} {} {}",
+            crate::job::TALLY_PREFIX,
+            number("done").unwrap_or(0),
+            number("skipped").unwrap_or(0),
+            number("failed").unwrap_or(0),
+            number("by_hand").unwrap_or(0),
+            number("total").unwrap_or(0)
+        )),
         "resolved" => log(format!(
             "chose {} for {}",
             file,
             text_of("mod").unwrap_or_default()
         )),
         "unresolved" => log(format!(
-            "{}: {}",
+            "unresolved: {}: {}",
             text_of("mod").unwrap_or_default(),
             text_of("why").unwrap_or_default()
         )),
@@ -562,6 +576,10 @@ mod tests {
         assert!(matches!(
             line(r#"{"stream":"modlist-fill","seq":7,"event":"stopped","why":"cancelled"}"#),
             Some(JobEvent::Log { line, .. }) if line == "stopped: cancelled"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":20,"event":"tally","done":2,"skipped":3,"failed":1,"by_hand":4,"total":78}"#),
+            Some(JobEvent::Log { line, .. }) if line == "tally: 2 3 1 4 78"
         ));
         assert!(matches!(
             line(r#"{"stream":"modlist-fill","seq":8,"event":"lookup","mod":"A","index":3,"of":9}"#),

@@ -758,7 +758,8 @@ source = { type = "nexus", game = "newvegas", mod = 87483, file_name = "Characte
 id = "esp-less-tutorial-killer"
 name = "ESP-less Tutorial Killer"
 group = "user-interface"
-source = { type = "nexus", game = "newvegas", mod = 53, file_name = "ESP-less Tutorial Killer-53-2.0.0-2023.09.30-[mod.pub].7z" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/53-esp-less-tutorial-killer", file_name = "ESP-less Tutorial Killer-53-2.0.0-2023.09.30-[mod.pub].7z" }
+how = "Download the file ESP-less Tutorial Killer from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "yui"
@@ -2339,7 +2340,8 @@ id = "skill-book-checklist"
 name = "Skill Book Checklist"
 group = "quality-of-life"
 plugins = ["Skill Book Checklist.esp"]
-source = { type = "manual", file_name = "Skill Book Checklist 2.0.3 [eddoursul.win].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/27-skill-book-checklist", file_name = "Skill Book Checklist 2.0.3 [eddoursul.win].7z" }
+how = "Download the file Skill Book Checklist from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "sortomatic-ingredient-loader-1-1"

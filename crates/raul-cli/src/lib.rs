@@ -272,7 +272,7 @@ usage:
                               --scan-existing also takes archives already in the folder. Stops when everything wanted
                               is in, or on Ctrl+C. --json prints one document at the end: the files taken in
                               (file, Mod), the files refused (Mod id, file, why) and how many are still wanted
-  raul modlist fill <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--no-install] [--json] [--dry-run]
+  raul modlist fill <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--only <mod id>] [--no-install] [--json] [--dry-run]
                               fetch the files the list wants and the Profile lacks from Nexus Mods (a Premium key downloads
                               them; any other answer names each file's page for a hand download), then install the list
                               with modlist install. Finished files are not fetched again, so a run is safe to repeat.
@@ -283,7 +283,7 @@ usage:
                               and say what it holds: its name, revision, mods, size and whether it needs Tale of Two
                               Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
                               collections folder, where modlist list and install find it; --all-enabled saves every Mod on
-  raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
+  raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--only <mod id>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
                               A Mod with no archive is reported and left; a FOMOD that asks questions is left staged. When

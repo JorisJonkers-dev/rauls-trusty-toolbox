@@ -466,6 +466,15 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The plugins of the Mods the Profile has and the masters their headers name.
+        id: "modlist-masters",
+        action: Action::Modlist,
+        words: &["masters"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
         id: "modlist-export",
         action: Action::Modlist,
         words: &["export"],
@@ -511,7 +520,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-install",
         action: Action::Modlist,
         words: &["install"],
-        flags: &["--instance", "--profile", "--no-sort", "--json"],
+        flags: &["--instance", "--profile", "--no-sort", "--only", "--json"],
         writes: true,
         awaits: None,
     },
@@ -536,6 +545,7 @@ pub const COMMANDS: &[Command] = &[
             "--profile",
             "--downloads",
             "--no-install",
+            "--only",
             "--json",
             "--dry-run",
         ],

@@ -388,3 +388,4 @@ div.sec>.sech:last-child{margin-bottom:0}
 .scen{max-height:640px;overflow:auto}
 .empty.over{border-color:var(--accent);color:var(--text)}
 .dlg .rows>*{flex:none}
+.r.hand .chip{display:inline-block;background:var(--sunk);border-radius:4px;padding:2px 6px}

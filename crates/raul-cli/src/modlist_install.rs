@@ -27,7 +27,7 @@ use raul_modlist::{ModList, PluginOrder, Source};
 use serde_json::{Value, json};
 
 const USAGE_LINE: &str = "modlist install takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--dry-run] [--no-sort] [--masterlist <file>] [--json]`";
+     [--only <mod id>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]`";
 const STATE_FILE: &str = ".raul/modlist-state.json";
 
 struct Flags {
@@ -36,6 +36,8 @@ struct Flags {
     profile: Option<String>,
     downloads: Option<PathBuf>,
     masterlist: Option<PathBuf>,
+    /// Install only this Mod of the list (its id).
+    only: Option<String>,
     dry_run: bool,
     no_sort: bool,
     json: bool,
@@ -48,6 +50,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
         profile: None,
         downloads: None,
         masterlist: None,
+        only: None,
         dry_run: false,
         no_sort: false,
         json: false,
@@ -63,6 +66,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--json" => f.json = true,
             "--dry-run" => f.dry_run = true,
             "--no-sort" => f.no_sort = true,
+            "--only" => f.only = Some(value()?),
             "--instance" => f.instance = Some(PathBuf::from(value()?)),
             "--profile" => f.profile = Some(value()?),
             "--downloads" => f.downloads = Some(PathBuf::from(value()?)),
@@ -211,7 +215,15 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             Err(why) => return refuse(err, why),
         };
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
-    let plan = plan_install(&list, &present, &archives_in(&dir));
+    if let Some(only) = flags.only.as_deref()
+        && !list.mods.iter().any(|m| m.id == only)
+    {
+        return refuse(err, format!("`{only}` is not a Mod of the list"));
+    }
+    let mut plan = plan_install(&list, &present, &archives_in(&dir));
+    if let Some(only) = flags.only.as_deref() {
+        plan.steps.retain(|s| s.id == only);
+    }
 
     listen_for_stop();
     let results = run_steps(
@@ -371,7 +383,7 @@ pub(crate) fn present_mods(
 }
 
 /// The files of the downloads folder that can be archives (not the `.meta` files), by name.
-fn archives_in(dir: &Path) -> Vec<String> {
+pub(crate) fn archives_in(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

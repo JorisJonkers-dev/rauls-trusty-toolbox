@@ -67,6 +67,8 @@ function nxPrompt(L, c, mine) {
   if (ck === 'offline') h += `<div class="banner warn" role="note"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Your key could not be checked</div><div class="bs">No connection to Nexus. The key is kept.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxCheck', arg: '' })}</div></div>`;
   return h;
 }
+/* a row's own Download: this one mod's file only, queued behind the downloads asked before it; a mod with no Nexus file has none */
+const nxOneBtn = m => m.src !== 'nexus' ? '' : nxPremium() ? btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id }) : btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id, dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
 const nxMissing = (L, c) => L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus');
 function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
@@ -138,6 +140,7 @@ function nxHooks(A, IN) {
     nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; commit(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
     nxKeyDlg: () => openDlg({ t: 'ml', k: 'key' }),
+    nxOne: a => { const L = mlGet(UM.open), r = nxState().run; if (U.run) { toast('The game is running. Stop it first.'); return; } if (r && r.state === 'running' && r.list === L.id) { if (!r.queue.includes(a)) r.queue.push(a); } else nxState().run = { list: L.id, queue: [a], i: 0, p: 0, stage: 'dl', state: 'running', t0: Date.now() }; nxKick(); commit(); },
     nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running', t0: Date.now() }; nxKick(); commit(); },
     nxPause: () => { const r = nxState().run; if (r) { r.state = 'paused'; nxStop(); commit(); } },
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; r.cancelled = false; r.reason = ''; nxKick(); commit(); },
