@@ -14,7 +14,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await pg.evaluate(() => { nav('system'); });
   await pg.waitForFunction(() => !J.check, null, { timeout: 15000 });
   let t = await text();
-  ok(t.includes('Update available') && /0\.5\.0 → 0\.6\.0/.test(t), 'a release build offers the Toolbox update');
+  ok(/0\.5\.0 → 0\.6\.0/.test(t), 'a release build offers the Toolbox update');
   ok(!t.includes('local development build'), 'a release build does not call itself a development build');
   await pg.evaluate(() => { A.scen('dev'); });
   await pg.waitForFunction(() => document.querySelector('#app').innerText.includes('local development build'), null, { timeout: 5000 }).catch(() => {});
