@@ -234,6 +234,10 @@ pub struct Panel {
     finished: Option<Installed>,
     /// What the failure on show is about, when it is not the install itself.
     failed_at: Option<FailedAt>,
+    /// The Mod's folder name when a caller names it (a collection's Mod), else the archive's name is used.
+    named: Option<String>,
+    /// A line above the title, for a caller that opens the dialog for one Mod of several.
+    note: Option<String>,
 }
 
 /// What the dialog hands the page after a frame.
@@ -299,6 +303,26 @@ impl Panel {
         self.look_for_archives(instance, home);
     }
 
+    /// Opens the dialog for `archive`, skipping the choice of archive: its install options show at once, and the Mod is
+    /// installed as `name` into the profile on screen. `note` is a line above the title (where in a queue this is).
+    pub fn open_archive(
+        &mut self,
+        instance: &str,
+        archive: &str,
+        name: &str,
+        note: Option<String>,
+    ) {
+        self.state.open(Vec::new());
+        self.state.pick(archive);
+        self.instance = Some(instance.to_owned());
+        self.typing = false;
+        self.group = None;
+        self.failed_at = None;
+        self.named = Some(name.to_owned());
+        self.note = note;
+        self.open_session(instance);
+    }
+
     fn look_for_archives(&mut self, instance: &str, home: Option<&Path>) {
         let instance = PathBuf::from(instance);
         let folders = self
@@ -319,6 +343,8 @@ impl Panel {
 
     fn close(&mut self) {
         self.worker = None;
+        self.named = None;
+        self.note = None;
         self.state.close();
         self.scanning = None;
         self.reading_pictures = None;
@@ -340,16 +366,17 @@ impl Panel {
         let command = if step == Step::Rollback {
             undo_command(instance)
         } else {
-            in_profile(
-                install_command(
-                    instance,
-                    self.state.archive_path(),
-                    answers.as_deref(),
-                    &self.groups.install_in(self.group.as_deref()),
-                    step == Step::Plan,
-                ),
-                self.profile.as_deref(),
-            )
+            let mut command = install_command(
+                instance,
+                self.state.archive_path(),
+                answers.as_deref(),
+                &self.groups.install_in(self.group.as_deref()),
+                step == Step::Plan,
+            );
+            if let Some(name) = &self.named {
+                command.words.extend(["--name".to_owned(), name.clone()]);
+            }
+            in_profile(command, self.profile.as_deref())
         };
         match step {
             Step::Plan => self.state.planning(),
@@ -781,6 +808,9 @@ impl Panel {
     }
 
     fn content(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+        if let Some(note) = self.note.clone() {
+            Self::muted(ui, t, &note);
+        }
         match self.state.phase {
             Phase::Closed => {}
             Phase::Choosing => self.choosing(ui, cx, t, instance),
@@ -914,6 +944,9 @@ impl Panel {
 
     /// What the dialog calls the Mod: the archive's file name without its extension.
     fn mod_name(&self) -> String {
+        if let Some(name) = &self.named {
+            return name.clone();
+        }
         let name = std::path::Path::new(self.state.archive_path())
             .file_stem()
             .and_then(|n| n.to_str())

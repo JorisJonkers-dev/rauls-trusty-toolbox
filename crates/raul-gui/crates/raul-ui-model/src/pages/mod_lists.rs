@@ -321,6 +321,9 @@ pub struct ListMod {
     pub page: Option<String>,
     /// A remark for the person.
     pub note: Option<String>,
+    /// The names of the Mods whose files this one's plugins need first (their masters). Such a Mod is not switched
+    /// on while one of them is not in the Profile.
+    pub needs: Vec<String>,
 }
 
 /// A group of a list.
@@ -447,6 +450,14 @@ fn list_mod(m: &Value) -> Result<ListMod, String> {
         size,
         page,
         note: text(m, "note"),
+        needs: m
+            .get("needs")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |a| {
+                a.iter()
+                    .filter_map(|r| r.as_str().map(str::to_owned))
+                    .collect()
+            }),
     })
 }
 
@@ -691,6 +702,67 @@ pub enum Row {
     Failed(String),
     /// Its installer asks questions.
     Asks,
+}
+
+/// The first of the Mods that the row at `at` needs which is not in the Profile yet: a Mod whose master has not
+/// arrived is not switched on, and says what it waits for.
+pub fn waiting_for(rows: &[PlanRow], at: usize) -> Option<String> {
+    rows[at].item.needs.iter().find_map(|need| {
+        let master = rows
+            .iter()
+            .find(|r| r.item.name == *need || r.item.id == *need)?;
+        (master.row != Row::Present && master.row != Row::Off).then(|| master.item.name.clone())
+    })
+}
+
+/// The Mods that can be switched on now: in the Profile, off, with every master in the Profile too. The Mods
+/// `profile_on` says nothing about (not in the Profile) are left.
+pub fn enable_targets(
+    rows: &[PlanRow],
+    profile_on: &dyn Fn(&PlanRow) -> Option<bool>,
+) -> Vec<String> {
+    rows.iter()
+        .enumerate()
+        .filter(|(i, r)| profile_on(r) == Some(false) && waiting_for(rows, *i).is_none())
+        .map(|(_, r)| r.item.name.clone())
+        .collect()
+}
+
+/// A failed download in plain words, from what the command said. The raw words stay what the person copies.
+pub fn plain_reason(raw: &str) -> String {
+    let l = raw.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    if has(&["429", "rate limit", "slow down"]) {
+        "Nexus asked to slow down: the hourly limit is used up. Try again later.".to_owned()
+    } else if has(&["401", "403", "premium", "api key", "unauthor"]) {
+        "Nexus refused the key or the account: automatic downloads need a valid key and Premium."
+            .to_owned()
+    } else if has(&[
+        "checksum",
+        "md5",
+        "damaged",
+        "ends too early",
+        "size mismatch",
+        "wrong size",
+    ]) {
+        "The file that came does not match what Nexus lists (damaged or the wrong size).".to_owned()
+    } else if has(&["no space", "disk full", "enospc", "disk"]) {
+        "The disk is full or cannot be written.".to_owned()
+    } else if let Some(code) = l.split("curl").nth(1).and_then(|t| {
+        t.split(|c: char| !c.is_ascii_digit())
+            .find(|x| !x.is_empty())
+            .map(str::to_owned)
+    }) {
+        format!("The download tool (curl) stopped with exit code {code}.")
+    } else if let Some(code) = l.split("http").nth(1).and_then(|t| {
+        t.split(|c: char| !c.is_ascii_digit())
+            .find(|x| x.len() == 3)
+            .map(str::to_owned)
+    }) {
+        format!("Nexus answered with HTTP {code}.")
+    } else {
+        raw.to_owned()
+    }
 }
 
 /// One row of the plan view.
@@ -957,6 +1029,73 @@ fn count(v: &Value, key: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
+
+    fn row(name: &str, row: Row, needs: &[&str]) -> PlanRow {
+        PlanRow {
+            item: ListMod {
+                id: name.to_lowercase(),
+                name: name.to_owned(),
+                group: None,
+                enabled: true,
+                why_off: None,
+                from: Where::Nexus,
+                file: Some(format!("{name}.7z")),
+                size: None,
+                page: None,
+                note: None,
+                needs: needs.iter().map(|n| (*n).to_owned()).collect(),
+            },
+            position: 1,
+            row,
+            page: None,
+        }
+    }
+
+    #[test]
+    fn a_partial_enable_takes_exactly_the_present_mods_and_a_later_arrival_is_taken_next() {
+        let mut rows = vec![
+            row("A", Row::Present, &[]),
+            row("B", Row::Present, &[]),
+            row("C", Row::Present, &[]),
+            row("D", Row::ToDownload, &[]),
+            row("E", Row::Ready, &[]),
+        ];
+        let on_when_present = |r: &PlanRow| (r.row == Row::Present).then_some(false);
+        assert_eq!(enable_targets(&rows, &on_when_present), ["A", "B", "C"]);
+        // D arrives and goes in: it is the next one to switch on.
+        rows[3].row = Row::Present;
+        let after = |r: &PlanRow| {
+            (r.row == Row::Present).then_some(["A", "B", "C"].contains(&r.item.name.as_str()))
+        };
+        assert_eq!(enable_targets(&rows, &after), ["D"]);
+    }
+
+    #[test]
+    fn a_plugin_whose_master_is_missing_waits_and_is_not_switched_on_until_it_arrives() {
+        let mut rows = vec![
+            row("TTW Reputations", Row::ToDownload, &[]),
+            row("Reputations patch", Row::Present, &["TTW Reputations"]),
+        ];
+        let off = |r: &PlanRow| (r.row == Row::Present).then_some(false);
+        assert_eq!(waiting_for(&rows, 1).as_deref(), Some("TTW Reputations"));
+        assert!(enable_targets(&rows, &off).is_empty());
+        rows[0].row = Row::Present;
+        assert_eq!(waiting_for(&rows, 1), None);
+        assert_eq!(
+            enable_targets(&rows, &off),
+            ["TTW Reputations", "Reputations patch"]
+        );
+    }
+
+    #[test]
+    fn a_failure_is_said_in_plain_words() {
+        assert!(plain_reason("HTTP 429 too many requests").contains("slow down"));
+        assert!(plain_reason("curl: exit 28 timed out").contains("exit code 28"));
+        assert!(plain_reason("HTTP 503").contains("HTTP 503"));
+        assert!(plain_reason("checksum mismatch").contains("does not match"));
+        assert!(plain_reason("No space left on device").contains("disk"));
+        assert_eq!(plain_reason("something odd"), "something odd");
+    }
     use super::*;
 
     const LIST: &str = r#"{
@@ -1215,6 +1354,7 @@ mod tests {
                     "https://www.nexusmods.com/newvegas/mods/{i}?tab=files"
                 )),
                 note: None,
+                needs: Vec::new(),
             });
         }
         let plan = Plan::default();

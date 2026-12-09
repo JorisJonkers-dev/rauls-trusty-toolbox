@@ -316,6 +316,9 @@ pub fn bar(
             frame
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        // The row is as tall as the button from the start, so the note is centred on the button and
+                        // not on the shorter row it would otherwise begin with.
+                        ui.set_min_height(sizes::ACTION_BAR_BUTTON);
                         ui.spacing_mut().item_spacing.x = sizes::ACTION_BAR_GAP;
                         ui.label(RichText::new(NOTE).color(t.text.color()));
                         if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked()
@@ -811,6 +814,12 @@ mod tests {
         assert!(
             (second - third).abs() <= 0.5,
             "the bar stays where it belongs once its width is known ({second} then {third})"
+        );
+        let note = h.get_by_label(NOTE).rect().center().y;
+        let button = h.get_by_label(VIEW).rect().center().y;
+        assert!(
+            (note - button).abs() <= 1.0,
+            "the note is centred on the button's height ({note} and {button})"
         );
     }
 }

@@ -2,7 +2,8 @@
 //! The stability test as a typed job of the window (ADR-0016): `raul stability` over the place lists nv-rs keeps, in
 //! this process, with the place it is at as progress, a Cancel that ends the game start, and one result document.
 //!
-//! The run is the Mojave sweep (80 places) and, when Tale of Two Wastelands is in, the Capital Wasteland sweep (42). The
+//! The Rapid test is the sweep of ten places most likely to crash (`sweep-rapid`). The Extended test is the Mojave sweep (80
+//! places) and, when Tale of Two Wastelands is in, the Capital Wasteland sweep (42). The
 //! sweep goes on past a place that stops the game and reports each one; the Capital Wasteland sweep is not started after
 //! a Mojave sweep that found a stop, since the setup has failed already. The job prints `raul-events` lines (a progress
 //! line when the place moves, then `result` and `finished`) so the job table follows it like the driver commands; the
@@ -14,28 +15,34 @@ use crate::direct::DirectJob;
 use raul_cli::scene::{StreamLevel, StreamLine, SweepEnd, SweepList, SweepWhere};
 use raul_core::context::Context;
 use raul_ui_model::pages::mods_test;
+use raul_ui_model::pages::mods_test::Suite;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// What the stability test is asked: which setup, and whether the Capital Wasteland places are in.
+/// What the stability test is asked: which setup, which test, and whether the Capital Wasteland places are in.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StabilityRequest {
     /// The Instance; `None`: the one `raul config` names.
     pub instance: Option<PathBuf>,
     /// The Profile; `None`: the Instance's own.
     pub profile: Option<String>,
-    /// Tale of Two Wastelands is in: the Capital Wasteland places are swept too.
+    /// Tale of Two Wastelands is in: the Capital Wasteland places are swept too (in the Extended test).
     pub ttw: bool,
     /// Milliseconds a load cell took in this profile's past runs; 0: none were measured, so the default pace.
     pub ms_per_cell: u32,
+    /// Which test: Rapid loads the ten places most likely to crash, Extended all of them.
+    pub suite: Suite,
 }
 
 impl StabilityRequest {
     /// The sweeps the run makes, in order.
     pub fn lists(&self) -> Vec<SweepList> {
+        if self.suite == Suite::Rapid {
+            return vec![SweepList::Rapid];
+        }
         let mut lists = vec![SweepList::Mojave];
         if self.ttw {
             lists.push(SweepList::CapitalWasteland);
@@ -83,6 +90,9 @@ pub struct PlaceEntry {
 /// How the stability test ended: the `result` line of the stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StabilityResult {
+    /// Which test ran; a result of before there were two is Extended.
+    #[serde(default)]
+    pub suite: Suite,
     /// Every place loaded and the game left cleanly.
     pub passed: bool,
     /// The places the run loads.
@@ -382,6 +392,7 @@ fn run(
     }
     let secs = started.elapsed().as_secs();
     let result = StabilityResult {
+        suite: request.suite,
         passed: failed.is_empty(),
         places: u32::try_from(total).unwrap_or(u32::MAX),
         crashed_at: failed.first().map(|(place, _)| place.clone()),
@@ -694,6 +705,46 @@ mod tests {
             request(true).lists(),
             [SweepList::Mojave, SweepList::CapitalWasteland]
         );
+    }
+
+    #[test]
+    fn the_rapid_test_is_the_ten_places_of_its_own_list_even_with_ttw() {
+        for ttw in [false, true] {
+            let rapid = StabilityRequest {
+                suite: Suite::Rapid,
+                ..request(ttw)
+            };
+            assert_eq!(rapid.lists(), [SweepList::Rapid]);
+            assert_eq!(rapid.places(), 10);
+        }
+        assert_eq!(SweepList::Rapid.places_name(), "sweep-rapid");
+        let names = SweepList::Rapid.places();
+        assert_eq!(names.len(), 10);
+        let mojave = SweepList::Mojave.places();
+        assert!(names.iter().all(|n| mojave.contains(n)), "{names:?}");
+    }
+
+    #[test]
+    fn a_rapid_run_asks_the_runner_for_the_rapid_list_only_and_says_so_in_its_result() {
+        let fake = Fake::new(Script::Pass);
+        let rapid = StabilityRequest {
+            suite: Suite::Rapid,
+            ttw: true,
+            ..StabilityRequest::default()
+        };
+        let (table, out) = run_job(rapid, &fake, &CancelHandle::new());
+        let job = table.get(JobId(1)).unwrap();
+        assert_eq!((job.done, job.total), (9, Some(10)));
+        let result = parse_result(&out.stdout).unwrap();
+        assert!(result.passed);
+        assert_eq!((result.suite, result.places), (Suite::Rapid, 10));
+        assert_eq!(*fake.asked.lock().unwrap(), [SweepList::Rapid]);
+        let (_, out) = run_job(
+            request(false),
+            &Fake::new(Script::Pass),
+            &CancelHandle::new(),
+        );
+        assert_eq!(parse_result(&out.stdout).unwrap().suite, Suite::Extended);
     }
 
     #[test]

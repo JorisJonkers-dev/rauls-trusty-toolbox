@@ -1936,7 +1936,9 @@ pub(crate) fn start_job(
     // An action that is converted runs as a typed job in process (`raul_ui_service::direct`); the page reads its
     // answer the same way, so nothing above this call knows the difference.
     let started = match jobs.direct_job(command.id, &rest) {
-        Some(job) if then.is_none() => jobs.start_direct(entry.action, job, entry.writes),
+        Some(job) if then.is_none() => {
+            jobs.start_direct_as(entry.action, job, entry.writes, entry.args(rest))
+        }
         _ => jobs.start_then(entry.action, entry.args(rest), then, entry.writes),
     };
     started.map_err(|e| match e {

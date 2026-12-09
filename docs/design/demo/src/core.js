@@ -221,7 +221,7 @@ function fresh() {
 let S = null;
 
 /* transient UI state */
-const U = { logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { mlBundled: true, mlNexus: true, mlMine: true, builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { stabSuite: 'ext', logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { mlBundled: true, mlNexus: true, mlMine: true, builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];
@@ -392,11 +392,15 @@ function jbar(j, step, cls = '') {
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
    Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
 const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+/* A running job's snackbar: its icon and the button to its page. One row; Cancel and the bar stay on the page. */
+const JOBLOOK = { stab: ['flask', 'Show test'], bench: ['bolt', 'Show benchmark'], pics: ['camera', 'Show pictures'], far: ['lod', 'Show LOD'], colls: ['box', 'Show collection'], ttw: ['dl', 'Show install'] };
 function runningJobs() {
   return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', step: J[k].step || '', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
 }
 
 /* ===== toasts ===== */
+/* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
+const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
   setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);

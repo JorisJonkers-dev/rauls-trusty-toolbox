@@ -15,7 +15,58 @@ pub const MOJAVE_PLACES: u32 = 80;
 /// Places the Capital Wasteland sweep adds when Tale of Two Wastelands is in.
 pub const CAPITAL_PLACES: u32 = 42;
 
-/// How many places a stability run loads: the Mojave sweep, and the Capital Wasteland sweep with TTW.
+/// Places the Rapid test loads: the ten load zones most likely to crash a modded game (nv-rs `sweep-rapid.toml`).
+pub const RAPID_PLACES: u32 = 10;
+
+/// Which stability test a run is. Only an Extended pass makes a setup tested; Rapid shows its own result.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Suite {
+    /// The ten most crash-prone load zones: a quick look.
+    Rapid,
+    /// Every place of the sweep (the Mojave places, and the Capital Wasteland ones with TTW). Runs before this field
+    /// existed were all of this kind.
+    #[default]
+    Extended,
+}
+
+impl Suite {
+    /// Both, in the order the page offers them.
+    pub const ALL: [Suite; 2] = [Suite::Rapid, Suite::Extended];
+
+    /// The word the page, the run picker and the log use.
+    pub fn label(self) -> &'static str {
+        match self {
+            Suite::Rapid => "Rapid",
+            Suite::Extended => "Extended",
+        }
+    }
+
+    /// How many places it loads.
+    pub fn places(self, ttw: bool) -> u32 {
+        match self {
+            Suite::Rapid => RAPID_PLACES,
+            Suite::Extended => place_count(ttw),
+        }
+    }
+
+    /// Its estimated time in minutes.
+    pub fn minutes(self, ttw: bool) -> u32 {
+        estimate_minutes(self.places(ttw))
+    }
+
+    /// The label of its choice: "Rapid · about 2 min".
+    pub fn choice_label(self, ttw: bool) -> String {
+        format!("{} · about {} min", self.label(), self.minutes(ttw))
+    }
+
+    /// Whether a pass makes the setup tested (the Known stable record, Home, the play check and the badge).
+    pub fn counts_as_tested(self) -> bool {
+        self == Suite::Extended
+    }
+}
+
+/// How many places an Extended stability run loads: the Mojave sweep, and the Capital Wasteland sweep with TTW.
 pub fn place_count(ttw: bool) -> u32 {
     if ttw {
         MOJAVE_PLACES + CAPITAL_PLACES
@@ -156,12 +207,14 @@ pub struct Finished {
     pub at_secs: u64,
     /// How it ended.
     pub outcome: Outcome,
+    /// Which test it was.
+    pub suite: Suite,
 }
 
 impl Finished {
-    /// The result line: "27 Nov · in Freeside after 11 min", or "26 Nov · 80 cells, 40 min, 2 hitches".
+    /// The result line: "Extended · 27 Nov · in Freeside after 11 min", or "Rapid · 26 Nov · 10 cells, 2 min, 2 hitches".
     pub fn line(&self) -> String {
-        let date = short_date(self.at_secs);
+        let date = format!("{} · {}", self.suite.label(), short_date(self.at_secs));
         match &self.outcome {
             Outcome::Passed {
                 places,
@@ -371,6 +424,8 @@ pub struct RunMeta {
     pub out_dirs: Vec<String>,
     /// How many load cells it covered; 0 when not known (a run from before this was kept).
     pub places: u32,
+    /// Which test it was; runs kept before there were two are Extended.
+    pub suite: Suite,
 }
 
 /// A finished run kept for the run picker: its facts and its lines.
@@ -411,9 +466,10 @@ pub fn duration_label(secs: u64) -> String {
 }
 
 impl RunMeta {
-    /// The line of the run picker: "8 Dec 21:32 · Passed · 4 min".
+    /// The line of the run picker: "8 Dec 21:32 · Extended · Passed · 4 min".
     pub fn label(&self, utc_offset_secs: i32) -> String {
         let mut parts = vec![stamp_at(self.started, utc_offset_secs)];
+        parts.push(self.suite.label().to_owned());
         parts.push(self.result.map_or("Running", RunResult::label).to_owned());
         if self.result.is_some() && self.secs > 0 {
             parts.push(duration_label(self.secs));
@@ -438,6 +494,8 @@ pub struct State {
     pub last: Option<Finished>,
     /// The log of the last runs.
     pub log: Vec<LogLine>,
+    /// The test the Run button starts: what the page's choice says. Extended unless the person picked Rapid.
+    pub suite: Suite,
     /// The log filter.
     pub filter: LogFilter,
     /// The log search text.
@@ -511,8 +569,14 @@ impl State {
                 minutes,
                 hitches,
             },
+            suite: self.run_suite(),
         });
         Some(label)
+    }
+
+    /// The test of the current run; the chosen one when no run has begun.
+    pub fn run_suite(&self) -> Suite {
+        self.run.as_ref().map_or(self.suite, |r| r.suite)
     }
 
     /// Ends the run as crashed in `place` at `now`.
@@ -524,6 +588,7 @@ impl State {
                     place: place.to_owned(),
                     minutes,
                 },
+                suite: self.run_suite(),
             });
         }
     }
@@ -591,6 +656,7 @@ impl State {
         });
         self.run = Some(RunMeta {
             started: now,
+            suite: self.suite,
             ..RunMeta::default()
         });
         self.opened = None;
@@ -667,7 +733,9 @@ impl State {
 
     /// The header line of the tab's state: what the card says about the run.
     pub fn note(&self, ttw: bool) -> String {
-        let n = self.running.map_or_else(|| place_count(ttw), |p| p.total);
+        let n = self
+            .running
+            .map_or_else(|| self.suite.places(ttw), |p| p.total);
         format!(
             "Loads {n} places, a short look at each · about {} min",
             estimate_minutes_at(self.secs_per_cell(), n)
@@ -778,7 +846,10 @@ mod tests {
             "Stability test started",
             "",
         ));
-        assert_eq!(s.shown_run().unwrap().label(3600), "8 Dec 21:28 · Running");
+        assert_eq!(
+            s.shown_run().unwrap().label(3600),
+            "8 Dec 21:28 · Extended · Running"
+        );
         s.close_unfinished_run();
         assert_eq!(s.run.as_ref().unwrap().result, Some(RunResult::Interrupted));
         s.begin_run(1_796_761_712 + 600);
@@ -787,7 +858,7 @@ mod tests {
         s.end_run(1_796_761_712 + 9999, RunResult::Passed);
         assert_eq!(
             s.run.as_ref().unwrap().label(3600),
-            "8 Dec 21:38 · Cancelled · 35 s"
+            "8 Dec 21:38 · Extended · Cancelled · 35 s"
         );
         assert_eq!(duration_label(240), "4 min");
         assert_eq!(stamp_at(0, 0), "Earlier");
@@ -869,7 +940,79 @@ mod tests {
         assert!(s.running.is_none());
         let last = s.last.as_ref().unwrap();
         assert!(last.passed());
-        assert_eq!(last.line(), "14 Nov · 80 cells, 40 min, 1 hitch");
+        assert_eq!(last.line(), "Extended · 14 Nov · 80 cells, 40 min, 1 hitch");
+    }
+
+    #[test]
+    fn rapid_is_ten_places_and_two_minutes_and_extended_is_every_place() {
+        assert_eq!(Suite::ALL, [Suite::Rapid, Suite::Extended]);
+        assert_eq!(
+            Suite::default(),
+            Suite::Extended,
+            "a run kept before there were two is Extended"
+        );
+        assert_eq!(
+            (Suite::Rapid.places(false), Suite::Rapid.places(true)),
+            (10, 10)
+        );
+        assert_eq!(
+            (Suite::Extended.places(false), Suite::Extended.places(true)),
+            (80, 122)
+        );
+        assert_eq!(Suite::Rapid.choice_label(false), "Rapid · about 2 min");
+        assert_eq!(
+            Suite::Extended.choice_label(false),
+            "Extended · about 14 min"
+        );
+        assert_eq!(
+            Suite::Extended.choice_label(true),
+            "Extended · about 21 min"
+        );
+        assert!(Suite::Extended.counts_as_tested() && !Suite::Rapid.counts_as_tested());
+    }
+
+    #[test]
+    fn the_choice_sets_the_note_the_run_and_the_result() {
+        let mut s = State::default();
+        assert_eq!(s.suite, Suite::Extended);
+        assert_eq!(
+            s.note(false),
+            "Loads 80 places, a short look at each · about 14 min"
+        );
+        s.suite = Suite::Rapid;
+        assert_eq!(
+            s.note(true),
+            "Loads 10 places, a short look at each · about 2 min"
+        );
+        s.start(Suite::Rapid.places(false));
+        s.begin_run(1_700_000_000);
+        assert_eq!(s.run.as_ref().unwrap().suite, Suite::Rapid);
+        s.finish_passed(1_700_000_100, 2, 0).unwrap();
+        s.end_run(1_700_000_100, RunResult::Passed);
+        let last = s.last.as_ref().unwrap();
+        assert_eq!(last.suite, Suite::Rapid);
+        assert_eq!(last.line(), "Rapid · 14 Nov · 10 cells, 2 min, 0 hitches");
+        assert_eq!(
+            s.run.as_ref().unwrap().label(0),
+            "14 Nov 22:13 · Rapid · Passed · 2 min"
+        );
+    }
+
+    #[test]
+    fn a_run_saved_without_a_suite_reads_as_extended() {
+        let meta: RunMeta =
+            serde_json::from_str(r#"{"started":1,"secs":2,"result":"Passed"}"#).unwrap();
+        assert_eq!(meta.suite, Suite::Extended);
+        let saved = serde_json::to_string(&RunMeta {
+            suite: Suite::Rapid,
+            ..meta
+        })
+        .unwrap();
+        assert!(saved.contains("rapid"), "{saved}");
+        assert_eq!(
+            serde_json::from_str::<RunMeta>(&saved).unwrap().suite,
+            Suite::Rapid
+        );
     }
 
     #[test]
@@ -879,7 +1022,7 @@ mod tests {
         s.finish_crashed(1_700_000_000, "Freeside", 11);
         let last = s.last.as_ref().unwrap();
         assert!(!last.passed());
-        assert_eq!(last.line(), "14 Nov · in Freeside after 11 min");
+        assert_eq!(last.line(), "Extended · 14 Nov · in Freeside after 11 min");
     }
 
     #[test]

@@ -31,6 +31,7 @@ use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
     load_order_command, parse_order_errors, stop_command,
 };
+use raul_ui_model::pages::lod::masters_words;
 use raul_ui_model::pages::mods::{
     generated_command, list_command, parse_generated, parse_list, stable_revert_command,
 };
@@ -97,6 +98,8 @@ crate::texts!(TEXTS {
     DETAIL_LOD = "Generated and checked on its own page";
     DETAIL_LOD_STALE = "Mods or the load order changed since the last build. Rebuild it on the LOD page.";
     WORD_LOD_STALE = "Out of date";
+    DETAIL_LOD_MASTERS = "{words}. The LOD is built without them. Open the LOD page to see which, and where to fix it.";
+    WORD_LOD_MASTERS = "{n} left out";
     MARK_OK = "OK";
     MARK_INSTALLED = "Installed";
     MARK_WARNING = "Warning";
@@ -118,6 +121,8 @@ crate::texts!(TEXTS {
     SHOW_TEST = "Show test";
     NOT_NOW = "Not now";
     RUN_STABILITY_TEST = "Run stability test";
+    BUILD_LOD = "Build LOD";
+    REBUILD_LOD = "Rebuild LOD";
     REVERT_STABLE = "Revert to last stable";
     REVERT_TITLE = "Go back to the last stable setup?";
     REVERT_COST = "Your mods go back to how they were when the last stability test passed. Every change made since then is undone, newest first.";
@@ -201,7 +206,19 @@ pub struct Home {
     revert_seen: (Option<String>, usize),
     /// The last Profile the shell named: a switch to another one looks the stable point up anew.
     revert_profile: String,
+    /// The change events the status rows follow (ADR-0032).
+    live: crate::live::Live,
 }
+
+/// What Home's status rows show of the Instance: its Mods (TTW among them), its load order and its generated LOD.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Mods,
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Lod,
+];
+
+/// The reads of the Instance that the status rows show.
+const INSTANCE_READS: [Job; 4] = [Job::LoadOrder, Job::OrderErrors, Job::Mods, Job::Generated];
 
 /// The wait for the end of a game that was started from Home.
 #[derive(Debug, Clone, Copy)]
@@ -303,6 +320,7 @@ impl Home {
             return;
         }
         self.state.instance_exists = Some(true);
+        self.live.catch_up(cx.jobs.bus());
         match start(cx, &load_order_command(instance)) {
             Ok(id) => {
                 self.pending.add(Job::LoadOrder, id);
@@ -332,6 +350,35 @@ impl Home {
             Ok(id) => self.pending.add(Job::Generated, id),
             // As with the mod list: the LOD row says the read failed rather than leaving "Not checked" to mean both.
             Err(e) => self.lod_error = Some(e.what.to_owned()),
+        }
+    }
+
+    /// Reads the Instance's rows again when another page, a job or a change outside the app changed them (ADR-0032).
+    /// Each row keeps what it showed until its new answer is in: nothing goes back to "Checking".
+    fn follow_changes(&mut self, cx: &mut PageCx<'_>) {
+        let ready = !self.state.reading() && INSTANCE_READS.iter().all(|j| !self.pending.has(*j));
+        if self.live.poll(cx, LIVE, ready).is_none() || self.state.instance_exists != Some(true) {
+            return;
+        }
+        let Some(instance) = self
+            .state
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let commands = [
+            load_order_command(&instance),
+            doctor_command(&instance),
+            list_command(&instance),
+            generated_command(&instance),
+        ];
+        for (job, command) in INSTANCE_READS.into_iter().zip(commands) {
+            if let Ok(id) = start(cx, &command) {
+                self.pending.add(job, id);
+            }
         }
     }
 
@@ -706,8 +753,10 @@ fn step_text(step: Step) -> &'static str {
 impl Page for Home {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.take_answers(cx);
+        self.follow_changes(cx);
         // The LOD page checks how up to date the LOD is whenever the mods change; the row follows its last answer.
         self.state.lod_freshness = cx.shell.lod_freshness;
+        self.state.lod_masters = cx.shell.lod_left_out;
         self.look_for_stable_point(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
@@ -782,6 +831,9 @@ impl Page for Home {
     fn nav_facts(&self) -> super::NavFacts {
         super::NavFacts {
             order_errors: self.state.order_errors.ready().copied(),
+            // The same fact the Mod setup row of the check reads, so the Stability tests badge never disagrees.
+            enabled_mods: self.stable_tag().map(|_| 1),
+            known_stable: self.stable_tag(),
             ..super::NavFacts::default()
         }
     }
@@ -862,6 +914,9 @@ enum PlayCheck {
     /// The game can start, but something is worth a look first.
     Warned,
 }
+
+/// A warned row of the check card: title, tag, the view that fixes it and the label of a build button, if it has one.
+type WarnedRow = (&'static str, String, View, Option<&'static str>);
 
 /// What a press on a button of the check card asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1145,13 +1200,23 @@ impl Home {
         };
         let t = *cx.tokens;
         let revert = revert_offered(cx.shell.can_revert_stable, self.pending_revert());
-        let warned_rows: Vec<(&'static str, String)> = match &check {
+        // Each warned row: its title, its tag, the view that fixes it and, for LOD, the label of its button.
+        let warned_rows: Vec<WarnedRow> = match &check {
             PlayCheck::Warned => {
-                let mut rows: Vec<(&'static str, String)> = self
+                let mut rows: Vec<WarnedRow> = self
                     .state
                     .attention()
                     .iter()
-                    .map(|r| (row_title(r.id), mark_word(r).to_owned()))
+                    .map(|r| {
+                        let build = (r.id == RowId::Lod).then(|| {
+                            if r.why == Why::LodStale {
+                                REBUILD_LOD
+                            } else {
+                                BUILD_LOD
+                            }
+                        });
+                        (row_title(r.id), mark_word(r).to_owned(), r.id.home(), build)
+                    })
                     .collect();
                 if self.stable_tag() == Some(false) {
                     let tag = if cx.shell.stability_running.is_some() {
@@ -1159,7 +1224,12 @@ impl Home {
                     } else {
                         TAG_UNTESTED
                     };
-                    rows.push((ROW_MOD_SETUP, tag.to_owned()));
+                    rows.push((
+                        ROW_MOD_SETUP,
+                        tag.to_owned(),
+                        View::Page(PageId::Stability),
+                        None,
+                    ));
                 }
                 rows
             }
@@ -1200,7 +1270,7 @@ impl Home {
             match &check {
                 PlayCheck::Stopped { rows } => {
                     for (name, why, fix) in rows {
-                        widgets::Row {
+                        let row = widgets::Row {
                             title: name,
                             sub: None,
                             selected: false,
@@ -1212,17 +1282,26 @@ impl Home {
                             }
                             widgets::tag_icon(ui, widgets::Tone::Err, Some(Icon::Err), why);
                         });
+                        if row.clicked() && action.is_none() {
+                            action = Some(CheckAction::Fix(*fix));
+                        }
                         ui.add_space(layout::ROWS_GAP);
                     }
                 }
                 PlayCheck::Warned => {
-                    for (name, why) in &warned_rows {
-                        widgets::Row {
+                    for (name, why, fix, build) in &warned_rows {
+                        let row = widgets::Row {
                             title: name,
                             sub: None,
                             selected: false,
                         }
                         .show(ui, |ui| {
+                            if let Some(label) = build
+                                && widgets::small_button(ui, widgets::ButtonKind::Ghost, label)
+                                    .clicked()
+                            {
+                                action = Some(CheckAction::Fix(*fix));
+                            }
                             if *name == ROW_MOD_SETUP {
                                 if widgets::small_button(
                                     ui,
@@ -1247,6 +1326,10 @@ impl Home {
                             }
                             widgets::tag_icon(ui, widgets::Tone::Warn, Some(Icon::Warn), why);
                         });
+                        // The whole row goes to its page; a button inside it keeps its own action.
+                        if row.clicked() && action.is_none() {
+                            action = Some(CheckAction::Fix(*fix));
+                        }
                         ui.add_space(layout::ROWS_GAP);
                     }
                 }
@@ -1533,6 +1616,14 @@ impl Home {
             let detail = self.mods_error.clone().unwrap_or_default();
             return (Mark::Unset, detail, MARK_NOT_CHECKED.to_owned());
         }
+        if row.why == Why::LodMasters {
+            let n = self.state.lod_masters;
+            return (
+                Mark::Warning,
+                DETAIL_LOD_MASTERS.replace("{words}", &masters_words(n)),
+                WORD_LOD_MASTERS.replace("{n}", &n.to_string()),
+            );
+        }
         let word = self
             .out_of_order_word(row)
             .unwrap_or_else(|| mark_word(row).to_owned());
@@ -1650,6 +1741,10 @@ pub(super) fn untested_banner(
     can_revert: bool,
     running: Option<f32>,
 ) -> Option<BannerAction> {
+    // A running test is one snackbar, the job's own: the shell draws it on every page but the test's.
+    if running.is_some() {
+        return None;
+    }
     let ctx = ui.ctx().clone();
     let stack_width = ctx
         .data(|d| d.get_temp::<f32>(toast_width_id()))
@@ -1670,77 +1765,48 @@ pub(super) fn untested_banner(
         )
         .show(&ctx, |ui| {
             ui.set_width(width);
-            egui::Frame::new()
-                .fill(t.sel.color())
-                .corner_radius(14)
-                .inner_margin(egui::Margin {
-                    left: 12,
-                    right: 8,
-                    top: 8,
-                    bottom: 8,
-                })
-                .shadow(egui::Shadow {
-                    offset: [0, 8],
-                    blur: 24,
-                    spread: 0,
-                    color: egui::Color32::from_black_alpha(120),
-                })
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    // One row: icon, title, actions at the right, close. A narrow window, or the extra revert
-                    // button, puts the actions on a second row under the title.
-                    let stacked = width < SNACKBAR_ONE_ROW || (can_revert && running.is_none());
-                    let title = running.map_or_else(
-                        || BANNER_TITLE.to_owned(),
-                        |p| BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0)),
+            crate::shell::toast_frame(t).show(ui, |ui| {
+                ui.set_width(width - 20.0);
+                // One row: icon, title, actions at the right, close. A narrow window, or the extra revert
+                // button, puts the actions on a second row under the title.
+                let stacked = width < SNACKBAR_ONE_ROW || (can_revert && running.is_none());
+                let title = running.map_or_else(
+                    || BANNER_TITLE.to_owned(),
+                    |p| BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0)),
+                );
+                ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+                if stacked {
+                    ui.horizontal(|ui| {
+                        snack_head(ui, t, &title);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            snack_close(ui, running.is_none(), &mut action);
+                        });
+                    });
+                    // A row of its own height: a centred layout in an area would take the window's.
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), 32.0),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            snack_actions(ui, can_revert, running.is_some(), &mut action);
+                        },
                     );
-                    ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
-                    if stacked {
-                        ui.horizontal(|ui| {
-                            snack_head(ui, t, &title);
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    snack_close(ui, running.is_none(), &mut action);
-                                },
-                            );
+                } else {
+                    ui.horizontal(|ui| {
+                        snack_head(ui, t, &title);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            snack_close(ui, running.is_none(), &mut action);
+                            snack_actions(ui, can_revert, running.is_some(), &mut action);
                         });
-                        // A row of its own height: a centred layout in an area would take the window's.
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(ui.available_width(), 32.0),
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                snack_actions(ui, can_revert, running.is_some(), &mut action);
-                            },
-                        );
-                    } else {
-                        ui.horizontal(|ui| {
-                            snack_head(ui, t, &title);
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    snack_close(ui, running.is_none(), &mut action);
-                                    snack_actions(ui, can_revert, running.is_some(), &mut action);
-                                },
-                            );
-                        });
-                    }
-                });
+                    });
+                }
+            });
         });
     action
 }
 
 /// The snackbar's icon tile and title.
 fn snack_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
-    let (disc, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-    ui.painter()
-        .circle_filled(disc.center(), 14.0, t.raise2.color());
-    icons::paint(
-        ui.painter(),
-        egui::Rect::from_center_size(disc.center(), egui::vec2(16.0, 16.0)),
-        Icon::Flask,
-        t.warn.color(),
-    );
+    crate::shell::snack_indicator(ui, t, Icon::Flask, t.warn.color());
     ui.label(RichText::new(text).family(egui::FontFamily::Name(theme::SEMIBOLD.into())));
 }
 
@@ -1821,6 +1887,7 @@ fn row_detail(row: &Row) -> String {
         Why::OrderValid => DETAIL_ORDER_VALID.to_owned(),
         Why::LodGenerated => DETAIL_LOD_GENERATED.to_owned(),
         Why::LodStale => DETAIL_LOD_STALE.to_owned(),
+        Why::LodMasters => String::new(),
         Why::OnItsPage if row.id == RowId::Lod => DETAIL_LOD.to_owned(),
         Why::OnItsPage => DETAIL_LOAD_ORDER.to_owned(),
     }
@@ -2081,6 +2148,20 @@ pub fn fixtures() -> Vec<Fixture> {
 /// Setup done and mods enabled but never tested: the warning status card, the Profile and Not tested yet tags and
 /// the untested-setup banner, as in the design demo.
 fn untested_fixture(config: &Config) -> Fixture {
+    let home = untested_home(config);
+    Fixture {
+        name: "untested",
+        page: Box::new(home),
+        shell: ShellState {
+            new_vegas: config.get(Key::NewVegas).map(str::to_owned),
+            active_profile: "Hardcore".to_owned(),
+            ..ShellState::default()
+        },
+    }
+}
+
+/// The Home of [`untested_fixture`].
+fn untested_home(config: &Config) -> Home {
     let mut home = Home::with(State {
         offered_setup: true,
         ..State::ready(config.clone())
@@ -2106,15 +2187,7 @@ fn untested_fixture(config: &Config) -> Fixture {
         .map(|(n, on)| ((*n).to_owned(), *on))
         .collect(),
     );
-    Fixture {
-        name: "untested",
-        page: Box::new(home),
-        shell: ShellState {
-            new_vegas: config.get(Key::NewVegas).map(str::to_owned),
-            active_profile: "Hardcore".to_owned(),
-            ..ShellState::default()
-        },
-    }
+    home
 }
 
 #[cfg(test)]
@@ -2329,6 +2402,101 @@ mod tests {
             "the storage row, on the check card and on the Setup card"
         );
         assert_eq!(runs(&exec), 0, "the game was not started");
+    }
+
+    /// A Home with a stale LOD and an untested setup, ready for the warned check card.
+    fn stale_lod_home() -> Home {
+        let config = Config::with(
+            "/c.toml",
+            &[
+                (Key::NewVegas, "/g"),
+                (Key::StorageRoot, "/s"),
+                (Key::Instance, "/s/instance"),
+            ],
+        );
+        let mut home = untested_home(&config);
+        home.state.lod_generated = Some(true);
+        home.visits.loaded = true;
+        home.check = Some(PlayCheck::Warned);
+        home
+    }
+
+    fn warned_card(exec: &Arc<Recording>) -> Harness<'static, App> {
+        // The LOD page keeps the shared freshness while it has no plan, so the Stale answer stays.
+        let fixture = Fixture {
+            name: "stale-lod",
+            page: Box::new(stale_lod_home()),
+            shell: ShellState {
+                instance: Some("/s/instance".to_owned()),
+                lod_freshness: Some(raul_ui_model::pages::lod::Freshness::Stale),
+                ..ShellState::default()
+            },
+        };
+        let app = App::fixture(fixture, Jobs::new(exec.clone()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label("Before you play: 2 warnings").is_some());
+        h
+    }
+
+    #[test]
+    fn clicking_the_lod_row_of_the_warned_card_opens_the_lod_page() {
+        let exec = Arc::new(Recording::default());
+        let mut h = warned_card(&exec);
+        h.get_all_by_label(ROW_LOD).next().unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Lod));
+    }
+
+    #[test]
+    fn rebuild_lod_on_the_warned_card_opens_the_lod_page() {
+        let exec = Arc::new(Recording::default());
+        let mut h = warned_card(&exec);
+        h.get_by_label(REBUILD_LOD).click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Lod));
+    }
+
+    #[test]
+    fn clicking_the_mod_setup_row_of_the_warned_card_opens_the_stability_tests() {
+        let exec = Arc::new(Recording::default());
+        let mut h = warned_card(&exec);
+        h.get_all_by_label(ROW_MOD_SETUP).next().unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Stability));
+    }
+
+    #[test]
+    fn warned_rows_are_click_targets_that_take_a_pointing_hand_on_hover() {
+        // `Row` answers a hover with the pointing hand (tested in the widgets); here each warned row is that row.
+        let exec = Arc::new(Recording::default());
+        let h = warned_card(&exec);
+        for name in [ROW_LOD, ROW_MOD_SETUP] {
+            let node = h.get_all_by_label(name).next().unwrap();
+            assert_eq!(node.accesskit_node().role(), egui::accesskit::Role::Button);
+        }
+    }
+
+    #[test]
+    fn the_stability_nav_badge_follows_the_same_fact_as_the_mod_setup_row() {
+        use crate::pages::Page;
+        use crate::shell::{NavBadge, nav_badge};
+        let mut home = stale_lod_home();
+        let facts = home.nav_facts();
+        assert_eq!(
+            nav_badge(PageId::Stability, None, &facts),
+            Some(NavBadge::Count(widgets::Tone::Warn, 1)),
+            "an untested setup"
+        );
+        let setup = home.setup().unwrap();
+        home.stability
+            .record_pass(signature(&setup), "run".into(), 1);
+        assert_eq!(nav_badge(PageId::Stability, None, &home.nav_facts()), None);
     }
 
     #[test]
@@ -2724,18 +2892,8 @@ mod tests {
                 let _ = untested_banner(ui, &t, can_revert, running);
             });
         h.run_steps(4);
-        let title = h
-            .get_by_label(if running.is_some() {
-                "Being tested · 40 %"
-            } else {
-                BANNER_TITLE
-            })
-            .rect();
-        let last = if running.is_some() {
-            h.get_by_label(SHOW_TEST).rect()
-        } else {
-            h.get_by_label(RUN_STABILITY_TEST).rect()
-        };
+        let title = h.get_by_label(BANNER_TITLE).rect();
+        let last = h.get_by_label(RUN_STABILITY_TEST).rect();
         let close = h.query_by_label("×").map(|n| n.rect());
         let top = title.top().min(last.top());
         let mut bottom = title.bottom().max(last.bottom());
@@ -2752,9 +2910,6 @@ mod tests {
         let (height, one_row) = snack_height(false, None, 900.0);
         assert!(one_row, "title and buttons share a row");
         assert!(height <= 60.0, "the snackbar is {height} px high");
-        let (height, one_row) = snack_height(false, Some(0.4), 900.0);
-        assert!(one_row, "the running variant is one row");
-        assert!(height <= 60.0, "the running snackbar is {height} px high");
         // The revert button takes a second row, but stays compact.
         let (height, one_row) = snack_height(true, None, 900.0);
         assert!(!one_row);
@@ -2792,11 +2947,10 @@ mod tests {
                 }
             });
         h.run_steps(4);
+        // A running test is the job's own snackbar, drawn by the shell: the notice draws nothing.
         assert!(h.query_by_label(RUN_STABILITY_TEST).is_none());
+        assert!(h.query_by_label(SHOW_TEST).is_none());
         assert!(h.query_by_label("×").is_none());
-        h.get_by_label(SHOW_TEST).click();
-        h.run_steps(3);
-        assert_eq!(answer.get(), Some(BannerAction::Show));
     }
 
     #[test]
@@ -3541,11 +3695,12 @@ mod tests {
         });
         h.state_mut().open(View::Page(PageId::Home));
         until(&mut h, "Home says how far the test is", |h| {
-            h.query_by_label_contains("Being tested · ").is_some()
+            h.query_by_label_contains("Stability test · ").is_some()
         });
-        let p = h.state_mut().shell_mut().stability_running.unwrap();
-        let said = BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0));
-        assert!(h.query_by_label(&said).is_some(), "{said}");
+        assert!(
+            h.query_by_label_contains("Being tested · ").is_none(),
+            "one snackbar, the job's"
+        );
         assert!(
             h.query_by_label(RUN_STABILITY_TEST).is_none(),
             "no second test is offered"

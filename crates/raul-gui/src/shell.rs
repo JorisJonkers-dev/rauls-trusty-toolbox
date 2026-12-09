@@ -84,7 +84,6 @@ crate::texts!(TEXTS {
     INSTANCE_UNREAD = "The Instance could not be read: {why}. Trying again in a moment.";
     JOB_MORE = "{n} more";
     JOB_RUNNING = "Running";
-    JOB_GO_TO = "Go to";
     QUIT_TITLE = "Quit Raul’s Toolbox?";
     QUIT_ACTION = "Quit and stop";
     QUIT_THE_GAME = "The game";
@@ -486,6 +485,7 @@ impl App {
         self.shell.picker.begin_frame();
         self.overlay_keys(&ctx);
         self.jobs.poll();
+        self.jobs.watch_instance(self.shell.instance.as_deref());
         self.pages_in_background(&ctx);
         self.track_instance();
         self.track_versions();
@@ -1203,17 +1203,20 @@ impl App {
         }
     }
 
-    /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins.
+    /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins, and
+    /// the page on show is first, so the pill of its header is what it shows and not what another page last read.
     fn facts(&self) -> NavFacts {
-        self.pages
-            .iter()
-            .map(|p| p.nav_facts())
-            .fold(NavFacts::default(), |all, f| NavFacts {
+        let view = self.view;
+        let (shown, others): (Vec<_>, Vec<_>) = self.pages.iter().partition(|p| p.view() == view);
+        shown.into_iter().chain(others).map(|p| p.nav_facts()).fold(
+            NavFacts::default(),
+            |all, f| NavFacts {
                 order_errors: all.order_errors.or(f.order_errors),
                 update_available: all.update_available || f.update_available,
                 enabled_mods: all.enabled_mods.or(f.enabled_mods),
                 known_stable: all.known_stable.or(f.known_stable),
-            })
+            },
+        )
     }
 
     /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
@@ -1496,7 +1499,6 @@ impl App {
         let view = self.view;
         let mut running = self.running();
         running.retain(|r| r.view != view);
-        let mut cancel_job = None;
         let mut go_to = None;
         let mut stack = 0.0_f32;
         // One width for the whole stack: the widest content on one row, up to the maximum.
@@ -1519,7 +1521,7 @@ impl App {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 8.0;
                     for job in &running {
-                        job_snackbar(ui, &t, width, job, &mut cancel_job, &mut go_to);
+                        job_snackbar(ui, &t, width, job, &mut go_to);
                     }
                     for (id, text, undo) in &items {
                         toast_row(
@@ -1536,9 +1538,6 @@ impl App {
             ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_width_id(), width));
         } else {
             ctx.data_mut(|d| d.remove_temp::<f32>(crate::pages::home::toast_width_id()));
-        }
-        if let Some(id) = cancel_job {
-            self.cancel_running(ctx, id);
         }
         if let Some(view) = go_to {
             self.shell.go_to = Some(view);
@@ -1577,19 +1576,23 @@ impl App {
                     continue;
                 }
                 all.push(Running {
-                    id: job.id,
                     label: job.label,
                     view: page.view(),
-                    fraction: seen.and_then(|j| {
-                        j.total.filter(|total| *total > 1).map(|total| {
-                            #[allow(clippy::cast_precision_loss)]
-                            let share = j.done.min(total) as f32 / total as f32;
-                            share
+                    // The stability test's page shows the share the shell keeps for it: the snackbar says the same.
+                    fraction: if page.view() == View::Page(PageId::Stability)
+                        && self.shell.stability_running.is_some()
+                    {
+                        self.shell.stability_running
+                    } else {
+                        seen.and_then(|j| {
+                            j.total.filter(|total| *total > 1).map(|total| {
+                                #[allow(clippy::cast_precision_loss)]
+                                let share = j.done.min(total) as f32 / total as f32;
+                                share
+                            })
                         })
-                    }),
+                    },
                     phase: seen.map_or_else(String::new, |j| j.phase.trim().to_owned()),
-                    estimate: seen
-                        .and_then(|j| raul_ui_service::stability::parse_estimate(&j.log_tail)),
                 });
             }
         }
@@ -1720,25 +1723,6 @@ impl App {
     #[must_use]
     pub fn quitting(&self) -> bool {
         matches!(self.quit, Quit::Stopping(_) | Quit::Closing)
-    }
-
-    /// Cancel on a snackbar: the page that runs the job stops it as its own Cancel does.
-    fn cancel_running(&mut self, ctx: &egui::Context, id: JobId) {
-        let tokens = self.tokens;
-        for page in &mut self.pages {
-            if page.running_jobs().iter().any(|j| j.id == id) {
-                let mut cx = PageCx {
-                    tokens: &tokens,
-                    shell: &mut self.shell,
-                    dialogs: &mut self.dialogs,
-                    jobs: &mut self.jobs,
-                    repaint: Some(ctx.clone()),
-                };
-                page.cancel_running(id, &mut cx);
-                ctx.request_repaint();
-                return;
-            }
-        }
     }
 
     /// The undo targets of toasts whose Undo was pressed and which nothing has read yet.
@@ -1952,7 +1936,15 @@ impl App {
                             title: page.title(),
                             sub: &line.line,
                             status: page.state_tone(),
-                            pill: header_pill(view, facts),
+                            // While a test runs the Stability tests page says so in its one chip.
+                            pill: if view == View::Page(PageId::Stability)
+                                && cx.shell.stability_running.is_some()
+                                && facts.enabled_mods.is_some_and(|n| n > 0)
+                            {
+                                Some((widgets::Tone::Warn, crate::pages::mods_test::TESTING_NOW))
+                            } else {
+                                header_pill(view, facts)
+                            },
                             profile: None,
                         },
                     );
@@ -1984,7 +1976,12 @@ impl App {
             let viewport = body.height();
             let out = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_viewport(ui, |ui, view| {
+                    // Where the page's room ends, measured from the viewport and not from the scrolled content, so a
+                    // page that fills the window never feeds its own height back into the scroll area.
+                    let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
+                    let bottom = ui.max_rect().top() + view.height() - bar;
+                    crate::layout::set_page_bottom(ui.ctx(), bottom);
                     let inner = ui.max_rect().shrink2(side);
                     let drawn = ui
                         .scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
@@ -1996,7 +1993,6 @@ impl App {
                     // block ends above the bar has no use for it, so it does not scroll into empty space. The item
                     // spacing comes before the space.
                     let used = drawn.bottom() - ui.min_rect().top();
-                    let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
                     if used > viewport - bar {
                         ui.add_space((CONTENT_BOTTOM - ui.spacing().item_spacing.y).max(0.0));
                     }
@@ -2204,7 +2200,6 @@ fn footer_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
 
 /// A long job as the sidebar and the snackbar show it.
 struct Running {
-    id: JobId,
     label: &'static str,
     /// The page that runs it, which Go to opens.
     view: View,
@@ -2212,14 +2207,14 @@ struct Running {
     fraction: Option<f32>,
     /// What it is doing now, when it says.
     phase: String,
-    /// The estimate the job's service reckoned, when it reckons one: the page and this snackbar show the same.
-    estimate: Option<raul_ui_service::stability::Estimate>,
 }
 
 /// The narrowest snackbar: the old fixed width, kept so a short toast does not shrink to nothing.
 const SNACKBAR_MIN_WIDTH: f32 = 440.0;
-/// The frame's side margins (16 left, 8 right): what a snackbar's content is narrower than the snackbar.
-const TOAST_PADDING: f32 = 24.0;
+/// The frame's side margins (12 left, 8 right): what a snackbar's content is narrower than the snackbar.
+const TOAST_PADDING: f32 = 20.0;
+/// The first column of every snackbar: its 28 point indicator disc and the gap before the words.
+const INDICATOR_COLUMN: f32 = 38.0;
 /// The widest snackbar before its words wrap.
 const SNACKBAR_MAX_WIDTH: f32 = 720.0;
 /// The space kept free at each side of the window.
@@ -2245,30 +2240,42 @@ fn one_line_width(ctx: &egui::Context, text: &str) -> f32 {
 /// The width a toast needs for its text on one row: the margins, the text, Undo when it has one and the close X.
 fn toast_natural_width(ctx: &egui::Context, text: &str, undo: bool) -> f32 {
     let undo = if undo { 80.0 } else { 0.0 };
-    24.0 + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
+    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
 }
 
 /// The width a job snackbar needs for its words on one row: the margins, the words, Cancel and Go to.
 fn job_natural_width(ctx: &egui::Context, job: &Running) -> f32 {
-    24.0 + one_line_width(ctx, &job_words(job)) + 16.0 + 200.0
+    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, &job_words(job)) + 16.0 + 140.0
 }
 
-/// What a job snackbar says: the job and, when it has one, its phase.
+/// What a job snackbar says: the job and how far it is, or its step when the length is not known.
 fn job_words(job: &Running) -> String {
-    if job.phase.is_empty() {
-        job.label.to_owned()
-    } else {
-        format!("{} · {}", job.label, job.phase)
+    match (job.fraction, job.phase.as_str()) {
+        (Some(f), _) => format!("{} · {:.0} %", job.label, f.clamp(0.0, 1.0) * 100.0),
+        (None, "") => job.label.to_owned(),
+        (None, step) => format!("{} · {step}", job.label),
+    }
+}
+
+/// The icon of a job's snackbar and the words of its button, by the page that runs the job.
+fn job_look(view: View) -> (Icon, &'static str) {
+    match view {
+        View::Page(PageId::Stability) => (Icon::Flask, "Show test"),
+        View::Page(PageId::Benchmarks) => (Icon::Bolt, "Show benchmark"),
+        View::Page(PageId::SideBySide) => (Icon::Camera, "Show pictures"),
+        View::Page(PageId::Lod) => (Icon::Lod, "Show LOD"),
+        View::Page(PageId::Collections) => (Icon::Box, "Show collection"),
+        _ => (Icon::Dl, "Show install"),
     }
 }
 
 /// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
-fn toast_frame(t: &Tokens) -> egui::Frame {
+pub(crate) fn toast_frame(t: &Tokens) -> egui::Frame {
     egui::Frame::new()
         .fill(t.sel.color())
         .corner_radius(14)
         .inner_margin(egui::Margin {
-            left: 16,
+            left: 12,
             right: 8,
             top: 8,
             bottom: 8,
@@ -2279,6 +2286,27 @@ fn toast_frame(t: &Tokens) -> egui::Frame {
             spread: 0,
             color: egui::Color32::from_black_alpha(120),
         })
+}
+
+/// Whether a toast reports a failure, so its indicator is the error mark.
+fn toast_failed(text: &str) -> bool {
+    let low = text.to_lowercase();
+    ["could not", "couldn't", "failed", "error"]
+        .iter()
+        .any(|w| low.contains(w))
+}
+
+/// The first column of a snackbar: a 28 point disc with a 16 point `icon`, the same place and size in every snackbar.
+pub(crate) fn snack_indicator(ui: &mut egui::Ui, t: &Tokens, icon: Icon, colour: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), 14.0, t.raise2.color());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        icon,
+        colour,
+    );
 }
 
 /// A toast: its words, then Undo when it has one and the close X at the right. `toast` is its id, text and whether it
@@ -2297,6 +2325,12 @@ fn toast_row(
         egui::containers::Sides::new().height(32.0).wrap().show(
             ui,
             |ui| {
+                let (icon, colour) = if toast_failed(text) {
+                    (Icon::Err, t.err.color())
+                } else {
+                    (Icon::Info, t.muted.color())
+                };
+                snack_indicator(ui, t, icon, colour);
                 ui.add(egui::Label::new(text).wrap());
             },
             |ui| {
@@ -2311,35 +2345,27 @@ fn toast_row(
     });
 }
 
-/// A snackbar for a running job: what it does, how far it is, Cancel and Go to its page.
+/// A snackbar for a running job, one row: its icon, "job · how far" and a button to its page. Cancel and the bar stay
+/// on the job's own page.
 fn job_snackbar(
     ui: &mut egui::Ui,
     t: &Tokens,
     width: f32,
     job: &Running,
-    cancel: &mut Option<JobId>,
     go_to: &mut Option<View>,
 ) {
+    let (icon, show) = job_look(job.view);
     toast_frame(t).show(ui, |ui| {
         ui.set_width(width - TOAST_PADDING);
-        egui::containers::Sides::new().height(32.0).wrap().show(
+        egui::containers::Sides::new().height(32.0).truncate().show(
             ui,
             |ui| {
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(job.label).wrap());
-                    if job.estimate.is_some() {
-                        widgets::job_progress_at(ui, job.fraction, &job.phase, job.estimate);
-                    } else {
-                        widgets::job_progress_timed(ui, job.id, job.fraction, &job.phase, None);
-                    }
-                });
+                snack_indicator(ui, t, icon, t.accent.color());
+                ui.add(egui::Label::new(job_words(job)).truncate());
             },
             |ui| {
-                if widgets::small_button(ui, widgets::ButtonKind::Ghost, JOB_GO_TO).clicked() {
+                if widgets::small_button(ui, widgets::ButtonKind::Ghost, show).clicked() {
                     *go_to = Some(job.view);
-                }
-                if widgets::small_button(ui, widgets::ButtonKind::Quiet, msg::CANCEL).clicked() {
-                    *cancel = Some(job.id);
                 }
             },
         );
@@ -2448,6 +2474,12 @@ pub fn nav_badge(
                 .order_errors
                 .filter(|n| *n > 0)
                 .map(|n| NavBadge::Count(widgets::Tone::Warn, n))
+        }),
+        PageId::Stability => count.or_else(|| {
+            // An untested setup (a failed run records no pass, so it stays untested) wears a warning until a
+            // passing run matches the setup.
+            (facts.enabled_mods.is_some_and(|n| n > 0) && facts.known_stable == Some(false))
+                .then_some(NavBadge::Count(widgets::Tone::Warn, 1))
         }),
         _ => count,
     }
@@ -2771,10 +2803,10 @@ fn nav_entry(
             egui::pos2(rect.right() - 10.0 - shift - 8.0, rect.center().y),
             egui::vec2(16.0, 16.0),
         );
-        ui.put(
-            spot,
-            egui::Spinner::new().size(16.0).color(t.accent.color()),
-        );
+        // A child ui of its own: `Ui::put` would move the column's cursor up to the spinner's bottom, and the next
+        // item would start inside this row.
+        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(spot));
+        at.add(egui::Spinner::new().size(16.0).color(t.accent.color()));
     }
     if let Some(badge) = badge {
         let mut at = ui.new_child(
@@ -3132,6 +3164,103 @@ mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
     use widgets::Tone;
+
+    /// Every kind of long job, with the page that runs it and what its snackbar's button says.
+    const JOB_KINDS: [(View, &str); 6] = [
+        (View::Page(PageId::Stability), "Show test"),
+        (View::Page(PageId::Benchmarks), "Show benchmark"),
+        (View::Page(PageId::SideBySide), "Show pictures"),
+        (View::Page(PageId::Lod), "Show LOD"),
+        (View::Page(PageId::Collections), "Show collection"),
+        (View::Flow(Flow::Ttw), "Show install"),
+    ];
+
+    #[test]
+    fn every_kind_of_job_has_its_own_icon_and_a_one_row_snackbar_with_show_and_no_cancel() {
+        let icons: HashSet<_> = JOB_KINDS.iter().map(|(v, _)| job_look(*v).0).collect();
+        assert_eq!(icons.len(), JOB_KINDS.len(), "each kind has its own icon");
+        for (view, show) in JOB_KINDS {
+            let job = Running {
+                label: "A long job",
+                view,
+                fraction: Some(0.25),
+                phase: String::new(),
+            };
+            let mut go = None;
+            let mut h = egui_kittest::Harness::builder()
+                .with_size([900.0, 300.0])
+                .build_ui(|ui| {
+                    crate::set_up(ui.ctx());
+                    let t = theme::display(ui.ctx()).tokens();
+                    ui.set_width(460.0);
+                    job_snackbar(ui, &t, 460.0, &job, &mut go);
+                });
+            h.run_steps(3);
+            assert_eq!(job_look(view).1, show);
+            let button = h.get_by_label(show).rect();
+            let words = h.get_by_label("A long job · 25 %").rect();
+            assert!(h.query_by_label("Cancel").is_none(), "{show}: no Cancel");
+            assert!(
+                button.height() < 40.0 && words.height() < 32.0,
+                "{show}: one row"
+            );
+            // The icon column: the words start after the 28 point indicator and its gap.
+            assert!(words.left() >= 38.0, "{show}: {words:?}");
+            assert!(
+                button.right() <= 460.0 && words.right() <= button.left(),
+                "{show}"
+            );
+            h.get_by_label(show).click();
+            h.run_steps(2);
+            drop(h);
+            assert_eq!(go, Some(view), "{show}: it goes to the job's page");
+        }
+    }
+
+    #[test]
+    fn nav_rows_stay_in_their_own_height_whatever_their_state_or_badge() {
+        // Selected, hovered and focused rows, one with the spinner and a warning badge: no row reaches into the next.
+        let rects = std::cell::RefCell::new(Vec::new());
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            crate::set_up(ui.ctx());
+            let t = theme::display(ui.ctx()).tokens();
+            ui.set_width(250.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let mut all = rects.borrow_mut();
+            all.clear();
+            let states = [
+                (PageId::Home, false, None, false),
+                (
+                    PageId::Stability,
+                    true,
+                    Some(NavBadge::Count(Tone::Warn, 1)),
+                    true,
+                ),
+                (PageId::Versions, false, Some(NavBadge::Update), true),
+                (PageId::Mods, false, None, false),
+            ];
+            for (page, current, badge, working) in states {
+                let r = nav_entry(ui, &t, "Item", page, current, (badge, working), true);
+                all.push(r.rect);
+            }
+        });
+        h.run_steps(3);
+        for state in 0..3 {
+            if state == 1 {
+                h.get_all_by_label("Item").nth(2).unwrap().hover();
+            } else if state == 2 {
+                h.get_all_by_label("Item").nth(1).unwrap().focus();
+            }
+            h.run_steps(3);
+            let rects = rects.borrow();
+            for pair in rects.windows(2) {
+                assert!(pair[0].bottom() <= pair[1].top() + 0.5, "{pair:?}");
+            }
+            for r in rects.iter() {
+                assert!((r.height() - NAV_HEIGHT).abs() < 0.5, "{r:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_fixture_keeps_its_untested_setup_and_its_active_profile() {

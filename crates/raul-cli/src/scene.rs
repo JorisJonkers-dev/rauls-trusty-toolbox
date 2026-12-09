@@ -22,8 +22,8 @@ mod preflight;
 mod stability;
 mod stream;
 pub use benchmark::{
-    BenchEnd, BenchLive, BenchPlace, BenchSummary, bench_built_in, bench_built_in_live,
-    bench_built_in_observed, parse_summary,
+    BenchEnd, BenchLive, BenchPlace, BenchRoute, BenchSummary, ROUTE_POINTS, bench_built_in,
+    bench_built_in_live, bench_built_in_observed, parse_routes, parse_summary,
 };
 pub use pictures::{
     PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
@@ -39,7 +39,7 @@ pub use stream::{DIP_FPS, HITCH_MS, StreamLevel, StreamLine, Tailer};
 const STOPPED: &str = "the sweep was stopped";
 
 const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` (and `--window headless|minimized|fullscreen`, `--settings same|<file.json>`), `compare` or `summary`";
-const STABILITY_USAGE: &str = "stability takes `--places <file|sweep-mojave|sweep-capital>`, and optionally `--instance <dir>` and `--profile <name>`";
+const STABILITY_USAGE: &str = "stability takes `--suite rapid|extended` or `--places <file|sweep-mojave|sweep-capital|sweep-rapid>`, and optionally `--instance <dir>` and `--profile <name>`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
 pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
@@ -47,8 +47,9 @@ pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
     ("mojave-night", include_str!("../scenes/mojave-night.toml")),
 ];
 
-/// The two stability sweeps, kept in nv-rs (`docs/fork/scenes`) with the engine that loads them: the Mojave places, and the
-/// Capital Wasteland places that Tale of Two Wastelands adds. `--places sweep-mojave` and `--places sweep-capital` name them.
+/// The stability sweeps, kept in nv-rs (`docs/fork/scenes`) with the engine that loads them: the Mojave places, the
+/// Capital Wasteland places that Tale of Two Wastelands adds, and the ten load zones most likely to crash (the Rapid test).
+/// `--places sweep-mojave`, `--places sweep-capital` and `--places sweep-rapid` name them.
 pub const SWEEP_PLACES: &[(&str, &str)] = &[
     (
         "sweep-mojave",
@@ -57,6 +58,10 @@ pub const SWEEP_PLACES: &[(&str, &str)] = &[
     (
         "sweep-capital",
         include_str!("../../../components/nv-rs/docs/fork/scenes/sweep-capital.toml"),
+    ),
+    (
+        "sweep-rapid",
+        include_str!("../../../components/nv-rs/docs/fork/scenes/sweep-rapid.toml"),
     ),
 ];
 
@@ -770,11 +775,39 @@ pub(crate) fn stability_test(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let flags = match parse(args) {
+    let mut flags = match parse(args) {
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{STABILITY_USAGE}")),
     };
+    match (flags.suite.as_deref(), &flags.places) {
+        (None, _) => {}
+        (Some(_), Some(_)) => {
+            return crate::usage(
+                err,
+                &format!("--suite and --places name the places twice\n{STABILITY_USAGE}"),
+            );
+        }
+        (Some(suite), None) => match stability_suite_places(suite) {
+            Some(list) => flags.places = Some(list.to_owned()),
+            None => {
+                return crate::usage(
+                    err,
+                    &format!("--suite is rapid or extended, not {suite}\n{STABILITY_USAGE}"),
+                );
+            }
+        },
+    }
     one_start(ctx, "sweep", "raul stability", &flags, out, err)
+}
+
+/// The place list a stability suite loads: Rapid is the ten load zones most likely to crash, Extended the Mojave places
+/// (the Capital Wasteland ones are `--places sweep-capital`).
+fn stability_suite_places(suite: &str) -> Option<&'static str> {
+    match suite {
+        "rapid" => Some("sweep-rapid"),
+        "extended" => Some("sweep-mojave"),
+        _ => None,
+    }
 }
 
 /// `raul bench game ...`: `args` are the words after `game`.

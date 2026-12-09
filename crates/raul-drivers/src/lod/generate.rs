@@ -682,6 +682,12 @@ fn generate_stopped(
         tool,
     });
 
+    // A plugin that cannot load is not built from: the run says which, and why, before it starts.
+    for left in &plan.left_out {
+        emit(Event::Warning {
+            message: left.words(),
+        });
+    }
     // What lodwright's plan says for these settings is worked out beside the run (it reads the plugins and plans the
     // worlds, which takes seconds), so that the record of the run can say how much the plan was off.
     let model = {
@@ -773,6 +779,18 @@ fn generate_stopped(
             emit(Event::Warning { message });
         }
         keep_fingerprint(&instance, &profile, &plan, &manifest, emit);
+        // The run found the LOD current; the answer everything else shows must be the same one.
+        if let Some(then) = stale::load(&instance.root, &profile) {
+            let shown = stale::judge(&then, &plan);
+            if shown.state != stale::State::Current {
+                emit(Event::Warning {
+                    message: format!(
+                        "the LOD is current, but its status still reads out of date: {}",
+                        shown.reason
+                    ),
+                });
+            }
+        }
         r.mod_name = Some(name);
         r.files = Some(count_files(&dir) - u64::from(find_ci(&dir, META_FILE).is_some()));
         return done(r, stub.changed);

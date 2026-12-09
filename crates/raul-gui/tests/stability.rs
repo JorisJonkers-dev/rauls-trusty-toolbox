@@ -20,7 +20,7 @@ use raul_gui::pages::mods_test::{
     NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
-use raul_ui_model::pages::mods_test::Chip;
+use raul_ui_model::pages::mods_test::{Chip, Suite};
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
@@ -310,7 +310,7 @@ fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'stat
 fn wait_for_the_running_banner(h: &mut Harness<'static, App>, page: &str) {
     for _ in 0..32 {
         h.run_steps(8);
-        if h.query_by_label_contains(BANNER_TESTING).is_some() {
+        if h.query_by_label("Show test").is_some() {
             return;
         }
     }
@@ -351,6 +351,115 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         record.is_known_stable(&signature(&setup())),
         "the pass reached the record"
     );
+}
+
+#[test]
+fn both_tests_are_offered_with_their_estimated_time_and_extended_is_the_one_chosen() {
+    let f = Fixture::new();
+    let (h, _) = f.app(Script::Pass);
+    assert!(
+        h.query_by_label(&Suite::Rapid.choice_label(false))
+            .is_some(),
+        "Rapid, with its time"
+    );
+    assert!(
+        h.query_by_label(&Suite::Extended.choice_label(false))
+            .is_some(),
+        "Extended, with its time"
+    );
+    assert_eq!(Suite::Rapid.choice_label(false), "Rapid · about 2 min");
+    assert_eq!(
+        Suite::Extended.choice_label(false),
+        "Extended · about 14 min"
+    );
+    assert!(
+        h.query_by_label_contains("Loads 80 places").is_some(),
+        "Extended is the one the card is set to"
+    );
+}
+
+#[test]
+fn the_page_has_one_chip_and_one_title_and_the_choice_sits_in_the_middle_of_the_card() {
+    let f = Fixture::new();
+    let (h, _) = f.app(Script::Pass);
+    assert_eq!(
+        h.query_all_by_label(Chip::NotTested.label()).count(),
+        1,
+        "one chip, the page header's"
+    );
+    assert_eq!(
+        h.query_all_by_label("Stability test").count(),
+        0,
+        "the card has no title of its own"
+    );
+    assert_eq!(
+        h.query_all_by_label(msg::PAGE_STABILITY).count(),
+        2,
+        "the title of the page: the sidebar and the header"
+    );
+    // The card's content spans from the note at its left to Run at its right; the choice is centred on that.
+    let note = h.get_by_label_contains("Loads 80 places").rect();
+    let run = h.get_all_by_label(RUN_STABILITY).last().unwrap().rect();
+    let rapid = h.get_by_label(&Suite::Rapid.choice_label(false)).rect();
+    let extended = h.get_by_label(&Suite::Extended.choice_label(false)).rect();
+    let card_centre = f32::midpoint(note.min.x, run.max.x);
+    let choice_centre = f32::midpoint(rapid.min.x, extended.max.x);
+    assert!(
+        (card_centre - choice_centre).abs() <= 2.0,
+        "the choice is centred: card {card_centre}, choice {choice_centre}"
+    );
+}
+
+#[test]
+fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
+    let f = Fixture::new();
+    let (mut h, sweep) = f.app(Script::Pass);
+    h.get_by_label(&Suite::Rapid.choice_label(false)).click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Loads 10 places").is_some(),
+        "the note follows the choice"
+    );
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Rapid]);
+    assert!(
+        h.query_by_label(PASSED).is_some(),
+        "Rapid shows its own result"
+    );
+    assert!(
+        h.query_all_by_label_contains("Rapid · ").count() >= 2,
+        "the choice and the result both name the test"
+    );
+    assert!(
+        h.query_by_label_contains("10 cells").is_some(),
+        "the result is of the ten places"
+    );
+    assert!(
+        h.query_all_by_label(Chip::NotTested.label()).count() >= 1,
+        "the setup is still not tested"
+    );
+    assert_eq!(h.query_all_by_label(Chip::TestedStable.label()).count(), 0);
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(
+        !record.is_known_stable(&signature(&setup())),
+        "a Rapid pass is not a record"
+    );
+    assert!(
+        h.state_mut().shell_mut().stability_passes.is_empty(),
+        "nothing is handed to Home"
+    );
+    // The log says which test the run was, and an Extended pass afterwards does count.
+    h.get_by_label(&Suite::Extended.choice_label(false)).click();
+    settle(&mut h);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        *sweep.lists.lock().unwrap(),
+        [SweepList::Rapid, SweepList::Mojave]
+    );
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(record.is_known_stable(&signature(&setup())));
 }
 
 #[test]
@@ -532,8 +641,12 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
         } else {
             wait_for_the_running_banner(&mut h, page);
             assert!(
-                h.query_by_label_contains(BANNER_TESTING).is_some(),
+                h.query_by_label("Show test").is_some(),
                 "{page}: the snackbar says the test is being run"
+            );
+            assert!(
+                h.query_by_label_contains(BANNER_TESTING).is_none(),
+                "{page}: one snackbar, not a second one"
             );
         }
         assert!(
@@ -616,6 +729,7 @@ impl BenchRunner for Bench {
     fn bench(&self, _stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = self.fps.lock().unwrap().remove(0);
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: avg,
             low1_fps: avg * 0.6,
@@ -778,6 +892,19 @@ fn running_benchmark(f: &Fixture) -> Harness<'static, App> {
     h
 }
 
+/// The words of the job snackbar: the "Benchmark" node level with its Go to button.
+fn job_words_node(h: &Harness<'static, App>, word: &str) -> eframe::egui::Rect {
+    let level = h.get_by_label_contains("Show ").rect().center().y;
+    h.query_all_by_label_contains(word)
+        .map(|n| n.rect())
+        .min_by(|a, b| {
+            (a.center().y - level)
+                .abs()
+                .total_cmp(&(b.center().y - level).abs())
+        })
+        .expect("the job's words")
+}
+
 fn open_page(h: &mut Harness<'static, App>, page: &str) {
     h.get_all_by_label(page).next().unwrap().click();
     h.run_steps(8);
@@ -811,47 +938,129 @@ fn a_running_benchmark_is_still_shown_with_cancel_after_leaving_the_page_and_com
 }
 
 #[test]
-fn a_running_benchmark_shows_a_snackbar_on_every_page_that_cancels_it_and_goes_to_its_page() {
+fn a_running_benchmark_shows_a_snackbar_on_every_other_page_that_goes_to_its_page() {
     let f = Fixture::new();
     let mut h = running_benchmark(&f);
     for page in [msg::PAGE_STABILITY, msg::PAGE_GAME_SETTINGS] {
         open_page(&mut h, page);
-        assert!(h.query_by_label("Go to").is_some(), "{page}: Go to");
-        assert!(h.query_by_label(CANCEL_RUN).is_some(), "{page}: Cancel");
+        assert!(
+            h.query_by_label("Show benchmark").is_some(),
+            "{page}: Show benchmark"
+        );
+        assert!(
+            h.query_by_label(CANCEL_RUN).is_none(),
+            "{page}: Cancel stays on the job's page"
+        );
     }
     open_page(&mut h, msg::PAGE_STABILITY);
-    h.get_by_label("Go to").click();
+    h.get_by_label("Show benchmark").click();
     h.run_steps(8);
     assert!(
         h.query_by_label(RUNNING_NOTE).is_some(),
-        "Go to opens the Benchmarks page, which shows the run"
+        "Show benchmark opens the Benchmarks page, which shows the run"
     );
-    open_page(&mut h, msg::PAGE_STABILITY);
+    assert!(
+        h.query_by_label("Show benchmark").is_none(),
+        "no snackbar on its own page"
+    );
     h.get_by_label(CANCEL_RUN).click();
     settle(&mut h);
-    assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
     assert!(
         h.state_mut().wait_for_jobs(Duration::from_secs(10)),
         "the run stopped"
     );
-    open_page(&mut h, msg::PAGE_BENCHMARKS);
     assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
     assert!(h.query_by_label("Could not run").is_none());
 }
 
-#[test]
-fn a_running_stability_test_shows_a_snackbar_on_another_page_and_cancel_stops_it() {
-    let f = Fixture::new();
+/// A stability test that goes on until it is stopped, and the run started.
+fn running_stability(f: &Fixture) -> Harness<'static, App> {
     let (mut h, _) = f.app(Script::WaitForStop);
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     h.run_steps(8);
+    h
+}
+
+#[test]
+fn a_running_stability_test_shows_show_test_on_another_page_and_cancel_on_its_own_stops_it() {
+    let f = Fixture::new();
+    let mut h = running_stability(&f);
     open_page(&mut h, msg::PAGE_BENCHMARKS);
-    assert!(h.query_by_label("Go to").is_some(), "Go to");
+    assert!(h.query_by_label("Show test").is_some(), "Show test");
+    h.get_by_label("Show test").click();
+    h.run_steps(8);
     h.get_by_label(CANCEL_RUN).click();
     settle(&mut h);
-    assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(
+        h.query_by_label("Show test").is_none(),
+        "the snackbar is gone"
+    );
+}
+
+#[test]
+fn a_running_stability_test_is_one_compact_snackbar_with_show_test_and_no_cancel() {
+    let f = Fixture::new();
+    let mut h = running_stability(&f);
+    open_page(&mut h, msg::PAGE_HOME);
+    h.run_steps(3);
+    assert_eq!(
+        h.query_all_by_label("Show test").count(),
+        1,
+        "one Show test"
+    );
+    assert_eq!(
+        h.query_all_by_label_contains("Being tested").count(),
+        0,
+        "no second, untested-notice snackbar"
+    );
+    assert!(
+        h.query_by_label("Cancel").is_none(),
+        "no Cancel in a snackbar"
+    );
+    let level = h.get_by_label("Show test").rect().center().y;
+    assert!(
+        h.query_all_by_role(eframe::egui::accesskit::Role::ProgressIndicator)
+            .all(|n| (n.rect().center().y - level).abs() > 30.0),
+        "no bar in a snackbar"
+    );
+    let show = h.get_by_label("Show test").rect();
+    let words = job_words_node(&h, "Stability");
+    assert!(
+        show.height() < 40.0 && words.height() < 32.0,
+        "one row: {show:?} {words:?}"
+    );
+}
+
+#[test]
+fn a_running_benchmark_has_the_same_compact_snackbar_with_show_benchmark() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
     open_page(&mut h, msg::PAGE_STABILITY);
-    assert!(h.query_all_by_label(RUN_STABILITY).last().is_some());
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("Show benchmark").count(), 1);
+    assert!(h.query_by_label("Cancel").is_none());
+    let show = h.get_by_label("Show benchmark").rect();
+    let words = job_words_node(&h, "Benchmark");
+    assert!(
+        show.height() < 40.0 && words.height() < 32.0,
+        "one row: {show:?} {words:?}"
+    );
+    // The error toast and the job line up: the words start at one x, the buttons end at one inset.
+    h.state_mut().shell_mut().toast("Could not save the thing");
+    h.run_steps(3);
+    let error = h.get_by_label("Could not save the thing").rect();
+    let words = job_words_node(&h, "Benchmark");
+    assert!(
+        (error.left() - words.left()).abs() < 0.5,
+        "{error:?} {words:?}"
+    );
+    let close = h.get_by_label("\u{d7}").rect();
+    let show = h.get_by_label("Show benchmark").rect();
+    assert!(
+        (close.right() - show.right()).abs() < 0.5,
+        "{close:?} {show:?}"
+    );
 }
 
 /// What the window gets when its close button, Alt+F4 or the system's close is used (#989).

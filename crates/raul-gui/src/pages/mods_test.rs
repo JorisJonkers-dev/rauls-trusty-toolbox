@@ -132,6 +132,18 @@ pub(super) fn run_panel(
     facts: &str,
     fraction: impl Into<Option<f32>>,
 ) {
+    run_panel_of(ui, t, stage, facts, fraction.into(), None);
+}
+
+/// [`run_panel`] for a run with an identity of its own (`run`): its clock counts from the run's start.
+pub(super) fn run_panel_of(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    stage: &str,
+    facts: &str,
+    fraction: Option<f32>,
+    run: Option<u64>,
+) {
     egui::Frame::new()
         .fill(t.sunk.color())
         .corner_radius(widgets::sizes::ROW_RADIUS)
@@ -143,7 +155,10 @@ pub(super) fn run_panel(
             );
             crate::widgets::copyable(ui, RichText::new(facts).color(t.muted.color()));
             ui.add_space(6.0);
-            widgets::job_progress_timed(ui, "run", fraction.into(), "", None);
+            match run {
+                Some(run) => widgets::job_progress_of_run(ui, run, fraction, "", None),
+                None => widgets::job_progress_timed(ui, "run", fraction, "", None),
+            };
         });
 }
 

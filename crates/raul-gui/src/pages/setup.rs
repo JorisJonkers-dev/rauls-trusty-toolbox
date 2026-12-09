@@ -2629,7 +2629,7 @@ impl Setup {
                     cx.shell.task = Some(Task::InstallMod);
                     cx.shell.go_to = Some(View::Page(PageId::Mods));
                 }
-                Event::Toggle | Event::Switch(_) => {}
+                Event::Toggle | Event::Switch(_) | Event::ShowLog | Event::CopyReason => {}
             }
         }
     }

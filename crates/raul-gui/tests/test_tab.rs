@@ -24,8 +24,8 @@ use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY, CHART_EMPTY_NOW,
     CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, CHART_LEGEND_SETTINGS,
     CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME, NO_BENCHMARK,
-    RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN,
-    WINDOW_HEADLESS,
+    ROUTES_WALKED, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TILE_FIRST,
+    WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -145,7 +145,15 @@ enum Bench {
     Live(Arc<AtomicBool>, f64),
     /// Ends at once with one place measured at a frame cap and one that was not.
     Capped,
+    /// Ends at once with the routes of a canned routes file: one place walked, one without a path.
+    Routes,
 }
+
+/// The routes file as the engine writes it beside the summary: synthetic points.
+const ROUTES: &str = r#"{"schema":"nv-rs-scene-routes/1","routes":[
+{"place":"freeside","world":"FreesideWorld","baked":true,"plugin_hash":"h","length":1000.0,"points":[[0.0,0.0,0.0],[600.0,0.0,0.0],[600.0,800.0,0.0]]},
+{"place":"big-mt","no_path":"the game's pathing found no path"}
+]}"#;
 
 impl BenchRunner for Bench {
     fn bench_with_progress(
@@ -179,9 +187,21 @@ impl BenchRunner for Bench {
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = match self {
             Bench::Fps(list) => list.lock().unwrap().remove(0),
+            Bench::Routes => {
+                return Ok(BenchEnd::Done(BenchSummary {
+                    routes: raul_cli::scene::parse_routes(ROUTES).unwrap(),
+                    name: "route-1".into(),
+                    avg_fps: 70.0,
+                    low1_fps: 50.0,
+                    frame_ms: 14.3,
+                    p99_ms: 20.0,
+                    places: Vec::new(),
+                }));
+            }
             Bench::Refuse(why) => return Err((*why).to_owned()),
             Bench::Capped => {
                 return Ok(BenchEnd::Done(BenchSummary {
+                    routes: Vec::new(),
                     name: "quick-1".into(),
                     avg_fps: 90.0,
                     low1_fps: 50.0,
@@ -220,6 +240,7 @@ impl BenchRunner for Bench {
             }
         };
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: avg,
             low1_fps: avg * 0.6,
@@ -967,6 +988,26 @@ fn a_place_measured_at_a_frame_cap_is_named_under_the_result() {
     });
 }
 
+/// The route each place walked is a small map under the result, named for its place; a place without a path says so.
+#[test]
+fn the_routes_a_run_walked_are_drawn_under_its_result_and_kept_with_it() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, Bench::Routes);
+    run_benchmark(&mut h);
+    until(&mut h, "the maps", |h| {
+        h.query_by_label(ROUTES_WALKED).is_some()
+    });
+    let walked = h.get_by_label("Freeside: route of 3 points").rect();
+    let skipped = h.get_by_label("Big MT: no path, skipped").rect();
+    h.get_by_label("Freeside · 1,400 units");
+    assert!((walked.min.y - skipped.min.y).abs() < 1.0, "one row");
+    assert!(walked.max.x <= skipped.min.x + 0.5);
+    // The maps sit under the numbers and above the history (one run: the line that asks for a second).
+    let average = h.get_by_label_contains("Average: 70").rect();
+    let history = h.get_by_label(CHART_EMPTY).rect();
+    assert!(average.max.y <= walked.min.y && walked.max.y <= history.min.y);
+}
+
 #[test]
 fn cancelling_the_benchmark_keeps_the_last_result_and_adds_no_run() {
     let f = Fixture::new();
@@ -1177,7 +1218,11 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
         "the first run is not stacked under the second: {text}"
     );
     assert!(
-        !text.contains("started\n    "),
+        text.contains("started\n    Extended test, 80 places"),
+        "the start says which test the run is: {text}"
+    );
+    assert!(
+        !text.contains("\n    \n"),
         "a line that has no detail has no empty detail: {text}"
     );
     h.get_by_label(LOG_RUN).click();
@@ -1524,6 +1569,10 @@ enum Pics {
     Hold(Arc<AtomicBool>),
     /// Takes a picture of Goodsprings, then fails at Novac as the engine did, with its log.
     FailAtNovac,
+    /// Takes a picture of Goodsprings at once, then waits for the latch (or Cancel) with the run going.
+    OneThenHold(Arc<AtomicBool>),
+    /// Takes a picture for each step the counter has made (the first places, in order), and ends when it passes 99.
+    Steps(Arc<std::sync::atomic::AtomicUsize>),
 }
 
 impl raul_ui_service::pictures::PictureRunner for Pics {
@@ -1539,6 +1588,45 @@ impl raul_ui_service::pictures::PictureRunner for Pics {
                 places.clone()
             }
             Pics::Refuse(why) => return Err((*why).to_owned()),
+            Pics::OneThenHold(latch) => {
+                write_png(
+                    &request.out.join("profile").join("pictures"),
+                    "goodsprings",
+                    90,
+                );
+                while !latch.load(Ordering::SeqCst) {
+                    if stop() {
+                        return Ok(raul_cli::scene::PicturesEnd::Stopped);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Ok(raul_cli::scene::PicturesEnd::Done {
+                    folder: request.out.join("profile").join("pictures"),
+                    taken: 1,
+                });
+            }
+            Pics::Steps(count) => {
+                let names = ["goodsprings", "novac", "strip-skyline-from-south"];
+                let folder = request.out.join("profile").join("pictures");
+                let mut written = 0;
+                loop {
+                    let want = count.load(Ordering::SeqCst);
+                    if want > 99 {
+                        return Ok(raul_cli::scene::PicturesEnd::Done {
+                            folder,
+                            taken: written,
+                        });
+                    }
+                    if stop() {
+                        return Ok(raul_cli::scene::PicturesEnd::Stopped);
+                    }
+                    while written < want.min(names.len()) {
+                        write_png(&folder, names[written], 90);
+                        written += 1;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
             Pics::FailAtNovac => {
                 let variant = request.out.join("profile");
                 write_png(&variant.join("pictures"), "goodsprings", 90);
@@ -2295,7 +2383,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     let mut h = f.pictures_app(Pics::Hold(latch.clone()));
     h.get_by_label("Take pictures").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Taking pictures").is_some());
+    assert!(h.query_by_label("The game is taking pictures").is_some());
     assert_one_shared_bar(&h);
     h.get_all_by_label(msg::PAGE_BENCHMARKS)
         .next()
@@ -2306,7 +2394,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     open_home_now(&mut h);
     open_side_by_side_now(&mut h);
     assert!(
-        h.query_by_label("Taking pictures").is_some(),
+        h.query_by_label("The game is taking pictures").is_some(),
         "still going when the page is back"
     );
     h.get_by_label(CANCEL_RUN).click();
@@ -2670,9 +2758,10 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         h.set_size(size);
         h.run_steps(6);
         let empty = holder_rect(&h);
-        // It reaches the bottom of the window and the right edge of the page, less the page's own margin.
+        // It reaches the bottom of the window and the right edge of the page, less the room the page keeps at its end
+        // and the caption.
         assert!(
-            (empty.bottom() - size.y).abs() < 60.0,
+            (empty.bottom() - size.y).abs() < 160.0,
             "{empty:?} in {size:?}"
         );
         assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
@@ -2761,4 +2850,144 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
     assert!(log.contains("hitch: 30 ms"), "{log}");
     h.get_by_label("Copy").click();
     h.run_steps(4);
+}
+
+#[test]
+fn a_run_says_the_game_is_starting_until_a_picture_exists_and_then_counts_the_pictures() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.pictures_app(Pics::OneThenHold(Arc::clone(&latch)));
+    h.get_by_label("Take pictures").click();
+    // The first picture is on disk at once: the step names the place that is next and counts from the first.
+    let mut counted = false;
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("Taking pictures: Novac (2 of 4)")
+            .is_some()
+        {
+            counted = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(counted, "the step line counts the pictures taken");
+    assert!(
+        h.query_by_label("The game is taking pictures").is_none(),
+        "the starting line is gone"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+}
+
+#[test]
+fn the_holder_does_not_grow_frame_after_frame_and_the_page_does_not_scroll_when_the_window_is_tall_enough()
+ {
+    for with_picture in [false, true] {
+        let f = Fixture::new();
+        let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
+        let size = egui::vec2(1100.0, 800.0);
+        h.set_size(size);
+        h.run_steps(4);
+        if with_picture {
+            h.get_by_label("Take pictures").click();
+            settle(&mut h);
+            for _ in 0..300 {
+                h.run_steps(2);
+                if h.query_by_label("No pictures yet.").is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            h.run_steps(1);
+            seen.push(holder_rect(&h));
+        }
+        for r in &seen[2..] {
+            assert_eq!(
+                *r, seen[2],
+                "the holder is the same on every frame (picture: {with_picture})"
+            );
+        }
+        // The holder and what is under it end above the room kept at the page's end: nothing is left to scroll.
+        let last = seen[seen.len() - 1];
+        assert!(
+            last.bottom() + 1.0 < size.y,
+            "{last:?} in {size:?}, picture: {with_picture}"
+        );
+        // A page scrolled by the user does not change the holder either.
+        h.hover_at(egui::pos2(500.0, 400.0));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(10);
+        assert_eq!(
+            holder_rect(&h).size(),
+            seen[2].size(),
+            "scrolled, picture: {with_picture}"
+        );
+    }
+}
+
+/// The elapsed time the running card shows (its "m:ss" label), if there is one.
+fn elapsed_shown(h: &Harness<'static, App>) -> Option<u64> {
+    let found: Vec<_> = h.query_all_by_label_contains(":").collect();
+    found.iter().find_map(|n| {
+        let node = n.accesskit_node();
+        let label = node.label().or_else(|| node.value())?;
+        let (m, s) = label.split_once(':')?;
+        if !(m.chars().all(|c| c.is_ascii_digit())
+            && !m.is_empty()
+            && s.len() == 2
+            && s.chars().all(|c| c.is_ascii_digit()))
+        {
+            return None;
+        }
+        Some(m.parse::<u64>().ok()? * 60 + s.parse::<u64>().ok()?)
+    })
+}
+
+#[test]
+fn the_elapsed_time_of_a_picture_run_counts_from_its_start_and_never_goes_down() {
+    let f = Fixture::new();
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut h = f.pictures_app(Pics::Steps(Arc::clone(&count)));
+    h.get_by_label("Take pictures").click();
+    let mut seen: Vec<u64> = Vec::new();
+    // The run goes through its phases: the game starting, then a picture, then more, each frame a quarter second on.
+    for frame in 0..90 {
+        if frame == 20 || frame == 45 || frame == 70 {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(15));
+        if let Some(secs) = elapsed_shown(&h) {
+            seen.push(secs);
+        }
+    }
+    assert!(seen.len() > 60, "the card shows its elapsed time: {seen:?}");
+    assert!(
+        seen.windows(2).all(|w| w[0] <= w[1]),
+        "the elapsed time never goes down: {seen:?}"
+    );
+    assert!(
+        *seen.last().unwrap() >= 10,
+        "it counts the whole run, not the last phase: {seen:?}"
+    );
+    count.store(100, Ordering::SeqCst);
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("The game is taking pictures").is_none()
+            && h.query_by_label("Taking pictures: Novac (2 of 4)")
+                .is_none()
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

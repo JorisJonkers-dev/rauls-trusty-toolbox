@@ -8,6 +8,7 @@
 
 pub mod benchmarks;
 pub mod bug_report;
+pub mod collection_choices;
 pub mod doctor;
 pub mod game_settings;
 pub mod home;
@@ -134,6 +135,9 @@ pub struct ShellState {
     pub lod_freshness: Option<raul_ui_model::pages::lod::Freshness>,
     /// Whether that check runs now; the LOD page shows a small hint for it, and the last answer stays shown meanwhile.
     pub lod_checking: bool,
+    /// How many plugins the LOD leaves out because a master they need is not installed, as the LOD page last read;
+    /// Home says so on its LOD row.
+    pub lod_left_out: usize,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
     /// not known or not set. The shell reads it once at start and again after each `raul config set` or `unset`.
     pub instance: Option<String>,

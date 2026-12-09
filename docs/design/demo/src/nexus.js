@@ -79,6 +79,13 @@ function nxPlanActions(L, c, mine, need) {
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
 }
+/* the big status slot where the four summary cards were: it is there before the click, so the rows below never move. The chips under it carry the totals, and they move as each file lands. */
+function nxStatus(L, c) {
+  const r = nxState().run, active = r && r.list === L.id && (r.state === 'running' || r.state === 'paused');
+  if (!active && !(c && c.missing) && !(r && r.list === L.id)) return '';
+  const start = active && r.i === 0 && r.stage === 'dl' && r.p === 0 ? `<div class="card sunk" role="status"><b>Starting…</b> <span class="muted">Looking up files on Nexus (1 of ${r.queue.length})</span></div>` : '';
+  return `<div class="nxslot" style="min-height:96px;margin-bottom:12px">${active ? (start || nxCard(L, r)) : ''}</div>`;
+}
 /* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
 function nxResult(L) {
   const r = nxState().run;

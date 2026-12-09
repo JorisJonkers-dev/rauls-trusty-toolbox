@@ -205,6 +205,11 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .stile{background:var(--raise2);border-radius:12px;padding:10px 14px}
 .stile .sv{font-size:1.45rem;font-weight:750;margin:2px 0}
 .stile .sl{color:var(--muted);font-size:.86rem}
+.rmaps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.rmap{background:var(--raise2);border-radius:12px;padding:8px 10px}
+.rmap .rmv{display:block;width:100%;aspect-ratio:168/96;border-radius:8px;background:var(--bg)}
+.rmap .rmv.empty{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.86rem}
+.rmap .sl{color:var(--muted);font-size:.86rem;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chart{width:100%;height:auto;display:block}
 .chart text{fill:var(--muted);font-size:11px;font-family:var(--font)}
 .logbox{background:var(--sunk);border-radius:12px;padding:6px 4px}
@@ -283,10 +288,13 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .menu .sepm{height:1px;background:var(--line);margin:6px 8px}
 .menu .mh{font-size:.74rem;letter-spacing:.08em;font-weight:700;color:var(--muted);padding:8px 12px 4px;text-transform:uppercase}
 .toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:40px;width:max-content;min-width:min(440px,calc(100vw - 32px));max-width:min(720px,calc(100vw - 32px));z-index:55;display:flex;flex-direction:column;gap:8px}
-.toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
-.toast>span:first-child{flex:1;min-width:0}
+.toast{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
+.toast>span.bt{flex:1;min-width:0}
+.toast>span.bi{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--raise2);color:var(--muted);flex:none}
+.toast>span.bi.bad{color:var(--err)}
+.toast.job>span.bi{color:var(--accent)}
 .toast .btn{height:32px;flex:none}
-.toast .jt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.toast.job>span.bt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav .jspin{margin-left:auto;display:inline-flex;color:var(--accent)}
 .nav .jspin+.bdg{margin-left:8px}
 .toast .btn.icon{width:32px;height:32px}

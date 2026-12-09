@@ -295,7 +295,8 @@ fn harness_wide(width: f32) -> Harness<'static, App> {
         })
 }
 
-const LONG_TOAST: &str = "Installed 212 mods from the collection and moved the 14 that needed a newer engine to the end of the list";
+const LONG_TOAST: &str =
+    "Installed 212 mods from the collection and moved the 14 that needed a newer engine to the end";
 
 #[test]
 fn a_long_snackbar_in_a_wide_window_is_one_row_and_wider_than_the_old_fixed_width() {
@@ -400,4 +401,26 @@ fn closing_one_of_two_toasts_leaves_the_other_no_taller_than_its_row() {
     assert!(after.height() < 40.0, "{after:?} (was {before:?})");
     let close = h.get_by_label("\u{d7}").rect();
     assert!(close.bottom() < 800.0 && close.top() > 600.0, "{close:?}");
+}
+
+#[test]
+fn a_running_job_an_error_and_a_plain_toast_share_their_edges_and_text_start() {
+    let mut h = harness_wide(1600.0);
+    h.run_steps(4);
+    h.state_mut().shell_mut().toast("Could not save the thing");
+    h.state_mut().shell_mut().toast("Saved the other thing");
+    h.run_steps(3);
+    let bad = h.get_by_label("Could not save the thing").rect();
+    let good = h.get_by_label("Saved the other thing").rect();
+    assert!(
+        (bad.left() - good.left()).abs() < 0.5,
+        "the words start at one x: {bad:?} {good:?}"
+    );
+    let closes: Vec<_> = h.get_all_by_label("\u{d7}").map(|n| n.rect()).collect();
+    assert_eq!(closes.len(), 2);
+    assert!(
+        (closes[0].right() - closes[1].right()).abs() < 0.5,
+        "the controls end at one inset: {closes:?}"
+    );
+    assert!((closes[0].width() - 32.0).abs() < 0.5);
 }
