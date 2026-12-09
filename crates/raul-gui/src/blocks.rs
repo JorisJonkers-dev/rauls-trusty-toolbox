@@ -173,10 +173,8 @@ pub fn error_card(
                         )
                         .clicked()
                     {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-                            "file://{}",
-                            log.display()
-                        )));
+                        ui.ctx()
+                            .open_url(egui::OpenUrl::new_tab(format!("file://{}", log.display())));
                     }
                 });
             });

@@ -3607,7 +3607,7 @@ mod tests {
             .expect("the plan of a collection");
         collection.shell.active_profile = "Hardcore survival with every addon".to_owned();
         let h = narrow_window(collection);
-        assert_bar_buttons_inside(&h, &["Enable all for Hardcore", "Open next"]);
+        assert_bar_buttons_inside(&h, &["Enable all", "Open next"]);
 
         let ttw = crate::pages::ttw::fixtures()
             .into_iter()
