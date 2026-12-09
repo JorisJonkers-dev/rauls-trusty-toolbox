@@ -1404,7 +1404,7 @@ name = "Goodies"
 group = "major-world-changes"
 version = "2.4.1.2"
 plugins = ["ExtraGoodies.esp", "Goodies.esp"]
-source = { type = "nexus", game = "newvegas", mod = 91028, file_name = "Goodies-91028-2-4-1-2-1772238960.7z", uploaded = 1772238960 }
+source = { type = "nexus", game = "newvegas", mod = 91038, file_name = "Goodies-91038-2-4-1-2-1772238960.7z", uploaded = 1772238960 }
 
 [[mods]]
 id = "main-goodies-ttw"
