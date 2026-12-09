@@ -1596,6 +1596,49 @@ mod tests {
     }
 
     #[test]
+    fn what_the_page_counts_as_to_download_is_what_the_fill_goes_to_fetch() {
+        use raul_modlist::install::plan_install;
+        let list = list_of(
+            r#"
+[[mods]]
+id = "a"
+name = "A"
+source = { type = "nexus", game = "newvegas", mod = 83902, file_name = "Simple Maps - TTW-83902-1-0-1702026178.zip" }
+[[mods]]
+id = "b"
+name = "B"
+source = { type = "nexus", game = "newvegas", mod = 83902, file_name = "Simple Maps - TTW.zip" }
+[[mods]]
+id = "c"
+name = "C"
+source = { type = "nexus", game = "newvegas", mod = 1240, file_name = "Conelrad 640-1240-35061-1-4.zip" }
+[[mods]]
+id = "d"
+name = "D"
+source = { type = "nexus", game = "newvegas", mod = 55, file_name = "D-55-1-0.7z" }
+"#,
+        );
+        let archives = vec![
+            "Simple Maps - TTW-83902-1-0-1702026178.zip".to_owned(),
+            "D-55-2-0-1700000000.7z".to_owned(),
+        ];
+        let shown = plan_install(&list, &[], &archives).missing.len();
+        let plan = plan::plan(&list, &[], &NoResolver);
+        let mut missing = split_missing(&list, &plan, None);
+        let there = drop_downloaded(&mut missing, &list, &archives);
+        // one file never counts as to download and as there: the page's count is the fill's, less the files the
+        // queue finds in place under their own name
+        let in_place_by_name = missing
+            .wanted
+            .iter()
+            .filter(|(_, w)| archives.iter().any(|a| a.eq_ignore_ascii_case(&w.name)))
+            .count();
+        let fetch = missing.wanted.len() + missing.ask.len() - in_place_by_name;
+        assert_eq!(shown, fetch, "page {shown}, fill {fetch}, there {there:?}");
+        assert!(!there.iter().any(|w| w == "B" || w == "C"), "{there:?}");
+    }
+
+    #[test]
     fn the_title_of_a_file_is_its_archive_name_without_the_id_version_and_extension() {
         assert_eq!(
             nexus_title("NMCs Pack Part 2 of 3 FOR NMM -43135-1-0.7z", 43135),
