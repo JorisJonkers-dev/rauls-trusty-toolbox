@@ -288,7 +288,7 @@ usage:
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
                               A Mod with no archive is reported and left. A FOMOD installs with the list's recommended
-                              choices when they still match (ADR-0032); otherwise, and with --fomod ask, it waits for
+                              choices when they still match (ADR-0034); otherwise, and with --fomod ask, it waits for
                               your choices (needs-answers, with why) and the rest goes on. --only installs one Mod of
                               the list, with --answers your own choices for its installer. When
                               the list says plugins = loot the Plugins are then sorted with loot-rs (--no-sort skips that).

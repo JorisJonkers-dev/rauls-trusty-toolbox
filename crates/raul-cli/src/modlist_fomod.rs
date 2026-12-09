@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The FOMOD choices of a Mod list at install time (ADR-0032): nvmod's FOMOD session behind
+//! The FOMOD choices of a Mod list at install time (ADR-0034): nvmod's FOMOD session behind
 //! [`raul_modlist::fomod::Installer`], the recommended answers a Mod of the list installs with, the answers a Mod was
 //! installed with (nvmod keeps them in `.nvmod/fomod-answers.json`), and whether those leave the recommended set.
 

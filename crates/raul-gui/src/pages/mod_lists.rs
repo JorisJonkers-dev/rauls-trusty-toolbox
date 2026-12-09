@@ -1454,7 +1454,7 @@ impl ModLists {
         } else if counts.to_download > 1 {
             body.push(ML_CONFIRM_LEFT.replace("{n}", &counts.to_download.to_string()));
         }
-        // A Mod with install options the collection recommends: all with them, or each one asked (ADR-0032).
+        // A Mod with install options the collection recommends: all with them, or each one asked (ADR-0034).
         let with_options = self
             .rows
             .iter()

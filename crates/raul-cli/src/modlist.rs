@@ -144,7 +144,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         Ok(present) => plan::plan(&list, &present, &NoResolver),
         Err(why) => return refuse(err, why),
     };
-    // The Mods installed with FOMOD choices the collection does not recommend (ADR-0032).
+    // The Mods installed with FOMOD choices the collection does not recommend (ADR-0034).
     let custom = instance_root(ctx, &flags).map_or_else(
         |_| Vec::new(),
         |root| crate::modlist_fomod::custom_mods(&root, &list),
