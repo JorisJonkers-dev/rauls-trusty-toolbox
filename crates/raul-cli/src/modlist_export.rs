@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] -o <file>`
 //! (ADR-0023): write a Profile as a Mod list. The Instance is only read; with no `-o` the list goes to standard output.
-//! Each Mod installed from a FOMOD carries the choices it was installed with (ADR-0032); `--notes <list>` keeps the
+//! Each Mod installed from a FOMOD carries the choices it was installed with (ADR-0034); `--notes <list>` keeps the
 //! message, the `why`s and the locks of the collection the Profile was installed from.
 
 use std::io::Write;

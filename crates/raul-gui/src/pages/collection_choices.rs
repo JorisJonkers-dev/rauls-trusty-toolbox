@@ -4,7 +4,7 @@
 //! the collection names it, and "N mods need installer choices · 1 of N" above. The choices made are kept with the
 //! Mod (`.nvmod/fomod-answers.json`, which the install writes), so they can become the collection's recommended ones.
 //!
-//! A Mod the collection recommends install options for opens on the prompt of ADR-0032 (its message, the options with
+//! A Mod the collection recommends install options for opens on the prompt of ADR-0034 (its message, the options with
 //! their reasons, "Use recommended" or "Choose myself"), and is installed through `raul modlist install --only`, which
 //! records whether the choices were the recommended ones. The queue also keeps what the collection recommends for each
 //! Mod and which Mods were installed with other choices, for the "Custom choices" mark of the rows.

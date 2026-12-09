@@ -35,7 +35,7 @@ raul at a collection file of your own.
 - `raul modlist install <list> --instance <dir>` installs the Mods whose archives are in the downloads folder, in list
   order. A Mod whose installer asks questions installs with the collection's recommended choices (`--fomod recommended`,
   the default) when they still match; otherwise, and for every such Mod with `--fomod ask`, it waits for you
-  (`needs-answers`, with why). `--only <id> --answers <file>` installs one Mod with your own answers (ADR-0032).
+  (`needs-answers`, with why). `--only <id> --answers <file>` installs one Mod with your own answers (ADR-0034).
   `raul modlist export ... --notes <list>` writes each Mod's installer choices with that collection's notes.
 - `raul modlist fetch beautiful --instance <dir>` prints the download page of each missing Mod; with `--open` the pages
   open in your browser (10 at a time, `--limit` changes that), through the system's opener.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `raul modlist install` with a collection's FOMOD choices (ADR-0032), on a synthetic Instance, a synthetic list and a
+//! `raul modlist install` with a collection's FOMOD choices (ADR-0034), on a synthetic Instance, a synthetic list and a
 //! synthetic FOMOD archive. No game or mod data is used.
 #![allow(clippy::disallowed_methods)] // the tests run the built binary
 use raul_testkit as _;

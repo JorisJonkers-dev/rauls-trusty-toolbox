@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The FOMOD choices a Mod list carries for a Mod (ADR-0032): the options the list recommends, keyed by the names of
+//! The FOMOD choices a Mod list carries for a Mod (ADR-0034): the options the list recommends, keyed by the names of
 //! the install step, the group and the option (never by position, so a new version of the Mod's installer is still
 //! matched), with the author's message for the Mod, a short `why` per option and the options the list locks.
 //!

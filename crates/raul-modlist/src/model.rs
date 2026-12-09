@@ -150,7 +150,7 @@ pub struct ModEntry {
     /// A remark for the list's maintainers (where the Mod came from, open questions). Never shown to a person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// The choices of the Mod's FOMOD installer the list recommends (ADR-0032); absent for a Mod with no installer.
+    /// The choices of the Mod's FOMOD installer the list recommends (ADR-0034); absent for a Mod with no installer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fomod: Option<crate::fomod::Choices>,
 }

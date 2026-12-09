@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The FOMOD choices a collection recommends for a Mod (ADR-0032), as the install dialog uses them: read from what
+//! The FOMOD choices a collection recommends for a Mod (ADR-0034), as the install dialog uses them: read from what
 //! `raul modlist show --json` printed, laid over a page of the installer (the recommended options ticked, the locked
 //! ones fixed with their reason, the options a locked one rules out disabled with the same reason), and compared with
 //! what the person chose, so a Mod installed otherwise is marked "custom choices".

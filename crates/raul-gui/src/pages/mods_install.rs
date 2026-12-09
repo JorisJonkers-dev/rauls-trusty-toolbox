@@ -418,7 +418,7 @@ impl Panel {
             undo_command(instance)
         } else if let (Step::Install, Some(f)) = (step, &self.for_list) {
             // A collection's Mod goes in at its place in the list, and the run records whether the choices were the
-            // recommended ones (ADR-0032).
+            // recommended ones (ADR-0034).
             let mut words = vec![
                 "modlist".to_owned(),
                 "install".to_owned(),

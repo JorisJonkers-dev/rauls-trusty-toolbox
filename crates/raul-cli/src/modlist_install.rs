@@ -7,7 +7,7 @@
 //! It is safe to run again: a Mod the Profile already has is left alone. A Mod with no archive, a FOMOD that needs
 //! answers (#682) and Mods built elsewhere are reported and do not stop the run.
 //!
-//! A Mod whose installer asks questions installs with the list's recommended choices (ADR-0032, `--fomod recommended`,
+//! A Mod whose installer asks questions installs with the list's recommended choices (ADR-0034, `--fomod recommended`,
 //! the default) when they still match its installer; otherwise, and for every such Mod with `--fomod ask`, it waits
 //! (`needs-answers`, with why). `--only <id> --answers <file>` installs one Mod of the list with the person's own
 //! answers, and says whether they are the recommended ones.

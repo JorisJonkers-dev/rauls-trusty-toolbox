@@ -80,7 +80,7 @@ pub enum Phase {
     /// The archive is being chosen.
     Choosing,
     /// A collection recommends install options for the Mod: its message, the options and why, and the choice between
-    /// using them and choosing (ADR-0032).
+    /// using them and choosing (ADR-0034).
     Prompt,
     /// A plan runs: the archive is being read.
     Planning,
