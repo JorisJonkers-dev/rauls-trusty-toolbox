@@ -529,14 +529,14 @@ source = { type = "nexus", game = "newvegas", mod = 81003, file_name = "Navmesh 
 id = "mac-ten"
 name = "MAC-TEN"
 group = "optimizations-2"
-version = "83815.14.5"
-source = { type = "nexus", game = "newvegas", mod = 10, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
+version = "14.5"
+source = { type = "nexus", game = "newvegas", mod = 83815, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
 
 [[mods]]
 id = "mac-ten-fo3-ttw"
 name = "MAC-TEN FO3 TTW"
 group = "optimizations-2"
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/90284?tab=files", note = "cannot be installed with a mod manager: download the main file MAC-10 F3 TTW and, from Miscellaneous files, Installer For MAC-10 F3 TTW; drop the MPI package into the installer's folder and run the installer" }
 
 [[mods]]
 id = "item"
@@ -1129,13 +1129,13 @@ id = "stash-organizer"
 name = "Stash Organizer"
 group = "gameplay-enhancements"
 plugins = ["Stash Organizer.esp"]
-source = { type = "manual", file_name = "Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/4-stash-organizer", file_name = "Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z", note = "download from mod.pub and pick this file" }
 
 [[mods]]
 id = "stash-organizer-ini"
 name = "Stash Organizer INI"
 group = "gameplay-enhancements"
-source = { type = "manual", file_name = "Stash Organizer INI-4-3.0.0-2025.04.29-[mod.pub].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/4-stash-organizer", file_name = "Stash Organizer INI-4-3.0.0-2025.04.29-[mod.pub].7z", note = "download from mod.pub and pick this file" }
 
 [[mods]]
 id = "home-and-safehouse-tweaks"
