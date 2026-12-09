@@ -68,7 +68,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ev(() => A.farQ('balanced')); await w(200); await click(act('farBuild', '')); await pg.waitForTimeout(3000); await shot('lod-building');
   await waitText('Up to date', 12000); await shot('lod-done');
   await ev(() => A.farQ('high')); await w(200); await shot('lod-stale-quality');
-  await click(act('nav', 'farset')); await click('[data-act="fine"][data-arg="tex:1024"]'); await shot('lod-finetune'); await click(act('nav', 'far'));
+  await ev(() => A.nav('farset')); await pg.waitForTimeout(150); await click('[data-act="fine"][data-arg="tex:1024"]'); await shot('lod-finetune'); await click(act('nav', 'far'));
   await click(act('sec', 'details')); await shot('lod-details');
 
   // ---- Installed (no tabs): the library, groups, drag, install, remove

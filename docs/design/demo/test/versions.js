@@ -74,7 +74,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'vers')); await shot('versions-reverted-stable');
   ok((await text()).match(/Current/), 'a current version is marked');
   // LOD settings belong to versions: a change offers to save
-  await click(act('nav', 'far')); await click(act('nav', 'farset')); await click('[data-act="fine"][data-arg="tex:512"]'); await click(act('nav', 'far')); await age();
+  await click(act('nav', 'far')); await ev(() => A.nav('farset')); await pg.waitForTimeout(150); await click('[data-act="fine"][data-arg="tex:512"]'); await click(act('nav', 'far')); await age();
   ok((await text()).includes('You have unsaved changes'), 'a LOD settings change offers to save'); const nv = await ev(() => P().versions.length);
   await click(act('vChanges')); t = await pg.locator('.dlg').innerText(); ok(/LOD settings/i.test(t) && /\d+ → \d+|→/.test(t), 'View changes lists the LOD setting with its values'); await click(act('vSaveCur'));
   ok(await until(() => !U.dlg && !P().pending), 'Save to the current version closes the bar'); ok(await ev(() => P().versions.length) === nv, 'saving keeps the version count');
@@ -82,8 +82,8 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'mods')); await ev(() => A.modRemove('wfo')); await until(() => !!U.dlg); await shot('delete-mod');
   ok((await text()).includes('The mod will be removed from the following profiles'), 'delete names the profiles'); await pg.keyboard.press('Escape');
   // system wording
-  await click(act('nav', 'system')); await pg.waitForFunction(() => document.querySelector('#app').innerText.includes('Checked'), null, { timeout: 6000 }); await shot('system-wording');
-  t = await text(); ok(t.includes('Update to 0.6.0') && t.includes('Update all') && t.includes('Update to 0.25.0') && !t.includes('updates with the app'), 'System says what each part updates to');
+  await click(act('nav', 'system')); await pg.waitForFunction(() => document.querySelector('#app').innerText.includes('Update all'), null, { timeout: 6000 }); await shot('system-wording');
+  t = await text(); ok(t.includes('0.5.0 → 0.6.0') && t.includes('Update all') && t.includes('0.24.0 → 0.25.0') && !t.includes('updates with the app'), 'System says what each part updates to');
   console.log('console errors:', errors.length, errors, 'failed checks:', fails.length);
   await b.close(); process.exit(errors.length || fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
