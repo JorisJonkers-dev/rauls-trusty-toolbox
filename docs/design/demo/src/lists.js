@@ -325,7 +325,8 @@ function mlPlanTabs(p, L, x) {
   } else if (tab === 'hand') {
     body = x.hand || '<div class="empty">Nothing in this collection needs doing by hand.</div>';
   } else {
-    body = mlRunCard(L, p, mlRun() && mlRun().list === L.id ? mlRun() : null, c) || '<div class="empty">No run yet. The log of the last run shows here.</div>';
+    const rr = mlRun() && mlRun().list === L.id ? mlRun() : null;
+    body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
   }
   return x.head + tabs + body;
 }

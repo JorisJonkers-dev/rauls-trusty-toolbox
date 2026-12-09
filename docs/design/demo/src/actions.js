@@ -25,6 +25,7 @@ A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and
 A.logToggle = () => { U.stabLogOpen = !U.stabLogOpen; render(); };
 A.logWarnOnly = () => { U.logWarnOnly = !U.logWarnOnly; render(); };
 A.logJump = () => { U.stabLogOpen = true; U.logWarnOnly = true; render(); setTimeout(() => { const e = document.querySelector('.logbox .logt.warn, .logbox .logt.err'); if (e) e.scrollIntoView({ block: 'center' }); }, 50); };
+A.detToggle = a => { U.det = U.det || {}; U.det[a] = !U.det[a]; render(); };
 A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };

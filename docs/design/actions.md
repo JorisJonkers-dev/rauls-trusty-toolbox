@@ -137,3 +137,22 @@ Floating bars are gone, so a page's critical actions must never scroll out of vi
   - Wasteland Survival Guide base (New Vegas), and the same with TTW. Terms to read first.
   - Essentials: fixes only (a small list of our own choosing; no terms question).
   - A Viva New Vegas style list of essentials. Unclear: its terms must be read before it is referenced; the owner decides.
+
+## Every page, and the "What changed" list
+
+All pages now follow the rules in the demo (add `?old` to compare). The footer has a **What changed** button: a list of every item
+that was asked for, each with a "Go to" that opens the page and state that shows it.
+
+| Page | In the proposal |
+|---|---|
+| Load order | Only orderable plugins are listed; the fixed game and TTW files are one muted line ("10 game files load first, fixed"). Row actions on hover. |
+| LOD | Status and the one primary first; profile, plugins left out and build facts under Details. |
+| LOD settings | Fine-tune first; the rest under Advanced. |
+| TTW install | A flow: the step's primary in the header; no floating bar. |
+| System | The update status and primary first; versions, engine and folders under Details. |
+| Doctor | A one-line verdict and only the things to look at, with their fix; all checks under "All checks". |
+| Game settings | The first group of options; more options and the INI files (Advanced) folded. |
+| Settings | The first three sections; the rest under "More settings". Nexus is the compact card. |
+| Versions | The current version first; version actions on hover. |
+| Setup wizard | Flat footer for Back and Next (a flow), not a floating pill. |
+| Collection, Run log | The per-file outcome card first: downloaded, already there, failed, by hand. |

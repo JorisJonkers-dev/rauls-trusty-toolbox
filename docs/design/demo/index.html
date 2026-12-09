@@ -422,6 +422,11 @@ details.det>summary{cursor:pointer;color:var(--muted);padding:8px 4px;font-weigh
 .sech .btn.sm:not(.primary):not(.ghost){background:var(--sel);color:var(--text);box-shadow:none}
 .mrow .ra .btn{background:transparent;box-shadow:none}
 .mrow .ra .btn:hover{background:var(--hover)}
+/* the setup wizard is a flow: its Back and Next sit in a flat footer, not a floating pill */
+.wizm .abar{left:0;right:0;bottom:0;height:64px;border-radius:0;box-shadow:none;border-top:1px solid var(--line);background:var(--bg);justify-content:flex-end;padding:0 24px}
+/* rows: their actions show on hover or focus */
+.mrow[data-plugin] .end .btn,.tl .mrow .end .btn{opacity:0}
+.mrow[data-plugin]:hover .end .btn,.mrow[data-plugin]:focus-within .end .btn,.tl .mrow:hover .end .btn,.tl .mrow:focus-within .end .btn{opacity:1}
 </style>
 </head>
 <body>
@@ -1227,6 +1232,8 @@ const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>
 /* Actions proposal (docs/design/actions.md): the page's actions sit in its header, top right, as one primary button and a
    "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes). Add ?old to the address to see the
    floating bars as they were. */
+/* a "Details" or "Advanced" fold that stays as it was left across redraws */
+const det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
 const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
 const PROP = () => !/[?&]old\b/.test(location.search) && PROP_PAGES.includes(U.page);
 function headActions(bar) {
@@ -1323,7 +1330,7 @@ function footHTML() {
   let txt = 'Ready', dot = '';
   if (U.run) { txt = `Playing · ${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`; dot = 'busy'; }
   else if (busy.length) { const [k, j] = busy[0]; txt = `${j.label || 'Working'} · ${Math.round(j.p * 100)} %${busy.length > 1 ? ` · ${busy.length - 1} more` : ''}`; dot = 'busy'; }
-  return `<footer class="foot"><span class="dot ${dot}"></span><span role="status">${txt}</span><span class="sp"></span><button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:"><span class="kbd" style="margin:0">?</span><span>Shortcuts</span></button></footer>`;
+  return `<footer class="foot"><span class="dot ${dot}"></span><span role="status">${txt}</span><span class="sp"></span><button type="button" class="btn ghost sm" data-act="changed" data-arg="" data-k="changed:" title="What changed in the redesign proposal">What changed</button><button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:"><span class="kbd" style="margin:0">?</span><span>Shortcuts</span></button></footer>`;
 }
 
 /* ---------- Home ---------- */
@@ -1395,8 +1402,8 @@ function benchCalm() {
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const head = last ? `<div class="card"><div class="muted">${short(benchNm(p, last), 40)} · ${fdate(last.t)}</div><div style="font-size:1.35rem;font-weight:700;margin-top:4px">${delta === null ? `${last.avg} fps on average` : delta === 0 ? `Same speed as ${fdate(prev.t)}: ${last.avg} fps` : `${Math.abs(delta)} % ${delta > 0 ? 'faster' : 'slower'} than ${fdate(prev.t)}: ${last.avg} fps${last.low >= prev.low ? ', no more stutter' : ', more stutter'}`}</div></div>` : T.tiles;
   const hist = p.bench.slice(-5).reverse().map((r, i) => `<div class="r" style="min-height:44px"><span class="muted" style="flex:0 0 70px">${fdate(r.t)}</span><span style="flex:1;min-width:0">${short(benchNm(p, r))}</span><span style="flex:0 0 90px"><b>${r.avg}</b> fps</span><span style="flex:0 0 120px" class="muted">1 % low ${r.low}</span>${i === 0 ? tag('Latest', 'acc') : ''}</div>`).join('');
-  const det = `<details class="det"><summary>Details</summary>${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:12px">${benchChart(p)}</div></details>`;
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows calmrows">${hist}</div></div>` : '') + det);
+  const dt = det('bench', 'Details: routes walked, settings, chart', `${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:12px">${benchChart(p)}</div>`);
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows calmrows">${hist}</div></div>` : '') + dt);
 }
 function picsCalm() {
   const p = P(), T = testParts(p), j = T.jpix, A = T.A, B = T.B, one = U.picMode === 'one';
@@ -1410,8 +1417,8 @@ function picsCalm() {
   const cap = (s, w) => `<div class="cap"><b>${w}</b>${short(nm(s), 30)}${T.msel(vName(s.v) + (s.v.id === s.pr.cur ? ' · current' : ''), w + ':v')}</div>`;
   const pic = (s, w) => T.pic(s, w).replace(/<div class="cap">.*?<\/div><div class="vp">/s, cap(s, w) + '<div class="vp">');
   const body = j ? T.pics.slice(T.pics.indexOf('<div class="card sunk">')) : one ? `<div class="pics fit one">${pic(B, 'B')}</div>` : `<div class="pics fit">${pic(A, 'A')}${pic(B, 'B')}</div>`;
-  const det = `<details class="det"><summary>Details</summary><div class="bar">${T.msel(T.curPlace[1], 'pl')}${seg([[1, '1x'], [2, '2x'], [4, '4x'], [8, '8x']].map(([v, t]) => [String(v), t]), [1, 2, 4, 8].includes(U.zoom) ? String(U.zoom) : '', 'zoom', 'Zoom')}<span class="muted" style="margin-left:auto">Wheel zooms, drag pans, double-click resets</span></div>${U.picsWhy ? `<div class="card sunk"><b class="errc">The pictures could not be taken</b><div style="user-select:text;margin-top:6px">${esc(U.picsWhy)}</div></div>` : ''}</details>`;
-  return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`, `<span class="pacts">${main}${more}</span>`)}<div class="card"><div class="muted">${T.curPlace[1]}</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${headline}</div></div>${body}${det}</div>`;
+  const dt = det('pics', 'Details: place, zoom, failures', `<div class="bar">${T.msel(T.curPlace[1], 'pl')}${seg([[1, '1x'], [2, '2x'], [4, '4x'], [8, '8x']].map(([v, t]) => [String(v), t]), [1, 2, 4, 8].includes(U.zoom) ? String(U.zoom) : '', 'zoom', 'Zoom')}<span class="muted" style="margin-left:auto">Wheel zooms, drag pans, double-click resets</span></div>${U.picsWhy ? `<div class="card sunk"><b class="errc">The pictures could not be taken</b><div style="user-select:text;margin-top:6px">${esc(U.picsWhy)}</div></div>` : ''}`);
+  return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`, `<span class="pacts">${main}${more}</span>`)}<div class="card"><div class="muted">${T.curPlace[1]}</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${headline}</div></div>${body}${dt}</div>`;
 }
 PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
 PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
@@ -1625,7 +1632,7 @@ PAGES.load = () => {
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where LOOT’s sorting rules want it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
   return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
     `<div class="bar">${srch('Search plugins', 'Search plugins', q, 'lq', 'in:lq')}${seg(prev ? [['all', `All ${order.length}`], ['moved', `Moved ${prev.moves.length}`]] : [['all', `All ${vis.length}`], ['ooo', `Out of order ${ooo}`]], filt, 'lfilt', 'Filter plugins')}</div>` +
-    lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '') +
+    (CALM() ? `<p class="muted" style="margin:0 4px 12px">${BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0)} game${ttwActive(p) ? ' and TTW' : ''} files load first, fixed.</p>` : lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '')) +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
     (D && D.moved && D.kind === 'plugin' ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b class="mono">${esc(D.id)}</b>${tag('Moving', 'acc')}</div>` : ''));
 };
@@ -1957,6 +1964,7 @@ function dlgHTML() {
     const looking = scanning ? `<div role="status" style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Looking for copies on your drives…</b></div>` : '';
     return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `${looking}<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
+  if (d.t === 'changed') return changedDlg(wrap);
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);
@@ -2356,7 +2364,8 @@ function mlPlanTabs(p, L, x) {
   } else if (tab === 'hand') {
     body = x.hand || '<div class="empty">Nothing in this collection needs doing by hand.</div>';
   } else {
-    body = mlRunCard(L, p, mlRun() && mlRun().list === L.id ? mlRun() : null, c) || '<div class="empty">No run yet. The log of the last run shows here.</div>';
+    const rr = mlRun() && mlRun().list === L.id ? mlRun() : null;
+    body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
   }
   return x.head + tabs + body;
 }
@@ -3361,6 +3370,7 @@ A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and
 A.logToggle = () => { U.stabLogOpen = !U.stabLogOpen; render(); };
 A.logWarnOnly = () => { U.logWarnOnly = !U.logWarnOnly; render(); };
 A.logJump = () => { U.stabLogOpen = true; U.logWarnOnly = true; render(); setTimeout(() => { const e = document.querySelector('.logbox .logt.warn, .logbox .logt.err'); if (e) e.scrollIntoView({ block: 'center' }); }, 50); };
+A.detToggle = a => { U.det = U.det || {}; U.det[a] = !U.det[a]; render(); };
 A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
@@ -3858,6 +3868,83 @@ if (!S.wiz.done) wizEnter();
 render();
 /* the pinned page header shows its divider once content scrolls under it */
 document.addEventListener('scroll', e => { const m = e.target; if (!m || !m.classList || !m.classList.contains('mscroll')) return; const h = m.querySelector('.pg>.phdr'); if (h) h.classList.toggle('scrolled', m.scrollTop > 4); }, true);
+
+/* The redesign proposal (docs/design/actions.md) for the pages that were still in the old style, a "What changed" list that points at each item,
+   and the outcome summary card. Add ?old to the address to see the pages as they are today. */
+
+/* keep the first `keep` blocks under the header; the rest go behind a fold that stays as it was left */
+function calmFold(html, keep, key, title) {
+  const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
+  const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
+  if (!rest.length) return html;
+  const body = rest.map(k => k.outerHTML).join(''); rest.forEach(k => k.remove());
+  return pg.outerHTML.replace(/<\/div>$/, det(key, title, body) + '</div>');
+}
+const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
+
+calmPage('system', o => calmFold(o(), 2, 'system', 'Details: versions, engine, folders'));
+calmPage('far', o => calmFold(o(), 2, 'far', 'Details: profile, plugins left out, build'));
+calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
+calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
+calmPage('game', () => {
+  const p = P(), own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
+  const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
+  const html = calmFold(pageWrap('game-ui', head + gsUi(p)), 1, 'game', 'More options');
+  return html.replace(/<\/div>$/, det('gameini', 'Advanced: INI files', gsIni(p)) + '</div>');
+});
+calmPage('doctor', o => {
+  const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), vals = keys.map(k => [k, it[k]]), ran = S.g.docRun;
+  const bad = vals.filter(([, v]) => v.st === 'fail' || v.st === 'warn');
+  const fixes = bad.map(([, v]) => `<div class="r"><span class="nm">${v.n}</span><span class="end">${stt(v.st, v.t)}${v.fix ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`).join('');
+  const sum = !ran ? '<div class="card"><div style="font-size:1.15rem;font-weight:650">Not run yet</div><div class="muted">Run all checks from the top of the page.</div></div>'
+    : `<div class="card"><div style="font-size:1.15rem;font-weight:650">${bad.length ? `${plural(bad.length, 'thing')} to look at` : 'Everything is fine'}</div><div class="muted">${keys.length - bad.length} of ${keys.length} checks passed</div></div>${bad.length ? `<div class="rows calmrows">${fixes}</div>` : ''}`;
+  const html = o(); const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild, h = pg.querySelector('.phdr').outerHTML;
+  const groups = [...pg.children].filter(c => !c.classList.contains('phdr')).map(c => c.outerHTML).join('');
+  return pg.outerHTML.split('<div class="phdr"')[0] + h + sum + det('docall', `All checks (${keys.length})`, groups) + '</div>';
+});
+
+/* versions: the summary first, the version's own actions on hover */
+calmPage('vers', o => {
+  const p = P(), cur = p.versions.find(v => v.id === p.cur), st = cur && vStatus(p, cur);
+  const html = o(), sum = `<div class="card"><div class="muted">Current version</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${cur ? esc(p.name + ' · ' + vName(cur)) : 'None yet'}</div><div class="muted" style="margin-top:2px">${st === 'pass' ? 'Tested stable' : st === 'fail' ? 'Crashed in a test' : 'Not tested yet'}${p.pending ? ' · unsaved changes' : ''}</div></div>`;
+  return html.replace(/(<div class="phdr">.*?<\/div>(?=<))/s, '$1').replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', sum);
+});
+
+/* the outcome of a run, per file, in the Run log tab */
+function outcomeCard(L, p, r, c) {
+  const v = r ? Object.entries(r.done) : [], ok = v.filter(([, x]) => x === 'ok'), fl = v.filter(([, x]) => x === 'failed');
+  const there = L.mods.filter(m => c.st.get(m.id) === 'present').length - ok.length, hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length;
+  const line = (k, t, n, tone) => `<div class="r" style="min-height:40px"><span class="nm">${t}</span><span class="end"><b class="${tone}">${n}</b></span></div>`;
+  const files = [...ok.slice(0, 3).map(([id]) => stt('ok', `${esc((L.mods.find(m => m.id === id) || {}).name || id)} downloaded`)), ...fl.map(([id]) => stt('fail', `${esc((L.mods.find(m => m.id === id) || {}).name || id)}: ${esc((r.fail && r.fail[id]) || 'the file did not match')}`))].join('<br>');
+  return `<div class="card"><div style="font-size:1.15rem;font-weight:650;margin-bottom:6px">${fl.length ? `${plural(fl.length, 'file')} failed` : 'The run finished'}</div><div class="rows calmrows">${line('d', 'Downloaded', ok.length, 'okc')}${line('t', 'Already there', Math.max(0, there), 'infoc')}${line('f', 'Failed', fl.length, fl.length ? 'errc' : 'muted')}${line('h', 'By hand', hand, hand ? 'warnc' : 'muted')}</div>${files ? `<div style="margin-top:8px">${files}</div>` : ''}</div>`;
+}
+
+/* "What changed": every item the owner asked for, with a button that goes to it */
+const CHANGED = [
+  ['No snackbars', 'Floating bars are gone. Only "unsaved changes" can float, one at a time.', () => nav('mods')],
+  ['The pinned header', 'Every page keeps its title, one primary and ⋯ in view while content scrolls.', () => nav('mods')],
+  ['Per-group actions', 'Group actions sit in the group header: Download all (n).', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
+  ['Collections list and catalog', 'A plain list with one status each; Add a collection opens the catalog.', () => nav('colls')],
+  ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
+  ['Collection rows', 'Calm rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
+  ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
+  ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, by hand.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
+  ['The installer choices view', 'The install-options dialog of a mod, with its choices and pictures.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('rd'); }],
+  ['The Nexus card', 'One compact account card with a ⋯ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
+  ['File-location rows', 'Folders show as one shared row: a path cut at the start, and Browse.', () => nav('settings')],
+  ['The Installed page', 'One Install button, a managed group, no double actions.', () => nav('mods')],
+  ['Benchmarks, results first', 'Headline, tiles and history; routes under Details; Run has the options.', () => nav('bench')],
+  ['The route line and hidden routes', 'The routes walked sit under a closed Details on Benchmarks.', () => { U.det = U.det || {}; U.det.bench = true; nav('bench'); }],
+  ['Side-by-side names', 'Each setup is "Profile · Version", cut sensibly, full name on hover.', () => nav('pics')],
+  ['The Stability page and log', 'Summary and warning first; the log is under Details.', () => nav('stab')],
+  ['Load order', 'Only orderable plugins are listed; fixed game files are one muted line.', () => nav('load')],
+  ['Other pages', 'LOD, LOD settings, System, Doctor, Game settings, Settings, Versions: summary first, options behind Details or Advanced.', () => nav('doctor')]
+];
+function changedDlg(wrap) {
+  return wrap('What changed in this proposal', `<p class="muted">Each item is something that was asked for. Go to shows it.</p><div class="rows" style="max-height:56vh;overflow:auto">${CHANGED.map((c, i) => `<div class="r" style="min-height:52px"><div style="flex:1;min-width:0"><div class="nm">${c[0]}</div><div class="sub">${c[1]}</div></div><span class="end">${btn('Go to', { k: 'sec', cls: 'sm', act: 'chgGo', arg: String(i) })}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), 'wide');
+}
+A.changed = () => openDlg({ t: 'changed' });
+A.chgGo = a => { U.dlg = null; U.menu = null; CHANGED[+a][2](); render(); };
 
 </script>
 </body>
