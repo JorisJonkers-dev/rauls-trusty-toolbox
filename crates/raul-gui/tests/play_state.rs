@@ -42,6 +42,7 @@ impl BenchRunner for HeldBench {
             frame_ms: 20.0,
             p99_ms: 25.0,
             places: Vec::new(),
+            routes: Vec::new(),
         }))
     }
 }

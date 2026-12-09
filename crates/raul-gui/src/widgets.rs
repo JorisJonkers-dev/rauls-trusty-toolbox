@@ -1307,18 +1307,6 @@ pub fn job_progress_timed(
     step: &str,
     left_hint: Option<f64>,
 ) -> egui::Response {
-    let shown = timed(ui, key, fraction, step, left_hint);
-    job_progress(ui, &shown)
-}
-
-/// The clock of a job's widget: what it shows now.
-fn timed(
-    ui: &mut egui::Ui,
-    key: impl std::hash::Hash + std::fmt::Debug,
-    fraction: Option<f32>,
-    step: &str,
-    left_hint: Option<f64>,
-) -> raul_ui_model::progress::JobProgress {
     let id = ui.scope_id().with(("job-clock", key));
     timed(ui, id, Some(JOB_CLOCK_GAP), fraction, step, left_hint)
 }
@@ -1370,7 +1358,7 @@ fn timed(
         left: clock.eta.left(elapsed),
         step: step.to_owned(),
     };
-    shown
+    job_progress(ui, &shown)
 }
 
 /// A switch (`.sw`): a 44 x 24 pill track, `accent` when on and `ctl` when off, with a round knob at its
