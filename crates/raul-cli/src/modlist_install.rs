@@ -101,6 +101,17 @@ fn parse(args: &[String]) -> Result<Flags, String> {
     Ok(f)
 }
 
+/// `list` with the Profile's own FOMOD choices (the "Installer choices" view), which win over the list's.
+fn with_overrides(mut list: ModList, root: &Path, profile: &str) -> Result<ModList, String> {
+    let saved = raul_modlist::overrides::path(root, profile, &list.id);
+    if let Ok(text) = std::fs::read_to_string(&saved) {
+        let o = raul_modlist::overrides::Overrides::parse(&text)
+            .map_err(|why| format!("{}: {why}", saved.display()))?;
+        o.apply(&mut list);
+    }
+    Ok(list)
+}
+
 /// What happened to one step.
 #[derive(Debug)]
 enum Result_ {
@@ -227,16 +238,17 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         .clone()
         .or_else(|| crate::lod::configured_instance(ctx))
     else {
-        return refuse(
-            err,
-            "no Instance: pass --instance <dir> or run `raul config set storage.root <dir>`".into(),
-        );
+        return refuse(err, crate::modlist_choices::NO_INSTANCE.into());
     };
     let (profile, present) =
         match present_mods(&root, flags.profile.as_deref(), &list, flags.dry_run) {
             Ok(x) => x,
             Err(why) => return refuse(err, why),
         };
+    let list = match with_overrides(list, &root, &profile) {
+        Ok(l) => l,
+        Err(why) => return refuse(err, why),
+    };
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
     if let Some(only) = flags.only.as_deref()
         && !list.mods.iter().any(|m| m.id == only)

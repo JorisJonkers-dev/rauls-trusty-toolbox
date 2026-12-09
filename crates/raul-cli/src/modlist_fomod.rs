@@ -48,7 +48,7 @@ pub(crate) const NO_CHOICES: &str =
 pub(crate) const ASK_EACH: &str = "its installer asks questions; you asked to choose for each mod";
 
 /// nvmod's FOMOD session as the walk sees it.
-struct SessionInstaller<'a>(&'a Session);
+pub(crate) struct SessionInstaller<'a>(pub(crate) &'a Session);
 
 fn step_of(step: &nvmod_modinstall::StepEvent) -> InstallerStep {
     InstallerStep {
@@ -71,6 +71,8 @@ fn step_of(step: &nvmod_modinstall::StepEvent) -> InstallerStep {
                         name: o.name.clone(),
                         usable: o.usable,
                         ticked: o.selected,
+                        description: o.description.clone(),
+                        image: o.image.clone(),
                     })
                     .collect(),
             })

@@ -16,6 +16,7 @@ pub mod install;
 pub mod matcher;
 mod model;
 pub mod name;
+pub mod overrides;
 mod parse;
 pub mod pattern;
 pub mod plan;

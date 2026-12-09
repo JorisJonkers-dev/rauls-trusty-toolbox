@@ -13,6 +13,7 @@ mod lod;
 mod lod_settings;
 mod loot;
 mod modlist;
+mod modlist_choices;
 mod modlist_export;
 mod modlist_fill;
 mod modlist_fomod;
@@ -286,6 +287,13 @@ usage:
                               and say what it holds: its name, revision, mods, size and whether it needs Tale of Two
                               Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
                               collections folder, where modlist list and install find it; --all-enabled saves every Mod on
+  raul modlist choices <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--check] [--mod <id> [--set <answers.json> | --clear | --reinstall]] [--json]
+                              the FOMOD choices of the list's Mods for the Profile (ADR-0034): each Mod whose installer
+                              asks, baked (the list's choices), custom (yours) or asks (no choices); --check says what
+                              does not fit its archive (a missing option, an uncovered step, a missing master). --mod
+                              shows that Mod's installer steps with what is chosen and why; --set saves your answers as
+                              the Profile's choices (never into the list), --clear drops them, --reinstall installs the
+                              Mod again with its choices.
   raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>]
                               [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json [--progress]]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order

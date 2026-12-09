@@ -534,6 +534,41 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The FOMOD choices of a list's Mods for the Profile (ADR-0034): the "Installer choices" view reads them, saves
+        // the person's own (never into the list), checks them against the archives and installs a Mod again with them.
+        id: "modlist-choices",
+        action: Action::Modlist,
+        words: &["choices"],
+        flags: &[
+            "--instance",
+            "--profile",
+            "--downloads",
+            "--check",
+            "--mod",
+            "--json",
+        ],
+        writes: false,
+        awaits: None,
+    },
+    Command {
+        // A change to them: the person's own choices saved or dropped, or the Mod installed again with its choices.
+        id: "modlist-choices-change",
+        action: Action::Modlist,
+        words: &["choices"],
+        flags: &[
+            "--instance",
+            "--profile",
+            "--downloads",
+            "--mod",
+            "--set",
+            "--clear",
+            "--reinstall",
+            "--json",
+        ],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         // Switches the Mods of a Mod list the Profile has on (or off) as one change, and puts the ones in no group into
         // the list's own groups on the Installed page.
         id: "modlist-enable",

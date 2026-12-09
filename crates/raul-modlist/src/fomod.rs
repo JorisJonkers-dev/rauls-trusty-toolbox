@@ -95,6 +95,10 @@ pub struct InstallerOption {
     pub usable: bool,
     /// Whether the installer shows it ticked (the author's default).
     pub ticked: bool,
+    /// The author's description; empty when there is none.
+    pub description: String,
+    /// The option's picture, a path inside the archive as the installer names it.
+    pub image: Option<String>,
 }
 
 /// One step of an installer, with every group of it.
@@ -137,7 +141,7 @@ pub enum GroupMatch {
 }
 
 /// An option the list locks, or one that a locked option rules out, with the reason.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Lock {
     /// The option, as the installer spells it.
     pub option: String,
@@ -484,6 +488,137 @@ pub fn walk(choices: &Choices, installer: &mut dyn Installer) -> Result<Walk, St
     ))]))
 }
 
+/// Where the chosen options of an explored group come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Source {
+    /// The list's choices answer it.
+    Baked,
+    /// The list does not answer it: the installer's own default (its ticked options).
+    Default,
+    /// The list answers it, but an option it names is not in the installer: the installer's default stands in.
+    Stale,
+}
+
+/// One option of an explored group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExploredOption {
+    /// The option's name, as the installer spells it.
+    pub name: String,
+    /// The author's description.
+    pub description: String,
+    /// The option's picture inside the archive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Whether it can be chosen.
+    pub usable: bool,
+    /// Whether it is chosen on this path.
+    pub chosen: bool,
+    /// The list's word on it, when the list names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Locked by the list (chosen and kept), or ruled out by a locked option; with the reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock: Option<Lock>,
+}
+
+/// One group of an explored step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExploredGroup {
+    /// The question id.
+    pub id: String,
+    /// The group's name.
+    pub name: String,
+    /// At most one option.
+    pub one: bool,
+    /// Settled by the installer itself.
+    pub decided: bool,
+    /// Where the chosen options come from.
+    pub source: Source,
+    /// The options the list names that the installer lacks (for [`Source::Stale`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
+    /// The options, in the installer's order.
+    pub options: Vec<ExploredOption>,
+}
+
+/// One step of an explored installer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExploredStep {
+    /// The step's name.
+    pub step: String,
+    /// Its groups.
+    pub groups: Vec<ExploredGroup>,
+}
+
+/// The steps an installer shows on the path the list's choices take, every group with every option: what is chosen
+/// and why. A group the list does not answer, or answers with an option the installer lacks, goes on with the
+/// installer's own default, so the steps after it still show.
+///
+/// # Errors
+/// The installer could not be read at all (its first step failed).
+pub fn explore(
+    choices: &Choices,
+    installer: &mut dyn Installer,
+) -> Result<Vec<ExploredStep>, String> {
+    let mut answers = Answers::new();
+    let mut steps = Vec::new();
+    for round in 0..MAX_STEPS {
+        let step = match installer.next(&answers, true) {
+            Ok(Event::Step(step)) => step,
+            Err(why) if round == 0 => return Err(why),
+            Ok(Event::Done) | Err(_) => break,
+        };
+        let open: Vec<String> = open(&step, &answers).iter().map(|g| g.id.clone()).collect();
+        if open.is_empty() {
+            break;
+        }
+        let mut groups = Vec::new();
+        for g in &step.groups {
+            let (source, picked, missing) = match (&g.decided, choices.match_group(g)) {
+                (Some(d), _) => (Source::Default, d.clone(), Vec::new()),
+                (None, GroupMatch::Recommended(options)) => (Source::Baked, options, Vec::new()),
+                (None, GroupMatch::Unmatched(missing)) => (Source::Stale, ticked(g), missing),
+                (None, GroupMatch::NotCovered) => (Source::Default, ticked(g), Vec::new()),
+            };
+            let picked = answers.get(&g.id).cloned().unwrap_or(picked);
+            if open.contains(&g.id) {
+                answers.insert(g.id.clone(), picked.clone());
+            }
+            let notes = choices.choice_for(&g.id);
+            let locks = choices.locks(g);
+            groups.push(ExploredGroup {
+                id: g.id.clone(),
+                name: g.name.clone(),
+                one: g.one,
+                decided: g.decided.is_some(),
+                source,
+                missing,
+                options: g
+                    .options
+                    .iter()
+                    .map(|o| ExploredOption {
+                        name: o.name.clone(),
+                        description: o.description.clone(),
+                        image: o.image.clone(),
+                        usable: o.usable,
+                        chosen: picked.iter().any(|p| p == &o.name),
+                        why: notes
+                            .and_then(|c| c.options.iter().find(|x| same(&x.name, &o.name)))
+                            .and_then(|x| x.why.clone()),
+                        lock: locks.iter().find(|l| l.option == o.name).cloned(),
+                    })
+                    .collect(),
+            });
+        }
+        steps.push(ExploredStep {
+            step: step.step.clone(),
+            groups,
+        });
+    }
+    Ok(steps)
+}
+
 fn ticked(g: &InstallerGroup) -> Vec<String> {
     g.options
         .iter()
@@ -540,6 +675,8 @@ mod tests {
                     name: (*n).into(),
                     usable: true,
                     ticked: false,
+                    description: String::new(),
+                    image: None,
                 })
                 .collect(),
         }
@@ -776,5 +913,40 @@ mod tests {
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out[0].contains("does not say why"));
         assert!(out[1].contains("twice"));
+    }
+
+    #[test]
+    fn explore_shows_every_step_with_what_is_chosen_where_from_and_why() {
+        let mut inst = installer(vec![
+            InstallerStep {
+                step: "Textures".into(),
+                groups: vec![
+                    group("Textures/Size", true, &["2K", "4K"]),
+                    group("Textures/Normals", true, &["Sharp", "Soft"]),
+                ],
+            },
+            InstallerStep {
+                step: "Extras".into(),
+                groups: vec![group("Extras/Bits", false, &["Patch", "Glow v2"])],
+            },
+        ]);
+        let steps = explore(&choices(), &mut inst).unwrap();
+        assert_eq!(
+            steps.len(),
+            2,
+            "the walk goes on past a group the list does not answer"
+        );
+        let size = &steps[0].groups[0];
+        assert_eq!(size.source, Source::Baked);
+        let two_k = size.options.iter().find(|o| o.name == "2K").unwrap();
+        assert!(two_k.chosen);
+        assert_eq!(two_k.why.as_deref(), Some("The LOD is built from 2K."));
+        assert!(two_k.lock.as_ref().is_some_and(|l| !l.conflict));
+        let four_k = size.options.iter().find(|o| o.name == "4K").unwrap();
+        assert!(!four_k.chosen && four_k.lock.as_ref().is_some_and(|l| l.conflict));
+        assert_eq!(steps[0].groups[1].source, Source::Default);
+        let bits = &steps[1].groups[0];
+        assert_eq!(bits.source, Source::Stale);
+        assert_eq!(bits.missing, ["Glow"]);
     }
 }

@@ -385,7 +385,9 @@ pub fn changes_of(spec: &JobSpec) -> Vec<Change> {
         Action::Plugins | Action::Sort => all(&[Topic::Plugins]),
         Action::Modlist if word("fill") && word("--no-install") => all(&[Topic::Archives]),
         Action::Modlist if word("fill") => all(&[Topic::Archives, Topic::Mods, Topic::Plugins]),
-        Action::Modlist if word("install") => all(&[Topic::Mods, Topic::Plugins]),
+        Action::Modlist if word("install") || word("--reinstall") => {
+            all(&[Topic::Mods, Topic::Plugins])
+        }
         Action::Lod if word("generate") => all(&[Topic::Lod, Topic::Mods, Topic::Plugins]),
         Action::Lod => all(&[Topic::Lod]),
         Action::Versions if word("revert") || word("discard") => {

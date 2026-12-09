@@ -331,3 +331,113 @@ fn a_list_with_choices_goes_through_toml_and_back() {
     assert!(c.choices[0].options[0].locked);
     assert!(list.mods[1].fomod.is_none());
 }
+
+impl Fixture {
+    /// `raul modlist choices picks.toml ... --json` with `extra`.
+    fn choices(&self, extra: &[&str]) -> (Output, Value) {
+        let (list, inst, dl) = (
+            self.path("picks.toml"),
+            self.path("instance"),
+            self.path("Downloads"),
+        );
+        let mut args = vec![
+            "modlist",
+            "choices",
+            s(&list),
+            "--instance",
+            s(&inst),
+            "--downloads",
+            s(&dl),
+            "--json",
+        ];
+        args.extend_from_slice(extra);
+        let out = self.raul(&args);
+        let doc = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        (out, doc)
+    }
+}
+
+#[test]
+fn choices_lists_the_installer_mods_with_their_source_and_check_flags_a_missing_option() {
+    let f = Fixture::new("choices-list", "Shiny");
+    let (out, doc) = f.choices(&[]);
+    assert!(out.status.success(), "{out:?}");
+    let mods = doc["mods"].as_array().unwrap();
+    assert_eq!(mods.len(), 1, "only the Mod whose installer asks: {doc}");
+    assert_eq!(mods[0]["id"], "chooser");
+    assert_eq!(mods[0]["state"], "baked");
+    assert_eq!(mods[0]["source"], "collection");
+    assert_eq!(mods[0]["message"], "Set up for the collection's look.");
+    let (out, doc) = f.choices(&["--check"]);
+    assert!(out.status.success(), "{out:?}");
+    let problems = doc["mods"][0]["problems"].as_array().unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p["kind"] == "missing-option" && p["group"] == "Look/Style"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn a_mods_steps_show_every_option_with_what_is_chosen_and_why() {
+    let f = Fixture::new("choices-steps", "Fancy");
+    let (out, doc) = f.choices(&["--mod", "chooser"]);
+    assert!(out.status.success(), "{out:?}");
+    let steps = doc["steps"].as_array().unwrap();
+    let names: Vec<&str> = steps.iter().map(|s| s["step"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Extras", "Look"]);
+    let style = &steps[1]["groups"][0];
+    assert_eq!(style["source"], "baked");
+    let fancy = style["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["name"] == "Fancy")
+        .unwrap();
+    assert_eq!(fancy["chosen"], true);
+    assert_eq!(fancy["why"], "Matches the rest.");
+    assert_eq!(fancy["lock"]["conflict"], false);
+    assert_eq!(fancy["description"], "The fancy one");
+}
+
+#[test]
+fn an_edit_saves_the_profiles_choice_marks_the_mod_custom_and_installs_and_reinstalls_with_it() {
+    let f = Fixture::new("choices-set", "Fancy");
+    let before = std::fs::read_to_string(f.path("picks.toml")).unwrap();
+    let answers = f.path("mine.json");
+    std::fs::write(
+        &answers,
+        r#"{"answers":{"Extras/Bits":["Patch"],"Look/Style":["Plain"]}}"#,
+    )
+    .unwrap();
+    let (out, doc) = f.choices(&["--mod", "chooser", "--set", s(&answers)]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(doc["custom"], true);
+    assert_eq!(
+        std::fs::read_to_string(f.path("picks.toml")).unwrap(),
+        before,
+        "the list itself is never written"
+    );
+    let saved =
+        std::fs::read_to_string(f.path("instance/.raul/choices/Default/picks.toml")).unwrap();
+    assert!(saved.contains("Owner's choice"), "{saved}");
+    let (_, doc) = f.choices(&[]);
+    assert_eq!(doc["mods"][0]["state"], "custom");
+    assert_eq!(doc["mods"][0]["source"], "profile");
+
+    // An install takes the Profile's choice.
+    let (out, _) = f.install(&[]);
+    assert!(out.status.success(), "{out:?}");
+    let style = || std::fs::read_to_string(f.path("instance/mods/Chooser/style.txt")).unwrap();
+    assert_eq!(style(), "plain");
+
+    // Back to the collection's choice, and Reinstall puts it in place.
+    let (out, doc) = f.choices(&["--mod", "chooser", "--clear"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(doc["cleared"], true);
+    let (out, doc) = f.choices(&["--mod", "chooser", "--reinstall"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(doc["reinstalled"], true);
+    assert_eq!(style(), "fancy");
+}

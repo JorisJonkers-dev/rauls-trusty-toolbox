@@ -97,6 +97,9 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     if verb == "enable" {
         return crate::modlist_groups::run(ctx, &args[1..], out, err);
     }
+    if verb == "choices" {
+        return crate::modlist_choices::run(ctx, &args[1..], out, err);
+    }
     if verb == "fill" {
         return crate::modlist_fill::run(ctx, &args[1..], out, err);
     }
@@ -109,7 +112,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let flags = match verb {
         "list" | "show" | "plan" | "fetch" | "watch" | "pick-up" | "masters" => parse(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `masters`, `fetch`, `watch`, `pick-up`, `export`, `install`, `enable`, `fill` or `nexus`"
+            "modlist needs `list`, `show`, `plan`, `masters`, `fetch`, `watch`, `pick-up`, `export`, `install`, `choices`, `enable`, `fill` or `nexus`"
                 .to_owned(),
         ),
     };
@@ -288,7 +291,7 @@ fn masters_report(ctx: &Context, flags: &Flags) -> Result<serde_json::Value, Str
 }
 
 /// The plugin files (`.esp`, `.esm`, `.esl`) in `dir` and the folders under it, `depth` levels down.
-fn plugin_files(dir: &std::path::Path, depth: u8, out: &mut Vec<PathBuf>) {
+pub(crate) fn plugin_files(dir: &std::path::Path, depth: u8, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
