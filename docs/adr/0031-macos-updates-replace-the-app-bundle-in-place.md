@@ -29,9 +29,37 @@ Linux and Windows, with the same steps (Check, Download, Install, Restart) and t
 5. **Quarantine is not touched.** `raul` downloads with `curl`, which sets no quarantine attribute, so the staged bundle
    carries none. Nothing is cleared, and nothing is trusted because of an attribute. If a future release is signed and
    notarised, this decision is revisited (see Future work).
-6. **Restart** starts the new program inside the bundle (`Contents/MacOS/raul`) and the old one exits, as on the other
-   systems. The self-check runs the new program from the bundle's new location before the old one exits, and at its
-   first start, as ADR-0020 says.
+6. **Restart opens the bundle again.** The self-check runs the new program inside the bundle
+   (`Contents/MacOS/raul`) before the old one exits, and at its first start, as ADR-0020 says. Restart then asks macOS to
+   open the bundle as a new instance (`/usr/bin/open -n <bundle>`) and the old window closes. Opening the bundle, not
+   starting `Contents/MacOS/raul` as a child of the old process, makes the new version a normal app: its own Dock icon,
+   the bundle's new `Info.plist`, and no tie to the process that is closing. `-n` is needed because the old instance is
+   still running when `open` is asked; without it macOS would bring that instance to the front and start nothing. A
+   program run from anywhere else (a portable folder, an `AppImage`) is started directly, as before.
+7. **Files the new bundle no longer has are taken out with the swap.** The running bundle's `INSTALLED-FILES.sha256`
+   lists what the release put there; a listed file the new bundle does not list is moved to the previous version with
+   the others (journaled, nothing put in its place). So the swapped bundle holds exactly the new release's files, and a
+   rollback (after a failed check, at a start that does not confirm, or when the person asks) puts those files back with
+   the rest. A file the release never listed is not touched. Folders and `AppImage`s keep ADR-0020's behaviour.
+8. **A bundle in a folder the person cannot write** (for example `/Applications` for an account that is not an
+   administrator) is not updated: nothing is downloaded, and the System page says, in plain words, that the app's
+   folder cannot be changed, and that the new version comes from the release page or after moving the app to a folder
+   the person can change. `raul` never asks for an administrator password and never runs a helper with more rights.
+
+## Gatekeeper and code signing
+
+- Releases build an unsigned bundle when no Apple signing secrets exist (ADR-0006). The program inside is still
+  ad-hoc signed: the Apple linker signs every arm64 binary, and an arm64 program without a signature does not start.
+  The ad-hoc signature travels inside the archive, so the staged program starts as the released one does.
+- Gatekeeper judges files that carry the quarantine attribute. `raul` downloads with `curl` (through the Runner), which
+  sets none, so neither the archive nor the staged bundle carries one. `raul` does not strip, set or read the attribute:
+  stripping it would hide from Gatekeeper a file someone else put there, and the trust comes from the checked sums.
+- The person approved the first copy when they first opened it (the release notes say how). An update replaces the
+  files inside the bundle the person already approved, and the new files carry no quarantine attribute, so no new
+  Gatekeeper question is expected. If a macOS version asks anyway, it is the same question the first install asked.
+- A signed and notarised bundle is sealed: a file added beside `Contents/` or left over from an older version breaks the
+  seal. Decision 7 keeps no leftovers; the bundle's own `INSTALLED-FILES.sha256` sits beside `Contents/` and moves under
+  `Contents/` when signing is decided (Future work).
 
 ## Consequences
 
@@ -47,7 +75,8 @@ Linux and Windows, with the same steps (Check, Download, Install, Restart) and t
 ## Future work
 
 - Signing and notarisation: when Apple signing secrets exist, the sealed bundle's signature is checked on the staged
-  bundle before the swap, in place of (or in addition to) the list. Needs its own decision.
+  bundle before the swap, in place of (or in addition to) the list, and the list moves under `Contents/`. Needs its own
+  decision.
 - A dmg update path (for people who want the dmg's own install) is not planned; the archive covers the update.
 
 ## Decisions the owner may overrule
@@ -56,3 +85,5 @@ Linux and Windows, with the same steps (Check, Download, Install, Restart) and t
 2. Replacing the bundle's folder file by file inside `/Applications` (with `.raul-update/` beside it), not a single
    folder rename: the same journal and rollback as every other install.
 3. Not clearing quarantine: `curl` does not set it, and nothing else is cleared.
+4. Restarting through `open -n` rather than starting the program inside the bundle directly.
+5. Taking out the files the new bundle no longer lists, rather than leaving them in the bundle.

@@ -16,10 +16,11 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
-    BANNER_TESTING, BUSY_REASON, CANCEL_RUN, CANNOT_START, CRASHED, FORGET, KNOWN_STABLE,
-    NO_INSTANCE_HOVER, NO_MOD_HOVER, NOT_STABLE, PASSED, RUN_STABILITY, STABLE_NOW, TESTING_NOW,
+    BANNER_TESTING, CANCEL_RUN, CANNOT_START, CRASHED, INTERRUPTED, NO_INSTANCE_HOVER,
+    NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
+use raul_ui_model::pages::mods_test::{Chip, Suite};
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
@@ -270,7 +271,7 @@ fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'stat
 fn wait_for_the_running_banner(h: &mut Harness<'static, App>, page: &str) {
     for _ in 0..32 {
         h.run_steps(8);
-        if h.query_by_label(BANNER_TESTING).is_some() {
+        if h.query_by_label_contains(BANNER_TESTING).is_some() {
             return;
         }
     }
@@ -289,7 +290,7 @@ fn setup() -> Setup {
 fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
     let f = Fixture::new();
     let (mut h, sweep) = f.app(Script::Pass);
-    assert!(h.query_by_label(NOT_STABLE).is_some());
+    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     assert!(
         h.state_mut().shell_mut().stability.is_some(),
         "Home owns the record"
@@ -303,7 +304,7 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         "the card says it passed"
     );
     assert!(
-        h.query_by_label(STABLE_NOW).is_some(),
+        h.query_all_by_label(Chip::TestedStable.label()).count() >= 1,
         "the chip is read from the record"
     );
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
@@ -311,6 +312,83 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         record.is_known_stable(&signature(&setup())),
         "the pass reached the record"
     );
+}
+
+#[test]
+fn both_tests_are_offered_with_their_estimated_time_and_extended_is_the_one_chosen() {
+    let f = Fixture::new();
+    let (h, _) = f.app(Script::Pass);
+    assert!(
+        h.query_by_label(&Suite::Rapid.choice_label(false))
+            .is_some(),
+        "Rapid, with its time"
+    );
+    assert!(
+        h.query_by_label(&Suite::Extended.choice_label(false))
+            .is_some(),
+        "Extended, with its time"
+    );
+    assert_eq!(Suite::Rapid.choice_label(false), "Rapid · about 2 min");
+    assert_eq!(
+        Suite::Extended.choice_label(false),
+        "Extended · about 14 min"
+    );
+    assert!(
+        h.query_by_label_contains("Loads 80 places").is_some(),
+        "Extended is the one the card is set to"
+    );
+}
+
+#[test]
+fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
+    let f = Fixture::new();
+    let (mut h, sweep) = f.app(Script::Pass);
+    h.get_by_label(&Suite::Rapid.choice_label(false)).click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Loads 10 places").is_some(),
+        "the note follows the choice"
+    );
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Rapid]);
+    assert!(
+        h.query_by_label(PASSED).is_some(),
+        "Rapid shows its own result"
+    );
+    assert!(
+        h.query_all_by_label_contains("Rapid · ").count() >= 2,
+        "the choice and the result both name the test"
+    );
+    assert!(
+        h.query_by_label_contains("10 cells").is_some(),
+        "the result is of the ten places"
+    );
+    assert!(
+        h.query_all_by_label(Chip::NotTested.label()).count() >= 1,
+        "the setup is still not tested"
+    );
+    assert_eq!(h.query_all_by_label(Chip::TestedStable.label()).count(), 0);
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(
+        !record.is_known_stable(&signature(&setup())),
+        "a Rapid pass is not a record"
+    );
+    assert!(
+        h.state_mut().shell_mut().stability_passes.is_empty(),
+        "nothing is handed to Home"
+    );
+    // The log says which test the run was, and an Extended pass afterwards does count.
+    h.get_by_label(&Suite::Extended.choice_label(false)).click();
+    settle(&mut h);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        *sweep.lists.lock().unwrap(),
+        [SweepList::Rapid, SweepList::Mojave]
+    );
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(record.is_known_stable(&signature(&setup())));
 }
 
 #[test]
@@ -418,7 +496,7 @@ fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
         "the page says the test cannot start"
     );
     assert!(
-        h.query_by_label(BUSY_REASON).is_some(),
+        h.query_by_label("A stability test is running.").is_some(),
         "and gives the reason"
     );
     assert_eq!(sweep.lists.lock().unwrap().len(), 1, "no second run starts");
@@ -444,11 +522,20 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
         msg::PAGE_LOAD_ORDER,
     ] {
         h.get_all_by_label(page).next().unwrap().click();
-        wait_for_the_running_banner(&mut h, page);
-        assert!(
-            h.query_by_label(BANNER_TESTING).is_some(),
-            "{page}: the banner says the test is being run"
-        );
+        if page == msg::PAGE_STABILITY {
+            // Its card says so; the snackbar is not shown here.
+            h.run_steps(8);
+            assert!(
+                h.query_by_label_contains(BANNER_TESTING).is_none(),
+                "{page}: no snackbar on the page whose card carries the notice"
+            );
+        } else {
+            wait_for_the_running_banner(&mut h, page);
+            assert!(
+                h.query_by_label_contains(BANNER_TESTING).is_some(),
+                "{page}: the snackbar says the test is being run"
+            );
+        }
         assert!(
             h.query_by_label_contains("hasn't been tested").is_none(),
             "{page}: no page says the version has not been tested while a test runs"
@@ -471,26 +558,6 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
 }
 
 #[test]
-fn forgetting_a_known_stable_setup_takes_it_off_the_record_and_the_chip_follows() {
-    let f = Fixture::new();
-    let (mut h, _) = f.app(Script::Pass);
-    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
-    settle(&mut h);
-    let record = h.state_mut().shell_mut().stability.clone().unwrap();
-    assert!(record.is_known_stable(&signature(&setup())));
-    h.get_by_label_contains(KNOWN_STABLE).click();
-    settle(&mut h);
-    h.get_by_label(FORGET).click();
-    settle(&mut h);
-    let record = h.state_mut().shell_mut().stability.clone().unwrap();
-    assert!(
-        !record.is_known_stable(&signature(&setup())),
-        "the forgotten setup left the record"
-    );
-    assert!(h.query_by_label(NOT_STABLE).is_some());
-}
-
-#[test]
 fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::StopAt(3));
@@ -500,9 +567,16 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
-        h.query_all_by_label_contains(&place).count() >= 2,
-        "the card and the log name {place}"
+        h.query_all_by_label_contains(&place).count() >= 1,
+        "the card names {place}"
     );
+    let log = h
+        .get_by_label("Full log")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(log.contains(&place), "the log names {place}: {log}");
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
     assert!(
@@ -552,10 +626,12 @@ impl BenchRunner for Bench {
                 BenchPlace {
                     place: "a".into(),
                     fps: avg - 4.0,
+                    capped: None,
                 },
                 BenchPlace {
                     place: "b".into(),
                     fps: avg + 4.0,
+                    capped: None,
                 },
             ],
         }))
@@ -673,4 +749,217 @@ fn a_stability_pass_that_ends_after_a_new_profile_was_made_is_saved_to_the_profi
         data.is_some_and(|p| p.stability.is_known_stable(&signature(&setup())))
     };
     assert_eq!((stable("default"), stable("second")), (true, false));
+}
+
+/// A benchmark that goes on until it is stopped.
+struct EndlessBench;
+
+impl BenchRunner for EndlessBench {
+    fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
+        while !stop() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Err("the benchmark was stopped".to_owned())
+    }
+}
+
+/// The window on the Benchmarks page with a benchmark that goes on until it is stopped, and the run started.
+fn running_benchmark(f: &Fixture) -> Harness<'static, App> {
+    let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(EndlessBench));
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            App::new(jobs)
+        });
+    settle(&mut h);
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    h.get_by_label("Run benchmark").click();
+    h.run_steps(8);
+    h
+}
+
+fn open_page(h: &mut Harness<'static, App>, page: &str) {
+    h.get_all_by_label(page).next().unwrap().click();
+    h.run_steps(8);
+}
+
+const RUNNING_NOTE: &str = "Running the benchmark route";
+
+#[test]
+fn a_running_benchmark_is_still_shown_with_cancel_after_leaving_the_page_and_coming_back() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    assert!(h.query_by_label(RUNNING_NOTE).is_some(), "running");
+    open_page(&mut h, msg::PAGE_STABILITY);
+    assert!(h.query_by_label(RUNNING_NOTE).is_none());
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(
+        h.query_by_label(RUNNING_NOTE).is_some(),
+        "the progress is shown again"
+    );
+    // The page has the progress and its own Cancel; the snackbar is for the other pages.
+    assert!(h.query_by_label("Go to").is_none());
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label(RUNNING_NOTE).is_none());
+    assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
+    assert_eq!(h.query_all_by_label(CANCEL_RUN).count(), 0, "nothing runs");
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the run stopped"
+    );
+}
+
+#[test]
+fn a_running_benchmark_shows_a_snackbar_on_every_page_that_cancels_it_and_goes_to_its_page() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    for page in [msg::PAGE_STABILITY, msg::PAGE_GAME_SETTINGS] {
+        open_page(&mut h, page);
+        assert!(h.query_by_label("Go to").is_some(), "{page}: Go to");
+        assert!(h.query_by_label(CANCEL_RUN).is_some(), "{page}: Cancel");
+    }
+    open_page(&mut h, msg::PAGE_STABILITY);
+    h.get_by_label("Go to").click();
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(RUNNING_NOTE).is_some(),
+        "Go to opens the Benchmarks page, which shows the run"
+    );
+    open_page(&mut h, msg::PAGE_STABILITY);
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the run stopped"
+    );
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
+    assert!(h.query_by_label("Could not run").is_none());
+}
+
+#[test]
+fn a_running_stability_test_shows_a_snackbar_on_another_page_and_cancel_stops_it() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::WaitForStop);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    h.run_steps(8);
+    open_page(&mut h, msg::PAGE_BENCHMARKS);
+    assert!(h.query_by_label("Go to").is_some(), "Go to");
+    h.get_by_label(CANCEL_RUN).click();
+    settle(&mut h);
+    assert!(h.query_by_label("Go to").is_none(), "the snackbar is gone");
+    open_page(&mut h, msg::PAGE_STABILITY);
+    assert!(h.query_all_by_label(RUN_STABILITY).last().is_some());
+}
+
+/// What the window gets when its close button, Alt+F4 or the system's close is used (#989).
+fn close_window(h: &mut Harness<'static, App>) {
+    h.input_mut()
+        .viewports
+        .entry(eframe::egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(eframe::egui::ViewportEvent::Close);
+    h.run_steps(3);
+}
+
+const QUIT_ACTION: &str = "Quit and stop";
+
+#[test]
+fn closing_the_window_with_a_benchmark_running_asks_first_and_the_quit_stops_it() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    close_window(&mut h);
+    assert!(!h.state().quitting(), "the window waits for the answer");
+    assert!(
+        h.query_by_label_contains("Benchmark is running").is_some(),
+        "the dialog names the job"
+    );
+    h.get_by_label(QUIT_ACTION).click();
+    h.run_steps(4);
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the benchmark was stopped"
+    );
+    // The window closes once the job has ended.
+    for _ in 0..50 {
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(h.state().quitting());
+    assert_eq!(
+        h.state_mut().jobs_mut().in_flight(),
+        0,
+        "nothing runs any more"
+    );
+}
+
+#[test]
+fn answering_no_to_the_quit_leaves_the_benchmark_running() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    close_window(&mut h);
+    h.key_press(eframe::egui::Key::Escape);
+    h.run_steps(4);
+    assert!(!h.state().quitting());
+    assert!(h.query_by_label(CANCEL_RUN).is_some(), "it still runs");
+    assert!(h.query_by_label_contains("Benchmark is running").is_none());
+    // Cancel it, so no job outlives the test.
+    h.get_by_label(CANCEL_RUN).click();
+    h.run_steps(4);
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+}
+
+#[test]
+fn closing_the_window_with_nothing_running_does_not_ask() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::Pass);
+    close_window(&mut h);
+    assert!(h.query_by_label(QUIT_ACTION).is_none(), "no dialog");
+    assert!(h.state().quitting(), "the window closes");
+}
+
+#[test]
+fn a_quit_stops_a_running_stability_test_and_records_it_as_interrupted() {
+    let f = Fixture::new();
+    let file = f.path("state.json");
+    let sweep = Arc::new(Sweep {
+        script: Script::WaitForStop,
+        lists: Mutex::new(Vec::new()),
+    });
+    let jobs = Jobs::in_context(f.context()).with_sweep(sweep);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            App::new(jobs).with_store(raul_gui::store::Store::at(file.clone()), &cc.egui_ctx)
+        });
+    settle(&mut h);
+    open_page(&mut h, msg::PAGE_STABILITY);
+    settle(&mut h);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    h.run_steps(8);
+    close_window(&mut h);
+    assert!(
+        h.query_by_label_contains("Stability test is running")
+            .is_some()
+    );
+    h.get_by_label(QUIT_ACTION).click();
+    for _ in 0..10 {
+        h.run_steps(4);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+    h.run_steps(8);
+    let log = raul_gui::store::Store::at(file).load().test_log();
+    let texts: Vec<&str> = log.iter().map(|l| l.text.as_str()).collect();
+    assert!(
+        texts.contains(&INTERRUPTED),
+        "the saved log says the run was interrupted: {texts:?}"
+    );
+    assert!(!texts.contains(&raul_gui::pages::mods_test::CANCELLED) && !texts.contains(&PASSED));
+    assert!(!texts.contains(&CRASHED));
 }

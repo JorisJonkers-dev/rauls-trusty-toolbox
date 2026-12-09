@@ -60,7 +60,6 @@ function nxPrompt(L, c, mine) {
   if (!need || !c.missing) return '';
   const n = nxState(), ck = n.check;
   let h = '';
-  if (n.run && n.run.list === L.id) h += nxCard(L, n.run);
   /* the reason is not dismissable: it stays until the key changes */
   if (!nxHas()) return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download by hand.</div></div><div class="ba">${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`;
   if (ck === 'free') h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div></div>`;
@@ -71,7 +70,7 @@ function nxPrompt(L, c, mine) {
 const nxMissing = (L, c) => L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus');
 function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
-  if (running) return btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
+  if (running) return `<span class="muted" role="status">Downloading ${Math.min(r.i + 1, r.queue.length)} of ${r.queue.length}</span>` + btn('Pause', { k: 'sec', icon: 'stop', act: 'nxPause', arg: '' });
   if (r && r.list === L.id && (r.state === 'paused' || r.state === 'stopped' || r.state === 'limit')) return btn('Cancel download', { k: 'ghost', act: 'nxCancel', arg: '' }) + btn('Resume download', { k: 'sec', icon: 'play', act: 'nxResume', arg: '' });
   /* shown while mods are missing, never dismissed: without a Premium key it is disabled and the notice says why */
   const k = nxMissing(L, c).length;
@@ -80,16 +79,22 @@ function nxPlanActions(L, c, mine, need) {
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
 }
+/* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
+function nxResult(L) {
+  const r = nxState().run;
+  if (!r || r.list !== L.id || r.state === 'running' || r.state === 'paused') return '';
+  return nxCard(L, r);
+}
 /* the card of a download run, over the list */
 function nxCard(L, r) {
   const N = r.queue.length, cur = L.mods.find(m => m.id === r.queue[r.i]), tot = r.queue.reduce((a, id) => a + (L.mods.find(m => m.id === id).size || 0), 0), done = r.queue.slice(0, r.i).reduce((a, id) => a + (L.mods.find(m => m.id === id).size || 0), 0) + (cur ? cur.size * r.p : 0);
   const speed = cur ? 9 + (hash(cur.id) % 12) : 0, leftMin = Math.max(1, Math.round((tot - done) / Math.max(1, speed) / 60));
   const stage = r.stage === 'check' ? 'Checking the file' : r.stage === 'bad' ? 'The file was damaged. Downloading it again' : 'Downloading';
-  if (r.state === 'running' || r.state === 'paused') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(r.state === 'paused' ? 'stop' : 'refresh', 18, r.state === 'paused' ? 'muted' : 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : stage}</b><span class="muted">${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}${r.state === 'running' ? ` · ${speed} MB/s` : ''} · ${mlSz(done)} of ${mlSz(tot)} · about ${hm(leftMin)} left</span></div>${pbar(done / Math.max(1, tot))}<div class="rows" style="margin-top:10px">${r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('')}</div>${r.state === 'running' ? `<div class="cca">${btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping })}</div>` : ''}</div>`;
+  if (r.state === 'running' || r.state === 'paused') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(r.state === 'paused' ? 'stop' : 'refresh', 18, r.state === 'paused' ? 'muted' : 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : stage}</b><span class="muted">${r.state === 'running' ? `${speed} MB/s · ` : ''}${mlSz(done)} of ${mlSz(tot)}</span></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) }), `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}<div class="rows" style="margin-top:10px">${r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('')}</div>${r.state === 'running' ? `<div class="cca">${btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping })}</div>` : ''}</div>`;
   if (r.state === 'limit') return `<div class="banner warn" role="alert"><span class="bi">${ic('clock', 22)}</span><div><div class="bt">Nexus limit reached</div><div class="bs">The Toolbox continues at ${ftime(r.until)}, in about ${hm((r.until - Date.now()) / 60000)}. ${r.i} of ${N} are downloaded.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxResume', arg: '' })}</div></div>`;
   if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">${r.cancelled ? 'Download stopped' : `Download stopped at ${r.i} of ${N}`}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The files so far stay in your downloads.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'nxResume', arg: '' })}</div></div>`;
-  if (r.state === 'error') return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${r.err.kind === 'key' ? 'The key was removed' : 'Your Premium ended'}</div><div class="bs">${r.i} of ${N} are downloaded. For the rest, open each page and download by hand. The Toolbox picks the file up.</div></div><div class="ba">${btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: 'nxend' })}${btn('Got it', { k: 'primary', act: 'nxCancel', arg: '' })}</div></div>`;
-  return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${plural(N, 'file')} downloaded and checked</div><div class="bs">They are in your downloads, ready to install.</div></div><div class="ba">${btn('Done', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Install…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' })}</div></div>`;
+  if (r.state === 'error') return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${r.err.kind === 'key' ? 'The key was removed' : 'Your Premium ended'}</div><div class="bs">${r.i} of ${N} are downloaded. For the rest, open each page and download by hand. The Toolbox picks the file up.</div></div><div class="ba">${cdBtn('nxend')}${btn('Got it', { k: 'primary', act: 'nxCancel', arg: '' })}</div></div>`;
+  return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${plural(N, 'file')} downloaded and checked</div><div class="bs">They are in your downloads, ready to install.${(h => h ? ` ${plural(h, 'mod')} left to get by hand: no Nexus file is named for ${h === 1 ? 'it' : 'them'}.` : '')(L.mods.filter(m => m.src !== 'nexus' && !r.queue.includes(m.id)).length)}</div></div><div class="ba">${btn('Done', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Install…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' })}</div></div>`;
 }
 function nxRowState(k) {
   const n = nxState(), r = n.run; if (!r || !k.startsWith(r.list + ':')) return null;
@@ -126,7 +131,7 @@ function nxHooks(A, IN) {
     nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; commit(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
     nxKeyDlg: () => openDlg({ t: 'ml', k: 'key' }),
-    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running' }; nxKick(); commit(); },
+    nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running', t0: Date.now() }; nxKick(); commit(); },
     nxPause: () => { const r = nxState().run; if (r) { r.state = 'paused'; nxStop(); commit(); } },
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; r.cancelled = false; r.reason = ''; nxKick(); commit(); },
     /* a download takes a moment to stop: the card says so until it has */

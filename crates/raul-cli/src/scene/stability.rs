@@ -16,13 +16,15 @@ use std::time::Duration;
 /// How often the report is read and a stop is looked for.
 const TICK: Duration = Duration::from_millis(200);
 
-/// One of the two sweeps.
+/// One of the sweeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SweepList {
     /// The Mojave places.
     Mojave,
     /// The Capital Wasteland places, which Tale of Two Wastelands adds.
     CapitalWasteland,
+    /// The Rapid test: ten places of the Mojave list most likely to crash a modded game.
+    Rapid,
 }
 
 impl SweepList {
@@ -32,6 +34,7 @@ impl SweepList {
         match self {
             SweepList::Mojave => "sweep-mojave",
             SweepList::CapitalWasteland => "sweep-capital",
+            SweepList::Rapid => "sweep-rapid",
         }
     }
 
@@ -66,19 +69,39 @@ pub struct SweepWhere {
 /// A warning or an error the engine logged while a sweep ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineLine {
-    /// Seconds after the first line the sweep's logs hold (the engine stamps each line with the clock).
+    /// When the engine wrote the line: Unix seconds (UTC) of its `ts`; 0 when the line has none. Never a count from
+    /// the sweep's first line: lines of different sources must be set on the same clock.
     pub at_secs: u64,
     /// An error (or fatal) line; otherwise a warning.
     pub error: bool,
     /// What the engine said.
     pub text: String,
+    /// The place the engine was at when it said it; empty before the first place.
+    pub place: String,
+}
+
+/// One place of a sweep, as the engine's log tells it: the line the test's log keeps for the place.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlaceLine {
+    /// The place's name.
+    pub name: String,
+    /// When the engine sent the player there: Unix seconds (UTC) of the line's `ts`; 0 when it has none.
+    pub at_secs: u64,
+    /// Seconds the place took to load; `None` when it never finished loading (or the engine does not say).
+    pub load_secs: Option<f64>,
+    /// Frames that were hitches while the player looked around; `None` when the engine does not count them.
+    pub hitches: Option<u32>,
+    /// The place loaded, was looked at and the engine went on.
+    pub passed: bool,
+    /// The last thing the engine did there: `loading`, `looking`, `turning`, `walking` or `done`.
+    pub last_action: String,
 }
 
 /// How many engine lines a sweep keeps: the first ones, since a place that goes wrong tends to repeat itself.
 pub const ENGINE_LINES_MAX: usize = 400;
 
 /// How a sweep ended.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SweepEnd {
     /// The places of the list.
     pub places: usize,
@@ -90,10 +113,14 @@ pub struct SweepEnd {
     pub hitches: u32,
     /// The report, `sweep.md`.
     pub report: PathBuf,
+    /// The folder of the sweep: the report and a folder for each start of the engine, with its logs.
+    pub out: PathBuf,
     /// The sweep was stopped before it ended.
     pub stopped: bool,
     /// The warnings and errors the engine logged, oldest first (at most [`ENGINE_LINES_MAX`]).
     pub engine_log: Vec<EngineLine>,
+    /// Each place the engine went to, in order, with its load time, hitches and result.
+    pub places_log: Vec<PlaceLine>,
 }
 
 /// Runs the sweep `list` over the Profile of the Instance (the game's own data without one), handing the place it is at to
@@ -158,18 +185,38 @@ pub fn sweep_built_in(
         return Err("the sweep stopped unexpectedly".to_owned());
     };
     match result {
-        Ok(r) => Ok(SweepEnd {
-            places: r.places,
-            passed: r.passed.len(),
-            failed: r.failed,
-            hitches: hitches_under(&out),
-            engine_log: engine_log_under(&out),
-            report: r.report,
-            stopped: stopped || r.cancelled,
-        }),
+        Ok(r) => {
+            let logs = read_logs(&out);
+            let mut places_log = logs.places;
+            for (name, _) in &r.failed {
+                if name.starts_with('(') {
+                    continue;
+                }
+                match places_log.iter_mut().rev().find(|p| &p.name == name) {
+                    Some(p) => p.passed = false,
+                    None => places_log.push(PlaceLine {
+                        name: name.clone(),
+                        last_action: "loading".to_owned(),
+                        ..PlaceLine::default()
+                    }),
+                }
+            }
+            Ok(SweepEnd {
+                places: r.places,
+                passed: r.passed.len(),
+                failed: r.failed,
+                hitches: hitches_under(&out),
+                engine_log: logs.engine,
+                places_log,
+                report: r.report,
+                out,
+                stopped: stopped || r.cancelled,
+            })
+        }
         Err(_) if stopped => Ok(SweepEnd {
             places: names.len(),
             report,
+            out,
             stopped,
             ..SweepEnd::default()
         }),
@@ -258,58 +305,154 @@ fn hitches_under(out: &Path) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
+/// What the engine's logs of a sweep say, read.
+struct Logs {
+    engine: Vec<EngineLine>,
+    places: Vec<PlaceLine>,
+}
+
 /// The warnings and errors of the `log.jsonl` of each start of a sweep's folders, oldest first, a line repeated back to
 /// back kept once. Unreadable files and lines are left out.
+#[cfg(test)]
 pub(super) fn engine_log_under(out: &Path) -> Vec<EngineLine> {
-    let mut found: Vec<(u64, bool, String)> = Vec::new();
+    read_logs(out).engine
+}
+
+/// The `log.jsonl` of every start under `out`, in the order the starts ran (`run2` before `run10`).
+fn log_files(out: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<(u64, PathBuf)> = Vec::new();
     let Ok(runs) = std::fs::read_dir(out) else {
         return Vec::new();
     };
     for run in runs.flatten().filter(|e| e.path().is_dir()) {
+        let number = run
+            .file_name()
+            .to_string_lossy()
+            .trim_start_matches(|c: char| !c.is_ascii_digit())
+            .parse::<u64>()
+            .unwrap_or(0);
         let Ok(inner) = std::fs::read_dir(run.path()) else {
             continue;
         };
         for e in inner.flatten() {
-            let Ok(log) = std::fs::read_to_string(e.path().join("log.jsonl")) else {
+            let file = e.path().join("log.jsonl");
+            if file.is_file() {
+                files.push((number, file));
+            }
+        }
+    }
+    files.sort();
+    files.into_iter().map(|f| f.1).collect()
+}
+
+/// Reads the engine's logs of a sweep: the warnings and errors, each with the place it came at, and a line for each place.
+fn read_logs(out: &Path) -> Logs {
+    let mut found: Vec<(u64, bool, String, String)> = Vec::new();
+    let mut places: Vec<(u64, PlaceLine)> = Vec::new();
+    for file in log_files(out) {
+        let Ok(log) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let mut here: Option<usize> = None;
+        for line in log.lines() {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
                 continue;
             };
-            for line in log.lines() {
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
-                    continue;
-                };
-                let level = v.get("level").and_then(serde_json::Value::as_str);
-                let error = match level {
-                    Some("error" | "fatal") => true,
-                    Some("warn") => false,
-                    _ => continue,
-                };
-                let at = v
-                    .get("ts")
-                    .and_then(serde_json::Value::as_str)
-                    .and_then(epoch_of);
-                let text = v
-                    .get("message")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .trim();
-                if !text.is_empty() {
-                    found.push((at.unwrap_or(0), error, text.to_owned()));
-                }
+            let at = v
+                .get("ts")
+                .and_then(serde_json::Value::as_str)
+                .and_then(epoch_of)
+                .unwrap_or(0);
+            let text = v
+                .get("message")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .trim();
+            if let Some(name) = text
+                .strip_prefix("scene: sending the player to ")
+                .and_then(|r| r.split_whitespace().next())
+            {
+                places.push((
+                    at,
+                    PlaceLine {
+                        name: name.to_owned(),
+                        last_action: "loading".to_owned(),
+                        ..PlaceLine::default()
+                    },
+                ));
+                here = Some(places.len() - 1);
+            } else if let Some(i) = here {
+                note_place(&mut places[i].1, text);
+            }
+            let error = match v.get("level").and_then(serde_json::Value::as_str) {
+                Some("error" | "fatal") => true,
+                Some("warn") => false,
+                _ => continue,
+            };
+            if !text.is_empty() {
+                let place = here.map_or(String::new(), |i| places[i].1.name.clone());
+                found.push((at, error, text.to_owned(), place));
             }
         }
     }
     found.sort_by_key(|f| f.0);
-    found.dedup_by(|a, b| a.1 == b.1 && a.2 == b.2);
-    let first = found.iter().map(|f| f.0).find(|t| *t > 0).unwrap_or(0);
-    found
-        .into_iter()
-        .take(ENGINE_LINES_MAX)
-        .map(|(at, error, text)| EngineLine {
-            at_secs: at.saturating_sub(first),
-            error,
-            text,
-        })
-        .collect()
+    found.dedup_by(|a, b| a.1 == b.1 && a.2 == b.2 && a.3 == b.3);
+    Logs {
+        engine: found
+            .into_iter()
+            .take(ENGINE_LINES_MAX)
+            .map(|(at, error, text, place)| EngineLine {
+                at_secs: at,
+                error,
+                text,
+                place,
+            })
+            .collect(),
+        places: places
+            .into_iter()
+            .map(|(at, mut p)| {
+                p.at_secs = at;
+                p
+            })
+            .collect(),
+    }
+}
+
+/// What a line of the engine's log tells about the place the player is at.
+fn note_place(p: &mut PlaceLine, text: &str) {
+    let Some(rest) = text.strip_prefix("scene: ") else {
+        return;
+    };
+    if let Some(row) = rest.strip_prefix("soak ")
+        && row.split_whitespace().next() == Some(p.name.as_str())
+    {
+        p.passed = true;
+        "done".clone_into(&mut p.last_action);
+        let words: Vec<&str> = row.split_whitespace().collect();
+        p.hitches = words
+            .iter()
+            .position(|w| *w == "hitches")
+            .and_then(|i| words.get(i + 1))
+            .and_then(|n| n.parse().ok());
+        return;
+    }
+    let Some(rest) = rest
+        .strip_prefix("place ")
+        .and_then(|r| r.strip_prefix(p.name.as_str()))
+    else {
+        return;
+    };
+    if let Some(secs) = rest.strip_prefix(" loaded in ") {
+        p.load_secs = secs
+            .split_whitespace()
+            .next()
+            .and_then(|n| n.parse::<f64>().ok());
+        "looking".clone_into(&mut p.last_action);
+    } else if let Some(action) = rest.strip_prefix(": ")
+        && matches!(action, "turning" | "walking")
+    {
+        action.clone_into(&mut p.last_action);
+    }
 }
 
 /// Unix seconds of an engine time stamp, `2026-11-16T09:40:19.586Z`; `None` for any other text.
@@ -338,6 +481,19 @@ fn epoch_of(ts: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 2026-11-16T09:40:00Z, the minute the test engine logs are stamped in.
+    const T0: u64 = 1_794_822_000;
+
+    /// The bug behind issue 986: the times of the log were counted from the first line of the engine's logs, so they could
+    /// not be set beside a line of the Toolbox's own. A line says when it was written, on the one clock every source shares.
+    #[test]
+    fn the_engine_time_stamp_is_unix_seconds_in_utc() {
+        assert_eq!(epoch_of("2026-11-16T09:40:00.000Z"), Some(T0));
+        assert_eq!(epoch_of("2026-12-08T20:28:32.283Z"), Some(1_796_761_712));
+        assert_eq!(epoch_of("1970-01-01T00:00:01Z"), Some(1));
+        assert_eq!(epoch_of("not a time"), None);
+    }
 
     #[test]
     fn the_lists_are_the_ones_nv_rs_keeps() {
@@ -443,11 +599,121 @@ mod tests {
         assert_eq!(
             seen,
             [
-                (0, false, "Missing texture"),
-                (41, true, "Out of memory"),
-                (192, true, "Access violation"),
+                (T0 + 19, false, "Missing texture"),
+                (T0 + 60, true, "Out of memory"),
+                (T0 + 211, true, "Access violation"),
             ]
         );
+    }
+
+    fn jsonl(rows: &[(&str, &str, &str)]) -> String {
+        rows.iter()
+            .map(|(ts, level, msg)| {
+                format!("{{\"ts\":\"2026-11-16T09:40:{ts}Z\",\"level\":\"{level}\",\"message\":\"{msg}\"}}\n")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_line_for_each_place_says_its_load_time_hitches_and_result_and_the_warnings_name_their_place()
+     {
+        let dir = nvmod_testkit::TempDir::new("sweep-places");
+        let run1 = dir.path().join("run1").join("soak");
+        let run2 = dir.path().join("run2").join("soak");
+        std::fs::create_dir_all(&run1).unwrap();
+        std::fs::create_dir_all(&run2).unwrap();
+        std::fs::write(
+            run1.join("log.jsonl"),
+            jsonl(&[
+                ("10.000", "info", "scene: sending the player to Goodsprings from the Menu screen"),
+                ("12.000", "warn", "Missing texture"),
+                ("12.500", "info", "scene: place Goodsprings loaded in 2.4 s"),
+                ("13.000", "info", "scene: place Goodsprings: turning"),
+                ("14.000", "info", "scene: place Goodsprings: walking"),
+                ("15.000", "info", "scene: soak Goodsprings frames 60 avg_ms 5.0 p99_ms 6.0 max_ms 9.0 low1_fps 100.0 passes 1 spread_pct 0.0 p50_ms 5.0 low01_fps 90.0 hitches 3"),
+                ("16.000", "info", "scene: sending the player to Primm from the Play screen"),
+                ("19.000", "info", "scene: place Primm loaded in 3.0 s"),
+                ("20.000", "info", "scene: place Primm: turning"),
+                ("21.000", "error", "Access violation"),
+            ]),
+        )
+        .unwrap();
+        // The engine was started again after the crash; run10 comes after run2.
+        std::fs::write(
+            run2.join("log.jsonl"),
+            jsonl(&[
+                (
+                    "30.000",
+                    "info",
+                    "scene: sending the player to Novac from the Menu screen",
+                ),
+                (
+                    "31.000",
+                    "info",
+                    "scene: soak Novac frames 60 avg_ms 5.0 max_ms 9.0",
+                ),
+            ]),
+        )
+        .unwrap();
+        let logs = read_logs(dir.path());
+        let seen: Vec<_> = logs
+            .places
+            .iter()
+            .map(|p| {
+                (
+                    p.name.as_str(),
+                    p.at_secs,
+                    p.load_secs,
+                    p.hitches,
+                    p.passed,
+                    p.last_action.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Goodsprings", T0 + 10, Some(2.4), Some(3), true, "done"),
+                ("Primm", T0 + 16, Some(3.0), None, false, "turning"),
+                ("Novac", T0 + 30, None, None, true, "done"),
+            ]
+        );
+        let said: Vec<_> = logs
+            .engine
+            .iter()
+            .map(|l| (l.place.as_str(), l.error, l.text.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("Goodsprings", false, "Missing texture"),
+                ("Primm", true, "Access violation")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_starts_are_read_in_the_order_they_ran() {
+        let dir = nvmod_testkit::TempDir::new("sweep-order");
+        for n in [10, 2, 1] {
+            let d = dir.path().join(format!("run{n}")).join("soak");
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("log.jsonl"), "").unwrap();
+        }
+        let order: Vec<String> = log_files(dir.path())
+            .iter()
+            .map(|f| {
+                f.parent()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(order, ["run1", "run2", "run10"]);
     }
 
     #[test]

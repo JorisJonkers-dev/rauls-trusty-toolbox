@@ -243,7 +243,7 @@ mod through_the_runner {
             "echo 'curl: (22) The requested URL returned error: 403' >&2\nexit 22",
         );
         let e = check(&runner(), &curl, "0.1.0").unwrap_err();
-        assert!(e.contains("exit code 22") && e.contains("403"), "{e}");
+        assert!(e.contains("HTTP 403") && e.contains(RELEASES_URL), "{e}");
     }
 
     #[test]
@@ -274,6 +274,19 @@ mod through_the_runner {
     }
 
     #[test]
+    fn a_403_from_github_names_the_address_and_the_wait_not_the_curl_code() {
+        let dir = nvmod_testkit::TempDir::new("raul-update-403");
+        let curl = fake_curl(
+            &dir,
+            "echo 'curl: (56) The requested URL returned error: 403' >&2\nexit 56",
+        );
+        let e = check(&runner(), &curl, "0.1.0").unwrap_err();
+        assert!(e.contains(RELEASES_URL), "{e}");
+        assert!(e.contains("try again in about"), "{e}");
+        assert!(!e.contains("curl failed"), "{e}");
+    }
+
+    #[test]
     fn a_missing_curl_is_reported() {
         let dir = nvmod_testkit::TempDir::new("raul-update-missing");
         let e = check(&runner(), &dir.path().join("curl"), "0.1.0").unwrap_err();
@@ -298,4 +311,50 @@ fn the_lod_acknowledgement_is_kept_beside_the_update_setting() {
     s.save(&path).unwrap();
     let back = Settings::load(&path);
     assert!(back.lod_advanced_understood && back.check_for_updates);
+}
+
+#[test]
+fn the_benchmark_window_is_minimized_until_chosen_and_is_kept_beside_the_other_settings() {
+    use raul_core::update::BenchWindow;
+    let dir = nvmod_testkit::TempDir::new("raul-settings-bench-window");
+    let path = dir.path().join("settings.toml");
+    assert_eq!(
+        Settings::load(&path).benchmark_window,
+        BenchWindow::Minimized
+    );
+    let mut s = Settings::load(&path);
+    s.benchmark_window = BenchWindow::FullScreen;
+    s.check_for_updates = true;
+    s.save(&path).unwrap();
+    let back = Settings::load(&path);
+    assert_eq!(back.benchmark_window, BenchWindow::FullScreen);
+    assert!(back.check_for_updates);
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("benchmark_window = \"fullscreen\"")
+    );
+    // A word the file does not know falls back to the default with the rest of the file.
+    std::fs::write(&path, "benchmark_window = \"windowed\"\n").unwrap();
+    assert_eq!(
+        Settings::load(&path).benchmark_window,
+        BenchWindow::Minimized
+    );
+}
+
+#[test]
+fn a_benchmark_window_is_read_by_its_word() {
+    use raul_core::update::BenchWindow;
+    for mode in BenchWindow::ALL {
+        assert_eq!(BenchWindow::parse(mode.word()), Some(mode));
+    }
+    assert_eq!(
+        BenchWindow::parse("Full-Screen"),
+        Some(BenchWindow::FullScreen)
+    );
+    assert_eq!(
+        BenchWindow::parse("minimised"),
+        Some(BenchWindow::Minimized)
+    );
+    assert_eq!(BenchWindow::parse("windowed"), None);
 }

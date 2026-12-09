@@ -201,16 +201,26 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
     })
 }
 
+/// Plain body text in a card: wrapped, and inset by [`sizes::ROW_PADDING_X`] so it starts where the text of the card's
+/// header and rows starts (they pad their content inside their own box), not at the card's edge.
+pub fn card_text(ui: &mut egui::Ui, text: egui::RichText) -> egui::Response {
+    ui.horizontal_top(|ui| {
+        ui.add_space(sizes::ROW_PADDING_X);
+        ui.add(egui::Label::new(text).wrap())
+    })
+    .inner
+}
+
 /// A section header (`.sech`): the accent tick and the uppercase title on the card itself, with no fill of its own
-/// (the `raise2` fill shows only under the pointer, as the demo's `.sech.click:hover`). It is clickable along its
-/// full width so the caller can fold the section on the response, and draws the round [`fold_button`] at its
-/// right end.
+/// (the `raise2` fill shows only under the pointer, as the demo's `.sech.click:hover`). This one does not fold: it
+/// senses no click, shows no hover fill and reads as a heading. A header that folds is [`section_header_open`].
 pub fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
     section_header_open(ui, title, None)
 }
 
-/// A [`section_header`] that also draws its fold button, turned for `open` (the demo's `fold`, which rotates 90
-/// degrees while the section is open).
+/// A [`section_header`] that folds when `open` is given: it also draws its fold button, turned for `open` (the demo's
+/// `fold`, which rotates 90 degrees while the section is open), is clickable along its full width so the caller can
+/// fold the section on the response, shows the hover fill and reads as a button. With `None` it is plain.
 pub fn section_header_open(ui: &mut egui::Ui, title: &str, open: Option<bool>) -> egui::Response {
     section_header_icon(ui, title, open, None)
 }
@@ -231,13 +241,25 @@ pub fn section_header_icon(
         t.text.color(),
     );
     let width = ui.available_width();
+    let foldable = open.is_some();
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(width, sizes::SECTION_MIN_HEIGHT),
-        egui::Sense::click(),
+        if foldable {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
     );
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, title));
+    let response = hand(response);
+    response.widget_info(|| {
+        if foldable {
+            egui::WidgetInfo::selected(egui::Role::Button, true, false, title)
+        } else {
+            egui::WidgetInfo::labeled(egui::Role::Heading, true, title)
+        }
+    });
     let p = ui.painter();
-    if response.hovered() {
+    if foldable && response.hovered() {
         p.rect_filled(rect, sizes::SECTION_RADIUS, t.raise2.color());
     }
     let bar = egui::Rect::from_min_size(
@@ -475,6 +497,7 @@ impl Row<'_> {
         let height = (block_h + 2.0 * sizes::ROW_PADDING_Y).max(sizes::ROW_MIN_HEIGHT);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+        let response = hand(response);
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, true, self.selected, self.title)
         });
@@ -632,6 +655,24 @@ pub enum ButtonKind {
     Secondary,
 }
 
+/// The one cursor rule for things that can be clicked: a pointing hand while the pointer is over `response`, unless
+/// it is disabled or does not sense clicks. Every clickable widget draws through this, so a page gets it for free;
+/// a page that makes its own click target passes the response through it.
+pub fn hand(response: egui::Response) -> egui::Response {
+    if response.enabled() && response.sense.senses_click() {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// Text worth copying (error details, paths, versions, commit ids, log lines, mod and file names, result
+/// numbers): drag-selectable, Cmd/Ctrl+C copies it, and the pointer is an I-beam over it. Everything else in the app
+/// is chrome and not selectable (see [`crate::theme::apply`]).
+pub fn copyable(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response {
+    ui.add(egui::Label::new(text.into()).selectable(true))
+}
+
 /// A button (`.btn`): 40 high, 18 px horizontal padding, a pill of the kind's fill with the semibold label
 /// centred in it.
 pub fn button(ui: &mut egui::Ui, kind: ButtonKind, label: &str) -> egui::Response {
@@ -655,6 +696,19 @@ pub fn button_icon(
         sizes::BUTTON_PADDING_X,
         theme::base(ui.ctx()),
     )
+}
+
+/// The footer of a dialog (`.dlg .foot`): one button high, as wide as the dialog, its buttons packed against the
+/// right edge. The first button added is the rightmost, so it is the primary one. A bare
+/// `ui.with_layout(right_to_left, ..)` takes all the height left, which stretches the dialog and leaves its buttons
+/// floating mid-way; this allocates the footer at the button's own height instead.
+pub fn dialog_footer<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), sizes::BUTTON_HEIGHT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        add,
+    )
+    .inner
 }
 
 /// A button of the floating action bar (`.abar .btn`): 36 high with 16 px of padding, the kit's pill with an
@@ -782,6 +836,7 @@ fn text_button(
     let lead = icon.map_or(0.0, |_| icon_size + sizes::BUTTON_ICON_GAP);
     let size = egui::vec2(lead + galley.size().x + 2.0 * padding_x, height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, label));
     let (fill, text) = match kind {
         ButtonKind::Primary => (t.accent.color(), t.on_accent.color()),
@@ -865,6 +920,7 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
         egui::vec2(sizes::ICON_BUTTON, sizes::ICON_BUTTON),
         egui::Sense::click(),
     );
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, icon));
     let p = full_opacity(ui);
     let under = t.raise.color();
@@ -892,6 +948,7 @@ pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Res
         egui::vec2(sizes::ICON_BUTTON, sizes::ICON_BUTTON),
         egui::Sense::click(),
     );
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, false, name));
     let fill = if response.hovered() {
         t.hover
@@ -910,6 +967,25 @@ pub fn icon_button_drawn(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Res
         dim(t.muted.color()),
     );
     response
+}
+
+/// The close X of a snackbar: a 32 x 32 point hit target with the demo's `x` icon drawn in it, a disc under the
+/// pointer, named "×" for assistive technology and "Dismiss" on hover.
+pub fn snack_close_button(ui: &mut egui::Ui) -> egui::Response {
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, "\u{d7}"));
+    let p = full_opacity(ui);
+    if response.hovered() {
+        p.rect_filled(rect, 16.0, t.hover.color());
+    }
+    icons::paint(
+        &p,
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        Icon::X,
+        t.text.color(),
+    );
+    response.on_hover_text("Dismiss")
 }
 
 /// The tone a status piece draws in: one of section 2's status colours, or none.
@@ -1034,6 +1110,12 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
     progress_toned(ui, fraction, Tone::Accent)
 }
 
+/// Where the indeterminate block's left edge is at `phase` (0..1) of a pass: from one block width before the track's
+/// left edge to the track's right edge, so the block slides in from the left and out to the right.
+fn slide_left(track_left: f32, track_width: f32, block: f32, phase: f32) -> f32 {
+    track_left - block + phase.clamp(0.0, 1.0) * (track_width + block)
+}
+
 /// [`progress`] with a fill of another tone: the Storage step's low-space bar is a warning (`.pb.warn`).
 pub fn progress_toned(ui: &mut egui::Ui, fraction: Option<f32>, tone: Tone) -> egui::Response {
     progress_sized(ui, ui.available_width(), fraction, tone)
@@ -1082,12 +1164,14 @@ pub fn progress_sized(
             // Reduced motion: the block sits still, starting at its parking spot of the width.
             rect.left() + rect.width() * park
         } else {
-            // One pass of the slide per period; the repaints keep the block moving.
+            // One pass of the slide per period, as the demo's `slide` (`left: -30%` to `100%`): the block enters from
+            // the left edge and leaves past the right one, clipped to the track, so the next pass follows on smoothly
+            // instead of jumping back. The repaints keep the block moving.
             let time = ui.input(|i| i.time);
             ui.ctx().request_repaint();
             #[allow(clippy::cast_possible_truncation)]
             let phase = (time / f64::from(motion.slide_period)).fract() as f32;
-            rect.left() + phase * (rect.width() - block).max(0.0)
+            slide_left(rect.left(), rect.width(), block, phase)
         };
         (left, block)
     };
@@ -1096,7 +1180,8 @@ pub fn progress_sized(
         Tone::Err => t.err,
         _ => t.accent,
     };
-    ui.painter().rect_filled(
+    // The fill stays inside the track: the sliding block is cut where it runs past either end.
+    ui.painter().with_clip_rect(rect).rect_filled(
         egui::Rect::from_min_size(
             egui::pos2(left, rect.top()),
             egui::vec2(filled, rect.height()),
@@ -1113,6 +1198,144 @@ pub fn progress_sized(
     response
 }
 
+/// The characters of the fixed slots at the ends of the bar: wide enough for `1:02:09` and for `estimating`.
+const JOB_SLOT_CHARS: usize = 10;
+/// The space between a slot and the bar.
+const JOB_GAP: f32 = 8.0;
+
+/// The one progress widget of every long job, laid out as a video player is: the step line, then one row with the
+/// time taken at the left of the bar and the time left (`-9:12`) at its right, then the percentage, centred and
+/// small. The times and the percentage are set in the monospace face inside slots of a fixed width, so the bar and
+/// the labels stay where they are while the numbers tick. A job without a fraction shows the indeterminate bar.
+/// The title of the job does not carry the percentage.
+///
+/// Returns the response of the bar.
+pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress) -> egui::Response {
+    use raul_ui_model::progress::{Left, clock};
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let muted = t.muted.color();
+    let mono = egui::FontId::monospace(12.0);
+    let slot = ui
+        .painter()
+        .layout_no_wrap("0".repeat(JOB_SLOT_CHARS), mono.clone(), muted)
+        .size();
+    ui.vertical(|ui| {
+        let mut line = p.step.clone();
+        if p.left == Left::Over {
+            if !line.is_empty() {
+                line.push_str(" · ");
+            }
+            line.push_str(raul_ui_model::progress::OVER_ESTIMATE);
+        }
+        if !line.is_empty() {
+            ui.label(egui::RichText::new(line).color(muted));
+        }
+        let width = ui.available_width();
+        let bar_width = (width - 2.0 * (slot.x + JOB_GAP)).max(40.0);
+        let bar = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = JOB_GAP;
+                ui.allocate_ui_with_layout(
+                    slot,
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_size(slot);
+                        ui.label(
+                            egui::RichText::new(p.elapsed.map_or_else(String::new, clock))
+                                .font(mono.clone())
+                                .color(muted),
+                        );
+                    },
+                );
+                let bar = progress_sized(ui, bar_width, p.fraction, Tone::Accent);
+                ui.allocate_ui_with_layout(
+                    slot,
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_size(slot);
+                        let words = match p.left {
+                            Left::Over => "over".to_owned(),
+                            other => other.words(),
+                        };
+                        ui.label(egui::RichText::new(words).font(mono.clone()).color(muted));
+                    },
+                );
+                bar
+            })
+            .inner;
+        if let Some(percent) = p.percent_words() {
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, slot.y),
+                egui::Layout::top_down(egui::Align::Center),
+                |ui| {
+                    ui.set_width(width);
+                    ui.label(
+                        egui::RichText::new(format!("{percent:>5}"))
+                            .font(egui::FontId::monospace(11.0))
+                            .color(muted),
+                    );
+                },
+            );
+        }
+        bar
+    })
+    .inner
+}
+
+/// What a job's widget remembers between frames: when it was first drawn, when it was last drawn and its smoothed
+/// estimate.
+#[derive(Clone, Copy)]
+struct JobClock {
+    start: f64,
+    seen: f64,
+    eta: raul_ui_model::progress::Smoother,
+}
+
+/// A frame gap longer than this means the job's widget was away (another page, or a new job under the same key), so
+/// its clock starts again.
+const JOB_CLOCK_GAP: f64 = 3.0;
+
+/// [`job_progress`] for a job that does not keep its own time: the widget times it from the first frame it is drawn
+/// under `key`, smooths the estimate (a `left_hint` in seconds, when the job names one, feeds it too) and asks for a
+/// repaint each quarter second so the times tick. `fraction` is `None` for a job of unknown length, which shows the
+/// indeterminate bar and "estimating".
+pub fn job_progress_timed(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> egui::Response {
+    let id = ui.scope_id().with(("job-clock", key));
+    let now = ui.input(|i| i.time);
+    let mut clock = ui
+        .data(|d| d.get_temp::<JobClock>(id))
+        .filter(|c| now - c.seen <= JOB_CLOCK_GAP)
+        .unwrap_or(JobClock {
+            start: now,
+            seen: now,
+            eta: raul_ui_model::progress::Smoother::new(),
+        });
+    let elapsed = (now - clock.start).max(0.0);
+    clock.seen = now;
+    clock.eta.observe(elapsed, fraction);
+    if let Some(left) = left_hint {
+        clock.eta.observe_left(elapsed, left);
+    }
+    ui.data_mut(|d| d.insert_temp(id, clock));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(250));
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    let shown = raul_ui_model::progress::JobProgress {
+        fraction,
+        elapsed: Some(elapsed as u64),
+        left: clock.eta.left(elapsed),
+        step: step.to_owned(),
+    };
+    job_progress(ui, &shown)
+}
+
 /// A switch (`.sw`): a 44 x 24 pill track, `accent` when on and `ctl` when off, with a round knob at its
 /// right end when on and its left when off. A click flips `on`; the returned response reports `changed`.
 /// `label` names it for screen readers.
@@ -1127,10 +1350,11 @@ pub fn switch_mixed(ui: &mut egui::Ui, on: &mut bool, mixed: bool, label: &str) 
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
-    let (rect, mut response) = ui.allocate_exact_size(
+    let (rect, response) = ui.allocate_exact_size(
         egui::vec2(sizes::SWITCH_WIDTH, sizes::SWITCH_HEIGHT),
         egui::Sense::click(),
     );
+    let mut response = hand(response);
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
@@ -1209,10 +1433,11 @@ pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response
     let display = theme::display(ui.ctx());
     let t = display.tokens();
     let enabled = ui.is_enabled();
-    let (rect, mut response) = ui.allocate_exact_size(
+    let (rect, response) = ui.allocate_exact_size(
         egui::vec2(sizes::CHECKBOX, sizes::CHECKBOX),
         egui::Sense::click(),
     );
+    let mut response = hand(response);
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
@@ -1264,6 +1489,7 @@ pub fn fold_row(
         egui::vec2(width, sizes::ROW_MIN_HEIGHT),
         egui::Sense::click(),
     );
+    let response = hand(response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
     let inner = egui::Rect::from_min_max(
         egui::pos2(rect.left() + sizes::ROW_PADDING_X, rect.top()),
@@ -1363,6 +1589,7 @@ pub fn segmented_with(
             egui::Sense::click()
         };
         let response = ui.interact(cell, whole.id.with(i), sense);
+        let response = hand(response);
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, !off, i == selected, &labels[i])
         });
@@ -1569,6 +1796,7 @@ pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) ->
     let height = if filled { 32.0 } else { 36.0 };
     let width = 12.0 + 16.0 + 6.0 + galley.size().x + 6.0 + 14.0 + 10.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let response = hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label} {name}"))
     });
@@ -1925,45 +2153,94 @@ impl<'a> TextField<'a> {
     pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
         let fill = theme::display(ui.ctx()).tokens().sunk.color();
         let width = self.width.unwrap_or_else(|| ui.available_width());
-        let mut edit = egui::TextEdit::singleline(self.text)
-            .hint_text(self.hint)
-            .char_limit(self.char_limit)
-            .password(self.password);
-        if let Some(id) = self.id {
-            edit = edit.id(id);
-        }
-        if self.face != Face::Text {
-            edit = edit.font(egui::TextStyle::Monospace);
-        }
-        let align = if self.face == Face::Path {
-            egui::Align2::RIGHT_CENTER
-        } else {
-            egui::Align2::LEFT_CENTER
-        };
-        let edit = centred_edit(edit, FIELD_HEIGHT)
-            .align(align)
-            .margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
-            .desired_width(width);
+        let Self {
+            text,
+            hint,
+            face,
+            password,
+            char_limit,
+            enabled,
+            id,
+            ..
+        } = self;
         let shown = egui::Frame::new()
             .fill(fill)
             .corner_radius(FIELD_RADIUS)
+            // The padding is the frame's: a `TextEdit` without a frame of its own ignores its margin.
+            .inner_margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .show(ui, |ui| {
-                ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner
-            })
-            .inner;
-        let text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
+                ui.add_enabled_ui(enabled, |ui| {
+                    let id = id.unwrap_or_else(|| ui.next_auto_id());
+                    let font = (face != Face::Text)
+                        .then(|| egui::TextStyle::Monospace.resolve(ui.style()));
+                    // A path that does not fit shows its end, which is what tells paths apart: the start is
+                    // elided while the field is not being edited (the demo's `.pth`, `direction: rtl`).
+                    let mut elided = String::new();
+                    let tail = face == Face::Path
+                        && !ui.memory(|m| m.has_focus(id))
+                        && match &font {
+                            Some(f) => {
+                                elide_start(ui, text, f, width - 2.0 * FIELD_PADDING_X, &mut elided)
+                            }
+                            None => false,
+                        };
+                    let mut edit =
+                        egui::TextEdit::singleline(if tail { &mut elided } else { &mut *text })
+                            .id(id)
+                            .hint_text(hint)
+                            .char_limit(char_limit)
+                            .password(password);
+                    if let Some(f) = font {
+                        edit = edit.font(f);
+                    }
+                    centred_edit(edit, FIELD_HEIGHT)
+                        .desired_width(width - 2.0 * FIELD_PADDING_X)
+                        .show(ui)
+                })
+                .inner
+            });
+        let framed = shown.response.rect;
+        let shown = shown.inner;
+        let galley_text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
         let response = shown.response.response;
         ui.ctx().data_mut(|d| {
             d.insert_temp(
                 response.id,
                 FieldGeometry {
-                    field: response.rect,
-                    text,
+                    field: framed,
+                    text: galley_text,
                 },
             );
         });
         response
     }
+}
+
+/// Cuts the start of `text` so that its end fits `room` points in `font` (one monospace character is as wide as
+/// any other), leaving an ellipsis in front. Returns whether it cut, with the shown text in `out`.
+fn elide_start(
+    ui: &egui::Ui,
+    text: &str,
+    font: &egui::FontId,
+    room: f32,
+    out: &mut String,
+) -> bool {
+    let w = ui
+        .painter()
+        .layout_no_wrap("0".to_owned(), font.clone(), egui::Color32::WHITE)
+        .size()
+        .x;
+    let count = text.chars().count();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let fit = (room.max(0.0) / w.max(1.0)).floor() as usize;
+    if w <= 0.0 || count <= fit {
+        return false;
+    }
+    // One column is the ellipsis; one more is spare, as the ellipsis may come from a wider font.
+    let keep = fit.saturating_sub(2);
+    out.push('\u{2026}');
+    out.extend(text.chars().skip(count - keep));
+    true
 }
 
 /// Lays a single-line `edit` out the way the field and the search bars need it: no frame of its own, its text
@@ -1977,11 +2254,178 @@ pub fn centred_edit(edit: egui::TextEdit<'_>, height: f32) -> egui::TextEdit<'_>
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_indeterminate_block_slides_in_from_the_left_and_out_past_the_right_without_a_jump() {
+        let (left, width, block) = (10.0, 200.0, 60.0);
+        // It starts wholly before the track and ends at the right edge, wholly past it once clipped.
+        assert!((super::slide_left(left, width, block, 0.0) - (left - block)).abs() < 1e-4);
+        assert!((super::slide_left(left, width, block, 1.0) - (left + width)).abs() < 1e-4);
+        // The end of one pass and the start of the next are both outside the track, so the wrap is not seen.
+        let end_visible = (left + width) - super::slide_left(left, width, block, 1.0);
+        let start_visible = super::slide_left(left, width, block, 0.0) + block - left;
+        assert!(end_visible <= 0.0 && start_visible <= 0.0);
+        // In between it moves steadily to the right.
+        let mut last = f32::MIN;
+        for step in 0..=20 {
+            #[allow(clippy::cast_precision_loss)]
+            let x = super::slide_left(left, width, block, step as f32 / 20.0);
+            assert!(x > last);
+            last = x;
+        }
+    }
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_dialog_footer_is_one_button_high_and_packs_right() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                dialog_footer(ui, |ui| {
+                    button(ui, ButtonKind::Primary, "Go");
+                    button(ui, ButtonKind::Quiet, "Back");
+                });
+                ui.label("below");
+            });
+        h.run();
+        let go = h.get_by_label("Go").rect();
+        let back = h.get_by_label("Back").rect();
+        let below = h.get_by_label("below").rect();
+        assert!(
+            go.left() > back.right() - 0.5,
+            "the first button is rightmost"
+        );
+        assert!(go.right() > 580.0 - 16.0, "packed against the right edge");
+        assert!(
+            below.top() - go.bottom() < 12.0,
+            "the footer takes only a button's height"
+        );
+    }
+
+    /// Runs `windowed` over 300 rows of 40 px in a 400 px scroll area at `offset`; returns the rows drawn and skipped
+    /// in the last frame.
+    fn windowed_frame(
+        offset: &Arc<Mutex<f32>>,
+        drawn: &Arc<Mutex<Vec<usize>>>,
+        skipped: &Arc<Mutex<Vec<usize>>>,
+        forced: Option<usize>,
+    ) -> Harness<'static> {
+        let (offset, drawn, skipped) = (offset.clone(), drawn.clone(), skipped.clone());
+        let rows: Vec<usize> = (0..300).collect();
+        Harness::builder()
+            .with_size([400.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                drawn.lock().unwrap().clear();
+                skipped.lock().unwrap().clear();
+                egui::ScrollArea::vertical()
+                    .vertical_scroll_offset(*offset.lock().unwrap())
+                    .show(ui, |ui| {
+                        windowed(
+                            ui,
+                            "rows",
+                            &rows,
+                            ToString::to_string,
+                            |n| Some(*n) == forced,
+                            |ui, i, _| {
+                                drawn.lock().unwrap().push(i);
+                                ui.allocate_exact_size(
+                                    egui::vec2(100.0, 40.0 - ui.spacing().item_spacing.y),
+                                    egui::Sense::hover(),
+                                );
+                            },
+                            |i, _, _| skipped.lock().unwrap().push(i),
+                        );
+                    });
+            })
+    }
+
+    #[test]
+    fn a_long_list_draws_only_the_rows_near_the_view_once_measured() {
+        let offset = Arc::new(Mutex::new(0.0));
+        let drawn = Arc::new(Mutex::new(Vec::new()));
+        let skipped = Arc::new(Mutex::new(Vec::new()));
+        let mut h = windowed_frame(&offset, &drawn, &skipped, None);
+        h.run_steps(2);
+        h.run_steps(2);
+        let near = drawn.lock().unwrap().clone();
+        assert!(
+            near.len() < 30,
+            "only the rows near the view: {}",
+            near.len()
+        );
+        assert_eq!(near[0], 0);
+        assert_eq!(skipped.lock().unwrap().len(), 300 - near.len());
+        // Scrolled far down, the rows there are drawn, the first ones are not, and the gaps keep the height.
+        *offset.lock().unwrap() = 6000.0;
+        h.run_steps(3);
+        let there = drawn.lock().unwrap().clone();
+        assert!(there.contains(&150), "row 150 is at 6000 px: {there:?}");
+        assert!(!there.contains(&0));
+        assert!(there.len() < 30);
+    }
+
+    #[test]
+    #[allow(clippy::cast_precision_loss)]
+    fn a_long_list_of_uneven_rows_scrolls_to_its_end_and_no_further() {
+        // Rows of 20 to 100 px: the gaps stand in for the rows far from the view, and the content height is the
+        // height of all the rows, whether it is drawn at the top or after a scroll to the very end.
+        let rows: Vec<usize> = (0..300).collect();
+        let height_of = |i: usize| 20.0 + (i % 5) as f32 * 20.0;
+        let offset = Arc::new(Mutex::new(0.0_f32));
+        let seen = Arc::new(Mutex::new((0.0_f32, 0.0_f32)));
+        let (o, sn) = (offset.clone(), seen.clone());
+        let mut h = Harness::builder()
+            .with_size([400.0, 400.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                let out = egui::ScrollArea::vertical()
+                    .vertical_scroll_offset(*o.lock().unwrap())
+                    .show(ui, |ui| {
+                        windowed(
+                            ui,
+                            "rows",
+                            &rows,
+                            ToString::to_string,
+                            |_| false,
+                            |ui, i, _| {
+                                ui.allocate_exact_size(
+                                    egui::vec2(100.0, height_of(i) - ui.spacing().item_spacing.y),
+                                    egui::Sense::hover(),
+                                );
+                            },
+                            |_, _, _| {},
+                        );
+                    });
+                *sn.lock().unwrap() = (out.content_size.y, out.state.clamped_offset().y);
+            });
+        h.run_steps(3);
+        // The last row has no spacing after it.
+        let total: f32 = (0..300).map(height_of).sum::<f32>() - 8.0;
+        let (at_top, _) = *seen.lock().unwrap();
+        assert!((at_top - total).abs() < 0.5, "{at_top} against {total}");
+        *offset.lock().unwrap() = 1.0e6;
+        h.run_steps(4);
+        let (at_end, _) = *seen.lock().unwrap();
+        assert!((at_end - total).abs() < 0.5, "{at_end} against {total}");
+    }
+
+    #[test]
+    fn a_forced_row_is_drawn_even_far_from_the_view() {
+        let offset = Arc::new(Mutex::new(0.0));
+        let drawn = Arc::new(Mutex::new(Vec::new()));
+        let skipped = Arc::new(Mutex::new(Vec::new()));
+        let mut h = windowed_frame(&offset, &drawn, &skipped, Some(250));
+        h.run_steps(4);
+        assert!(drawn.lock().unwrap().contains(&250));
+        assert!(!skipped.lock().unwrap().contains(&250));
+    }
 
     /// Reads back what the drawing closure recorded on its last frame.
     fn drawn<T: Copy>(seen: &Arc<Mutex<Option<T>>>) -> T {
@@ -2055,6 +2499,64 @@ mod tests {
     }
 
     #[test]
+    fn a_long_path_shows_its_end_and_a_short_one_stays_whole() {
+        let long =
+            "/Users/player/Games/Steam Library/steamapps/common/Fallout New Vegas".to_owned();
+        let short = "/games/fnv".to_owned();
+        let seen = Arc::new(Mutex::new(None::<(FieldGeometry, FieldGeometry)>));
+        let mut h = {
+            let seen = seen.clone();
+            let (mut a, mut b) = (long.clone(), short.clone());
+            Harness::builder()
+                .with_size([400.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let ida = egui::Id::NULL.with("long");
+                    let idb = egui::Id::NULL.with("short");
+                    TextField::new(&mut a, "")
+                        .path()
+                        .id(ida)
+                        .width(240.0)
+                        .show(ui)
+                        .accessible_name("Long");
+                    TextField::new(&mut b, "")
+                        .path()
+                        .id(idb)
+                        .width(240.0)
+                        .show(ui)
+                        .accessible_name("Short");
+                    let get = |id| ui.ctx().data(|d| d.get_temp::<FieldGeometry>(id)).unwrap();
+                    *seen.lock().unwrap() = Some((get(ida), get(idb)));
+                })
+        };
+        h.run_steps(3);
+        let (a, b) = drawn(&seen);
+        // Both texts sit inside the box with the field padding on each side.
+        for g in [a, b] {
+            assert!(
+                g.text.min.x >= g.field.min.x + FIELD_PADDING_X - 0.5,
+                "{g:?}"
+            );
+            assert!(
+                g.text.max.x <= g.field.max.x - FIELD_PADDING_X + 0.5,
+                "{g:?}"
+            );
+        }
+        // The long path is cut at its start: the end is shown, with an ellipsis in front.
+        let values: Vec<String> = h
+            .query_all_by_role(egui::accesskit::Role::TextInput)
+            .filter_map(|n| n.accesskit_node().value())
+            .collect();
+        let cut = &values[0];
+        assert!(
+            cut.starts_with('\u{2026}') && cut.ends_with("Fallout New Vegas"),
+            "{cut}"
+        );
+        assert!(cut.chars().count() < long.chars().count());
+        assert_eq!(values[1], short, "a short path stays whole");
+    }
+
+    #[test]
     fn tags_badges_and_progress_bars_measure_to_spec() {
         let seen = Arc::new(Mutex::new(
             None::<(egui::Rect, egui::Rect, egui::Rect, f32)>,
@@ -2095,8 +2597,123 @@ mod tests {
         );
     }
 
+    /// A harness drawing the shared job progress from `shown`, which a test changes between frames.
+    fn job_harness(
+        shown: &Arc<Mutex<raul_ui_model::progress::JobProgress>>,
+        bar: &Arc<Mutex<Option<egui::Rect>>>,
+    ) -> Harness<'static> {
+        let shown = shown.clone();
+        let bar = bar.clone();
+        Harness::builder()
+            .with_size([600.0, 200.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                let p = shown.lock().unwrap().clone();
+                *bar.lock().unwrap() = Some(job_progress(ui, &p).rect);
+            })
+    }
+
+    fn job(
+        fraction: f32,
+        elapsed: u64,
+        left: raul_ui_model::progress::Left,
+    ) -> raul_ui_model::progress::JobProgress {
+        raul_ui_model::progress::JobProgress {
+            fraction: Some(fraction),
+            elapsed: Some(elapsed),
+            left,
+            step: "Building distant land · step 2 of 5".to_owned(),
+        }
+    }
+
     #[test]
-    fn a_section_header_fills_the_width_and_is_clickable() {
+    fn the_job_progress_has_the_times_in_the_row_of_the_bar_and_the_percentage_under_it() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.49, 87, Left::Seconds(552))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        let bar = drawn(&bar);
+        let elapsed = h.get_by_label("1:27").rect();
+        let left = h.get_by_label("-9:12").rect();
+        let percent = h.get_by_label_contains("49 %").rect();
+        assert!(
+            elapsed.right() <= bar.left() && (elapsed.center().y - bar.center().y).abs() < 6.0,
+            "the time taken {elapsed:?} sits at the left of the bar {bar:?}"
+        );
+        assert!(
+            left.left() >= bar.right() && (left.center().y - bar.center().y).abs() < 6.0,
+            "the time left {left:?} sits at the right of the bar {bar:?}"
+        );
+        assert!(
+            percent.top() >= bar.bottom() && (percent.center().x - bar.center().x).abs() < 6.0,
+            "the percentage {percent:?} is centred under the bar {bar:?}"
+        );
+        assert!(
+            h.query_by_label_contains("Building distant land · step 2 of 5")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn the_job_progress_says_estimating_and_taking_longer_never_a_negative_time() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.0, 1, Left::Estimating)));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        assert!(h.query_by_label("estimating").is_some());
+        *shown.lock().unwrap() = job(0.9, 900, Left::Over);
+        h.run();
+        assert!(
+            h.query_by_label_contains("taking longer than expected")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("-").is_none());
+    }
+
+    #[test]
+    fn the_bar_and_the_labels_stay_put_while_the_times_and_the_percentage_change() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.09, 9, Left::Seconds(81))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        let before = (
+            drawn(&bar),
+            h.get_by_label("0:09").rect(),
+            h.get_by_label("-1:21").rect(),
+            h.get_by_label_contains("9 %").rect(),
+        );
+        *shown.lock().unwrap() = job(1.0, 3_599, Left::Seconds(1_000));
+        h.run();
+        let after = (
+            drawn(&bar),
+            h.get_by_label("59:59").rect(),
+            h.get_by_label("-16:40").rect(),
+            h.get_by_label_contains("100 %").rect(),
+        );
+        assert_eq!(before.0, after.0, "the bar moved");
+        let (e0, e1) = (before.1, after.1);
+        assert!(
+            (e0.left() - e1.left()).abs() < 0.5 && (e0.center().y - e1.center().y).abs() < 0.5,
+            "the time taken moved: {e0:?} then {e1:?}"
+        );
+        let (l0, l1) = (before.2, after.2);
+        assert!(
+            (l0.right() - l1.right()).abs() < 0.5 && (l0.center().y - l1.center().y).abs() < 0.5,
+            "the time left moved: {l0:?} then {l1:?}"
+        );
+        let (p0, p1) = (before.3, after.3);
+        assert!(
+            (p0.center().x - p1.center().x).abs() < 0.5
+                && (p0.center().y - p1.center().y).abs() < 0.5,
+            "the percentage moved: {p0:?} then {p1:?}"
+        );
+    }
+
+    #[test]
+    fn a_folding_section_header_fills_the_width_and_is_clickable() {
         let seen = Arc::new(Mutex::new(None::<(egui::Rect, f32)>));
         let clicked = Arc::new(AtomicBool::new(false));
         let mut h = {
@@ -2107,7 +2724,7 @@ mod tests {
                 .with_context_setup(crate::set_up)
                 .build_ui(move |ui| {
                     let width = ui.available_width();
-                    let header = section_header(ui, "Profiles");
+                    let header = section_header_open(ui, "Profiles", Some(false));
                     *seen.lock().unwrap() = Some((header.rect, width));
                     clicked.store(
                         clicked.load(Ordering::Relaxed) || header.clicked(),
@@ -2135,6 +2752,60 @@ mod tests {
     }
 
     #[test]
+    fn a_section_header_that_does_not_fold_is_a_heading_and_senses_no_click() {
+        let clicked = Arc::new(AtomicBool::new(false));
+        let mut h = {
+            let clicked = clicked.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let header = section_header(ui, "Benchmark");
+                    assert!(
+                        !header.sense.senses_click(),
+                        "a plain header senses no click"
+                    );
+                    clicked.fetch_or(header.clicked(), Ordering::Relaxed);
+                })
+        };
+        h.run();
+        assert!(h.query_by_role(egui::accesskit::Role::Button).is_none());
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::Heading, "Benchmark")
+                .is_some(),
+            "the plain header reads as a heading"
+        );
+        h.get_by_label("Benchmark").click();
+        h.run_steps(2);
+        assert!(!clicked.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_folding_section_header_is_a_button_and_folds() {
+        let open = Arc::new(AtomicBool::new(false));
+        let mut h = {
+            let open = open.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let now = open.load(Ordering::Relaxed);
+                    if section_header_open(ui, "Setup", Some(now)).clicked() {
+                        open.store(!now, Ordering::Relaxed);
+                    }
+                })
+        };
+        h.run();
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::Button, "Setup")
+                .is_some()
+        );
+        h.get_by_label("Setup").click();
+        h.run_steps(2);
+        assert!(open.load(Ordering::Relaxed), "a click folds it open");
+    }
+
+    #[test]
     fn a_cards_first_child_starts_12_px_from_the_cards_left_edge() {
         let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
         let mut h = {
@@ -2154,6 +2825,31 @@ mod tests {
             "the first child starts at {}, the card's left edge at {}",
             first.left(),
             card_rect.left()
+        );
+    }
+
+    #[test]
+    fn plain_card_text_starts_where_a_rows_content_starts() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let shown = card(ui, |ui| {
+                        card_text(ui, egui::RichText::new("Nothing yet")).rect
+                    });
+                    *seen.lock().unwrap() = Some((shown.response.rect, shown.inner));
+                })
+        };
+        h.run();
+        let (card_rect, text) = drawn(&seen);
+        let want = card_rect.left() + sizes::CARD_INSET + sizes::ROW_PADDING_X;
+        assert!(
+            (text.left() - want).abs() < 0.5,
+            "the text starts at {}, a row's content at {want}",
+            text.left()
         );
     }
 
@@ -2769,4 +3465,147 @@ mod tests {
         let h = narrow_window(ttw);
         assert_bar_buttons_inside(&h, &["Install", "Check again", "Back", "Close"]);
     }
+
+    /// The cursor icon after the pointer rests over the node `label`, in a ui showing one of each kind of text and
+    /// control. It is read in the frame that drew them, as the shell hands it to the window.
+    fn cursor_over(label: &str) -> egui::CursorIcon {
+        let seen = Arc::new(Mutex::new(egui::CursorIcon::Default));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    ui.label("Caption");
+                    copyable(ui, "C:/Games/FalloutNV");
+                    button(ui, ButtonKind::Primary, "Update");
+                    let mut on = false;
+                    switch(ui, &mut on, "Notify");
+                    let mut tick = false;
+                    checkbox(ui, &mut tick, "Tick");
+                    ui.add_enabled_ui(false, |ui| button(ui, ButtonKind::Ghost, "Locked"));
+                    segmented(ui, &["One".to_owned(), "Two".to_owned()], 0);
+                    *seen.lock().unwrap() = ui.ctx().output(|o| o.cursor_icon);
+                })
+        };
+        h.run();
+        h.get_by_label(label).hover();
+        h.run_steps(3);
+        *seen.lock().unwrap()
+    }
+
+    #[test]
+    fn clickable_widgets_show_the_pointing_hand() {
+        for label in ["Update", "Notify", "Tick", "Two"] {
+            assert_eq!(
+                cursor_over(label),
+                egui::CursorIcon::PointingHand,
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_folding_section_header_shows_the_hand_and_a_plain_one_the_arrow() {
+        let seen = Arc::new(Mutex::new(egui::CursorIcon::Default));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    section_header_open(ui, "Folding", Some(true));
+                    section_header(ui, "Plain");
+                    *seen.lock().unwrap() = ui.ctx().output(|o| o.cursor_icon);
+                })
+        };
+        h.run();
+        h.get_by_label("Folding").hover();
+        h.run_steps(3);
+        assert_eq!(*seen.lock().unwrap(), egui::CursorIcon::PointingHand);
+        h.get_by_label("Plain").hover();
+        h.run_steps(3);
+        assert_eq!(*seen.lock().unwrap(), egui::CursorIcon::Default);
+    }
+
+    #[test]
+    fn a_disabled_button_keeps_the_arrow() {
+        assert_eq!(cursor_over("Locked"), egui::CursorIcon::Default);
+    }
+
+    #[test]
+    fn copyable_text_shows_the_text_cursor_and_chrome_the_arrow() {
+        assert_eq!(cursor_over("C:/Games/FalloutNV"), egui::CursorIcon::Text);
+        assert_eq!(cursor_over("Caption"), egui::CursorIcon::Default);
+    }
+
+    #[test]
+    fn labels_are_not_selectable_unless_they_ask_to_be() {
+        let h = Harness::builder()
+            .with_context_setup(crate::set_up)
+            .build_ui(|_| {});
+        let style = h.ctx.global_style();
+        assert!(!style.interaction.selectable_labels);
+        assert_eq!(
+            style.visuals.interact_cursor,
+            Some(egui::CursorIcon::PointingHand)
+        );
+    }
+}
+
+/// How far above and below the visible part of a scroll area a row is still drawn, so a quick scroll does not show
+/// an empty gap before the next frame.
+const WINDOW_MARGIN: f32 = 240.0;
+
+/// The measured heights of the rows of one [`windowed`] list, for the width they were measured at.
+#[derive(Clone, Default)]
+struct RowHeights {
+    width: f32,
+    by_row: std::collections::HashMap<String, f32>,
+}
+
+/// Lays out `items` one under the other, but only the ones in or near the visible part of the scroll area around
+/// them. A row that is far off screen and was measured before is not laid out: a gap of its measured height stands
+/// in its place, so the scroll bar and the position stay right while a list of hundreds of rows costs a frame of
+/// about a screenful. A row never measured, one at this `width`, is laid out once to learn its height, and a row
+/// `force` names (the selected one, the one that is to take the focus) is always laid out. `skipped` is told the
+/// rectangle of every row that was not laid out.
+pub fn windowed<T>(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    items: &[T],
+    key: impl Fn(&T) -> String,
+    force: impl Fn(&T) -> bool,
+    mut draw: impl FnMut(&mut egui::Ui, usize, &T),
+    mut skipped: impl FnMut(usize, &T, egui::Rect),
+) {
+    let store = egui::Id::unique(("windowed", ui.scope_id(), id));
+    let width = ui.available_width();
+    let mut heights = ui
+        .data_mut(|d| d.get_temp::<RowHeights>(store))
+        .filter(|h| (h.width - width).abs() < 0.5)
+        .unwrap_or_else(|| RowHeights {
+            width,
+            by_row: std::collections::HashMap::new(),
+        });
+    let clip = ui.clip_rect().expand2(egui::vec2(0.0, WINDOW_MARGIN));
+    let gap = ui.spacing().item_spacing.y;
+    for (i, item) in items.iter().enumerate() {
+        let row = key(item);
+        let top = ui.cursor().min.y;
+        if let Some(&known) = heights.by_row.get(&row)
+            && !force(item)
+            && (top + known < clip.top() || top > clip.bottom())
+        {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(width, (known - gap).max(0.0)),
+                egui::Sense::hover(),
+            );
+            skipped(i, item, rect);
+            continue;
+        }
+        draw(ui, i, item);
+        heights.by_row.insert(row, ui.cursor().min.y - top);
+    }
+    ui.data_mut(|d| d.insert_temp(store, heights));
 }

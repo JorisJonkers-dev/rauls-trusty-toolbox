@@ -10,10 +10,6 @@
 use super::settings::Command;
 use serde_json::Value;
 
-/// The most rows one group shows before "Show N more".
-pub const GROUP_CAP: usize = 40;
-/// The most rows all groups show together while a search or a filter is on.
-pub const FILTER_CAP: usize = 120;
 /// The pages "Open next N pages" opens at once.
 pub const OPEN_AT_ONCE: usize = 10;
 
@@ -116,6 +112,79 @@ pub fn install_text(stdout: &str) -> String {
         Some(install) => install.to_string(),
         None => stdout.to_owned(),
     }
+}
+
+/// How a download run (`raul modlist fill --json`) ended, read from its `start` and `done` lines.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FillOutcome {
+    /// How many files the run set out to fetch.
+    pub to_fetch: usize,
+    /// How many files are in place now (fetched, or there already and intact).
+    pub in_place: usize,
+    /// The files that failed, each with the reason.
+    pub failed: Vec<(String, String)>,
+    /// The mods left for a hand download, each with why.
+    pub by_hand: Vec<(String, String)>,
+    /// Why the run ended before the end of its list, when it did.
+    pub stopped: Option<String>,
+}
+
+/// The outcome of a download run in what it printed, or `None` when it printed no `done` line.
+#[must_use]
+pub fn parse_fill(stdout: &str) -> Option<FillOutcome> {
+    let mut out = FillOutcome::default();
+    let mut done = false;
+    for line in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v.get("stream").and_then(Value::as_str) != Some(crate::events::FILL_STREAM) {
+            continue;
+        }
+        let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+        match v.get("event").and_then(Value::as_str) {
+            Some("start") => {
+                out.to_fetch = v
+                    .get("to_fetch")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(0);
+            }
+            Some("done") => {
+                done = true;
+                let list = |key: &str| {
+                    v.get(key)
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                out.in_place = list("in_place").len();
+                out.failed = list("failed")
+                    .iter()
+                    .map(|f| {
+                        (
+                            text(f, "name").unwrap_or_default(),
+                            text(f, "reason").unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                out.by_hand = list("by_hand")
+                    .iter()
+                    .map(|h| {
+                        (
+                            text(h, "name").unwrap_or_default(),
+                            text(h, "why")
+                                .or_else(|| text(h, "page"))
+                                .unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                out.stopped = text(&v, "stopped");
+            }
+            _ => {}
+        }
+    }
+    done.then_some(out)
 }
 
 /// What `raul modlist nexus --json` says about a collection before it is added.
@@ -838,18 +907,6 @@ pub fn matches(row: &PlanRow, query: &str, filter: Filter) -> bool {
         && (query.is_empty() || row.item.name.to_lowercase().contains(&query.to_lowercase()))
 }
 
-/// How many rows of a group show: all when "Show more" was pressed; else what is left of the filtered cap while a
-/// search or a filter is on, and the group's cap otherwise.
-pub fn shown(visible: usize, filtered: bool, more: bool, so_far: usize) -> usize {
-    if more {
-        visible
-    } else if filtered {
-        visible.min(FILTER_CAP.saturating_sub(so_far))
-    } else {
-        visible.min(GROUP_CAP)
-    }
-}
-
 /// The pages "Open next 10 pages" opens: the Mods still to download that have a page and are not waited for, in
 /// the list's order.
 pub fn next_pages<'a>(rows: &'a [PlanRow], waiting: &[String]) -> Vec<&'a PlanRow> {
@@ -958,6 +1015,34 @@ mod tests {
         let text = install_text(fill);
         assert_eq!(text, r#"{"installed":0,"list":"t"}"#);
         assert_eq!(install_text(r#"{"list":"t"}"#), r#"{"list":"t"}"#);
+    }
+
+    #[test]
+    fn the_outcome_of_a_fill_is_read_from_its_start_and_done_lines() {
+        let fill = concat!(
+            "{\"stream\":\"modlist-fill\",\"seq\":1,\"event\":\"start\",\"to_fetch\":4}\n",
+            "{\"stream\":\"modlist-fill\",\"seq\":2,\"event\":\"progress\"}\n",
+            "{\"stream\":\"modlist-fill\",\"seq\":9,\"event\":\"done\",\"in_place\":[\"a\",\"b\"],",
+            "\"by_hand\":[{\"name\":\"M\",\"page\":\"p\",\"why\":\"no Nexus file is named for it\"},{\"name\":\"N\",\"page\":\"q\"}],",
+            "\"failed\":[{\"name\":\"c\",\"reason\":\"damaged\"}],\"stopped\":\"Nexus asked to slow down\"}\n"
+        );
+        let out = parse_fill(fill).unwrap();
+        assert_eq!((out.to_fetch, out.in_place), (4, 2));
+        assert_eq!(out.failed, vec![("c".to_owned(), "damaged".to_owned())]);
+        assert_eq!(
+            out.by_hand[0],
+            ("M".to_owned(), "no Nexus file is named for it".to_owned())
+        );
+        assert_eq!(
+            out.by_hand[1].1, "q",
+            "the page stands in for a missing reason"
+        );
+        assert_eq!(out.stopped.as_deref(), Some("Nexus asked to slow down"));
+        assert_eq!(
+            parse_fill("{\"stream\":\"modlist-fill\",\"event\":\"start\"}"),
+            None
+        );
+        assert_eq!(parse_fill("nothing"), None);
     }
 
     #[test]
@@ -1086,14 +1171,7 @@ mod tests {
     }
 
     #[test]
-    fn show_more_raises_the_cap_of_a_searched_or_filtered_group_too() {
-        assert_eq!(shown(130, true, false, 0), FILTER_CAP);
-        assert_eq!(shown(130, true, true, 0), 130);
-        assert_eq!(shown(30, true, true, FILTER_CAP), 30);
-    }
-
-    #[test]
-    fn search_and_filters_narrow_the_rows_and_the_caps_hold() {
+    fn search_and_filters_narrow_the_rows() {
         let d = doc();
         let r = rows(
             &d,
@@ -1117,10 +1195,6 @@ mod tests {
         let c = Counts::of(&r);
         assert_eq!(Filter::ToDownload.count(&c), 0);
         assert_eq!(Filter::ALL.map(Filter::label)[2], "To download");
-        assert_eq!(shown(90, false, false, 0), GROUP_CAP);
-        assert_eq!(shown(90, false, true, 0), 90);
-        assert_eq!(shown(90, true, false, 100), FILTER_CAP - 100);
-        assert_eq!(shown(5, true, false, FILTER_CAP + 5), 0);
     }
 
     #[test]

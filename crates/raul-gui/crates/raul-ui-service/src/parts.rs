@@ -31,6 +31,9 @@ pub struct EnginePart {
     pub update_to: Option<String>,
     /// Whether the version an update installs is a dev build (Rolling only).
     pub dev_build: bool,
+    /// Whether the engine that runs is the one built from source with this Toolbox, which is a development build:
+    /// the row says so and no engine update is offered.
+    pub built_from_source: bool,
     /// What the update adds, one line each (`What's new`); empty when no update is out or it says nothing.
     pub notes: Vec<NoteLine>,
 }
@@ -179,6 +182,7 @@ pub fn demo_report() -> PartsReport {
             version: "0.24.0".into(),
             update_to: Some("0.25.0".into()),
             dev_build: false,
+            built_from_source: false,
             notes: Vec::new(),
         },
         builds: vec!["0.24.0".into(), "0.23.0".into()],
