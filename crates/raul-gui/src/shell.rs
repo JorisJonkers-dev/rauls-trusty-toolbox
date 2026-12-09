@@ -1982,10 +1982,11 @@ impl App {
             let viewport = body.height();
             let out = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show_viewport(ui, |ui, viewport| {
+                .show_viewport(ui, |ui, view| {
                     // Where the page's room ends, measured from the viewport and not from the scrolled content, so a
                     // page that fills the window never feeds its own height back into the scroll area.
-                    let bottom = ui.max_rect().top() + viewport.height() - side.y - CONTENT_BOTTOM;
+                    let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
+                    let bottom = ui.max_rect().top() + view.height() - bar;
                     crate::layout::set_page_bottom(ui.ctx(), bottom);
                     let inner = ui.max_rect().shrink2(side);
                     let drawn = ui
@@ -1998,7 +1999,6 @@ impl App {
                     // block ends above the bar has no use for it, so it does not scroll into empty space. The item
                     // spacing comes before the space.
                     let used = drawn.bottom() - ui.min_rect().top();
-                    let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
                     if used > viewport - bar {
                         ui.add_space((CONTENT_BOTTOM - ui.spacing().item_spacing.y).max(0.0));
                     }
