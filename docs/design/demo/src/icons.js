@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* icons: 24 px grid, 1.6 px stroke, round caps */
 const I = {
+  camera:'<rect x="3" y="7" width="18" height="13" rx="2.4"/><circle cx="12" cy="13.5" r="3.6"/><path d="M8.5 7l1.4-2.5h4.2L15.5 7"/>',
+  flask:'<path d="M9 3.5h6M10 3.5v5.2L4.6 18.2c-.6 1.1.2 2.3 1.4 2.3h12c1.2 0 2-1.2 1.4-2.3L14 8.7V3.5M7.4 14h9.2"/>',
   home:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="M12 3v5.4M12 15.6V21M3 12h5.4M15.6 12H21M5.6 5.6l3.8 3.8M14.6 14.6l3.8 3.8M18.4 5.6l-3.8 3.8M9.4 14.6l-3.8 3.8"/>',
   mods:'<path d="M3.5 8L12 4l8.5 4v8.6L12 20.5l-8.5-3.9z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.6 4"/>',
   load:'<rect x="3" y="3.5" width="18" height="4.6" rx="1.4"/><rect x="3" y="9.7" width="18" height="4.6" rx="1.4"/><rect x="3" y="15.9" width="18" height="4.6" rx="1.4"/><path d="M6.6 5.8h3.2M6.6 12h3.2M6.6 18.2h3.2M15.5 5.8h2.6M15.5 12h2.6M15.5 18.2h2.6"/>',

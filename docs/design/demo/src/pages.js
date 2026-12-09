@@ -99,6 +99,7 @@ function footHTML() {
 function recCard(p, where) {
   if (stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
+  if (running) return ''; /* a running test is the job's own snackbar (overlays.js), never a second one */
   const acts = running ? btn('Show test', { k: 'sec', cls: 'sm', act: 'stabShow', arg: '' })
     : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where, title: 'A 20-minute test checks these mods in this order.' });
   const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
@@ -281,10 +282,10 @@ function testParts(p) {
   const lastS = p.stab[p.stab.length - 1], stn = stableNow(p);
   const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * STAB_SUITES[js.suite || 'ext'].places)} of ${STAB_SUITES[js.suite || 'ext'].places}` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${jbar(js, 'Step ' + (js.p < .55 ? 1 : js.p < .9 ? 2 : 3) + ' of 3')}</div>` : '';
   const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${STAB_SUITES[lastS.suite || 'ext'].name} · ${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
-  /* One short line with the estimate, the status chip, Run (or Cancel with the progress), the last result. Known stable versions are on the Versions page. */
-  const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`, stableChip(p))}
-    ${js ? '' : `<div class="cca"><span class="note">${STAB_SUITES[U.stabSuite].note}</span>${seg(Object.entries(STAB_SUITES).map(([k, v]) => [k, `${v.name} · ${v.mins} min`]), U.stabSuite, 'stabSuite', 'Stability test')}</div>`}
-    <div class="cca"><span class="note">${js ? 'Running the ' + STAB_SUITES[js.suite || 'ext'].name + ' test' : 'A setup counts as tested after an Extended pass; Rapid keeps its own result.'}</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn(`Run ${STAB_SUITES[U.stabSuite].name.toLowerCase()} test`, { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
+  /* The page header above carries the title and the status chip: this card has neither. The choice of test is centred, then one line with the estimate and Run (or Cancel with the progress), the last result. Known stable versions are on the Versions page. */
+  const stab = `<div class="sec">
+    ${js ? '' : `<div style="display:flex;justify-content:center;margin-bottom:8px">${seg(Object.entries(STAB_SUITES).map(([k, v]) => [k, `${v.name} · about ${v.mins} min`]), U.stabSuite, 'stabSuite', 'Stability test')}</div>`}
+    <div class="cca"><span class="note">${js ? 'Running the ' + STAB_SUITES[js.suite || 'ext'].name + ' test' : STAB_SUITES[U.stabSuite].note}</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn(`Run ${STAB_SUITES[U.stabSuite].name.toLowerCase()} test`, { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
     ${sRun || (sRes ? `<div class="rows">${sRes}</div>` : '')}</div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();

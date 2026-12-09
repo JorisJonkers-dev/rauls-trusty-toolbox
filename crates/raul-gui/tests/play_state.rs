@@ -36,6 +36,7 @@ impl BenchRunner for HeldBench {
             std::thread::sleep(Duration::from_millis(5));
         }
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: 50.0,
             low1_fps: 30.0,
@@ -103,6 +104,8 @@ fn a_job_that_holds_the_game_is_shown_with_a_way_to_it_and_play_returns_when_it_
         .start_benchmark(&BenchmarkRequest {
             instance: None,
             profile: None,
+            window: None,
+            settings: None,
         })
         .unwrap();
     let mut h = harness(app);
