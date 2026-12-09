@@ -3042,7 +3042,7 @@ impl ModLists {
         counts: &Counts,
     ) {
         let running = matches!(self.download, Fetch::Running { .. });
-        if !running {
+        if counts.to_download == 0 && matches!(self.download, Fetch::Idle) {
             return;
         }
         let top = ui.cursor().top();
@@ -5672,12 +5672,6 @@ mod tests {
         assert!(
             alpha.top() < hand.top(),
             "rows {alpha:?} under by-hand {hand:?}"
-        );
-        // Idle, no status slot is kept: the chips follow the header card closely.
-        let back = h.get_by_label("Back to Collections").rect();
-        assert!(
-            chips.top() - back.bottom() < 260.0,
-            "an empty area sits above the chips: {back:?} {chips:?}"
         );
     }
 
