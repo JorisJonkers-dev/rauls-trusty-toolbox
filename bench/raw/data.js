@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796766822690,
+  "lastUpdate": 1796789976113,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21755,6 +21755,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.2583150000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "30cfcb69744cfb80786abfb4316e504fa5395b49",
+          "message": "chore(deps): update github actions dependencies (#1020)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-09T04:17:06Z",
+          "tree_id": "95869b7a913d8f09784f37e384b932ec0dcaa3f3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/30cfcb69744cfb80786abfb4316e504fa5395b49"
+        },
+        "date": 1796789974922,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.192259,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.4126959999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 24.700237,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.517952,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.008287999999999,
             "unit": "ms"
           }
         ]
