@@ -127,9 +127,9 @@ function farTabs(html) {
 function sysTabs(html) {
   const { ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
   const g = S.g, ml = J.ml, old = g.mlNew ? 'new rules available' : `updated ${ago(g.mlAt)}`;
-  const mlRow = `<div class="mrow"><div class="r"><span style="display:inline-flex">${ic('load', 20)}</span><span class="nm">Load order rules</span><span class="sub">Keeps mods in the right order</span><span class="end"><span class="ver" style="font-family:inherit">${ml ? 'Updating…' : old}</span><span class="act">${btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml })}</span><span class="chev"></span></span></div></div>`;
+  const mlRow = `<div class="mrow">${listRow({ icon: ic('load', 20), name: 'Load order rules', sub: 'Keeps mods in the right order', cols: [`<span class="ver">${ml ? 'Updating…' : old}</span>`], cw: '170px', aw: '260px', action: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml }), chevron: true })}</div>`;
   const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
-  const fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
+  const fr = (ico, n, path, note) => listRow({ icon: ic(ico, 16), name: n, cols: [`<span class="mono muted" title="${esc(path || '')}">${esc(path || 'Not set')}</span>`, `<span class="muted">${note}</span>`], cw: 'minmax(0,2fr) 120px', noact: true });
   const folders = `<div class="dlist">${fr('folder', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'Found' : 'Not found')}${fr('folder', 'Fallout 3', g.fo3Path, g.fo3Path ? 'Found' : 'Optional')}${fr('archive', 'Toolbox storage', g.storePath, `${g.storeFree} GB free`)}</div>`;
   return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
 }
@@ -299,6 +299,6 @@ function moveActions() {
 
 /* the ONE list row: icon track 24, name + sub (1fr), fixed data columns, a fixed action track, a chevron track 24. Hairline between rows,
    the hover fills the whole row. cw is the width of the data columns, e.g. '110px 200px'. */
-function listRow({ icon = '', name, sub = '', cols = [], cw = '', action = '', chevron = false, open = null, attrs = '', cls = '', noact = false }) {
-  return `<div class="lrow ${cls} ${noact ? 'noact' : ''}" style="--cw:${cw || 'auto'}" ${attrs}><span class="li">${icon}</span><div class="ln"><div class="nm">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${cols.map(c => `<span class="lc">${c}</span>`).join('')}<span class="la">${action}</span><span class="lch">${chevron ? `<span class="chev ${open ? 'on' : ''}">${ic('chev', 16)}</span>` : ''}</span></div>`;
+function listRow({ icon = '', name, sub = '', cols = [], cw = '', aw = '', action = '', chevron = false, open = null, attrs = '', cls = '', noact = false }) {
+  return `<div class="lrow ${cls} ${noact ? 'noact' : ''}" style="--cw:${cw || 'auto'}${aw ? ';--aw:' + aw : ''}" ${attrs}><span class="li">${icon}</span><div class="ln"><div class="nm">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${cols.map(c => `<span class="lc">${c}</span>`).join('')}<span class="la">${action}</span><span class="lch">${chevron ? `<span class="chev ${open ? 'on' : ''}">${ic('chev', 16)}</span>` : ''}</span></div>`;
 }

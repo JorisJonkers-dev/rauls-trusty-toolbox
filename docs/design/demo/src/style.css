@@ -814,7 +814,7 @@ body{line-height:1.35}
 .acr .aca .btn{width:100%;justify-content:center}.acm{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* listRow */
-.lrow{display:grid;grid-template-columns:24px minmax(0,1fr) var(--cw) 120px 24px;gap:12px;align-items:center;min-height:48px;padding:4px 8px;border-bottom:1px solid var(--line);margin:0;border-radius:0;background:none}
+.lrow{display:grid;grid-template-columns:24px minmax(0,1fr) var(--cw) var(--aw,120px) 24px;gap:12px;align-items:center;min-height:48px;padding:4px 8px;border-bottom:1px solid var(--line);margin:0;border-radius:0;background:none}
 .lrow.noact{grid-template-columns:24px minmax(0,1fr) var(--cw) 0 24px;gap:12px}
 .lrow.click{cursor:pointer}.lrow:hover{background:var(--hover)}
 .lrow .li{display:inline-flex;align-items:center;justify-content:center;width:24px}
@@ -894,3 +894,5 @@ body{line-height:1.35}
 .farhero .btn.manage{margin-left:-10px}
 .dwrap{max-width:none}
 .lrow.dr .nm{font-weight:500}.dsum{padding-left:36px}
+
+.lrow .la{gap:8px;justify-content:flex-end}

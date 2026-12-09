@@ -20,7 +20,7 @@ const STEPS = [
     const bad = await pg.evaluate(() => {
       const out = [];
       const cells = row => { const r = []; (function walk(el) { for (const c of el.children) { const cs = getComputedStyle(c); if (cs.display === 'contents') walk(c); else r.push(c); } })(row); return r; };
-      const lists = [...document.querySelectorAll('.mscroll .dlist, .mscroll .rows, .mscroll .chm, .mscroll .sec.grp, .mscroll .bsrows, .mscroll .chd')];
+      const lists = [...document.querySelectorAll('.mscroll .dlist, .mscroll .rows, .mscroll .chm, .mscroll .sec.grp, .mscroll .bsrows, .mscroll .chd, .mscroll .dwrap')];
       for (const L of lists) {
         const rows = [...L.children].filter(r => r.offsetParent && getComputedStyle(r).display !== 'none').map(r => r.matches('.mrow') && r.firstElementChild ? r.firstElementChild : r).filter(r => cells(r).length >= 3);
         const by = {}; rows.forEach(r => { const cs = cells(r); (by[cs.length + ':' + r.className.split(' ')[0]] = by[cs.length + ':' + r.className.split(' ')[0]] || []).push(cs); });
