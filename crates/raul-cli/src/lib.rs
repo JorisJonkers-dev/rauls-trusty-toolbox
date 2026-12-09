@@ -15,6 +15,7 @@ mod loot;
 mod modlist;
 mod modlist_export;
 mod modlist_fill;
+mod modlist_groups;
 mod modlist_install;
 mod modlist_nexus;
 mod modlist_watch;
@@ -285,7 +286,12 @@ usage:
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
                               A Mod with no archive is reported and left; a FOMOD that asks questions is left staged. When
                               the list says plugins = loot the Plugins are then sorted with loot-rs (--no-sort skips that).
-                              --dry-run lists what would be installed and writes nothing
+                              --dry-run lists what would be installed and writes nothing. The Mods then sit on the Installed
+                              mods page in groups named after the list's own groups, in its order; a Mod already in a group
+                              stays, and the person's own groups are left alone
+  raul modlist enable <list> [--off] [--instance <dir>] [--profile <name>] [--json]
+                              switch on (--off: switch off) the Mods of the list the Profile has, as one change, and put the
+                              ones that are in no group into the list's groups; the groups are kept when switched off
 
   raul nexus key set [--file]|clear|status [--json]
                               the Nexus Mods API key: set reads it from standard input (never the command line) and keeps it
