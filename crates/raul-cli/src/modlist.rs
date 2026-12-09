@@ -107,7 +107,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         return crate::modlist_nexus::run(ctx, &args[1..], out, err);
     }
     let flags = match verb {
-        "list" | "show" | "plan" | "masters" | "fetch" | "watch" | "pick-up" => parse(&args[1..]),
+        "list" | "show" | "plan" | "fetch" | "watch" | "pick-up" | "masters" => parse(&args[1..]),
         _ => Err(
             "modlist needs `list`, `show`, `plan`, `masters`, `fetch`, `watch`, `pick-up`, `export`, `install`, `enable`, `fill` or `nexus`"
                 .to_owned(),

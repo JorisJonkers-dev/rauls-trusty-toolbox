@@ -184,6 +184,20 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('nxKeyDlg')); ok(await ev(() => document.activeElement.type === 'password'), 'the prompt dialog focuses the masked field');
   await pg.keyboard.type(KEY_TEXT); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await crop('prompt-dialog-premium'); await pg.keyboard.press('Enter'); await w(150);
   ok(!(await has('Add your Nexus key')) && await pg.locator(act('nxGoDl')).count() === 1, 'with a Premium key the plan offers to download for you');
+  /* a Ready row installs just its own mod */
+  await ev(() => { const L = mlGet('beautiful'); const m = L.mods.find(x => mlCounts(L, P()).st.get(x.id) === 'ready'); window.__rdy = m && m.id; });
+  const rdy = await ev(() => window.__rdy); if (rdy) { await click(act('mlInstallOne', rdy)); ok(await ev(id => mlCounts(mlGet(UM.open), P()).st.get(id) === 'present', rdy), 'Install on a Ready row installs that mod, which becomes Present'); } else ok(true, 'no Ready row in this state');
+  /* a row's own Download: one mod, queued behind the others; a by-hand row has none */
+  ok(await pg.locator(act('nxOne')).count() > 0 && await ev(() => !document.querySelector('[data-act="nxOne"]').disabled), 'each Nexus row has its own Download');
+  ok(await ev(() => [...document.querySelectorAll('[data-act="nxOne"]')].every(b => { const m = mlGet(UM.open).mods.find(x => x.id === b.dataset.arg); return m && m.src === 'nexus'; })), 'a row without a Nexus file has no Download');
+  const one = await ev(() => document.querySelector('[data-act="nxOne"]').dataset.arg);
+  await click(act('nxOne', one)); await w(200); ok(await ev(() => { const r = S.g.ml.nx.run; return !!r && r.queue.length === 1; }), 'the row download queues that one mod only');
+  await ev(() => { S.g.ml.nx.run = null; S.g.ml.dl = null; nxStop(); commit(); }); await w(100);
+  /* the groups fold by their header; a filter opens them but a click still folds, and with no filter the kept fold wins */
+  const g0 = await ev(() => document.querySelector('[data-act="mlFold"][data-k]').dataset.arg); const rowsOpen = () => pg.locator('.sec.grp .mrow').count();
+  const n0 = await rowsOpen(); await click(act('mlFold', g0)); ok(await rowsOpen() < n0, 'clicking a group header hides its rows'); await click(act('mlFold', g0)); ok(await rowsOpen() === n0, 'and clicking again shows them');
+  await click(act('mlFold', g0)); await ev(() => { UM.filt = 'missing'; render(); }); await w(100); ok(await ev(g => !!document.querySelector(`[data-act="mlFold"][data-arg="${g}"][aria-expanded="true"]`), g0), 'a filter opens the groups');
+  await ev(() => { UM.filt = 'all'; render(); }); await w(100); ok(await ev(g => !!document.querySelector(`[data-act="mlFold"][data-arg="${g}"][aria-expanded="false"]`), g0), 'with no filter the fold kept before wins'); await click(act('mlFold', g0));
   await click(act('nxGoDl')); await w(900); ok(await has('Downloading') && /MB\/s/.test(await text()) && /of \d+ of|\d+ of 20/.test(await text()) && /min left|h/.test(await text()), 'automatic download: queue, speed, size and time left');
   await crop('download-running'); await click(act('nxPause')); ok(await has('Paused'), 'it can be paused'); await crop('download-paused'); await click(act('nxResume')); await w(600); ok(await has('Downloading'), 'and resumed');
   await waitText('downloaded and checked', 40000); await crop('download-done'); ok(true, 'the run ends with a summary'); await click(act('nxCancel'));

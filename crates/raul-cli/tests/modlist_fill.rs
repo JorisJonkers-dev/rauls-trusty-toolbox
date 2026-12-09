@@ -237,3 +237,36 @@ fn a_dry_run_fetches_nothing_and_says_so() {
         "{stdout}"
     );
 }
+
+#[test]
+fn only_fetches_the_one_mod_it_names_and_leaves_the_rest() {
+    let f = Fixture::new("fill-only");
+    let dl = f.path("Downloads");
+    std::fs::create_dir_all(&dl).unwrap();
+    std::fs::write(dl.join("Beta.7z"), "abc").unwrap();
+    let out = fill(
+        &f,
+        &["--no-install", "--only", "beta"],
+        Some("0123456789abcdef"),
+    );
+    let stdout = text(&out.stdout);
+    assert!(stdout.contains("1 to fetch, 0 to fill by hand"), "{stdout}");
+    assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
+    assert!(!stdout.contains("Gamma"), "{stdout}");
+    // A by-hand mod named alone is not fetched: it is only said to be by hand.
+    let out = fill(&f, &["--no-install", "--only", "gamma"], None);
+    let stdout = text(&out.stdout);
+    assert!(stdout.contains("0 to fetch, 1 to fill by hand"), "{stdout}");
+    assert!(!stdout.contains("Beta"), "{stdout}");
+}
+
+#[test]
+fn only_a_mod_the_list_does_not_have_is_refused() {
+    let f = Fixture::new("fill-only-unknown");
+    let out = fill(&f, &["--only", "nope"], None);
+    assert!(!out.status.success());
+    assert!(
+        text(&out.stderr).contains("`nope` is not a Mod of the list"),
+        "{out:?}"
+    );
+}

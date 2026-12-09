@@ -393,6 +393,7 @@ div.sec>.sech:last-child{margin-bottom:0}
 .scen{max-height:640px;overflow:auto}
 .empty.over{border-color:var(--accent);color:var(--text)}
 .dlg .rows>*{flex:none}
+.r.hand .chip{display:inline-block;background:var(--sunk);border-radius:4px;padding:2px 6px}
 </style>
 </head>
 <body>
@@ -2014,7 +2015,7 @@ function seedAdd(L, m, pid) {
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
 }
 const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
-const UM = { hand: {}, open: null, q: '', filt: 'all', g: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
+const UM = { hand: {}, open: null, q: '', filt: 'all', g: {}, gf: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
 /* A group's fold is kept per profile and list, so another list or profile starts as it did. */
 const mlGk = (L, gid) => `${P() ? P().id : ''}|${L.id}|${gid}`;
@@ -2146,6 +2147,8 @@ function mlRowHTML(L, m, st, p) {
   let box = pm ? cbx(pm.on, 'mlModToggle', m.id, `${m.name} ${pm.on ? 'enabled' : 'disabled'} in ${p.name}`) : '';
   if (r && r.state === 'running') box = box.replace('<button ', '<button disabled ');
   let act = '', sub = '';
+  /* a downloaded file waits in the downloads folder: its row installs just that mod, off while an install writes the profile */
+  if (st === 'ready') act = btn('Install', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlInstallOne', arg: m.id, dis: !!(r && r.state === 'running') });
   if (st === 'failed') { act = btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: m.id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mlSkip', arg: m.id }); sub = esc(r.fail && r.fail[m.id] || 'The archive is damaged: it ends too early.'); }
   /* a mod that asks questions only says so: no “Answer…” until the Toolbox has a questions dialog */
   else if (st === 'missing') {
@@ -2154,9 +2157,9 @@ function mlRowHTML(L, m, st, p) {
     else if (w === 'waiting') act = stt('run', 'Waiting for the file');
     else if (w && w.timeout) { act = stt('warn', 'Not found yet') + btn('Retry', { k: 'sec', cls: 'sm', act: 'mlOpenPage', arg: m.id }); sub = 'No file came in for 10 minutes. Download it, then retry.'; }
     else if (w === 'found') act = stt('ok', 'Found the file');
-    else if (w && w.wrong) { act = btn('Open page again', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }); sub = `<span class="errc">${ic('err', 14)} ${esc(w.wrong)}</span>`; }
+    else if (w && w.wrong) { act = nxOneBtn(m) + btn('Open page again', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }); sub = `<span class="errc">${ic('err', 14)} ${esc(w.wrong)}</span>`; }
     else if (m.src === 'manual') { act = btn('Source link', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }); sub = esc(m.how || ''); }
-    else act = btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id });
+    else act = nxOneBtn(m) + btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id });
   }
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
@@ -2169,12 +2172,15 @@ function mlPlanParts(p, L) {
   const c = mlCounts(L, p), r = mlRun(), mine = r && r.list === L.id ? r : null, running = mine && mine.state === 'running', q = UM.q, filt = UM.filt;
   const need = mlNeedsTtw(L, p), ttwNo = !S.g.ttwInstalled;
   const filtered = !!q || filt !== 'all';
+  if (!filtered) UM.gf = {};
   const match = m => { const s = c.st.get(m.id); if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
   const secs = groups.map((g, gi) => {
     const gm = L.mods.filter(m => (m.g || '') === g.id), vis = gm.filter(match);
     if (filtered && !vis.length) return '';
-    const gk = mlGk(L, g.id), open = filtered || UM.g[gk] === true || (UM.g[gk] === undefined && gi === 0);
+    const gk = mlGk(L, g.id);
+    /* with no search or filter the fold the person kept wins; a search or filter opens every group, and a click still folds one until it ends */
+    const open = filtered ? UM.gf[gk] !== false : UM.g[gk] === true || (UM.g[gk] === undefined && gi === 0);
     const part = open ? vis : [];
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
@@ -2199,6 +2205,7 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + (typeof nxStatus === 'function' ? nxStatus(L, x.c) : '') + x.hand + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
+/* A hand entry that points at a Nexus mod page and names its file is a Nexus file: the Toolbox finds it by name, so it is not here. */
 /* every manual action still needed, in one place: why it is manual, the page, the exact file, the steps, and where it stands */
 function mlHandStatus(L, m, st) {
   if (st === 'present' || UM.hand[L.id + ':' + m.id]) return 'done';
@@ -2212,7 +2219,8 @@ function mlHandSection(L, c) {
     const why = m.url ? `${(m.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || 'This site'} cannot be downloaded by the Toolbox.` : 'The list names no page to download it from.';
     const status = s === 'done' ? stt('ok', 'Done') : s === 'found' ? tag('Found in Downloads', 'acc', 'archive') : stt('run', 'Waiting');
     const acts = (m.url ? btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }) : '') + (needs && s !== 'done' ? btn('Mark done', { k: 'sec', cls: 'sm', icon: 'check', act: 'mlHandDone', arg: m.id }) : '') + (UM.hand[k] ? btn('Not done', { k: 'ghost', cls: 'sm', act: 'mlHandUndo', arg: m.id }) : '');
-    return `<div class="r" style="min-height:52px;align-items:flex-start"><div style="min-width:0;flex:1"><div class="nm">${esc(m.name)}</div><div class="sub">${esc(why)}${m.file ? ` File: <span class="mono">${esc(m.file)}</span>.` : ''}</div>${m.how ? `<div class="sub">${esc(m.how)}</div>` : ''}</div><span class="end">${status}${acts}</span></div>`;
+    const steps = (m.how || '').split(/(?<=[.\n])\s+/).map(x => x.trim()).filter(Boolean);
+    return `<div class="r hand" style="min-height:52px;align-items:center"><div style="min-width:0;flex:1"><div class="nm">${esc(m.name)}</div><div class="sub" style="color:var(--text)">${esc(why)}</div>${m.file ? `<div style="margin:4px 0"><span class="mono chip">${esc(m.file)}</span></div>` : ''}${steps.length ? `<ol class="steps" style="margin:6px 0 0 18px;padding:0;color:var(--text)">${steps.map(x => `<li style="margin:2px 0">${esc(x)}</li>`).join('')}</ol>` : ''}</div><span class="end" style="align-items:center">${status}${acts}</span></div>`;
   }).join('');
   const left = ms.filter(m => mlHandStatus(L, m, c.st.get(m.id)) !== 'done').length;
   return `<div class="sec" data-key="mlhand"><div class="sech"><span class="t" style="text-transform:uppercase">Still to do by hand</span><span class="r8">${left} of ${ms.length} left</span></div><div class="rows">${rows}</div></div>`;
@@ -2253,7 +2261,8 @@ function mlHooks(A, IN) {
   Object.assign(A, {
     mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
     mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mll:' + id; U.scrollTop = true; R(); },
-    mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a), k = mlGk(L, a); UM.g[k] = UM.g[k] === undefined ? i !== 0 : !UM.g[k]; R(); },
+    mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a), k = mlGk(L, a); if (UM.q || UM.filt !== 'all') { UM.gf[k] = UM.gf[k] === false; return R(); } UM.g[k] = UM.g[k] === undefined ? i !== 0 : !UM.g[k]; R(); },
+    mlInstallOne: a => { if (mlRun() && mlRun().state === 'running') return; const L = mlGet(UM.open), m = L.mods.find(x => x.id === a); if (!m) return; mlAdd(L, m, S.active); toast(`Installed ${m.name}`); recordVersion(P()); commit(); },
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
     mlModToggle: a => { if (mlRun() && mlRun().state === 'running') return; const p = P(), L = mlGet(UM.open), m = L.mods.find(x => x.id === a), pm = m && mlProfMod(p, m); if (pm) A.modToggle(pm.id); },
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
@@ -2284,7 +2293,7 @@ function mlHooks(A, IN) {
   });
   IN.mlq = v => { UM.q = v; R(); };
   /* wrappers: reset */
-  const rs = A.doReset; A.doReset = () => { mlStop(); Object.keys(UM.timers).forEach(mlDropTimers); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
+  const rs = A.doReset; A.doReset = () => { mlStop(); Object.keys(UM.timers).forEach(mlDropTimers); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, gf: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
 }
 function mlAnswered(d, L, m, ok) {
   const r = mlRun(); const id = d.ids.shift();
@@ -2381,6 +2390,8 @@ function nxPrompt(L, c, mine) {
   if (ck === 'offline') h += `<div class="banner warn" role="note"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Your key could not be checked</div><div class="bs">No connection to Nexus. The key is kept.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxCheck', arg: '' })}</div></div>`;
   return h;
 }
+/* a row's own Download: this one mod's file only, queued behind the downloads asked before it; a mod with no Nexus file has none */
+const nxOneBtn = m => m.src !== 'nexus' ? '' : nxPremium() ? btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id }) : btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id, dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
 const nxMissing = (L, c) => L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus');
 function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
@@ -2452,6 +2463,7 @@ function nxHooks(A, IN) {
     nxRemoveOk: () => { const n = nxState(); n.key = false; n.check = null; n.user = ''; n.left = null; NX.replacing = false; if (n.run && n.run.state === 'running') { n.run.state = 'error'; n.run.err = { kind: 'key' }; nxStop(); } U.dlg = null; U.focus = 'nxkey'; commit(); },
     nxGo: () => { U.secs.s_nexus = true; nav('settings'); U.focus = nxHas() ? 'nxcheck' : 'nxkey'; render(); },
     nxKeyDlg: () => openDlg({ t: 'ml', k: 'key' }),
+    nxOne: a => { const L = mlGet(UM.open), r = nxState().run; if (U.run) { toast('The game is running. Stop it first.'); return; } if (r && r.state === 'running' && r.list === L.id) { if (!r.queue.includes(a)) r.queue.push(a); } else nxState().run = { list: L.id, queue: [a], i: 0, p: 0, stage: 'dl', state: 'running', t0: Date.now() }; nxKick(); commit(); },
     nxGoDl: () => { const L = mlGet(UM.open), c = mlCounts(L, P()), q = nxMissing(L, c).map(m => m.id); if (!q.length) return; if (U.run) { toast('The game is running. Stop it first.'); return; } nxState().run = { list: L.id, queue: q, i: 0, p: 0, stage: 'dl', state: 'running', t0: Date.now() }; nxKick(); commit(); },
     nxPause: () => { const r = nxState().run; if (r) { r.state = 'paused'; nxStop(); commit(); } },
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; r.cancelled = false; r.reason = ''; nxKick(); commit(); },

@@ -231,6 +231,26 @@ fn acquire(source: &Source, resolver: &dyn FileResolver) -> Acquire {
     }
 }
 
+/// The game and Mod id of a Nexus Mod page address (`https://www.nexusmods.com/<game>/mods/<id>...`), or `None` for
+/// any other address.
+#[must_use]
+pub fn nexus_mod_of_url(url: &str) -> Option<(String, u64)> {
+    let rest = url
+        .strip_prefix("https://www.nexusmods.com/")
+        .or_else(|| url.strip_prefix("https://nexusmods.com/"))?;
+    let mut parts = rest.split('/');
+    let game = parts.next().filter(|g| !g.is_empty())?;
+    if parts.next()? != "mods" {
+        return None;
+    }
+    let id: String = parts
+        .next()?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    Some((game.to_owned(), id.parse().ok()?))
+}
+
 /// The page that shows a Nexus file, or the Mod's files tab when the file is not known.
 #[must_use]
 pub fn nexus_page(game: &str, mod_id: u64, file_id: Option<u64>) -> String {

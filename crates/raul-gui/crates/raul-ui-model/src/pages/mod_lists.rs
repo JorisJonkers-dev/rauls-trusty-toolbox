@@ -461,6 +461,21 @@ fn list_mod(m: &Value) -> Result<ListMod, String> {
             text(source, "file_name"),
             None,
         ),
+        // A hand entry that names a Nexus Mod page and a file is fetched like a Nexus file: the file is found by name.
+        "manual"
+            if text(source, "url").is_some_and(|u| {
+                u.starts_with("https://www.nexusmods.com/")
+                    && u.contains("/mods/")
+                    && source.get("file_name").is_some()
+            }) =>
+        {
+            (
+                Where::Nexus,
+                text(source, "url"),
+                text(source, "file_name"),
+                None,
+            )
+        }
         "manual" => (
             Where::ByHand,
             text(source, "url"),
@@ -1396,6 +1411,22 @@ mod tests {
         let off = enable_command("tiny", "/inst", None, false);
         assert_eq!(off.words.last().map(String::as_str), Some("--off"));
         assert!(!off.words.iter().any(|w| w == "--profile"));
+    }
+
+    #[test]
+    fn a_hand_entry_on_a_nexus_mod_page_with_a_file_name_is_a_nexus_file() {
+        let nexus = list_mod(&serde_json::json!({
+            "id": "m", "name": "M",
+            "source": {"type": "manual", "url": "https://www.nexusmods.com/newvegas/mods/43135?tab=files", "file_name": "M-43135-1-0.7z"}
+        }))
+        .unwrap();
+        assert_eq!(nexus.from, Where::Nexus);
+        let hand = list_mod(&serde_json::json!({
+            "id": "m", "name": "M",
+            "source": {"type": "manual", "url": "https://www.moddb.com/mods/x", "file_name": "M.7z"}
+        }))
+        .unwrap();
+        assert_eq!(hand.from, Where::ByHand);
     }
 
     #[test]

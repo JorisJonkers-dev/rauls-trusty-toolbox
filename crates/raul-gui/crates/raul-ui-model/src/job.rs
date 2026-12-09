@@ -150,13 +150,13 @@ pub struct JobView {
     pub landed: Vec<String>,
     /// The files that failed to come, with the words the command gave (`failed: <file>: <why>` lines), none cut short.
     pub failures: Vec<(String, String)>,
-    /// The files the job skipped (`skipped: <file>` lines), none cut short.
-    pub skipped: Vec<String>,
     /// The mods whose file could not be chosen, with why (`unresolved: <mod>: <why>` lines), none cut short.
     pub unresolved: Vec<(String, String)>,
     /// Where a download stands, as its last `tally` said; `None` before the first. Done, skipped, failed and by hand
     /// add up with what is left to the total, so a progress bar can draw them as segments.
     pub tally: Option<Tally>,
+    /// The files the job skipped (`skipped: <file>` lines), none cut short.
+    pub skipped: Vec<String>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -175,6 +175,15 @@ impl JobView {
     /// failed over the files in all. `None` while the total is unknown.
     #[must_use]
     pub fn counts(&self) -> Option<crate::progress::Counts> {
+        // A download's own tally is exact (done excludes failed and skipped), so it wins when the command sent one.
+        if let Some(t) = self.tally.filter(|t| t.total > 0) {
+            return Some(crate::progress::Counts {
+                done: t.done,
+                skipped: t.skipped,
+                failed: t.failed,
+                total: t.total,
+            });
+        }
         let total = self.total.filter(|t| *t > 0)?;
         Some(crate::progress::Counts {
             done: self.done,
@@ -291,9 +300,9 @@ impl JobTable {
                     log_tail: Vec::new(),
                     landed: Vec::new(),
                     failures: Vec::new(),
-                    skipped: Vec::new(),
                     unresolved: Vec::new(),
                     tally: None,
+                    skipped: Vec::new(),
                     exit: None,
                     last_seq: 0,
                 });
@@ -427,14 +436,14 @@ fn push_log(job: &mut JobView, line: String) {
     {
         job.failures.push((file.to_owned(), why.to_owned()));
     }
-    if let Some(file) = line.strip_prefix("skipped: ") {
-        job.skipped.push(file.to_owned());
-    }
     if let Some((who, why)) = line
         .strip_prefix("unresolved: ")
         .and_then(|r| r.split_once(": "))
     {
         job.unresolved.push((who.to_owned(), why.to_owned()));
+    }
+    if let Some(file) = line.strip_prefix("skipped: ") {
+        job.skipped.push(file.to_owned());
     }
     if let Some(name) = line.strip_prefix(LANDED_PREFIX) {
         job.landed.push(name.to_owned());

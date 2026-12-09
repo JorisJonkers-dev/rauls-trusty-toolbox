@@ -24,7 +24,7 @@ use raul_modlist::plan::{self, NoResolver};
 use raul_modlist::{ModList, Source};
 
 const USAGE_LINE: &str = "modlist fill takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--no-install] [--json] [--dry-run]`";
+     [--only <mod id>] [--no-install] [--json] [--dry-run]`";
 
 #[derive(Default)]
 struct Flags {
@@ -33,6 +33,8 @@ struct Flags {
     profile: Option<String>,
     downloads: Option<PathBuf>,
     no_install: bool,
+    /// Fetch only this Mod of the list (its id), not everything that is missing.
+    only: Option<String>,
     json: bool,
     dry_run: bool,
 }
@@ -51,6 +53,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--profile" => f.profile = Some(value()?),
             "--downloads" => f.downloads = Some(PathBuf::from(value()?)),
             "--no-install" => f.no_install = true,
+            "--only" => f.only = Some(value()?),
             "--json" => f.json = true,
             "--dry-run" => f.dry_run = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
@@ -117,6 +120,25 @@ fn ask_of(list: &ModList, id: &str) -> Option<Ask> {
             size: *size,
             md5: md5.clone(),
         }),
+        // A hand entry that points at a Nexus Mod page and names its file is a Nexus file: the API finds it by name.
+        Source::Manual {
+            url: Some(url),
+            file_name: Some(file_name),
+            ..
+        } => {
+            let (game, mod_id) = plan::nexus_mod_of_url(url)?;
+            Some(Ask {
+                game,
+                mod_id,
+                name: entry.name.clone(),
+                file_id: None,
+                file_name: Some(file_name.clone()),
+                version: entry.version.clone(),
+                uploaded: None,
+                size: None,
+                md5: None,
+            })
+        }
         _ => None,
     }
 }
@@ -422,13 +444,13 @@ struct Missing {
 }
 
 /// Sorts what the Profile lacks.
-fn split_missing(list: &ModList, plan: &plan::Plan) -> Missing {
+fn split_missing(list: &ModList, plan: &plan::Plan, only: Option<&str>) -> Missing {
     let mut missing = Missing {
         wanted: Vec::new(),
         ask: Vec::new(),
         hand: Vec::new(),
     };
-    for item in plan.missing() {
+    for item in plan.missing().filter(|i| only.is_none_or(|o| i.id == o)) {
         match (wanted_of(list, &item.id), ask_of(list, &item.id)) {
             (Some(w), _) => missing.wanted.push((item.name.clone(), w)),
             (None, Some(ask)) => missing.ask.push((item.name.clone(), ask)),
@@ -701,8 +723,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let plan = plan::plan(&list, &present, &NoResolver);
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
 
-    let missing = split_missing(&list, &plan);
-    let mut missing = missing;
+    if let Some(only) = flags.only.as_deref()
+        && !list.mods.iter().any(|m| m.id == only)
+    {
+        return refuse(err, format!("`{only}` is not a Mod of the list"));
+    }
+    let mut missing = split_missing(&list, &plan, flags.only.as_deref());
     let in_place = drop_downloaded(
         &mut missing,
         &list,

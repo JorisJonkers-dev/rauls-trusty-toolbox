@@ -454,3 +454,31 @@ fn enable_without_a_list_or_with_a_stray_option_is_a_usage_error() {
             .success()
     );
 }
+
+#[test]
+fn only_installs_the_one_mod_it_names() {
+    let f = Fixture::new("modlist-install-only");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    let out = install(&f, &["--only", "gamma"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(!modlist_txt(&f).contains("Beta"), "{}", modlist_txt(&f));
+    let out = install(&f, &["--only", "beta"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("installed: Beta <- Beta.7z"),
+        "{}",
+        text(&out)
+    );
+    assert!(modlist_txt(&f).contains("Beta"), "{}", modlist_txt(&f));
+}
+
+#[test]
+fn only_a_mod_the_list_does_not_have_is_refused() {
+    let f = Fixture::new("modlist-install-only-unknown");
+    let out = install(&f, &["--only", "nope"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("`nope` is not a Mod of the list"),
+        "{out:?}"
+    );
+}
