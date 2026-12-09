@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Recognising downloaded archives: names, sizes, md5, the poller and the folder list. Synthetic files only.
+//! Downloaded archives as the folder watcher sees them: the md5 of a file, the poller, the folder list and what a list
+//! wants. Which file is which entry is the matcher's (`tests/matcher.rs`). Synthetic files only.
 
 use raul_testkit as _;
 
@@ -8,167 +9,8 @@ use std::path::PathBuf;
 
 use raul_modlist::ModList;
 use raul_modlist::watch::{
-    By, Candidate, Entry, Md5Lookup, NexusRef, NoLookup, Poller, Verdict, Wanted, classify,
-    download_dirs, is_archive, md5_file, normalize, wanted,
+    Entry, Poller, download_dirs, is_archive, is_direct, md5_file, name_of_url, wanted,
 };
-
-fn w(id: &str, file: Option<&str>, size: Option<u64>, md5: Option<&str>) -> Wanted {
-    Wanted {
-        id: id.into(),
-        name: id.into(),
-        file_name: file.map(Into::into),
-        size,
-        md5: md5.map(Into::into),
-        nexus: None,
-        url: None,
-        sha256: None,
-    }
-}
-
-fn cand(name: &str, size: u64) -> Candidate {
-    Candidate {
-        name: name.into(),
-        size,
-    }
-}
-
-fn run(c: &Candidate, ws: &[Wanted], hash: Option<&str>) -> Verdict {
-    classify(c, ws, &mut || hash.map(Into::into), &NoLookup)
-}
-
-fn matched(id: &str, by: By) -> Verdict {
-    Verdict::Match { id: id.into(), by }
-}
-
-#[test]
-fn a_file_name_wins_and_ignores_case_and_browser_copies() {
-    let ws = [w("a", Some("Alpha-1-0.7z"), None, None)];
-    assert_eq!(
-        run(&cand("alpha-1-0.7Z", 5), &ws, None),
-        matched("a", By::Name)
-    );
-    assert_eq!(
-        run(&cand("Alpha-1-0 (2).7z", 5), &ws, None),
-        matched("a", By::Name)
-    );
-    assert_eq!(normalize("x (12).zip"), "x.zip");
-    assert_eq!(normalize("x (a).zip"), "x_(a).zip");
-    assert_eq!(normalize("A Mod_Name (1).7z"), "a_mod_name.7z");
-}
-
-#[test]
-fn a_name_match_with_the_wrong_size_or_md5_is_rejected() {
-    let ws = [w("a", Some("A.7z"), Some(10), None)];
-    assert!(matches!(
-        run(&cand("A.7z", 11), &ws, None),
-        Verdict::Rejected { .. }
-    ));
-    let ws = [w("a", Some("A.7z"), Some(10), Some("aa"))];
-    assert!(matches!(
-        run(&cand("A.7z", 10), &ws, Some("bb")),
-        Verdict::Rejected { .. }
-    ));
-    assert!(matches!(
-        run(&cand("A.7z", 10), &ws, None),
-        Verdict::Rejected { .. }
-    ));
-    assert_eq!(
-        run(&cand("A.7z", 10), &ws, Some("aa")),
-        matched("a", By::Name)
-    );
-}
-
-#[test]
-fn a_renamed_file_is_found_by_a_size_only_one_entry_has() {
-    let ws = [
-        w("a", Some("A.7z"), Some(10), None),
-        w("b", Some("B.7z"), Some(20), None),
-    ];
-    assert_eq!(
-        run(&cand("download.7z", 20), &ws, None),
-        matched("b", By::Size)
-    );
-}
-
-#[test]
-fn a_size_shared_by_two_entries_is_not_guessed() {
-    let ws = [
-        w("a", Some("A.7z"), Some(10), None),
-        w("b", Some("B.7z"), Some(10), None),
-    ];
-    assert_eq!(run(&cand("x.7z", 10), &ws, None), Verdict::Unmatched);
-}
-
-#[test]
-fn a_size_match_still_has_to_agree_on_md5() {
-    let ws = [w("a", Some("A.7z"), Some(10), Some("aa"))];
-    assert!(matches!(
-        run(&cand("x.7z", 10), &ws, Some("bb")),
-        Verdict::Rejected { .. }
-    ));
-}
-
-#[test]
-fn md5_names_a_file_whose_name_and_size_are_unknown() {
-    let ws = [
-        w("a", None, None, Some("aa")),
-        w("b", None, None, Some("bb")),
-    ];
-    assert_eq!(
-        run(&cand("x.zip", 3), &ws, Some("bb")),
-        matched("b", By::Md5)
-    );
-    assert_eq!(run(&cand("x.zip", 3), &ws, Some("cc")), Verdict::Unmatched);
-}
-
-#[test]
-fn the_md5_is_read_only_when_a_decision_needs_it() {
-    let mut reads = 0;
-    let ws = [w("a", Some("A.7z"), Some(10), None)];
-    let v = classify(
-        &cand("A.7z", 10),
-        &ws,
-        &mut || {
-            reads += 1;
-            None
-        },
-        &NoLookup,
-    );
-    assert_eq!(v, matched("a", By::Name));
-    let v = classify(
-        &cand("zzz.7z", 99),
-        &ws,
-        &mut || {
-            reads += 1;
-            None
-        },
-        &NoLookup,
-    );
-    assert_eq!(v, Verdict::Unmatched);
-    assert_eq!(reads, 0);
-}
-
-struct Fake;
-impl Md5Lookup for Fake {
-    fn by_md5(&self, md5: &str) -> Option<NexusRef> {
-        (md5 == "ee").then(|| NexusRef {
-            game: "newvegas".into(),
-            mod_id: 7,
-            file_id: 70,
-        })
-    }
-}
-
-#[test]
-fn the_nexus_lookup_seam_names_a_file_by_its_mod() {
-    let mut e = w("a", None, None, None);
-    e.nexus = Some(("newvegas".into(), 7, None));
-    let ws = [e];
-    let v = classify(&cand("x.7z", 1), &ws, &mut || Some("ee".into()), &Fake);
-    assert_eq!(v, matched("a", By::Lookup));
-    let v = classify(&cand("x.7z", 1), &ws, &mut || Some("ff".into()), &Fake);
-    assert_eq!(v, Verdict::Unmatched);
-}
 
 #[test]
 fn md5_of_a_file_is_the_known_digest() {
@@ -308,57 +150,7 @@ source = { type = "generated", tool = "lodwright-rs" }
 }
 
 #[test]
-fn another_version_of_a_file_the_list_names_without_size_or_md5_is_taken() {
-    use raul_modlist::watch::{is_direct, name_of_url, version_free};
-    let ws = [
-        w("ui", Some("Vanilla_UI_Plus_New_Vegas_8.95.7z"), None, None),
-        w("other", Some("Vanilla_Hud_1.2.7z"), None, None),
-    ];
-    // The file of the owner's Downloads: a newer version, and the " (1)" of a second copy.
-    for name in [
-        "Vanilla_UI_Plus_New_Vegas_948.1.7z",
-        "Vanilla_UI_Plus_New_Vegas_948.1(1).7z",
-        "Vanilla UI Plus New Vegas 948.1 (1).7z",
-    ] {
-        assert_eq!(
-            run(&cand(name, 760_435), &ws, None),
-            matched("ui", By::Version),
-            "{name}"
-        );
-    }
-    // A list entry that gives a size or md5 is not guessed at by name.
-    let sized = [w(
-        "ui",
-        Some("Vanilla_UI_Plus_New_Vegas_8.95.7z"),
-        Some(5),
-        None,
-    )];
-    assert_eq!(
-        run(&cand("Vanilla_UI_Plus_New_Vegas_948.1.7z", 9), &sized, None),
-        Verdict::Unmatched
-    );
-    // Two entries of one stem are not told apart by it.
-    let twins = [
-        w("a", Some("Thing_1.0.7z"), None, None),
-        w("b", Some("Thing_2.0.7z"), None, None),
-    ];
-    assert_eq!(
-        run(&cand("Thing_3.0.7z", 9), &twins, None),
-        Verdict::Unmatched
-    );
-    assert_eq!(
-        version_free("Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z").as_deref(),
-        Some("stash_organizer")
-    );
-    assert_eq!(
-        version_free("Vanilla UI Plus NV v2.1.zip").as_deref(),
-        Some("vanilla_ui_plus_nv")
-    );
-    assert_eq!(
-        version_free("a1.7z"),
-        None,
-        "too little left to tell mods apart"
-    );
+fn only_a_direct_https_address_to_an_archive_is_fetched_without_a_person() {
     assert!(is_direct(
         "https://github.com/o/r/releases/download/v1/x.7z"
     ));
@@ -373,49 +165,29 @@ fn another_version_of_a_file_the_list_names_without_size_or_md5_is_taken() {
     );
 }
 
-/// The Living Desert (Nexus mod 64623): its two files have a space before `.ini`, ` - ` in the name and the upload time
-/// at the end. Browsers keep the names as they are, and a second copy gets " (1)".
 #[test]
-fn the_living_desert_files_are_told_apart_and_found_by_name_with_spaces_and_dots() {
-    let main = "The Living Desert - Main File 2.7.3-64623-2-7-3-1769374510.zip";
-    let ini = "The Living Desert .ini-64623-2-7-1742750097.zip";
-    let patch = "The Living Desert - TTW Patch-78465-3-5-1758995705(1).zip";
-    let ws = [
-        w("main", Some(main), None, None),
-        w("ini", Some(ini), None, None),
-        w("patch", Some(patch), None, None),
-    ];
+fn an_entry_with_a_pattern_is_wanted_by_it() {
+    let list = ModList::parse(
+        r#"
+schema = "raul-modlist/1"
+id = "t"
+name = "T"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+[[mods]]
+id = "ui"
+name = "UI"
+source = { type = "manual", file_pattern = "Vanilla_UI_Plus_New_Vegas_*.7z" }
+"#,
+    )
+    .unwrap();
+    let missing: BTreeSet<String> = ["ui"].map(String::from).into();
+    let got = wanted(&list, &missing);
+    assert_eq!(got.len(), 1, "a pattern alone is something to recognise it by");
     assert_eq!(
-        run(&cand(main, 10_188_642), &ws, None),
-        matched("main", By::Name)
+        got[0].pattern.as_deref(),
+        Some("Vanilla_UI_Plus_New_Vegas_*.7z")
     );
-    assert_eq!(run(&cand(ini, 1148), &ws, None), matched("ini", By::Name));
-    assert_eq!(
-        run(&cand(&ini.replace(".zip", " (1).zip"), 1148), &ws, None),
-        matched("ini", By::Name)
-    );
-    assert_eq!(
-        run(&cand(&main.replace(' ', "_"), 10_188_642), &ws, None),
-        matched("main", By::Name)
-    );
-    assert_eq!(
-        run(
-            &cand("The Living Desert - TTW Patch-78465-3-5-1758995705.zip", 3),
-            &ws,
-            None
-        ),
-        matched("patch", By::Name)
-    );
-    // A different upload of the same mod is still told from the other files of the mod.
-    assert_eq!(
-        run(
-            &cand(
-                "The Living Desert - Main File 2.7.4-64623-2-7-4-1780000000.zip",
-                3
-            ),
-            &ws,
-            None
-        ),
-        matched("main", By::Version)
-    );
+    assert_eq!(got[0].file_name, None);
 }

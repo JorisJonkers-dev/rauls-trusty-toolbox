@@ -210,6 +210,7 @@ fn acquire(source: &Source, resolver: &dyn FileResolver) -> Acquire {
             url: Some(url),
             file_name,
             note,
+            ..
         } => Acquire::Link {
             url: url.clone(),
             file_name: file_name.clone(),
@@ -219,6 +220,7 @@ fn acquire(source: &Source, resolver: &dyn FileResolver) -> Acquire {
             url: None,
             file_name,
             note,
+            ..
         } => Acquire::Manual {
             file_name: file_name.clone(),
             note: note.clone(),

@@ -12,9 +12,13 @@ mod error;
 mod export;
 pub mod groups;
 pub mod install;
+pub mod matcher;
 mod model;
+pub mod name;
 mod parse;
+pub mod pattern;
 pub mod plan;
+pub mod store;
 pub mod watch;
 
 pub use bundled::{BUNDLED_IDS, bundled};
