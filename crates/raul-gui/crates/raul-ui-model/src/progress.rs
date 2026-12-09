@@ -59,6 +59,41 @@ pub struct JobProgress {
     pub left: Left,
     /// The one short step line, such as `Step 2 of 5`.
     pub step: String,
+    /// What a run that counts its items reports; `None` for a run that does not, which keeps the plain bar.
+    pub counts: Option<Counts>,
+}
+
+/// The counts of a run over `total` items: how many are done, skipped and failed. What is left of the total is
+/// still to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Counts {
+    /// The items done well.
+    pub done: u64,
+    /// The items skipped.
+    pub skipped: u64,
+    /// The items that failed.
+    pub failed: u64,
+    /// The items in all.
+    pub total: u64,
+}
+
+impl Counts {
+    /// The shares of the bar, in the order they are drawn from its left end: failed, skipped, done. Each is its count
+    /// over the total, and together they never pass 1. `None` while the total is unknown (zero).
+    #[allow(clippy::cast_precision_loss)]
+    pub fn shares(&self) -> Option<[f32; 3]> {
+        if self.total == 0 {
+            return None;
+        }
+        let total = self.total as f32;
+        let mut left = 1.0_f32;
+        let mut share = |n: u64| {
+            let s = (n as f32 / total).min(left);
+            left -= s;
+            s
+        };
+        Some([share(self.failed), share(self.skipped), share(self.done)])
+    }
 }
 
 impl JobProgress {
@@ -198,5 +233,24 @@ mod tests {
         };
         assert_eq!(p.percent_words().as_deref(), Some("49 %"));
         assert_eq!(JobProgress::default().percent_words(), None);
+    }
+
+    #[test]
+    fn the_shares_of_the_counts_run_failed_skipped_done_and_never_pass_the_total() {
+        let c = Counts {
+            done: 5,
+            skipped: 2,
+            failed: 3,
+            total: 20,
+        };
+        assert_eq!(c.shares(), Some([0.15, 0.1, 0.25]));
+        let over = Counts {
+            done: 30,
+            skipped: 0,
+            failed: 0,
+            total: 20,
+        };
+        assert_eq!(over.shares().map(|s| s[2]), Some(1.0));
+        assert_eq!(Counts::default().shares(), None);
     }
 }

@@ -8,6 +8,7 @@
 
 pub mod benchmarks;
 pub mod bug_report;
+pub mod collection_choices;
 pub mod doctor;
 pub mod game_settings;
 pub mod home;
@@ -236,6 +237,8 @@ pub struct NavFacts {
     pub enabled_mods: Option<usize>,
     /// Whether the setup now in the Profile passed a stability test; `None` until the mod list was read.
     pub known_stable: Option<bool>,
+    /// How many changes the Profile holds that are not saved as a version; the shell fills it in.
+    pub unsaved_changes: usize,
 }
 
 /// What a page gets while it draws.

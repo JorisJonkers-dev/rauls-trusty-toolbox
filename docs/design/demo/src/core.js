@@ -372,8 +372,8 @@ function tick() {
 const jp = k => J[k] ? J[k].p : 0;
 
 /* ===== the one progress widget of every long job, as a video player shows it =====
-   The step line, then one row: time taken | bar | time left (-9:12), then the percentage centred under the bar.
-   The times and the percentage sit in fixed, tabular slots so nothing moves while they tick; the title of a job never
+   The step line centred just above a full-width bar (4 px gap), then one row under the bar: time taken at its left end,
+   the percentage centred, time left (-9:12) at its right end. The same padding all round; the title of a job never
    carries the percentage. The time left is smoothed, says "estimating" until it exists and never goes negative. */
 const clockT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
 function jobEta(j) {
@@ -386,7 +386,13 @@ function jbar(j, step, cls = '') {
   const e = jobEta(j), over = e.left != null && e.left <= 0;
   const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
   const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${pbar(j.p, cls)}<span class="jpt r">${left}</span></div><div class="jpc">${Math.round(j.p * 100)} %</div></div>`;
+  /* a run that counts its items (j.total, j.failed, j.skipped): the bar fills red (failed), orange (skipped), then blue
+     (done), each as wide as its share of the total; without counts it is the plain bar. */
+  const tot = j.total || 0, nf = j.failed || 0, ns = j.skipped || 0;
+  const seg = tot > 0 && (nf || ns) ? (() => { let room = 100; const w = n => { const x = Math.min(room, n / tot * 100); room -= x; return x; }; const f = w(nf), k = w(ns), d = w(Math.round(j.p * tot)); return `<div class="pb seg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(j.p * 100)}"><i class="sf" style="width:${f}%"></i><i class="sk" style="width:${k}%"></i><i class="sd" style="width:${d}%"></i></div>`; })() : pbar(j.p, cls);
+  const mid = `<b class="jpp">${Math.round(j.p * 100)} %</b>${nf ? ` <span class="jpf">${nf} failed</span>` : ''}${ns ? ` <span class="jpk">${ns} skipped</span>` : ''}`;
+  const [head, tail] = /^(.*) (\([^()]*\))$/.exec(line) ? [RegExp.$1, ' ' + RegExp.$2] : [line, ''];
+  return `<div class="jp">${line ? `<div class="jps"><b>${esc(head)}</b>${esc(tail)}</div>` : ''}<div class="jpr">${seg}<span class="jpt">${clockT(e.el)}</span><span class="jpc">${mid}</span><span class="jpt r">${left}</span></div></div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====

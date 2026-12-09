@@ -324,7 +324,16 @@ pub struct Mods {
     queue: VecDeque<(String, bool)>,
     /// The Known stable setups of the active profile, as the shell shares them: the chip of the list reads them.
     pub(super) stability: raul_core::stability::Stability,
+    /// The change events this list follows (ADR-0032): mods and plugins changed by another page, a job or outside.
+    live: crate::live::Live,
 }
+
+/// What the Mods page shows: the Mods, the Plugins their needs come from, and the generated LOD.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Mods,
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Lod,
+];
 
 /// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
 #[derive(Debug, Default)]
@@ -486,6 +495,7 @@ impl Mods {
 
     /// Reads the list and which of its Mods are generated LOD.
     fn read(&mut self, cx: &mut PageCx<'_>) {
+        self.live.catch_up(cx.jobs.bus());
         self.run(cx, Job::List);
         self.run(cx, Job::Generated);
         self.run(cx, Job::Addons);
@@ -645,6 +655,27 @@ impl Mods {
         self.run(cx, Job::Refresh);
     }
 
+    /// Reads the list again in place when another page, a job or a change outside the app changed the Mods or the
+    /// Plugins (ADR-0032): the rows stay until the new list is in, and the selection, the folds, the search and the
+    /// scroll stay. Only while nothing of the page's own runs: its own changes read the list again themselves.
+    fn follow_changes(&mut self, cx: &mut PageCx<'_>) {
+        let ready = self.state.phase == Phase::Listed
+            && matches!(self.stage, Stage::Idle)
+            && self.pending.is_empty()
+            && self.queue.is_empty();
+        if self.live.poll(cx, LIVE, ready).is_some() {
+            for job in [
+                Job::Refresh,
+                Job::Generated,
+                Job::Addons,
+                Job::Plugins,
+                Job::Unlisted,
+            ] {
+                self.run(cx, job);
+            }
+        }
+    }
+
     /// Reads what each Mod's folder says, and the engine's built-in extenders, off the window's thread.
     fn read_facts(&mut self) {
         let (Some(instance), Some(profile)) =
@@ -801,7 +832,14 @@ impl Mods {
                         answer(&result).and_then(|out| parse_list(&out.stdout))
                         && self.state.phase == Phase::Listed
                     {
+                        let names = |m: &[ModEntry]| {
+                            m.iter().map(|m| m.name.clone()).collect::<HashSet<_>>()
+                        };
+                        let new = names(&mods) != names(&self.state.mods);
                         self.state.listed(profile, mods);
+                        if new {
+                            self.read_facts();
+                        }
                     }
                 }
                 Job::Recheck => self.rechecked(cx, &result, command.as_deref()),
@@ -3163,6 +3201,7 @@ impl Page for Mods {
             (None, ModRead::Unread)
         };
         self.take_answers(cx);
+        self.follow_changes(cx);
         self.take_facts(cx);
         self.install.follow_profile(self.wanted.clone());
         let done = self.install.background(cx);
@@ -3784,6 +3823,55 @@ mod tests {
             (None, ModRead::Failed),
             "a read that failed is not an empty list"
         );
+    }
+
+    #[test]
+    fn the_rows_of_an_installed_group_share_the_header_insets_and_have_a_gap_between_them() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        let fixture = fixtures().into_iter().find(|f| f.name == "listed").unwrap();
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)).scripted(&[]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        let gap = crate::layout::ROWS_GAP;
+        let header = h.get_by_label("Fixes").rect();
+        let rows: Vec<_> = [
+            "Sample Bug Fixes",
+            "Sample Stutter Fix",
+            "Sample Crash Patch",
+        ]
+        .iter()
+        .map(|name| h.get_by_label(name).rect())
+        .collect();
+        for row in &rows {
+            assert!(
+                (row.left() - header.left()).abs() < 0.5,
+                "{row:?} {header:?}"
+            );
+            assert!(
+                (row.right() - header.right()).abs() < 0.5,
+                "{row:?} {header:?}"
+            );
+        }
+        assert!(
+            rows[0].top() - header.bottom() >= gap - 0.5,
+            "{header:?} {:?}",
+            rows[0]
+        );
+        for pair in rows.windows(2) {
+            assert!(
+                pair[1].top() - pair[0].bottom() >= gap - 0.5,
+                "rows touch: {pair:?}"
+            );
+        }
     }
 
     #[test]

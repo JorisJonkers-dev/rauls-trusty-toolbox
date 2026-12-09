@@ -286,6 +286,175 @@ fn ttw_installed_in_the_instance_is_enabled_in_the_profile_the_collection_goes_o
     assert!(list.contains("Tale of Two Wastelands"), "{list}");
 }
 
+/// A collection with two groups of its own.
+const GROUPED_LIST: &str = r#"
+schema = "raul-modlist/1"
+id = "grouped"
+name = "Grouped"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[groups]]
+id = "essential"
+title = "Essential mods"
+[[groups]]
+id = "fixes"
+title = "Fixes"
+
+[[mods]]
+id = "alpha"
+name = "Alpha"
+group = "essential"
+source = { type = "manual", file_name = "Alpha.7z" }
+[[mods]]
+id = "beta"
+name = "Beta"
+group = "fixes"
+source = { type = "manual", file_name = "Beta.7z" }
+[[mods]]
+id = "gamma"
+name = "Gamma"
+group = "essential"
+source = { type = "manual", file_name = "Gamma.7z" }
+"#;
+
+/// The groups of `modlist.txt` as the Installed page reads them: for each separator, its label and the entries
+/// above it back to the previous separator (`+On`, `-Off`), in file order. Entries below the last separator are
+/// returned under the label `""`.
+fn groups_of(f: &Fixture) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    let mut open: Vec<String> = Vec::new();
+    for line in modlist_txt(f)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
+        if line.starts_with('#') {
+            continue;
+        }
+        match line[1..].strip_suffix("_separator") {
+            Some(label) => out.push((label.to_owned(), std::mem::take(&mut open))),
+            None => open.push(line.to_owned()),
+        }
+    }
+    if !open.is_empty() {
+        out.push((String::new(), open));
+    }
+    out
+}
+
+fn grouped_list(f: &Fixture) -> String {
+    let path = f.path("grouped.toml");
+    std::fs::write(&path, GROUPED_LIST).unwrap();
+    s(&path).to_owned()
+}
+
+fn grouped(f: &Fixture, verb: &str, extra: &[&str]) -> Output {
+    let (list, inst, dl) = (grouped_list(f), f.path("instance"), f.path("Downloads"));
+    let mut args = vec!["modlist", verb, &list, "--instance", s(&inst)];
+    if verb == "install" {
+        args.extend(["--downloads", s(&dl), "--no-sort"]);
+    }
+    args.extend_from_slice(extra);
+    f.raul(&args)
+}
+
+#[test]
+fn install_puts_the_mods_into_the_collections_groups_and_keeps_a_hand_placed_mod_and_group() {
+    let f = Fixture::new("modlist-install-groups");
+    let inst = f.path("instance");
+    // The person made a group of their own and put Alpha in it.
+    f.ok(&[
+        "mods",
+        "separator",
+        "add",
+        "Mine",
+        "--bottom",
+        "--instance",
+        s(&inst),
+    ]);
+    f.ok(&[
+        "mods",
+        "reorder",
+        "Alpha",
+        "--before",
+        "Mine_separator",
+        "--instance",
+        s(&inst),
+    ]);
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    make_7z(&f.path("Downloads/Gamma.7z"), &[("Gamma.esp", b"x")]);
+    let out = grouped(&f, "install", &[]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("Groups: 2 groups made"),
+        "{}",
+        text(&out)
+    );
+    let groups = groups_of(&f);
+    let labels: Vec<&str> = groups.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["Essential mods", "Fixes", "Mine"], "{groups:?}");
+    assert_eq!(groups[0].1, ["+Gamma"], "the collection's group");
+    assert_eq!(groups[1].1, ["+Beta"], "the collection's other group");
+    assert_eq!(
+        groups[2].1,
+        ["+Alpha"],
+        "a mod placed by hand stays in the person's group"
+    );
+
+    // A second run changes nothing.
+    let before = modlist_txt(&f);
+    let again = grouped(&f, "install", &[]);
+    assert!(again.status.success(), "{again:?}");
+    assert_eq!(modlist_txt(&f), before);
+}
+
+#[test]
+fn enable_groups_the_mods_in_no_group_and_switching_off_keeps_the_groups() {
+    let f = Fixture::new("modlist-enable-groups");
+    let on = grouped(&f, "enable", &["--json"]);
+    assert!(on.status.success(), "{on:?}");
+    let doc: Value = serde_json::from_slice(&on.stdout).unwrap();
+    assert_eq!(doc["groups_made"], 1);
+    assert_eq!(doc["moved"], 1);
+    let groups = groups_of(&f);
+    assert_eq!(
+        groups,
+        [("Essential mods".to_owned(), vec!["+Alpha".to_owned()])]
+    );
+
+    let off = grouped(&f, "enable", &["--off"]);
+    assert!(off.status.success(), "{off:?}");
+    assert!(
+        text(&off).contains("1 mod(s) switched off"),
+        "{}",
+        text(&off)
+    );
+    assert_eq!(
+        groups_of(&f),
+        [("Essential mods".to_owned(), vec!["-Alpha".to_owned()])],
+        "the group stays and its mod shows as off"
+    );
+    let back = grouped(&f, "enable", &[]);
+    assert!(back.status.success(), "{back:?}");
+    assert_eq!(
+        groups_of(&f),
+        [("Essential mods".to_owned(), vec!["+Alpha".to_owned()])]
+    );
+}
+
+#[test]
+fn enable_without_a_list_or_with_a_stray_option_is_a_usage_error() {
+    let f = Fixture::new("modlist-enable-usage");
+    assert!(!f.raul(&["modlist", "enable"]).status.success());
+    assert!(
+        !f.raul(&["modlist", "enable", "x", "--nope"])
+            .status
+            .success()
+    );
+}
+
 #[test]
 fn only_installs_the_one_mod_it_names() {
     let f = Fixture::new("modlist-install-only");

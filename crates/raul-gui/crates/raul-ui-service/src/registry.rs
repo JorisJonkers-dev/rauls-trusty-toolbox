@@ -503,7 +503,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-watch",
         action: Action::Modlist,
         words: &["watch"],
-        flags: &["--instance", "--profile", "--once", "--json"],
+        flags: &["--instance", "--profile", "--once", "--fetch", "--json"],
         writes: false,
         awaits: None,
     },
@@ -512,6 +512,16 @@ pub const COMMANDS: &[Command] = &[
         action: Action::Modlist,
         words: &["install"],
         flags: &["--instance", "--profile", "--no-sort", "--only", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // Switches the Mods of a Mod list the Profile has on (or off) as one change, and puts the ones in no group into
+        // the list's own groups on the Installed page.
+        id: "modlist-enable",
+        action: Action::Modlist,
+        words: &["enable"],
+        flags: &["--off", "--instance", "--profile", "--json"],
         writes: true,
         awaits: None,
     },
