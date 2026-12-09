@@ -18,6 +18,18 @@ impl Started {
         self.0.id()
     }
 
+    /// Lets the program run on without anyone waiting for it, and still collects its exit status when it ends. A
+    /// started program that is dropped unwaited stays a zombie of this process once it ends, and a zombie still
+    /// answers `kill(pid, 0)`, so whoever asks "is it running" is told yes for as long as this process lives (the
+    /// app that started the game in process never noticed it had ended).
+    pub fn reap_in_background(self) {
+        let _ = std::thread::Builder::new()
+            .name("reap-started-program".to_owned())
+            .spawn(move || {
+                let _ = self.wait();
+            });
+    }
+
     /// Wait for it to end and return its exit code (128 plus the signal number when a signal ended it).
     ///
     /// # Errors
@@ -54,6 +66,7 @@ pub fn start_program(
     #[allow(clippy::disallowed_methods)]
     let mut command = Command::new(program);
     command.args(args).envs(env).current_dir(cwd);
+    crate::owner::tie(&mut command);
     if let Some(log) = log {
         let file = std::fs::OpenOptions::new()
             .create(true)
@@ -108,6 +121,7 @@ pub fn start_logged(
     for (key, value) in env {
         command.env(key, value);
     }
+    crate::owner::tie(&mut command);
     crate::runner::count_started();
     command
         .spawn()

@@ -50,6 +50,25 @@ cargo run -p raul-cli -- --version
 The toolchain (Rust 1.100.0) comes from `rust-toolchain.toml`. Building the bundled ttwright-rs needs `make`, a C
 compiler and `pkg-config`.
 
+### macOS: one Keychain prompt, and "Always Allow" on a development build
+
+The Toolbox reads the Nexus key from the Keychain once per start. The window runs the `raul` commands inside its own
+process (ADR-0016), so they share that one read. A `raul` program started by another program gets the key on standard
+input (`raul --key-on-stdin ...`, one line) and never opens the Keychain; typed by hand it reads the Keychain itself.
+
+"Always Allow" ties the Keychain item to the program's code signature. A plain `cargo build` binary has an ad-hoc
+signature whose identity is a hash of the binary (`codesign -dr -` prints `designated => cdhash H"..."`), so every
+rebuild is a new program and macOS asks again. Signing it ad hoc with a fixed name (`codesign -s - --identifier
+dev.raul`) does not help: the identifier is not part of an ad-hoc requirement, which stays a hash. What does make the
+choice stick is signing every build with the same certificate, which puts the certificate into the requirement:
+
+1. Keychain Access, Certificate Assistant, Create a Certificate: name `raul-dev`, type Code Signing, self-signed.
+2. After each build: `codesign -f -s raul-dev --identifier dev.raul target/debug/raul-gui`.
+3. Choose Always Allow once; later builds signed the same way are trusted without asking.
+
+This is how the legacy login Keychain matches programs; it has not been checked on every macOS release. Debug builds
+keep the Keychain closed unless `RAUL_USE_KEYRING=1` is set.
+
 ## Legal
 
 You need your own, legally obtained copy of Fallout: New Vegas (and of Fallout 3 for Tale of Two

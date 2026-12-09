@@ -341,16 +341,22 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
         "nothing reaches the network before a click (the status is read from this machine only)"
     );
     // The call is made before its answer is drawn: give the page the frames to show it.
+    // This program is built from the source tree: its version shows as a development build, with the commit.
+    let shown = raul_core::build_info::label_for(
+        "0.2.0",
+        raul_core::build_info::development(),
+        raul_core::build_info::commit(),
+    );
     for _ in 0..200 {
         h.run_steps(2);
-        if h.query_by_label("0.2.0").is_some() {
+        if h.query_by_label(&shown).is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label("0.2.0").is_some(),
-        "the Toolbox's own version is plain text"
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label(&shown).is_some(),
+        "the Toolbox's own version is plain text, as a development build says it"
     );
     for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
         assert!(
@@ -377,30 +383,6 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
         "Check for updates runs `raul update check`: {:?}",
         exec.calls.lock().unwrap()
     );
-}
-
-#[test]
-fn play_without_a_game_explains_why_and_offers_the_fix() {
-    let mut h = harness(1280.0, app());
-    h.get_by_label(msg::PLAY).click();
-    h.run();
-    let shown = h.state().dialogs().current().map(|d| d.title.clone());
-    assert_eq!(shown.as_deref(), Some(msg::PLAY_BLOCKED_TITLE));
-    assert_ne!(h.state().dialogs().current().unwrap().body[0], "");
-    // The dialog's action opens Settings, where the folder is set.
-    h.get_all_by_label(msg::PAGE_SETTINGS)
-        .last()
-        .unwrap()
-        .click();
-    // Settings spins while its first read runs, so `run` cannot settle until the read has landed.
-    h.run_steps(4);
-    assert!(
-        h.state_mut()
-            .wait_for_jobs(std::time::Duration::from_secs(10))
-    );
-    h.run_steps(4);
-    assert!(!h.state().dialogs().is_open());
-    assert_eq!(h.state().view(), View::Page(PageId::Settings));
 }
 
 #[test]
@@ -445,9 +427,13 @@ fn about_lists_inter_and_esc_closes_it() {
         body.contains(&format!(
             "{} {}",
             msg::ABOUT_VERSION,
-            env!("CARGO_PKG_VERSION")
+            raul_core::build_info::label()
         )),
         "About names the Toolbox's own version: {body}"
+    );
+    assert!(
+        body.contains("local development build, commit "),
+        "a build from a checkout says so in About, with its commit: {body}"
     );
     assert!(
         !body.contains("nv-rs ") && !body.contains("loot-rs") && !body.contains("known"),
@@ -513,7 +499,7 @@ fn an_error_block_offers_copy_details_and_puts_the_fixed_text_on_the_clipboard()
         "What: Starting the game\nError: {}\nDetail:\n{}\nraul: {}\nSystem: {} {}\n",
         e.what,
         e.detail,
-        env!("CARGO_PKG_VERSION"),
+        raul_core::build_info::label(),
         std::env::consts::OS,
         std::env::consts::ARCH
     );
@@ -522,9 +508,15 @@ fn an_error_block_offers_copy_details_and_puts_the_fixed_text_on_the_clipboard()
 
 #[test]
 fn a_blocked_play_dialog_can_copy_its_details() {
+    // The top bar's Play is off without a game; the palette's Play still explains why.
     let mut h = harness(1280.0, app());
-    h.get_by_label(msg::PLAY).click();
-    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text(msg::PLAY);
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
     assert!(h.query_all_by_label(msg::COPY_DETAILS).next().is_some());
     h.get_all_by_label(msg::COPY_DETAILS)
         .last()
@@ -535,7 +527,7 @@ fn a_blocked_play_dialog_can_copy_its_details() {
     assert!(text.contains("\nError: "), "{text}");
     assert!(text.contains("\nDetail:\n"), "{text}");
     assert!(
-        text.contains(&format!("raul: {}", env!("CARGO_PKG_VERSION"))),
+        text.contains(&format!("raul: {}", raul_core::build_info::label())),
         "{text}"
     );
 }

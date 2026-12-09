@@ -39,6 +39,7 @@ pub mod mods;
 pub mod pages;
 pub mod palette;
 pub mod profiles;
+pub mod progress;
 pub mod route;
 pub mod setup;
 pub mod toast;

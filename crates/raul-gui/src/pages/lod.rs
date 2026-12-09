@@ -22,8 +22,8 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
-    BlockStatus, Estimate, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
-    elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
+    BlockStatus, Estimate, Freshness, Outcome, Phase, Plan, Problem, Progress, STAGES, State,
+    Written, estimate_command, generate_command, masters_command, masters_words, parse_estimate,
     parse_plan, plan_command, read_result, stage_of,
 };
 use raul_ui_model::pages::lod_quality::{
@@ -38,6 +38,7 @@ use raul_ui_service::Output;
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_PLANNING = "Reading the plan";
+    CHECKING_HINT = "Checking";
     STATE_FAILED = "The last run did not finish";
     STATE_STOPPING = "Stopping";
     GENERATE = "Generate";
@@ -86,7 +87,10 @@ crate::texts!(TEXTS {
     STAGE_OF = "step {n} of {m}";
     ESTIMATE = "With these settings: {words}";
     LAST_BUILD = "Last build: {size}";
-    ESTIMATE_HOVER = "What lodwright's plan expects for the terrain. Objects and trees add to it, and the time depends on your machine.";
+    MASTERS_LOAD_ORDER = "Load order";
+    MASTERS_COLLECTIONS = "Collections";
+    ESTIMATE_HOVER = "Worked out from the LOD builds made on this computer, scaled to these settings.";
+    ESTIMATE_HOVER_FIRST = "A first estimate: no LOD build has been made here yet, so this is a typical figure for these settings. After the first build it comes from how long that build really took.";
     STEP_ADD_MOD = "Adding the LOD Mod";
     STEP_WORKING = "Working";
     UNREADABLE = "The command finished, but what it printed could not be read.";
@@ -160,9 +164,24 @@ const GENERATE_DIALOG: &str = "lod-generate";
 const PRESET_DIALOG: &str = "lod-preset";
 const STOP_DIALOG: &str = "lod-stop";
 
+/// What the hover of the estimate says: that it is a first estimate, or what the figures were scaled from.
+fn estimate_hover(estimate: Option<&Estimate>) -> &'static str {
+    if estimate.is_some_and(Estimate::is_first_estimate) {
+        ESTIMATE_HOVER_FIRST
+    } else {
+        ESTIMATE_HOVER
+    }
+}
+
 /// The reads a return to the page runs again: the plan, the mod list, the settings and the estimate, so a change
 /// made on another page (Fine-tune, the Installed page) shows when the person comes back.
-const REFRESH: [Job; 4] = [Job::Plan, Job::Existing, Job::Settings, Job::Estimate];
+const REFRESH: [Job; 5] = [
+    Job::Plan,
+    Job::Existing,
+    Job::Settings,
+    Job::Estimate,
+    Job::Masters,
+];
 
 /// The least width of the Details card at which "Manage in Installed" fits beside the plugin count.
 const MANAGE_BESIDE_WIDTH: f32 = 520.0;
@@ -195,6 +214,8 @@ pub struct Lod {
     existing: Option<GeneratedRow>,
     /// When the running Generate started, for the time it has taken.
     started: Option<std::time::Instant>,
+    /// The smoothed prediction of how long the running Generate takes.
+    eta: std::cell::Cell<raul_ui_model::progress::Smoother>,
     /// The LOD settings of the Profile as last read: what the quality row shows.
     settings: Option<Doc>,
     /// The settings still to write for the preset being applied, in order.
@@ -221,6 +242,8 @@ pub struct Lod {
     settings_problem: Option<String>,
     /// Set when the last read of the mod list failed, so how up to date the built LOD is is not known.
     existing_stale: bool,
+    /// The plugins the LOD leaves out because a master they need is not installed.
+    left_out: Vec<raul_drivers::lod::masters::LeftOut>,
     /// When the wait for the plan's read started, so a read that never answers becomes the error state instead
     /// of an endless spinner.
     waiting_since: Option<std::time::Instant>,
@@ -231,16 +254,28 @@ pub struct Lod {
     profile: Option<String>,
     /// Set by [`Lod::restore`] when the profile changed: the next frame reads the new profile's plan and mod list.
     switched: bool,
+    /// The mod setup (mods, their order, the plugins) the LOD was last checked against, so a change of it is seen.
+    seen: Option<raul_core::stability::Setup>,
+    /// When the check after a change of the mods starts, on the shell's clock; a burst of changes (an install that
+    /// enables ten mods) is checked once, after the last of them.
+    recheck_at: Option<f64>,
 }
+
+/// How long the mods and the load order stay as they are before the LOD is checked again, in seconds.
+const RECHECK_AFTER: f64 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
     Plan,
+    /// The plan read again while the last one stays shown; only an answer replaces it, a failed one changes nothing.
+    Recheck,
     Generate,
     Existing,
     Settings,
     Apply,
     Estimate,
+    /// The plugins a run leaves out because a master they need is not installed.
+    Masters,
 }
 
 impl Lod {
@@ -249,9 +284,86 @@ impl Lod {
         // A switch while a read is out waits for it: the flag stays until the page can read again.
         if self.switched && self.state.instance.is_some() && !self.state.busy() {
             self.switched = false;
-            for job in REFRESH {
+            self.refresh(cx);
+        }
+    }
+
+    /// Reads the plan, the mod list, the settings and the estimate again. What the page shows stays until the new
+    /// answers are in: the plan is read without leaving the Planned phase, and the others replace theirs on arrival.
+    fn refresh(&mut self, cx: &mut PageCx<'_>) {
+        for job in REFRESH {
+            if job == Job::Plan && self.state.plan.is_some() {
+                self.run(cx, Job::Recheck);
+            } else {
                 self.run(cx, job);
             }
+        }
+    }
+
+    /// Whether the LOD is being checked against the mods now, or soon.
+    fn checking(&self) -> bool {
+        self.recheck_at.is_some()
+            || self.pending.has(Job::Recheck)
+            || self.pending.has(Job::Existing)
+    }
+
+    /// Sees a change of the mod set or the load order (an install, enabling, disabling, moving, a switch of profile)
+    /// and, once it has stayed so for a moment, checks the LOD again, whichever page is open.
+    fn watch_mods(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(setup) = cx.shell.mod_setup.as_ref() {
+            if self.seen.as_ref().is_some_and(|seen| seen != setup) {
+                self.recheck_at = Some(cx.shell.now + RECHECK_AFTER);
+            }
+            if self.seen.as_ref() != Some(setup) {
+                self.seen = Some(setup.clone());
+            }
+        }
+        let Some(at) = self.recheck_at else {
+            return;
+        };
+        if cx.shell.now < at {
+            if let Some(ctx) = &cx.repaint {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(at - cx.shell.now));
+            }
+            return;
+        }
+        // A check waits while a plan read or a build runs, and while the last quiet check is out: its answer must not
+        // land after a newer one.
+        if self.state.instance.is_some()
+            && self.state.phase == Phase::Planned
+            && !self.applying_now()
+            && !self.pending.has(Job::Recheck)
+        {
+            self.recheck_at = None;
+            self.refresh(cx);
+        }
+    }
+
+    /// Shares how up to date the built LOD is with the pages that show it. Where it is not known (a read under way
+    /// for another profile, a build running) what they show stays; a LOD never built is shared as none.
+    fn publish(&self, shell: &mut ShellState) {
+        shell.lod_checking = self.checking();
+        shell.lod_left_out = self.left_out.len();
+        if self.state.instance.is_none() {
+            shell.lod_freshness = None;
+            return;
+        }
+        // The other profile's Mod is gone and the new one's is being read: what the pages show stays until it lands.
+        if self.switched || (self.existing.is_none() && self.pending.has(Job::Existing)) {
+            return;
+        }
+        if self.state.plan.is_none()
+            || !matches!(self.state.phase, Phase::Planned | Phase::Planning)
+        {
+            return;
+        }
+        match self.far_state() {
+            FarState::Done => shell.lod_freshness = Some(Freshness::Current),
+            FarState::MayBeStale => shell.lod_freshness = Some(Freshness::MayBeStale),
+            FarState::Stale => shell.lod_freshness = Some(Freshness::Stale),
+            FarState::Never => shell.lod_freshness = None,
+            // A build or an unfinished run says nothing about the last one: the answer shown stays.
+            FarState::Building | FarState::Unfinished => {}
         }
     }
 
@@ -259,9 +371,9 @@ impl Lod {
     fn state_word(&self) -> &'static str {
         match self.state.phase {
             Phase::NoInstance => STATE_NO_INSTANCE,
-            Phase::Planning => STATE_PLANNING,
+            Phase::Planning if self.state.plan.is_none() => STATE_PLANNING,
             Phase::Stopping => STATE_STOPPING,
-            Phase::Generating | Phase::Planned => match self.far_state() {
+            Phase::Generating | Phase::Planned | Phase::Planning => match self.far_state() {
                 FarState::Never => STATUS_NEVER,
                 FarState::Building => STATUS_BUILDING,
                 FarState::Done => STATUS_CURRENT,
@@ -282,11 +394,12 @@ impl Lod {
     fn command(&self, job: Job) -> Option<Command> {
         let i = self.state.instance.as_deref();
         match job {
-            Job::Plan => i.map(plan_command),
+            Job::Plan | Job::Recheck => i.map(plan_command),
             Job::Generate => i.map(generate_command),
             Job::Existing => i.map(generated_command),
             Job::Settings => i.map(show_command),
             Job::Estimate => i.map(estimate_command),
+            Job::Masters => i.map(masters_command),
             Job::Apply => None,
         }
     }
@@ -315,10 +428,19 @@ impl Lod {
                     plugins: self.state.plan.as_ref().map(|p| p.plugins),
                 };
                 self.started = Some(std::time::Instant::now());
+                self.eta.set(raul_ui_model::progress::Smoother::new());
             }
-            Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
+            Job::Recheck
+            | Job::Existing
+            | Job::Settings
+            | Job::Estimate
+            | Job::Masters
+            | Job::Apply => {}
         }
-        if matches!(job, Job::Existing | Job::Settings | Job::Estimate) {
+        if matches!(
+            job,
+            Job::Recheck | Job::Existing | Job::Settings | Job::Estimate | Job::Masters
+        ) {
             // A read for the page's note: when it cannot be made the note is simply not shown. The settings are
             // the exception: their failure the quality card shows, with a way to try again.
             match start(cx, &command) {
@@ -542,6 +664,15 @@ impl Lod {
         }
     }
 
+    /// What a quiet re-read of the plan answered: a plan replaces the one shown, anything else leaves it as it was.
+    fn read_recheck(&mut self, result: &Result<Output, String>) {
+        if self.state.phase == Phase::Planned
+            && let Ok(plan) = plan_answer(result)
+        {
+            self.state.planned(plan);
+        }
+    }
+
     /// What a plan read answered. One that timed out and answers during a run must not end the run on screen.
     fn read_plan(&mut self, result: &Result<Output, String>, command: Option<String>) {
         if matches!(self.state.phase, Phase::Generating | Phase::Stopping) {
@@ -568,6 +699,7 @@ impl Lod {
             let command = self.command(job).map(|c| c.shown());
             match job {
                 Job::Existing => self.read_existing(&result),
+                Job::Recheck => self.read_recheck(&result),
                 Job::Settings => {
                     self.settings_since = None;
                     let read = match &result {
@@ -592,6 +724,12 @@ impl Lod {
                         Ok(out) if out.code == Some(0) => parse_estimate(&out.stdout).ok(),
                         _ => None,
                     };
+                }
+                Job::Masters => {
+                    // A read that failed leaves what was shown: the note is about the plugins, not about the read.
+                    if let Some(left) = left_out_of(&result) {
+                        self.left_out = left;
+                    }
                 }
                 Job::Apply => match &result {
                     Ok(out) if out.code == Some(0) => {
@@ -744,7 +882,7 @@ impl Lod {
                 }
                 if let Some(text) = &estimate {
                     ui.label(RichText::new(text).color(t.muted.color()))
-                        .on_hover_text(ESTIMATE_HOVER);
+                        .on_hover_text(estimate_hover(self.estimate.as_ref()));
                 } else {
                     ui.label(RichText::new(COST_UNKNOWN).color(t.muted.color()));
                 }
@@ -780,7 +918,7 @@ impl Lod {
                         retry = true;
                     }
                 });
-                ui.label(RichText::new(why.as_str()).color(t.muted.color()));
+                crate::widgets::copyable(ui, RichText::new(why.as_str()).color(t.muted.color()));
             } else if loading {
                 ui.label(RichText::new(QUALITY_UNKNOWN).color(t.muted.color()));
             } else {
@@ -870,12 +1008,12 @@ impl Lod {
                 .show(ui, |ui| {
                     for (label, value) in rows {
                         ui.label(RichText::new(label).color(t.muted.color()));
-                        ui.add(egui::Label::new(value).wrap());
+                        ui.add(egui::Label::new(value).wrap().selectable(true));
                         ui.end_row();
                     }
                     ui.label(RichText::new(DETAIL_MODS).color(t.muted.color()));
                     ui.horizontal(|ui| {
-                        ui.add(egui::Label::new(mods).wrap());
+                        ui.add(egui::Label::new(mods).wrap().selectable(true));
                         if manageable && !narrow && manage_button(ui) {
                             opened = true;
                         }
@@ -896,6 +1034,23 @@ impl Lod {
 }
 
 impl Page for Lod {
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.generate
+            .filter(|_| self.state.phase != Phase::Stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: msg::BUILDING_LOD,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.generate == Some(id) {
+            self.stop(cx);
+        }
+    }
+
     /// A plan, a build or a read in flight belongs to the profile it started on: the switch waits until it ends, so
     /// its answer never lands on the next profile's page (C8).
     fn holds_profile(&self) -> bool {
@@ -954,25 +1109,46 @@ impl Page for Lod {
     /// current, red when a run did not finish.
     fn state_tone(&self) -> Option<Tone> {
         match self.state.phase {
-            Phase::NoInstance | Phase::Planning => None,
-            Phase::Generating | Phase::Stopping | Phase::Planned => Some(match self.far_state() {
-                FarState::Never | FarState::Stale | FarState::MayBeStale => Tone::Warn,
-                FarState::Building => Tone::Accent,
-                FarState::Done => Tone::Ok,
-                FarState::Unfinished => Tone::Err,
-            }),
+            Phase::NoInstance => None,
+            Phase::Planning if self.state.plan.is_none() => None,
+            Phase::Generating | Phase::Stopping | Phase::Planned | Phase::Planning => {
+                Some(match self.far_state() {
+                    FarState::Never | FarState::Stale | FarState::MayBeStale => Tone::Warn,
+                    FarState::Building => Tone::Accent,
+                    FarState::Done => Tone::Ok,
+                    FarState::Unfinished => Tone::Err,
+                })
+            }
         }
     }
 
     fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
         // The state in the colour of its mark, as the demo's header: the words are the state, nothing else.
-        match self.state_tone() {
-            Some(tone) => vec![widgets::SubPart {
-                text: self.state_word(),
-                tone: Some(tone),
-            }],
-            None => Vec::new(),
+        // While the mods are checked again the last state stays, with a small hint beside it.
+        let Some(tone) = self.state_tone() else {
+            return Vec::new();
+        };
+        let mut parts = vec![widgets::SubPart {
+            text: self.state_word(),
+            tone: Some(tone),
+        }];
+        if self.checking() {
+            parts.push(widgets::SubPart {
+                text: CHECKING_HINT,
+                tone: None,
+            });
         }
+        parts
+    }
+
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        // The check of the LOD does not wait for its page: the Instance is followed, the answers taken and the mods
+        // watched whichever page is open, and the result is shared for Home's row and the others.
+        self.follow_instance(cx);
+        self.read_after_switch(cx);
+        self.take_answers(cx);
+        self.watch_mods(cx);
+        self.publish(cx.shell);
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -1048,9 +1224,7 @@ impl Page for Lod {
         self.follow_instance(cx);
         self.read_after_switch(cx);
         if back && self.state.phase == Phase::Planned {
-            for job in REFRESH {
-                self.run(cx, job);
-            }
+            self.refresh(cx);
         }
         self.take_answers(cx);
         if self.settings_timeout(std::time::Instant::now()) {
@@ -1143,6 +1317,7 @@ impl Page for Lod {
                 .request_repaint_after(std::time::Duration::from_secs(1));
         }
         if self.state.plan.is_some() {
+            self.masters_note(ui, cx, &t);
             self.quality(ui, cx, &t);
             let profile = cx.shell.active_profile.clone();
             self.details(ui, cx, &t, &profile);
@@ -1169,7 +1344,9 @@ impl Lod {
         if s.blocks().iter().any(|b| b.status == BlockStatus::Failed) {
             return FarState::Unfinished;
         }
-        if s.not_current() == 0 {
+        // A LOD built before this session has no block of this session's to show: the mod list's own check speaks for
+        // it, the same one the builder agrees with, instead of the blocks that were not generated here.
+        if s.not_current() == 0 || (s.outcome.is_none() && self.existing.is_some()) {
             return match self
                 .existing
                 .as_ref()
@@ -1188,6 +1365,37 @@ impl Lod {
         } else {
             FarState::Stale
         }
+    }
+
+    /// The plugins left out because a master they need is not installed: how many, which and what each needs, before
+    /// the build, with the places that fix it.
+    fn masters_note(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        if self.left_out.is_empty() {
+            return;
+        }
+        widgets::card(ui, |ui| {
+            mark(
+                ui,
+                t,
+                Mark::Warning,
+                &format!(
+                    "{}. The LOD is built without them.",
+                    masters_words(self.left_out.len())
+                ),
+            );
+            for left in &self.left_out {
+                ui.label(RichText::new(left.words()).color(t.muted.color()));
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if widgets::small_button(ui, ButtonKind::Quiet, MASTERS_LOAD_ORDER).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::LoadOrder));
+                }
+                if widgets::small_button(ui, ButtonKind::Quiet, MASTERS_COLLECTIONS).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::Collections));
+                }
+            });
+        });
     }
 
     /// The status card (`.card.farhero`): the picture of near detail and the LOD on the left, the state, why, and
@@ -1216,6 +1424,32 @@ impl Lod {
         });
     }
 
+    /// What the shared progress widget shows for the running build: the step, the time taken and the smoothed time
+    /// left, which lodwright's own estimate feeds when it has one.
+    fn job_progress(&self) -> raul_ui_model::progress::JobProgress {
+        let p = &self.state.progress;
+        let seconds = self.started.map(|at| at.elapsed().as_secs_f64());
+        let fraction = overall_fraction(p);
+        let mut eta = self.eta.get();
+        if let Some(now) = seconds {
+            eta.observe(now, fraction);
+            if let Some(minutes) = p.minutes_left {
+                #[allow(clippy::cast_precision_loss)]
+                eta.observe_left(now, minutes as f64 * 60.0);
+            }
+            self.eta.set(eta);
+        }
+        raul_ui_model::progress::JobProgress {
+            fraction: fraction.or(Some(0.0)),
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            elapsed: seconds.map(|s| s as u64),
+            left: seconds.map_or(raul_ui_model::progress::Left::Estimating, |now| {
+                eta.left(now)
+            }),
+            step: step_line(p),
+        }
+    }
+
     fn status_text(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, state: FarState) {
         let s = &self.state;
         let stopping = s.phase == Phase::Stopping;
@@ -1229,12 +1463,12 @@ impl Lod {
         };
         ui.horizontal(|ui| {
             icon(ui, t, mark);
-            let mut text = title.to_owned();
-            if state == FarState::Building
-                && let Some(p) = s.progress.percent()
-            {
-                text = format!("{text} · {p} %");
-            }
+            // The title names what is built once; the step line under it only counts the steps.
+            let text = if state == FarState::Building && !stopping && !s.progress.phase.is_empty() {
+                step_text(&s.progress.phase)
+            } else {
+                title
+            };
             ui.label(
                 RichText::new(text)
                     .size(theme_base(ui) * 1.4)
@@ -1243,18 +1477,8 @@ impl Lod {
             );
         });
         if state == FarState::Building {
-            let elapsed = self.started.map(|at| elapsed_words(at.elapsed().as_secs()));
-            let what = if !s.progress.phase.is_empty() {
-                running_words(&s.progress, elapsed)
-            } else if stopping {
-                // The time keeps counting while the run is asked to end, also before it named a step.
-                elapsed.unwrap_or_else(|| PROGRESS_WAITING.to_owned())
-            } else {
-                PROGRESS_WAITING.to_owned()
-            };
-            ui.label(RichText::new(what).color(t.muted.color()));
-            ui.add_space(8.0);
-            widgets::progress(ui, s.progress.percent().map(|p| f32::from(p) / 100.0));
+            ui.add_space(4.0);
+            widgets::job_progress(ui, &self.job_progress());
             return;
         }
         let plugins = s.plan.as_ref().map(|p| p.plugins);
@@ -1578,6 +1802,20 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
 
 /// The plan a finished `raul lod plan` printed, or why there is none: the command failed, or its answer is not a
 /// plan.
+/// The plugins a `lod masters` read named, when it answered.
+fn left_out_of(
+    result: &Result<Output, String>,
+) -> Option<Vec<raul_drivers::lod::masters::LeftOut>> {
+    #[derive(serde::Deserialize)]
+    struct Doc {
+        left_out: Vec<raul_drivers::lod::masters::LeftOut>,
+    }
+    let out = result.as_ref().ok().filter(|o| o.code == Some(0))?;
+    serde_json::from_str::<Doc>(out.stdout.trim())
+        .ok()
+        .map(|d| d.left_out)
+}
+
 fn plan_answer(result: &Result<Output, String>) -> Result<Plan, String> {
     let out = result.as_ref().map_err(Clone::clone)?;
     if out.code != Some(0) {
@@ -1691,18 +1929,25 @@ fn outcome(status: Status, up_to_date: bool, worlds: &[&str]) -> Outcome {
 
 /// The sub line of a running build, as the demo words it: the step, which one of five it is, the time left lodwright
 /// estimates (once it does), and the time the run has taken.
-fn running_words(progress: &Progress, elapsed: Option<String>) -> String {
-    let mut parts = vec![step_text(&progress.phase).to_owned()];
-    if let Some(stage) = stage_of(&progress.phase) {
-        parts.push(
-            STAGE_OF
-                .replace("{n}", &(stage + 1).to_string())
-                .replace("{m}", &STAGES.to_string()),
-        );
+fn step_line(progress: &Progress) -> String {
+    match stage_of(&progress.phase) {
+        Some(stage) => STAGE_OF
+            .replace("{n}", &(stage + 1).to_string())
+            .replace("{m}", &STAGES.to_string()),
+        None if progress.phase.is_empty() => PROGRESS_WAITING.to_owned(),
+        None => String::new(),
     }
-    parts.extend(progress.minutes_left.map(minutes_left_words));
-    parts.extend(elapsed);
-    parts.join(" · ")
+}
+
+/// How far a build is as a whole: the finished stages and the share of the one it is in, over the five stages. A
+/// phase of no stage has only its own share.
+#[allow(clippy::cast_precision_loss)]
+fn overall_fraction(progress: &Progress) -> Option<f32> {
+    let within = progress.percent().map(|p| f32::from(p) / 100.0);
+    match (stage_of(&progress.phase), within) {
+        (Some(stage), within) => Some((stage as f32 + within.unwrap_or(0.0)) / STAGES as f32),
+        (None, within) => within,
+    }
 }
 
 pub(crate) fn step_text(phase: &str) -> &'static str {
@@ -1745,7 +1990,7 @@ fn quality_doc(texture: u32) -> Doc {
 
 /// What `raul lod estimate` prints for the fixture Instance: 2.2 GB and about 15 minutes.
 fn fixture_estimate() -> Estimate {
-    parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#)
+    parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8,"basis":"measured","runs":3}"#)
         .expect("a synthetic estimate")
 }
 
@@ -1986,38 +2231,30 @@ mod tests {
     }
 
     #[test]
-    fn a_running_build_names_its_step_of_five_the_minutes_left_and_the_time_taken() {
-        let at = |phase: &str, minutes_left| Progress {
+    fn a_running_build_counts_its_step_of_five_and_the_title_names_it_once() {
+        let at = |phase: &str, done| Progress {
             phase: phase.to_owned(),
-            done: 1,
+            done,
             total: Some(4),
-            minutes_left,
+            minutes_left: None,
         };
+        assert_eq!(step_line(&at("terrain", 1)), "step 2 of 5");
+        assert_eq!(step_line(&at("read_plugins", 1)), "step 1 of 5");
+        assert_eq!(step_line(&at("manifest", 1)), "step 5 of 5");
+        assert_eq!(step_line(&at("", 0)), "Starting");
         assert_eq!(
-            running_words(&at("terrain", Some(12)), Some("2 min 5 s".to_owned())),
-            "Building distant land · step 2 of 5 · about 12 min left · 2 min 5 s"
-        );
-        assert_eq!(
-            running_words(&at("read_plugins", None), None),
-            "Reading the plugins · step 1 of 5"
-        );
-        assert_eq!(
-            running_words(&at("pack", Some(0)), None),
-            "Packing the archive · step 5 of 5 · less than a minute left"
-        );
-        assert_eq!(
-            running_words(&at("manifest", None), None),
-            "Listing the files written · step 5 of 5"
-        );
-        assert_eq!(
-            running_words(&at("water_outline", Some(3)), None),
-            "Working · about 3 min left",
+            step_line(&at("water_outline", 1)),
+            "",
             "a phase this build does not know is named no step"
         );
+        // Stage 2 of 5 with a quarter of it done is a quarter of the whole build.
+        let whole = overall_fraction(&at("terrain", 1)).expect("a fraction");
+        assert!((whole - 0.25).abs() < 1e-6, "{whole}");
+        assert_eq!(overall_fraction(&at("water_outline", 2)), Some(0.5));
     }
 
     #[test]
-    fn the_quality_card_shows_the_estimate_of_the_plan_once_it_has_one() {
+    fn the_quality_card_shows_the_estimate_once_it_has_one_and_says_when_it_is_a_first_estimate() {
         let mut page = with_mod(
             State {
                 instance: Some(INSTANCE.to_owned()),
@@ -2046,8 +2283,9 @@ mod tests {
             });
         h.run_steps(3);
         assert!(
-            h.query_by_label("With these settings: about 1.9 GB · about 15 min")
-                .is_some()
+            h.query_by_label("With these settings: about 1.9 GB · about 15 min · first estimate")
+                .is_some(),
+            "no recorded build is behind it, and the card says so"
         );
     }
 
@@ -2744,6 +2982,207 @@ mod tests {
         );
     }
 
+    /// Answers `lod plan` with the fixture plan and `lod mods` with the generated Mod in the freshness it is told,
+    /// after a pause, so a check is visibly under way for a while.
+    struct Checks {
+        state: std::sync::Mutex<&'static str>,
+    }
+
+    impl raul_ui_service::Exec for Checks {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            let stdout = if args.get(1).is_some_and(|w| w == "plan") {
+                let p = plan(&["NorthRidge"]);
+                serde_json::json!({
+                    "contract": "lodwright-request",
+                    "schema_version": 1,
+                    "data_folder": p.data_folder,
+                    "plugins": vec!["A"; 14],
+                    "worlds": p.worlds,
+                    "output_dir": p.output_dir,
+                    "terrain": { "enabled": true },
+                    "objects": { "enabled": true },
+                    "trees": { "enabled": true },
+                })
+                .to_string()
+            } else if args.get(1).is_some_and(|w| w == "mods") {
+                let state = *self.state.lock().unwrap();
+                format!(
+                    r#"{{"contract":"raul-lod-mods","schema_version":1,"own_name":"{FIXTURE_MOD}","mods":[{{"name":"{FIXTURE_MOD}","own":true,"legacy":false,"lodwright_version":"0.8.0","stale":{{"state":"{state}","reason":""}}}}]}}"#
+                )
+            } else {
+                return Err("no answer".to_owned());
+            };
+            Ok(Output {
+                code: Some(0),
+                stdout,
+                stderr: String::new(),
+            })
+        }
+    }
+
+    fn setup_of(mods: &[(&str, bool)]) -> raul_core::stability::Setup {
+        raul_core::stability::Setup {
+            mods: mods.iter().map(|(m, on)| ((*m).to_owned(), *on)).collect(),
+            plugins: vec!["A.esp".to_owned()],
+            ttw: false,
+        }
+    }
+
+    #[test]
+    fn enabling_a_mod_marks_the_lod_out_of_date_without_the_page_being_open() {
+        let exec = std::sync::Arc::new(Checks {
+            state: std::sync::Mutex::new("current"),
+        });
+        let mut s = planned(&["NorthRidge"]);
+        s.generated(outcome(Status::Success, false, &["NorthRidge"]));
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..s
+        });
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            mod_setup: Some(setup_of(&[("Base", true), ("Trees", false)])),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec.clone());
+        // Only `background` runs: the page is never drawn.
+        let mut frame = |page: &mut Lod, shell: &mut ShellState, jobs: &mut crate::jobs::Jobs| {
+            jobs.poll();
+            page.background(&mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell,
+                dialogs: &mut dialogs,
+                jobs,
+                repaint: None,
+            });
+        };
+        // The first read: the Mod is current.
+        page.run(
+            &mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut crate::dialog::Dialogs::default(),
+                jobs: &mut jobs,
+                repaint: None,
+            },
+            Job::Existing,
+        );
+        let mut waited = 0;
+        while shell.lod_freshness.is_none() && waited < 500 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            frame(&mut page, &mut shell, &mut jobs);
+            waited += 1;
+        }
+        assert_eq!(shell.lod_freshness, Some(Freshness::Current));
+        // Enabling a mod: the setup changes; the check says the LOD is out of date.
+        *exec.state.lock().unwrap() = "must";
+        shell.mod_setup = Some(setup_of(&[("Base", true), ("Trees", true)]));
+        let mut seen = Vec::new();
+        for _ in 0..600 {
+            shell.now += 0.05;
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            frame(&mut page, &mut shell, &mut jobs);
+            seen.push((shell.lod_freshness, page.state_line(), shell.lod_checking));
+            if shell.lod_freshness == Some(Freshness::Stale) && !shell.lod_checking {
+                break;
+            }
+        }
+        assert_eq!(shell.lod_freshness, Some(Freshness::Stale), "{seen:?}");
+        assert_eq!(page.state_line(), STATUS_STALE);
+        // Home's row says so, on a page that never opened the LOD page.
+        let mut home = super::super::home::Home::default();
+        home.state.lod_generated = Some(true);
+        home.state.lod_freshness = shell.lod_freshness;
+        let lod = home
+            .state
+            .rows()
+            .into_iter()
+            .find(|r| r.id == raul_ui_model::pages::home::RowId::Lod)
+            .unwrap();
+        assert_eq!(lod.level, raul_ui_model::pages::home::Level::Warning);
+        // The checking run is announced beside the last state, which stays in place throughout.
+        assert!(seen.iter().any(|(_, _, checking)| *checking), "{seen:?}");
+        assert!(
+            seen.iter().all(|(fresh, _, _)| fresh.is_some()),
+            "the answer never went missing while it was checked: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn the_last_answer_stays_shown_while_the_check_runs() {
+        let exec = std::sync::Arc::new(Checks {
+            state: std::sync::Mutex::new("current"),
+        });
+        let mut s = planned(&["NorthRidge"]);
+        s.generated(outcome(Status::Success, false, &["NorthRidge"]));
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..s
+        });
+        page.existing = Some(GeneratedRow {
+            name: FIXTURE_MOD.to_owned(),
+            own: true,
+            legacy: false,
+            lodwright_version: None,
+            stale: Some(raul_ui_model::pages::mods::StaleRow {
+                state: "must".to_owned(),
+                reason: String::new(),
+            }),
+            generated_at: None,
+            files: None,
+        });
+        let before = page.state_line();
+        assert_eq!(before, STATUS_STALE);
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec);
+        // The page comes back: the read starts, and until its answer lands nothing on the page changes.
+        page.refresh(&mut PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        });
+        assert!(page.checking(), "the check is under way");
+        assert_eq!(page.state.phase, Phase::Planned, "no 'Reading the plan'");
+        assert_eq!(page.state_line(), before);
+        assert!(page.existing.is_some(), "the Mod is not blanked");
+        let hint = page.state_parts();
+        assert_eq!(
+            hint.iter().map(|p| p.text).collect::<Vec<_>>(),
+            vec![STATUS_STALE, CHECKING_HINT],
+            "the state stays, a small hint beside it"
+        );
+        // The answer swaps it in: current now.
+        let mut waited = 0;
+        while page.checking() && waited < 500 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            jobs.poll();
+            page.take_answers(&mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            });
+            assert!(
+                page.state.phase == Phase::Planned && page.state_line() != STATE_PLANNING,
+                "no loading frame between the two states"
+            );
+            waited += 1;
+        }
+        assert_eq!(page.state_line(), STATUS_CURRENT);
+        assert_eq!(page.state_parts().len(), 1, "the hint is gone");
+    }
+
     /// Records what it was asked and never answers.
     #[derive(Default)]
     struct Hung {
@@ -3119,13 +3558,48 @@ mod tests {
         fixture.shell.instance = Some(INSTANCE.to_owned());
         let mut h = window(fixture, std::sync::Arc::new(Held), [1280.0, 900.0]);
         h.run_steps(3);
-        assert!(h.query_by_label_contains("2 min ").is_some());
+        assert!(h.query_by_label("2:05").is_some());
         h.get_by_label(STOP_AGAIN).click();
         h.run_steps(3);
         assert_eq!(
             h.state_mut().shell_mut().status.as_deref(),
             Some(STATUS_STOPPING),
             "the second ask is answered"
+        );
+    }
+
+    #[test]
+    fn a_running_build_names_what_it_builds_once_and_keeps_the_percentage_out_of_the_title() {
+        let mut state = planned(&["NorthRidge"]);
+        state.generating();
+        state.progress = Progress {
+            phase: "terrain".to_owned(),
+            done: 1,
+            total: Some(4),
+            minutes_left: Some(9),
+        };
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        });
+        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(87));
+        let mut fixture = Fixture::new("lod-running-title", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let mut h = window(fixture, std::sync::Arc::new(Held), [1280.0, 900.0]);
+        h.run_steps(3);
+        assert!(h.query_by_label("Building distant land").is_some());
+        assert!(h.query_by_label("step 2 of 5").is_some());
+        assert!(h.query_by_label("1:27").is_some(), "the time taken");
+        assert!(
+            h.query_by_label("estimating").is_none(),
+            "lodwright's own time left gives the estimate at once"
+        );
+        assert!(h.query_by_label_contains("25 %").is_some());
+        assert!(
+            h.query_by_label_contains("Building ·").is_none()
+                && h.query_by_label_contains("Building distant land ·")
+                    .is_none(),
+            "the title carries neither the percentage nor the step again"
         );
     }
 
@@ -3148,7 +3622,7 @@ mod tests {
     }
 
     #[test]
-    fn confirming_generate_while_the_page_re_plans_says_so() {
+    fn confirming_generate_while_the_plan_is_read_quietly_goes_ahead_on_the_last_plan() {
         let mut h = window(
             named("never-built"),
             std::sync::Arc::new(Held),
@@ -3158,18 +3632,19 @@ mod tests {
         h.get_by_label(BUILD_LOD).click();
         h.run_steps(3);
         assert!(says(&h, CONFIRM_TITLE));
-        // Away and back: the page reads the plan again, and that read does not answer.
+        // Away and back: the page reads the plan again without leaving its last one, and that read does not answer.
         h.state_mut().open(View::Page(PageId::Home));
         h.run_steps(3);
         h.state_mut().open(View::Page(PageId::Lod));
         h.run_steps(3);
         h.get_by_label(GENERATE).click();
         h.run_steps(3);
-        assert_eq!(
+        assert_ne!(
             h.state_mut().shell_mut().status.as_deref(),
-            Some(BUILD_NOT_NOW)
+            Some(BUILD_NOT_NOW),
+            "the last plan stands, so the build is not refused"
         );
-        assert!(says(&h, BUILD_NOT_NOW), "and the person can read it");
+        assert!(!says(&h, BUILD_NOT_NOW));
     }
 
     #[test]
@@ -3198,6 +3673,19 @@ mod tests {
             details.top() - estimate.bottom() < 150.0,
             "the row takes one line"
         );
+    }
+
+    #[test]
+    fn a_lod_built_before_this_session_is_as_current_as_the_mod_list_says() {
+        // Nothing was built in this window, so every block is "not generated here": the check of the mod list decides.
+        for (state, far) in [
+            ("current", FarState::Done),
+            ("may", FarState::MayBeStale),
+            ("must", FarState::Stale),
+        ] {
+            let page = with_mod(planned(&["NorthRidge"]), 512, Some((state, "why")));
+            assert_eq!(page.far_state(), far, "{state}");
+        }
     }
 
     #[test]

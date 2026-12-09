@@ -316,6 +316,9 @@ pub fn bar(
             frame
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        // The row is as tall as the button from the start, so the note is centred on the button and
+                        // not on the shorter row it would otherwise begin with.
+                        ui.set_min_height(sizes::ACTION_BAR_BUTTON);
                         ui.spacing_mut().item_spacing.x = sizes::ACTION_BAR_GAP;
                         ui.label(RichText::new(NOTE).color(t.text.color()));
                         if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked()
@@ -442,7 +445,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
             });
     }
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    widgets::dialog_footer(ui, |ui| {
         if changes.is_empty() {
             if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
                 *act = Some(Act::Close);
@@ -473,7 +476,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
 fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
     widgets::row_frame(ui, false, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&line.name).color(t.text.color()));
+            crate::widgets::copyable(ui, RichText::new(&line.name).color(t.text.color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 match &line.undo {
                     Some(undo) => {
@@ -490,7 +493,7 @@ fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
                 );
                 if let Some(from) = &line.from {
                     ui.label(RichText::new("→").color(t.muted.color()));
-                    ui.label(RichText::new(from).color(t.muted.color()));
+                    crate::widgets::copyable(ui, RichText::new(from).color(t.muted.color()));
                 }
             });
         });
@@ -509,19 +512,9 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     ui.add_space(4.0);
     let existing: Vec<&str> = u.versions.iter().map(String::as_str).collect();
     let check = validate_name(&u.version_name, &existing, None);
-    let input = egui::Frame::new()
-        .fill(t.bg.color())
-        .corner_radius(10)
-        .inner_margin(egui::Margin::symmetric(12, 7))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut u.version_name)
-                    .frame(egui::Frame::NONE)
-                    .desired_width(f32::INFINITY)
-                    .char_limit(NAME_MAX),
-            )
-        })
-        .inner;
+    let input = crate::widgets::TextField::new(&mut u.version_name, "")
+        .char_limit(NAME_MAX)
+        .show(ui);
     input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_LABEL));
     if u.focus_name {
         u.focus_name = false;
@@ -533,7 +526,7 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     }
     let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    widgets::dialog_footer(ui, |ui| {
         let accepted = check.is_ok();
         let create = ui.add_enabled_ui(accepted, |ui| {
             widgets::button(ui, ButtonKind::Primary, CREATE)
@@ -646,6 +639,51 @@ mod tests {
         Unsaved::new("Mine", "", Vec::new(), Snapshot::default(), live)
     }
 
+    /// Draws the dialog in a tall window and checks that its footer ends at the frame's bottom inset, packs to the
+    /// right inset, and leaves no empty band above it.
+    fn assert_footer_fits(mut unsaved: Unsaved, buttons: &[&str], last_text: &str, gap: f32) {
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        let frame = crate::dialog::modal_rect(&h.ctx);
+        let rects: Vec<egui::Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
+        let bottom = rects.iter().map(egui::Rect::bottom).fold(0.0, f32::max);
+        assert!((frame.bottom() - 20.0 - bottom).abs() < 1.5, "bottom inset");
+        let right = rects.iter().map(egui::Rect::right).fold(0.0, f32::max);
+        assert!((frame.right() - 22.0 - right).abs() < 1.5, "right inset");
+        assert!(
+            rects.windows(2).all(|w| w[0].right() >= w[1].right()),
+            "the primary button is the rightmost"
+        );
+        let text_bottom = h
+            .query_all_by_label_contains(last_text)
+            .map(|n| n.rect().bottom())
+            .fold(0.0, f32::max);
+        let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
+        assert!(top - text_bottom < gap, "empty band above the footer");
+    }
+
+    #[test]
+    fn the_empty_changes_dialog_is_as_tall_as_its_content() {
+        let mut u = state();
+        u.discard();
+        u.open_list();
+        assert_footer_fits(u, &[CLOSE], NO_CHANGES, 30.0);
+    }
+
+    #[test]
+    fn the_name_step_sits_on_its_footer() {
+        let mut u = state();
+        u.open_name("");
+        // The label, 4 px, the 40 px field and 12 px of space come before the footer.
+        assert_footer_fits(u, &[CREATE, BACK], NAME_LABEL, 70.0);
+    }
+
     #[test]
     fn a_profile_without_a_version_offers_only_a_new_one() {
         let mut unsaved = first_version();
@@ -678,6 +716,26 @@ mod tests {
         assert!(h.query_by_label(NAME_TEXT_FIRST).is_some());
         let stays = "stays as it was";
         assert!(h.query_all_by_label_contains(stays).next().is_none());
+    }
+
+    #[test]
+    fn the_name_field_is_the_shared_field_height_and_its_text_is_centred() {
+        let mut unsaved = state();
+        unsaved.open_name("Without flora");
+        let mut h = Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        let field = h.get_by_role(egui::accesskit::Role::TextInput).rect();
+        assert!(
+            (field.height() - widgets::FIELD_HEIGHT).abs() < 1.0,
+            "the field is {} high",
+            field.height()
+        );
     }
 
     #[test]
@@ -756,6 +814,12 @@ mod tests {
         assert!(
             (second - third).abs() <= 0.5,
             "the bar stays where it belongs once its width is known ({second} then {third})"
+        );
+        let note = h.get_by_label(NOTE).rect().center().y;
+        let button = h.get_by_label(VIEW).rect().center().y;
+        assert!(
+            (note - button).abs() <= 1.0,
+            "the note is centred on the button's height ({note} and {button})"
         );
     }
 }

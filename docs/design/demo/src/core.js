@@ -84,8 +84,8 @@ function seedProfile(sd) {
   if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul installed' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
   if (sd.id === 'vplus') p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' });
   if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders installed' });
-  if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 20, ex: true }); }
-  else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 11, where: 'Freeside', ex: true });
+  if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 7, ex: true }); }
+  else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 4, where: 'Freeside', ex: true });
   seedVersions(p, sd);
   p.pics.push({ id: uid(), t: now - 4 * DAY, label: 'Earlier', q: sd.q === 'high' ? 'balanced' : sd.q, look: 0, ex: true });
   p.pics.push({ id: uid(), t: now - 1 * DAY, label: 'Latest', q: sd.q, look: 1, ex: true });
@@ -214,14 +214,14 @@ function fresh() {
     wiz: { step: 0, done: false, game: null, store: null, engine: false, fo3: null, ttw: null, prof: 'beaut', far: null, q: 'high' },
     g: { gamePath: null, gameOk: false, fo3Path: null, storePath: null, storeFree: 0, cache: 3.2, ttwInstalled: false, ttwVer: '3.4', ttwFile: 'TTW_3.4.0.mpi', ttwUpdate: false,
       engine: '0.24.0', builds: ['0.24.0', '0.23.0'], tbVer: '0.5.0', lastCheck: 0, autoCheck: true, motion: true, hc: false, big: false, mlAt: Date.now() - 2 * DAY, mlNew: 0,
-      sessions: [], docRun: null, scen: { game: false, engine: false, disk: false, dl: false, stab: false, fo3: false } },
+      sessions: [], docRun: null, scen: { game: false, engine: false, disk: false, dl: false, stab: false, fo3: false, dev: false } },
     profiles: SEED.map(seedProfile), active: 'beaut'
   };
 }
 let S = null;
 
 /* transient UI state */
-const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { stabSuite: 'ext', logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { mlBundled: true, mlNexus: true, mlMine: true, builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];
@@ -298,7 +298,15 @@ const farSize = p => { let s = QUAL[p.far.q][1]; if (p.far.fine) s = +(s * (0.6 
 const storeLow = () => S.g.storeFree < 20;
 const TTW_GB = 25, ttwRoom = free => free >= TTW_GB;
 const gameOk = () => S.g.gameOk && !S.g.scen.game;
-const TB = () => PARTS.find(c => c.id === 'toolbox'), updAvail = () => S.g.tbVer !== TB().nw;
+/* A Toolbox built from a local checkout is a development build: it says so wherever its version shows, with the commit,
+   its engine is built from source, and no update (Toolbox or engine) is offered (ADR-0026, decision 6). The test
+   situation "Local development build" turns it on. */
+const DEV_COMMIT = '3f9a1c2', DEV_WHY = 'This is a local development build, made from a checkout, so it is not updated. Updates are for release builds: install a release to get them.';
+const isDev = () => !!S.g.scen.dev;
+const tbNow = () => isDev() ? '0.0.0' : S.g.tbVer;
+const tbShown = v => isDev() ? `${v} (local development build, commit ${DEV_COMMIT})` : v;
+const engShown = v => isDev() ? `${v} (built from source)` : v;
+const TB = () => PARTS.find(c => c.id === 'toolbox'), updAvail = () => !isDev() && S.g.tbVer !== TB().nw;
 
 /* play checks: one list feeds Home, the Play flow and the Doctor */
 function checks(p = P()) {
@@ -363,7 +371,36 @@ function tick() {
 }
 const jp = k => J[k] ? J[k].p : 0;
 
+/* ===== the one progress widget of every long job, as a video player shows it =====
+   The step line, then one row: time taken | bar | time left (-9:12), then the percentage centred under the bar.
+   The times and the percentage sit in fixed, tabular slots so nothing moves while they tick; the title of a job never
+   carries the percentage. The time left is smoothed, says "estimating" until it exists and never goes negative. */
+const clockT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
+function jobEta(j) {
+  const el = (Date.now() - j.start) / 1000;
+  if (j.p >= 1) j.tot = el;
+  else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
+  return { el, left: j.tot == null ? null : j.tot - el };
+}
+function jbar(j, step, cls = '') {
+  const e = jobEta(j), over = e.left != null && e.left <= 0;
+  const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
+  const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
+  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${pbar(j.p, cls)}<span class="jpt r">${left}</span></div><div class="jpc">${Math.round(j.p * 100)} %</div></div>`;
+}
+
+/* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
+   Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
+const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+/* A running job's snackbar: its icon and the button to its page. One row; Cancel and the bar stay on the page. */
+const JOBLOOK = { stab: ['flask', 'Show test'], bench: ['bolt', 'Show benchmark'], pics: ['camera', 'Show pictures'], far: ['lod', 'Show LOD'], colls: ['box', 'Show collection'], ttw: ['dl', 'Show install'] };
+function runningJobs() {
+  return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', step: J[k].step || '', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
+}
+
 /* ===== toasts ===== */
+/* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
+const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
   setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);

@@ -8,8 +8,9 @@ Feature: Stability tests, benchmarks, side by side and profiles (raul demo)
 
   @US-TESTS-01
   Scenario: Run a stability test and see it pass
-    Given I am on the "Stability tests" page and this version has no passed test yet
-    Then I see "This version hasn't been tested yet." and "A 20-minute test checks these mods in this order."
+    Given I am on the "Stability tests" page and this version has not been tested yet
+    Then the Stability test card reads "This version has not been tested yet." and "The test loads places and travels across the map, roughly 20 minutes. Run it before you rely on these mods."
+    And no "not tested yet" snackbar shows on this page
     When I click "Run stability test"
     Then I see "Loading cells · 0 of 40" and a "Cancel" button
     And the card reads "Stability test running · <n> %" with a "Show test" button while the test runs
@@ -47,9 +48,9 @@ Feature: Stability tests, benchmarks, side by side and profiles (raul demo)
     Given the setup is tested stable
     When I switch a mod off
     And I open the "Stability tests" page
-    Then I see "This version hasn't been tested yet."
-    And I see "A 20-minute test checks these mods in this order."
-    And I see the buttons "Not now" and "Run stability test"
+    Then the Stability test card reads "This version has not been tested yet."
+    And no "not tested yet" snackbar shows on this page
+    And the card has the button "Run stability test"
 
   @US-TESTS-06
   Scenario: Run and cancel a benchmark
