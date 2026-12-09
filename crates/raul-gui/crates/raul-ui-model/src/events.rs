@@ -289,7 +289,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
         }
         "in_place" => log(format!(
             "{}{}",
-            crate::job::LANDED_PREFIX,
+            crate::job::THERE_PREFIX,
             text_of("mod").unwrap_or_default()
         )),
         "tally" => log(format!(
