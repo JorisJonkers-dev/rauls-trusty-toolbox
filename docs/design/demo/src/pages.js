@@ -257,7 +257,7 @@ function modList(p) {
     const trows = sysRow({ n: 1, ctl: cbx(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'enabled' : 'disabled'}`), hit: 'data-act="ttwToggle" data-arg=""', name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
       + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, ctl: cbx(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'enabled' : 'disabled'}`), hit: `data-act="ttwPart" data-arg="${id}"`, name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
       + lockRow(TTWD.length + 2, 'Fallout 3', 'Fallout3.esm') + lockRow(TTWD.length + 3, 'TTW core files', 'TaleOfTwoWastelands.esm');
-    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, `${TTWD.length + 3} <span class="muted" style="font-weight:400">· ${p.ttwOn ? 'core files are always on' : 'off for this profile'}</span>`, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
+    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, TTWD.length + 3, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
   }
   /* groups */
   let n = 0; const filtered = !!q || filt !== 'all';

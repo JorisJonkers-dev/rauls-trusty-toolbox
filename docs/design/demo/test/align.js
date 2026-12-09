@@ -3,9 +3,9 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
-const LISTS = ['coll-dl', 'coll-rd', 'coll-in', 'mods', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
+const LISTS = ['colls', 'coll-dl', 'coll-rd', 'coll-in', 'mods', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
 const STEPS = [
-  ['colls', 'UM.open = null; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
+  ['colls', 'UM.open = null; U.secs.addcoll = true; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
   ['coll-log', 'S.g.scen.runSample = true; A.mlTab("log")'],
   ['mods', 'UM.open = null; S.g.ttwInstalled = true; U.secs.ttwgrp = true; nav("mods")'], ['vers', 'nav("vers")'], ['bench', 'nav("bench")'], ['bench-h', 'A.ptab("bench:h")'], ['load', 'nav("load")'], ['far', 'nav("far"); A.ptab("far:p")'],
   ['stab-p', 'nav("stab"); A.ptab("stab:p")'], ['stab-h', 'A.ptab("stab:h")'], ['system', 'nav("system"); S.g.scen.dev = false'], ['sys-f', 'A.ptab("system:f")'], ['doctor', 'S.g.docRun = Date.now(); S.g.scen.docSample = true; nav("doctor")'], ['settings', 'U.secs.s_store = true; nav("settings")'], ['game', 'U.gcat = "Display"; nav("game")']
@@ -25,6 +25,7 @@ const STEPS = [
         const rows = [...L.children].filter(r => r.offsetParent && getComputedStyle(r).display !== 'none').map(r => r.matches('.mrow') && r.firstElementChild ? r.firstElementChild : r).filter(r => cells(r).length >= 3);
         const by = {}; rows.forEach(r => { const cs = cells(r); (by[cs.length + ':' + r.className.split(' ')[0]] = by[cs.length + ':' + r.className.split(' ')[0]] || []).push(cs); });
         for (const [k, grp] of Object.entries(by)) {
+          window.__cmp = (window.__cmp || 0) + 1; /* a list with rows counts as rendered */
           if (grp.length < 2) continue;
           const n = grp[0].length; window.__cmp = (window.__cmp || 0) + n;
           for (let i = 0; i < n; i++) {

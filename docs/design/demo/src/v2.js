@@ -297,3 +297,9 @@ function moveActions() {
   });
 }
 { const o = afterDraw; afterDraw = function () { o(); moveActions(); }; }
+
+/* the ONE list row: icon track 24, name + sub (1fr), fixed data columns, a fixed action track, a chevron track 24. Hairline between rows,
+   the hover fills the whole row. cw is the width of the data columns, e.g. '110px 200px'. */
+function listRow({ icon = '', name, sub = '', cols = [], cw = '', action = '', chevron = false, open = null, attrs = '', cls = '', noact = false }) {
+  return `<div class="lrow ${cls} ${noact ? 'noact' : ''}" style="--cw:${cw || 'auto'}" ${attrs}><span class="li">${icon}</span><div class="ln"><div class="nm">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${cols.map(c => `<span class="lc">${c}</span>`).join('')}<span class="la">${action}</span><span class="lch">${chevron ? `<span class="chev ${open ? 'on' : ''}">${ic('chev', 16)}</span>` : ''}</span></div>`;
+}
