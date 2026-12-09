@@ -3144,8 +3144,16 @@ mod tests {
     #[test]
     fn the_time_left_ends_where_the_bar_ends_also_with_the_percentage_and_in_a_narrow_card() {
         use raul_ui_model::progress::Left;
-        for (width, left) in [(600.0, Left::Seconds(1)), (320.0, Left::Seconds(75)), (320.0, Left::Over)] {
-            let words = left.words();
+        for (width, left) in [
+            (600.0, Left::Seconds(1)),
+            (320.0, Left::Seconds(75)),
+            (320.0, Left::Over),
+        ] {
+            let words = if left == Left::Over {
+                "over".to_owned()
+            } else {
+                left.words()
+            };
             let seen = Arc::new(Mutex::new(None::<egui::Rect>));
             let shown = seen.clone();
             let mut h = Harness::builder()
@@ -3159,7 +3167,10 @@ mod tests {
             h.run();
             let bar = drawn(&seen);
             let at = h.get_by_label(&words).rect();
-            assert!(h.query_by_label_contains("86 %").is_some(), "the percentage is shown");
+            assert!(
+                h.query_by_label_contains("86 %").is_some(),
+                "the percentage is shown"
+            );
             assert!(
                 (at.right() - bar.right()).abs() <= 1.0 && at.top() >= bar.bottom(),
                 "{words}: the time left {at:?} ends where the bar {bar:?} does (width {width})"

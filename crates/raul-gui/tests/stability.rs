@@ -1076,11 +1076,11 @@ fn a_running_benchmark_has_the_same_compact_snackbar_with_show_benchmark() {
         "{error:?} {words:?}"
     );
     let show = h.get_by_label("Show benchmark").rect();
-    // The error toast has a close button of its own: the job's is the one on the job's row.
+    // The error toast has a close button of its own, further right: the job's is the left one.
     let close = h
         .query_all_by_label("\u{d7}")
         .map(|n| n.rect())
-        .find(|r| (r.center().y - show.center().y).abs() < show.height())
+        .min_by(|a, b| a.right().total_cmp(&b.right()))
         .expect("the job's close button");
     assert!(
         (close.right() - show.right()).abs() < 0.5,

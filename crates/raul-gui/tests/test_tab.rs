@@ -1542,9 +1542,12 @@ fn closing_the_untested_snackbar_leaves_a_toast_one_row_tall_not_a_strip() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
     open_home(&mut h);
-    let close = h.get_by_label("\u{d7}").rect();
+    // Another banner of the page may have a close button of its own: the snackbar's is the one under "Not now".
+    let mut closes: Vec<_> = h.query_all_by_label("\u{d7}").collect();
+    closes.sort_by(|a, b| b.rect().top().total_cmp(&a.rect().top()));
+    let close = closes[0].rect();
     assert!(close.width() >= 32.0 && close.height() >= 32.0, "{close:?}");
-    h.get_by_label("\u{d7}").click();
+    closes[0].click();
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none(), "the snackbar closed");
     // Whatever is left at the bottom is as tall as its row, not a strip the height of the window.
