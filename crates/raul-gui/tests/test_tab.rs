@@ -1499,6 +1499,8 @@ enum Pics {
     Hold(Arc<AtomicBool>),
     /// Takes a picture of Goodsprings, then fails at Novac as the engine did, with its log.
     FailAtNovac,
+    /// Takes a picture of Goodsprings at once, then waits for the latch (or Cancel) with the run going.
+    OneThenHold(Arc<AtomicBool>),
 }
 
 impl raul_ui_service::pictures::PictureRunner for Pics {
@@ -1514,6 +1516,23 @@ impl raul_ui_service::pictures::PictureRunner for Pics {
                 places.clone()
             }
             Pics::Refuse(why) => return Err((*why).to_owned()),
+            Pics::OneThenHold(latch) => {
+                write_png(
+                    &request.out.join("profile").join("pictures"),
+                    "goodsprings",
+                    90,
+                );
+                while !latch.load(Ordering::SeqCst) {
+                    if stop() {
+                        return Ok(raul_cli::scene::PicturesEnd::Stopped);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Ok(raul_cli::scene::PicturesEnd::Done {
+                    folder: request.out.join("profile").join("pictures"),
+                    taken: 1,
+                });
+            }
             Pics::FailAtNovac => {
                 let variant = request.out.join("profile");
                 write_png(&variant.join("pictures"), "goodsprings", 90);
@@ -2270,7 +2289,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     let mut h = f.pictures_app(Pics::Hold(latch.clone()));
     h.get_by_label("Take pictures").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Taking pictures").is_some());
+    assert!(h.query_by_label("The game is taking pictures").is_some());
     h.get_all_by_label(msg::PAGE_BENCHMARKS)
         .next()
         .unwrap()
@@ -2280,7 +2299,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     open_home_now(&mut h);
     open_side_by_side_now(&mut h);
     assert!(
-        h.query_by_label("Taking pictures").is_some(),
+        h.query_by_label("The game is taking pictures").is_some(),
         "still going when the page is back"
     );
     h.get_by_label(CANCEL_RUN).click();
@@ -2644,9 +2663,10 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         h.set_size(size);
         h.run_steps(6);
         let empty = holder_rect(&h);
-        // It reaches the bottom of the window and the right edge of the page, less the page's own margin.
+        // It reaches the bottom of the window and the right edge of the page, less the room the page keeps at its end
+        // and the caption.
         assert!(
-            (empty.bottom() - size.y).abs() < 60.0,
+            (empty.bottom() - size.y).abs() < 160.0,
             "{empty:?} in {size:?}"
         );
         assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
@@ -2735,4 +2755,86 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
     assert!(log.contains("hitch: 30 ms"), "{log}");
     h.get_by_label("Copy").click();
     h.run_steps(4);
+}
+
+#[test]
+fn a_run_says_the_game_is_starting_until_a_picture_exists_and_then_counts_the_pictures() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.pictures_app(Pics::OneThenHold(Arc::clone(&latch)));
+    h.get_by_label("Take pictures").click();
+    // The first picture is on disk at once: the step names the place that is next and counts from the first.
+    let mut counted = false;
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("Taking pictures: Novac (2 of 4)")
+            .is_some()
+        {
+            counted = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(counted, "the step line counts the pictures taken");
+    assert!(
+        h.query_by_label("The game is taking pictures").is_none(),
+        "the starting line is gone"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+}
+
+#[test]
+fn the_holder_does_not_grow_frame_after_frame_and_the_page_does_not_scroll_when_the_window_is_tall_enough()
+ {
+    for with_picture in [false, true] {
+        let f = Fixture::new();
+        let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
+        let size = egui::vec2(1100.0, 800.0);
+        h.set_size(size);
+        h.run_steps(4);
+        if with_picture {
+            h.get_by_label("Take pictures").click();
+            settle(&mut h);
+            for _ in 0..300 {
+                h.run_steps(2);
+                if h.query_by_label("No pictures yet.").is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            h.run_steps(1);
+            seen.push(holder_rect(&h));
+        }
+        for r in &seen[2..] {
+            assert_eq!(
+                *r, seen[2],
+                "the holder is the same on every frame (picture: {with_picture})"
+            );
+        }
+        // The holder and what is under it end above the room kept at the page's end: nothing is left to scroll.
+        let last = seen[seen.len() - 1];
+        assert!(
+            last.bottom() + 1.0 < size.y,
+            "{last:?} in {size:?}, picture: {with_picture}"
+        );
+        // A page scrolled by the user does not change the holder either.
+        h.hover_at(egui::pos2(500.0, 400.0));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(10);
+        assert_eq!(
+            holder_rect(&h).size(),
+            seen[2].size(),
+            "scrolled, picture: {with_picture}"
+        );
+    }
 }

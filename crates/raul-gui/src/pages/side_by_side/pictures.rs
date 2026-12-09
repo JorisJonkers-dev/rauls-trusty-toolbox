@@ -12,7 +12,7 @@ use super::{
     EXPORT_LOG_TITLE, HIDE_LOG, LOG_NONE, LOG_SCROLL, NO_DATA_FOLDER, NO_PICTURES, NO_PLACE_MATCH,
     PIC_BROKEN, PIC_FAILED, PIC_LOADING, PIC_MISSING, PIC_NEW, PIC_NOT_TAKEN, PIC_PICK_A,
     PIC_PICK_B, PIC_SINGLE_NAME, PIC_VERSION_NOW, PIC_ZOOM_HINT, PICS_BUSY_TOAST, PICS_RUNNING,
-    PICS_RUNNING_NOTE, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
+    PICS_RUNNING_NOTE, PICS_STEP, PLACE_PICK, SEARCH_PLACES, STOPPING_PICS, TAKE_PICTURES,
     TAKE_PICTURES_HOVER, TAKE_PICTURES_NO_INSTANCE, TAKE_PICTURES_OF_THIS, TAKE_PICTURES_OLDER,
     VIEW_LOG,
 };
@@ -27,8 +27,8 @@ use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_test::short_date;
 use raul_ui_model::pages::side_by_side::{Compare, State, ZOOMS};
 use raul_ui_service::pictures::{
-    PictureSet, PicturesRequest, failed_place, list_sets, new_run_folder, parse_result, run_log,
-    scene_folder,
+    PictureSet, PicturesRequest, failed_place, list_sets, new_run_folder, parse_result,
+    picture_places, run_log, scene_folder, taken_places,
 };
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
@@ -230,6 +230,26 @@ pub struct Listed {
 /// The place the card shows before any picture is taken: the first the engine visits.
 const EMPTY_PLACE: &str = "goodsprings";
 
+/// How far a run of pictures has got, once it has taken a picture: the share of the places that have one, and the step
+/// line naming the place being taken (the first one without a picture) and its number. `None` while no picture is there.
+fn run_progress(places: &[String], taken: &[String]) -> Option<(f32, String)> {
+    let done = places.iter().filter(|p| taken.contains(p)).count();
+    if done == 0 || places.is_empty() {
+        return None;
+    }
+    let next = places
+        .iter()
+        .find(|p| !taken.contains(p))
+        .unwrap_or(&places[places.len() - 1]);
+    #[allow(clippy::cast_precision_loss)]
+    let fraction = done as f32 / places.len() as f32;
+    let step = PICS_STEP
+        .replace("{place}", &place_name(next))
+        .replace("{n}", &(done + 1).min(places.len()).to_string())
+        .replace("{total}", &places.len().to_string());
+    Some((fraction, step))
+}
+
 /// What the dialog of Export log is asked for, to take its answer.
 const EXPORT_TAG: &str = "pictures.export-log";
 /// The most lines of the log the card shows: the end of it, where the failure is.
@@ -336,6 +356,13 @@ fn is_newest(entry: &Listed, listed: &[Listed]) -> bool {
                 .then_with(|| a.set.id.cmp(&b.set.id))
         })
         .is_some_and(|newest| newest.key == entry.key)
+}
+
+/// The room from the cursor to the end of the page's viewport. It comes from the shell's viewport, which does not move
+/// with the scroll, so the holder never grows the content that it is measured against.
+fn page_room(ui: &egui::Ui) -> f32 {
+    crate::layout::page_room_from(ui.ctx(), ui.cursor().top())
+        .unwrap_or_else(|| ui.clip_rect().bottom() - ui.cursor().top())
 }
 
 /// The holder of a picture: the whole width and the whole room left, whatever is in it.
@@ -497,6 +524,7 @@ impl PicturesTab {
             cx.shell.toast(PIC_NEW.replace("{name}", &name));
             self.ask();
             self.error = None;
+            self.run_out = None;
             // The new set is the one to look at, against the one that was newest.
             self.state.a = self.state.b.take();
             self.state.b = None;
@@ -609,7 +637,9 @@ impl PicturesTab {
             TAKE_PICTURES,
         );
         let clicked = button.clicked();
-        button.on_disabled_hover_text(hover);
+        button
+            .on_hover_text(TAKE_PICTURES_HOVER)
+            .on_disabled_hover_text(hover);
         if let (true, Some(instance)) = (clicked, instance) {
             self.take(ui, cx, &profile, &instance);
         }
@@ -645,12 +675,19 @@ impl PicturesTab {
         self.take_export(cx);
         if self.job.is_some() {
             let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
+            let taken = self.run_out.as_deref().map_or_else(Vec::new, taken_places);
+            // Before the first picture the run is starting the game: the bar has no length yet. From the first one it
+            // counts the pictures taken out of all of them, and the step says which place is next.
+            let (stage, fraction) = match run_progress(&picture_places(), &taken) {
+                Some((fraction, step)) => (step, Some(fraction)),
+                None => (PICS_RUNNING.to_owned(), None),
+            };
             run_panel(
                 ui,
                 t,
-                PICS_RUNNING,
+                &stage,
                 &PICS_RUNNING_NOTE.replace("{s}", &secs.to_string()),
-                None,
+                fraction,
             );
             return;
         }
@@ -855,7 +892,7 @@ impl PicturesTab {
         // The first run makes one set, which the card shows alone: the one tile is as wide as that picture will be.
         let gap = crate::layout::CARD_GAP;
         let width = ui.available_width();
-        let room = (ui.clip_rect().bottom() - ui.cursor().top() - CAPTION_ROOM).max(MIN_FRAME);
+        let room = (page_room(ui) - CAPTION_ROOM).max(MIN_FRAME);
         // The holder takes the whole room left, as it does with a picture in it.
         let size = holder(width, room - ui.spacing().item_spacing.y);
         let letters: &[char] = &['B'];
@@ -937,7 +974,7 @@ impl PicturesTab {
             ui.available_width()
         };
         // The pictures take the rest of the window's height, so the page shows them whole without scrolling.
-        let room = (ui.clip_rect().bottom() - ui.cursor().top() - CAPTION_ROOM).max(MIN_FRAME);
+        let room = (page_room(ui) - CAPTION_ROOM).max(MIN_FRAME);
         let mut picks: Vec<(char, Option<String>)> = Vec::new();
         if both {
             picks.push(('A', self.state.a.clone()));
@@ -1270,6 +1307,29 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn the_bar_counts_the_pictures_taken_out_of_all_of_them_from_the_first_one() {
+        let places: Vec<String> = ["goodsprings", "novac", "strip", "dam"]
+            .iter()
+            .map(|p| (*p).to_owned())
+            .collect();
+        let taken = |n: usize| places[..n].to_vec();
+        assert_eq!(run_progress(&places, &taken(0)), None, "starting the game");
+        assert_eq!(
+            run_progress(&places, &taken(1)),
+            Some((0.25, "Taking pictures: Novac (2 of 4)".to_owned()))
+        );
+        assert_eq!(
+            run_progress(&places, &taken(3)),
+            Some((0.75, "Taking pictures: Dam (4 of 4)".to_owned()))
+        );
+        let (fraction, step) = run_progress(&places, &taken(4)).unwrap();
+        assert!((fraction - 1.0).abs() < f32::EPSILON);
+        assert_eq!(step, "Taking pictures: Dam (4 of 4)");
+        // A picture that is not of a place of the run does not count.
+        assert_eq!(run_progress(&places, &["other".to_owned()]), None);
+    }
 
     #[test]
     fn a_place_id_reads_as_words() {

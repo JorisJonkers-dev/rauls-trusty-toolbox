@@ -1982,7 +1982,11 @@ impl App {
             let viewport = body.height();
             let out = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_viewport(ui, |ui, viewport| {
+                    // Where the page's room ends, measured from the viewport and not from the scrolled content, so a
+                    // page that fills the window never feeds its own height back into the scroll area.
+                    let bottom = ui.max_rect().top() + viewport.height() - side.y - CONTENT_BOTTOM;
+                    crate::layout::set_page_bottom(ui.ctx(), bottom);
                     let inner = ui.max_rect().shrink2(side);
                     let drawn = ui
                         .scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
