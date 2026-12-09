@@ -69,6 +69,8 @@ pub struct Jobs {
     cancels: HashMap<JobId, CancelHandle>,
     /// The running jobs [`Jobs::in_flight`] leaves out: see [`Jobs::quieten`].
     quiet: HashSet<JobId>,
+    /// The running jobs that start the game: a picture run, a benchmark and a stability test.
+    game_runs: HashMap<JobId, Action>,
     /// Cancels asked before the table knew the job: it learns of a job only when its first event is polled, so the
     /// Cancel is kept here and applied once the table has the job.
     early_cancels: HashSet<JobId>,
@@ -101,6 +103,12 @@ pub struct Jobs {
     pictures: Option<Arc<dyn raul_ui_service::pictures::PictureRunner>>,
     /// Raul's data folder, where the engine keeps the pictures; `None` is the person's own.
     data_folder: Option<std::path::PathBuf>,
+    /// The app-wide change events (ADR-0032): a job that changed the Instance publishes here when it ends.
+    bus: raul_ui_service::Bus,
+    /// Whether the Instance's folders are watched for changes made outside the app; only the real window does.
+    watching: bool,
+    /// The watch of the Instance the shell knows, while [`Jobs::watching`] is on.
+    watch: Option<raul_ui_service::watch::Watch>,
 }
 
 impl std::fmt::Debug for Jobs {
@@ -123,6 +131,7 @@ impl Jobs {
             next: 1,
             cancels: HashMap::new(),
             quiet: HashSet::new(),
+            game_runs: HashMap::new(),
             early_cancels: HashSet::new(),
             outputs: HashMap::new(),
             failures: HashMap::new(),
@@ -144,7 +153,54 @@ impl Jobs {
             bench: None,
             pictures: None,
             data_folder: None,
+            bus: raul_ui_service::Bus::new(),
+            watching: false,
+            watch: None,
         }
+    }
+
+    /// The channel of change events every job of this window publishes to (ADR-0032).
+    pub fn bus(&self) -> &raul_ui_service::Bus {
+        &self.bus
+    }
+
+    /// Jobs that also watch the Instance's folders for changes made outside the app, once
+    /// [`Jobs::watch_instance`] names one.
+    #[must_use]
+    pub fn watching(mut self) -> Jobs {
+        self.watching = true;
+        self
+    }
+
+    /// Watches `instance` (the one the shell knows) when [`Jobs::watching`] is on: another one replaces the watch, none
+    /// stops it.
+    pub fn watch_instance(&mut self, instance: Option<&str>) {
+        if !self.watching {
+            return;
+        }
+        let wanted = instance.map(std::path::Path::new);
+        if self
+            .watch
+            .as_ref()
+            .map(raul_ui_service::watch::Watch::instance)
+            == wanted
+        {
+            return;
+        }
+        self.watch = wanted.map(|folder| {
+            raul_ui_service::watch::Watch::start(
+                folder.to_path_buf(),
+                self.bus.clone(),
+                raul_ui_service::watch::EVERY,
+            )
+        });
+    }
+
+    /// Whether a watch runs, and on which Instance.
+    pub fn watched(&self) -> Option<&std::path::Path> {
+        self.watch
+            .as_ref()
+            .map(raul_ui_service::watch::Watch::instance)
     }
 
     /// Jobs that run in this process with the folders and switches of `context` instead of the person's own: every
@@ -228,7 +284,7 @@ impl Jobs {
         self.start_direct(Action::Scene, job, false)
     }
 
-    /// Starts the benchmark (`raul bench game` over the quick suite) as a job that runs in this process. Its result is
+    /// Starts the benchmark (`raul bench game` over the route suite) as a job that runs in this process. Its result is
     /// read with [`raul_ui_service::benchmark::parse_result`] from [`Jobs::output`]. It holds no Instance lock itself, so
     /// it is no writing job.
     ///
@@ -322,7 +378,7 @@ impl Jobs {
     /// command line is run by `raul`'s own entry point. No `raul` or nvmod process is started; the game, which the
     /// launcher starts, is the only program a job leaves running.
     pub fn real() -> Jobs {
-        let mut jobs = Jobs::new(Arc::new(raul_ui_service::InProcessExec::new()));
+        let mut jobs = Jobs::new(Arc::new(raul_ui_service::InProcessExec::new())).watching();
         // Only the program's own window reads the person's data folder; a test or an example reaches it only when it
         // names a folder with `with_data_folder`.
         jobs.data_folder = raul_core::data::folder();
@@ -332,6 +388,8 @@ impl Jobs {
     /// Asks `ctx` to repaint whenever a job reports.
     pub fn repaint_with(&mut self, ctx: &egui::Context) {
         self.repaint = Some(ctx.clone());
+        let ctx = ctx.clone();
+        self.bus.on_publish(move || ctx.request_repaint());
     }
 
     /// Starts `raul <action> <args> --json`, then `<then> --json` when `then` is given and the first went through.
@@ -386,11 +444,31 @@ impl Jobs {
         job: DirectJob,
         writes: bool,
     ) -> Result<JobId, JobError> {
+        self.start_direct_as(action, job, writes, Vec::new())
+    }
+
+    /// [`Jobs::start_direct`] of the job that does what the command line `action` `args` does: the words say what the
+    /// job changes when it ends (ADR-0032), as they do for a command line.
+    ///
+    /// # Errors
+    /// As [`Jobs::start_direct`].
+    pub fn start_direct_as(
+        &mut self,
+        action: Action,
+        job: DirectJob,
+        writes: bool,
+        args: Vec<String>,
+    ) -> Result<JobId, JobError> {
         let id = self.begin(writes)?;
+        if matches!(action, Action::Scene | Action::Bench | Action::Stability) {
+            self.game_runs.insert(id, action);
+        }
         let mut spec = JobSpec::new(id, action, Vec::new());
         if writes {
             spec = spec.writing();
         }
+        // Only for the change events: a typed job reads its own request, not these words.
+        spec.args = args;
         self.spawn(spec, move |spec, sink, cancel| {
             Ok(run_direct(spec, job, sink, cancel))
         });
@@ -426,7 +504,7 @@ impl Jobs {
     {
         let cancel = CancelHandle::new();
         self.cancels.insert(spec.id, cancel.clone());
-        let (tx, repaint) = (self.tx.clone(), self.repaint.clone());
+        let (tx, repaint, bus) = (self.tx.clone(), self.repaint.clone(), self.bus.clone());
         let writes = spec.writes;
         std::thread::spawn(move || {
             let wake = || {
@@ -439,6 +517,7 @@ impl Jobs {
                 work(
                     &spec,
                     &mut |event| {
+                        bus.publish_all(raul_ui_service::bus::changes_of_event(&spec, &event));
                         // A stream cannot make a read a writer: only the command's own flag does.
                         let _ = tx.send(Report::Event(event.of_command(writes)));
                         wake();
@@ -453,6 +532,9 @@ impl Jobs {
                     "The state is not known; run the Doctor",
                 )))
             });
+            // What the job changed is published before its end is reported, so a page that reads again on that end
+            // can skip it (`Subscription::catch_up`). A job that failed may have changed part of what it set out to.
+            bus.publish_all(raul_ui_service::bus::changes_of(&spec));
             let _ = tx.send(Report::Done(spec.id, result));
             wake();
         });
@@ -486,6 +568,7 @@ impl Jobs {
                 Report::Done(id, result) => {
                     self.cancels.remove(&id);
                     self.quiet.remove(&id);
+                    self.game_runs.remove(&id);
                     self.early_cancels.remove(&id);
                     if self.writer == Some(id) {
                         self.writer = None;
@@ -523,6 +606,12 @@ impl Jobs {
             .keys()
             .filter(|id| !self.quiet.contains(id))
             .count()
+    }
+
+    /// The kind of a running job that starts the game (pictures, benchmark, stability test), if one runs: only these
+    /// conflict with another run of the game, and any other job in flight is no reason to wait.
+    pub fn game_run(&self) -> Option<Action> {
+        self.game_runs.values().min().copied()
     }
 
     /// Leaves the running job `id` out of [`Jobs::in_flight`]: a follow-up that its page shows itself, so the status
@@ -636,6 +725,52 @@ mod tests {
                 stderr: String::new(),
             })
         }
+    }
+
+    #[test]
+    fn an_install_publishes_its_changes_before_its_end_is_reported() {
+        use raul_ui_service::bus::{Subscription, Topic, Topics};
+        let mut jobs = Jobs::new(Arc::new(Answering::default()));
+        let mut sub = Subscription::new(&[Topic::Mods, Topic::Plugins, Topic::Archives]);
+        sub.catch_up(jobs.bus());
+        let read = jobs
+            .start(Action::Mods, vec!["list".into()], false)
+            .unwrap();
+        let install = jobs
+            .start(
+                Action::InstallMod,
+                ["/d/A.7z", "--instance", "/i", "--profile", "P"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                true,
+            )
+            .unwrap();
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert!(jobs.is_over(read) && jobs.is_over(install));
+        assert_eq!(
+            sub.poll(jobs.bus(), "P", 0.0, true),
+            Some(Topics::of(&[Topic::Mods, Topic::Plugins])),
+            "the read published nothing, the install its Mods and Plugins"
+        );
+        assert_eq!(
+            sub.poll(jobs.bus(), "Other", 10.0, true),
+            None,
+            "nothing more"
+        );
+    }
+
+    #[test]
+    fn a_window_that_watches_follows_the_instance_the_shell_knows() {
+        let mut quiet = Jobs::new(Arc::new(Answering::default()));
+        quiet.watch_instance(Some("/i"));
+        assert_eq!(quiet.watched(), None, "a test window watches nothing");
+        let mut jobs = Jobs::new(Arc::new(Answering::default())).watching();
+        jobs.watch_instance(Some("/i"));
+        assert_eq!(jobs.watched(), Some(std::path::Path::new("/i")));
+        jobs.watch_instance(Some("/j"));
+        assert_eq!(jobs.watched(), Some(std::path::Path::new("/j")));
+        jobs.watch_instance(None);
+        assert_eq!(jobs.watched(), None);
     }
 
     #[test]

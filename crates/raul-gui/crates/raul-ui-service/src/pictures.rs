@@ -132,8 +132,111 @@ impl Unfinished {
         }
         if matches!(ended, Ok(PicturesEnd::Done { .. })) || !self.out.exists() {
             let _ = std::fs::remove_file(&self.mark);
+        } else if let Err(why) = ended {
+            // A failed round keeps every picture it took: the run is listed, with the place that failed and why.
+            if any_picture(&self.out) {
+                record_failure(&self.out, why);
+                let _ = std::fs::remove_file(&self.mark);
+            }
         }
     }
+}
+
+/// Whether any variant of the run folder `out` has a picture.
+fn any_picture(out: &Path) -> bool {
+    std::fs::read_dir(out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|variant| !png_places(&variant.path().join("pictures")).is_empty())
+}
+
+/// The places the pictures are taken of, in the order the engine visits them: the names in the built-in place file.
+pub fn picture_places() -> Vec<String> {
+    raul_cli::scene::BUILT_IN_PLACES
+        .iter()
+        .find(|(name, _)| *name == raul_cli::scene::PICTURE_PLACES)
+        .map_or_else(Vec::new, |(_, text)| place_names(text))
+}
+
+/// The `name = "..."` of each `[[place]]` of a place file's text.
+fn place_names(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("name = \""))
+        .filter_map(|l| l.split('"').next())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The places of the run writing to `out` that have a picture so far, sorted: the pictures show how far a run has got.
+pub fn taken_places(out: &Path) -> Vec<String> {
+    let mut all: Vec<String> = std::fs::read_dir(out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flat_map(|variant| png_places(&variant.path().join("pictures")))
+        .collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// The names of the PNGs in `folder`, unsorted.
+fn png_places(folder: &Path) -> Vec<String> {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+        .filter_map(|e| {
+            e.path()
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
+/// The file in a run folder that says why the round failed and which place it failed at.
+const FAILED_FILE: &str = "failed.json";
+
+/// The log the engine wrote for the run `out`: the first variant folder that has a `run.log`.
+pub fn run_log(out: &Path) -> Option<PathBuf> {
+    let mut variants: Vec<PathBuf> = std::fs::read_dir(out)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    variants.sort();
+    variants
+        .into_iter()
+        .map(|v| v.join("run.log"))
+        .find(|log| log.is_file())
+}
+
+/// The place a failed round stopped at and what the engine said, from the last `error:` line of the run's log
+/// ("error: scene: place novac was not reached within 120 s (...)").
+pub fn failed_place(log_text: &str) -> Option<(String, String)> {
+    let line = log_text
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix("error: "))?;
+    let rest = line.strip_prefix("scene: place ")?;
+    let (place, why) = rest.split_once(' ')?;
+    Some((place.trim_end_matches(':').to_owned(), why.to_owned()))
+}
+
+/// Writes what is known of a failed round beside its pictures, so the sets that list them can mark the place.
+fn record_failure(out: &Path, why: &str) {
+    let text = run_log(out)
+        .and_then(|log| std::fs::read_to_string(log).ok())
+        .unwrap_or_default();
+    let failed: Vec<serde_json::Value> = failed_place(&text)
+        .map(|(place, why)| serde_json::json!({ "place": place, "why": why }))
+        .into_iter()
+        .collect();
+    let doc = serde_json::json!({ "reason": why, "failed": failed });
+    let _ = std::fs::write(out.join(FAILED_FILE), doc.to_string());
 }
 
 /// The `raul-events` lines of the run, and its exit code and the reason when it did not end well.
@@ -207,6 +310,10 @@ pub struct PictureSet {
     pub folder: PathBuf,
     /// The places that have a picture, by name, sorted.
     pub places: Vec<String>,
+    /// The places the round failed at, with the reason, when the round did not end well.
+    pub failed: Vec<(String, String)>,
+    /// The log the engine wrote for the run, when it kept one.
+    pub log: Option<PathBuf>,
 }
 
 impl PictureSet {
@@ -285,6 +392,25 @@ fn stamp_secs(name: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + hour * 3600 + minute * 60 + second).ok()
 }
 
+/// The places a round failed at, from the record beside its pictures.
+fn failed_of(run: &Path) -> Vec<(String, String)> {
+    let Ok(text) = std::fs::read_to_string(run.join(FAILED_FILE)) else {
+        return Vec::new();
+    };
+    let doc: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    doc["failed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            Some((
+                f["place"].as_str()?.to_owned(),
+                f["why"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
 /// The most sets listed; the newest are kept.
 pub const SETS_MAX: usize = 200;
 
@@ -312,17 +438,7 @@ pub fn list_sets(scene: &Path) -> Vec<PictureSet> {
         };
         for variant in variants.flatten().filter(|e| e.path().is_dir()) {
             let folder = variant.path().join("pictures");
-            let mut places: Vec<String> = std::fs::read_dir(&folder)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
-                .filter_map(|e| {
-                    e.path()
-                        .file_stem()
-                        .map(|s| s.to_string_lossy().into_owned())
-                })
-                .collect();
+            let mut places = png_places(&folder);
             if places.is_empty() {
                 continue;
             }
@@ -334,6 +450,8 @@ pub fn list_sets(scene: &Path) -> Vec<PictureSet> {
                 variant: variant_name,
                 folder,
                 places,
+                failed: failed_of(&run.path()),
+                log: Some(variant.path().join("run.log")).filter(|l| l.is_file()),
             });
         }
     }
@@ -484,8 +602,94 @@ mod tests {
         );
         assert_eq!(
             sets_around(Err("a place would not load".to_owned())),
-            (0, 0, true),
-            "a failed run keeps its files and is no set"
+            (0, 1, true),
+            "a failed run keeps the pictures it took, as a set"
+        );
+    }
+
+    struct Fails;
+    impl PictureRunner for Fails {
+        fn take(
+            &self,
+            request: &PicturesRequest,
+            _stop: &(dyn Fn() -> bool + Sync),
+        ) -> Result<PicturesEnd, String> {
+            png(&request.out.join("profile/pictures"), "goodsprings");
+            std::fs::write(
+                    request.out.join("profile/run.log"),
+                    "hitch: 30 ms\nerror: scene: place novac was not reached within 120 s (screen Menu, top menu 0x0)\n",
+                )
+                .unwrap();
+            Err("profile: the engine ended with status 70 after 311 s".to_owned())
+        }
+    }
+
+    struct Nothing;
+    impl PictureRunner for Nothing {
+        fn take(
+            &self,
+            request: &PicturesRequest,
+            _stop: &(dyn Fn() -> bool + Sync),
+        ) -> Result<PicturesEnd, String> {
+            std::fs::create_dir_all(request.out.join("profile")).unwrap();
+            Err("no game".to_owned())
+        }
+    }
+
+    #[test]
+    fn the_places_of_a_run_are_the_built_in_ones_and_the_pictures_show_how_far_it_got() {
+        assert_eq!(
+            picture_places(),
+            [
+                "goodsprings",
+                "novac",
+                "strip-skyline-from-south",
+                "hoover-dam-from-the-south"
+            ]
+        );
+        let dir = nvmod_testkit::TempDir::new("pictures-progress");
+        assert!(taken_places(&dir.path().join("none")).is_empty());
+        png(&dir.path().join("profile/pictures"), "novac");
+        png(&dir.path().join("profile/pictures"), "goodsprings");
+        assert_eq!(taken_places(dir.path()), ["goodsprings", "novac"]);
+    }
+
+    #[test]
+    fn a_failed_round_keeps_its_pictures_and_marks_the_place_it_failed_at() {
+        let dir = nvmod_testkit::TempDir::new("pictures-failed-round");
+        let out = dir.path().join("2026-12-08T222113Z");
+        let request = PicturesRequest {
+            out: out.clone(),
+            ..PicturesRequest::default()
+        };
+        let (code, why) = run(&Fails, &request, &|| false, &mut |_| {});
+        assert_eq!(code, 4);
+        assert!(why.unwrap().contains("status 70"));
+        let sets = list_sets(dir.path());
+        assert_eq!(sets.len(), 1, "the picture that was taken is kept");
+        assert_eq!(sets[0].places, ["goodsprings"]);
+        assert_eq!(sets[0].failed.len(), 1);
+        assert_eq!(sets[0].failed[0].0, "novac");
+        assert!(
+            sets[0].failed[0]
+                .1
+                .starts_with("was not reached within 120 s")
+        );
+        assert_eq!(sets[0].log, Some(out.join("profile/run.log")));
+        assert_eq!(run_log(&out), sets[0].log);
+        // A failed round with no picture is no set, and has no failure record.
+        let none = dir.path().join("2026-12-08T230000Z");
+        let request = PicturesRequest {
+            out: none.clone(),
+            ..PicturesRequest::default()
+        };
+        run(&Nothing, &request, &|| false, &mut |_| {});
+        assert_eq!(list_sets(dir.path()).len(), 1);
+        assert!(!none.join(FAILED_FILE).exists());
+        assert_eq!(failed_place("no error here"), None);
+        assert_eq!(
+            failed_place("error: scene: place a: no world"),
+            Some(("a".to_owned(), "no world".to_owned()))
         );
     }
 

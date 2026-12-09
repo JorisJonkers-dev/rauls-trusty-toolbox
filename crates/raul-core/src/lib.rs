@@ -4,6 +4,7 @@
 #[cfg(test)]
 use raul_testkit as _;
 
+pub mod build_info;
 pub mod capabilities;
 pub mod checks;
 pub mod config;
@@ -19,6 +20,7 @@ pub mod game_settings;
 pub mod history;
 pub mod instance_lock;
 pub mod journal;
+pub mod netfail;
 pub mod nexus;
 pub mod pinned;
 pub mod playtime;

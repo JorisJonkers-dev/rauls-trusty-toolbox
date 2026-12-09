@@ -118,3 +118,39 @@ fn an_error_card_keeps_copy_details_named_and_puts_the_details_on_the_clipboard(
     }
     assert!(copied, "Copy details puts the details on the clipboard");
 }
+
+#[test]
+fn an_error_card_offers_the_failure_log_once_there_is_one_and_opens_it() {
+    let dir = std::env::temp_dir().join(format!("raul-blocks-log-{}", std::process::id()));
+    let log = raul_ui_service::failure_log::path_in(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    raul_ui_service::failure_log::set_path(Some(log.clone()));
+    let t = theme::DARK;
+    let mut h = harness(move |ui| blocks::error_card(ui, &t, "Doing", "It failed", "", "raw"));
+    assert!(
+        h.query_by_label(raul_gui::catalogue::OPEN_LOG).is_none(),
+        "no log, no button"
+    );
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    std::fs::write(&log, "entry").unwrap();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, raul_gui::catalogue::OPEN_LOG)
+        .click();
+    let mut opened = None;
+    for _ in 0..8 {
+        h.step();
+        opened = opened.or_else(|| {
+            h.output()
+                .platform_output
+                .commands
+                .iter()
+                .find_map(|c| match c {
+                    egui::output::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                    _ => None,
+                })
+        });
+    }
+    assert_eq!(opened, Some(format!("file://{}", log.display())));
+    raul_ui_service::failure_log::set_path(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}

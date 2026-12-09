@@ -471,7 +471,7 @@ fn errors_carry_a_code_and_copy_text_without_a_command_line() {
     fs::write(&file, r#"{"schema_version": 9}"#).unwrap();
     let e = Journal::open(&s.instance()).unwrap_err();
     let text = e.copy_text();
-    assert!(text.starts_with(&format!("raul {}\n", env!("CARGO_PKG_VERSION"))));
+    assert!(text.starts_with(&format!("raul {}\n", raul_core::build_info::label())));
     assert!(text.contains("error: newer_schema"));
     assert!(!text.contains("nvmod ") && !text.contains("--"));
     for (kind, code) in [
