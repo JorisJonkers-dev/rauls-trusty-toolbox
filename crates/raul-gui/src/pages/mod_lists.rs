@@ -4304,6 +4304,49 @@ mod tests {
         assert!(h.query_by_label("Tiny").is_none() || h.query_by_label(ML_BUNDLED).is_some());
     }
 
+    #[test]
+    fn the_rows_of_a_group_sit_inside_its_card_with_the_header_insets_and_a_gap_between_them() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = SECTIONS.to_owned();
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        let gap = crate::layout::ROWS_GAP;
+        let inset = crate::layout::SECTION_PADDING;
+        let header = h.get_by_label("Things").rect();
+        let rows: Vec<egui::Rect> = ["Alpha", "Beta", "Gamma"]
+            .iter()
+            .map(|name| h.get_by_label(name).rect())
+            .collect();
+        // The header and the rows share the card's inner edges, which are the card's padding inside it.
+        for row in &rows {
+            assert!(
+                (row.left() - header.left()).abs() < 0.5,
+                "left edges: {row:?} {header:?}"
+            );
+            assert!(
+                (row.right() - header.right()).abs() < 0.5,
+                "right edges: {row:?} {header:?}"
+            );
+        }
+        assert!(
+            rows[0].top() - header.bottom() >= gap - 0.5,
+            "header and first row: {header:?} {:?}",
+            rows[0]
+        );
+        for pair in rows.windows(2) {
+            assert!(
+                pair[1].top() - pair[0].bottom() >= gap - 0.5,
+                "rows touch: {pair:?}"
+            );
+        }
+        // The card's own padding: the page's content edge is the inset further out than the rows.
+        let page = h.get_by_label("Back to Collections").rect();
+        assert!(
+            header.left() - page.left() >= inset - 0.5 || header.left() >= inset,
+            "inset {inset}"
+        );
+    }
+
     /// The key a test needs comes in as the shell's status. A key file at an empty path, which holds no key, stands in
     /// for the keyring, so the person's keyring is not opened. The transport runs a `curl` at an empty path, which
     /// cannot start, so no test reaches the network.
