@@ -390,10 +390,7 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
     );
     let mut h = f.app(f.exec());
     until(&mut h, "the empty state", |h| {
-        has(
-            h,
-            "No mods in Default yet. Install the first one from the top of the page.",
-        )
+        has(h, "No mods in Default yet. Install the first one from the top of the page.")
     });
     // The page has one Install action (the header's) and its count says what it counts.
     assert_eq!(
