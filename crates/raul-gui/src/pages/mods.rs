@@ -1995,7 +1995,7 @@ impl Mods {
     }
 
     /// The empty profile: what it has, what the engine carries, and the way to its first Mod.
-    fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+    fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, _instance: &str) {
         let profile = self.state.profile.clone().unwrap_or_default();
         // One line of text, above the groups: the page's one Install action is the header's.
         ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).color(t.muted.color()));

@@ -248,7 +248,7 @@ pub fn section_header_icon(
     let (_, rect) = ui.allocate_space(egui::vec2(width, sizes::SECTION_MIN_HEIGHT));
     let response = ui.interact(
         rect,
-        egui::Id::new((ui.id(), "section-header", title)),
+        ui.make_persistent_id(("section-header", title)),
         if foldable {
             egui::Sense::click()
         } else {
@@ -3038,7 +3038,10 @@ mod tests {
             1,
             "no failed or skipped, no such segments"
         );
-        assert!(segment_rects(track, &raul_ui_model::progress::Counts::default()).is_empty());
+        assert_eq!(
+            segment_rects(track, &raul_ui_model::progress::Counts::default()).len(),
+            0
+        );
     }
 
     #[test]
@@ -3276,8 +3279,7 @@ mod tests {
                 });
             });
         h.run();
-        let found = *seen.lock().unwrap();
-        found
+        *seen.lock().unwrap()
     }
 
     #[test]

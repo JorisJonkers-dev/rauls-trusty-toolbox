@@ -1458,15 +1458,15 @@ impl ModLists {
             .and_then(|out| model::parse_fill(&out.stdout));
         if let (Fetch::Running { job, .. }, Some(outcome)) = (&was, &ended) {
             let view = cx.jobs.table().get(*job);
-            let there: Vec<String> = view.map(|j| j.there.clone()).unwrap_or_default();
-            let mut downloaded: Vec<String> = view.map(|j| j.landed.clone()).unwrap_or_default();
+            let there: Vec<String> = view.map_or_else(Vec::new, |j| j.there.clone());
+            let mut downloaded: Vec<String> = view.map_or_else(Vec::new, |j| j.landed.clone());
             downloaded.retain(|n| !there.contains(n));
             let mut failed: Vec<(String, String)> = outcome.failed.clone();
             if failed.is_empty() {
-                failed = view.map(|j| j.failures.clone()).unwrap_or_default();
+                failed = view.map_or_else(Vec::new, |j| j.failures.clone());
             }
             let mut by_hand = outcome.by_hand.clone();
-            for (who, why) in view.map(|j| j.unresolved.clone()).unwrap_or_default() {
+            for (who, why) in view.map_or_else(Vec::new, |j| j.unresolved.clone()) {
                 if !by_hand.iter().any(|(n, _)| *n == who) {
                     by_hand.push((who, why));
                 }
@@ -3445,7 +3445,7 @@ impl ModLists {
         ui: &mut egui::Ui,
         cx: &mut PageCx<'_>,
         t: &Tokens,
-        counts: &Counts,
+        _counts: &Counts,
     ) {
         let running = matches!(self.download, Fetch::Running { .. });
         // The slot takes space only while a run goes, from the click to the end: what the run came to is the card
@@ -3646,7 +3646,7 @@ impl ModLists {
                 .jobs
                 .table()
                 .get(*job)
-                .and_then(|j| j.progress_fraction());
+                .and_then(raul_ui_model::job::JobView::progress_fraction);
             return RowFetch::Running(fraction);
         }
         if self.one_queue.iter().any(|(_, m)| *m == row.item.id) {
@@ -4208,16 +4208,14 @@ fn plan_row(
         )
         .clicked(),
         RowFetch::Blocked => {
-            trailing
-                .add_enabled_ui(false, |ui| {
-                    widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Secondary,
-                        Some(Icon::Dl),
-                        ML_DOWNLOAD_ROW,
-                    );
-                })
-                .inner;
+            trailing.add_enabled_ui(false, |ui| {
+                widgets::small_button_icon(
+                    ui,
+                    ButtonKind::Secondary,
+                    Some(Icon::Dl),
+                    ML_DOWNLOAD_ROW,
+                );
+            });
             false
         }
         _ => false,
@@ -5129,6 +5127,7 @@ mod tests {
     }
 
     impl Exec for Canned {
+        #[allow(clippy::too_many_lines)]
         fn run(&self, args: &[String]) -> Result<Output, String> {
             self.calls.lock().unwrap().push(args.join(" "));
             let hold = self.hold.lock().unwrap().clone();
@@ -5760,7 +5759,7 @@ mod tests {
     fn a_collection_lists_header_sits_a_rows_gap_above_its_first_row_and_its_placeholder() {
         let exec = Arc::new(Canned::new(ok("{}")));
         *exec.show.lock().unwrap() = SECTIONS.to_owned();
-        let mut h = harness(&exec);
+        let h = harness(&exec);
         let gap = crate::layout::ROWS_GAP;
         let bundled = h.get_by_label(ML_BUNDLED).rect();
         let first = h.get_by_label_contains("Tiny").rect();

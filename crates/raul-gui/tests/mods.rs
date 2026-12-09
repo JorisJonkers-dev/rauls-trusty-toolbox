@@ -561,7 +561,7 @@ fn enabling_a_collection_shows_its_groups_on_the_installed_page_in_its_order_and
     std::fs::write(&list, COLLECTION).unwrap();
     let inst = f.s("storage/instance");
     f.raul(&["modlist", "enable", &list, "--instance", &inst]);
-    let mut h = f.app();
+    let h = f.app();
     let essential = h
         .get_by_role_and_label(egui::Role::Switch, "All Mods in Essential mods")
         .rect();
@@ -575,7 +575,7 @@ fn enabling_a_collection_shows_its_groups_on_the_installed_page_in_its_order_and
     assert!(h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some());
 
     f.raul(&["modlist", "enable", &list, "--off", "--instance", &inst]);
-    let mut h = f.app();
+    let h = f.app();
     assert!(
         h.query_by_role_and_label(egui::Role::Switch, "All Mods in Essential mods")
             .is_some()
