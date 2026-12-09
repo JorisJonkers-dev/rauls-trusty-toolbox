@@ -45,9 +45,14 @@ game = "fnv"
 target = "vanilla"
 plugins = "loot"
 
+[[groups]]
+id = "looks"
+title = "Looks"
+
 [[mods]]
 id = "chooser"
 name = "Chooser"
+group = "looks"
 source = {{ type = "nexus", game = "newvegas", mod = 100, file = 7, file_name = "Chooser.zip" }}
 
 [mods.fomod]
@@ -271,6 +276,20 @@ fn ask_leaves_every_fomod_for_the_person_and_only_with_answers_installs_one_as_c
     assert_eq!(step(&doc, "chooser")["choices"], "custom");
     let style = std::fs::read_to_string(f.path("instance/mods/Chooser/style.txt")).unwrap();
     assert_eq!(style, "plain");
+    // Installed through the person's own answers, the Mod still goes into its group on the Installed page.
+    let modlist = std::fs::read_to_string(f.path("instance/profiles/Default/modlist.txt"))
+        .unwrap_or_default();
+    let lines: Vec<&str> = modlist.lines().map(str::trim).collect();
+    let at = |name: &str| lines.iter().position(|l| *l == name);
+    let (mod_at, sep_at) = (
+        at("+Chooser"),
+        at("-Looks_separator").or(at("+Looks_separator")),
+    );
+    assert!(
+        matches!((mod_at, sep_at), (Some(m), Some(g)) if m < g
+            && !lines[m + 1..g].iter().any(|l| l.ends_with("_separator"))),
+        "Chooser sits right above the Looks separator:\n{modlist}"
+    );
     let plan = f.ok(&[
         "modlist",
         "plan",
