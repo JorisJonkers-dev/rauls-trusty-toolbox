@@ -1245,14 +1245,11 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
             .y;
         let (row, _) = ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::hover());
         let mut put = |layout: egui::Layout, text: String, font: egui::FontId| {
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(row).layout(layout),
-                |ui| {
-                    ui.add(egui::Label::new(
-                        egui::RichText::new(text).font(font).color(muted),
-                    ));
-                },
-            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(layout), |ui| {
+                ui.add(egui::Label::new(
+                    egui::RichText::new(text).font(font).color(muted),
+                ));
+            });
         };
         put(
             egui::Layout::left_to_right(egui::Align::Center),

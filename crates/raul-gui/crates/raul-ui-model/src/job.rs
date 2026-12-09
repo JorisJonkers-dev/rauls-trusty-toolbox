@@ -370,7 +370,7 @@ pub fn final_record(
 pub const TALLY_PREFIX: &str = "tally:";
 
 /// How far a download of files has come.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Tally {
     /// Fetched and checked in this run.
     pub done: u64,
@@ -389,9 +389,18 @@ pub const LANDED_PREFIX: &str = "landed: ";
 
 fn push_log(job: &mut JobView, line: String) {
     if let Some(rest) = line.strip_prefix(TALLY_PREFIX) {
-        let n: Vec<u64> = rest.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+        let n: Vec<u64> = rest
+            .split_whitespace()
+            .filter_map(|t| t.parse().ok())
+            .collect();
         if let [done, skipped, failed, by_hand, total] = n[..] {
-            job.tally = Some(Tally { done, skipped, failed, by_hand, total });
+            job.tally = Some(Tally {
+                done,
+                skipped,
+                failed,
+                by_hand,
+                total,
+            });
         }
         // A tally is a count, not a line to read: it does not fill the log.
         return;

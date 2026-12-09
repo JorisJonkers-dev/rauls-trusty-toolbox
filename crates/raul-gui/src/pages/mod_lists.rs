@@ -2943,7 +2943,14 @@ impl ModLists {
         let Some(instance) = cx.shell.instance.clone() else {
             return;
         };
-        let command = mods::switch_many_command(&instance, names, on);
+        // With a list open, the list switches its own Mods and puts them in its groups on the Installed page.
+        let command = match self.state.open.as_deref() {
+            Some(list) => {
+                let profile = Self::profile(cx);
+                model::enable_command(list, &instance, profile.as_deref(), on)
+            }
+            None => mods::switch_many_command(&instance, names, on),
+        };
         self.run_read(cx, Job::Switch, &command);
     }
 
@@ -7060,7 +7067,10 @@ mod tests {
             h.query_by_label("To download 0").is_some(),
             "the To download chip fell by two while the run went"
         );
-        assert!(h.query_by_label(ML_CANCEL).is_some(), "the run is still going");
+        assert!(
+            h.query_by_label(ML_CANCEL).is_some(),
+            "the run is still going"
+        );
         gate.release();
         settle(&mut h);
     }
