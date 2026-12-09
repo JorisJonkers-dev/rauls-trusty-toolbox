@@ -1155,7 +1155,11 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
         "the first run is not stacked under the second: {text}"
     );
     assert!(
-        !text.contains("started\n    "),
+        text.contains("started\n    Extended test, 80 places"),
+        "the start says which test the run is: {text}"
+    );
+    assert!(
+        !text.contains("\n    \n"),
         "a line that has no detail has no empty detail: {text}"
     );
     h.get_by_label(LOG_RUN).click();

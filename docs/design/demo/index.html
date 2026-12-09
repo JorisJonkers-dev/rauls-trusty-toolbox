@@ -775,7 +775,7 @@ function fresh() {
 let S = null;
 
 /* transient UI state */
-const U = { logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { mlBundled: true, mlNexus: true, mlMine: true, builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { stabSuite: 'ext', logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { mlBundled: true, mlNexus: true, mlMine: true, builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];
@@ -1399,6 +1399,8 @@ function modDetail(p, m) {
 const picPlaces = p => { const all = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)); if (U.picWorld === 'cw' && !ttwActive(p)) U.picWorld = 'nv'; const q = (U.picQ || '').trim().toLowerCase(); const w = x => x[2] === 'Capital Wasteland' ? 'cw' : 'nv'; return all.filter(x => q ? (x[1].toLowerCase().includes(q) || x[2].toLowerCase().includes(q)) : w(x) === U.picWorld); };
 const picPick = which => { const p = P(), vcur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], vprev = p.versions.filter(v => v.t < vcur.t).sort((a, b) => b.t - a.t)[0] || vcur; const s = U['pic' + which], pr = s && prof(s.pid), v = pr && pr.versions.find(x => x.id === s.vid); return pr && v ? { pr, v } : { pr: p, v: which === 'A' ? vcur : vprev }; };
 /* The benchmark, stability and picture cards, one page each */
+/* The two stability tests: Rapid loads the 10 places most likely to crash, Extended all of them (80 of the Mojave Wasteland, 122 with Tale of Two Wastelands). Only an Extended pass makes a setup tested. */
+const STAB_SUITES = { rapid: { name: 'Rapid', places: 10, mins: 2, note: 'Loads the 10 places most likely to crash, a short look at each · about 2 min' }, ext: { name: 'Extended', places: 80, mins: 14, note: 'Loads all 80 places, a short look at each · about 14 min' } };
 function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
   const noMod = !p.mods.some(m => m.on), noModWhy = 'No mod is on, so there is nothing to test.';
@@ -1414,11 +1416,12 @@ function testParts(p) {
     </div>`;
   /* stability */
   const lastS = p.stab[p.stab.length - 1], stn = stableNow(p);
-  const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * 40)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${jbar(js, 'Step ' + (js.p < .55 ? 1 : js.p < .9 ? 2 : 3) + ' of 3')}</div>` : '';
-  const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
+  const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * STAB_SUITES[js.suite || 'ext'].places)} of ${STAB_SUITES[js.suite || 'ext'].places}` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${jbar(js, 'Step ' + (js.p < .55 ? 1 : js.p < .9 ? 2 : 3) + ' of 3')}</div>` : '';
+  const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${STAB_SUITES[lastS.suite || 'ext'].name} · ${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
   /* One short line with the estimate, the status chip, Run (or Cancel with the progress), the last result. Known stable versions are on the Versions page. */
   const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`, stableChip(p))}
-    <div class="cca"><span class="note">Loads 40 places, a short look at each · about 7 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
+    ${js ? '' : `<div class="cca"><span class="note">${STAB_SUITES[U.stabSuite].note}</span>${seg(Object.entries(STAB_SUITES).map(([k, v]) => [k, `${v.name} · ${v.mins} min`]), U.stabSuite, 'stabSuite', 'Stability test')}</div>`}
+    <div class="cca"><span class="note">${js ? 'Running the ' + STAB_SUITES[js.suite || 'ext'].name + ' test' : 'A setup counts as tested after an Extended pass; Rapid keeps its own result.'}</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn(`Run ${STAB_SUITES[U.stabSuite].name.toLowerCase()} test`, { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
     ${sRun || (sRes ? `<div class="rows">${sRes}</div>` : '')}</div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
@@ -1443,12 +1446,12 @@ function testParts(p) {
   return { bench, stab, pics, log: logH };
 }
 /* The log shows one run: this one, or an older one picked here (the last 10 runs, or 30 days, whichever is more, are kept). */
-function testRuns() { return ['Today 14:02 · this run · 7 min', 'Yesterday 21:30 · Passed · 7 min', '5 Dec 09:12 · Crashed · 4 min', '2 Dec 18:40 · Cancelled · 35 s']; }
+function testRuns() { return ['Today 14:02 · Extended · this run · 14 min', 'Yesterday 21:30 · Rapid · Passed · 2 min', 'Yesterday 21:10 · Extended · Passed · 14 min', '5 Dec 09:12 · Extended · Crashed · 4 min', '2 Dec 18:40 · Extended · Cancelled · 35 s']; }
 function testLog(p) {
   const L = []; const lastS = p.stab[p.stab.length - 1];
   const has = id => p.mods.some(m => m.id === id && m.on);
   /* Each line carries the time it was written, as local time of day (the run began at 14:02:00), oldest first. */
-  L.push({ k: 'info', tm: '14:02:00', t: 'Stability test started', d: '' });
+  L.push({ k: 'info', tm: '14:02:00', t: 'Extended stability test started', d: '' });
   L.push({ k: 'info', tm: '14:02:10', t: 'Goodsprings · loaded in 1.8 s · 0 hitches · ok', d: '' });
   L.push({ k: 'info', tm: '14:02:22', t: 'Primm · loaded in 2.2 s · 0 hitches · ok', d: '' });
   if (has('wfo')) L.push({ k: 'warn', tm: '14:03:12', t: 'Primm: Missing texture in WFO.esp', d: 'A shrub near Primm uses a texture the mod does not ship. It draws grey; nothing breaks.' });
@@ -3246,11 +3249,14 @@ A.cancelJob = a => { delete J[a]; render(); };
 A.jobCancel = a => { cancelJob(a); };
 
 /* tests */
+A.stabSuite = a => { U.stabSuite = a === 'rapid' ? 'rapid' : 'ext'; render(); };
 A.stabGo = a => {
+  /* The button on the page runs the chosen test; the Home banner, the palette and a recommendation run the Extended one, the test that counts. */
   const p = P(); if (U.page !== 'stab') nav('stab'); if (J['stab:' + p.id]) return render();
+  const suite = a === 'tab' ? U.stabSuite : 'ext', rapid = suite === 'rapid', cells = STAB_SUITES[suite].places;
   const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
-  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 7 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
-    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 4, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
+  job('stab:' + pid, rapid ? 3000 : 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, suite, cells, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: STAB_SUITES[suite].mins }); if (!rapid && !pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast(rapid ? 'Rapid test passed. The setup still needs an Extended test to count as tested' : 'Stability test passed. This setup is now Tested stable'); commit(); },
+    { label: STAB_SUITES[suite].name + ' stability test', suite, failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, suite, cells: Math.round(cells * 0.55), crashes: 1, hitches: 3, mins: 4, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
   const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur, setNow = bsRun(p);
