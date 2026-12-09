@@ -340,6 +340,38 @@ fn both_tests_are_offered_with_their_estimated_time_and_extended_is_the_one_chos
 }
 
 #[test]
+fn the_page_has_one_chip_and_one_title_and_the_choice_sits_in_the_middle_of_the_card() {
+    let f = Fixture::new();
+    let (h, _) = f.app(Script::Pass);
+    assert_eq!(
+        h.query_all_by_label(Chip::NotTested.label()).count(),
+        1,
+        "one chip, the page header's"
+    );
+    assert_eq!(
+        h.query_all_by_label("Stability test").count(),
+        0,
+        "the card has no title of its own"
+    );
+    assert_eq!(
+        h.query_all_by_label(msg::PAGE_STABILITY).count(),
+        2,
+        "the title of the page: the sidebar and the header"
+    );
+    // The card's content spans from the note at its left to Run at its right; the choice is centred on that.
+    let note = h.get_by_label_contains("Loads 80 places").rect();
+    let run = h.get_all_by_label(RUN_STABILITY).last().unwrap().rect();
+    let rapid = h.get_by_label(&Suite::Rapid.choice_label(false)).rect();
+    let extended = h.get_by_label(&Suite::Extended.choice_label(false)).rect();
+    let card_centre = f32::midpoint(note.min.x, run.max.x);
+    let choice_centre = f32::midpoint(rapid.min.x, extended.max.x);
+    assert!(
+        (card_centre - choice_centre).abs() <= 2.0,
+        "the choice is centred: card {card_centre}, choice {choice_centre}"
+    );
+}
+
+#[test]
 fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
     let f = Fixture::new();
     let (mut h, sweep) = f.app(Script::Pass);
@@ -617,6 +649,7 @@ impl BenchRunner for Bench {
     fn bench(&self, _stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = self.fps.lock().unwrap().remove(0);
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: avg,
             low1_fps: avg * 0.6,
