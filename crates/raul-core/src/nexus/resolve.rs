@@ -61,6 +61,15 @@ fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
+/// A file name without its archive extension.
+fn stem(name: &str) -> &str {
+    let name = name.trim();
+    match name.rsplit_once('.') {
+        Some((s, ext)) if (1..=5).contains(&ext.len()) => s,
+        _ => name,
+    }
+}
+
 fn plain_version(v: &str) -> String {
     v.trim().trim_start_matches(['v', 'V']).to_ascii_lowercase()
 }
@@ -107,7 +116,11 @@ pub fn pick<'a>(files: &'a [FileEntry], ask: &Ask) -> Result<(&'a FileEntry, Str
         let hits: Vec<&FileEntry> = live
             .iter()
             .copied()
-            .filter(|f| same(&f.file_name, name) || same(&f.name, name))
+            .filter(|f| {
+                same(&f.file_name, name)
+                    || same(&f.name, name)
+                    || same(stem(&f.file_name), stem(name))
+            })
             .collect();
         if let Some(f) = newest(&hits) {
             return Ok((
@@ -115,6 +128,15 @@ pub fn pick<'a>(files: &'a [FileEntry], ask: &Ask) -> Result<(&'a FileEntry, Str
                 format!("its file name is the one the list records ({name})"),
             ));
         }
+    }
+    // A file named and not found, with nothing else to tell files apart by, is not guessed: the newest main file would
+    // be taken for every entry of a mod that has several files.
+    if let Some(name) = ask.file_name.as_deref().filter(|n| !n.trim().is_empty())
+        && ask.file_id.is_none()
+        && ask.uploaded.is_none()
+        && ask.version.as_deref().is_none_or(|v| v.trim().is_empty())
+    {
+        return Err(format!("the mod has no file named {name}"));
     }
     let mut missed = String::new();
     if let Some(version) = ask.version.as_deref().filter(|v| !v.trim().is_empty()) {
@@ -326,6 +348,15 @@ mod tests {
         let (file, why) = pick(files(), &want).unwrap();
         assert_eq!(file.file_id, 2);
         assert!(why.contains("file name"), "{why}");
+    }
+
+    #[test]
+    fn a_name_that_no_file_has_is_not_guessed_when_nothing_else_tells_files_apart() {
+        let want = Ask {
+            file_name: Some("nothing-like-it.7z".into()),
+            ..ask()
+        };
+        assert!(pick(files(), &want).unwrap_err().contains("no file named"));
     }
 
     #[test]

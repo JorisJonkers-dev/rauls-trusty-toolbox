@@ -66,6 +66,27 @@ pub fn has_files_to_get(rows: &[PlanRow]) -> bool {
     rows.iter().any(|r| r.row == Row::ToDownload)
 }
 
+/// The files page of a mod.pub mod, from any of its addresses (`https://mod.pub/falloutnv/27-skill-book-checklist`,
+/// `https://mod.pub/falloutnv/27/files`). mod.pub needs a login and its terms forbid automated downloads, so the
+/// Toolbox only opens this page and picks the file up from Downloads.
+pub fn modpub_files_page(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://mod.pub/")
+        .or_else(|| url.strip_prefix("https://www.mod.pub/"))?;
+    let mut parts = rest.split(['/', '?', '#']);
+    let game = parts.next().filter(|g| !g.is_empty())?;
+    let id: String = parts
+        .next()?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    (!id.is_empty()).then(|| format!("https://mod.pub/{game}/{id}/files"))
+}
+
+/// The steps a mod.pub download takes, as one text (a sentence for each step).
+pub const MODPUB_STEPS: &str =
+    "Open the files page. Log in. Click \"Manual download\". The file is picked up from Downloads.";
+
 /// The site of an address, as a person reads it: `moddb.com` for `http://www.moddb.com/mods/x`.
 pub fn site_of(page: &str) -> Option<String> {
     let rest = page.split_once("://")?.1;
@@ -476,6 +497,18 @@ fn list_mod(m: &Value) -> Result<ListMod, String> {
                 None,
             )
         }
+        "manual"
+            if text(source, "url")
+                .and_then(|u| modpub_files_page(&u))
+                .is_some() =>
+        {
+            (
+                Where::ByHand,
+                text(source, "url").and_then(|u| modpub_files_page(&u)),
+                text(source, "file_name"),
+                None,
+            )
+        }
         "manual" => (
             Where::ByHand,
             text(source, "url"),
@@ -500,8 +533,15 @@ fn list_mod(m: &Value) -> Result<ListMod, String> {
         from,
         file,
         size,
+        how: if page
+            .as_deref()
+            .is_some_and(|p| p.starts_with("https://mod.pub/"))
+        {
+            Some(MODPUB_STEPS.to_owned())
+        } else {
+            text(m, "how")
+        },
         page,
-        how: text(m, "how"),
         needs: m
             .get("needs")
             .and_then(Value::as_array)
@@ -1427,6 +1467,33 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(hand.from, Where::ByHand);
+    }
+
+    #[test]
+    fn a_mod_pub_address_in_any_form_opens_the_files_page_and_has_the_manual_steps() {
+        for url in [
+            "https://mod.pub/falloutnv/27-skill-book-checklist",
+            "https://mod.pub/falloutnv/27/files",
+            "https://mod.pub/falloutnv/27",
+        ] {
+            assert_eq!(
+                modpub_files_page(url).as_deref(),
+                Some("https://mod.pub/falloutnv/27/files"),
+                "{url}"
+            );
+        }
+        assert_eq!(modpub_files_page("https://example.org/falloutnv/27"), None);
+        let m = list_mod(&serde_json::json!({
+            "id": "s", "name": "S",
+            "source": {"type": "manual", "url": "https://mod.pub/falloutnv/27-skill-book-checklist"}
+        }))
+        .unwrap();
+        assert_eq!(m.from, Where::ByHand);
+        assert_eq!(
+            m.page.as_deref(),
+            Some("https://mod.pub/falloutnv/27/files")
+        );
+        assert_eq!(m.how.as_deref(), Some(MODPUB_STEPS));
     }
 
     #[test]

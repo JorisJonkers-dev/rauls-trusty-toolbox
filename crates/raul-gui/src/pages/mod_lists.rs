@@ -86,6 +86,11 @@ crate::texts!(TEXTS {
     ML_OPEN_AGAIN = "Open page again";
     ML_WAITING_FOR_FILE = "Watching Downloads…";
     ML_PICKED_UP = "Picked up {file}";
+    ML_REPORT_TITLE = "Downloaded {d} · Already there {t} · Failed {f} · By hand {h}";
+    ML_REPORT_DOWNLOADED = "Downloaded";
+    ML_REPORT_THERE = "Already there";
+    ML_REPORT_FAILED = "Failed";
+    ML_REPORT_HAND = "Left for you";
     ML_FOUND_FILE = "Found the file";
     ML_ANSWER = "Answer…";
     ML_SWITCHED_OFF_WHY = "Disabled: {why}";
@@ -401,6 +406,19 @@ enum Fetch {
     Stopped { list: String },
     /// It ended; what came of it stays on the page until it is closed.
     Ended { list: String, outcome: FillOutcome },
+}
+
+/// What a download run did for each file, kept for the summary card until it is closed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct RunReport {
+    /// The Mods whose file came in.
+    downloaded: Vec<String>,
+    /// The Mods whose file was there already.
+    there: Vec<String>,
+    /// The files that failed, with why.
+    failed: Vec<(String, String)>,
+    /// The Mods left for a hand download, with why.
+    by_hand: Vec<(String, String)>,
 }
 
 /// The title and the lines of the card that says how a download ended: what was fetched, what failed and why, and
@@ -763,6 +781,10 @@ pub struct ModLists {
     look_round: u64,
     /// Mods found a moment ago, with when.
     found: Vec<(String, f64)>,
+    /// What the last download did for each file, for the summary card.
+    report: Option<RunReport>,
+    /// The files already told of as picked up (file, Mod), so a later look that finds one again stays quiet.
+    told: std::collections::BTreeSet<(String, String)>,
     /// When each file that is waited for started to be waited for, on the shell's clock.
     watch_since: Vec<(String, f64)>,
     /// The download folders as of the last look; `None` asks for a look once they hold steady.
@@ -1399,6 +1421,28 @@ impl ModLists {
             .as_ref()
             .ok()
             .and_then(|out| model::parse_fill(&out.stdout));
+        if let (Fetch::Running { job, .. }, Some(outcome)) = (&was, &ended) {
+            let view = cx.jobs.table().get(*job);
+            let there: Vec<String> = view.map(|j| j.there.clone()).unwrap_or_default();
+            let mut downloaded: Vec<String> = view.map(|j| j.landed.clone()).unwrap_or_default();
+            downloaded.retain(|n| !there.contains(n));
+            let mut failed: Vec<(String, String)> = outcome.failed.clone();
+            if failed.is_empty() {
+                failed = view.map(|j| j.failures.clone()).unwrap_or_default();
+            }
+            let mut by_hand = outcome.by_hand.clone();
+            for (who, why) in view.map(|j| j.unresolved.clone()).unwrap_or_default() {
+                if !by_hand.iter().any(|(n, _)| *n == who) {
+                    by_hand.push((who, why));
+                }
+            }
+            self.report = Some(RunReport {
+                downloaded,
+                there,
+                failed,
+                by_hand,
+            });
+        }
         if let (Fetch::Running { list, .. }, Some(outcome)) = (&was, ended) {
             self.download = Fetch::Ended {
                 list: list.clone(),
@@ -1560,7 +1604,10 @@ impl ModLists {
         let now = cx.shell.now;
         let mut changed = false;
         for (file, name) in &report.found {
-            cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
+            // Each file is told of once: later looks that find the same file in Downloads say nothing.
+            if self.told.insert((file.clone(), name.clone())) {
+                cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
+            }
             if let Some(m) = self
                 .open_doc()
                 .and_then(|d| d.mods.iter().find(|m| m.name == *name))
@@ -1797,7 +1844,9 @@ impl ModLists {
                                 .corner_radius(4.0)
                                 .inner_margin(egui::Margin::symmetric(6, 2))
                                 .show(ui, |ui| {
-                                    ui.add(egui::Label::new(RichText::new(file).monospace()).wrap());
+                                    ui.add(
+                                        egui::Label::new(RichText::new(file).monospace()).wrap(),
+                                    );
                                 });
                         }
                         if let Some(how) = &row.item.how {
@@ -1980,6 +2029,7 @@ impl ModLists {
         let command = download_missing(&id, &instance, Self::profile(cx).as_deref().unwrap_or(""));
         // A problem card from before stays until this run ends (`downloaded` replaces it): taking it away on the
         // click moved every row up by its height and the page seemed to blink.
+        self.report = None;
         self.landed.clear();
         self.landed_seen = 0;
         self.fill_failed.clear();
@@ -2963,6 +3013,67 @@ impl ModLists {
         }
     }
 
+    /// The summary of a run: what came in, what was there already and what failed or waits for a hand, each list
+    /// open on a click with the mod, the file and why.
+    fn report_card(ui: &mut egui::Ui, t: &Tokens, report: &RunReport) {
+        widgets::card(ui, |ui| {
+            ui.label(
+                RichText::new(
+                    ML_REPORT_TITLE
+                        .replace("{d}", &report.downloaded.len().to_string())
+                        .replace("{t}", &report.there.len().to_string())
+                        .replace("{f}", &report.failed.len().to_string())
+                        .replace("{h}", &report.by_hand.len().to_string()),
+                )
+                .strong(),
+            );
+            let lines = |ui: &mut egui::Ui, id: &str, head: String, rows: Vec<String>| {
+                if rows.is_empty() {
+                    return;
+                }
+                egui::CollapsingHeader::new(head)
+                    .id_salt(("run-report", id))
+                    .show(ui, |ui| {
+                        for row in rows {
+                            ui.label(RichText::new(row).color(t.text.color()));
+                        }
+                    });
+            };
+            lines(
+                ui,
+                "downloaded",
+                format!("{ML_REPORT_DOWNLOADED} ({})", report.downloaded.len()),
+                report.downloaded.clone(),
+            );
+            lines(
+                ui,
+                "there",
+                format!("{ML_REPORT_THERE} ({})", report.there.len()),
+                report.there.clone(),
+            );
+            lines(
+                ui,
+                "failed",
+                format!("{ML_REPORT_FAILED} ({})", report.failed.len()),
+                report
+                    .failed
+                    .iter()
+                    .map(|(f, why)| format!("{f}: {}", model::plain_reason(why)))
+                    .collect(),
+            );
+            lines(
+                ui,
+                "hand",
+                format!("{ML_REPORT_HAND} ({})", report.by_hand.len()),
+                report
+                    .by_hand
+                    .iter()
+                    .map(|(m, why)| format!("{m}: {why}"))
+                    .collect(),
+            );
+        });
+    }
+
     fn download_banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, open: &str) {
         match self.download.clone() {
             Fetch::Stopped { list } if list == open => {
@@ -3005,6 +3116,10 @@ impl ModLists {
                     widgets::button(ui, ButtonKind::Quiet, ML_CLOSE).clicked()
                 }) {
                     self.download = Fetch::Idle;
+                    self.report = None;
+                }
+                if let Some(report) = &self.report {
+                    Self::report_card(ui, t, report);
                 }
             }
             Fetch::Idle | Fetch::Running { .. } | Fetch::Stopped { .. } | Fetch::Ended { .. } => {}
@@ -5697,6 +5812,46 @@ mod tests {
     }
 
     #[test]
+    fn the_end_of_a_run_keeps_a_summary_that_counts_what_was_there_already_and_names_each_file() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.fill.lock().unwrap() = [
+            r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#,
+            r#"{"stream":"modlist-fill","seq":2,"event":"in_place","mod":"Alpha"}"#,
+            r#"{"stream":"modlist-fill","seq":3,"event":"failed","file":"b.7z","why":"the file is damaged"}"#,
+            r#"{"stream":"modlist-fill","seq":4,"event":"done","in_place":["a.7z"],"failed":[{"name":"b.7z","reason":"the file is damaged"}],"by_hand":[],"stopped":null}"#,
+        ]
+        .join("\n")
+            + "\n";
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        h.get_by_label("Download 2 mods").click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
+                .is_some(),
+            "the summary counts each kind"
+        );
+        h.get_by_label_contains("Already there (1)").click();
+        settle(&mut h);
+        assert!(
+            h.query_all_by_label("Alpha").count() >= 2,
+            "the file is named in the opened list, as well as on its row"
+        );
+        // It stays until it is closed.
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
+                .is_some()
+        );
+        h.get_by_label(ML_CLOSE).click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn pressing_download_never_empties_the_list_on_any_frame() {
         let exec = Arc::new(Canned::new(ok("{}")));
         *exec.fill.lock().unwrap() = fill_stream(
@@ -6196,6 +6351,22 @@ mod tests {
             "the file the watch took in is ready to install"
         );
         assert!(h.query_by_label(ML_INSTALL_ONE).is_some());
+    }
+
+    #[test]
+    fn looks_that_find_the_same_file_again_toast_once() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        settle(&mut h);
+        for _ in 0..3 {
+            h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
+            settle(&mut h);
+            assert!(
+                h.query_all_by_label_contains("Picked up").count() <= 1,
+                "the same file was told of twice"
+            );
+        }
     }
 
     #[test]
