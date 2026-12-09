@@ -36,6 +36,11 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok((await gbar())[0] === false, 'game settings: Revert puts it back');
   await pg.click('[data-act=gsPreset][data-arg=Low]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
   ok(JSON.stringify(await gbar()) === '[false,"Low"]', 'game settings: Apply keeps the preset');
+  /* locations: one grid, plain text paths */
+  await pg.evaluate(() => { U.secs.s_store = true; nav('settings'); }); await pg.waitForTimeout(250);
+  const loc = await pg.evaluate(() => { const rows = [...document.querySelectorAll('.loc')]; return { n: rows.length, xs: [...new Set(rows.map(r => Math.round(r.querySelector('.ls').getBoundingClientRect().left)))], bg: [...document.querySelectorAll('.loc .lp')].filter(e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').length }; });
+  ok(loc.n >= 4 && loc.xs.length === 1, `settings: the status sits at one x in all ${loc.n} location rows ${JSON.stringify(loc.xs)}`);
+  ok(loc.bg === 0, 'settings: no non-editable path has a field background');
   /* group actions fit the tab; group headers align */
   await pg.evaluate(() => { nav('colls'); A.mlOpen('beautiful'); }); 
   for (const t of ['in', 'rd', 'hand']) { await pg.evaluate(t => A.mlTab(t), t); await pg.waitForTimeout(250); ok(await pg.evaluate(() => ![...document.querySelectorAll('.mscroll .gh button, .mscroll .gh .btn')].some(b => /Download/.test(b.textContent))), `${t} tab: no Download button in a group header`); }

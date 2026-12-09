@@ -603,6 +603,27 @@ body{line-height:1.35}
 .chk.on{background:var(--accent);border-color:var(--accent)}
 .sec.grp.calm .gh{grid-template-columns:200px minmax(200px,420px) 96px 170px 32px}.mrow.calm .src{flex:0 0 150px}.mrow.calm>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 90px}
 .newgrp{display:flex;align-items:center;gap:6px;justify-content:center;height:var(--h);border:1px dashed var(--line);border-radius:8px;color:var(--muted);width:100%}.newgrp:hover{color:var(--text);border-color:var(--muted)}
+.loc{display:grid;grid-template-columns:minmax(0,1fr) 170px 96px;gap:12px;align-items:center;min-height:52px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.loc .lp{display:block;max-width:100%;text-align:left;color:var(--muted);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;padding:0;cursor:copy}
+.loc .lp:hover{color:var(--text)}
+.loc .ls{display:flex;align-items:center}
+.loc .la{display:flex;gap:4px;justify-content:flex-end}
+.inp{background:var(--raise2);border:1px solid var(--line)}
+.pcard{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.pcard .ph{display:flex;justify-content:space-between;align-items:center}
+.sbar{position:relative;background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
+.sbar.big{height:20px;border-radius:10px}
+.sbar .sl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:700;color:var(--text);text-shadow:0 0 3px #000,0 0 6px #000;font-variant-numeric:tabular-nums}
+.pcard .legend{justify-content:center;margin-top:2px}
+/* centred column on wide windows: the bars stay full width, their content follows the column */
+.main{container-type:inline-size}
+.mscroll{--gut:max(16px,calc((100cqw - 1200px) / 2));padding-left:var(--gut)!important;padding-right:var(--gut)!important}
+.mscroll .pg>.phdr{margin-left:calc(-1 * var(--gut))!important;margin-right:calc(-1 * var(--gut))!important;padding-left:var(--gut)!important;padding-right:var(--gut)!important}
+.utabs{margin-left:calc(-1 * var(--gut))!important;margin-right:calc(-1 * var(--gut))!important;padding-left:var(--gut)!important;padding-right:var(--gut)!important}
+/* one centre line */
+.r,.drow,.grow,.hrow,.loc,.bar,.phdr,.chr,.orow,.eng{align-items:center}
+.r>svg,.drow>span>svg,.grow svg,.chr svg{flex:none}
+.drow>span:first-child,.chr>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}
 </style>
 </head>
 <body>
@@ -1439,6 +1460,9 @@ function headActions(bar) {
   const s2 = sec2 ? btn('New group', { k: 'sec', icon: 'plus', act: 'newGroup', arg: '' }) : '';
   return `<span class="pacts">${s2}${main}${more}</span>`;
 }
+/* one row for every location: the label with its path under it, a status, and icon actions; a path that cannot be edited is plain text, never an input */
+const midTrunc = (t, n = 56) => t.length <= n ? t : t.slice(0, Math.ceil((n - 1) / 2)) + '…' + t.slice(-Math.floor((n - 1) / 2));
+const locRow = (label, path, status, actions, help = '', none = 'Not set') => `<div class="loc"><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div>${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${esc(midTrunc(path))}</button>` : '<div class="lp muted">${none}</div>'}</div><span class="ls">${status}</span><span class="la">${actions}</span></div>`;
 function appHTML() {
   ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
@@ -1904,7 +1928,7 @@ PAGES.system = () => {
   else if (U.engErr) top += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The engine update stopped</div><div class="bs">${S.g.engine} is still in use and untouched.</div></div><div class="ba">${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}</div></div>`;
   if (!top && !PROP() && (avail || engUpd())) top = `<div class="banner info"><span class="bi">${ic('dl', 22)}</span><div><div class="bt">Update available</div><div class="bs">${updLine()}</div></div></div>`;
   if (U.justUpdated && !chk && !up && !U.updErr) top += `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Updated to ${TB().nw}</div><div class="bs">The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.</div></div></div>`;
-  abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + (avail || engUpd() ? btn(U.updErr || U.engErr ? 'Try again' : 'Update all', { k: 'primary', icon: 'dl', act: 'updateAll', arg: '', dis: !!J.engup, title: updLine() }) : ''));
+  abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + btn('Technical info', { k: 'ghost', act: 'sysTech', arg: '' }) + (avail || engUpd() ? btn(U.updErr || U.engErr ? 'Try again' : 'Update all', { k: 'primary', icon: 'dl', act: 'updateAll', arg: '', dis: !!J.engup, title: updLine() }) : ''));
   const vlist = c => c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag(c.id === 'engine' ? 'In the engine update' : 'With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('');
   const rowsH = parts().filter(c => c.id === 'toolbox' || c.id === 'engine').map(c => {
     const eng = c.id === 'engine', cur = eng ? S.g.engine : c.cur, upd = vcmp(c.nw, cur) > 0, o = U.vopen === c.id;
@@ -1954,13 +1978,13 @@ PAGES.doctor = () => {
 PAGES.settings = () => {
   const p = P(), gp = S.g, o = U.secs;
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end">${ctl}</span></div>`;
-  const pathRow = (label, help, path, ok, kind, okText) => row(label, help, `<span class="inp mono" style="display:inline-flex;align-items:center;width:340px;overflow:hidden">${path ? pth(path) : '<span class="muted">Not set</span>'}</span>${btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: kind })}${kind !== 'store' ? btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: kind, busy: !!J['find:' + kind] }) : ''}<span style="min-width:110px">${J['find:' + kind] ? stt('run', 'Looking…') : ok === true ? stt('ok', okText || 'Found') : ok === 'warn' ? stt('warn', okText) : stt('fail', okText || 'Not found')}</span>`);
+  const pathRow = (label, help, path, ok, kind, okText) => locRow(label, path, J['find:' + kind] ? stt('run', 'Looking…') : ok === true ? stt('ok', okText || 'Found') : ok === 'warn' ? stt('warn', okText) : stt('fail', okText || 'Not found'), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }) + (kind !== 'store' ? btn('', { k: 'ghost', cls: 'icon', icon: 'search', act: 'findFolder', arg: kind, busy: !!J['find:' + kind], title: 'Find' }) : ''), help);
   const sec = (key, title, body, extra = '') => `<div class="sec">${sech(title, extra, { fold: o[key] !== false, click: ['secS', key], plain: title })}${o[key] !== false ? `<div class="rows">${body}</div>` : ''}</div>`;
-  if (o.s_game === undefined) Object.assign(o, { s_game: true, s_store: false, s_look: false, s_upd: false, adv: false });
-  const ttwRow = row('Tale of Two Wastelands', '', `${gp.ttwInstalled ? stt('ok', 'Installed') : stt('wait', 'Not installed')}${btn(gp.ttwInstalled ? 'Show in Installed' : 'Install…', { k: 'ghost', act: gp.ttwInstalled ? 'nav' : 'ttwStart', arg: gp.ttwInstalled ? 'mods' : '' })}`);
+  if (o.s_game === undefined) Object.assign(o, { s_game: true, s_store: true, s_look: false, s_upd: false, adv: false });
+  const ttwRow = locRow('Tale of Two Wastelands', gp.ttwInstalled ? `${gp.storePath}\\instance\\ttw` : '', gp.ttwInstalled ? stt('ok', 'Installed') : stt('wait', 'Not installed'), btn('', { k: 'ghost', cls: 'icon', icon: gp.ttwInstalled ? 'mods' : 'plus', act: gp.ttwInstalled ? 'nav' : 'ttwStart', arg: gp.ttwInstalled ? 'mods' : '', title: gp.ttwInstalled ? 'Show in Installed' : 'Install…' }), '', 'Not installed');
   return pageWrap('settings', hdr('settings', 'Settings', 'Changes save as you go') +
     sec('s_game', 'Game installations', pathRow('Fallout: New Vegas', 'Required', gp.gamePath, gameOk(), 'fnv', gameOk() ? 'Found' : gp.gamePath && !gp.scen.game ? 'No game here' : 'Not found') + pathRow('Fallout 3', 'For TTW', gp.fo3Path, gp.fo3Path && !gp.scen.fo3 ? true : false, 'fo3') + ttwRow) +
-    sec('s_store', 'Toolbox storage', pathRow('Storage folder', 'Mods, LOD and backups live here', gp.storePath, storeLow() ? 'warn' : true, 'store', storeLow() ? `${gp.storeFree} GB free, low on space` : `${gp.storeFree} GB free`) + row('Download cache', pth(`${gp.storePath}\\instance\\downloads`), btn('Open folder', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'openLink', arg: 'browse:cache' }))) +
+    sec('s_store', 'Toolbox storage', pathRow('Storage folder', 'Mods, LOD and backups live here', gp.storePath, storeLow() ? 'warn' : true, 'store', storeLow() ? `${gp.storeFree} GB free, low on space` : `${gp.storeFree} GB free`) + locRow('Download cache', `${gp.storePath}\\instance\\downloads`, '', btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'browse:cache', title: 'Open folder' }), 'Downloaded archives wait here')) +
     nxSettings() +
     sec('s_look', 'Appearance', row('Reduce motion', 'Spinners pulse, bars stay still.', sw(!gp.motion, 'gset', 'motion', 'Reduce motion')) + row('High contrast', 'Black background, outlines on every block.', sw(gp.hc, 'gset', 'hc', 'High contrast')) + row('Larger text', '', sw(gp.big, 'gset', 'big', 'Larger text'))) +
     sec('s_upd', 'Updates', row('Check for updates when System opens', 'At most once every 5 minutes.', sw(gp.autoCheck, 'gset', 'autoCheck', 'Check for updates automatically')) + row('Engine channel', gp.engChan === 'rolling' ? 'Rolling: the newest engine, dev and preview builds included. Not yet tested with this Toolbox.' : 'Stable: only engines this Toolbox has tested.', seg([['stable', 'Stable'], ['rolling', 'Rolling']], gp.engChan || 'stable', 'engChan', 'Engine channel'))) +
@@ -2160,6 +2184,7 @@ function dlgHTML() {
     return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `${looking}<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
   if (d.t === 'changed') return changedDlg(wrap);
+  if (d.t === 'tech') return techDlg(wrap);
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);
@@ -2575,7 +2600,7 @@ function mlPlanTabs(p, L, x) {
   const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
   const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
-  const hero = tab === 'ov' ? `<div class="hero" style="display:block">${segbar([['ok', c.present, 'Installed'], ['ready', c.ready - c.failed, 'Ready to install'], ['fail', c.failed, 'Failed']], tot, true)}<div class="legend">${legend([['ok', c.present, 'Installed'], ['ready', c.ready - c.failed, 'Ready to install'], ['dl', c.missing, 'To download'], ['hand', handN, 'Manual']])}</div></div>` : '';
+  const hero = tab === 'ov' ? pcard(c, tot, handN) : '';
   return head2 + tabs + hero + body;
 }
 function mlPlan(p, L) {
@@ -4117,9 +4142,14 @@ calmPage('doctor', o => {
   const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
   if (S.g.scen && S.g.scen.docSample) { Object.assign(it, { store: { n: 'Toolbox storage', st: 'warn', t: '11 GB free', fix: ['Free up space…', 'nav', 'settings'] }, load: { ...(it.load || {}), n: 'Load order', st: 'fail', t: '1 missing master', fix: ['Open Load order', 'nav', 'load'] }, lod: { ...(it.lod || {}), n: 'LOD', st: 'warn', t: 'Out of date', fix: ['Rebuild LOD', 'farBuild', ''] } }); ['store', 'load', 'lod'].forEach(k => { if (!keys.includes(k)) keys.push(k); }); }
   const bad = keys.filter(k => it[k].st === 'fail' || it[k].st === 'warn');
-  const hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
-  const look = !ran ? '<div class="empty">Not run yet. Press Run all checks.</div>' : bad.length ? `<div class="dlist">${bad.map(row).join('')}</div>` : '<div class="empty okc">Everything is fine.</div>';
-  return `<div class="pg" data-key="doctor">${hd}${utabs('doctor', [['t', 'To look at', ran ? bad.length : 0, look], ['a', 'All checks', keys.length, `<div class="dlist">${keys.map(row).join('')}</div>`]])}</div>`;
+  const jb = J.doctor;
+  let hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
+  const verdict = jb ? tag('Checking…', 'acc', 'refresh') : !ran ? tag('Not run yet', '') : bad.length ? tag(`${bad.length} to fix`, bad.some(k => it[k].st === 'fail') ? 'err' : 'warn', 'warn') : tag('All good', 'ok', 'ok');
+  hd = hd.replace(/<span class="st">.*?<\/span>(?=<)/s, `<span class="st">${verdict}</span>`);
+  const order = [...bad, ...keys.filter(k => !bad.includes(k))];
+  const idx = jb ? Math.floor(jb.p * order.length) : order.length;
+  const rows = order.map((k, i) => jb ? (i < idx ? row(k) : `<div class="drow"><span class="${i === idx ? 'accc' : 'muted'}" style="display:inline-flex">${i === idx ? ic('refresh', 16, 'spin') : ic('off', 16)}</span><span class="nm">${it[k].n}</span><span class="muted">${i === idx ? 'Checking…' : ''}</span><span></span></div>`) : (ran ? row(k) : `<div class="drow"><span class="muted" style="display:inline-flex">${ic('off', 16)}</span><span class="nm">${it[k].n}</span><span class="muted">Not checked</span><span></span></div>`)).join('');
+  return `<div class="pg" data-key="doctor">${hd}<div class="dlist">${rows}</div></div>`;
 });
 
 
@@ -4284,13 +4314,19 @@ function farTabs(html) {
 }
 /* System: Updates / Versions / Folders */
 function sysTabs(html) {
-  const { pg, ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
-  U.secs.engines = true;
-  const g = S.g, fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
+  const { ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
+  const g = S.g, ml = J.ml, old = g.mlNew ? 'new rules available' : `updated ${ago(g.mlAt)}`;
+  const mlRow = `<div class="mrow"><div class="r"><span style="display:inline-flex">${ic('load', 20)}</span><span class="nm">Load order rules</span><span class="sub">Keeps mods in the right order</span><span class="end"><span class="ver" style="font-family:inherit">${ml ? 'Updating…' : old}</span><span class="act">${btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml })}</span><span class="chev"></span></span></div></div>`;
+  const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
+  const fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
   const folders = `<div class="dlist">${fr('folder', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'Found' : 'Not found')}${fr('folder', 'Fallout 3', g.fo3Path, g.fo3Path ? 'Found' : 'Optional')}${fr('archive', 'Toolbox storage', g.storePath, `${g.storeFree} GB free`)}</div>`;
-  const rows = secs.filter((k, i) => i === 0 || i === secs.length - 1).map(k => k.outerHTML).join(''), vers = secs.slice(1, -1).map(k => k.outerHTML).join('');
-  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, rows], ['v', 'Versions', 0, vers], ['f', 'Folders', 0, folders]])}</div>`;
+  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
 }
+function techDlg(wrap) {
+  const g = S.g;
+  return wrap('Technical info', `<dl class="kv"><dt>Raul's Toolbox</dt><dd class="mono">${TB().cur}</dd><dt>Engine</dt><dd class="mono">${g.engine}</dd><dt>Engine builds</dt><dd class="mono">${g.builds.join(', ')}</dd><dt>Load order rules</dt><dd>LOOT masterlist, ${ago(g.mlAt)}</dd></dl>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+}
+A.sysTech = () => openDlg({ t: 'tech' });
 /* Stability: Overview / Places / Log / History under the hero */
 A.plSort = a => { U.plSort = a; render(); };
 function stabPlaces(p) {
@@ -4402,6 +4438,16 @@ U.rlRun = U.rlRun || 'This run';
 
 /* every plain progress bar is the same segmented component (a run that has only one kind of progress is one segment) */
 { const o = pbar; pbar = (p, cls = '') => /ind|warn|err|seg/.test(cls) ? o(p, cls) : segbar([['ready', Math.max(0.02, p) * 100]], 100); }
+
+A.copyPath = a => { try { navigator.clipboard.writeText(a); } catch (e) {} toast('Path copied'); };
+
+/* the collection progress card: headline numbers, one segmented bar with its label in it, a centred legend */
+function pcard(c, tot, handN) {
+  const remain = Math.max(0, tot - c.present), pc = Math.round(100 * c.present / tot), rd = Math.max(0, c.ready - c.failed), dl = Math.max(0, c.missing - handN);
+  const parts = [['ok', c.present, 'Installed'], ['ready', rd, 'Ready to install'], ['fail', c.failed, 'Failed'], ['skip', handN, 'Manual']];
+  const bar = segbar(parts, tot, true).replace(/<\/div>$/, `<span class="sl">${c.present} / ${tot}</span></div>`);
+  return `<div class="hero pcard"><div class="ph"><span><b>${c.present}</b> of ${tot} installed · <b>${remain}</b> remaining</span><b>${pc} %</b></div>${bar}<div class="legend">${legend([['ok', c.present, 'Installed'], ['ready', rd, 'Ready to install'], ['dl', dl, 'To download'], ['hand', handN, 'Manual']])}</div></div>`;
+}
 
 </script>
 </body>

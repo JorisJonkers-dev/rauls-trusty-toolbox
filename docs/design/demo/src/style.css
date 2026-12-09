@@ -596,3 +596,24 @@ body{line-height:1.35}
 .chk.on{background:var(--accent);border-color:var(--accent)}
 .sec.grp.calm .gh{grid-template-columns:200px minmax(200px,420px) 96px 170px 32px}.mrow.calm .src{flex:0 0 150px}.mrow.calm>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 90px}
 .newgrp{display:flex;align-items:center;gap:6px;justify-content:center;height:var(--h);border:1px dashed var(--line);border-radius:8px;color:var(--muted);width:100%}.newgrp:hover{color:var(--text);border-color:var(--muted)}
+.loc{display:grid;grid-template-columns:minmax(0,1fr) 170px 96px;gap:12px;align-items:center;min-height:52px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.loc .lp{display:block;max-width:100%;text-align:left;color:var(--muted);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;padding:0;cursor:copy}
+.loc .lp:hover{color:var(--text)}
+.loc .ls{display:flex;align-items:center}
+.loc .la{display:flex;gap:4px;justify-content:flex-end}
+.inp{background:var(--raise2);border:1px solid var(--line)}
+.pcard{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.pcard .ph{display:flex;justify-content:space-between;align-items:center}
+.sbar{position:relative;background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
+.sbar.big{height:20px;border-radius:10px}
+.sbar .sl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:700;color:var(--text);text-shadow:0 0 3px #000,0 0 6px #000;font-variant-numeric:tabular-nums}
+.pcard .legend{justify-content:center;margin-top:2px}
+/* centred column on wide windows: the bars stay full width, their content follows the column */
+.main{container-type:inline-size}
+.mscroll{--gut:max(16px,calc((100cqw - 1200px) / 2));padding-left:var(--gut)!important;padding-right:var(--gut)!important}
+.mscroll .pg>.phdr{margin-left:calc(-1 * var(--gut))!important;margin-right:calc(-1 * var(--gut))!important;padding-left:var(--gut)!important;padding-right:var(--gut)!important}
+.utabs{margin-left:calc(-1 * var(--gut))!important;margin-right:calc(-1 * var(--gut))!important;padding-left:var(--gut)!important;padding-right:var(--gut)!important}
+/* one centre line */
+.r,.drow,.grow,.hrow,.loc,.bar,.phdr,.chr,.orow,.eng{align-items:center}
+.r>svg,.drow>span>svg,.grow svg,.chr svg{flex:none}
+.drow>span:first-child,.chr>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}

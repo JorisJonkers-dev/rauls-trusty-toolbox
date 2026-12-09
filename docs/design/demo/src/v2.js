@@ -122,13 +122,19 @@ function farTabs(html) {
 }
 /* System: Updates / Versions / Folders */
 function sysTabs(html) {
-  const { pg, ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
-  U.secs.engines = true;
-  const g = S.g, fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
+  const { ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
+  const g = S.g, ml = J.ml, old = g.mlNew ? 'new rules available' : `updated ${ago(g.mlAt)}`;
+  const mlRow = `<div class="mrow"><div class="r"><span style="display:inline-flex">${ic('load', 20)}</span><span class="nm">Load order rules</span><span class="sub">Keeps mods in the right order</span><span class="end"><span class="ver" style="font-family:inherit">${ml ? 'Updating…' : old}</span><span class="act">${btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml })}</span><span class="chev"></span></span></div></div>`;
+  const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
+  const fr = (ico, n, path, note) => `<div class="drow" style="grid-template-columns:24px 190px minmax(0,1fr) 120px"><span>${ic(ico, 16)}</span><span class="nm">${n}</span><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(path || '')}">${esc(path || 'Not set')}</span><span class="muted" style="text-align:right">${note}</span></div>`;
   const folders = `<div class="dlist">${fr('folder', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'Found' : 'Not found')}${fr('folder', 'Fallout 3', g.fo3Path, g.fo3Path ? 'Found' : 'Optional')}${fr('archive', 'Toolbox storage', g.storePath, `${g.storeFree} GB free`)}</div>`;
-  const rows = secs.filter((k, i) => i === 0 || i === secs.length - 1).map(k => k.outerHTML).join(''), vers = secs.slice(1, -1).map(k => k.outerHTML).join('');
-  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, rows], ['v', 'Versions', 0, vers], ['f', 'Folders', 0, folders]])}</div>`;
+  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
 }
+function techDlg(wrap) {
+  const g = S.g;
+  return wrap('Technical info', `<dl class="kv"><dt>Raul's Toolbox</dt><dd class="mono">${TB().cur}</dd><dt>Engine</dt><dd class="mono">${g.engine}</dd><dt>Engine builds</dt><dd class="mono">${g.builds.join(', ')}</dd><dt>Load order rules</dt><dd>LOOT masterlist, ${ago(g.mlAt)}</dd></dl>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+}
+A.sysTech = () => openDlg({ t: 'tech' });
 /* Stability: Overview / Places / Log / History under the hero */
 A.plSort = a => { U.plSort = a; render(); };
 function stabPlaces(p) {
@@ -240,3 +246,13 @@ U.rlRun = U.rlRun || 'This run';
 
 /* every plain progress bar is the same segmented component (a run that has only one kind of progress is one segment) */
 { const o = pbar; pbar = (p, cls = '') => /ind|warn|err|seg/.test(cls) ? o(p, cls) : segbar([['ready', Math.max(0.02, p) * 100]], 100); }
+
+A.copyPath = a => { try { navigator.clipboard.writeText(a); } catch (e) {} toast('Path copied'); };
+
+/* the collection progress card: headline numbers, one segmented bar with its label in it, a centred legend */
+function pcard(c, tot, handN) {
+  const remain = Math.max(0, tot - c.present), pc = Math.round(100 * c.present / tot), rd = Math.max(0, c.ready - c.failed), dl = Math.max(0, c.missing - handN);
+  const parts = [['ok', c.present, 'Installed'], ['ready', rd, 'Ready to install'], ['fail', c.failed, 'Failed'], ['skip', handN, 'Manual']];
+  const bar = segbar(parts, tot, true).replace(/<\/div>$/, `<span class="sl">${c.present} / ${tot}</span></div>`);
+  return `<div class="hero pcard"><div class="ph"><span><b>${c.present}</b> of ${tot} installed · <b>${remain}</b> remaining</span><b>${pc} %</b></div>${bar}<div class="legend">${legend([['ok', c.present, 'Installed'], ['ready', rd, 'Ready to install'], ['dl', dl, 'To download'], ['hand', handN, 'Manual']])}</div></div>`;
+}

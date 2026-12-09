@@ -27,9 +27,14 @@ calmPage('doctor', o => {
   const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
   if (S.g.scen && S.g.scen.docSample) { Object.assign(it, { store: { n: 'Toolbox storage', st: 'warn', t: '11 GB free', fix: ['Free up space…', 'nav', 'settings'] }, load: { ...(it.load || {}), n: 'Load order', st: 'fail', t: '1 missing master', fix: ['Open Load order', 'nav', 'load'] }, lod: { ...(it.lod || {}), n: 'LOD', st: 'warn', t: 'Out of date', fix: ['Rebuild LOD', 'farBuild', ''] } }); ['store', 'load', 'lod'].forEach(k => { if (!keys.includes(k)) keys.push(k); }); }
   const bad = keys.filter(k => it[k].st === 'fail' || it[k].st === 'warn');
-  const hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
-  const look = !ran ? '<div class="empty">Not run yet. Press Run all checks.</div>' : bad.length ? `<div class="dlist">${bad.map(row).join('')}</div>` : '<div class="empty okc">Everything is fine.</div>';
-  return `<div class="pg" data-key="doctor">${hd}${utabs('doctor', [['t', 'To look at', ran ? bad.length : 0, look], ['a', 'All checks', keys.length, `<div class="dlist">${keys.map(row).join('')}</div>`]])}</div>`;
+  const jb = J.doctor;
+  let hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
+  const verdict = jb ? tag('Checking…', 'acc', 'refresh') : !ran ? tag('Not run yet', '') : bad.length ? tag(`${bad.length} to fix`, bad.some(k => it[k].st === 'fail') ? 'err' : 'warn', 'warn') : tag('All good', 'ok', 'ok');
+  hd = hd.replace(/<span class="st">.*?<\/span>(?=<)/s, `<span class="st">${verdict}</span>`);
+  const order = [...bad, ...keys.filter(k => !bad.includes(k))];
+  const idx = jb ? Math.floor(jb.p * order.length) : order.length;
+  const rows = order.map((k, i) => jb ? (i < idx ? row(k) : `<div class="drow"><span class="${i === idx ? 'accc' : 'muted'}" style="display:inline-flex">${i === idx ? ic('refresh', 16, 'spin') : ic('off', 16)}</span><span class="nm">${it[k].n}</span><span class="muted">${i === idx ? 'Checking…' : ''}</span><span></span></div>`) : (ran ? row(k) : `<div class="drow"><span class="muted" style="display:inline-flex">${ic('off', 16)}</span><span class="nm">${it[k].n}</span><span class="muted">Not checked</span><span></span></div>`)).join('');
+  return `<div class="pg" data-key="doctor">${hd}<div class="dlist">${rows}</div></div>`;
 });
 
 
