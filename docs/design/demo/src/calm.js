@@ -22,21 +22,21 @@ calmPage('game', () => {
   return html.replace(/<\/div>$/, det('gameini', 'Advanced: INI files', gsIni(p)) + '</div>');
 });
 calmPage('doctor', o => {
-  const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), vals = keys.map(k => [k, it[k]]), ran = S.g.docRun;
-  const bad = vals.filter(([, v]) => v.st === 'fail' || v.st === 'warn');
-  const fixes = bad.map(([, v]) => `<div class="r"><span class="nm">${v.n}</span><span class="end">${stt(v.st, v.t)}${v.fix ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`).join('');
-  const sum = !ran ? '<div class="card"><div style="font-size:1.15rem;font-weight:650">Not run yet</div><div class="muted">Run all checks from the top of the page.</div></div>'
-    : `<div class="card"><div style="font-size:1.15rem;font-weight:650">${bad.length ? `${plural(bad.length, 'thing')} to look at` : 'Everything is fine'}</div><div class="muted">${keys.length - bad.length} of ${keys.length} checks passed</div></div>${bad.length ? `<div class="rows calmrows">${fixes}</div>` : ''}`;
-  const html = o(); const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild, h = pg.querySelector('.phdr').outerHTML;
-  const groups = [...pg.children].filter(c => !c.classList.contains('phdr')).map(c => c.outerHTML).join('');
-  return pg.outerHTML.split('<div class="phdr"')[0] + h + sum + det('docall', `All checks (${keys.length})`, groups) + '</div>';
+  const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun;
+  const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'] };
+  const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
+  const bad = keys.filter(k => it[k].st === 'fail' || it[k].st === 'warn');
+  const hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
+  const look = !ran ? '<div class="empty">Not run yet. Press Run all checks.</div>' : bad.length ? `<div class="dlist">${bad.map(row).join('')}</div>` : '<div class="empty okc">Everything is fine.</div>';
+  return `<div class="pg" data-key="doctor">${hd}${utabs('doctor', [['t', 'To look at', ran ? bad.length : 0, look], ['a', 'All checks', keys.length, `<div class="dlist">${keys.map(row).join('')}</div>`]])}</div>`;
 });
+
 
 /* versions: the summary first, the version's own actions on hover */
 calmPage('vers', o => {
   const p = P(), cur = p.versions.find(v => v.id === p.cur), st = cur && vStatus(p, cur);
   const html = o(), sum = `<div class="card"><div class="muted">Current version</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${cur ? esc(p.name + ' · ' + vName(cur)) : 'None yet'}</div><div class="muted" style="margin-top:2px">${st === 'pass' ? 'Tested stable' : st === 'fail' ? 'Crashed in a test' : 'Not tested yet'}${p.pending ? ' · unsaved changes' : ''}</div></div>`;
-  return html.replace(/(<div class="phdr">.*?<\/div>(?=<))/s, '$1').replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', sum);
+  return html.replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', '');
 });
 
 /* the outcome of a run, per file, in the Run log tab */

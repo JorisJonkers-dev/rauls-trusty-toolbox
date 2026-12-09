@@ -17,7 +17,7 @@ function benchV2() {
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="hero"><div><span class="big">${last.avg}</span><span class="unit">fps</span> ${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div>${sparkSvg(p.bench.slice(-12).map(r => r.avg))}<div class="stats"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>` : '<div class="hero muted">No run yet. Press play.</div>';
   const hist = p.bench.slice(-8).reverse().map((r, i) => `<div class="hrow"><span class="muted">${fdate(r.t)}</span><span style="min-width:0">${short(benchNm(p, r), 34)}</span><b>${r.avg}</b><span class="n muted">${r.low} low</span><span>${i === 0 ? tag('Latest', 'acc') : ''}</span></div>`).join('');
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', `${p.bench.length}`, run) + hero + det('bench', 'Details', `<div class="card" style="padding:0">${hist}</div>${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:8px">${benchChart(p)}</div>`));
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', `${p.bench.length}`, run) + hero + utabs('bench', [['h', 'History', p.bench.length, `<div class="card" style="padding:0">${hist}</div>`], ['s', 'Settings', 0, T.benchSettings], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
 }
 { const ob = PAGES.bench; PAGES.bench = () => PROP() ? benchV2() : ob(); }
 
@@ -59,3 +59,24 @@ function gameV2() {
   return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }
+
+/* Tabs: full-width underline bar under the top bar; replaces every "Details" disclosure */
+U.ptab = U.ptab || {};
+A.ptab = a => { const i = a.indexOf(':'); U.ptab[a.slice(0, i)] = a.slice(i + 1); render(); };
+const utabs = (key, tabs) => {
+  const cur = tabs.some(t => t[0] === U.ptab[key]) ? U.ptab[key] : tabs[0][0];
+  return `<div class="utabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-act="ptab" data-arg="${key}:${id}" data-k="ptab:${key}:${id}">${l}${n ? `<i class="cnt">${n}</i>` : ''}</button>`).join('')}</div>${tabs.find(t => t[0] === cur)[3]}`;
+};
+const TABLAB = { far: ['Build', 'Plugins'], farset: ['Settings', 'Advanced'], settings: ['General', 'More'], system: ['Updates', 'Versions'] };
+calmFold = function (html, keep, key, title) {
+  const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
+  const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
+  if (!rest.length) return html;
+  const lab = TABLAB[key] || ['Overview', 'More'], rh = rest.map(k => k.outerHTML).join(''); rest.forEach(k => k.remove());
+  return `<div class="pg" data-key="${pg.dataset.key}">${utabsSplit(key, lab, pg, rh)}</div>`;
+};
+function utabsSplit(key, lab, pg, rh) {
+  const kids = [...pg.children], ph = kids.find(k => k.classList.contains('phdr')), main = kids.filter(k => k !== ph).map(k => k.outerHTML).join('');
+  return (ph ? ph.outerHTML : '') + utabs(key, [['a', lab[0], 0, main], ['b', lab[1], 0, rh]].map(([i, l, n, h]) => [i, l, n, h]));
+}
+{ const od = det; det = (key, title, body) => { if (!PROP()) return od(key, title, body); const o = !!(U.det && U.det[key]); if (o) SIDE = `<aside class="sidep" aria-label="${esc(title)}"><div class="sph"><span style="flex:1">${esc(title.replace(/^Details: /, ''))}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'detToggle', arg: key, title: 'Close' })}</div><div class="spb">${body}</div></aside>`; return `<div class="bar" style="justify-content:flex-end">${btn('', { k: o ? 'sec' : 'ghost', cls: 'icon', icon: 'sliders', act: 'detToggle', arg: key, title: title.replace(/^Details: /, '') })}</div>`; }; }

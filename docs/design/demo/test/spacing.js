@@ -23,5 +23,9 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
     ok(r && !r.under, `${page}: nothing hides under the floating bar`);
     ok(r && r.left >= 12, `${page}: content has side padding (${r && r.left} px)`);
   }
+  for (const page of ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'system', 'doctor', 'game', 'settings']) { await pg.evaluate(p => nav(p), page); await pg.waitForTimeout(250); ok(await pg.evaluate(() => !document.querySelector('.mscroll').innerText.includes('Details') && !document.querySelector('details.det')), `${page}: no Details disclosure`); }
+  await pg.evaluate(() => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }); await pg.waitForTimeout(300);
+  const cols = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.mrow.calm>.r')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')))]);
+  ok(cols.length === 1, `collection rows: every column at the same x (${cols.length} layouts)`);
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

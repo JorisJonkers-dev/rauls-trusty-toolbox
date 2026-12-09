@@ -517,6 +517,22 @@ body{line-height:1.35}
 .mscroll .sec>.rows>.mrow,.mscroll .sec>.rows>.r{background:transparent;border-radius:0;border-bottom:1px solid var(--line)}
 .mscroll .sec>.rows>.mrow:hover{background:var(--hover)}
 .mscroll .sech .t::before{height:12px}
+.utabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-top:calc(-1 * var(--gap));margin-left:calc(-1 * var(--pad));margin-right:calc(-1 * var(--pad));padding:0 var(--pad);background:var(--bg);position:sticky;top:calc(52px - var(--pad));z-index:4;flex:none}
+.utabs button{height:var(--h);padding:0 12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px;background:none;border-radius:0}
+.utabs button:hover{color:var(--text)}
+.utabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.utabs .cnt{font-style:normal;font-size:.8rem;color:var(--muted);background:var(--raise2);border-radius:9px;padding:0 6px;line-height:18px}
+.drow{display:grid;grid-template-columns:24px 200px minmax(0,1fr) 170px;gap:12px;align-items:center;min-height:36px;border-bottom:1px solid var(--line);padding:0 6px}
+.mrow.calm>.r{display:grid;grid-template-columns:34px 26px 26px minmax(0,1fr) 110px 90px;gap:8px;align-items:center}
+.mrow.calm>.r>.ra,.mrow.calm>.r>.src{text-align:right}
+.pg[data-key=system] .mrow>.r{display:grid;grid-template-columns:24px 160px minmax(0,1fr) 170px 190px 24px;gap:12px;align-items:center}
+.pg[data-key=system] .mrow>.r .end{display:contents}
+.pg[data-key=system] .mrow>.r .ver{font-family:var(--mono,monospace);text-align:right;white-space:nowrap}
+.pg[data-key=system] .mrow>.r .act{display:flex;gap:6px;justify-content:flex-end}
+.pg[data-key=system] .sech{display:none}
+.mrow{border-bottom:1px solid var(--line)}
+.pg[data-key=system] .mrow>.r .act .btn{min-width:150px;justify-content:center}
+.phdr>.btn.primary{margin-left:auto}
 </style>
 </head>
 <body>
@@ -1340,7 +1356,7 @@ const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>
    "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes). Add ?old to the address to see the
    floating bars as they were. */
 /* a "Details" or "Advanced" fold that stays as it was left across redraws */
-const det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
+let det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
 const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
 const PROP = () => !/[?&]old\b/.test(location.search) && PROP_PAGES.includes(U.page);
 function headActions(bar) {
@@ -1814,7 +1830,7 @@ PAGES.system = () => {
   else if (U.updErr) top = `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The download stopped</div><div class="bs">The server didn't answer. Your current version is untouched.</div></div><div class="ba">${cdBtn('update')}</div></div>`;
   if (J.engup) top += `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating the engine to ${engNw()}</div><div class="bs">The game keeps running on ${S.g.engine} until the next start.</div><div style="margin-top:8px">${jbar(J.engup, `Step ${Math.min(3, Math.floor(J.engup.p * 4)) + 1} of 4 · ${['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][Math.min(3, Math.floor(J.engup.p * 4))]}`)}</div></div></div>`;
   else if (U.engErr) top += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The engine update stopped</div><div class="bs">${S.g.engine} is still in use and untouched.</div></div><div class="ba">${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}</div></div>`;
-  if (!top && (avail || engUpd())) top = `<div class="banner info"><span class="bi">${ic('dl', 22)}</span><div><div class="bt">Update available</div><div class="bs">${updLine()}</div></div></div>`;
+  if (!top && !PROP() && (avail || engUpd())) top = `<div class="banner info"><span class="bi">${ic('dl', 22)}</span><div><div class="bt">Update available</div><div class="bs">${updLine()}</div></div></div>`;
   if (U.justUpdated && !chk && !up && !U.updErr) top += `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Updated to ${TB().nw}</div><div class="bs">The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.</div></div></div>`;
   abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + (avail || engUpd() ? btn(U.updErr || U.engErr ? 'Try again' : 'Update all', { k: 'primary', icon: 'dl', act: 'updateAll', arg: '', dis: !!J.engup, title: updLine() }) : ''));
   const vlist = c => c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag(c.id === 'engine' ? 'In the engine update' : 'With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('');
@@ -1822,7 +1838,7 @@ PAGES.system = () => {
     const eng = c.id === 'engine', cur = eng ? S.g.engine : c.cur, upd = vcmp(c.nw, cur) > 0, o = U.vopen === c.id;
     const act = eng ? (upd && !J.engup ? (c.nw.includes('-dev') ? tag('Dev build', 'warn') : '') + btn(`Update to ${c.nw}`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'engUpdate', arg: '' }) : '') + (S.g.engPrev && !J.engup ? btn(`Go back to ${S.g.engPrev}…`, { k: 'ghost', cls: 'sm', icon: 'undo', act: 'engBack', arg: '' }) : '')
       : (upd && !up ? btn(`Update to ${c.nw}`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'update', arg: '' }) : '') + (S.g.tbPrev && !up ? btn(`Go back to ${S.g.tbPrev}…`, { k: 'ghost', cls: 'sm', icon: 'undo', act: 'tbBack', arg: '' }) : '');
-    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}">${ic(c.icon, 20)}<span class="nm">${c.n}</span><span class="sub">${c.role}</span><span class="end">${act}<span class="ver">${upd ? `${cur} → ${c.nw}` : cur}</span><span class="chev ${o ? 'on' : ''}">${ic('chev', 16)}</span></span></div>
+    return `<div class="mrow ${o ? 'open' : ''}"><div class="r click" role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}">${ic(c.icon, 20)}<span class="nm">${c.n}</span><span class="sub">${c.role}</span><span class="end"><span class="ver">${upd ? `${cur} → ${c.nw}` : cur}</span><span class="act">${act}</span><span class="chev ${o ? 'on' : ''}">${ic('chev', 16)}</span></span></div>
     ${o ? `<div class="mdet" style="display:block;padding-left:48px">${eng ? '' : '<div class="muted" style="margin:4px 0">What’s new</div>'}${vlist(c)}</div>` : ''}</div>`;
   }).join('');
   const eo = U.secs.engines;
@@ -1893,7 +1909,7 @@ function versionsTab(p) {
       <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id }) + btn('Delete version…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'vDelete', arg: v.id })}<span class="muted" style="min-width:72px;text-align:right" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span></span></div>
       ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} enabled${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
   }).join('');
-  const warn = p.pending ? `<div class="banner warn"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">You have unsaved changes</div></div><div class="ba">${btn('View changes', { k: 'sec', act: 'vChanges', arg: '' })}</div></div>` : '';
+  const warn = PROP() ? '' : p.pending ? `<div class="banner warn"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">You have unsaved changes</div></div><div class="ba">${btn('View changes', { k: 'sec', act: 'vChanges', arg: '' })}</div></div>` : '';
   return warn + `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
 }
 
@@ -2401,9 +2417,9 @@ function mlRowHTML(L, m, st, p) {
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><span class="stc">${st1}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : ''}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted">${W ? W[0] : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><span class="stc">${st1}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted">${W ? W[0] : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
-  return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+  return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
 function mlDetail(L, m, st) {
   const W = mlWhere(m);
@@ -2456,7 +2472,7 @@ function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
   const n = { dl: c.missing, rd: c.ready, in: c.present, hand: handN };
-  const tabs = `<div class="segc" role="tablist" aria-label="Collection" style="margin:4px 0 14px;flex-wrap:wrap">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] != null ? ` ${n[k]}` : ''}</button>`).join('')}</div>`;
+  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]}</i>` : ''}</button>`).join('')}</div>`;
   const sch0 = srch('Search the collection', 'Search', UM.q, 'mlq', 'in:mlq') + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
   const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
   const sch = '';
@@ -2481,7 +2497,8 @@ function mlPlanTabs(p, L, x) {
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
   }
   const tot = Math.max(1, c.all - c.built), pc = Math.round(100 * c.present / tot);
-  const head2 = `<div class="bar" style="gap:8px;margin:0 0 4px">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<b style="font-size:1.1rem">${esc(L.name)}</b><span class="muted" title="${esc(L.desc || '')}">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}</span>${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</div>`;
+  const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
+  const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
   const hero = tab === 'ov' ? `<div class="hero"><div><span class="big">${pc}</span><span class="unit">% installed</span></div><div style="flex:1;min-width:200px">${pbar(c.present / tot)}</div><div class="stats" style="gap:14px">${stat('ok', 'okc', c.present, 'Present')}${stat('check', 'accc', c.ready, 'Ready to install')}${stat('dl', 'muted', c.missing, 'To download')}${stat('hand', 'warnc', handN, 'By hand')}</div></div>` : '';
   return head2 + tabs + hero + body;
@@ -2490,8 +2507,8 @@ function mlPlan(p, L) {
   const x = mlPlanParts(p, L);
   if (typeof PROP === 'function' && PROP()) {
     const pri = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}…`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : x.c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
-    abar(pri + (L.bundled ? '' : btn('Remove collection…', { k: 'ghost', act: 'mlRemove', arg: L.id })) + (x.running ? btn('Cancel run', { k: 'ghost', act: 'mlCancel', arg: '' }) : ''));
-    return pageWrap('mods-lists-plan', collHead() + mlPlanTabs(p, L, x) + (typeof nxResult === 'function' ? nxResult(L) : ''));
+    abar((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', act: 'mlRemove', arg: L.id })) + (x.running ? btn('Cancel run', { k: 'ghost', act: 'mlCancel', arg: '' }) : ''));
+    return pageWrap('mods-lists-plan', mlPlanTabs(p, L, x) + (typeof nxResult === 'function' ? nxResult(L) : ''));
   }
   abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + (typeof nxStatus === 'function' ? nxStatus(L, x.c) : '') + x.hand + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
 /* A hand entry that points at a Nexus mod page and names its file is a Nexus file: the Toolbox finds it by name, so it is not here. */
@@ -4010,21 +4027,21 @@ calmPage('game', () => {
   return html.replace(/<\/div>$/, det('gameini', 'Advanced: INI files', gsIni(p)) + '</div>');
 });
 calmPage('doctor', o => {
-  const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), vals = keys.map(k => [k, it[k]]), ran = S.g.docRun;
-  const bad = vals.filter(([, v]) => v.st === 'fail' || v.st === 'warn');
-  const fixes = bad.map(([, v]) => `<div class="r"><span class="nm">${v.n}</span><span class="end">${stt(v.st, v.t)}${v.fix ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`).join('');
-  const sum = !ran ? '<div class="card"><div style="font-size:1.15rem;font-weight:650">Not run yet</div><div class="muted">Run all checks from the top of the page.</div></div>'
-    : `<div class="card"><div style="font-size:1.15rem;font-weight:650">${bad.length ? `${plural(bad.length, 'thing')} to look at` : 'Everything is fine'}</div><div class="muted">${keys.length - bad.length} of ${keys.length} checks passed</div></div>${bad.length ? `<div class="rows calmrows">${fixes}</div>` : ''}`;
-  const html = o(); const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild, h = pg.querySelector('.phdr').outerHTML;
-  const groups = [...pg.children].filter(c => !c.classList.contains('phdr')).map(c => c.outerHTML).join('');
-  return pg.outerHTML.split('<div class="phdr"')[0] + h + sum + det('docall', `All checks (${keys.length})`, groups) + '</div>';
+  const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun;
+  const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'] };
+  const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
+  const bad = keys.filter(k => it[k].st === 'fail' || it[k].st === 'warn');
+  const hd = new DOMParser().parseFromString(o(), 'text/html').body.firstElementChild.querySelector('.phdr').outerHTML;
+  const look = !ran ? '<div class="empty">Not run yet. Press Run all checks.</div>' : bad.length ? `<div class="dlist">${bad.map(row).join('')}</div>` : '<div class="empty okc">Everything is fine.</div>';
+  return `<div class="pg" data-key="doctor">${hd}${utabs('doctor', [['t', 'To look at', ran ? bad.length : 0, look], ['a', 'All checks', keys.length, `<div class="dlist">${keys.map(row).join('')}</div>`]])}</div>`;
 });
+
 
 /* versions: the summary first, the version's own actions on hover */
 calmPage('vers', o => {
   const p = P(), cur = p.versions.find(v => v.id === p.cur), st = cur && vStatus(p, cur);
   const html = o(), sum = `<div class="card"><div class="muted">Current version</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${cur ? esc(p.name + ' · ' + vName(cur)) : 'None yet'}</div><div class="muted" style="margin-top:2px">${st === 'pass' ? 'Tested stable' : st === 'fail' ? 'Crashed in a test' : 'Not tested yet'}${p.pending ? ' · unsaved changes' : ''}</div></div>`;
-  return html.replace(/(<div class="phdr">.*?<\/div>(?=<))/s, '$1').replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', sum);
+  return html.replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', '');
 });
 
 /* the outcome of a run, per file, in the Run log tab */
@@ -4082,7 +4099,7 @@ function benchV2() {
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="hero"><div><span class="big">${last.avg}</span><span class="unit">fps</span> ${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div>${sparkSvg(p.bench.slice(-12).map(r => r.avg))}<div class="stats"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>` : '<div class="hero muted">No run yet. Press play.</div>';
   const hist = p.bench.slice(-8).reverse().map((r, i) => `<div class="hrow"><span class="muted">${fdate(r.t)}</span><span style="min-width:0">${short(benchNm(p, r), 34)}</span><b>${r.avg}</b><span class="n muted">${r.low} low</span><span>${i === 0 ? tag('Latest', 'acc') : ''}</span></div>`).join('');
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', `${p.bench.length}`, run) + hero + det('bench', 'Details', `<div class="card" style="padding:0">${hist}</div>${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:8px">${benchChart(p)}</div>`));
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', `${p.bench.length}`, run) + hero + utabs('bench', [['h', 'History', p.bench.length, `<div class="card" style="padding:0">${hist}</div>`], ['s', 'Settings', 0, T.benchSettings], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
 }
 { const ob = PAGES.bench; PAGES.bench = () => PROP() ? benchV2() : ob(); }
 
@@ -4124,6 +4141,27 @@ function gameV2() {
   return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }
+
+/* Tabs: full-width underline bar under the top bar; replaces every "Details" disclosure */
+U.ptab = U.ptab || {};
+A.ptab = a => { const i = a.indexOf(':'); U.ptab[a.slice(0, i)] = a.slice(i + 1); render(); };
+const utabs = (key, tabs) => {
+  const cur = tabs.some(t => t[0] === U.ptab[key]) ? U.ptab[key] : tabs[0][0];
+  return `<div class="utabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-act="ptab" data-arg="${key}:${id}" data-k="ptab:${key}:${id}">${l}${n ? `<i class="cnt">${n}</i>` : ''}</button>`).join('')}</div>${tabs.find(t => t[0] === cur)[3]}`;
+};
+const TABLAB = { far: ['Build', 'Plugins'], farset: ['Settings', 'Advanced'], settings: ['General', 'More'], system: ['Updates', 'Versions'] };
+calmFold = function (html, keep, key, title) {
+  const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
+  const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
+  if (!rest.length) return html;
+  const lab = TABLAB[key] || ['Overview', 'More'], rh = rest.map(k => k.outerHTML).join(''); rest.forEach(k => k.remove());
+  return `<div class="pg" data-key="${pg.dataset.key}">${utabsSplit(key, lab, pg, rh)}</div>`;
+};
+function utabsSplit(key, lab, pg, rh) {
+  const kids = [...pg.children], ph = kids.find(k => k.classList.contains('phdr')), main = kids.filter(k => k !== ph).map(k => k.outerHTML).join('');
+  return (ph ? ph.outerHTML : '') + utabs(key, [['a', lab[0], 0, main], ['b', lab[1], 0, rh]].map(([i, l, n, h]) => [i, l, n, h]));
+}
+{ const od = det; det = (key, title, body) => { if (!PROP()) return od(key, title, body); const o = !!(U.det && U.det[key]); if (o) SIDE = `<aside class="sidep" aria-label="${esc(title)}"><div class="sph"><span style="flex:1">${esc(title.replace(/^Details: /, ''))}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'detToggle', arg: key, title: 'Close' })}</div><div class="spb">${body}</div></aside>`; return `<div class="bar" style="justify-content:flex-end">${btn('', { k: o ? 'sec' : 'ghost', cls: 'icon', icon: 'sliders', act: 'detToggle', arg: key, title: title.replace(/^Details: /, '') })}</div>`; }; }
 
 </script>
 </body>
