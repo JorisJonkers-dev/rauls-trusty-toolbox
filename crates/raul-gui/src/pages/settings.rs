@@ -2413,6 +2413,49 @@ mod tests {
     use raul_ui_service::Exec;
     use std::sync::{Arc, Mutex};
 
+    #[test]
+    fn every_shared_group_block_folds_on_a_header_click_and_keeps_a_gap_under_its_header() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                section(ui, "t\u{1f}plain", "Plain", |ui| {
+                    ui.label("plain body");
+                });
+                section_counted(ui, "t\u{1f}counted", "Counted", Some(2), |ui| {
+                    ui.label("counted body");
+                });
+                section_tagged(
+                    ui,
+                    "t\u{1f}tagged",
+                    "Tagged",
+                    Some((Tone::Ok, None, "ok")),
+                    |ui| {
+                        ui.label("tagged body");
+                    },
+                );
+            });
+        h.run();
+        for (title, body) in [
+            ("Plain", "plain body"),
+            ("Counted", "counted body"),
+            ("Tagged", "tagged body"),
+        ] {
+            let head = h.get_by_label(title).rect();
+            let first = h.get_by_label(body).rect();
+            assert!(
+                first.top() - head.bottom() >= widgets::sizes::ROWS_GAP - 0.5,
+                "{title}: {head:?} {first:?}"
+            );
+            h.get_by_label(title).click();
+            h.run_steps(2);
+            assert!(h.query_by_label(body).is_none(), "{title} did not fold");
+            h.get_by_label(title).click();
+            h.run_steps(2);
+            assert!(h.query_by_label(body).is_some(), "{title} did not unfold");
+        }
+    }
+
     /// Answers `raul config set` as the contract does and records every command. The free space and the mod list
     /// are answered too: the page surfaces a failed read of either (B30, B40), so the old silent failures would
     /// change what its windows show.
