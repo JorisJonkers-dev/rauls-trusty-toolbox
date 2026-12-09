@@ -20,7 +20,7 @@ use raul_gui::pages::mods_test::{
     NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
-use raul_ui_model::pages::mods_test::Chip;
+use raul_ui_model::pages::mods_test::{Chip, Suite};
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
@@ -312,6 +312,83 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
         record.is_known_stable(&signature(&setup())),
         "the pass reached the record"
     );
+}
+
+#[test]
+fn both_tests_are_offered_with_their_estimated_time_and_extended_is_the_one_chosen() {
+    let f = Fixture::new();
+    let (h, _) = f.app(Script::Pass);
+    assert!(
+        h.query_by_label(&Suite::Rapid.choice_label(false))
+            .is_some(),
+        "Rapid, with its time"
+    );
+    assert!(
+        h.query_by_label(&Suite::Extended.choice_label(false))
+            .is_some(),
+        "Extended, with its time"
+    );
+    assert_eq!(Suite::Rapid.choice_label(false), "Rapid · about 2 min");
+    assert_eq!(
+        Suite::Extended.choice_label(false),
+        "Extended · about 14 min"
+    );
+    assert!(
+        h.query_by_label_contains("Loads 80 places").is_some(),
+        "Extended is the one the card is set to"
+    );
+}
+
+#[test]
+fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
+    let f = Fixture::new();
+    let (mut h, sweep) = f.app(Script::Pass);
+    h.get_by_label(&Suite::Rapid.choice_label(false)).click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Loads 10 places").is_some(),
+        "the note follows the choice"
+    );
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Rapid]);
+    assert!(
+        h.query_by_label(PASSED).is_some(),
+        "Rapid shows its own result"
+    );
+    assert!(
+        h.query_all_by_label_contains("Rapid · ").count() >= 2,
+        "the choice and the result both name the test"
+    );
+    assert!(
+        h.query_by_label_contains("10 cells").is_some(),
+        "the result is of the ten places"
+    );
+    assert!(
+        h.query_all_by_label(Chip::NotTested.label()).count() >= 1,
+        "the setup is still not tested"
+    );
+    assert_eq!(h.query_all_by_label(Chip::TestedStable.label()).count(), 0);
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(
+        !record.is_known_stable(&signature(&setup())),
+        "a Rapid pass is not a record"
+    );
+    assert!(
+        h.state_mut().shell_mut().stability_passes.is_empty(),
+        "nothing is handed to Home"
+    );
+    // The log says which test the run was, and an Extended pass afterwards does count.
+    h.get_by_label(&Suite::Extended.choice_label(false)).click();
+    settle(&mut h);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        *sweep.lists.lock().unwrap(),
+        [SweepList::Rapid, SweepList::Mojave]
+    );
+    let record = h.state_mut().shell_mut().stability.clone().unwrap();
+    assert!(record.is_known_stable(&signature(&setup())));
 }
 
 #[test]
