@@ -259,7 +259,14 @@ pub struct Lod {
     /// When the check after a change of the mods starts, on the shell's clock; a burst of changes (an install that
     /// enables ten mods) is checked once, after the last of them.
     recheck_at: Option<f64>,
+    /// The change events that also make the LOD out of date (ADR-0032): the load order, which the mod setup above
+    /// does not carry, and a LOD built or set elsewhere.
+    live: crate::live::Live,
 }
+
+/// What the LOD's freshness depends on beyond the mod setup the Mods page shares.
+const LIVE: &[raul_ui_service::Topic] =
+    &[raul_ui_service::Topic::Plugins, raul_ui_service::Topic::Lod];
 
 /// How long the mods and the load order stay as they are before the LOD is checked again, in seconds.
 const RECHECK_AFTER: f64 = 0.4;
@@ -317,6 +324,9 @@ impl Lod {
             if self.seen.as_ref() != Some(setup) {
                 self.seen = Some(setup.clone());
             }
+        }
+        if self.live.poll(cx, LIVE, true).is_some() && self.seen.is_some() {
+            self.recheck_at = Some(cx.shell.now + RECHECK_AFTER);
         }
         let Some(at) = self.recheck_at else {
             return;
