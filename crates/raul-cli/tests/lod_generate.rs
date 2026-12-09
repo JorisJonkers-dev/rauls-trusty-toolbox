@@ -629,6 +629,30 @@ fn a_run_records_what_it_was_built_from_and_a_settings_change_marks_the_lod_out_
     assert_eq!(stale_of(&f).0, "current");
 }
 
+/// The status shown before a build and the builder's own answer are one: a build over what the status calls current
+/// does nothing and says so, and a build over what it calls out of date builds (#1024).
+#[test]
+fn the_status_and_the_builder_agree_on_whether_the_lod_is_current() {
+    let f = Fixture::new("raul-lodgen-agree");
+    assert_eq!(f.generate(&[]).0, Some(0));
+    for _ in 0..2 {
+        assert_eq!(stale_of(&f).0, "current");
+        let (code, result, _) = f.generate(&[]);
+        assert_eq!(code, Some(0));
+        assert_eq!(result["up_to_date"], true, "{result}");
+        assert_eq!(
+            stale_of(&f).0,
+            "current",
+            "the run leaves the status as it was"
+        );
+    }
+    f.settings("[output]\nwater = false\n");
+    assert_ne!(stale_of(&f).0, "current");
+    let (_, result, _) = f.generate(&[]);
+    assert_eq!(result["up_to_date"], false, "{result}");
+    assert_eq!(stale_of(&f).0, "current");
+}
+
 /// The names of the files of the LOD Mod that are not its `meta.ini`, relative to it, sorted.
 fn mod_files(f: &Fixture) -> Vec<String> {
     fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
