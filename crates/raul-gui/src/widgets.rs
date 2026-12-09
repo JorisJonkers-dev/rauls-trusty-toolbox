@@ -335,10 +335,12 @@ pub fn header_count(ui: &mut egui::Ui, header: &egui::Rect, count: usize, t: &th
         egui::pos2(header.right() - 44.0 - width, header.center().y - 12.0),
         egui::pos2(header.right() - 44.0, header.center().y + 12.0),
     );
-    ui.put(
-        area,
-        egui::Label::new(egui::RichText::new(count.to_string()).color(t.muted.color())),
-    );
+    // A child ui, not `ui.put`: `put` moves the parent's cursor to the label's bottom, which is above the header's
+    // own bottom, so the first row of the body would start on the header with no gap.
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    child.add(egui::Label::new(
+        egui::RichText::new(count.to_string()).color(t.muted.color()),
+    ));
 }
 
 /// `text` cut with an ellipsis so it fits in `width` points in `font`, measured with `ui`'s painter (the
@@ -2814,6 +2816,58 @@ mod tests {
         assert!(
             clicked.load(Ordering::Relaxed),
             "the header's own response reported the click"
+        );
+    }
+
+    /// The header of a card with `body` under it: the header's response rect and what the body's first item reports.
+    fn header_then(
+        body: impl Fn(&mut egui::Ui) -> egui::Rect + 'static,
+    ) -> (egui::Rect, egui::Rect) {
+        let seen = Arc::new(Mutex::new((egui::Rect::NOTHING, egui::Rect::NOTHING)));
+        let out = seen.clone();
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                card(ui, |ui| {
+                    let header = section_header_open(ui, "Group", Some(true));
+                    let t = theme::display(ui.ctx()).tokens();
+                    header_count(ui, &header.rect, 2, &t);
+                    let first = body(ui);
+                    *out.lock().unwrap() = (header.rect, first);
+                });
+            });
+        h.run();
+        let found = *seen.lock().unwrap();
+        found
+    }
+
+    #[test]
+    fn the_fold_header_leaves_a_rows_gap_before_one_row_several_rows_and_a_placeholder() {
+        let gap = sizes::ROWS_GAP;
+        let row = |ui: &mut egui::Ui| {
+            ui.allocate_exact_size(egui::vec2(100.0, 48.0), egui::Sense::click())
+                .0
+        };
+        let (header, first) = header_then(row);
+        assert!(
+            first.top() - header.bottom() >= gap - 0.5,
+            "one row: {header:?} {first:?}"
+        );
+        let (header, first) = header_then(move |ui| {
+            let first = row(ui);
+            row(ui);
+            row(ui);
+            first
+        });
+        assert!(
+            first.top() - header.bottom() >= gap - 0.5,
+            "rows: {header:?} {first:?}"
+        );
+        let (header, first) = header_then(|ui| ui.label("No collections of your own yet.").rect);
+        assert!(
+            first.top() - header.bottom() >= gap - 0.5,
+            "placeholder: {header:?} {first:?}"
         );
     }
 
