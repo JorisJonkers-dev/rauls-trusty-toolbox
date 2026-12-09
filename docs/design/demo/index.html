@@ -2227,7 +2227,30 @@ function mlRunBanner(p) {
   const L = mlGet(r.list), st = r.state === 'running' && r.stopping ? `Stopping… · ${esc(L.name)}` : r.state === 'running' ? `Installing ${esc(L.name)} · ${r.i} of ${r.queue.length}` : r.state === 'stopped' ? `Install of ${esc(L.name)} stopped` : r.state === 'error' ? `Install of ${esc(L.name)} requires you` : `${esc(L.name)} is installed`;
   return `<div class="banner ${r.state === 'error' ? 'err' : r.state === 'stopped' ? 'warn' : r.state === 'done' ? 'ok' : 'acc'}" role="status"><span class="bi">${ic(r.state === 'running' ? 'refresh' : r.state === 'done' ? 'ok' : 'warn', 22, r.state === 'running' ? 'spin' : '')}</span><div><div class="bt">${st}</div></div><div class="ba">${btn('Show', { k: 'primary', act: 'mlOpen', arg: r.list })}</div></div>`;
 }
+/* Proposal (docs/design/actions.md): the page lists only the collections you have added, each with one small status; adding is one primary in the header that opens the catalog. */
+const ML_CATALOG = [
+  { id: 'beautiful', name: 'Beautiful', desc: 'Tale of Two Wastelands with textures, light and weather turned up.', mods: 332, gb: 47.3, ttw: true, src: 'bundled' },
+  { id: 'beautiful-lite', name: 'Beautiful Lite', desc: 'The same look with lighter textures, for older graphics cards.', mods: 210, gb: 18.2, ttw: true, src: 'bundled', proposed: true },
+  { id: 'wsg', name: 'Wasteland Survival Guide', desc: 'The base New Vegas list: fixes, stability and a few quality-of-life mods.', mods: 160, gb: 9.5, ttw: false, src: 'bundled', proposed: true, terms: 'The guide must allow a list that only references its mods: to check.' },
+  { id: 'wsg-ttw', name: 'Wasteland Survival Guide with TTW', desc: 'The guide above on top of Tale of Two Wastelands.', mods: 175, gb: 31.0, ttw: true, src: 'bundled', proposed: true, terms: 'Same terms question as the base guide.' },
+  { id: 'essentials', name: 'Essentials: fixes only', desc: 'Only the bug fixes and the stability mods. No looks change.', mods: 38, gb: 0.4, ttw: false, src: 'bundled', proposed: true },
+  { id: 'vnv', name: 'Viva New Vegas style essentials', desc: 'The well-known essentials, as a list of references.', mods: 120, gb: 6.8, ttw: false, src: 'bundled', proposed: true, terms: 'Unclear: its terms are to be read before it is bundled; the owner decides.' }
+];
+const mlStatus = (L, p) => {
+  const c = mlCounts(L, p), r = mlRun(), run = r && r.list === L.id ? r : null, tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1;
+  const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length;
+  if (run && run.state === 'running') return ['run', `Installing ${run.i} of ${run.queue.length}`];
+  if (c.present >= tot) return ['ok', 'Installed ✓'];
+  if (!c.present && !c.ready) return ['off', 'Not started'];
+  if (hand) return ['warn', `Needs ${hand} by hand`];
+  return ['info', `${c.present} of ${tot} installed`];
+};
 function mlChoose(p) {
+  if (CALM()) {
+    const all = mlAll(), row = L => { const [k, t] = mlStatus(L, p); return `<div class="mrow calm"><div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:60px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="stc" style="flex:0 0 190px;justify-content:flex-end">${stt(k, t)}</span>${ic('chev', 16, 'muted')}</div></div>`; };
+    abar(btn('Add a collection', { k: 'primary', icon: 'plus', act: 'mlCatalog', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
+    return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="rows calmrows">${all.map(row).join('')}</div>` : '<p class="muted">No collections yet. Use Add a collection at the top of the page.</p>'));
+  }
   const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Requires TTW', 'warn', 'ttw') : ''}${L.nexus ? nxcRowEnd(L) : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
   const mine = MLS().mine;
   abar(btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }) + btn('Add from Nexus…', { k: 'ghost', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
@@ -2383,6 +2406,11 @@ function mlRunCard(L, p, r, c) {
 function mlQs(m) { const h = hash(m.id); const a = { t: 'Texture size', kind: 'one', opts: [['2k', '2K', 'Lighter on video memory. Fine for most screens.'], ['4k', '4K', 'Sharper. Requires more video memory.']] }, b = { t: 'Extras', kind: 'many', opts: [['snow', 'Snow patch', 'Adds snow to the northern textures.'], ['night', 'Night glow', 'Brighter signs after dark.']] }; return h % 2 ? [a, b] : [a]; }
 function mlDlg(d, wrap) {
   const p = P();
+  if (d.k === 'catalog') {
+    const have = new Set(mlAll().map(l => l.id)), card = c => `<div class="card" style="margin:0"><div class="nm" style="font-weight:650">${esc(c.name)}</div><div class="sub" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em">${esc(c.desc)}</div><div class="bar" style="margin:8px 0">${tag(plural(c.mods, 'mod'))}${tag(c.gb + ' GB')}${c.ttw ? tag('Requires TTW', 'warn', 'ttw') : ''}</div>${c.terms ? `<div class="muted" style="font-size:.8rem;margin-bottom:8px">Terms: ${esc(c.terms)}</div>` : ''}<div style="display:flex;justify-content:flex-end">${have.has(c.id) ? stt('ok', 'Added') : c.proposed ? tag('Proposed, not bundled yet') : btn('Add', { k: 'primary', cls: 'sm', act: 'mlCatAdd', arg: c.id })}</div></div>`;
+    const sec = (t, h) => `<div class="sech"><span class="t">${t}</span></div>${h}`;
+    return wrap('Add a collection', `<div style="max-height:62vh;overflow:auto;padding:2px">${sec('Bundled with the Toolbox', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px">${ML_CATALOG.map(card).join('')}</div>`)}${sec('From Nexus', `<div class="bar" style="margin:0 0 18px"><span class="muted" style="flex:1">A collection link or its slug</span>${btn('Add from Nexus…', { k: 'sec', icon: 'link', act: 'nxcOpen', arg: '' })}</div>`)}${sec('From a file', `<div class="bar" style="margin:0 0 6px"><span class="muted" style="flex:1">A collection file you were given</span>${btn('Import a file…', { k: 'sec', icon: 'plus', act: 'mlImport', arg: '' })}</div>`)}</div>`, btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }), 'xl');
+  }
   if (d.k === 'install') { const L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
     return wrap(`Install ${plural(ready, 'mod')} into ${esc(p.name)}?`, `<dl class="kv" style="margin-bottom:12px"><dt>Adds</dt><dd>${plural(ready, 'mod')}, in collection order</dd>${off ? `<dt>Disabled</dt><dd>${off}, as the collection says</dd>` : ''}<dt>Stays as it is</dt><dd>Every mod the profile already has. Nothing is removed.</dd>${asks ? `<dt>Questions</dt><dd>${asks} ask install options. They wait for you.</dd>` : ''}<dt>Afterwards</dt><dd>The plugins are sorted</dd><dt>Not yet</dt><dd>${plural(c.missing, 'mod')} still to download</dd></dl>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }
   if (d.k === 'ask') {
@@ -2408,6 +2436,8 @@ function mlHooks(A, IN) {
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
     mlShowOff: () => { UM.showOff = !UM.showOff; R(); },
     mlGrpDl: a => { const L = mlGet(UM.open), n = L.mods.filter(m => (m.g || '') === a && m.src !== 'manual').length; toast(`Downloading the missing files of this group`); },
+    mlCatalog: () => openDlg({ t: 'ml', k: 'catalog' }),
+    mlCatAdd: a => { U.dlg = null; toast('Added ' + a + ' (the demo only has Beautiful)'); R(); },
     mlTab: a => { UM.tab = a; UM.filt = ML_TAB_FILT[a] || 'all'; UM.q = ''; R(); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },

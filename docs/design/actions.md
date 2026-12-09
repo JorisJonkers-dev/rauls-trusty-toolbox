@@ -121,3 +121,19 @@ Floating bars are gone, so a page's critical actions must never scroll out of vi
 - Group headers align to one left edge; a group is spacing and a divider, not a card.
 - The empty state is one line of text above the groups. It never repeats the header's Install action. The header count says
   what it counts ("No mods of your own", or "4 of 5 enabled").
+
+## Collections page and the catalog
+
+- The page lists only the collections you have added, as a plain list (no "Bundled" or "My collections" containers). Each row
+  has its name, one line of description and one small status: "Installed ✓", "Installing 120 of 332", "Needs 3 by hand",
+  "Update available" or "Not started". No download or install control is in the list; those live inside the collection.
+- The one primary in the pinned header is **Add a collection**; "⋯" holds Export profile.
+- Add a collection opens the **catalog**, with a section for each source: Bundled with the Toolbox (several), From Nexus (a
+  link or slug), From a file (import). Each catalog card shows its name, two lines of description, the mod count and size,
+  whether it requires TTW, and whether it is already added.
+- Candidates to bundle (list files of mod references only, never mod data; nothing is implemented before the owner
+  approves, and the terms of each guide are not yet checked):
+  - Beautiful (bundled today) and a lighter variant, Beautiful Lite.
+  - Wasteland Survival Guide base (New Vegas), and the same with TTW. Terms to read first.
+  - Essentials: fixes only (a small list of our own choosing; no terms question).
+  - A Viva New Vegas style list of essentials. Unclear: its terms must be read before it is referenced; the owner decides.
