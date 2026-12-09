@@ -223,7 +223,6 @@ function choicesV2(L, p) {
 
 /* LOD: Build / Settings / Plugins / History. Every section is a tab; nothing lives in a menu. */
 function farTabs2(html) {
-  U.secs.lodAdv = true;
   const { ph, rest } = parts2(html), p = P(), build = rest.filter(k => !k.classList.contains('sec'));
   const f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
   const Q = Object.entries(QUAL), cap = x => x[0].toUpperCase() + x.slice(1);
@@ -273,7 +272,7 @@ document.addEventListener('keydown', ev => { if (ev.key === ' ' && ev.target.mat
 /* the Overview: what to do next, how each group stands, the last run, the facts, the installer choices */
 function ovExtra(L, p, c, x, handN) {
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
-  const nxt = x.canGo ? [`Install ${plural(x.ready, 'mod')}`, 'dl', 'mlInstall', 'rd'] : c.missing ? [`Download ${plural(c.missing, 'mod')}`, 'dl', 'mlTab', 'dl'] : handN ? [`${handN} need manual action`, 'hand', 'mlTab', 'hand'] : null;
+  const nxt = x.canGo ? [`Install ${plural(x.ready, 'mod')}`, 'dl', 'mlInstall', 'rd'] : c.missing - handN > 0 ? [`Download ${plural(c.missing - handN, 'mod')}`, 'dl', 'mlTab', 'dl'] : handN ? [`${handN} need manual action`, 'hand', 'mlTab', 'hand'] : null;
   const next = `<div class="card ovn"><span class="muted" style="display:inline-flex">${ic('play', 18)}</span><div class="ovt"><b>Next step</b><span class="muted">${nxt ? esc(nxt[0]) : 'Nothing left to do'}</span></div>${nxt ? btn(nxt[2] === 'mlInstall' ? 'Install' : 'Open', { k: 'primary', cls: 'sm', icon: nxt[1], act: nxt[2], arg: nxt[2] === 'mlInstall' ? '' : nxt[3] }) : ''}</div>`;
   const grid = `<div class="card" style="padding:8px 12px"><div class="gh2" style="padding:0 0 4px">Groups</div><div class="dlist">${groups.map(g => { const gm = L.mods.filter(m => (m.g || '') === g.id), tl = Math.max(1, gm.length), n = k => gm.filter(m => c.st.get(m.id) === k).length, ok = n('present'), rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length; return `<div class="drow ovg"><span class="nm">${esc(g.title)}</span>${segbar([['ok', ok, 'Installed'], ['ready', rd, 'Not installed'], ['fail', n('failed'), 'Failed']], tl)}<span class="muted" style="text-align:left">${ok} of ${gm.length} installed</span></div>`; }).join('')}</div></div>`;
   const r = mlRun(), last = r && r.list === L.id ? r : null;
