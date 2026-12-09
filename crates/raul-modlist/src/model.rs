@@ -143,7 +143,11 @@ pub struct ModEntry {
     pub hide: Vec<String>,
     /// Where it comes from.
     pub source: Source,
-    /// A remark for the person.
+    /// What the person does to get the Mod, in words for them: the page, the file to take, the steps after the
+    /// download. This is the only text of a Mod the Toolbox shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
+    /// A remark for the list's maintainers (where the Mod came from, open questions). Never shown to a person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }

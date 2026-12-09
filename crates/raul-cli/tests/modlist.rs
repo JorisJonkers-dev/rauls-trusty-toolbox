@@ -377,7 +377,10 @@ fn watch_stages_the_archive_it_recognises_and_leaves_everything_else() {
     assert!(t.contains("beta.7z is Beta (by name); staged in"), "{t}");
     assert!(t.contains("Imported 1; 0 still wanted."), "{t}");
     let staged = f.path("instance/downloads");
-    assert!(staged.join("beta.7z").is_file());
+    assert!(
+        staged.join("Beta.7z").is_file(),
+        "kept under the list's name"
+    );
     assert!(!staged.join("holiday.zip").exists());
     assert!(
         dl.join("beta.7z").is_file(),
@@ -458,6 +461,93 @@ fn watch_refuses_a_file_with_the_listed_name_but_the_wrong_size() {
         text(&out).contains("Not importing Beta.7z"),
         "{}",
         text(&out)
+    );
+    assert!(!f.path("instance/downloads/Beta.7z").exists());
+}
+
+/// `pick-up` on the fixture's list, with `extra` words after the usual ones.
+fn pick_up(f: &Fixture, list: &str, extra: &[&str]) -> Output {
+    let (inst, dl) = (f.path("instance"), f.path("Downloads"));
+    let mut args = vec![
+        "modlist",
+        "pick-up",
+        list,
+        "--instance",
+        s(&inst),
+        "--downloads",
+        s(&dl),
+        "--no-fetch",
+        "--json",
+    ];
+    args.extend_from_slice(extra);
+    f.raul(&args)
+}
+
+#[test]
+fn pick_up_keeps_a_browser_copy_under_the_name_the_list_gives_and_ignores_partial_files() {
+    let f = Fixture::new("modlist-pick-up");
+    let dl = f.path("Downloads");
+    // Browsers add " (1)" to a second copy and Safari, Chrome and Firefox leave these while a file is coming.
+    make_7z(&dl.join("beta (1).7z"), &[("Beta.esp", b"x")]);
+    std::fs::write(dl.join("Beta.7z.crdownload"), b"half").unwrap();
+    std::fs::write(dl.join("Beta.7z.part"), b"half").unwrap();
+    std::fs::write(dl.join("Beta.7z.download"), b"half").unwrap();
+    let out = pick_up(&f, s(&f.path("tiny.toml")), &[]);
+    assert!(out.status.success(), "{out:?}");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
+    assert_eq!(doc["found"][0]["name"], "Beta");
+    assert_eq!(doc["found"][0]["file"], "beta (1).7z");
+    assert!(
+        f.path("instance/downloads/Beta.7z").is_file(),
+        "kept under the list's name, so the install finds it"
+    );
+    assert!(
+        !f.path("instance/downloads/Beta.7z.part").exists(),
+        "a partial download is left alone"
+    );
+    assert_eq!(doc["wanted"], 0);
+}
+
+#[test]
+fn pick_up_takes_another_version_of_a_by_hand_file_and_says_what_is_still_waited_for() {
+    let f = Fixture::new("modlist-pick-up-version");
+    let list = f.path("hand.toml");
+    std::fs::write(
+        &list,
+        LIST.replace(
+            "source = { type = \"manual\", note = \"ask the author\" }",
+            "source = { type = \"manual\", url = \"https://example.org/gamma\", file_name = \"Gamma_Mod_8.95.7z\" }\nhow = \"Download Gamma from the page\"",
+        ),
+    )
+    .unwrap();
+    make_7z(
+        &f.path("Downloads/Gamma Mod 948.1.7z"),
+        &[("Gamma.esp", b"x")],
+    );
+    let out = pick_up(&f, s(&list), &[]);
+    assert!(out.status.success(), "{out:?}");
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["found"][0]["name"], "Gamma");
+    assert!(f.path("instance/downloads/Gamma_Mod_8.95.7z").is_file());
+    // Beta has no file in Downloads yet: it is still waited for, with its page.
+    let waiting = doc["waiting"].as_array().unwrap();
+    assert!(waiting.iter().any(|w| w["id"] == "beta"), "{doc}");
+}
+
+#[test]
+fn pick_up_refuses_a_file_that_is_not_a_whole_archive() {
+    let f = Fixture::new("modlist-pick-up-broken");
+    std::fs::create_dir_all(f.path("Downloads")).unwrap();
+    std::fs::write(
+        f.path("Downloads/Beta.7z"),
+        b"<html>a page, not a file</html>",
+    )
+    .unwrap();
+    let out = pick_up(&f, s(&f.path("tiny.toml")), &[]);
+    assert_eq!(
+        out.status.code(),
+        Some(i32::from(raul_cli::REFUSED)),
+        "{out:?}"
     );
     assert!(!f.path("instance/downloads/Beta.7z").exists());
 }

@@ -17,7 +17,9 @@ use serde_json::json;
 const USAGE_LINE: &str = "modlist takes `list [--json]`, `show <list> [--json]` or \
      `plan <list> [--instance <dir>] [--profile <name>] [--json]`, \
      `fetch <list> [--open] [--all] [--limit <n>] [--instance <dir>] [--profile <name>]`, \
-     `watch <list> [--downloads <dir>] [--install] [--once] [--scan-existing] [--instance <dir>] [--profile <name>]` \
+     `watch <list> [--downloads <dir>] [--also <dir>] [--install] [--once] [--fetch] [--scan-existing] \
+     [--instance <dir>] [--profile <name>]`, \
+     `pick-up <list> [--also <dir>] [--no-fetch] [--instance <dir>] [--profile <name>] [--json]` \
      or `install <list>` (see `raul help`); <list> is a bundled id or a file";
 
 #[derive(Default)]
@@ -41,6 +43,12 @@ pub(crate) struct Flags {
     pub(crate) once: bool,
     /// `watch`: also take archives that were in the folder before it started.
     pub(crate) scan_existing: bool,
+    /// `watch --once`, `pick-up`: download the files the list gives a direct link for.
+    pub(crate) fetch: bool,
+    /// `pick-up`: do not download anything, only look in the folders.
+    pub(crate) no_fetch: bool,
+    /// `watch`, `pick-up`: more folders to look in, besides the usual download folders.
+    pub(crate) also: Vec<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -69,6 +77,9 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--install" => f.install = true,
             "--once" => f.once = true,
             "--scan-existing" => f.scan_existing = true,
+            "--fetch" => f.fetch = true,
+            "--no-fetch" => f.no_fetch = true,
+            "--also" => f.also.push(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other if f.list.is_none() => f.list = Some(other.to_owned()),
             other => return Err(format!("unexpected argument {other}")),
@@ -96,13 +107,19 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         return crate::modlist_nexus::run(ctx, &args[1..], out, err);
     }
     let flags = match verb {
-        "list" | "show" | "plan" | "fetch" | "watch" => parse(&args[1..]),
+        "list" | "show" | "plan" | "fetch" | "watch" | "pick-up" => parse(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export`, `install`, `enable`, `fill` or `nexus`"
+            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `pick-up`, `export`, `install`, `enable`, `fill` or `nexus`"
                 .to_owned(),
         ),
     };
     let flags = match flags {
+        // `pick-up` is one look in the download folders (`watch --once`) that also downloads what has a direct link.
+        Ok(f) if verb == "pick-up" => Flags {
+            once: true,
+            fetch: !f.no_fetch,
+            ..f
+        },
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{USAGE_LINE}")),
     };
@@ -137,7 +154,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             Err(why) => refuse(err, why),
         };
     }
-    if verb == "watch" {
+    if verb == "watch" || verb == "pick-up" {
         return match crate::modlist_watch::watch(ctx, &list, &flags, out) {
             Ok(code) => code,
             Err(why) => refuse(err, why),
