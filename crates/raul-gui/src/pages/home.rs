@@ -31,6 +31,7 @@ use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
     load_order_command, parse_order_errors, stop_command,
 };
+use raul_ui_model::pages::lod::masters_words;
 use raul_ui_model::pages::mods::{
     generated_command, list_command, parse_generated, parse_list, stable_revert_command,
 };
@@ -97,6 +98,8 @@ crate::texts!(TEXTS {
     DETAIL_LOD = "Generated and checked on its own page";
     DETAIL_LOD_STALE = "Mods or the load order changed since the last build. Rebuild it on the LOD page.";
     WORD_LOD_STALE = "Out of date";
+    DETAIL_LOD_MASTERS = "{words}. The LOD is built without them. Open the LOD page to see which, and where to fix it.";
+    WORD_LOD_MASTERS = "{n} left out";
     MARK_OK = "OK";
     MARK_INSTALLED = "Installed";
     MARK_WARNING = "Warning";
@@ -710,6 +713,7 @@ impl Page for Home {
         self.take_answers(cx);
         // The LOD page checks how up to date the LOD is whenever the mods change; the row follows its last answer.
         self.state.lod_freshness = cx.shell.lod_freshness;
+        self.state.lod_masters = cx.shell.lod_left_out;
         self.look_for_stable_point(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
@@ -1569,6 +1573,14 @@ impl Home {
             let detail = self.mods_error.clone().unwrap_or_default();
             return (Mark::Unset, detail, MARK_NOT_CHECKED.to_owned());
         }
+        if row.why == Why::LodMasters {
+            let n = self.state.lod_masters;
+            return (
+                Mark::Warning,
+                DETAIL_LOD_MASTERS.replace("{words}", &masters_words(n)),
+                WORD_LOD_MASTERS.replace("{n}", &n.to_string()),
+            );
+        }
         let word = self
             .out_of_order_word(row)
             .unwrap_or_else(|| mark_word(row).to_owned());
@@ -1832,6 +1844,7 @@ fn row_detail(row: &Row) -> String {
         Why::OrderValid => DETAIL_ORDER_VALID.to_owned(),
         Why::LodGenerated => DETAIL_LOD_GENERATED.to_owned(),
         Why::LodStale => DETAIL_LOD_STALE.to_owned(),
+        Why::LodMasters => String::new(),
         Why::OnItsPage if row.id == RowId::Lod => DETAIL_LOD.to_owned(),
         Why::OnItsPage => DETAIL_LOAD_ORDER.to_owned(),
     }

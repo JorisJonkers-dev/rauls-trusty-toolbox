@@ -23,8 +23,8 @@ use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
     BlockStatus, Estimate, Freshness, Outcome, Phase, Plan, Problem, Progress, STAGES, State,
-    Written, estimate_command, generate_command, parse_estimate, parse_plan, plan_command,
-    read_result, stage_of,
+    Written, estimate_command, generate_command, masters_command, masters_words, parse_estimate,
+    parse_plan, plan_command, read_result, stage_of,
 };
 use raul_ui_model::pages::lod_quality::{
     PRESETS, Preset, custom_texture, preset_commands, preset_of,
@@ -87,6 +87,8 @@ crate::texts!(TEXTS {
     STAGE_OF = "step {n} of {m}";
     ESTIMATE = "With these settings: {words}";
     LAST_BUILD = "Last build: {size}";
+    MASTERS_LOAD_ORDER = "Load order";
+    MASTERS_COLLECTIONS = "Collections";
     ESTIMATE_HOVER = "Worked out from the LOD builds made on this computer, scaled to these settings.";
     ESTIMATE_HOVER_FIRST = "A first estimate: no LOD build has been made here yet, so this is a typical figure for these settings. After the first build it comes from how long that build really took.";
     STEP_ADD_MOD = "Adding the LOD Mod";
@@ -173,7 +175,13 @@ fn estimate_hover(estimate: Option<&Estimate>) -> &'static str {
 
 /// The reads a return to the page runs again: the plan, the mod list, the settings and the estimate, so a change
 /// made on another page (Fine-tune, the Installed page) shows when the person comes back.
-const REFRESH: [Job; 4] = [Job::Plan, Job::Existing, Job::Settings, Job::Estimate];
+const REFRESH: [Job; 5] = [
+    Job::Plan,
+    Job::Existing,
+    Job::Settings,
+    Job::Estimate,
+    Job::Masters,
+];
 
 /// The least width of the Details card at which "Manage in Installed" fits beside the plugin count.
 const MANAGE_BESIDE_WIDTH: f32 = 520.0;
@@ -234,6 +242,8 @@ pub struct Lod {
     settings_problem: Option<String>,
     /// Set when the last read of the mod list failed, so how up to date the built LOD is is not known.
     existing_stale: bool,
+    /// The plugins the LOD leaves out because a master they need is not installed.
+    left_out: Vec<raul_drivers::lod::masters::LeftOut>,
     /// When the wait for the plan's read started, so a read that never answers becomes the error state instead
     /// of an endless spinner.
     waiting_since: Option<std::time::Instant>,
@@ -264,6 +274,8 @@ enum Job {
     Settings,
     Apply,
     Estimate,
+    /// The plugins a run leaves out because a master they need is not installed.
+    Masters,
 }
 
 impl Lod {
@@ -331,6 +343,7 @@ impl Lod {
     /// for another profile, a build running) what they show stays; a LOD never built is shared as none.
     fn publish(&self, shell: &mut ShellState) {
         shell.lod_checking = self.checking();
+        shell.lod_left_out = self.left_out.len();
         if self.state.instance.is_none() {
             shell.lod_freshness = None;
             return;
@@ -386,6 +399,7 @@ impl Lod {
             Job::Existing => i.map(generated_command),
             Job::Settings => i.map(show_command),
             Job::Estimate => i.map(estimate_command),
+            Job::Masters => i.map(masters_command),
             Job::Apply => None,
         }
     }
@@ -416,11 +430,16 @@ impl Lod {
                 self.started = Some(std::time::Instant::now());
                 self.eta.set(raul_ui_model::progress::Smoother::new());
             }
-            Job::Recheck | Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
+            Job::Recheck
+            | Job::Existing
+            | Job::Settings
+            | Job::Estimate
+            | Job::Masters
+            | Job::Apply => {}
         }
         if matches!(
             job,
-            Job::Recheck | Job::Existing | Job::Settings | Job::Estimate
+            Job::Recheck | Job::Existing | Job::Settings | Job::Estimate | Job::Masters
         ) {
             // A read for the page's note: when it cannot be made the note is simply not shown. The settings are
             // the exception: their failure the quality card shows, with a way to try again.
@@ -705,6 +724,12 @@ impl Lod {
                         Ok(out) if out.code == Some(0) => parse_estimate(&out.stdout).ok(),
                         _ => None,
                     };
+                }
+                Job::Masters => {
+                    // A read that failed leaves what was shown: the note is about the plugins, not about the read.
+                    if let Some(left) = left_out_of(&result) {
+                        self.left_out = left;
+                    }
                 }
                 Job::Apply => match &result {
                     Ok(out) if out.code == Some(0) => {
@@ -1292,6 +1317,7 @@ impl Page for Lod {
                 .request_repaint_after(std::time::Duration::from_secs(1));
         }
         if self.state.plan.is_some() {
+            self.masters_note(ui, cx, &t);
             self.quality(ui, cx, &t);
             let profile = cx.shell.active_profile.clone();
             self.details(ui, cx, &t, &profile);
@@ -1339,6 +1365,37 @@ impl Lod {
         } else {
             FarState::Stale
         }
+    }
+
+    /// The plugins left out because a master they need is not installed: how many, which and what each needs, before
+    /// the build, with the places that fix it.
+    fn masters_note(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
+        if self.left_out.is_empty() {
+            return;
+        }
+        widgets::card(ui, |ui| {
+            mark(
+                ui,
+                t,
+                Mark::Warning,
+                &format!(
+                    "{}. The LOD is built without them.",
+                    masters_words(self.left_out.len())
+                ),
+            );
+            for left in &self.left_out {
+                ui.label(RichText::new(left.words()).color(t.muted.color()));
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if widgets::small_button(ui, ButtonKind::Quiet, MASTERS_LOAD_ORDER).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::LoadOrder));
+                }
+                if widgets::small_button(ui, ButtonKind::Quiet, MASTERS_COLLECTIONS).clicked() {
+                    cx.shell.go_to = Some(View::Page(PageId::Collections));
+                }
+            });
+        });
     }
 
     /// The status card (`.card.farhero`): the picture of near detail and the LOD on the left, the state, why, and
@@ -1745,6 +1802,20 @@ pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality:
 
 /// The plan a finished `raul lod plan` printed, or why there is none: the command failed, or its answer is not a
 /// plan.
+/// The plugins a `lod masters` read named, when it answered.
+fn left_out_of(
+    result: &Result<Output, String>,
+) -> Option<Vec<raul_drivers::lod::masters::LeftOut>> {
+    #[derive(serde::Deserialize)]
+    struct Doc {
+        left_out: Vec<raul_drivers::lod::masters::LeftOut>,
+    }
+    let out = result.as_ref().ok().filter(|o| o.code == Some(0))?;
+    serde_json::from_str::<Doc>(out.stdout.trim())
+        .ok()
+        .map(|d| d.left_out)
+}
+
 fn plan_answer(result: &Result<Output, String>) -> Result<Plan, String> {
     let out = result.as_ref().map_err(Clone::clone)?;
     if out.code != Some(0) {
