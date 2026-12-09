@@ -28,6 +28,10 @@ pub struct Wanted {
     pub md5: Option<String>,
     /// For a Nexus source: the game domain, the mod id and the file id (when known).
     pub nexus: Option<(String, u64, Option<u64>)>,
+    /// The page or address the list gives for the file, when it gives one.
+    pub url: Option<String>,
+    /// The file's SHA-256 (lower case hex), when the list has one (a `url` source).
+    pub sha256: Option<String>,
 }
 
 /// The files `list` wants for the Mods in `missing_ids`: only enabled Mods with a source that is a file.
@@ -37,7 +41,7 @@ pub fn wanted(list: &ModList, missing_ids: &BTreeSet<String>) -> Vec<Wanted> {
         .iter()
         .filter(|m| m.enabled && missing_ids.contains(&m.id))
         .filter_map(|m| {
-            let (file_name, size, md5, nexus) = match &m.source {
+            let (file_name, size, md5, nexus, url, sha256) = match &m.source {
                 Source::Nexus {
                     game,
                     mod_id,
@@ -51,13 +55,32 @@ pub fn wanted(list: &ModList, missing_ids: &BTreeSet<String>) -> Vec<Wanted> {
                     *size,
                     md5.as_ref().map(|h| h.to_lowercase()),
                     Some((game.clone(), *mod_id, *file)),
+                    None,
+                    None,
                 ),
-                Source::Url { file_name, .. } | Source::Manual { file_name, .. } => {
-                    (file_name.clone(), None, None, None)
+                Source::Url {
+                    file_name,
+                    url,
+                    sha256,
+                } => (
+                    file_name.clone(),
+                    None,
+                    None,
+                    None,
+                    Some(url.clone()),
+                    Some(sha256.to_lowercase()),
+                ),
+                Source::Manual { file_name, url, .. } => {
+                    (file_name.clone(), None, None, None, url.clone(), None)
                 }
                 _ => return None,
             };
-            if file_name.is_none() && size.is_none() && md5.is_none() && nexus.is_none() {
+            if file_name.is_none()
+                && size.is_none()
+                && md5.is_none()
+                && nexus.is_none()
+                && url.is_none()
+            {
                 return None; // nothing to recognise it by
             }
             Some(Wanted {
@@ -67,6 +90,8 @@ pub fn wanted(list: &ModList, missing_ids: &BTreeSet<String>) -> Vec<Wanted> {
                 size,
                 md5,
                 nexus,
+                url,
+                sha256,
             })
         })
         .collect()
@@ -88,6 +113,9 @@ pub enum By {
     Name,
     /// The size alone named exactly one entry (and the md5 agrees, when the list has one).
     Size,
+    /// The name without its version named exactly one entry that has no size or md5 to check: a newer or older
+    /// release of the file the list names.
+    Version,
     /// The md5 of the content.
     Md5,
     /// The Nexus md5 lookup named the Mod.
@@ -101,6 +129,7 @@ impl By {
         match self {
             By::Name => "name",
             By::Size => "size",
+            By::Version => "name (another version)",
             By::Md5 => "md5",
             By::Lookup => "nexus md5 lookup",
         }
@@ -163,7 +192,8 @@ impl Md5Lookup for NoLookup {
     }
 }
 
-/// A name as compared: lower case, and without the " (1)" a browser adds to a second copy.
+/// A name as compared: lower case, spaces as underscores (a browser keeps what a site wrote, either way), and without
+/// the " (1)" a browser adds to a second copy.
 #[must_use]
 pub fn normalize(name: &str) -> String {
     let lower = name.to_lowercase();
@@ -176,7 +206,37 @@ pub fn normalize(name: &str) -> String {
         .and_then(|s| s.rsplit_once('('))
         .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         .map_or(stem, |(head, _)| head.trim_end());
-    format!("{stem}{ext}")
+    format!("{stem}{ext}").replace(' ', "_")
+}
+
+/// A name without its version: [`normalize`]d, without the extension, a trailing `[site]` or `(note)`, and the
+/// numbers and separators at the end (`Mod_8.95.7z`, `Mod-12-3.0.10-2025.11.03-[mod.pub].7z` and `Mod 948.1 (1).7z`
+/// all give `mod`). `None` when what is left is too short to tell one mod from another.
+#[must_use]
+pub fn version_free(name: &str) -> Option<String> {
+    let normal = normalize(name);
+    let mut stem = normal.rfind('.').map_or(normal.as_str(), |i| &normal[..i]);
+    loop {
+        let before = stem.len();
+        for (open, close) in [('[', ']'), ('(', ')')] {
+            if let Some(head) = stem.strip_suffix(close).and_then(|s| s.rsplit_once(open)) {
+                stem = head.0;
+            }
+        }
+        let digits = stem.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        if digits.len() != stem.len() {
+            // A `v` right before the numbers belongs to them (`Mod_v2.1`), one inside a word does not.
+            stem = match digits.strip_suffix('v') {
+                Some(head) if head.ends_with(['_', '-']) => head,
+                _ => digits,
+            };
+        }
+        stem = stem.trim_end_matches(['_', '-', ' ']);
+        if stem.len() == before {
+            break;
+        }
+    }
+    (stem.chars().filter(|c| c.is_alphabetic()).count() >= 4).then(|| stem.to_owned())
 }
 
 /// Which entry of `wanted` the candidate is for. `hash` reads the candidate's md5 and is called at most once, and only
@@ -198,7 +258,25 @@ pub fn classify(
     {
         return confirm(w, candidate, &mut md5, By::Name);
     }
-    // 2. By size, when it names exactly one entry.
+    // 2. By the name without its version, when it names exactly one entry that nothing else could contradict.
+    if let Some(key) = version_free(&candidate.name) {
+        let same: Vec<&Wanted> = wanted
+            .iter()
+            .filter(|w| {
+                w.file_name.as_deref().and_then(version_free).as_deref() == Some(key.as_str())
+            })
+            .collect();
+        if let [w] = same.as_slice()
+            && w.size.is_none()
+            && w.md5.is_none()
+        {
+            return Verdict::Match {
+                id: w.id.clone(),
+                by: By::Version,
+            };
+        }
+    }
+    // 3. By size, when it names exactly one entry.
     let by_size: Vec<&Wanted> = wanted
         .iter()
         .filter(|w| w.size == Some(candidate.size))
@@ -206,7 +284,7 @@ pub fn classify(
     if let [w] = by_size.as_slice() {
         return confirm(w, candidate, &mut md5, By::Size);
     }
-    // 3. By md5, among the entries that carry one and could have this size.
+    // 4. By md5, among the entries that carry one and could have this size.
     let hashed: Vec<&Wanted> = wanted
         .iter()
         .filter(|w| w.md5.is_some() && w.size.is_none_or(|s| s == candidate.size))
@@ -220,7 +298,7 @@ pub fn classify(
             by: By::Md5,
         };
     }
-    // 4. By the Nexus lookup, when one is wired.
+    // 5. By the Nexus lookup, when one is wired.
     if lookup.active()
         && let Some(found) = md5().and_then(|h| lookup.by_md5(&h))
         && let Some(w) = wanted.iter().find(|w| {
@@ -418,4 +496,45 @@ fn xdg_download(text: &str, home: &Path) -> Option<PathBuf> {
         |r| home.join(r.trim_start_matches('/')),
     );
     Some(path)
+}
+
+/// Whether the file is an archive that is whole as far as its first bytes and its size can tell: it starts with the
+/// signature of a `.7z`, `.zip` or `.rar` and has more than the signature in it. A page a site answered instead of
+/// the file (HTML) is not whole.
+#[must_use]
+pub fn looks_whole(path: &Path) -> bool {
+    let mut head = [0_u8; 8];
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let Ok(n) = file.read(&mut head) else {
+        return false;
+    };
+    let head = &head[..n];
+    n > 6
+        && (head.starts_with(b"PK")
+            || head.starts_with(b"7z\xbc\xaf\x27\x1c")
+            || head.starts_with(b"Rar!"))
+}
+
+/// Whether an address names an archive itself and can be fetched without a person: `https`, and a path that ends in
+/// an archive name or is a GitHub release asset. A page of a mod site is not one.
+#[must_use]
+pub fn is_direct(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let host = host.to_lowercase();
+    is_archive(path.rsplit('/').next().unwrap_or(""))
+        || (host == "github.com" && path.contains("/releases/download/"))
+}
+
+/// The name a direct address saves under: its last path segment, decoded for `%20` only.
+#[must_use]
+pub fn name_of_url(url: &str) -> Option<String> {
+    let path = url.split(['?', '#']).next()?;
+    let last = path.rsplit('/').next()?.replace("%20", " ");
+    (is_archive(&last) && !last.contains(['/', '\\'])).then_some(last)
 }
