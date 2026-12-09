@@ -72,8 +72,14 @@ the same window. Every window setting is passed in every mode, so the engine's o
 The Benchmarks page runs the `route` suite: Goodsprings's street, the top of Hoover Dam, Freeside's main street, the
 Strip's street and Big MT's plaza in front of the Think Tank (skipped, with a log line, when Old World Blues is not in the
 load order). Each place stands on a marker the game puts people on, or where a door or gate the player walks through
-leads. At each place the player turns once around, then walks a few
-steps out and back, the same in every timed pass, so two runs compare. People and creatures stay, with their AI running
+leads. At each place the player walks a route a player would walk there, planned with the game's own NPC pathing on
+the navmesh and walked once, one way, at a fixed walking speed, facing along the route (nv-rs `docs/fork/SCENE.md`,
+"Routes"): Goodsprings's main street, the top of the dam, Freeside's main street to the Atomic Wrangler, the Strip from
+the north gate toward the Lucky 38, and across the Think Tank's plaza. A route the pathing finds no path for skips its
+place (`no path` in the log) and the run goes on. The engine writes the routes it walked beside the summary
+(`routes.json`); `raul` reads them with the summary, and the Benchmarks card draws a small map of each place's route under
+the result, or says the place had no path. An engine without routes turns the player once around at each place and walks
+a few steps out and back, the same in every timed pass, and the card draws no maps. People and creatures stay, with their AI running
 (`NV_SCENE_ACTORS=1`, `NV_SCENE_AI=1`; the hour, the weather and the interface stay frozen),
 and no movie plays (the opening quest's intro movie included).
 A place the engine finds at a frame cap (a limiter, or a rate at a usual cap value) is flagged in the summary, left out of

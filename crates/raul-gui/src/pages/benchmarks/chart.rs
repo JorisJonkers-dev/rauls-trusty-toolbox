@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The benchmark card's result: the four numbers of the latest run and the history chart of every run kept for the
-//! profile (average frame rate, the 1 % low dashed, a marker where the mod setup changed), drawn with the painter.
+//! The benchmark card's result: the four numbers of the latest run, the map of each route it walked, and the history
+//! chart of every run kept for the profile (average frame rate, the 1 % low dashed, a marker where the mod setup changed), drawn with the painter.
 //!
 //! Each run is a point that can be hovered, reached with Tab and the arrow keys, and read: the line under the chart says
 //! what the point under the pointer or the key says, and the hover names the profile and the mods the run used. Nothing
@@ -67,6 +67,10 @@ pub fn result_view(
         return;
     };
     tiles(ui, t, last, record);
+    if !last.routes.is_empty() {
+        ui.add_space(crate::layout::CARD_GAP);
+        super::route_map::maps(ui, t, &last.routes);
+    }
     ui.add_space(crate::layout::CARD_GAP);
     history(ui, t, record, state, profile);
 }

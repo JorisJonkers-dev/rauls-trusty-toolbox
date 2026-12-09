@@ -237,6 +237,30 @@ function modDetail(p, m) {
 /* Side by side: the places of this profile, and what A and B show (a profile and one of its versions; the current version against the one before it until chosen) */
 const picPlaces = p => { const all = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)); if (U.picWorld === 'cw' && !ttwActive(p)) U.picWorld = 'nv'; const q = (U.picQ || '').trim().toLowerCase(); const w = x => x[2] === 'Capital Wasteland' ? 'cw' : 'nv'; return all.filter(x => q ? (x[1].toLowerCase().includes(q) || x[2].toLowerCase().includes(q)) : w(x) === U.picWorld); };
 const picPick = which => { const p = P(), vcur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], vprev = p.versions.filter(v => v.t < vcur.t).sort((a, b) => b.t - a.t)[0] || vcur; const s = U['pic' + which], pr = s && prof(s.pid), v = pr && pr.versions.find(x => x.id === s.vid); return pr && v ? { pr, v } : { pr: p, v: which === 'A' ? vcur : vprev }; };
+/* The routes the benchmark walks, as the engine plans them with the game's own pathing (x, y in game units; mocked) */
+const BENCH_ROUTES = [
+  ['Goodsprings', [[-67857, 2332], [-68120, 2560], [-68470, 2900], [-68833, 3145], [-69380, 3260], [-69910, 3390], [-70390, 3462]]],
+  ['Hoover Dam', [[74097, 29318], [73560, 29540], [73020, 29720], [72570, 29870], [72080, 29600], [71590, 29260], [71115, 28963]]],
+  ['Freeside', [[2845, 425], [2410, 450], [1980, 470], [1592, 485], [1020, 780], [420, 1150], [-461, 1553]]],
+  ['The Strip', [[1004, 8722], [820, 8010], [600, 7240], [422, 6530], [1290, 6330], [2370, 6120], [3453, 5938]]],
+  ['Big MT', null, 'No path, skipped']
+];
+/* One small map per place: the route from above, north up, start hollow and end filled */
+function routeMaps() {
+  const W = 168, H = 96, pad = 10;
+  const tile = ([name, pts, why]) => {
+    if (!pts) return `<div class="rmap"><div class="rmv empty" role="img" aria-label="${esc(name)}: ${esc(why)}">${esc(why)}</div><div class="sl">${esc(name)}</div></div>`;
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), sw = Math.max(...xs) - x0 || 1, sh = Math.max(...ys) - y0 || 1;
+    const k = Math.min((W - 2 * pad) / sw, (H - 2 * pad) / sh), ox = (W - sw * k) / 2, oy = (H - sh * k) / 2;
+    const xy = q => [(ox + (q[0] - x0) * k).toFixed(1), (H - oy - (q[1] - y0) * k).toFixed(1)];
+    const line = pts.map(q => xy(q).join(',')).join(' '), a = xy(pts[0]), b = xy(pts[pts.length - 1]);
+    const len = Math.round(pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]), 0));
+    return `<div class="rmap"><svg class="rmv" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}: route of ${pts.length} points"><polyline points="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${a[0]}" cy="${a[1]}" r="4" fill="var(--raise2)" stroke="var(--acc)" stroke-width="2"/><circle cx="${b[0]}" cy="${b[1]}" r="4" fill="var(--acc)"/></svg><div class="sl">${esc(name)} · ${len.toLocaleString('en')} units</div></div>`;
+  };
+  return `<div class="sech" style="min-height:32px;padding-top:12px"><span class="muted">Routes walked</span></div><div class="rmaps">${BENCH_ROUTES.map(tile).join('')}</div>`;
+}
+
 /* The benchmark, stability and picture cards, one page each */
 /* The two stability tests: Rapid loads the 10 places most likely to crash, Extended all of them (80 of the Mojave Wasteland, 122 with Tale of Two Wastelands). Only an Extended pass makes a setup tested. */
 const STAB_SUITES = { rapid: { name: 'Rapid', places: 10, mins: 2, note: 'Loads the 10 places most likely to crash, a short look at each · about 2 min' }, ext: { name: 'Extended', places: 80, mins: 14, note: 'Loads all 80 places, a short look at each · about 14 min' } };
@@ -250,7 +274,7 @@ function testParts(p) {
   const bc = bsCfg(p), bsum = bsRun(p);
   const benchSettings = jb ? '' : `<div class="rows" style="margin:0 0 12px"><div class="r" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">Settings</div><div class="sub">${bc.custom ? `Custom, for the benchmark alone: ${esc(bsDesc(bsum).split(' · ').slice(1).join(' · '))}` : 'The run uses what the Game settings page has. Your game settings never change.'}</div></div><span class="end">${bc.custom ? btn(U.benchEdit ? 'Close' : 'Edit settings', { k: 'ghost', cls: 'sm', act: 'benchEdit' }) : ''}${seg([['same', 'Same as game'], ['custom', 'Custom']], bc.custom ? 'custom' : 'same', 'benchSet', 'Benchmark settings')}</span></div></div>${bc.custom && U.benchEdit ? `<div class="card sunk" role="region" aria-label="Custom benchmark settings"><div class="note" style="margin-bottom:8px">These settings are saved with the profile and hold for the benchmark only.</div>${gsUi(p)}</div>` : ''}`;
   const benchRun = jb ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Running the benchmark route</b><span class="muted">${Math.round(55 + Math.sin(jb.p * 20) * 9)} fps</span></div>${jbar(jb, ['Loading Goodsprings', 'Walking to Primm', 'Crossing the Strip', 'Back to the start'][Math.min(3, Math.floor(jb.p * 4))] + ' · step ' + (Math.min(3, Math.floor(jb.p * 4)) + 1) + ' of 4')}</div>` : '';
-  const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '', dis: noMod, title: noMod ? noModWhy : undefined }))}${benchWin}${benchSettings}${benchRun || tiles}${!jb && last && last.set ? `<div class="note" style="margin-top:8px">Last run: ${esc(bsDesc(last.set))}</div>` : ''}
+  const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '', dis: noMod, title: noMod ? noModWhy : undefined }))}${benchWin}${benchSettings}${benchRun || tiles}${!jb && last ? routeMaps() : ''}${!jb && last && last.set ? `<div class="note" style="margin-top:8px">Last run: ${esc(bsDesc(last.set))}</div>` : ''}
     <div style="margin-top:12px">${benchChart(p)}</div><div class="bar" style="margin:8px 0 0">${tag('Average fps', 'acc')}${tag('1 % low, dashed')}${p.events.length ? tag('Changes to the setup', 'info', 'mods') : ''}${bsChanges(p.bench.slice(-8)).some(Boolean) ? tag('Different settings', 'warn') : ''}${p.bench.some(b => b.ex) ? tag('Includes example runs') : ''}</div>
     </div>`;
   /* stability */
