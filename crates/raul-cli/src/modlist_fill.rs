@@ -388,6 +388,49 @@ fn split_missing(list: &ModList, plan: &plan::Plan) -> Missing {
     missing
 }
 
+/// Leaves out the mods whose file is in the downloads folder already, under the name the list gives or, when Nexus
+/// named it for a newer version, under the one of its Nexus mod id (`<name>-<mod id>-<version>-<time>`): they are
+/// not asked about, fetched or checked again. Returns the names left out.
+fn drop_downloaded(missing: &mut Missing, list: &ModList, archives: &[String]) -> Vec<String> {
+    use raul_modlist::install::{archive_of_mod, named_archives};
+    let mut taken = named_archives(list);
+    let exact = |name: &str| archives.iter().any(|a| a.eq_ignore_ascii_case(name));
+    let mut left_out = Vec::new();
+    missing.wanted.retain(|(who, w)| {
+        // A file under the very name the list gives is left to the queue, which checks its size and says it is in
+        // place; one under another name of the same mod (a newer version) is taken as it is.
+        if exact(&w.name) {
+            return true;
+        }
+        let by_id = archive_of_mod(archives, w.mod_id, &taken).cloned();
+        let here = by_id.is_some();
+        if let Some(a) = by_id {
+            taken.insert(a.to_lowercase());
+        }
+        if here {
+            left_out.push(who.clone());
+        }
+        !here
+    });
+    missing.ask.retain(|(who, a)| {
+        let by_name = a.file_name.as_deref().is_some_and(&exact);
+        let by_id = if by_name {
+            None
+        } else {
+            archive_of_mod(archives, a.mod_id, &taken).cloned()
+        };
+        if let Some(found) = &by_id {
+            taken.insert(found.to_lowercase());
+        }
+        let here = by_name || by_id.is_some();
+        if here {
+            left_out.push(who.clone());
+        }
+        !here
+    });
+    left_out
+}
+
 /// Why a mod with no Nexus source is not fetched.
 const NO_SOURCE: &str = "no Nexus file is named for it";
 /// Why a file Nexus gives no direct link for is not fetched.
@@ -569,6 +612,7 @@ fn unfetched(
 }
 
 /// Runs `raul modlist fill`.
+#[allow(clippy::too_many_lines)] // the phases of one fill, in order
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let flags = match parse(args) {
         Ok(f) => f,
@@ -604,6 +648,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
 
     let missing = split_missing(&list, &plan);
+    let mut missing = missing;
+    let in_place = drop_downloaded(
+        &mut missing,
+        &list,
+        &crate::modlist_install::archives_in(&dir),
+    );
     let mut wanted = missing.wanted;
     let mut hands = missing.hand;
     let secret = stored_key(ctx);
@@ -618,6 +668,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let mut report = Report::new(out, flags.json, files.clone());
     report.mods = wanted.iter().map(|(n, _)| n.clone()).collect();
     report.start(&plan.name, &profile, to_fetch, by_hand);
+    if !in_place.is_empty() {
+        report.text(&format!(
+            "{} file(s) are in the downloads folder already and are not fetched again",
+            in_place.len()
+        ));
+    }
 
     let mut outcome: Option<Summary> = None;
     match secret {

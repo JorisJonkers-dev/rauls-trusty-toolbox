@@ -91,11 +91,52 @@ fn archive_name(source: &Source) -> Option<&str> {
     }
 }
 
+/// The archive of a Nexus mod that is in the downloads folder under a name other than the one the list records: Nexus
+/// names a download `<name>-<mod id>-<version>-<upload time>.<ext>`, so a file of a newer version of the same mod
+/// still carries the mod id. Of several, the one uploaded last. `taken` holds names that belong to something else
+/// (another Mod of the list names them, or another Mod took them) and are not offered.
+#[must_use]
+pub fn archive_of_mod<'a>(
+    archives: &'a [String],
+    mod_id: u64,
+    taken: &BTreeSet<String>,
+) -> Option<&'a String> {
+    let dashed = format!("-{mod_id}-");
+    let spaced = format!(" {mod_id} ");
+    let stamp = |name: &str| -> u64 {
+        let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+        stem.rsplit(['-', ' '])
+            .next()
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(0)
+    };
+    archives
+        .iter()
+        .filter(|a| {
+            let l = a.to_lowercase();
+            (l.contains(&dashed) || l.contains(&spaced)) && !taken.contains(&l)
+        })
+        .max_by_key(|a| (stamp(a), a.to_lowercase()))
+}
+
+/// The names of the archives that a Mod of the list names itself: no other Mod takes them by its mod id.
+#[must_use]
+pub fn named_archives(list: &ModList) -> BTreeSet<String> {
+    list.mods
+        .iter()
+        .filter_map(|m| archive_name(&m.source))
+        .map(str::to_lowercase)
+        .collect()
+}
+
 /// The steps to install `list` into an Instance that has the Mods `present` and the archives `archives` (file names
 /// in the downloads folder). Names are compared without regard to case.
 #[must_use]
 pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> InstallPlan {
     let have: BTreeSet<String> = present.iter().map(|n| n.to_lowercase()).collect();
+    // Archives a Mod of the list names are that Mod's; a Mod whose own name is not in the folder may take another
+    // archive of its Nexus mod id (a newer version), once.
+    let mut taken = named_archives(list);
     let mut plan = InstallPlan {
         list: list.id.clone(),
         steps: Vec::new(),
@@ -111,7 +152,15 @@ pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> 
             continue;
         }
         let wanted = archive_name(&m.source);
-        let found = wanted.and_then(|w| archives.iter().find(|a| a.eq_ignore_ascii_case(w)));
+        let mut found = wanted.and_then(|w| archives.iter().find(|a| a.eq_ignore_ascii_case(w)));
+        if found.is_none()
+            && let Source::Nexus { mod_id, .. } = &m.source
+        {
+            found = archive_of_mod(archives, *mod_id, &taken);
+            if let Some(a) = found {
+                taken.insert(a.to_lowercase());
+            }
+        }
         if let Some(archive) = found {
             let place = list.mods[i + 1..]
                 .iter()

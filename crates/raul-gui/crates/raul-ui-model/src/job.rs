@@ -150,6 +150,8 @@ pub struct JobView {
     pub landed: Vec<String>,
     /// The files that failed to come, with the words the command gave (`failed: <file>: <why>` lines), none cut short.
     pub failures: Vec<(String, String)>,
+    /// The mods whose file could not be chosen, with why (`unresolved: <mod>: <why>` lines), none cut short.
+    pub unresolved: Vec<(String, String)>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -271,6 +273,7 @@ impl JobTable {
                     log_tail: Vec::new(),
                     landed: Vec::new(),
                     failures: Vec::new(),
+                    unresolved: Vec::new(),
                     exit: None,
                     last_seq: 0,
                 });
@@ -368,6 +371,12 @@ fn push_log(job: &mut JobView, line: String) {
         .and_then(|r| r.split_once(": "))
     {
         job.failures.push((file.to_owned(), why.to_owned()));
+    }
+    if let Some((who, why)) = line
+        .strip_prefix("unresolved: ")
+        .and_then(|r| r.split_once(": "))
+    {
+        job.unresolved.push((who.to_owned(), why.to_owned()));
     }
     if let Some(name) = line.strip_prefix(LANDED_PREFIX) {
         job.landed.push(name.to_owned());

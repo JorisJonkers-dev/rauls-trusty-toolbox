@@ -293,7 +293,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
             text_of("mod").unwrap_or_default()
         )),
         "unresolved" => log(format!(
-            "{}: {}",
+            "unresolved: {}: {}",
             text_of("mod").unwrap_or_default(),
             text_of("why").unwrap_or_default()
         )),
