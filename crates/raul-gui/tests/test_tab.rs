@@ -2417,7 +2417,9 @@ fn a_run_says_the_game_is_starting_until_a_picture_exists_and_then_counts_the_pi
     );
     latch.store(true, Ordering::SeqCst);
     settle(&mut h);
+}
 
+#[test]
 fn the_holder_does_not_grow_frame_after_frame_and_the_page_does_not_scroll_when_the_window_is_tall_enough()
  {
     for with_picture in [false, true] {
