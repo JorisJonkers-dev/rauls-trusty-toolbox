@@ -109,6 +109,7 @@ fn ask_of(list: &ModList, id: &str) -> Option<Ask> {
             size,
             md5,
             uploaded,
+            ..
         } => Some(Ask {
             game: game.clone(),
             mod_id: *mod_id,
@@ -464,46 +465,52 @@ fn split_missing(list: &ModList, plan: &plan::Plan, only: Option<&str>) -> Missi
     missing
 }
 
-/// Leaves out the mods whose file is in the downloads folder already, under the name the list gives or, when Nexus
-/// named it for a newer version, under the one of its Nexus mod id (`<name>-<mod id>-<version>-<time>`): they are
-/// not asked about, fetched or checked again. Returns the names left out.
-fn drop_downloaded(missing: &mut Missing, list: &ModList, archives: &[String]) -> Vec<String> {
-    use raul_modlist::install::{archive_of_mod, named_archives};
-    let mut taken = named_archives(list);
-    let exact = |name: &str| archives.iter().any(|a| a.eq_ignore_ascii_case(name));
-    let mut left_out = Vec::new();
-    missing.wanted.retain(|(who, w)| {
-        // A file under the very name the list gives is left to the queue, which checks its size and says it is in
-        // place; one under another name of the same mod (a newer version) is taken as it is.
-        if exact(&w.name) {
-            return true;
-        }
-        let by_id = archive_of_mod(archives, w.mod_id, &taken).cloned();
-        let here = by_id.is_some();
-        if let Some(a) = by_id {
-            taken.insert(a.to_lowercase());
-        }
-        if here {
-            left_out.push(who.clone());
-        }
-        !here
-    });
-    missing.ask.retain(|(who, a)| {
-        let by_name = a.file_name.as_deref().is_some_and(&exact);
-        let by_id = if by_name {
-            None
-        } else {
-            archive_of_mod(archives, a.mod_id, &taken).cloned()
-        };
-        if let Some(found) = &by_id {
-            taken.insert(found.to_lowercase());
-        }
-        let here = by_name || by_id.is_some();
-        if here {
-            left_out.push(who.clone());
-        }
-        !here
-    });
+/// Leaves out the mods whose file is in the downloads folder already, recognised by the one matcher (the md5 the list
+/// gives, the file name, the file pattern, the Nexus mod id in a name like `<name>-<mod id>-<version>-<time>`): they
+/// are not asked about, fetched or checked again. A file's md5 is read once and kept by path, size and time, so a
+/// second run reads nothing. Returns the names left out.
+fn drop_downloaded(missing: &mut Missing, list: &ModList, dir: &Path, root: &Path) -> Vec<String> {
+    use raul_modlist::matcher::{NoLookup, assign};
+    use raul_modlist::store::{HashCache, cache_path};
+    use raul_modlist::watch::{Candidate, want_of};
+    let names = crate::modlist_install::archives_in(dir);
+    let files: Vec<Candidate> = names
+        .iter()
+        .map(|n| Candidate {
+            name: n.clone(),
+            size: std::fs::metadata(dir.join(n)).map_or(0, |m| m.len()),
+        })
+        .collect();
+    let who: Vec<&str> = missing
+        .wanted
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .chain(missing.ask.iter().map(|(n, _)| n.as_str()))
+        .collect();
+    let wants: Vec<raul_modlist::watch::Wanted> = who
+        .iter()
+        .filter_map(|n| list.mods.iter().find(|m| m.name == *n))
+        .filter_map(want_of)
+        .collect();
+    let mut cache = HashCache::load(&cache_path(root));
+    let outcome = assign(
+        &wants,
+        &files,
+        &mut |i| cache.md5_of(&dir.join(&files[i].name)).ok(),
+        &NoLookup,
+    );
+    let _ = cache.save();
+    let here: std::collections::BTreeSet<&str> = outcome
+        .matches
+        .iter()
+        .filter_map(|m| wants.iter().find(|w| w.id == m.id))
+        .map(|w| w.name.as_str())
+        .collect();
+    let left_out: Vec<String> = here.iter().map(|s| (*s).to_owned()).collect();
+    missing
+        .wanted
+        .retain(|(who, _)| !here.contains(who.as_str()));
+    missing.ask.retain(|(who, _)| !here.contains(who.as_str()));
     left_out
 }
 
@@ -729,11 +736,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         return refuse(err, format!("`{only}` is not a Mod of the list"));
     }
     let mut missing = split_missing(&list, &plan, flags.only.as_deref());
-    let in_place = drop_downloaded(
-        &mut missing,
-        &list,
-        &crate::modlist_install::archives_in(&dir),
-    );
+    let in_place = drop_downloaded(&mut missing, &list, &dir, &root);
     let mut wanted = missing.wanted;
     let mut hands = missing.hand;
     let secret = stored_key(ctx);

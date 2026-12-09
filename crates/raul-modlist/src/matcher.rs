@@ -421,7 +421,9 @@ fn plausible(ctx: &Context<'_>, want: &Wanted) -> Vec<usize> {
         .copied()
         .filter(|&i| {
             target.as_deref() == Some(ctx.normal[i].as_str())
-                || pattern.as_ref().is_some_and(|p| p.fits(&ctx.files[i].name).is_some())
+                || pattern
+                    .as_ref()
+                    .is_some_and(|p| p.fits(&ctx.files[i].name).is_some())
                 || want
                     .nexus
                     .as_ref()
@@ -518,7 +520,9 @@ fn by_mod_id(ctx: &Context<'_>, w: usize, want: &Wanted, pairs: &mut Vec<Pair>) 
         .iter()
         .copied()
         .filter(|&i| ctx.parsed[i].mod_id == Some(*id))
-        .filter(|&i| !shared || (base.is_some() && base.as_deref() == Some(ctx.parsed[i].key.as_str())))
+        .filter(|&i| {
+            !shared || (base.is_some() && base.as_deref() == Some(ctx.parsed[i].key.as_str()))
+        })
         .collect();
     found.sort_by(|&a, &b| newest_first(ctx, a, b, want.uploaded));
     push_ranked(pairs, By::ModId, w, &found);

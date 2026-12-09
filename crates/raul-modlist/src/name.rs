@@ -71,7 +71,10 @@ fn underscored(text: &str) -> String {
 fn split_ext(name: &str) -> (&str, &str) {
     if let Some(dot) = name.rfind('.') {
         let ext = &name[dot + 1..];
-        if ARCHIVE_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+        if ARCHIVE_EXTENSIONS
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(ext))
+        {
             return (&name[..dot], &name[dot..]);
         }
     }
@@ -160,7 +163,10 @@ fn is_version_token(token: &str) -> bool {
         .strip_prefix(['v', 'V'])
         .unwrap_or(token)
         .trim_end_matches(|c: char| c.is_ascii_alphabetic());
-    let letters = token.len() - token.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len();
+    let letters = token.len()
+        - token
+            .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+            .len();
     !t.is_empty()
         && letters <= 1
         && t.split('.').all(is_digits)

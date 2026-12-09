@@ -184,7 +184,11 @@ source = { type = "manual", file_pattern = "Vanilla_UI_Plus_New_Vegas_*.7z" }
     .unwrap();
     let missing: BTreeSet<String> = ["ui"].map(String::from).into();
     let got = wanted(&list, &missing);
-    assert_eq!(got.len(), 1, "a pattern alone is something to recognise it by");
+    assert_eq!(
+        got.len(),
+        1,
+        "a pattern alone is something to recognise it by"
+    );
     assert_eq!(
         got[0].pattern.as_deref(),
         Some("Vanilla_UI_Plus_New_Vegas_*.7z")

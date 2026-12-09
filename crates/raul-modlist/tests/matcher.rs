@@ -128,7 +128,14 @@ fn md5_beats_the_name_and_reads_only_files_of_the_listed_size() {
         &files,
         &mut |i| {
             reads.set(reads.get() + 1);
-            Some(if files[i].name == "other.7z" { "aa" } else { "zz" }.to_owned())
+            Some(
+                if files[i].name == "other.7z" {
+                    "aa"
+                } else {
+                    "zz"
+                }
+                .to_owned(),
+            )
         },
         &NoLookup,
     );
@@ -141,7 +148,11 @@ fn md5_names_a_file_whose_name_and_size_are_unknown_when_the_name_points_to_it()
     let mut a = w("a", None, None, Some("aa"));
     a.nexus = Some(("newvegas".into(), 55, None));
     let files = [f("x-55-1-0-1700000000.zip", 3), f("y.zip", 3)];
-    let o = run(&[a], &files, &[("x-55-1-0-1700000000.zip", "aa"), ("y.zip", "aa")]);
+    let o = run(
+        &[a],
+        &files,
+        &[("x-55-1-0-1700000000.zip", "aa"), ("y.zip", "aa")],
+    );
     assert_eq!(
         got(&o, &files, "a"),
         Some(("x-55-1-0-1700000000.zip", By::Md5)),
@@ -169,7 +180,11 @@ fn a_size_shared_by_two_entries_or_two_files_is_not_guessed() {
     ];
     assert!(run(&ws, &[f("x.7z", 10)], &[]).matches.is_empty());
     let one = [w("a", Some("A.7z"), Some(10), None)];
-    assert!(run(&one, &[f("x.7z", 10), f("y.7z", 10)], &[]).matches.is_empty());
+    assert!(
+        run(&one, &[f("x.7z", 10), f("y.7z", 10)], &[])
+            .matches
+            .is_empty()
+    );
 }
 
 #[test]
@@ -194,7 +209,10 @@ fn a_version_placeholder_takes_a_version_and_nothing_else() {
     let ws = [pat("g", "Gamma Mod {version}.7z")];
     let files = [f("Gamma_Mod_Extras.7z", 5), f("Gamma Mod v1.2b.7z", 5)];
     let o = run(&ws, &files, &[]);
-    assert_eq!(got(&o, &files, "g"), Some(("Gamma Mod v1.2b.7z", By::Pattern)));
+    assert_eq!(
+        got(&o, &files, "g"),
+        Some(("Gamma Mod v1.2b.7z", By::Pattern))
+    );
     let o = run(&ws, &files[..1], &[]);
     assert!(o.matches.is_empty());
 }
@@ -294,8 +312,14 @@ fn a_file_a_stronger_rule_gave_to_one_entry_is_not_taken_by_another() {
         f("Mod-77-1-0-1700000000.7z", 5),
     ];
     let o = run(&ws, &files, &[]);
-    assert_eq!(got(&o, &files, "b"), Some(("Mod-77-2-0-1800000000.7z", By::Name)));
-    assert_eq!(got(&o, &files, "a"), Some(("Mod-77-1-0-1700000000.7z", By::ModId)));
+    assert_eq!(
+        got(&o, &files, "b"),
+        Some(("Mod-77-2-0-1800000000.7z", By::Name))
+    );
+    assert_eq!(
+        got(&o, &files, "a"),
+        Some(("Mod-77-1-0-1700000000.7z", By::ModId))
+    );
 }
 
 #[test]
@@ -320,9 +344,11 @@ fn another_version_of_a_file_the_list_names_without_size_or_md5_is_taken() {
         Some(5),
         None,
     )];
-    assert!(run(&sized, &[f("Vanilla_UI_Plus_New_Vegas_948.1.7z", 9)], &[])
-        .matches
-        .is_empty());
+    assert!(
+        run(&sized, &[f("Vanilla_UI_Plus_New_Vegas_948.1.7z", 9)], &[])
+            .matches
+            .is_empty()
+    );
     // Two entries of one base name are not told apart by it.
     let twins = [
         w("a", Some("Thing_1.0.7z"), None, None),
@@ -456,13 +482,12 @@ fn the_lookup_asks_only_about_files_nothing_else_placed_and_within_its_budget() 
         asked: Cell::new(0),
         budget: 2,
     };
-    let o = assign(
-        &[a, b],
-        &files,
-        &mut |i| Some(format!("h{i}")),
-        &fake,
+    let o = assign(&[a, b], &files, &mut |i| Some(format!("h{i}")), &fake);
+    assert_eq!(
+        fake.asked.get(),
+        2,
+        "A.7z was placed by its name, and the budget is two"
     );
-    assert_eq!(fake.asked.get(), 2, "A.7z was placed by its name, and the budget is two");
     assert!(o.of("b").is_none(), "x3 was not reached within the budget");
     assert_eq!(got(&o, &files, "a").map(|g| g.1), Some(By::Name));
 }

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use md5::{Digest, Md5};
 
 pub use crate::matcher::{By, Md5Lookup, NexusRef, NoLookup};
-pub use crate::name::{is_archive, is_partial, normalize};
 use crate::model::{ModEntry, ModList, Source};
+pub use crate::name::{is_archive, is_partial, normalize};
 
 /// A file the list still wants.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,15 +86,9 @@ pub fn want_of(m: &ModEntry) -> Option<Wanted> {
             Some(sha256.to_lowercase()),
             None,
         ),
-        Source::Manual { file_name, url, .. } => (
-            file_name.clone(),
-            None,
-            None,
-            None,
-            url.clone(),
-            None,
-            None,
-        ),
+        Source::Manual { file_name, url, .. } => {
+            (file_name.clone(), None, None, None, url.clone(), None, None)
+        }
         _ => return None,
     };
     let pattern = m.source.file_pattern().map(str::to_owned);
@@ -304,4 +298,50 @@ pub fn name_of_url(url: &str) -> Option<String> {
     let path = url.split(['?', '#']).next()?;
     let last = path.rsplit('/').next()?.replace("%20", " ");
     (is_archive(&last) && !last.contains(['/', '\\'])).then_some(last)
+}
+
+/// What the matcher says of one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// The file is for this entry.
+    Match {
+        /// The entry's id.
+        id: String,
+        /// How it was recognised.
+        by: By,
+    },
+    /// The name fits an entry but the content does not: not imported.
+    Rejected {
+        /// The entry's id.
+        id: String,
+        /// Why.
+        why: String,
+    },
+    /// No entry wants this file.
+    Unmatched,
+}
+
+/// Which entry of `wanted` the candidate is for. `hash` reads the candidate's md5 and is called at most once, and only
+/// when a decision needs it.
+pub fn classify(
+    candidate: &Candidate,
+    wanted: &[Wanted],
+    hash: &mut dyn FnMut() -> Option<String>,
+    lookup: &dyn Md5Lookup,
+) -> Verdict {
+    let files = [candidate.clone()];
+    let outcome = crate::matcher::assign(wanted, &files, &mut |_| hash(), lookup);
+    if let Some(m) = outcome.matches.first() {
+        return Verdict::Match {
+            id: m.id.clone(),
+            by: m.by,
+        };
+    }
+    match outcome.refused.first() {
+        Some(r) => Verdict::Rejected {
+            id: r.id.clone(),
+            why: r.why.clone(),
+        },
+        None => Verdict::Unmatched,
+    }
 }

@@ -21,11 +21,13 @@ use raul_core::context::Context;
 use raul_core::nexus::download::{CurlFetcher, Fetcher};
 use raul_modlist::ModList;
 use raul_modlist::plan::{self, Acquire, NoResolver};
+use raul_modlist::store::{HashCache, cache_path};
 use raul_modlist::watch::{
-    Candidate, Entry, NoLookup, Poller, Verdict, Wanted, classify, download_dirs, is_direct,
-    looks_whole, md5_file, name_of_url,
+    Candidate, Entry, Md5Lookup, NoLookup, Poller, Verdict, Wanted, classify, download_dirs,
+    is_direct, looks_whole, md5_file, name_of_url,
 };
 use serde_json::json;
+use std::cell::{Cell, RefCell};
 
 use crate::modlist::{Flags, instance_root, present_in_instance};
 
@@ -244,6 +246,23 @@ pub(crate) fn watch(
     }
     let mut imported = 0_usize;
     let mut problems = 0_usize;
+    let cache = RefCell::new(HashCache::load(&cache_path(&root)));
+    let game = wanted
+        .iter()
+        .find_map(|w| w.nexus.as_ref().map(|(g, _, _)| g.clone()))
+        .unwrap_or_else(|| "newvegas".to_owned());
+    let client = crate::modlist_fill::stored_key(ctx).map(|secret| {
+        raul_core::nexus::NexusClient::new(
+            raul_core::nexus::curl::CurlTransport::default(),
+            secret,
+            env!("CARGO_PKG_VERSION"),
+        )
+    });
+    let nexus_lookup = client.as_ref().map(|c| NexusLookup::new(c, &cache, game));
+    let lookup: &dyn Md5Lookup = match &nexus_lookup {
+        Some(l) => l,
+        None => &NoLookup,
+    };
     loop {
         for d in &dirs {
             let listing = if flags.once {
@@ -263,6 +282,8 @@ pub(crate) fn watch(
                 }
                 match handle(
                     &entry,
+                    &cache,
+                    lookup,
                     &mut wanted,
                     &root,
                     &staging,
@@ -286,6 +307,7 @@ pub(crate) fn watch(
         imported += got;
         problems += failed;
     }
+    let _ = cache.borrow_mut().save();
     let _ = writeln!(said, "Imported {imported}; {} still wanted.", wanted.len());
     if flags.json {
         let waiting: Vec<serde_json::Value> = wanted
@@ -436,6 +458,8 @@ enum Handled {
 
 fn handle(
     entry: &Entry,
+    cache: &RefCell<HashCache>,
+    lookup: &dyn Md5Lookup,
     wanted: &mut Vec<Wanted>,
     root: &Path,
     staging: &Path,
@@ -450,8 +474,8 @@ fn handle(
     let verdict = classify(
         &candidate,
         wanted,
-        &mut || md5_file(&entry.path).ok(),
-        &NoLookup,
+        &mut || cache.borrow_mut().md5_of(&entry.path).ok(),
+        lookup,
     );
     let (id, by) = match verdict {
         Verdict::Unmatched => return Handled::Ignored,
@@ -583,5 +607,60 @@ fn install(
         }),
         Ok(Outcome::Cancelled) => Err("cancelled".to_owned()),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+/// How many files a run asks Nexus about at most (the rest is left for the next run; an answer is kept).
+const LOOKUPS_PER_RUN: usize = 25;
+
+/// The Nexus md5 search, behind the matcher's seam: asked only for files nothing else placed, kept in the hash cache.
+pub(crate) struct NexusLookup<'a> {
+    api: &'a dyn raul_core::nexus::client::NexusApi,
+    cache: &'a RefCell<HashCache>,
+    game: String,
+    left: Cell<usize>,
+}
+
+impl<'a> NexusLookup<'a> {
+    pub(crate) fn new(
+        api: &'a dyn raul_core::nexus::client::NexusApi,
+        cache: &'a RefCell<HashCache>,
+        game: String,
+    ) -> Self {
+        NexusLookup {
+            api,
+            cache,
+            game,
+            left: Cell::new(LOOKUPS_PER_RUN),
+        }
+    }
+}
+
+impl Md5Lookup for NexusLookup<'_> {
+    fn budget_left(&self) -> bool {
+        self.left.get() > 0
+    }
+
+    fn by_md5(&self, md5: &str) -> Option<raul_modlist::watch::NexusRef> {
+        if let Some(known) = self.cache.borrow().answer(md5) {
+            return known;
+        }
+        self.left.set(self.left.get().saturating_sub(1));
+        match self.api.md5_lookup(&self.game, md5) {
+            Ok(hits) => {
+                let found = hits.first().map(|h| raul_modlist::watch::NexusRef {
+                    game: self.game.clone(),
+                    mod_id: h.mod_info.mod_id,
+                    file_id: h.file.file_id,
+                });
+                self.cache.borrow_mut().remember(md5, found.as_ref());
+                found
+            }
+            Err(raul_core::nexus::client::NexusError::NotFound) => {
+                self.cache.borrow_mut().remember(md5, None);
+                None
+            }
+            Err(_) => None,
+        }
     }
 }
