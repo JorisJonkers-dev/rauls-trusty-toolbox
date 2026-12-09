@@ -1455,6 +1455,7 @@ impl ModLists {
     /// Every manual action the list still needs, in one place: why it is manual, the page, the file to get, the
     /// steps, and where it stands (waiting, found in Downloads, done). An entry with no file to look for, or one that
     /// ends in an installer to run, is marked done by the person; the mark is kept with the page's folds.
+    #[allow(clippy::too_many_lines)] // the section's header and one row of text and buttons per entry
     fn by_hand_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, list: &str) {
         let scope = format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
         let rows: Vec<PlanRow> = self
@@ -5031,7 +5032,7 @@ mod tests {
         assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
         let first = looks(&exec);
         assert_eq!(first, 1, "the folders are looked at once to start");
-        h.run_steps(((WAIT_FOR / 0.25) as usize) + 40);
+        h.run_steps((WAIT_MINUTES as usize) * 240 + 40);
         settle(&mut h);
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none(), "the wait stops");
         assert!(
@@ -5201,7 +5202,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
-        h.run_steps(((WAIT_FOR / 0.25) as usize) + 40);
+        h.run_steps((WAIT_MINUTES as usize) * 240 + 40);
         settle(&mut h);
         assert!(h.query_by_label(ML_NOT_FOUND_YET).is_some());
         // The wait for another mod looks again, and that look takes in the file of the one that ran out.
