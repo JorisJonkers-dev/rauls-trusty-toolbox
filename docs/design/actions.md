@@ -160,3 +160,17 @@ that was asked for, each with a "Go to" that opens the page and state that shows
 ## Tabs and the "⋯" menu
 
 When a page has tabs, every section is a tab. Settings, plugins and history are tabs, never content hidden behind a menu or a disclosure. The "⋯" menu holds only rare one-off actions (Export, Reset, Undo), never content or settings. A page with a single mode has no tab bar. Applied in the demo: Collections, Benchmarks, Stability, LOD, System, Doctor, Settings, and the installer choices of a collection.
+
+## Lists: columns are fixed tracks
+
+Buttons in one column of a list always have the same width and the same left x: the action track has a fixed width and the button fills it (`width:100%`). A button reads one word where it can ("Update", not "Update to 0.6.0"); the detail goes in the version column or a tooltip. The icon track and the chevron track exist on every row, empty where a row has none. Version and number text is left-aligned with tabular numerals so arrows and digits line up. `test/align.js` fails when a column's x or its buttons' widths differ between rows, and when a page that should show a list shows none.
+
+## Page chrome and design-system rules (review 1)
+
+- Top-level pages have no title bar: the sidebar names the page. What remains is a slim 44 px pinned toolbar (primary action, search, filters) when there is something to put in it, and no bar at all otherwise. Detail pages keep their combined 52 px top bar (back, name, chips, primary), because it shows context the sidebar does not. Status text belongs to the content (a hero or a status line), never to a header.
+- One quiet section heading: normal case, 13 px, 600 weight, muted. No pip, no uppercase. A chevron appears only where a section really folds.
+- Monospace is for file paths and INI lines only. Versions, counts and numbers are sans with tabular numerals.
+- One progress component (`jbar`): label above, segmented bar, then percent (and the clock only for a run), then counts. Everything that shows progress uses it.
+- Placeholders never leak: an unset value reads "Not set" in muted text. `test/text.js` fails on "${", "null", "undefined" or "NaN" in any page.
+- Colour: teal for selection and primary, green for pass or installed, amber for warning or manual, red for failure, neutral for information. The update badge is teal.
+- Profile-dependent pages (Installed, Load order, LOD, Versions, Benchmarks) show the profile name subtly in their context.

@@ -382,14 +382,17 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-function jbar(j, step, cls = '', counts = null) {
-  /* the ONE progress component: label above (centred), segmented bar, elapsed | percent | time left below, counts under it */
-  const e = jobEta(j), left = e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : '-' + clockT(Math.ceil(e.left));
+function jbar(j, step, cls = '', counts = null, opts = {}) {
+  /* the ONE progress component: label above (centred), segmented bar, elapsed | percent | time left below, counts under it.
+     opts.still: no clock (a status, not a run); j.segs: [[kind, count]...] of j.total, kinds ok | ready | hand | fail | hitch */
+  const e = opts.still ? null : jobEta(j), left = !e ? '' : e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : '-' + clockT(Math.ceil(e.left));
   const tot = j.total || 0, nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0), pp = Math.round(j.p * 100);
-  const wf = tot ? Math.min(100, nf / tot * 100) : 0, wh = tot ? Math.min(100 - wf, nh / tot * 100) : 0, wd = Math.max(0, pp - wf - wh);
-  const bar = `<div class="pb seg ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}"><i class="sd" style="width:${wd}%"></i><i class="sh" style="width:${wh}%"></i><i class="sf" style="width:${wf}%"></i></div>`;
+  let segs;
+  if (j.segs) segs = j.segs.map(([k, n]) => [k, n > 0 ? Math.max(n / Math.max(1, tot) * 100, .6) : 0]);
+  else { const wf = tot ? Math.min(100, nf / tot * 100) : 0, wh = tot ? Math.min(100 - wf, nh / tot * 100) : 0; segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; }
+  const bar = `<div class="pb seg ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}">${segs.map(([k, w]) => `<i class="s-${k}" style="width:${w}%"></i>`).join('')}</div>`;
   const cnt = counts ? `<div class="jpn">${counts.map(([i, n, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${n}</b> ${l}</span>`).join('')}</div>` : '';
-  return `<div class="jp">${step ? `<div class="jps">${step}</div>` : ''}${bar}<div class="jpr"><span class="jpt">${clockT(e.el)}</span><b class="jpp">${pp} %</b><span class="jpt jr">${left}</span></div>${cnt}</div>`;
+  return `<div class="jp">${step ? `<div class="jps">${step}</div>` : ''}${bar}<div class="jpr"><span class="jpt">${e ? clockT(e.el) : ''}</span><b class="jpp">${pp} %</b><span class="jpt jr">${left}</span></div>${cnt}</div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====

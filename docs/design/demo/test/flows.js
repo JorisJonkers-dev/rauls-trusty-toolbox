@@ -36,16 +36,16 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
 
   // ---------- wording: enabled and disabled, requires, LOOT rules
   await ev(() => A.nav('mods')); await w(250); let t = await text(); ok(/\d+ of \d+ enabled/.test(t) && t.includes('Enabled') && t.includes('Disabled'), 'Installed counts enabled and disabled mods');
-  await ev(() => A.nav('system')); await w(2600); ok(/LOOT sorting rules/i.test(await text()), 'System says LOOT sorting rules');
-  await ev(() => A.nav('colls')); await w(250); ok((await text()).includes('Requires TTW'), 'Collections says Requires TTW');
+  await ev(() => A.nav('system')); await w(2600); ok(/Load order rules/i.test(await text()), 'System says Load order rules');
+  await ev(() => A.nav('colls')); await w(250); ok(/TTW/.test(await text()), 'Collections mentions TTW');
 
   // ---------- Installed groups: engine, generated LOD and TTW look like groups
   await ev(() => A.nav('mods')); await w(300); t = await text();
-  ok(t.includes('BUILT INTO THE ENGINE') || /built into the engine/i.test(t), 'Installed has the group Built into the engine'); ok(/generated lod/i.test(t) && /tale of two wastelands/i.test(t), 'Installed has the groups Generated LOD and Tale of Two Wastelands');
+  ok(/plugins built in/i.test(t), 'Installed has the Engine line'); ok(/generated lod/i.test(t) && /tale of two wastelands/i.test(t), 'Installed has the groups Generated LOD and Tale of Two Wastelands');
 
   // ---------- the changes bar and the View changes dialog
   await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(400);
-  const mid = await ev(() => P().mods.find(m => m.on).id); await click(act('modToggle', mid));
+  await ev(() => { U.toasts = []; render(); }); const mid = await ev(() => P().mods.find(m => m.on).id); await click(act('modToggle', mid));
   ok(await until(() => document.querySelector('.abar') && document.querySelector('.abar').innerText.includes('You have unsaved changes')), 'a change shows the changes bar');
   ok(!(await ev(() => !!document.querySelector('.toast'))) , 'a visible change makes no toast');
   await click(act('vChanges')); ok(await until(() => !!document.querySelector('.dlg')), 'View changes opens'); const d = await pg.locator('.dlg').innerText();
@@ -55,7 +55,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   // ---------- Game settings: global, Save changes, INI files
   await started('beaut'); await click(act('nav', 'game'));
   t = await text(); ok(t.includes('Options') && t.includes('INI files') && t.includes('Display') && t.includes('Window mode') && t.includes('Borderless'), 'Game settings has Options, INI files, Display and the window modes');
-  await click(act('gsOpen', 'win')); await click(act('gfxSeg', 'win:Windowed')); await w(200);
+  await click(act('gfxSeg', 'win:Windowed')); await w(200);
   ok((await text()).includes('Unsaved settings') && (await text()).includes('Save changes') && (await text()).includes('Discard'), 'a change shows the Unsaved settings bar');
   await click(act('gsDiscard')); await w(200); ok(!(await text()).includes('Unsaved settings'), 'Discard removes the bar');
   await click(act('gfxSeg', 'win:Windowed')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);

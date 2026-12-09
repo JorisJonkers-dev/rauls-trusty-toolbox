@@ -322,7 +322,7 @@ function mlPlanTabs(p, L, x) {
   let body = '';
   if (tab === 'ov') {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
-    body = x.top;
+    body = x.top + ovExtra(L, p, c, x, handN);
   } else if (tab === 'dl') {
     body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb) + sch + x.secs + x.none;
   } else if (tab === 'rd') {

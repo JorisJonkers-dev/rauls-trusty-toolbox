@@ -518,13 +518,13 @@ body{line-height:1.35}
 .drow{display:grid;grid-template-columns:24px 200px minmax(0,1fr) 170px;gap:12px;align-items:center;min-height:36px;border-bottom:1px solid var(--line);padding:0 6px}
 .mrow.calm>.r{display:grid;grid-template-columns:34px 26px 26px minmax(0,1fr) 110px 90px;gap:8px;align-items:center}
 .mrow.calm>.r>.ra,.mrow.calm>.r>.src{text-align:right}
-.pg[data-key=system] .mrow>.r{display:grid;grid-template-columns:24px 160px minmax(0,1fr) 170px 190px 24px;gap:12px;align-items:center}
+.pg[data-key=system] .mrow>.r{display:grid;grid-template-columns:24px 160px minmax(0,1fr) 170px 120px 24px;gap:12px;align-items:center}
 .pg[data-key=system] .mrow>.r .end{display:contents}
-.pg[data-key=system] .mrow>.r .ver{font-family:var(--mono,monospace);text-align:right;white-space:nowrap}
+.pg[data-key=system] .mrow>.r .ver{font-family:var(--mono,monospace);font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap}
 .pg[data-key=system] .mrow>.r .act{display:flex;gap:6px;justify-content:flex-end}
 .pg[data-key=system] .sech{display:none}
 .mrow{border-bottom:1px solid var(--line)}
-.pg[data-key=system] .mrow>.r .act .btn{min-width:150px;justify-content:center}
+.pg[data-key=system] .mrow>.r .act{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.pg[data-key=system] .mrow>.r .act .btn{width:100%;justify-content:center}
 .phdr>.btn.primary{margin-left:auto}
 .gdis{opacity:.5;pointer-events:none}
 .gdis *{cursor:default!important}
@@ -739,3 +739,42 @@ body{line-height:1.35}
 .gsh{margin:0;padding:16px 8px 6px;font-size:.8rem;font-weight:600;color:var(--muted)}
 .gsec:first-child .gsh{padding-top:0}
 .gsec{scroll-margin-top:4px}
+.ovgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ovn{display:flex;align-items:center;gap:12px;padding:12px 14px}.ovt{display:flex;flex-direction:column;flex:1;min-width:0}
+.ovg{grid-template-columns:minmax(0,200px) minmax(120px,1fr) 140px}
+.ovn .btn{min-width:84px;justify-content:center}
+.stile{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.stile .sl{justify-content:center}
+.mscroll .rows,.mscroll .dlist{gap:0!important}.mscroll .rows>.mrow,.mscroll .dlist>.drow{margin:0!important}
+
+.pb.seg .s-ok,.pb.seg .sd{background:var(--ok)}.pb.seg .s-ready{background:var(--accent)}.pb.seg .s-hand{background:var(--warn)}.pb.seg .s-hitch{background:var(--warn)}.pb.seg .s-fail{background:var(--err)}
+.pb.seg{background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
+.pb.seg i{flex:none;min-width:0}
+.jpn .rd{color:var(--accent)}.jpn .dlc{color:var(--muted)}
+.pcard{padding:14px 16px}
+.ovg .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ovg{grid-template-columns:200px minmax(120px,1fr) 150px!important}
+/* design-system rules from review 1: quiet section headings, mono only for paths and INI lines, one accent for updates */
+.sech .t,.mscroll .sech .t{text-transform:none!important;letter-spacing:0;font-size:.86rem;font-weight:600;color:var(--muted)}
+.sech .t::before,.mscroll .sech .t::before{display:none}
+.sech{min-height:40px}
+.ver,.pg[data-key=system] .mrow>.r .ver,.mscroll .sec.grp:not(.calm) .mrow>.r .ver{font-family:inherit!important;font-variant-numeric:tabular-nums}
+.bdg.info{background:var(--accent);color:var(--on-accent)}
+.stile .sv,.jpt,.cnt{font-variant-numeric:tabular-nums}
+.hero .stats>div{text-align:center;min-width:64px}
+/* installer choices: one flat style */
+.chwrap{grid-template-columns:320px minmax(0,1fr);gap:0}
+.chm{background:none;border-radius:0;padding:0 12px 0 0;border-right:1px solid var(--line);min-height:320px}
+.chd{padding-left:16px}
+.chf{flex-wrap:nowrap;gap:2px;background:var(--raise2);border-radius:999px;padding:2px;margin:0 0 6px}
+.chipf{background:none;height:28px;padding:0 8px;font-size:.78rem;white-space:nowrap;flex:1;justify-content:center}.chipf.on{background:var(--sel);color:var(--text)}
+.chr{border-radius:0!important;border-bottom:1px solid var(--line)}
+.gh2{text-transform:none!important;letter-spacing:0!important;font-size:.86rem;font-weight:600;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:8px;padding:0 0 12px}
+.stepper button{display:inline-flex;align-items:center;gap:8px;color:var(--muted);height:28px;padding:0 10px 0 4px;border-radius:999px}
+.stepper button.on{color:var(--text);background:var(--raise2)}
+.stepper .sn{width:20px;height:20px;border-radius:50%;background:var(--sel);display:inline-flex;align-items:center;justify-content:center;font-size:.72rem}
+.stepper .on .sn{background:var(--accent);color:var(--on-accent);font-weight:700}.stepper .dn .sn{background:var(--ok);color:#04201c}
+.stepper .sline{flex:0 0 24px;height:1px;background:var(--line)}
+/* top-level pages have no title bar (the sidebar names the page); what is left is a slim toolbar, or nothing */
+.mscroll .pg>.phdr:not(:has([data-act=mlBack])) :is(.ico,h1,.st){display:none}
+.mscroll .pg>.phdr:not(:has([data-act=mlBack])){justify-content:flex-end;height:44px;min-height:44px}
+.mscroll .pg>.phdr:not(:has([data-act=mlBack])):not(:has(.btn,.srch,.seg,input)){display:none}

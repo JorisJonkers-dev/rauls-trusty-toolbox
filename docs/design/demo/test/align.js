@@ -8,7 +8,7 @@ const STEPS = [
   ['colls', 'UM.open = null; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
   ['coll-log', 'S.g.scen.runSample = true; A.mlTab("log")'],
   ['mods', 'UM.open = null; S.g.ttwInstalled = true; U.secs.ttwgrp = true; nav("mods")'], ['vers', 'nav("vers")'], ['bench', 'nav("bench")'], ['bench-h', 'A.ptab("bench:h")'], ['load', 'nav("load")'], ['far', 'nav("far"); A.ptab("far:p")'],
-  ['stab-p', 'nav("stab"); A.ptab("stab:p")'], ['stab-h', 'A.ptab("stab:h")'], ['system', 'nav("system")'], ['sys-f', 'A.ptab("system:f")'], ['doctor', 'S.g.docRun = Date.now(); S.g.scen.docSample = true; nav("doctor")'], ['settings', 'U.secs.s_store = true; nav("settings")'], ['game', 'U.gcat = "Display"; nav("game")']
+  ['stab-p', 'nav("stab"); A.ptab("stab:p")'], ['stab-h', 'A.ptab("stab:h")'], ['system', 'nav("system"); S.g.scen.dev = false'], ['sys-f', 'A.ptab("system:f")'], ['doctor', 'S.g.docRun = Date.now(); S.g.scen.docSample = true; nav("doctor")'], ['settings', 'U.secs.s_store = true; nav("settings")'], ['game', 'U.gcat = "Display"; nav("game")']
 ];
 (async () => {
   const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1366, height: 800 } });
@@ -41,6 +41,15 @@ const STEPS = [
     const cmp = await pg.evaluate(() => { const v = window.__cmp || 0; window.__cmp = 0; return v; });
     ok(!bad.length && (cmp > 0 || !LISTS.includes(name)), `${name}: ${cmp} columns compared, aligned ${bad.join('; ')}`);
   }
+  /* the Overview card is the shared jbar; its label and percent are centred on the bar */
+  await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("ov")'); await pg.waitForTimeout(300);
+  const jc = await pg.evaluate(() => { const c = document.querySelector('.pcard .jp'); if (!c) return null; const mid = e => { const r = e.getBoundingClientRect(); return (r.left + r.right) / 2; }; const bar = c.querySelector('.pb'); const lab = document.createRange(); lab.selectNodeContents(c.querySelector('.jps')); const lr = lab.getBoundingClientRect(); return { l: Math.abs((lr.left + lr.right) / 2 - mid(bar)), p: Math.abs(mid(c.querySelector('.jpp')) - mid(bar)) }; });
+  ok(jc && jc.l <= 2 && jc.p <= 2, `Overview card uses jbar with label and percent centred on the bar (${jc ? jc.l.toFixed(1) + ', ' + jc.p.toFixed(1) : 'missing'})`);
+  /* hover highlight fills the row from divider to divider */
+  await pg.evaluate('nav("system"); A.ptab("system:u")'); await pg.waitForFunction(() => !J.check, null, { timeout: 15000 }); await pg.waitForTimeout(300);
+  const rws = await pg.$$('.pg[data-key=system] .mrow');
+  if (rws.length >= 3) { await rws[1].hover(); await pg.waitForTimeout(250); const g = await pg.evaluate(() => { const r = [...document.querySelectorAll('.pg[data-key=system] .mrow')], q = r.map(e => e.getBoundingClientRect()); return [q[1].top - q[0].bottom, q[2].top - q[1].bottom]; }); ok(Math.abs(g[0]) <= 1 && Math.abs(g[1]) <= 1, `hover highlight touches the rows above and below (${g[0].toFixed(1)}, ${g[1].toFixed(1)})`); }
+  else ok(false, 'System has at least 3 rows');
   /* expandable headers: aria-expanded flips on click and on Enter; hover actions stay in their own track */
   await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'); await pg.waitForTimeout(300);
   const hd = '.mscroll .sech.click[role=button]';
