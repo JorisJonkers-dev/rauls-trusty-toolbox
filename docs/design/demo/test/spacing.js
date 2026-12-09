@@ -36,6 +36,14 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok((await gbar())[0] === false, 'game settings: Revert puts it back');
   await pg.click('[data-act=gsPreset][data-arg=Low]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
   ok(JSON.stringify(await gbar()) === '[false,"Low"]', 'game settings: Apply keeps the preset');
+  /* group actions fit the tab; group headers align */
+  await pg.evaluate(() => { nav('colls'); A.mlOpen('beautiful'); }); 
+  for (const t of ['in', 'rd', 'hand']) { await pg.evaluate(t => A.mlTab(t), t); await pg.waitForTimeout(250); ok(await pg.evaluate(() => ![...document.querySelectorAll('.mscroll .gh button, .mscroll .gh .btn')].some(b => /Download/.test(b.textContent))), `${t} tab: no Download button in a group header`); }
+  await pg.evaluate(() => A.mlTab('dl')); await pg.waitForTimeout(250);
+  ok(await pg.evaluate(() => { const hs = [...document.querySelectorAll('.sec.grp.calm .gh')]; if (hs.length < 2) return true; const xs = hs.map(h => [...h.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')); return new Set(xs).size === 1; }), 'collection group headers: every column at the same x');
+  /* the tab bar stays above scrolled content */
+  await pg.evaluate(() => { const m = document.querySelector('.mscroll'); m.scrollTop = 600; }); await pg.waitForTimeout(200);
+  ok(await pg.evaluate(() => { const tb = document.querySelector('.utabs'), r = tb.getBoundingClientRect(), mx = document.elementFromPoint(r.left + r.width / 2 + 300, r.top + r.height / 2); return !!mx && !!mx.closest('.utabs'); }), 'collection: scrolled content never covers the tab bar');
   /* hybrid choice control */
   await pg.evaluate(() => { U.gcat = 'Display'; nav('game'); }); await pg.waitForTimeout(250);
   const hs = '.hsel[data-hsel="gs:win"]', val = () => pg.evaluate(s => [document.querySelector(s + ' b').textContent, !!document.querySelector('.hlist')], hs);
@@ -60,5 +68,14 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.evaluate(() => { nav('bench'); A.ptab('bench:r'); }); await pg.waitForTimeout(250);
   const routes = await pg.evaluate(() => { const lum = c => { const m = c.match(/[\d.]+/g).map(Number).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * m[0] + .7152 * m[1] + .0722 * m[2]; }; return [...document.querySelectorAll('.rmv:not(.empty)')].map(sv => { const pa = sv.querySelectorAll('polyline.rpath'), st = getComputedStyle(pa[0]).stroke, bg = getComputedStyle(sv).backgroundColor, a = lum(st), b = lum(bg); return { one: pa.length === 1, n: +pa[0].dataset.n === pa[0].getAttribute('points').split(' ').length, cr: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) }; }); });
   ok(routes.length > 0 && routes.every(r => r.one && r.n && r.cr >= 3), 'routes: one path per route, n points, stroke contrast >= 3:1 ' + JSON.stringify(routes.map(r => +r.cr.toFixed(1))));
+  /* widths: nothing overflows horizontally, the header actions stay inside, names stay readable */
+  for (const w of [900, 1100, 1440]) {
+    await pg.setViewportSize({ width: w, height: 760 });
+    for (const page of ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'system', 'doctor', 'game', 'settings']) {
+      await pg.evaluate(p => { UM.open = null; nav(p); }, page); await pg.waitForTimeout(250);
+      const r = await pg.evaluate(() => { const m = document.querySelector('.mscroll'), mr = m.getBoundingClientRect(), hd = document.querySelector('.mscroll .phdr'); const btns = hd ? [...hd.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width) : []; const clipped = btns.filter(b => b.getBoundingClientRect().right > mr.right + 1).length; const narrow = [...m.querySelectorAll('.nm')].filter(e => e.getBoundingClientRect().width && e.getBoundingClientRect().width < 120 && e.scrollWidth > e.clientWidth + 1).length; return { over: m.scrollWidth - m.clientWidth, clipped, narrow }; });
+      ok(r.over <= 1 && r.clipped === 0 && r.narrow === 0, `${page} at ${w}: no horizontal overflow, header actions inside, names at least 120 px ${JSON.stringify(r)}`);
+    }
+  }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

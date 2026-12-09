@@ -571,6 +571,37 @@ body{line-height:1.35}
 .phdr>h1{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phdr>.st{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phdr>.btn.primary,.phdr .pacts,.phdr>.btn{flex-shrink:0}
+.sbar{display:flex;height:8px;border-radius:4px;background:var(--sel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;min-width:0}
+.sbar.big{height:14px;border-radius:7px}
+.sbar i{display:block;height:100%}
+.hero .legend,.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+.lg{display:inline-flex;align-items:center;gap:6px}
+.lg b{font-variant-numeric:tabular-nums}
+.sec.grp.calm .gh{display:grid;grid-template-columns:200px minmax(200px,420px) 72px 150px 32px;gap:14px;align-items:center;top:68px;z-index:3;background:var(--bg)}
+.sec.grp.calm .gh .t{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.gact{display:flex;justify-content:flex-end}
+.utabs{z-index:6}
+.mscroll .pg>.phdr{z-index:30}
+.chipf{display:inline-flex;align-items:center;gap:6px;height:var(--hsm);padding:0 10px;border-radius:14px;background:var(--raise2);color:var(--muted)}
+.chipf.on{background:var(--accent);color:var(--on-accent)}
+.chipf b{font-variant-numeric:tabular-nums}
+.chwrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:var(--pad);align-items:start}
+.chm{display:flex;flex-direction:column;gap:2px}
+.chr{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:8px;align-items:center;height:36px;padding:0 8px;border-radius:8px;text-align:left}
+.chr:hover,.chr.on{background:var(--raise2)}
+.chr .chn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.chd{display:flex;flex-direction:column;gap:2px;min-width:0}
+.utabs.inner{position:static;margin:0 0 var(--rgap);padding:0;top:auto}
+.orow{display:grid;grid-template-columns:22px 36px minmax(120px,200px) minmax(0,1fr) 120px;gap:12px;align-items:center;min-height:44px;padding:0 8px;border-bottom:1px solid var(--line);cursor:pointer}
+.orow:hover{background:var(--hover)}
+.orow.lock{cursor:default;opacity:.8}
+.orow .ow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orow .thumb{width:36px;height:28px;border-radius:5px}
+.chk{width:18px;height:18px;border:2px solid var(--muted);display:inline-flex;align-items:center;justify-content:center;color:var(--on-accent)}
+.chk.one{border-radius:50%}.chk.many{border-radius:5px}
+.chk.on{background:var(--accent);border-color:var(--accent)}
+.sec.grp.calm .gh{grid-template-columns:200px minmax(200px,420px) 96px 170px 32px}.mrow.calm .src{flex:0 0 150px}.mrow.calm>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 90px}
 </style>
 </head>
 <body>
@@ -2204,7 +2235,7 @@ function scenHTML() {
    Mock data only: every name is generic. The long list is generated here, not copied from anywhere. */
 I.back = '<path d="M15 5l-7 7 7 7"/>';
 
-const ML_G = [['fixes', 'Fixes', 30], ['textures', 'Textures', 90], ['light', 'Weather and light', 40], ['world', 'World', 62], ['people', 'Characters', 40], ['guns', 'Weapons and armor', 36], ['interiors', 'Interiors', 20], ['sound', 'Sound', 10], ['hand', 'Built or made by hand', 4]];
+const ML_G = [['fixes', 'Fixes', 30], ['textures', 'Textures', 90], ['light', 'Weather and light', 40], ['world', 'World', 62], ['people', 'Characters', 40], ['guns', 'Weapons and armor', 36], ['interiors', 'Interiors', 20], ['sound', 'Sound', 10], ['hand', 'Built or made manually', 4]];
 const ML_W = ['Desert', 'Canyon', 'Neon', 'Dusty', 'Rusty', 'Frontier', 'Casino', 'Highway', 'Sunset', 'Salt', 'Copper', 'Mesa', 'Oasis', 'Prospector', 'Outpost', 'Ridge', 'Cactus', 'Boulder'];
 const ML_N = { fixes: ['Fix', 'Patch', 'Bug Fixes', 'Crash Guard', 'Script Fix'], textures: ['Textures', 'Retexture', 'Surfaces', 'Roads', 'Signs', 'Rocks'], light: ['Skies', 'Weather', 'Lighting', 'Fog', 'Night Lights'], world: ['Props', 'Plants', 'Buildings', 'Clutter', 'Water', 'Trees'], people: ['Faces', 'Hair', 'Outfits', 'Creatures', 'Eyes'], guns: ['Weapons', 'Armor', 'Models', 'Animations', 'Scopes'], interiors: ['Interiors', 'Lamps', 'Suites', 'Kitchens'], sound: ['Sounds', 'Music', 'Ambience'] };
 const ML_SZ = { fixes: [1, 15], textures: [30, 520], light: [8, 120], world: [15, 280], people: [15, 180], guns: [8, 150], interiors: [10, 90], sound: [8, 90], hand: [5, 60] };
@@ -2220,7 +2251,7 @@ function mlBeautiful() {
       let name, src = 'nexus', note = '', how = '', url = '', file0 = null, why = '', on = true;
       const fx = (ML_FIXED[gid] || [])[k];
       if (gid === 'fixes' && k === 0) { name = 'Tale of Two Wastelands'; src = 'tool'; }
-      else if (gid === 'hand') { name = ['Generated LOD', 'Raul Small Lamp Glow', 'Hand-cut Road Set', 'Hand-cut Rock Set'][k]; src = ['generated', 'addon', 'manual', 'manual'][k]; if (k === 2) { how = 'Download Hand-cut Road Set from the author’s page. It is picked up from Downloads.'; url = 'https://example.org/hand-cut-roads'; file0 = 'Hand-cut Road Set 1.2.7z'; note = 'staged by hand in the 2026-11 runs; see open question on provenance'; } if (k === 3) { how = 'Download the installer from the page, run it, then mark it done here.'; url = 'https://example.org/hand-cut-rocks'; file0 = ''; note = 'a cut of a larger mod; needs a recipe'; } }
+      else if (gid === 'hand') { name = ['Generated LOD', 'Raul Small Lamp Glow', 'Hand-cut Road Set', 'Hand-cut Rock Set'][k]; src = ['generated', 'addon', 'manual', 'manual'][k]; if (k === 2) { how = 'Download Hand-cut Road Set from the author’s page. It is picked up from Downloads.'; url = 'https://example.org/hand-cut-roads'; file0 = 'Hand-cut Road Set 1.2.7z'; note = 'staged manually in the 2026-11 runs; see open question on provenance'; } if (k === 3) { how = 'Download the installer from the page, run it, then mark it done here.'; url = 'https://example.org/hand-cut-rocks'; file0 = ''; note = 'a cut of a larger mod; needs a recipe'; } }
       else if (fx) { name = fx; if (fx.startsWith('Old LOD')) { on = false; why = 'Replaced by the LOD the Toolbox builds'; } }
       else { const base = `${ML_W[(k * 5 + gi * 3) % ML_W.length]} ${ML_N[gid][k % ML_N[gid].length]}`; const c = seen.get(base) || 0; seen.set(base, c + 1); name = base + ML_ROMAN[c]; }
       const h = hash(name), pos = mods.length + 1;
@@ -2308,7 +2339,7 @@ function mlCounts(L, p) {
 }
 const mlNeedsTtw = (L, p) => L.ttw && !ttwActive(p);
 const mlRun = () => MLS().run;
-const mlWhere = m => ({ nexus: ['Nexus Mods', 'acc'], url: ['Mod site', ''], manual: ['By hand', 'warn'], tool: ['Built from your files', ''], generated: ['Built by the Toolbox', ''], addon: ['Made by raul', 'acc'] })[m.src];
+const mlWhere = m => ({ nexus: ['Nexus Mods', 'acc'], url: ['Mod site', ''], manual: ['Manual', 'warn'], tool: ['Built from your files', ''], generated: ['Built by the Toolbox', ''], addon: ['Made by raul', 'acc'] })[m.src];
 
 /* ---- the engine of an install run: one mod at a time, in collection order ---- */
 let MLT = null;
@@ -2412,7 +2443,7 @@ const mlStatus = (L, p) => {
   if (run && run.state === 'running') return ['run', `Installing ${run.i} of ${run.queue.length}`];
   if (c.present >= tot) return ['ok', 'Installed ✓'];
   if (!c.present && !c.ready) return ['off', 'Not started'];
-  if (hand) return ['warn', `Needs ${hand} by hand`];
+  if (hand) return ['warn', `${hand} ${hand === 1 ? 'needs' : 'need'} manual action`];
   return ['info', `${c.present} of ${tot} installed`];
 };
 function mlChoose(p) {
@@ -2452,7 +2483,7 @@ function mlRowHTML(L, m, st, p) {
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
   if (CALM()) {
     /* calm row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
-    const ST = { present: ['ok', 'okc', 'Present'], ready: ['check', 'accc', 'Ready to install'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'By hand'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
+    const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Ready to install'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
@@ -2481,7 +2512,12 @@ function mlPlanParts(p, L) {
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
     if (CALM()) {
       const miss = gm.filter(m => c.st.get(m.id) === 'missing' && m.src !== 'manual').length, bar = Math.round(100 * done / Math.max(1, gm.length));
-      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gp" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${bar}" aria-label="${done} of ${gm.length} present"><i style="width:${bar}%"></i></span><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}${miss && !running ? btn(`Download all (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlGrpDl', arg: g.id }) : ''}${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</span></div>${open ? `<div class="rows calmrows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+      const rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length, fl = gm.filter(m => c.st.get(m.id) === 'failed').length, tl = Math.max(1, gm.length);
+      const sb = segbar([['ok', done, 'Installed'], ['ready', rd, 'Ready to install'], ['fail', fl, 'Failed']], tl);
+      const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
+      const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download all (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlGrpDl', arg: g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'sec', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'hand' ? (hn ? btn(`Open pages (${hn})`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlLook', arg: '' }) : '') : tb === 'in' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
+      const cnt = tb === 'in' ? `${done} installed` : tb === 'dl' ? `${miss} to get` : tb === 'rd' ? `${rd} ready` : tb === 'hand' ? `${hn} manual` : `${done} / ${gm.length}`;
+      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button>${sb}<span class="gcnt" title="Installed of total">${cnt}</span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
     }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');
@@ -2505,7 +2541,7 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 /* Proposal (docs/design/actions.md): the collection is split into tabs; each tab owns its actions, the header has one primary. */
-const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Ready'], ['in', 'Installed'], ['hand', 'By hand'], ['ch', 'Installer choices'], ['log', 'Run log']];
+const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Ready'], ['in', 'Installed'], ['hand', 'Manual'], ['ch', 'Installer choices'], ['log', 'Run log']];
 const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
 function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
@@ -2518,7 +2554,7 @@ function mlPlanTabs(p, L, x) {
   let body = '';
   if (tab === 'ov') {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
-    body = `<div class="bar" style="margin-top:4px">${x.canGo ? btn(next + '…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : ''}<span class="muted">${next}</span></div>` + x.top;
+    body = x.top;
   } else if (tab === 'dl') {
     body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb) + sch + x.secs + x.none;
   } else if (tab === 'rd') {
@@ -2526,11 +2562,9 @@ function mlPlanTabs(p, L, x) {
   } else if (tab === 'in') {
     body = grpHead(`Installed · ${c.present}`, btn(`Enable all (${nOn} of ${inst.length})`, { k: 'sec', cls: 'sm', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length })) + sch + x.secs + x.none;
   } else if (tab === 'ch') {
-    const withQ = L.mods.filter(m => m.q);
-    const rows = withQ.map(m => { const qs = mlQs(m); return `<div class="r" style="min-height:40px"><span class="infoc" style="display:inline-flex">${ic('sliders', 16)}</span><span class="nm" style="flex:0 0 220px;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</span><span style="flex:1;min-width:0;display:flex;gap:6px;flex-wrap:wrap">${qs.map(g => `<span class="tag" title="${esc(g.t)}">${esc(g.opts[0][1])}</span>`).join('')}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mlAsk', arg: m.id, title: 'Change the choices' })}</div>`; }).join('');
-    body = withQ.length ? `<div class="bar"><span class="muted">${plural(withQ.length, 'mod')} with installer choices</span><span style="margin-left:auto">${btn('Review all', { k: 'sec', cls: 'sm', icon: 'edit', act: 'mlAsk', arg: '' })}</span></div><div class="rows calmrows">${rows}</div>` : '<div class="empty">No mod of this collection asks for choices.</div>';
+    body = choicesV2(L, p);
   } else if (tab === 'hand') {
-    body = x.hand || '<div class="empty">Nothing in this collection needs doing by hand.</div>';
+    body = x.hand || '<div class="empty">Nothing in this collection needs manual action.</div>';
   } else {
     const rr = mlRun() && mlRun().list === L.id ? mlRun() : null;
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
@@ -2539,7 +2573,7 @@ function mlPlanTabs(p, L, x) {
   const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
   const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
-  const hero = tab === 'ov' ? `<div class="hero"><div><span class="big">${pc}</span><span class="unit">% installed</span></div><div style="flex:1;min-width:200px">${pbar(c.present / tot)}</div><div class="stats" style="gap:14px">${stat('ok', 'okc', c.present, 'Present')}${stat('check', 'accc', c.ready, 'Ready to install')}${stat('dl', 'muted', c.missing, 'To download')}${stat('hand', 'warnc', handN, 'By hand')}</div></div>` : '';
+  const hero = tab === 'ov' ? `<div class="hero" style="display:block">${segbar([['ok', c.present, 'Installed'], ['ready', c.ready - c.failed, 'Ready to install'], ['fail', c.failed, 'Failed']], tot, true)}<div class="legend">${legend([['ok', c.present, 'Installed'], ['ready', c.ready - c.failed, 'Ready to install'], ['dl', c.missing, 'To download'], ['hand', handN, 'Manual']])}</div></div>` : '';
   return head2 + tabs + hero + body;
 }
 function mlPlan(p, L) {
@@ -2568,7 +2602,7 @@ function mlHandSection(L, c) {
     return `<div class="r hand" style="min-height:52px;align-items:center"><div style="min-width:0;flex:1"><div class="nm">${esc(m.name)}</div><div class="sub" style="color:var(--text)">${esc(why)}</div>${m.file ? `<div style="margin:4px 0"><span class="mono chip">${esc(m.file)}</span></div>` : ''}${steps.length ? `<ol class="steps" style="margin:6px 0 0 18px;padding:0;color:var(--text)">${steps.map(x => `<li style="margin:2px 0">${esc(x)}</li>`).join('')}</ol>` : ''}</div><span class="end" style="align-items:center">${status}${acts}</span></div>`;
   }).join('');
   const left = ms.filter(m => mlHandStatus(L, m, c.st.get(m.id)) !== 'done').length;
-  return `<div class="sec" data-key="mlhand"><div class="sech"><span class="t" style="text-transform:uppercase">Still to do by hand</span><span class="r8">${left} of ${ms.length} left</span></div><div class="rows">${rows}</div></div>`;
+  return `<div class="sec" data-key="mlhand"><div class="sech"><span class="t" style="text-transform:uppercase">Still to do manually</span><span class="r8">${left} of ${ms.length} left</span></div><div class="rows">${rows}</div></div>`;
 }
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
@@ -2718,11 +2752,11 @@ function nxSettings() {
   if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
   if (!has || NX.replacing) {
     const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
-    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download by hand.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
+    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
   }
   const left = n.left ? `${n.left.h} requests left this hour` : '';
   const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
-  const what = ck === 'premium' ? 'Downloads automatically' : ck === 'free' ? 'Downloads by hand, the Toolbox picks the file up' : ck === 'refused' ? 'Nexus refused this key' : ck === 'offline' ? 'No connection to Nexus. The key is kept' : 'Not checked yet';
+  const what = ck === 'premium' ? 'Downloads automatically' : ck === 'free' ? 'Manual download, the Toolbox picks the file up' : ck === 'refused' ? 'Nexus refused this key' : ck === 'offline' ? 'No connection to Nexus. The key is kept' : 'Not checked yet';
   const line = [what, left].filter(Boolean).join(' · ');
   U.pactItems = [{ label: 'Check now', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph }, { label: 'Replace key', icon: 'edit', act: 'nxReplace', arg: 'yes', dis: env }, { label: 'Remove key…', icon: 'trash', act: 'nxRemove', arg: '', danger: 1, dis: env }, { sep: 1 }, { label: 'Kept in', note: nxKept()[0], icon: env ? 'lock' : 'key', act: 'noop', arg: '', dis: 1 }].concat(n.left ? [{ label: 'Requests today', note: n.left.d.toLocaleString('en'), icon: 'bolt', act: 'noop', arg: '', dis: 1 }] : []);
   const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'nx', key: 'pmenu:nx', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:nx'), title: 'More: replace, remove or check the key' });
@@ -2737,14 +2771,14 @@ function nxPrompt(L, c, mine) {
   const n = nxState(), ck = n.check;
   let h = '';
   /* the reason is not dismissable: it stays until the key changes */
-  if (!nxHas()) return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download by hand.</div></div><div class="ba">${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`;
-  if (ck === 'free') h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: download by hand</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div></div>`;
-  if (ck === 'refused') h += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nexus refused your key</div><div class="bs">Replace it in Settings. You can still download by hand.</div></div><div class="ba">${btn('Open Settings', { k: 'primary', act: 'nxGo', arg: '' })}</div></div>`;
+  if (!nxHas()) return h + `<div class="banner info" role="note"><span class="bi">${ic('key', 22)}</span><div><div class="bt">Add your Nexus key</div><div class="bs">Premium downloads automatically. Without it you download manually.</div></div><div class="ba">${btn('Add key…', { k: 'primary', icon: 'key', act: 'nxKeyDlg', arg: '', key: 'nxadd' })}</div></div>`;
+  if (ck === 'free') h += `<div class="banner info" role="note"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Free account: manual download</div><div class="bs">Open a page, download the file, and the Toolbox picks it up.</div></div></div>`;
+  if (ck === 'refused') h += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nexus refused your key</div><div class="bs">Replace it in Settings. You can still download manually.</div></div><div class="ba">${btn('Open Settings', { k: 'primary', act: 'nxGo', arg: '' })}</div></div>`;
   if (ck === 'offline') h += `<div class="banner warn" role="note"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Your key could not be checked</div><div class="bs">No connection to Nexus. The key is kept.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxCheck', arg: '' })}</div></div>`;
   return h;
 }
 /* a row's own Download: this one mod's file only, queued behind the downloads asked before it; a mod with no Nexus file has none */
-const nxOneBtn = m => m.src !== 'nexus' ? '' : nxPremium() ? btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id }) : btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id, dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
+const nxOneBtn = m => m.src !== 'nexus' ? '' : nxPremium() ? btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id }) : btn('Download', { k: 'sec', cls: 'sm', icon: 'dl', act: 'nxOne', arg: m.id, dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads manually.' : 'Add your Nexus key first' });
 const nxMissing = (L, c) => L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus');
 function nxPlanActions(L, c, mine, need) {
   const n = nxState(), r = n.run, running = r && r.list === L.id && r.state === 'running';
@@ -2754,7 +2788,7 @@ function nxPlanActions(L, c, mine, need) {
   const k = nxMissing(L, c).length;
   if (!k) return '';
   const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
-  if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
+  if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads manually.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
 }
 /* the big status slot where the four summary cards were: it is there before the click, so the rows below never move. The chips under it carry the totals, and they move as each file lands. */
@@ -2778,8 +2812,8 @@ function nxCard(L, r) {
   if (r.state === 'running' || r.state === 'paused') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(r.state === 'paused' ? 'stop' : 'refresh', 18, r.state === 'paused' ? 'muted' : 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : stage}</b><span class="muted">${r.state === 'running' ? `${speed} MB/s · ` : ''}${mlSz(done)} of ${mlSz(tot)}</span></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) }), `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}<div class="rows" style="margin-top:10px">${r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('')}</div>${r.state === 'running' ? `<div class="cca">${btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping })}</div>` : ''}</div>`;
   if (r.state === 'limit') return `<div class="banner warn" role="alert"><span class="bi">${ic('clock', 22)}</span><div><div class="bt">Nexus limit reached</div><div class="bs">The Toolbox continues at ${ftime(r.until)}, in about ${hm((r.until - Date.now()) / 60000)}. ${r.i} of ${N} are downloaded.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxResume', arg: '' })}</div></div>`;
   if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">${r.cancelled ? 'Download stopped' : `Download stopped at ${r.i} of ${N}`}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The files so far stay in your downloads.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'nxResume', arg: '' })}</div></div>`;
-  if (r.state === 'error') return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${r.err.kind === 'key' ? 'The key was removed' : 'Your Premium ended'}</div><div class="bs">${r.i} of ${N} are downloaded. For the rest, open each page and download by hand. The Toolbox picks the file up.</div></div><div class="ba">${cdBtn('nxend')}${btn('Got it', { k: 'primary', act: 'nxCancel', arg: '' })}</div></div>`;
-  return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${plural(N, 'file')} downloaded and checked</div><div class="bs">They are in your downloads, ready to install.${(h => h ? ` ${plural(h, 'mod')} left to get by hand: no Nexus file is named for ${h === 1 ? 'it' : 'them'}.` : '')(L.mods.filter(m => m.src !== 'nexus' && !r.queue.includes(m.id)).length)}</div></div><div class="ba">${btn('Done', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Install…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' })}</div></div>`;
+  if (r.state === 'error') return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${r.err.kind === 'key' ? 'The key was removed' : 'Your Premium ended'}</div><div class="bs">${r.i} of ${N} are downloaded. For the rest, open each page and download manually. The Toolbox picks the file up.</div></div><div class="ba">${cdBtn('nxend')}${btn('Got it', { k: 'primary', act: 'nxCancel', arg: '' })}</div></div>`;
+  return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${plural(N, 'file')} downloaded and checked</div><div class="bs">They are in your downloads, ready to install.${(h => h ? ` ${plural(h, 'mod')} left to get manually: no Nexus file is named for ${h === 1 ? 'it' : 'them'}.` : '')(L.mods.filter(m => m.src !== 'nexus' && !r.queue.includes(m.id)).length)}</div></div><div class="ba">${btn('Done', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Install…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' })}</div></div>`;
 }
 function nxRowState(k) {
   const n = nxState(), r = n.run; if (!r || !k.startsWith(r.list + ':')) return null;
@@ -2829,7 +2863,7 @@ function mlDlgMore(d, wrap) {
   if (d.k === 'key') {
     const n = nxState(), ph = NX.phase, ck = n.check, done = n.key && !ph && ck;
     const body = ph ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${ph === 'saving' ? 'Saving the key' : 'Checking it with Nexus'}</b></div>${pbar(0, 'ind')}`
-      : done ? `<div class="banner ${ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info'}" style="background:var(--raise2)"><span class="bi">${ic(ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok', 22)}</span><div><div class="bt">${ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked'}</div><div class="bs">${ck === 'premium' ? 'The Toolbox downloads for you.' : ck === 'free' ? 'You download by hand. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download by hand.' : 'No connection to Nexus. The key is kept.'}</div></div></div>`
+      : done ? `<div class="banner ${ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info'}" style="background:var(--raise2)"><span class="bi">${ic(ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok', 22)}</span><div><div class="bt">${ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked'}</div><div class="bs">${ck === 'premium' ? 'The Toolbox downloads for you.' : ck === 'free' ? 'You download manually. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download manually.' : 'No connection to Nexus. The key is kept.'}</div></div></div>`
         : `<p>Paste the key from your Nexus account. It stays on this computer and is never shown again.</p><div class="field"><label for="nxIn">Nexus key</label><input id="nxIn" type="password" class="inp" placeholder="Paste your key" autocomplete="off" data-in="nxKey" data-k="nxkey"></div><div style="margin-top:8px">${btn('Get your key', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`;
     return wrap('Nexus key', body, ph ? '' : done ? btn(ck === 'refused' || ck === 'offline' ? 'Close' : 'Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim(), key: 'dlgok' }));
   }
@@ -2850,7 +2884,7 @@ function nxcList(slug) {
   return { id: slug, name: nxcName(slug), desc: 'From Nexus Mods.', ttw: B.ttw, bundled: false, groups: clone(B.groups).filter(g => gids.has(g.id)), mods, at: Date.now(), nexus: { rev: 12, latest: sum % 2 ? 12 : 13, curator: 'Example curator', pid: null } };
 }
 function nxcStop() { delete J.nxc; if (NXCT) { clearInterval(NXCT); NXCT = null; } }
-/* by hand: the files of the whole collection are watched for in Downloads; it goes on by itself when the last one is here */
+/* manually: the files of the whole collection are watched for in Downloads; it goes on by itself when the last one is here */
 const nxcHere = L => { const need = L.mods.filter(m => m.on && (m.src === 'nexus' || m.src === 'url')); return [need.filter(m => MLS().dl[L.id + ':' + m.id] === 'ready').length, need.length]; };
 function nxcKick() {
   const a = MLS().add; if (!a || (a.state !== 'running' && a.state !== 'hand')) return;
@@ -2883,7 +2917,7 @@ const nxcRowEnd = L => tag(`Revision ${L.nexus.rev}`) + (L.nexus.latest > L.nexu
 function nxcCard() {
   const a = MLS().add, L = a && mlGet(a.list), p = a && prof(a.pid); if (!L || !p) return '';
   if (a.state === 'done') return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(L.name)} is in ${esc(p.name)}</div><div class="bs">Installed, sorted, and the LOD is built with the default settings.</div></div><div class="ba">${S.active !== a.pid ? btn(`Switch to ${esc(p.name)}`, { k: 'primary', act: 'profSwitch', arg: a.pid }) : ''}${btn('Done', { k: 'ghost', act: 'nxcDone', arg: '' })}</div></div>`;
-  const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Download by hand' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
+  const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Manual download' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
   const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', `${nxcHere(L)[0]} of ${nxcHere(L)[1]} here`) : stt('warn', 'Paused')}</span></div>`).join('');
   const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
   return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
@@ -2894,7 +2928,7 @@ function nxcDlg(d, wrap) {
     btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'nxcCheck', arg: '', dis: !d.link.trim(), key: 'dlgok' }), true);
   if (d.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
   const L = d.L, need = mlNeedsTtw(L, p);
-  return wrap(esc(L.name), `<dl class="kv" style="margin-bottom:12px"><dt>Curator</dt><dd>${esc(L.nexus.curator)}</dd><dt>Revision</dt><dd>${L.nexus.rev}</dd><dt>Mods</dt><dd>${L.mods.length} in ${plural(L.groups.length, 'group')}</dd><dt>Size</dt><dd>${mlSz(mlTotal(L))}</dd><dt>Downloads</dt><dd>${nxPremium() ? 'Automatic with your Premium account' : 'By hand. The Toolbox picks the files up.'}</dd></dl>
+  return wrap(esc(L.name), `<dl class="kv" style="margin-bottom:12px"><dt>Curator</dt><dd>${esc(L.nexus.curator)}</dd><dt>Revision</dt><dd>${L.nexus.rev}</dd><dt>Mods</dt><dd>${L.mods.length} in ${plural(L.groups.length, 'group')}</dd><dt>Size</dt><dd>${mlSz(mlTotal(L))}</dd><dt>Downloads</dt><dd>${nxPremium() ? 'Automatic with your Premium account' : 'Manual. The Toolbox picks the files up.'}</dd></dl>
     ${need ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">It requires Tale of Two Wastelands</div><div class="bs">${S.g.ttwInstalled ? 'It is enabled for the new profile.' : 'Install TTW first.'}</div></div></div>` : ''}
     <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Add it as</span>${seg([['new', 'New profile with everything enabled'], ['here', `Add to ${esc(p.name)}`]], d.mode, 'nxcMode', 'Where it goes')}</div>
     ${d.mode === 'new' ? `<div class="field" style="margin-top:12px"><label for="nxcNm">Name of the profile</label><input id="nxcNm" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="nxcNm" data-k="nxcnm" maxlength="60" autocomplete="off">${d.nerr ? `<div class="hint err">${esc(d.nerr)}</div>` : ''}</div>` : ''}
@@ -3065,7 +3099,7 @@ function mlSave(d, open) {
 const mlNoId = p => p.mods.filter(m => ['war', 'tld'].includes(m.id));
 function mlFromProfile(p, name, target) {
   const slug = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-list');
-  return { id: slug, name, desc: `Exported from ${plain(p.name)}.`, ttw: target === 'ttw', groups: p.groups.filter(g => p.mods.some(m => m.g === g.id)).map(g => ({ id: g.id, title: g.name })), mods: modsInOrder(p).map((m, i) => ({ id: m.id.replace(/[^a-z0-9-]/g, '-'), name: CAT[m.id].name, g: m.g, on: m.on, why: m.on ? '' : 'Disabled in the profile', src: mlNoId(p).includes(m) ? 'manual' : 'nexus', ver: CAT[m.id].ver, size: CAT[m.id].size, file: '', note: mlNoId(p).includes(m) ? 'No Nexus id: find the file by hand.' : '', q: 0, pos: i + 1 })), at: Date.now() };
+  return { id: slug, name, desc: `Exported from ${plain(p.name)}.`, ttw: target === 'ttw', groups: p.groups.filter(g => p.mods.some(m => m.g === g.id)).map(g => ({ id: g.id, title: g.name })), mods: modsInOrder(p).map((m, i) => ({ id: m.id.replace(/[^a-z0-9-]/g, '-'), name: CAT[m.id].name, g: m.g, on: m.on, why: m.on ? '' : 'Disabled in the profile', src: mlNoId(p).includes(m) ? 'manual' : 'nexus', ver: CAT[m.id].ver, size: CAT[m.id].size, file: '', note: mlNoId(p).includes(m) ? 'No Nexus id: find the file manually.' : '', q: 0, pos: i + 1 })), at: Date.now() };
 }
 
 function mlDlgImport(d, wrap) {
@@ -3079,16 +3113,16 @@ function mlDlgImport(d, wrap) {
       const rules = r.kind === 'rules' ? `<div class="rows" role="list" aria-label="Broken rules" style="max-height:260px;overflow:auto;margin-bottom:6px">${r.problems.map(x => `<div class="r" role="listitem" style="min-height:44px">${x.who ? `<span class="tag mono">${esc(x.who)}</span>` : tag('Collection', 'acc')}<span class="nm" style="white-space:normal">${esc(x.msg)}</span></div>`).join('')}</div>` : '';
       return wrap(esc(t), `<div class="banner err" style="background:var(--raise2)" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(d.file)}</div><div class="bs">${why}</div></div></div>${rules}`, cdBtn('import') + btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Pick another', { k: 'primary', act: 'mlAgain', arg: '', key: 'dlgok' }), true); }
     if (d.step === 'preview') { const L = d.res.list, c = mlCounts(L, p), by = t => L.mods.filter(m => m.src === t).length, need = mlNeedsTtw(L, p);
-      return wrap(esc(L.name), `${L.desc ? `<p>${esc(L.desc)}</p>` : ''}<dl class="kv" style="margin-bottom:12px"><dt>Mods</dt><dd>${L.mods.length}${L.groups.length ? ` in ${plural(L.groups.length, 'group')}` : ''}</dd><dt>Where from</dt><dd>${[['nexus', 'Nexus'], ['url', 'Mod sites'], ['manual', 'By hand'], ['tool', 'Built from your files']].filter(x => by(x[0])).map(x => `${by(x[0])} ${x[1]}`).join(' · ') || 'Nothing to get'}</dd><dt>Disabled</dt><dd>${L.mods.filter(m => !m.on).length}</dd><dt>In ${esc(p.name)} already</dt><dd>${c.present}</dd></dl>
+      return wrap(esc(L.name), `${L.desc ? `<p>${esc(L.desc)}</p>` : ''}<dl class="kv" style="margin-bottom:12px"><dt>Mods</dt><dd>${L.mods.length}${L.groups.length ? ` in ${plural(L.groups.length, 'group')}` : ''}</dd><dt>Where from</dt><dd>${[['nexus', 'Nexus'], ['url', 'Mod sites'], ['manual', 'Manual'], ['tool', 'Built from your files']].filter(x => by(x[0])).map(x => `${by(x[0])} ${x[1]}`).join(' · ') || 'Nothing to get'}</dd><dt>Disabled</dt><dd>${L.mods.filter(m => !m.on).length}</dd><dt>In ${esc(p.name)} already</dt><dd>${c.present}</dd></dl>
         ${need ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">It requires Tale of Two Wastelands</div><div class="bs">${S.g.ttwInstalled ? 'Enable TTW for this profile to install it.' : 'Install TTW first. You can keep it in My collections now.'}</div></div></div>` : ''}${d.dup ? `<div class="banner info" style="background:var(--raise2)"><span class="bi">${ic('info', 22)}</span><div><div class="bt">“${esc(d.hit)}” is already in the Toolbox</div><div class="bs">${d.dupBundled ? 'It comes with the Toolbox. Keep both.' : 'Replace the old one, or keep both.'}</div></div><div class="ba">${seg(d.dupBundled ? [['both', 'Keep both']] : [['replace', 'Replace it'], ['both', 'Keep both']], d.dup, 'mlDup', 'Same name')}</div></div>` : ''}<p>Nothing has changed yet. It is kept in My collections either way.</p>`,
         btn('Back', { k: 'ghost', act: 'mlAgain', arg: '' }) + btn('Keep in My collections', { k: 'sec', act: 'mlKeep', arg: '' }) + btn('Install now…', { k: 'primary', act: 'mlKeep', arg: 'open', dis: need, title: need ? 'Requires Tale of Two Wastelands' : undefined, key: 'dlgok' }), true); }
   }
   if (d.k === 'export') {
     if (d.step === 'form') { const n = mlNoId(p).length;
-      return wrap(`Export ${esc(p.name)} as a collection`, `<div class="rows" style="margin-bottom:12px"><div class="r"><span class="nm">What goes in</span><span class="end">${tag('Mods and order')}${tag('Which are enabled')}${tag('Plugin names')}${tag('Nexus ids')}</span></div><div class="r"><span class="nm">What stays out</span><span class="end">${tag('Mod files', 'ok', 'lock')}${tag('Game files', 'ok', 'lock')}</span></div></div>${n ? `<div class="banner info" style="background:var(--raise2)"><span class="bi">${ic('info', 22)}</span><div><div class="bt">${plural(n, 'mod')} without a Nexus id</div><div class="bs">${n === 1 ? 'It becomes' : 'They become'} “by hand” with a note.</div></div></div>` : ''}<div class="field"><label for="expName">Name of the collection</label><input id="expName" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="mlExpName" data-k="expName" maxlength="60" autocomplete="off"></div><div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Made for</span>${seg([['vanilla', 'New Vegas'], ['ttw', 'With TTW']], d.target, 'mlExpTarget', 'Made for')}</div><div class="rows" style="margin-top:12px"><div class="r"><span class="nm">Save to</span><span class="end"><span class="mono muted" style="max-width:300px;display:inline-flex">${pth(`Documents\\Collections\\${mlFromProfile(p, d.name || 'list', d.target).id}.toml`)}</span>${btn('Choose…', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'openLink', arg: 'browse:export' })}</span></div></div>`,
+      return wrap(`Export ${esc(p.name)} as a collection`, `<div class="rows" style="margin-bottom:12px"><div class="r"><span class="nm">What goes in</span><span class="end">${tag('Mods and order')}${tag('Which are enabled')}${tag('Plugin names')}${tag('Nexus ids')}</span></div><div class="r"><span class="nm">What stays out</span><span class="end">${tag('Mod files', 'ok', 'lock')}${tag('Game files', 'ok', 'lock')}</span></div></div>${n ? `<div class="banner info" style="background:var(--raise2)"><span class="bi">${ic('info', 22)}</span><div><div class="bt">${plural(n, 'mod')} without a Nexus id</div><div class="bs">${n === 1 ? 'It becomes' : 'They become'} “manually” with a note.</div></div></div>` : ''}<div class="field"><label for="expName">Name of the collection</label><input id="expName" class="inp" value="${esc(d.name)}" data-val="${esc(d.name)}" data-in="mlExpName" data-k="expName" maxlength="60" autocomplete="off"></div><div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Made for</span>${seg([['vanilla', 'New Vegas'], ['ttw', 'With TTW']], d.target, 'mlExpTarget', 'Made for')}</div><div class="rows" style="margin-top:12px"><div class="r"><span class="nm">Save to</span><span class="end"><span class="mono muted" style="max-width:300px;display:inline-flex">${pth(`Documents\\Collections\\${mlFromProfile(p, d.name || 'list', d.target).id}.toml`)}</span>${btn('Choose…', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'openLink', arg: 'browse:export' })}</span></div></div>`,
         btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Export', { k: 'primary', icon: 'up', act: 'mlExpGo', arg: '', dis: !d.name.trim(), key: 'dlgok' }), true); }
     if (d.step === 'busy') return wrap('Exporting', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Writing the collection</b></div>${pbar(0, 'ind')}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
-    if (d.step === 'done') return wrap('Saved', `<div class="banner ok" style="background:var(--raise2)" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(d.L.id)}.toml</div><div class="bs">${plural(d.L.mods.length, 'mod')}. Only references are in it, never a mod file.</div></div></div>${d.byhand ? `<p>${plural(d.byhand, 'mod')} ${d.byhand === 1 ? 'is' : 'are'} listed “by hand”.</p>` : ''}`, btn('Add to My collections', { k: 'ghost', act: 'mlExpKeep', arg: '' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
+    if (d.step === 'done') return wrap('Saved', `<div class="banner ok" style="background:var(--raise2)" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${esc(d.L.id)}.toml</div><div class="bs">${plural(d.L.mods.length, 'mod')}. Only references are in it, never a mod file.</div></div></div>${d.byhand ? `<p>${plural(d.byhand, 'mod')} ${d.byhand === 1 ? 'is' : 'are'} listed “manually”.</p>` : ''}`, btn('Add to My collections', { k: 'ghost', act: 'mlExpKeep', arg: '' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
   }
   return typeof mlDlgExtra === 'function' ? mlDlgExtra(d, wrap) : '';
 }
@@ -4094,13 +4128,7 @@ calmPage('vers', o => {
 });
 
 /* the outcome of a run, per file, in the Run log tab */
-function outcomeCard(L, p, r, c) {
-  const v = r ? Object.entries(r.done) : [], ok = v.filter(([, x]) => x === 'ok'), fl = v.filter(([, x]) => x === 'failed');
-  const there = L.mods.filter(m => c.st.get(m.id) === 'present').length - ok.length, hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length;
-  const line = (k, t, n, tone) => `<div class="r" style="min-height:40px"><span class="nm">${t}</span><span class="end"><b class="${tone}">${n}</b></span></div>`;
-  const files = [...ok.slice(0, 3).map(([id]) => stt('ok', `${esc((L.mods.find(m => m.id === id) || {}).name || id)} downloaded`)), ...fl.map(([id]) => stt('fail', `${esc((L.mods.find(m => m.id === id) || {}).name || id)}: ${esc((r.fail && r.fail[id]) || 'the file did not match')}`))].join('<br>');
-  return `<div class="card"><div style="font-size:1.15rem;font-weight:650;margin-bottom:6px">${fl.length ? `${plural(fl.length, 'file')} failed` : 'The run finished'}</div><div class="rows calmrows">${line('d', 'Downloaded', ok.length, 'okc')}${line('t', 'Already there', Math.max(0, there), 'infoc')}${line('f', 'Failed', fl.length, fl.length ? 'errc' : 'muted')}${line('h', 'By hand', hand, hand ? 'warnc' : 'muted')}</div>${files ? `<div style="margin-top:8px">${files}</div>` : ''}</div>`;
-}
+function outcomeCard(L, p, r, c) { return runLogV2(L, p, r, c); }
 
 /* "What changed": every item the owner asked for, with a button that goes to it */
 const CHANGED = [
@@ -4111,7 +4139,7 @@ const CHANGED = [
   ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
   ['Collection rows', 'Calm rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
-  ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, by hand.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
+  ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, manual.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],
   ['The Nexus card', 'One compact account card with a ⋯ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
   ['File-location rows', 'Folders show as one shared row: a path cut at the start, and Browse.', () => nav('settings')],
@@ -4191,7 +4219,6 @@ document.addEventListener('keydown', ev => {
   const el = ev.target.closest && ev.target.closest('.hsel[data-hsel]'); if (!el || ev.target !== el) return;
   const k = el.dataset.hsel;
   if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); A.hselStep(k + '|' + (ev.key === 'ArrowRight' ? 1 : -1)); }
-  else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); A.hselOpen(k); }
   else if (ev.key === 'Escape' && U.hsel) { ev.stopPropagation(); U.hsel = null; render(); }
 }, true);
 /* gamepad: D-pad left/right change the focused control, A opens it */
@@ -4285,6 +4312,64 @@ stabV2 = (function (o) { return function () {
   const hist = p.stab.slice().reverse().map(r => `<div class="drow" style="grid-template-columns:24px 90px minmax(0,1fr) 90px 110px"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="muted" style="text-align:right">${r.mins ? r.mins + ' min' : ''}</span><span class="muted" style="text-align:right">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('');
   return h.replace(/<\/div>$/, utabs('stab', [['o', 'Overview', 0, overview], ['p', 'Places', pl.length, places], ['l', 'Log', warns, lg], ['h', 'History', p.stab.length, `<div class="dlist">${hist || '<div class="empty">No runs yet.</div>'}</div>`]]) + '</div>');
 }; })(stabV2);
+
+/* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
+const SEGC = { ok: 'var(--ok)', ready: 'var(--accent)', there: 'var(--info)', fail: 'var(--err)', skip: 'var(--warn)' };
+const segbar = (parts, total, big) => { const t = Math.max(1, total); return `<div class="sbar ${big ? 'big' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${parts[0] ? parts[0][1] : 0}">${parts.filter(x => x[1] > 0).map(([k, n, l]) => `<i style="width:${(n / t * 100).toFixed(2)}%;background:${SEGC[k]}" title="${l}: ${n}"></i>`).join('')}</div>`; };
+const LEG = { ok: ['ok', 'okc'], ready: ['box', 'accc'], dl: ['dl', 'muted'], hand: ['hand', 'warnc'], fail: ['err', 'errc'], there: ['ok', 'infoc'], skip: ['warn', 'warnc'] };
+const legend = items => items.map(([k, n, l]) => `<span class="lg ${LEG[k][1]}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b><span class="muted">${l}</span></span>`).join('');
+
+/* Run log: a summary strip, then what happened per mod, failures and manual items first */
+U.rlf = U.rlf || 'all';
+A.rlf = a => { U.rlf = U.rlf === a ? 'all' : a; render(); };
+function runLogV2(L, p, r, c) {
+  if (!r) return '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('info', 16) + 'No run yet. Install the collection to see what happened.</div>';
+  const nm = id => (L.mods.find(m => m.id === id) || { name: id }).name;
+  const ents = Object.entries(r.done), ok = ents.filter(([, x]) => x === 'ok').map(e => e[0]), fl = ents.filter(([, x]) => x === 'failed').map(e => e[0]);
+  const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').map(m => m.id);
+  const there = L.mods.filter(m => c.st.get(m.id) === 'present' && !ok.includes(m.id)).map(m => m.id);
+  const rows = [...fl.map(id => ['fail', id, (r.fail && r.fail[id]) || 'The file did not match the expected checksum', btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: id })]),
+    ...hand.map(id => ['hand', id, 'Download this one from its site', btn('Open page', { k: 'sec', cls: 'sm', act: 'mlLook', arg: '' })]),
+    ...ok.map(id => ['ok', id, 'Downloaded and installed', '']), ...there.slice(0, 8).map(id => ['there', id, 'Already in your downloads', ''])];
+  const chip = (k, n, l) => `<button type="button" class="chipf ${U.rlf === k ? 'on' : ''} ${LEG[k][1]}" data-act="rlf" data-arg="${k}" data-k="rlf:${k}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b> ${l}</button>`;
+  const strip = `<div class="bar">${chip('ok', ok.length, 'downloaded')}${chip('there', there.length, 'already there')}${chip('fail', fl.length, 'failed')}${chip('hand', hand.length, 'manual action')}<span class="muted" style="margin-left:auto">Today ${new Date(r.t || Date.now()).toTimeString().slice(0, 5)} · ${r.mins || 3} min</span></div>`;
+  const shown = rows.filter(x => U.rlf === 'all' || x[0] === U.rlf);
+  const t0 = 14 * 60 + 2;
+  const list = shown.length ? `<div class="dlist">${shown.map(([k, id, why, act], i) => `<div class="drow" style="grid-template-columns:52px 24px minmax(160px,260px) minmax(0,1fr) 110px"><span class="muted">${String(Math.floor((t0 + i) / 60)).padStart(2, '0')}:${String((t0 + i) % 60).padStart(2, '0')}</span><span class="${LEG[k][1]}" style="display:inline-flex">${ic(LEG[k][0], 16)}</span><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm(id))}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(why)}">${esc(why)}</span><span style="text-align:right">${act}</span></div>`).join('')}</div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('ok', 16) + 'Nothing here.</div>';
+  return strip + list;
+}
+
+/* Installer choices: master-detail over the collection's installer-driven mods */
+const CH_MODS = [
+  { id: 'isa', n: 'Iron Sights Aligned', steps: [
+    { t: 'Reticle', g: [{ t: 'Style', kind: 'one', o: [{ id: 'cl', n: 'Classic', on: 1, src: 'WSG', why: 'Matches the stock sights' }, { id: 'mo', n: 'Modern', src: '' }, { id: 'dot', n: 'Dot', src: '' }] }] },
+    { t: 'Extras', g: [{ t: 'Add-ons', kind: 'many', o: [{ id: 'gl', n: 'Night glow', on: 1, src: 'Recommended', why: 'Visible in dark interiors' }, { id: 'sn', n: 'Snow patch', src: '' }, { id: 'rq', n: 'Core files', on: 1, lock: 1, src: 'Required', why: 'The mod does not work without it' }] }] }] },
+  { id: 'psro', n: 'PSRO', steps: [{ t: 'Shaders', g: [{ t: 'Quality', kind: 'one', o: [{ id: 'hi', n: 'High', on: 1, src: "Owner's choice", why: 'Chosen for your GPU' }, { id: 'lo', n: 'Low', src: '' }, { id: 'dk', n: 'Dark', src: '', bad: 1 }] }] }] },
+  { id: 'scl', n: 'Strip Cinematic Lighting', ask: 1, steps: [{ t: 'Look', g: [{ t: 'Colour grade', kind: 'one', o: [{ id: 'wa', n: 'Warm', src: '' }, { id: 'ne', n: 'Neutral', src: '' }, { id: 'co', n: 'Cool', src: '' }] }] }] },
+  { id: 'nmc', n: "NMC's Texture Pack", steps: [{ t: 'Size', g: [{ t: 'Texture size', kind: 'one', o: [{ id: '2k', n: '2K', on: 1, src: 'WSG', why: 'Fits 8 GB of video memory' }, { id: '4k', n: '4K', src: '' }] }] }] }
+];
+Object.assign(U, { chSel: U.chSel || 0, chStep: U.chStep || 0, chF: U.chF || 'all', chEdit: U.chEdit || {}, chChecked: U.chChecked || false });
+A.chSel = a => { U.chSel = +a; U.chStep = 0; render(); };
+A.chStep = a => { U.chStep = +a; render(); };
+A.chF = a => { U.chF = U.chF === a ? 'all' : a; render(); };
+A.chCheck = () => { U.chChecked = true; toast('Checked the choices against the archives: 1 problem'); render(); };
+A.chPick = a => { const [si, gi, oi] = a.split('|').map(Number), m = CH_MODS[U.chSel], g = m.steps[si].g[gi], o = g.o[oi]; if (o.lock) return; const e = U.chEdit[m.id] = U.chEdit[m.id] || {}; const cur = x => (e[x.id] !== undefined ? e[x.id] : !!x.on); if (g.kind === 'one') g.o.forEach(x => { e[x.id] = x === o; }); else e[o.id] = !cur(o); render(); };
+A.chReset = () => { delete U.chEdit[CH_MODS[U.chSel].id]; U.menu = null; render(); };
+A.chSave = () => { U.chEdit = {}; toast('Choices saved'); render(); };
+const chState = m => U.chEdit[m.id] ? ['custom', 'edit', 'warnc', 'Custom'] : m.ask ? ['asks', 'info', 'infoc', 'Asks'] : ['baked', 'ok', 'okc', 'Baked'];
+function choicesV2(L, p) {
+  const sm = CH_MODS.map(m => ({ m, s: chState(m) })), flt = sm.filter(x => U.chF === 'all' || x.s[0] === U.chF);
+  const chip = (k, l) => `<button type="button" class="chipf ${U.chF === k ? 'on' : ''}" data-act="chF" data-arg="${k}" data-k="chf:${k}">${l} <b>${sm.filter(x => x.s[0] === k).length}</b></button>`;
+  const master = `<div class="chm"><div class="bar" style="gap:6px">${chip('baked', 'Baked')}${chip('asks', 'Asks')}${chip('custom', 'Custom')}</div>${flt.map(({ m, s }) => { const i = CH_MODS.indexOf(m), bad = U.chChecked && m.steps.some(st => st.g.some(g => g.o.some(o => o.bad && (U.chEdit[m.id] ? U.chEdit[m.id][o.id] : o.on)))); return `<button type="button" class="chr ${i === U.chSel ? 'on' : ''}" data-act="chSel" data-arg="${i}" data-k="chs:${m.id}"><span class="${s[2]}" style="display:inline-flex">${ic(s[1], 16)}</span><span class="chn">${esc(m.n)}</span>${bad ? `<span class="warnc" title="The archive has no such option" style="display:inline-flex">${ic('warn', 15)}</span>` : ''}<span class="muted">${s[3]}</span></button>`; }).join('')}<div style="padding-top:8px">${btn('Check all', { k: 'sec', cls: 'sm', icon: 'shield', act: 'chCheck', arg: '', title: 'Validate every choice against its archive' })}</div></div>`;
+  const m = CH_MODS[U.chSel] || CH_MODS[0], e = U.chEdit[m.id] || {}, st = m.steps[Math.min(U.chStep, m.steps.length - 1)], si = m.steps.indexOf(st), cur = o => (e[o.id] !== undefined ? e[o.id] : !!o.on);
+  const SRC = { WSG: 'info', Recommended: 'ok', "Owner's choice": 'acc', Required: 'warn' };
+  const steps = `<div class="utabs inner" role="tablist">${m.steps.map((x, i) => `<button type="button" role="tab" aria-selected="${i === si}" data-act="chStep" data-arg="${i}" data-k="chst:${i}">${i + 1}. ${x.t}</button>`).join('')}</div>`;
+  const groups = st.g.map((g, gi) => `<div class="gh2"><b>${g.t}</b> <span class="muted">${g.kind === 'one' ? 'pick one' : 'pick any'}</span></div>${g.o.map((o, oi) => `<div class="orow ${o.lock ? 'lock' : ''}" data-act="chPick" data-arg="${si}|${gi}|${oi}" data-k="cho:${si}${gi}${oi}" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${cur(o)}" tabindex="0"><span class="chk ${g.kind} ${cur(o) ? 'on' : ''}">${cur(o) ? ic('check', 12) : ''}</span><span class="thumb" style="background:linear-gradient(135deg,hsl(${hash(o.id) % 360},40%,35%),hsl(${(hash(o.id) + 60) % 360},45%,22%))"></span><span class="nm">${o.n}${o.lock ? ` <span class="muted">${ic('lock', 12)}</span>` : ''}</span><span class="muted ow" title="${esc(o.why || '')}">${esc(o.why || '')}</span><span>${o.src && cur(o) ? tag(o.src, SRC[o.src] || '') : ''}</span></div>`).join('')}`).join('');
+  const dirty = !!U.chEdit[m.id];
+  if (dirty) abar(btn('Save choices', { k: 'primary', icon: 'check', act: 'chSave', arg: '' }) + btn('Reinstall with these choices', { k: 'sec', act: 'chSave', arg: '' }) + btn('Reset to the collection’s choice', { k: 'ghost', act: 'chReset', arg: '' }));
+  const detail = `<div class="chd"><div class="bar"><b style="font-size:1.05rem">${esc(m.n)}</b>${tag(chState(m)[3], chState(m)[0] === 'custom' ? 'warn' : chState(m)[0] === 'asks' ? 'info' : 'ok')}</div>${steps}${groups}</div>`;
+  return `<div class="chwrap">${master}${detail}</div>`;
+}
 
 </script>
 </body>

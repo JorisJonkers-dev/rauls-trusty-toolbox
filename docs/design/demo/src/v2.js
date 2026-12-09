@@ -60,7 +60,6 @@ document.addEventListener('keydown', ev => {
   const el = ev.target.closest && ev.target.closest('.hsel[data-hsel]'); if (!el || ev.target !== el) return;
   const k = el.dataset.hsel;
   if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); A.hselStep(k + '|' + (ev.key === 'ArrowRight' ? 1 : -1)); }
-  else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); A.hselOpen(k); }
   else if (ev.key === 'Escape' && U.hsel) { ev.stopPropagation(); U.hsel = null; render(); }
 }, true);
 /* gamepad: D-pad left/right change the focused control, A opens it */
@@ -154,3 +153,61 @@ stabV2 = (function (o) { return function () {
   const hist = p.stab.slice().reverse().map(r => `<div class="drow" style="grid-template-columns:24px 90px minmax(0,1fr) 90px 110px"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="muted" style="text-align:right">${r.mins ? r.mins + ' min' : ''}</span><span class="muted" style="text-align:right">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('');
   return h.replace(/<\/div>$/, utabs('stab', [['o', 'Overview', 0, overview], ['p', 'Places', pl.length, places], ['l', 'Log', warns, lg], ['h', 'History', p.stab.length, `<div class="dlist">${hist || '<div class="empty">No runs yet.</div>'}</div>`]]) + '</div>');
 }; })(stabV2);
+
+/* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
+const SEGC = { ok: 'var(--ok)', ready: 'var(--accent)', there: 'var(--info)', fail: 'var(--err)', skip: 'var(--warn)' };
+const segbar = (parts, total, big) => { const t = Math.max(1, total); return `<div class="sbar ${big ? 'big' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${parts[0] ? parts[0][1] : 0}">${parts.filter(x => x[1] > 0).map(([k, n, l]) => `<i style="width:${(n / t * 100).toFixed(2)}%;background:${SEGC[k]}" title="${l}: ${n}"></i>`).join('')}</div>`; };
+const LEG = { ok: ['ok', 'okc'], ready: ['box', 'accc'], dl: ['dl', 'muted'], hand: ['hand', 'warnc'], fail: ['err', 'errc'], there: ['ok', 'infoc'], skip: ['warn', 'warnc'] };
+const legend = items => items.map(([k, n, l]) => `<span class="lg ${LEG[k][1]}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b><span class="muted">${l}</span></span>`).join('');
+
+/* Run log: a summary strip, then what happened per mod, failures and manual items first */
+U.rlf = U.rlf || 'all';
+A.rlf = a => { U.rlf = U.rlf === a ? 'all' : a; render(); };
+function runLogV2(L, p, r, c) {
+  if (!r) return '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('info', 16) + 'No run yet. Install the collection to see what happened.</div>';
+  const nm = id => (L.mods.find(m => m.id === id) || { name: id }).name;
+  const ents = Object.entries(r.done), ok = ents.filter(([, x]) => x === 'ok').map(e => e[0]), fl = ents.filter(([, x]) => x === 'failed').map(e => e[0]);
+  const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').map(m => m.id);
+  const there = L.mods.filter(m => c.st.get(m.id) === 'present' && !ok.includes(m.id)).map(m => m.id);
+  const rows = [...fl.map(id => ['fail', id, (r.fail && r.fail[id]) || 'The file did not match the expected checksum', btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: id })]),
+    ...hand.map(id => ['hand', id, 'Download this one from its site', btn('Open page', { k: 'sec', cls: 'sm', act: 'mlLook', arg: '' })]),
+    ...ok.map(id => ['ok', id, 'Downloaded and installed', '']), ...there.slice(0, 8).map(id => ['there', id, 'Already in your downloads', ''])];
+  const chip = (k, n, l) => `<button type="button" class="chipf ${U.rlf === k ? 'on' : ''} ${LEG[k][1]}" data-act="rlf" data-arg="${k}" data-k="rlf:${k}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b> ${l}</button>`;
+  const strip = `<div class="bar">${chip('ok', ok.length, 'downloaded')}${chip('there', there.length, 'already there')}${chip('fail', fl.length, 'failed')}${chip('hand', hand.length, 'manual action')}<span class="muted" style="margin-left:auto">Today ${new Date(r.t || Date.now()).toTimeString().slice(0, 5)} · ${r.mins || 3} min</span></div>`;
+  const shown = rows.filter(x => U.rlf === 'all' || x[0] === U.rlf);
+  const t0 = 14 * 60 + 2;
+  const list = shown.length ? `<div class="dlist">${shown.map(([k, id, why, act], i) => `<div class="drow" style="grid-template-columns:52px 24px minmax(160px,260px) minmax(0,1fr) 110px"><span class="muted">${String(Math.floor((t0 + i) / 60)).padStart(2, '0')}:${String((t0 + i) % 60).padStart(2, '0')}</span><span class="${LEG[k][1]}" style="display:inline-flex">${ic(LEG[k][0], 16)}</span><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm(id))}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(why)}">${esc(why)}</span><span style="text-align:right">${act}</span></div>`).join('')}</div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('ok', 16) + 'Nothing here.</div>';
+  return strip + list;
+}
+
+/* Installer choices: master-detail over the collection's installer-driven mods */
+const CH_MODS = [
+  { id: 'isa', n: 'Iron Sights Aligned', steps: [
+    { t: 'Reticle', g: [{ t: 'Style', kind: 'one', o: [{ id: 'cl', n: 'Classic', on: 1, src: 'WSG', why: 'Matches the stock sights' }, { id: 'mo', n: 'Modern', src: '' }, { id: 'dot', n: 'Dot', src: '' }] }] },
+    { t: 'Extras', g: [{ t: 'Add-ons', kind: 'many', o: [{ id: 'gl', n: 'Night glow', on: 1, src: 'Recommended', why: 'Visible in dark interiors' }, { id: 'sn', n: 'Snow patch', src: '' }, { id: 'rq', n: 'Core files', on: 1, lock: 1, src: 'Required', why: 'The mod does not work without it' }] }] }] },
+  { id: 'psro', n: 'PSRO', steps: [{ t: 'Shaders', g: [{ t: 'Quality', kind: 'one', o: [{ id: 'hi', n: 'High', on: 1, src: "Owner's choice", why: 'Chosen for your GPU' }, { id: 'lo', n: 'Low', src: '' }, { id: 'dk', n: 'Dark', src: '', bad: 1 }] }] }] },
+  { id: 'scl', n: 'Strip Cinematic Lighting', ask: 1, steps: [{ t: 'Look', g: [{ t: 'Colour grade', kind: 'one', o: [{ id: 'wa', n: 'Warm', src: '' }, { id: 'ne', n: 'Neutral', src: '' }, { id: 'co', n: 'Cool', src: '' }] }] }] },
+  { id: 'nmc', n: "NMC's Texture Pack", steps: [{ t: 'Size', g: [{ t: 'Texture size', kind: 'one', o: [{ id: '2k', n: '2K', on: 1, src: 'WSG', why: 'Fits 8 GB of video memory' }, { id: '4k', n: '4K', src: '' }] }] }] }
+];
+Object.assign(U, { chSel: U.chSel || 0, chStep: U.chStep || 0, chF: U.chF || 'all', chEdit: U.chEdit || {}, chChecked: U.chChecked || false });
+A.chSel = a => { U.chSel = +a; U.chStep = 0; render(); };
+A.chStep = a => { U.chStep = +a; render(); };
+A.chF = a => { U.chF = U.chF === a ? 'all' : a; render(); };
+A.chCheck = () => { U.chChecked = true; toast('Checked the choices against the archives: 1 problem'); render(); };
+A.chPick = a => { const [si, gi, oi] = a.split('|').map(Number), m = CH_MODS[U.chSel], g = m.steps[si].g[gi], o = g.o[oi]; if (o.lock) return; const e = U.chEdit[m.id] = U.chEdit[m.id] || {}; const cur = x => (e[x.id] !== undefined ? e[x.id] : !!x.on); if (g.kind === 'one') g.o.forEach(x => { e[x.id] = x === o; }); else e[o.id] = !cur(o); render(); };
+A.chReset = () => { delete U.chEdit[CH_MODS[U.chSel].id]; U.menu = null; render(); };
+A.chSave = () => { U.chEdit = {}; toast('Choices saved'); render(); };
+const chState = m => U.chEdit[m.id] ? ['custom', 'edit', 'warnc', 'Custom'] : m.ask ? ['asks', 'info', 'infoc', 'Asks'] : ['baked', 'ok', 'okc', 'Baked'];
+function choicesV2(L, p) {
+  const sm = CH_MODS.map(m => ({ m, s: chState(m) })), flt = sm.filter(x => U.chF === 'all' || x.s[0] === U.chF);
+  const chip = (k, l) => `<button type="button" class="chipf ${U.chF === k ? 'on' : ''}" data-act="chF" data-arg="${k}" data-k="chf:${k}">${l} <b>${sm.filter(x => x.s[0] === k).length}</b></button>`;
+  const master = `<div class="chm"><div class="bar" style="gap:6px">${chip('baked', 'Baked')}${chip('asks', 'Asks')}${chip('custom', 'Custom')}</div>${flt.map(({ m, s }) => { const i = CH_MODS.indexOf(m), bad = U.chChecked && m.steps.some(st => st.g.some(g => g.o.some(o => o.bad && (U.chEdit[m.id] ? U.chEdit[m.id][o.id] : o.on)))); return `<button type="button" class="chr ${i === U.chSel ? 'on' : ''}" data-act="chSel" data-arg="${i}" data-k="chs:${m.id}"><span class="${s[2]}" style="display:inline-flex">${ic(s[1], 16)}</span><span class="chn">${esc(m.n)}</span>${bad ? `<span class="warnc" title="The archive has no such option" style="display:inline-flex">${ic('warn', 15)}</span>` : ''}<span class="muted">${s[3]}</span></button>`; }).join('')}<div style="padding-top:8px">${btn('Check all', { k: 'sec', cls: 'sm', icon: 'shield', act: 'chCheck', arg: '', title: 'Validate every choice against its archive' })}</div></div>`;
+  const m = CH_MODS[U.chSel] || CH_MODS[0], e = U.chEdit[m.id] || {}, st = m.steps[Math.min(U.chStep, m.steps.length - 1)], si = m.steps.indexOf(st), cur = o => (e[o.id] !== undefined ? e[o.id] : !!o.on);
+  const SRC = { WSG: 'info', Recommended: 'ok', "Owner's choice": 'acc', Required: 'warn' };
+  const steps = `<div class="utabs inner" role="tablist">${m.steps.map((x, i) => `<button type="button" role="tab" aria-selected="${i === si}" data-act="chStep" data-arg="${i}" data-k="chst:${i}">${i + 1}. ${x.t}</button>`).join('')}</div>`;
+  const groups = st.g.map((g, gi) => `<div class="gh2"><b>${g.t}</b> <span class="muted">${g.kind === 'one' ? 'pick one' : 'pick any'}</span></div>${g.o.map((o, oi) => `<div class="orow ${o.lock ? 'lock' : ''}" data-act="chPick" data-arg="${si}|${gi}|${oi}" data-k="cho:${si}${gi}${oi}" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${cur(o)}" tabindex="0"><span class="chk ${g.kind} ${cur(o) ? 'on' : ''}">${cur(o) ? ic('check', 12) : ''}</span><span class="thumb" style="background:linear-gradient(135deg,hsl(${hash(o.id) % 360},40%,35%),hsl(${(hash(o.id) + 60) % 360},45%,22%))"></span><span class="nm">${o.n}${o.lock ? ` <span class="muted">${ic('lock', 12)}</span>` : ''}</span><span class="muted ow" title="${esc(o.why || '')}">${esc(o.why || '')}</span><span>${o.src && cur(o) ? tag(o.src, SRC[o.src] || '') : ''}</span></div>`).join('')}`).join('');
+  const dirty = !!U.chEdit[m.id];
+  if (dirty) abar(btn('Save choices', { k: 'primary', icon: 'check', act: 'chSave', arg: '' }) + btn('Reinstall with these choices', { k: 'sec', act: 'chSave', arg: '' }) + btn('Reset to the collection’s choice', { k: 'ghost', act: 'chReset', arg: '' }));
+  const detail = `<div class="chd"><div class="bar"><b style="font-size:1.05rem">${esc(m.n)}</b>${tag(chState(m)[3], chState(m)[0] === 'custom' ? 'warn' : chState(m)[0] === 'asks' ? 'info' : 'ok')}</div>${steps}${groups}</div>`;
+  return `<div class="chwrap">${master}${detail}</div>`;
+}

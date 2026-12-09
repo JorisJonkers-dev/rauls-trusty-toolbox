@@ -40,13 +40,7 @@ calmPage('vers', o => {
 });
 
 /* the outcome of a run, per file, in the Run log tab */
-function outcomeCard(L, p, r, c) {
-  const v = r ? Object.entries(r.done) : [], ok = v.filter(([, x]) => x === 'ok'), fl = v.filter(([, x]) => x === 'failed');
-  const there = L.mods.filter(m => c.st.get(m.id) === 'present').length - ok.length, hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length;
-  const line = (k, t, n, tone) => `<div class="r" style="min-height:40px"><span class="nm">${t}</span><span class="end"><b class="${tone}">${n}</b></span></div>`;
-  const files = [...ok.slice(0, 3).map(([id]) => stt('ok', `${esc((L.mods.find(m => m.id === id) || {}).name || id)} downloaded`)), ...fl.map(([id]) => stt('fail', `${esc((L.mods.find(m => m.id === id) || {}).name || id)}: ${esc((r.fail && r.fail[id]) || 'the file did not match')}`))].join('<br>');
-  return `<div class="card"><div style="font-size:1.15rem;font-weight:650;margin-bottom:6px">${fl.length ? `${plural(fl.length, 'file')} failed` : 'The run finished'}</div><div class="rows calmrows">${line('d', 'Downloaded', ok.length, 'okc')}${line('t', 'Already there', Math.max(0, there), 'infoc')}${line('f', 'Failed', fl.length, fl.length ? 'errc' : 'muted')}${line('h', 'By hand', hand, hand ? 'warnc' : 'muted')}</div>${files ? `<div style="margin-top:8px">${files}</div>` : ''}</div>`;
-}
+function outcomeCard(L, p, r, c) { return runLogV2(L, p, r, c); }
 
 /* "What changed": every item the owner asked for, with a button that goes to it */
 const CHANGED = [
@@ -57,7 +51,7 @@ const CHANGED = [
   ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
   ['Collection rows', 'Calm rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
-  ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, by hand.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
+  ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, manual.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],
   ['The Nexus card', 'One compact account card with a ⋯ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
   ['File-location rows', 'Folders show as one shared row: a path cut at the start, and Browse.', () => nav('settings')],
