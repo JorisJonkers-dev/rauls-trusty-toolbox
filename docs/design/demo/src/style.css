@@ -790,3 +790,18 @@ body{line-height:1.35}
 .gnav .inil{display:flex;flex-direction:column;gap:2px}
 .gnav .inil button{font-size:.86rem}
 .inip{min-width:0}
+/* tabbed pages: the page's actions sit at the right end of the tab row; no separate toolbar above */
+.utabs .tabact{margin-left:auto;display:flex;gap:8px;align-items:center;padding:4px 0}
+.utabs .tabact .btn{white-space:nowrap}
+.mscroll .pg>.phdr.moved{display:none}
+.mscroll .pg:has(>.phdr.moved)>.utabs{margin-top:0;top:calc(-1 * var(--pad))}
+.mscroll .pg:has(>.phdr:not(:has([data-act=mlBack])):not(:has(.btn,.srch,.seg,input)))>.utabs{margin-top:0;top:calc(-1 * var(--pad))}
+.utabs .tabact .btn{height:32px}
+.rowact{display:inline-flex;gap:2px;margin-left:auto}
+.mscroll .sec.grp:not(.calm) .mrow>.r .tg .tag{background:var(--raise2);color:var(--muted)}
+.mscroll .sec.grp:not(.calm) .mrow>.r .num:empty{display:inline-block}
+
+/* group headers: a hairline under the header only while expanded; drag handles on hover for every movable group */
+.mscroll .sec.grp>.sech{border-bottom:0!important}
+.mscroll .sec.grp:has(>.rows)>.sech{border-bottom:1px solid var(--line)!important;border-radius:0}
+.sech .grip{opacity:0;transition:opacity .12s}.sech:hover .grip,.sech:focus-within .grip,.mrow:hover .grip{opacity:1}

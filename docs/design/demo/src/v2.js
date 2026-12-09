@@ -285,3 +285,15 @@ function ovExtra(L, p, c, x, handN) {
 }
 
 function gameJob() { return J.game || null; }
+
+/* tabbed top-level pages: move the slim toolbar's actions into the tab row, right-aligned */
+function moveActions() {
+  document.querySelectorAll('.mscroll .pg').forEach(pgE => {
+    const h = pgE.querySelector(':scope > .phdr'), t = pgE.querySelector(':scope > .utabs:not(.inner)');
+    if (!h || !t || h.querySelector('[data-act=mlBack]') || t.querySelector('.tabact')) return;
+    const acts = [...h.children].filter(c => !c.matches('.ico,h1,.st'));
+    if (!acts.length) { h.classList.add('moved'); return; }
+    const box = document.createElement('span'); box.className = 'tabact'; acts.forEach(a => box.appendChild(a)); t.appendChild(box); h.classList.add('moved');
+  });
+}
+{ const o = afterDraw; afterDraw = function () { o(); moveActions(); }; }
