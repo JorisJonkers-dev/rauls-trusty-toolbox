@@ -55,7 +55,7 @@ reason = "The generated LOD uses these textures."   # required with `locked`
 - **Ask.** Every Mod whose archive is a FOMOD and that has choices waits (`needs-answers`) for the person.
 - `--only <id> --answers <file>` installs one Mod of the list with the person's own answers, in the list's place.
 
-Each Mod a run installs with choices is recorded in `.raul/modlist-state.json` as `recommended` or `custom`; nvmod keeps
+Each Mod a run installs with choices is recorded in `.raul/modlist-state.json` as `configured` or `changed-by-you` (older records say `recommended` or `custom`, which mean the same); nvmod keeps
 the answers themselves in the Mod's `.nvmod/fomod-answers.json`. `raul modlist plan --json` lists the Mods installed
 with other choices than the list recommends (`custom_choices`), by comparing those saved answers with the list.
 

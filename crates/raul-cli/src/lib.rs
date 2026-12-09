@@ -289,7 +289,7 @@ usage:
                               collections folder, where modlist list and install find it; --all-enabled saves every Mod on
   raul modlist choices <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--check] [--mod <id> [--set <answers.json> | --clear | --reinstall]] [--json]
                               the FOMOD choices of the list's Mods for the Profile (ADR-0034): each Mod whose installer
-                              asks, baked (the list's choices), custom (yours) or asks (no choices); --check says what
+                              asks, configured (the list's choices), changed by you (yours) or not configured (no choices); --check says what
                               does not fit its archive (a missing option, an uncovered step, a missing master). --mod
                               shows that Mod's installer steps with what is chosen and why; --set saves your answers as
                               the Profile's choices (never into the list), --clear drops them, --reinstall installs the

@@ -493,7 +493,7 @@ pub fn walk(choices: &Choices, installer: &mut dyn Installer) -> Result<Walk, St
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
     /// The list's choices answer it.
-    Baked,
+    Configured,
     /// The list does not answer it: the installer's own default (its ticked options).
     Default,
     /// The list answers it, but an option it names is not in the installer: the installer's default stands in.
@@ -577,7 +577,9 @@ pub fn explore(
         for g in &step.groups {
             let (source, picked, missing) = match (&g.decided, choices.match_group(g)) {
                 (Some(d), _) => (Source::Default, d.clone(), Vec::new()),
-                (None, GroupMatch::Recommended(options)) => (Source::Baked, options, Vec::new()),
+                (None, GroupMatch::Recommended(options)) => {
+                    (Source::Configured, options, Vec::new())
+                }
                 (None, GroupMatch::Unmatched(missing)) => (Source::Stale, ticked(g), missing),
                 (None, GroupMatch::NotCovered) => (Source::Default, ticked(g), Vec::new()),
             };
@@ -937,7 +939,7 @@ mod tests {
             "the walk goes on past a group the list does not answer"
         );
         let size = &steps[0].groups[0];
-        assert_eq!(size.source, Source::Baked);
+        assert_eq!(size.source, Source::Configured);
         let two_k = size.options.iter().find(|o| o.name == "2K").unwrap();
         assert!(two_k.chosen);
         assert_eq!(two_k.why.as_deref(), Some("The LOD is built from 2K."));

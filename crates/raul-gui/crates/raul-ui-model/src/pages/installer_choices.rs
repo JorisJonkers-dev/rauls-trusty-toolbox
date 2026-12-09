@@ -2,7 +2,7 @@
 //! The "Installer choices" view of a collection (ADR-0034), without a toolkit: the commands it starts
 //! (`raul modlist choices`) and what their JSON documents say, as plain data.
 //!
-//! - [`parse_rows`]: each Mod whose installer asks, with its state (baked, custom, asks), where its choices come from
+//! - [`parse_rows`]: each Mod whose installer asks, with its state (configured, changed by you, not configured), where its choices come from
 //!   and, after a check, what does not fit its archive.
 //! - [`parse_installer`]: one Mod's installer steps, groups and options on the path its choices take: what is chosen,
 //!   why, what is locked, and where each group's answer comes from.
@@ -17,12 +17,15 @@ use super::settings::Command;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum State {
-    /// The collection's own choices.
-    Baked,
-    /// The person's: saved for the Profile, or installed with other answers.
-    Custom,
-    /// No choices: the installer asks.
-    Asks,
+    /// Configured: the collection's own choices.
+    #[serde(alias = "baked")]
+    Configured,
+    /// Changed by you: the Profile's own choices, or installed with other answers.
+    #[serde(alias = "custom")]
+    ChangedByYou,
+    /// Not configured: no choices, the installer asks.
+    #[serde(alias = "asks")]
+    NotConfigured,
 }
 
 /// What a check found wrong with a Mod's choices.
@@ -95,7 +98,8 @@ pub struct Rows {
 #[serde(rename_all = "kebab-case")]
 pub enum GroupSource {
     /// The Mod's choices answer it.
-    Baked,
+    #[serde(alias = "baked")]
+    Configured,
     /// The installer's own default.
     Default,
     /// The choices name an option the installer lacks; the default stands in.
@@ -174,9 +178,9 @@ pub struct Installer {
     /// The installer's module name.
     #[serde(default)]
     pub module: Option<String>,
-    /// Whether the Profile has its own choices for it.
-    #[serde(default)]
-    pub custom: bool,
+    /// Whether the Profile has its own choices for it (changed by you).
+    #[serde(default, alias = "custom")]
+    pub changed_by_you: bool,
     /// The collection author's word on the Mod.
     #[serde(default)]
     pub message: Option<String>,
@@ -320,11 +324,11 @@ mod tests {
     use super::*;
 
     const ROWS: &str = r#"{"list":"picks","profile":"Default","checked":true,"mods":[
-      {"id":"chooser","name":"Chooser","state":"baked","source":"collection","message":"Set up.","archive":"Chooser.zip",
+      {"id":"chooser","name":"Chooser","state":"configured","source":"collection","message":"Set up.","archive":"Chooser.zip",
        "installed":false,"problems":[{"kind":"missing-option","group":"Look/Style","detail":"the installer no longer offers `Shiny` in `Look/Style`"}]},
-      {"id":"other","name":"Other","state":"asks","source":"none","message":null,"archive":"Other.7z","installed":false,"problems":[]}]}"#;
+      {"id":"other","name":"Other","state":"not-configured","source":"none","message":null,"archive":"Other.7z","installed":false,"problems":[]}]}"#;
 
-    const INSTALLER: &str = r#"{"id":"chooser","name":"Chooser","module":"Chooser","custom":false,"message":"Set up.",
+    const INSTALLER: &str = r#"{"id":"chooser","name":"Chooser","module":"Chooser","changed_by_you":false,"message":"Set up.",
       "archive":"Chooser.zip","steps":[{"step":"Look","groups":[{"id":"Look/Style","name":"Style","one":true,"decided":false,
       "source":"baked","options":[
         {"name":"Plain","description":"The plain one","usable":true,"chosen":false},
@@ -334,20 +338,31 @@ mod tests {
         {"name":"Sound","description":"","usable":true,"chosen":false}]}]}]}"#;
 
     #[test]
+    fn the_old_state_words_still_read() {
+        let old = ROWS.replace("\"configured\"", "\"baked\"").replace("\"not-configured\"", "\"asks\"");
+        let rows = parse_rows(&old).unwrap();
+        assert_eq!(rows.mods[0].state, State::Configured);
+        assert_eq!(rows.mods[1].state, State::NotConfigured);
+        let i = parse_installer(&INSTALLER.replace("\"changed_by_you\"", "\"custom\"")).unwrap();
+        assert_eq!(i.steps[0].groups[0].source, GroupSource::Configured);
+        assert!(!i.changed_by_you);
+    }
+
+    #[test]
     fn the_rows_say_state_source_and_problems() {
         let rows = parse_rows(ROWS).unwrap();
         assert!(rows.checked);
-        assert_eq!(rows.mods[0].state, State::Baked);
+        assert_eq!(rows.mods[0].state, State::Configured);
         assert_eq!(rows.mods[0].source, "collection");
         assert_eq!(rows.mods[0].problems[0].kind, ProblemKind::MissingOption);
-        assert_eq!(rows.mods[1].state, State::Asks);
+        assert_eq!(rows.mods[1].state, State::NotConfigured);
         assert!(parse_rows("{}").is_err());
     }
 
     #[test]
     fn an_edit_ticks_options_by_the_group_rule_and_gives_the_answers() {
         let mut i = parse_installer(INSTALLER).unwrap();
-        assert_eq!(i.steps[0].groups[0].source, GroupSource::Baked);
+        assert_eq!(i.steps[0].groups[0].source, GroupSource::Configured);
         assert_eq!(
             i.steps[0].groups[0].options[1].why.as_deref(),
             Some("Matches.")

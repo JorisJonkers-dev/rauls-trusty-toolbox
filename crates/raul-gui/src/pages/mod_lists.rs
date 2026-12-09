@@ -5642,7 +5642,7 @@ mod tests {
     /// The answer of `raul modlist install --only alpha` when Alpha went in with `result`.
     fn alpha_install(result: &str) -> Output {
         ok(&format!(
-            r#"{{"list":"tiny","profile":"Default","dry_run":false,"present":0,"steps":[{{"id":"alpha","name":"Alpha","archive":"alpha.7z","result":"{result}","choices":"recommended"}}],"missing":[],"elsewhere":[]}}"#
+            r#"{{"list":"tiny","profile":"Default","dry_run":false,"present":0,"steps":[{{"id":"alpha","name":"Alpha","archive":"alpha.7z","result":"{result}","choices":"configured"}}],"missing":[],"elsewhere":[]}}"#
         ))
     }
 

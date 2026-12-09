@@ -2,8 +2,8 @@
 //! `raul modlist choices`: the FOMOD choices of a list's Mods for one Profile (ADR-0034), the backend of the
 //! "Installer choices" view.
 //!
-//! - With no `--mod`: each Mod whose installer asks, with its state: `baked` (the list's choices), `custom` (the
-//!   person's own: saved for the Profile, or installed with other answers) or `asks` (no choices, and the archive in the
+//! - With no `--mod`: each Mod whose installer asks, with its state: `configured` (the list's choices), `changed-by-you`
+//!   (the person's own: saved for the Profile, or installed with other answers) or `not-configured` (no choices, and the archive in the
 //!   downloads folder is a FOMOD). `--check` adds what is wrong with each Mod's choices against its archive.
 //! - `--mod <id>`: the installer's steps, groups and options on the path the choices take ([`fomod::explore`]).
 //! - `--mod <id> --set <answers.json>`: saves the person's answers as the Profile's choices for the Mod
@@ -85,20 +85,21 @@ fn parse(args: &[String]) -> Result<Flags, String> {
     Ok(f)
 }
 
-/// Where a Mod's choices stand.
+/// Where a Mod's choices stand, in the owner's words: configured (the collection's choices), changed by you (the
+/// Profile's own, or installed with other answers), not configured (no choices: the installer asks).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
-    Baked,
-    Custom,
-    Asks,
+    Configured,
+    ChangedByYou,
+    NotConfigured,
 }
 
 impl State {
     fn word(self) -> &'static str {
         match self {
-            State::Baked => "baked",
-            State::Custom => "custom",
-            State::Asks => "asks",
+            State::Configured => "configured",
+            State::ChangedByYou => "changed-by-you",
+            State::NotConfigured => "not-configured",
         }
     }
 }
@@ -275,19 +276,19 @@ fn rows(scope: &Scope, check: bool) -> Vec<Value> {
         let archive = archives.get(&m.id);
         let installed = saved_answers(&scope.root, &m.name);
         let (state, source) = if scope.overrides.mods.contains_key(&m.id) {
-            (State::Custom, "profile")
+            (State::ChangedByYou, "profile")
         } else if let Some(c) = &m.fomod {
             match &installed {
-                Some(a) if c.is_custom(a) => (State::Custom, "installed"),
-                _ => (State::Baked, "collection"),
+                Some(a) if c.is_custom(a) => (State::ChangedByYou, "installed"),
+                _ => (State::Configured, "collection"),
             }
         } else if installed.as_ref().is_some_and(|a| !a.is_empty()) {
-            (State::Custom, "installed")
+            (State::ChangedByYou, "installed")
         } else if archive
             .and_then(|a| scope.session(a).ok())
             .is_some_and(|s| s.is_fomod())
         {
-            (State::Asks, "none")
+            (State::NotConfigured, "none")
         } else {
             continue;
         };
@@ -340,7 +341,7 @@ fn steps_of(scope: &Scope, m: &ModEntry) -> Result<Value, String> {
         "name": m.name,
         "module": session.module_name(),
         "archive": archive.file_name().map(|f| f.to_string_lossy().into_owned()),
-        "custom": scope.overrides.mods.contains_key(&m.id),
+        "changed_by_you": scope.overrides.mods.contains_key(&m.id),
         "message": choices.message,
         "steps": steps,
     }))
@@ -426,13 +427,14 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
                 nvmod_modinstall::read_answers(file).and_then(|answers| {
                     scope.overrides.set(&m.id, &answers, m.fomod.as_ref());
                     scope.save()?;
-                    steps_of(&scope, &m).or_else(|_| Ok(json!({ "id": m.id, "custom": true })))
+                    steps_of(&scope, &m)
+                        .or_else(|_| Ok(json!({ "id": m.id, "changed_by_you": true })))
                 })
             } else if flags.clear {
                 let had = scope.overrides.clear(&m.id);
                 scope
                     .save()
-                    .map(|()| json!({ "id": m.id, "custom": false, "cleared": had }))
+                    .map(|()| json!({ "id": m.id, "changed_by_you": false, "cleared": had }))
             } else if flags.reinstall {
                 reinstall(&scope, &m)
             } else {
@@ -466,7 +468,7 @@ fn text_of(doc: &Value) -> String {
                 s,
                 "{}: {} ({})",
                 m["name"].as_str().unwrap_or_default(),
-                m["state"].as_str().unwrap_or_default(),
+                m["state"].as_str().unwrap_or_default().replace('-', " "),
                 m["source"].as_str().unwrap_or_default()
             );
             for p in m["problems"].as_array().into_iter().flatten() {

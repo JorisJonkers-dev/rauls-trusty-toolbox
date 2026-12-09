@@ -509,7 +509,7 @@ struct How<'a> {
 }
 
 /// Installs one step; with it, for a Mod the list has FOMOD choices for, whether it went in with the recommended
-/// choices or with others (`recommended` or `custom`).
+/// choices or with others (`configured` or `changed-by-you`; runs before the rename wrote `recommended` and `custom`).
 fn install_step(
     root: &Path,
     profile: &str,
@@ -525,7 +525,13 @@ fn install_step(
         match custom {
             Ok(custom) => (
                 None,
-                recommended.map(|_| if custom { "custom" } else { "recommended" }),
+                recommended.map(|_| {
+                    if custom {
+                        "changed-by-you"
+                    } else {
+                        "configured"
+                    }
+                }),
             ),
             Err(why) => return (Result_::Failed(why), None),
         }
@@ -544,7 +550,7 @@ fn install_step(
             Prepared::Ask(why) => return (Result_::NeedsAnswers(why), None),
             Prepared::Install(None) => (None, None),
             Prepared::Install(Some(answers)) => match AnswersFile::write(&answers) {
-                Ok(f) => (Some(f), Some("recommended")),
+                Ok(f) => (Some(f), Some("configured")),
                 Err(why) => {
                     return (
                         Result_::Failed(format!(

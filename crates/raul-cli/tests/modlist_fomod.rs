@@ -207,13 +207,13 @@ fn the_recommended_choices_install_the_files_they_pick_without_asking() {
     assert!(out.status.success(), "{out:?}");
     let chooser = step(&doc, "chooser");
     assert_eq!(chooser["result"], "installed", "{doc}");
-    assert_eq!(chooser["choices"], "recommended");
+    assert_eq!(chooser["choices"], "configured");
     assert_eq!(step(&doc, "plain-mod")["result"], "installed");
     assert_eq!(f.files("Chooser"), ["patch.txt", "style.txt"]);
     let style = std::fs::read_to_string(f.path("instance/mods/Chooser/style.txt")).unwrap();
     assert_eq!(style, "fancy");
     let state = std::fs::read_to_string(f.path("instance/.raul/modlist-state.json")).unwrap();
-    assert!(state.contains("\"choices\": \"recommended\""), "{state}");
+    assert!(state.contains("\"choices\": \"configured\""), "{state}");
     // Installed as recommended: the plan marks no Mod as custom.
     let plan = f.ok(&[
         "modlist",
@@ -273,7 +273,7 @@ fn ask_leaves_every_fomod_for_the_person_and_only_with_answers_installs_one_as_c
         1,
         "only the one Mod"
     );
-    assert_eq!(step(&doc, "chooser")["choices"], "custom");
+    assert_eq!(step(&doc, "chooser")["choices"], "changed-by-you");
     let style = std::fs::read_to_string(f.path("instance/mods/Chooser/style.txt")).unwrap();
     assert_eq!(style, "plain");
     // Installed through the person's own answers, the Mod still goes into its group on the Installed page.
@@ -365,7 +365,7 @@ fn choices_lists_the_installer_mods_with_their_source_and_check_flags_a_missing_
     let mods = doc["mods"].as_array().unwrap();
     assert_eq!(mods.len(), 1, "only the Mod whose installer asks: {doc}");
     assert_eq!(mods[0]["id"], "chooser");
-    assert_eq!(mods[0]["state"], "baked");
+    assert_eq!(mods[0]["state"], "configured");
     assert_eq!(mods[0]["source"], "collection");
     assert_eq!(mods[0]["message"], "Set up for the collection's look.");
     let (out, doc) = f.choices(&["--check"]);
@@ -388,7 +388,7 @@ fn a_mods_steps_show_every_option_with_what_is_chosen_and_why() {
     let names: Vec<&str> = steps.iter().map(|s| s["step"].as_str().unwrap()).collect();
     assert_eq!(names, ["Extras", "Look"]);
     let style = &steps[1]["groups"][0];
-    assert_eq!(style["source"], "baked");
+    assert_eq!(style["source"], "configured");
     let fancy = style["options"]
         .as_array()
         .unwrap()
@@ -413,7 +413,7 @@ fn an_edit_saves_the_profiles_choice_marks_the_mod_custom_and_installs_and_reins
     .unwrap();
     let (out, doc) = f.choices(&["--mod", "chooser", "--set", s(&answers)]);
     assert!(out.status.success(), "{out:?}");
-    assert_eq!(doc["custom"], true);
+    assert_eq!(doc["changed_by_you"], true);
     assert_eq!(
         std::fs::read_to_string(f.path("picks.toml")).unwrap(),
         before,
@@ -423,7 +423,7 @@ fn an_edit_saves_the_profiles_choice_marks_the_mod_custom_and_installs_and_reins
         std::fs::read_to_string(f.path("instance/.raul/choices/Default/picks.toml")).unwrap();
     assert!(saved.contains("Owner's choice"), "{saved}");
     let (_, doc) = f.choices(&[]);
-    assert_eq!(doc["mods"][0]["state"], "custom");
+    assert_eq!(doc["mods"][0]["state"], "changed-by-you");
     assert_eq!(doc["mods"][0]["source"], "profile");
 
     // An install takes the Profile's choice.
