@@ -1200,6 +1200,92 @@ pub fn progress_sized(
     response
 }
 
+/// The parts of a segmented bar's track, from its left end: the failed items in `err`, the skipped in `warn`, the
+/// done in `accent`, each as wide as its share of the track. A part with no items is left out; what is left of the
+/// total stays empty track.
+fn segment_rects(
+    track: egui::Rect,
+    counts: &raul_ui_model::progress::Counts,
+) -> Vec<(egui::Rect, Tone)> {
+    let Some(shares) = counts.shares() else {
+        return Vec::new();
+    };
+    let tones = [Tone::Err, Tone::Warn, Tone::Accent];
+    let mut left = track.left();
+    let mut parts = Vec::new();
+    for (share, tone) in shares.into_iter().zip(tones) {
+        let width = track.width() * share;
+        if share > 0.0 {
+            parts.push((
+                egui::Rect::from_min_max(
+                    egui::pos2(left, track.top()),
+                    egui::pos2((left + width).min(track.right()), track.bottom()),
+                ),
+                tone,
+            ));
+        }
+        left += width;
+    }
+    parts
+}
+
+/// [`progress_sized`] as a segmented bar for a run that counts its items: see [`segment_rects`]. The track and its
+/// edge are the plain bar's.
+pub fn progress_segmented(
+    ui: &mut egui::Ui,
+    width: f32,
+    fraction: Option<f32>,
+    counts: &raul_ui_model::progress::Counts,
+) -> egui::Response {
+    let display = theme::display(ui.ctx());
+    let t = display.tokens();
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, sizes::PROGRESS_HEIGHT),
+        egui::Sense::hover(),
+    );
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::new(egui::Role::ProgressIndicator);
+        info.value = fraction.map(|f| f64::from(f.clamp(0.0, 1.0)));
+        info
+    });
+    let painter = ui.painter();
+    painter.rect_filled(rect, sizes::PROGRESS_RADIUS, t.sel.color());
+    let parts = segment_rects(rect, counts);
+    let last = parts.len().saturating_sub(1);
+    for (i, (part, tone)) in parts.into_iter().enumerate() {
+        let colour = match tone {
+            Tone::Err => t.err,
+            Tone::Warn => t.warn,
+            _ => t.accent,
+        };
+        let r = sizes::PROGRESS_RADIUS;
+        let corners = egui::CornerRadius {
+            nw: if i == 0 { r } else { 0 },
+            sw: if i == 0 { r } else { 0 },
+            ne: if i == last && part.right() >= rect.right() - 0.5 {
+                r
+            } else {
+                0
+            },
+            se: if i == last && part.right() >= rect.right() - 0.5 {
+                r
+            } else {
+                0
+            },
+        };
+        painter
+            .with_clip_rect(rect)
+            .rect_filled(part, corners, colour.color());
+    }
+    painter.rect_stroke(
+        rect,
+        sizes::PROGRESS_RADIUS,
+        egui::Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
+    );
+    response
+}
+
 /// The space between the step line and the bar, and between the bar and the row of times under it.
 const JOB_GAP: f32 = 4.0;
 
@@ -1228,42 +1314,94 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
             line.push_str(raul_ui_model::progress::OVER_ESTIMATE);
         }
         if !line.is_empty() {
+            // The step in the semibold face and the main text colour; a count in brackets after it stays muted.
+            let body = egui::TextStyle::Body.resolve(ui.style());
+            let semibold =
+                egui::FontId::new(body.size, egui::FontFamily::Name(theme::SEMIBOLD.into()));
+            let mut job = egui::text::LayoutJob::default();
+            let (head, tail) = line
+                .rfind(" (")
+                .filter(|_| line.ends_with(')'))
+                .map_or((line.as_str(), ""), |at| line.split_at(at));
+            job.append(
+                head,
+                0.0,
+                egui::TextFormat::simple(semibold, t.text.color()),
+            );
+            if !tail.is_empty() {
+                job.append(tail, 0.0, egui::TextFormat::simple(body, muted));
+            }
             ui.allocate_ui_with_layout(
                 egui::vec2(width, 0.0),
                 egui::Layout::top_down(egui::Align::Center),
                 |ui| {
                     ui.set_width(width);
-                    ui.label(egui::RichText::new(line).color(muted));
+                    ui.label(job);
                 },
             );
         }
-        let bar = progress_sized(ui, width, p.fraction, Tone::Accent);
+        let bar = match &p.counts {
+            Some(counts) if counts.shares().is_some() => {
+                progress_segmented(ui, width, p.fraction, counts)
+            }
+            _ => progress_sized(ui, width, p.fraction, Tone::Accent),
+        };
         let row_height = ui
             .painter()
             .layout_no_wrap("0".to_owned(), mono.clone(), muted)
             .size()
             .y;
         let (row, _) = ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::hover());
-        let mut put = |layout: egui::Layout, text: String, font: egui::FontId| {
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(row).layout(layout),
-                |ui| {
-                    ui.add(egui::Label::new(
-                        egui::RichText::new(text).font(font).color(muted),
-                    ));
-                },
-            );
+        let put = |ui: &mut egui::Ui, layout: egui::Layout, text: String, font: egui::FontId| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(layout), |ui| {
+                ui.add(egui::Label::new(
+                    egui::RichText::new(text).font(font).color(muted),
+                ));
+            });
         };
         put(
+            ui,
             egui::Layout::left_to_right(egui::Align::Center),
             p.elapsed.map_or_else(String::new, clock),
             mono.clone(),
         );
+        // The middle: the percentage in the accent colour and semibold, then the failed and skipped counts that are not
+        // zero in `err` and `warn`, all centred on the bar as one line.
+        let mut middle = egui::text::LayoutJob::default();
+        let small = egui::FontId::monospace(11.0);
         if let Some(percent) = p.percent_words() {
-            put(
-                egui::Layout::top_down(egui::Align::Center),
-                percent,
-                egui::FontId::monospace(11.0),
+            middle.append(
+                &percent,
+                0.0,
+                egui::TextFormat::simple(
+                    egui::FontId::new(11.0, egui::FontFamily::Name(theme::SEMIBOLD.into())),
+                    t.accent.color(),
+                ),
+            );
+        }
+        if let Some(counts) = &p.counts {
+            for (n, word, colour) in [
+                (counts.failed, "failed", t.err),
+                (counts.skipped, "skipped", t.warn),
+            ] {
+                if n > 0 {
+                    let gap = if middle.text.is_empty() { 0.0 } else { 8.0 };
+                    middle.append(
+                        &format!("{n} {word}"),
+                        gap,
+                        egui::TextFormat::simple(small.clone(), colour.color()),
+                    );
+                }
+            }
+        }
+        if !middle.text.is_empty() {
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(row)
+                    .layout(egui::Layout::top_down(egui::Align::Center)),
+                |ui| {
+                    ui.add(egui::Label::new(middle));
+                },
             );
         }
         let words = match p.left {
@@ -1271,6 +1409,7 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
             other => other.words(),
         };
         put(
+            ui,
             egui::Layout::right_to_left(egui::Align::Center),
             words,
             mono,
@@ -1304,8 +1443,30 @@ pub fn job_progress_timed(
     step: &str,
     left_hint: Option<f64>,
 ) -> egui::Response {
+    job_progress_timed_counted(ui, key, fraction, step, left_hint, None)
+}
+
+/// [`job_progress_timed`] for a run that counts its items: the bar fills from the left with the failed items (`err`),
+/// then the skipped (`warn`), then the done (`accent`), each in proportion to the total, and the row under the bar
+/// names the failed and skipped counts that are not zero. Without `counts` it is the plain bar.
+pub fn job_progress_timed_counted(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+    counts: Option<raul_ui_model::progress::Counts>,
+) -> egui::Response {
     let id = ui.scope_id().with(("job-clock", key));
-    timed(ui, id, Some(JOB_CLOCK_GAP), fraction, step, left_hint)
+    timed(
+        ui,
+        id,
+        Some(JOB_CLOCK_GAP),
+        fraction,
+        step,
+        left_hint,
+        counts,
+    )
 }
 
 /// [`job_progress_timed`] for a run that has an identity of its own (`run`, unique for each run): its clock belongs to
@@ -1318,8 +1479,20 @@ pub fn job_progress_of_run(
     step: &str,
     left_hint: Option<f64>,
 ) -> egui::Response {
+    job_progress_of_run_counted(ui, run, fraction, step, left_hint, None)
+}
+
+/// [`job_progress_of_run`] for a run that counts its items: see [`job_progress_timed_counted`].
+pub fn job_progress_of_run_counted(
+    ui: &mut egui::Ui,
+    run: u64,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+    counts: Option<raul_ui_model::progress::Counts>,
+) -> egui::Response {
     let id = egui::Id::unique(("job-clock-run", run));
-    timed(ui, id, None, fraction, step, left_hint)
+    timed(ui, id, None, fraction, step, left_hint, counts)
 }
 
 fn timed(
@@ -1329,6 +1502,7 @@ fn timed(
     fraction: Option<f32>,
     step: &str,
     left_hint: Option<f64>,
+    counts: Option<raul_ui_model::progress::Counts>,
 ) -> egui::Response {
     let now = ui.input(|i| i.time);
     let mut clock = ui
@@ -1354,6 +1528,7 @@ fn timed(
         elapsed: Some(elapsed as u64),
         left: clock.eta.left(elapsed),
         step: step.to_owned(),
+        counts,
     };
     job_progress(ui, &shown)
 }
@@ -2686,6 +2861,7 @@ mod tests {
             elapsed: Some(elapsed),
             left,
             step: "Building distant land · step 2 of 5".to_owned(),
+            counts: None,
         }
     }
 
@@ -2724,6 +2900,91 @@ mod tests {
                 && (percent.center().x - bar.center().x).abs() <= 1.0
                 && (percent.center().y - elapsed.center().y).abs() <= 2.0,
             "the percentage {percent:?} is centred under the bar {bar:?}, in the row of the times"
+        );
+    }
+
+    #[test]
+    fn the_segments_of_a_counted_bar_run_red_orange_blue_each_as_wide_as_its_share() {
+        let track = egui::Rect::from_min_size(egui::pos2(10.0, 0.0), egui::vec2(400.0, 8.0));
+        let counts = raul_ui_model::progress::Counts {
+            done: 10,
+            skipped: 4,
+            failed: 6,
+            total: 40,
+        };
+        let parts = segment_rects(track, &counts);
+        let tones: Vec<Tone> = parts.iter().map(|(_, t)| *t).collect();
+        assert_eq!(tones, vec![Tone::Err, Tone::Warn, Tone::Accent]);
+        let widths: Vec<f32> = parts.iter().map(|(r, _)| r.width()).collect();
+        for (got, want) in widths.iter().zip([60.0, 40.0, 100.0]) {
+            assert!((got - want).abs() <= 0.5, "{widths:?}");
+        }
+        assert!(
+            (parts[0].0.left() - track.left()).abs() <= 0.5,
+            "starts at the left end"
+        );
+        for pair in parts.windows(2) {
+            assert!(
+                (pair[0].0.right() - pair[1].0.left()).abs() <= 0.5,
+                "the segments follow on from each other"
+            );
+        }
+        assert!(
+            parts[2].0.right() < track.right(),
+            "what is left stays empty track"
+        );
+        let none = raul_ui_model::progress::Counts {
+            done: 5,
+            skipped: 0,
+            failed: 0,
+            total: 10,
+        };
+        assert_eq!(
+            segment_rects(track, &none).len(),
+            1,
+            "no failed or skipped, no such segments"
+        );
+        assert!(segment_rects(track, &raul_ui_model::progress::Counts::default()).is_empty());
+    }
+
+    #[test]
+    fn the_counts_under_the_bar_show_only_when_not_zero_and_sit_with_the_percentage() {
+        use raul_ui_model::progress::{Counts, Left};
+        let shown = Arc::new(Mutex::new(job(0.5, 30, Left::Seconds(30))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        assert!(h.query_by_label_contains("failed").is_none());
+        assert!(h.query_by_label_contains("skipped").is_none());
+        let mut p = job(0.5, 30, Left::Seconds(30));
+        p.counts = Some(Counts {
+            done: 10,
+            skipped: 0,
+            failed: 3,
+            total: 20,
+        });
+        *shown.lock().unwrap() = p.clone();
+        h.run();
+        assert!(h.query_by_label_contains("3 failed").is_some());
+        assert!(
+            h.query_by_label_contains("skipped").is_none(),
+            "a zero count is not shown"
+        );
+        p.counts = Some(Counts {
+            done: 10,
+            skipped: 2,
+            failed: 3,
+            total: 20,
+        });
+        *shown.lock().unwrap() = p;
+        h.run();
+        let bar = drawn(&bar);
+        let both = h.get_by_label_contains("50 %").rect();
+        assert!(h.query_by_label_contains("3 failed").is_some());
+        assert!(h.query_by_label_contains("2 skipped").is_some());
+        assert!(
+            both.top() >= bar.bottom() && (both.center().x - bar.center().x).abs() <= 1.0,
+            "the percentage and the counts {both:?} are centred under the bar {bar:?}"
         );
     }
 

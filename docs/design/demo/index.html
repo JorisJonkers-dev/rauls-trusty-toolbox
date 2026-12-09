@@ -157,9 +157,11 @@ select.inp{padding-right:8px}
 /* the track is always visible, as wide as its container: sel with a line edge (a light outline in high contrast) */
 .pb{height:8px;border-radius:4px;background:var(--sel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;position:relative}
 .pb i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .35s ease;background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.25) 50%,rgba(255,255,255,0) 100%);background-size:60px 100%;background-repeat:no-repeat;animation:sheen 1.4s linear infinite}
-.jp{display:flex;flex-direction:column;gap:4px;min-width:0}.jps{color:var(--muted);font-size:.9rem;text-align:center}
+.jp{display:flex;flex-direction:column;gap:4px;min-width:0}.jps{color:var(--muted);font-size:.9rem;text-align:center}.jps b{color:var(--text);font-weight:600}
 .jpr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.jpr .pb{grid-column:1/-1}
 .jpt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}.jpt.r{text-align:right}
+.jpp{color:var(--accent);font-weight:600}.jpf{color:var(--err)}.jpk{color:var(--warn)}.jpc span{margin-left:8px}
+.pb.seg{display:flex}.pb.seg i{height:100%;border-radius:0;animation:none;background-image:none;flex:none}.pb.seg .sf{background:var(--err)}.pb.seg .sk{background:var(--warn)}.pb.seg .sd{background:var(--accent)}
 .jpc{text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .pb.warn i{background-color:var(--warn)}.pb.err i{background-color:var(--err)}
 .pb.ind i{position:absolute;width:30%;animation:slide 1.2s ease-in-out infinite;background-image:none}
@@ -950,7 +952,13 @@ function jbar(j, step, cls = '') {
   const e = jobEta(j), over = e.left != null && e.left <= 0;
   const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
   const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr">${pbar(j.p, cls)}<span class="jpt">${clockT(e.el)}</span><span class="jpc">${Math.round(j.p * 100)} %</span><span class="jpt r">${left}</span></div></div>`;
+  /* a run that counts its items (j.total, j.failed, j.skipped): the bar fills red (failed), orange (skipped), then blue
+     (done), each as wide as its share of the total; without counts it is the plain bar. */
+  const tot = j.total || 0, nf = j.failed || 0, ns = j.skipped || 0;
+  const seg = tot > 0 && (nf || ns) ? (() => { let room = 100; const w = n => { const x = Math.min(room, n / tot * 100); room -= x; return x; }; const f = w(nf), k = w(ns), d = w(Math.round(j.p * tot)); return `<div class="pb seg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(j.p * 100)}"><i class="sf" style="width:${f}%"></i><i class="sk" style="width:${k}%"></i><i class="sd" style="width:${d}%"></i></div>`; })() : pbar(j.p, cls);
+  const mid = `<b class="jpp">${Math.round(j.p * 100)} %</b>${nf ? ` <span class="jpf">${nf} failed</span>` : ''}${ns ? ` <span class="jpk">${ns} skipped</span>` : ''}`;
+  const [head, tail] = /^(.*) (\([^()]*\))$/.exec(line) ? [RegExp.$1, ' ' + RegExp.$2] : [line, ''];
+  return `<div class="jp">${line ? `<div class="jps"><b>${esc(head)}</b>${esc(tail)}</div>` : ''}<div class="jpr">${seg}<span class="jpt">${clockT(e.el)}</span><span class="jpc">${mid}</span><span class="jpt r">${left}</span></div></div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
@@ -2191,7 +2199,7 @@ function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageW
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
-  if (r.state === 'running') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic('refresh', 18, 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods'}</b></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N) }), r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}</div>`;
+  if (r.state === 'running') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic('refresh', 18, 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods'}</b></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }), r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}</div>`;
   if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Install stopped at ${r.i} of ${N}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The mods installed so far stay.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'mlResume', arg: '' })}</div></div>`;
   if (r.state === 'error') {
     const e = r.err || {}, why = e.kind === 'disk' ? [`Not enough space to go on`, `${esc(e.mod)} requires ${e.need} and ${e.free} are free. Free some space on the storage drive. ${r.i} of ${N} are installed.`] : [`The Instance is in use`, 'Close the game or the other Toolbox window, then try again.'];

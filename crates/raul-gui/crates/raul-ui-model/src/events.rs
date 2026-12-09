@@ -334,6 +334,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
             number("attempt").unwrap_or(0),
             text_of("why").unwrap_or_default()
         )),
+        "skipped" => log(format!("skipped: {file}")),
         "by_hand" => log(format!("by hand: {file}")),
         "failed" => log(format!(
             "failed: {file}: {}",
