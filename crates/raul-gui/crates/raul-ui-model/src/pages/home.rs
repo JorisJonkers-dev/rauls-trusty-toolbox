@@ -137,6 +137,8 @@ pub enum Why {
     LodGenerated,
     /// LOD: the generated LOD Mod is older than the mods, the load order or the settings it was built from.
     LodStale,
+    /// LOD: plugins need masters that are not installed, so the LOD is built without them.
+    LodMasters,
 }
 
 /// Why Play is blocked.
@@ -253,6 +255,8 @@ pub struct State {
     /// How up to date the generated LOD is, as the LOD page last checked it; `None` until it did. The LOD page checks
     /// again whenever the mods or the load order change, so this follows them without the page being open.
     pub lod_freshness: Option<super::lod::Freshness>,
+    /// How many plugins the LOD leaves out because a master they need is not installed, as the LOD page last read.
+    pub lod_masters: usize,
 }
 
 /// The name TTW's install gives its Mod.
@@ -389,7 +393,13 @@ impl State {
         } else {
             elsewhere(RowId::LoadOrder)
         };
-        let lod = if self.lod_generated == Some(true) {
+        let lod = if self.lod_masters > 0 {
+            Row {
+                id: RowId::Lod,
+                level: Level::Warning,
+                why: Why::LodMasters,
+            }
+        } else if self.lod_generated == Some(true) {
             if self
                 .lod_freshness
                 .is_some_and(super::lod::Freshness::needs_rebuild)
@@ -508,6 +518,19 @@ mod tests {
 
     fn row(s: &State, id: RowId) -> Row {
         s.rows().into_iter().find(|r| r.id == id).unwrap()
+    }
+
+    #[test]
+    fn plugins_that_need_missing_masters_are_a_warning_on_the_lod_row_built_or_not() {
+        let mut s = State::ready(all_set());
+        for generated in [None, Some(false), Some(true)] {
+            s.lod_generated = generated;
+            s.lod_masters = 2;
+            assert_eq!(row(&s, RowId::Lod).why, Why::LodMasters);
+            assert_eq!(row(&s, RowId::Lod).level, Level::Warning);
+            s.lod_masters = 0;
+            assert_ne!(row(&s, RowId::Lod).why, Why::LodMasters);
+        }
     }
 
     #[test]

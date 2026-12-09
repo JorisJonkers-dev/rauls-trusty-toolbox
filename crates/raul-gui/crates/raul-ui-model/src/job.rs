@@ -145,6 +145,11 @@ pub struct JobView {
     pub minutes_left: Option<u64>,
     /// The last lines.
     pub log_tail: Vec<String>,
+    /// What a job has finished with, one name for each line `landed: <name>` it logged (a download names each Mod
+    /// whose file came in). Unlike `log_tail` it is not cut short, so a page that looks only now and then misses none.
+    pub landed: Vec<String>,
+    /// The files that failed to come, with the words the command gave (`failed: <file>: <why>` lines), none cut short.
+    pub failures: Vec<(String, String)>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -264,6 +269,8 @@ impl JobTable {
                     total: None,
                     minutes_left: None,
                     log_tail: Vec::new(),
+                    landed: Vec::new(),
+                    failures: Vec::new(),
                     exit: None,
                     last_seq: 0,
                 });
@@ -352,7 +359,19 @@ pub fn final_record(
     events
 }
 
+/// The start of a log line that names a finished item: see [`JobView::landed`].
+pub const LANDED_PREFIX: &str = "landed: ";
+
 fn push_log(job: &mut JobView, line: String) {
+    if let Some((file, why)) = line
+        .strip_prefix("failed: ")
+        .and_then(|r| r.split_once(": "))
+    {
+        job.failures.push((file.to_owned(), why.to_owned()));
+    }
+    if let Some(name) = line.strip_prefix(LANDED_PREFIX) {
+        job.landed.push(name.to_owned());
+    }
     job.log_tail.push(line);
     if job.log_tail.len() > LOG_TAIL {
         job.log_tail.remove(0);
