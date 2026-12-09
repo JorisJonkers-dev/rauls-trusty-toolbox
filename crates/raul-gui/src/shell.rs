@@ -1203,17 +1203,20 @@ impl App {
         }
     }
 
-    /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins.
+    /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins, and
+    /// the page on show is first, so the pill of its header is what it shows and not what another page last read.
     fn facts(&self) -> NavFacts {
-        self.pages
-            .iter()
-            .map(|p| p.nav_facts())
-            .fold(NavFacts::default(), |all, f| NavFacts {
+        let view = self.view;
+        let (shown, others): (Vec<_>, Vec<_>) = self.pages.iter().partition(|p| p.view() == view);
+        shown.into_iter().chain(others).map(|p| p.nav_facts()).fold(
+            NavFacts::default(),
+            |all, f| NavFacts {
                 order_errors: all.order_errors.or(f.order_errors),
                 update_available: all.update_available || f.update_available,
                 enabled_mods: all.enabled_mods.or(f.enabled_mods),
                 known_stable: all.known_stable.or(f.known_stable),
-            })
+            },
+        )
     }
 
     /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
@@ -1950,7 +1953,15 @@ impl App {
                             title: page.title(),
                             sub: &line.line,
                             status: page.state_tone(),
-                            pill: header_pill(view, facts),
+                            // While a test runs the Stability tests page says so in its one chip.
+                            pill: if view == View::Page(PageId::Stability)
+                                && cx.shell.stability_running.is_some()
+                                && facts.enabled_mods.is_some_and(|n| n > 0)
+                            {
+                                Some((widgets::Tone::Warn, crate::pages::mods_test::TESTING_NOW))
+                            } else {
+                                header_pill(view, facts)
+                            },
                             profile: None,
                         },
                     );
