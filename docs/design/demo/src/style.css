@@ -688,3 +688,37 @@ body{line-height:1.35}
 .ini2 .grow.hl{background:var(--sel);border-radius:8px}
 .ini2 .grow .inp{width:220px;height:32px}
 .grow .hsel b{white-space:nowrap}
+
+/* wizard v2: one question per step, a reason beside a disabled Next */
+.wq{display:flex;gap:12px;align-items:center;margin:4px 0 12px}
+.wq h2{margin:0;font-size:1.25rem;display:flex;gap:8px;align-items:center}
+.wq p{margin:2px 0 0;font-size:.9rem}
+.wqi{width:40px;height:40px;border-radius:12px;background:var(--raise2);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.wsp{flex:1}
+.wwhy{display:inline-flex;gap:6px;align-items:center;color:var(--muted);font-size:.86rem;margin-right:4px}
+.wnote{display:flex;gap:8px;align-items:center;margin:10px 4px 0;font-size:.9rem;color:var(--muted)}
+.wnote.warn{color:var(--warn)}.wnote.err{color:var(--err)}.wnote.ok{color:var(--ok)}
+/* Home v2: status hero, next thing, check chips, activity strip */
+.hhero{display:flex;gap:16px;align-items:center;padding:16px 20px;border-radius:16px;background:var(--raise);margin-bottom:8px}
+.hmark{width:56px;height:56px;border-radius:16px;background:var(--raise2);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.hmain{flex:1;min-width:0}
+.hst{font-size:1.35rem;font-weight:700}
+.hsub{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--muted);flex-wrap:wrap}
+.hsub b{color:var(--text)}
+.hdot{opacity:.5}
+.hplay .btn.big{min-height:48px;padding:0 28px;font-size:1.05rem}
+.hnext{display:flex;gap:12px;align-items:center;padding:10px 16px;border-radius:12px;background:var(--raise);margin-bottom:8px;min-height:56px}
+.hnext .hi{color:var(--warn);display:inline-flex}
+.hnext.none .hi{color:var(--ok)}
+.hnext .hm{flex:1;min-width:0}
+.hchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.hchip{display:inline-flex;gap:6px;align-items:center;padding:5px 12px;border-radius:999px;background:var(--raise);color:var(--muted);font-size:.86rem}
+.hchip:hover{background:var(--raise2);color:var(--text)}
+.hchip.ok svg{color:var(--ok)}.hchip.warn svg{color:var(--warn)}.hchip.fail svg{color:var(--err)}
+.hact{display:flex;gap:16px;align-items:center;padding:8px 16px;color:var(--muted);flex-wrap:wrap}
+.hact .hs{display:inline-flex;gap:6px;align-items:baseline}
+.hact .hs b{color:var(--text);font-weight:600}
+.hact .tot{margin-left:auto}
+.hnext .hm{display:flex;flex-direction:column;gap:2px}
+.hnext .hm .nm,.hnext .hm .sub{display:block}
+.loc .ls{padding-right:8px}

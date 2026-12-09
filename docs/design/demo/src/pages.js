@@ -31,7 +31,7 @@ function headActions(bar) {
 }
 /* one row for every location: the label with its path under it, a status, and icon actions; a path that cannot be edited is plain text, never an input */
 const midTrunc = (t, n = 56) => t.length <= n ? t : t.slice(0, Math.ceil((n - 1) / 2)) + '…' + t.slice(-Math.floor((n - 1) / 2));
-const locRow = (label, path, status, actions, help = '', none = 'Not set') => `<div class="loc"><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div>${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${esc(midTrunc(path))}</button>` : '<div class="lp muted">${none}</div>'}</div><span class="ls">${status}</span><span class="la">${actions}</span></div>`;
+const locRow = (label, path, status, actions, help = '', none = 'Not set') => `<div class="loc"><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div>${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${esc(midTrunc(path))}</button>` : `<div class="lp muted">${none}</div>`}</div><span class="ls">${status}</span><span class="la">${actions}</span></div>`;
 function appHTML() {
   ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
@@ -162,10 +162,19 @@ PAGES.home = () => {
   }
   const tot = S.g.sessions.reduce((a, s) => a + s.mins, 0), last = S.g.sessions[S.g.sessions.length - 1];
   const listH = rows.map(c => `<div class="r click" role="button" tabindex="0" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}"><span class="nm">${c.n}</span><span class="end">${c.st === 'fail' && c.why ? tag(c.why, 'err') : ''}${stt(c.st, c.t)}${ic('chev', 16, 'muted')}</span></div>`).join('');
-  return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') +
-    `<div class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div style="font-size:1.35rem;font-weight:700;margin-bottom:4px">${big[0]}</div><div class="muted">${big[1]}</div></div>
-     <dl class="kv" style="grid-template-columns:auto auto;margin:0;align-items:center"><dt>Version</dt><dd>${esc(vName(p.versions.find(v => v.id === p.cur) || p.versions[0]))} ${stableChip(p)}</dd><dt>Last played</dt><dd>${last ? `${dayLabel(last.t)} · ${hm(last.mins)}` : 'Not yet'}</dd><dt>Playtime</dt><dd>${tot ? hm(tot) : '0 h'}</dd></dl></div>` +
-    `<div class="sec">${sech('Checks')}<div class="rows">${listH}</div></div>`);
+  const busy = !!U.run || (pl && (pl.state === 'checking' || pl.state === 'starting'));
+  const ver = p.versions.find(v => v.id === p.cur) || p.versions[0];
+  const all = checks(p).filter(c => c.id !== 'stab');
+  const bad = all.find(c => c.st === 'fail') || all.find(c => c.st === 'warn');
+  const farRow = all.find(c => c.id === 'far' && c.st !== 'ok');
+  /* the next thing to do: a failed or warned check first, then an update, then an unbuilt LOD */
+  const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: ROWNAV[bad.id], b: 'Fix' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
+  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div><div class="hplay">${busy ? '' : btn('Play', { k: 'primary', cls: 'big', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' })}</div></div>`;
+  const next = `<div class="hnext ${nxt ? '' : 'none'}">${nxt ? `<span class="hi">${ic(nxt.ic, 20)}</span><div class="hm"><div class="nm">${esc(nxt.t)}</div><div class="sub">${esc(nxt.s)}</div></div>${btn(nxt.b, { k: 'sec', act: 'nav', arg: nxt.go })}` : `<span class="hi">${ic('ok', 20)}</span><div class="hm"><div class="nm">Nothing to do</div></div>`}</div>`;
+  const chips = rows.map(c => `<button type="button" class="hchip ${c.st}" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}" title="${esc(c.n)}: ${esc(c.t)}">${ic(c.st === 'ok' ? 'check' : c.st === 'fail' ? 'err' : c.st === 'warn' ? 'warn' : c.st === 'run' ? 'refresh' : 'info', 14)}${esc(c.n)}</button>`).join('');
+  const rec = S.g.sessions.slice(-4).reverse();
+  const act = `<div class="hact">${ic('clock', 16)}${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
+  return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') + hero + next + `<div class="hchips" role="group" aria-label="Checks">${chips}</div>` + act);
 };
 
 /* ---------- Collections ---------- */
