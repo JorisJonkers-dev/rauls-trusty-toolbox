@@ -242,8 +242,13 @@ pub fn section_header_icon(
     );
     let width = ui.available_width();
     let foldable = open.is_some();
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(width, sizes::SECTION_MIN_HEIGHT),
+    // An id of its own, from the section's place and title: the automatic one counts what is drawn before it, so a
+    // banner or a notice that appears or goes above (a page that reads again on a change event) would give the header
+    // another id between the press and the release, and the click would be lost.
+    let (_, rect) = ui.allocate_space(egui::vec2(width, sizes::SECTION_MIN_HEIGHT));
+    let response = ui.interact(
+        rect,
+        egui::Id::new((ui.id(), "section-header", title)),
         if foldable {
             egui::Sense::click()
         } else {
@@ -3165,6 +3170,48 @@ mod tests {
     }
 
     #[test]
+    fn a_header_click_survives_a_block_appearing_above_it_between_the_press_and_the_release() {
+        let above = Arc::new(AtomicBool::new(false));
+        let clicked = Arc::new(AtomicBool::new(false));
+        let mut h = {
+            let (above, clicked) = (above.clone(), clicked.clone());
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    if above.load(Ordering::Relaxed) {
+                        ui.label("Reading the list again");
+                    }
+                    card(ui, |ui| {
+                        if section_header_open(ui, "Group", Some(true)).clicked() {
+                            clicked.store(true, Ordering::Relaxed);
+                        }
+                    });
+                })
+        };
+        h.run();
+        let at = h.get_by_label("Group").rect().center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        h.hover_at(at);
+        h.step();
+        h.event(button(true));
+        h.step();
+        above.store(true, Ordering::Relaxed);
+        h.step();
+        h.event(button(false));
+        h.step();
+        assert!(
+            clicked.load(Ordering::Relaxed),
+            "the click was lost when a block appeared above the header"
+        );
+    }
+
+    #[test]
     fn a_section_header_that_does_not_fold_is_a_heading_and_senses_no_click() {
         let clicked = Arc::new(AtomicBool::new(false));
         let mut h = {
@@ -3869,7 +3916,7 @@ mod tests {
             .expect("the plan of a collection");
         collection.shell.active_profile = "Hardcore survival with every addon".to_owned();
         let h = narrow_window(collection);
-        assert_bar_buttons_inside(&h, &["Enable all for Hardcore", "Open next"]);
+        assert_bar_buttons_inside(&h, &["Enable", "Open next"]);
 
         let ttw = crate::pages::ttw::fixtures()
             .into_iter()

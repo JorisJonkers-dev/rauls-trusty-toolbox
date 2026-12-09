@@ -67,7 +67,7 @@ crate::texts!(TEXTS {
     ML_ENABLE_ALL = "Enable all";
     ML_ENABLE_SOME = "Enable {n} of {total}";
     ML_AUTO_ENABLE = "Enable the rest when they arrive";
-    ML_WAITING_FOR = "Waiting for {master}: not enabled yet";
+    ML_WAITING_FOR = "Waiting for {master}";
     ML_SHOW_LOG = "Show log";
     ML_HIDE_LOG = "Hide log";
     ML_COPY_REASON = "Copy reason";
@@ -312,6 +312,15 @@ const WAIT_MINUTES: u32 = 30;
 const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
 /// The height of the download's status slot: the progress card of the widget, and room around it.
 const STATUS_HEIGHT: f32 = 112.0;
+
+/// The steps a list's note for a hand entry says, one for each sentence, for a numbered list.
+fn hand_steps(how: &str) -> Vec<String> {
+    how.split_inclusive(['.', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 /// Seconds before a key status that could not be read is read again.
 const KEY_AGAIN: f64 = 30.0;
 /// What is seen of the download folders: each folder that is there, and the size and time of change of each archive in
@@ -336,6 +345,8 @@ enum Job {
     Watch,
     /// `raul mods list`: which of the Mods the Profile has are enabled.
     Mods,
+    /// `raul modlist masters`: the masters the installed plugins name in their headers.
+    Masters,
     /// `raul mods enable|disable`: switches of Mods of the Profile.
     Switch,
     /// `raul modlist nexus --json`: what a collection link holds.
@@ -804,10 +815,16 @@ pub struct ModLists {
     fill_failed: std::collections::BTreeMap<String, String>,
     /// How many of the job's failures the page has taken in.
     failed_seen: usize,
+    /// The mods whose file the run could not choose, with why: what a person has to do by hand.
+    unresolved: std::collections::BTreeMap<String, String>,
+    /// How many of the job's unresolved mods the page has taken in.
+    unresolved_seen: usize,
     /// Whether the person turned off switching on what arrives later.
     keep_off: bool,
     /// The names already asked to be switched on, so each is asked once.
     enabled_asked: std::collections::BTreeSet<String>,
+    /// The plugins of the installed Mods and the masters their headers name.
+    masters: Vec<model::ModPlugins>,
     /// The file whose log is open.
     log_file: Option<String>,
     /// The rows' own Downloads still to run, as (list, Mod id), one at a time in the order they were asked.
@@ -882,6 +899,12 @@ impl ModLists {
                 self.fill_failed.insert(file.clone(), why.clone());
             }
             self.failed_seen = view.failures.len();
+        }
+        if view.unresolved.len() > self.unresolved_seen {
+            for (who, why) in &view.unresolved[self.unresolved_seen..] {
+                self.unresolved.insert(who.clone(), why.clone());
+            }
+            self.unresolved_seen = view.unresolved.len();
         }
         if view.landed.len() <= self.landed_seen {
             return;
@@ -973,6 +996,11 @@ impl ModLists {
         );
         let mods = in_profile(mods::list_command(&instance), profile.as_deref());
         self.run_read(cx, Job::Mods, &mods);
+        self.run_read(
+            cx,
+            Job::Masters,
+            &model::masters_command(&instance, profile.as_deref()),
+        );
         // The card of a finished install says whether the load order is sorted.
         let installed = match &self.state.run {
             Run::Done {
@@ -1012,9 +1040,15 @@ impl ModLists {
     /// would show a state that was never true (a mod back under "To download", then ready), so the rows stay as they
     /// were until the last answer is in.
     fn rebuild_after_reads(&mut self) {
-        let reading = [Job::Plan, Job::Preview, Job::Mods, Job::Enabled]
-            .into_iter()
-            .any(|j| self.pending.has(j));
+        let reading = [
+            Job::Plan,
+            Job::Preview,
+            Job::Mods,
+            Job::Masters,
+            Job::Enabled,
+        ]
+        .into_iter()
+        .any(|j| self.pending.has(j));
         if !reading || self.rows.is_empty() {
             // What the run put in place is in the read plan now (unless the run is still going).
             if !reading && !matches!(self.download, Fetch::Running { .. }) {
@@ -1130,6 +1164,11 @@ impl ModLists {
                     }
                     Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                 },
+                Job::Masters => {
+                    // A header that could not be read leaves the plugins unjudged: nothing waits.
+                    self.masters = read(&result, model::parse_masters).unwrap_or_default();
+                    reread = true;
+                }
                 Job::Enabled => {
                     if let Ok((_, mods)) = read(&result, mods::parse_list) {
                         self.take_enabled(mods);
@@ -1742,32 +1781,56 @@ impl ModLists {
                         .as_deref()
                         .is_some_and(|h| h.to_lowercase().contains("installer"));
                 widgets::row_frame(ui, false, |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(&row.item.name).strong());
-                            let why = match row.page.as_deref().and_then(model::site_of) {
-                                Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
-                                None => ML_HAND_WHY_NONE.to_owned(),
-                            };
-                            let file = row
-                                .item
-                                .file
-                                .as_deref()
-                                .map(|f| ML_HAND_FILE.replace("{file}", f));
-                            let line = [Some(why), file].into_iter().flatten().collect::<Vec<_>>();
-                            ui.label(RichText::new(line.join(" ")).color(t.muted.color()));
-                            if let Some(how) = &row.item.how {
-                                ui.label(RichText::new(how).color(t.muted.color()));
+                    let full = ui.available_width();
+                    // The words on the left, as a block; the status and the buttons on the right, centred on the row.
+                    let words = ui.scope(|ui| {
+                        ui.set_max_width((full - 330.0).max(200.0));
+                        ui.label(RichText::new(&row.item.name).strong());
+                        let why = match row.page.as_deref().and_then(model::site_of) {
+                            Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
+                            None => ML_HAND_WHY_NONE.to_owned(),
+                        };
+                        ui.label(RichText::new(why).color(t.text.color()));
+                        if let Some(file) = row.item.file.as_deref() {
+                            egui::Frame::new()
+                                .fill(t.sunk.color())
+                                .corner_radius(4.0)
+                                .inner_margin(egui::Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.add(egui::Label::new(RichText::new(file).monospace()).wrap());
+                                });
+                        }
+                        if let Some(how) = &row.item.how {
+                            ui.add_space(4.0);
+                            for (n, step) in hand_steps(how).iter().enumerate() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!("{}. {step}", n + 1))
+                                            .color(t.text.color()),
+                                    )
+                                    .wrap(),
+                                );
                             }
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        }
+                    });
+                    let rect = words.response.rect;
+                    let right = ui.max_rect().right();
+                    let cell = egui::Rect::from_min_max(
+                        egui::pos2(right - 320.0, rect.top()),
+                        egui::pos2(right, rect.bottom()),
+                    );
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(cell)
+                            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                        |ui| {
                             if done {
                                 if widgets::small_button(ui, ButtonKind::Ghost, ML_NOT_DONE)
                                     .clicked()
                                 {
                                     mark = Some((row.item.id.clone(), false));
                                 }
-                                widgets::status_text(ui, Tone::Ok, ML_HAND_DONE);
+                                widgets::tag(ui, Tone::Ok, ML_HAND_DONE);
                             } else {
                                 if needs_action
                                     && widgets::small_button(
@@ -1780,9 +1843,9 @@ impl ModLists {
                                     mark = Some((row.item.id.clone(), true));
                                 }
                                 if row.row == Row::Ready && !needs_action {
-                                    widgets::status_text(ui, Tone::Accent, ML_HAND_FOUND);
+                                    widgets::tag(ui, Tone::Accent, ML_HAND_FOUND);
                                 } else {
-                                    widgets::status_text(ui, Tone::Warn, ML_HAND_WAITING);
+                                    widgets::tag(ui, Tone::Warn, ML_HAND_WAITING);
                                 }
                             }
                             if row.page.is_some()
@@ -1796,8 +1859,8 @@ impl ModLists {
                             {
                                 open = Some(row.clone());
                             }
-                        });
-                    });
+                        },
+                    );
                 });
             }
         });
@@ -1921,6 +1984,8 @@ impl ModLists {
         self.landed_seen = 0;
         self.fill_failed.clear();
         self.failed_seen = 0;
+        self.unresolved.clear();
+        self.unresolved_seen = 0;
         match start(cx, &command) {
             Ok(job) => {
                 self.pending.add(Job::Download, job);
@@ -2847,9 +2912,10 @@ impl ModLists {
             }
         }
         self.download_status(ui, cx, t, &counts);
-        self.by_hand_section(ui, cx, t, &doc.id);
         filter_bar(ui, t, &mut self.view, &counts);
         self.groups(ui, cx, t, &doc);
+        // The by-hand entries can be many: they come under the rows, so the chips and the rows are never pushed away.
+        self.by_hand_section(ui, cx, t, &doc.id);
         // What a download came to is under the rows, so the rows stay where they are as a run starts and ends.
         self.download_banner(ui, cx, t, &doc.id);
         self.file_log(ui, cx);
@@ -3183,7 +3249,9 @@ impl ModLists {
         counts: &Counts,
     ) {
         let running = matches!(self.download, Fetch::Running { .. });
-        if counts.to_download == 0 && matches!(self.download, Fetch::Idle) {
+        // The slot takes space only while a run goes, from the click to the end: what the run came to is the card
+        // under the rows.
+        if !running {
             return;
         }
         let top = ui.cursor().top();
@@ -3210,7 +3278,7 @@ impl ModLists {
                 );
             });
         }
-        let _ = (running, t);
+        let _ = t;
         let used = ui.cursor().top() - top;
         ui.add_space((STATUS_HEIGHT - used).max(0.0));
     }
@@ -3230,7 +3298,7 @@ impl ModLists {
     /// The installed Mods of the open list that the Profile has switched off.
     /// The Mods that can be switched on now: those in the Profile that are off and whose masters are in it too.
     fn enable_now(&self) -> Vec<String> {
-        model::enable_targets(&self.rows, &|r| self.profile_on(r))
+        model::enable_targets(&self.rows, &self.masters, &|r| self.profile_on(r))
     }
 
     /// Switches on what has arrived since, unless the person turned that off: each Mod is asked once.
@@ -3286,7 +3354,7 @@ impl ModLists {
                 let key = &row.item.id;
                 RowMarks {
                     fetch: self.row_fetch(cx, row),
-                    master: model::waiting_for(&self.rows, idx),
+                    master: model::waiting_for(&self.rows, &self.masters, idx),
                     on: self.profile_on(row),
                     locked,
                     waiting: self.state.waiting.contains(key),
@@ -3307,6 +3375,11 @@ impl ModLists {
                             let file = row.item.file.as_ref()?;
                             let raw = self.fill_failed.get(file)?;
                             (row.row == Row::ToDownload).then(|| model::plain_reason(raw))
+                        })
+                        .or_else(|| {
+                            // A mod the run could not choose a file for says why, and waits for a hand.
+                            let why = self.unresolved.get(&row.item.name)?;
+                            (row.row == Row::ToDownload).then(|| why.clone())
                         }),
                 }
             })
@@ -5744,12 +5817,24 @@ mod tests {
             h.query_by_label("1 file downloaded and checked").is_some(),
             "the run ended and said so"
         );
-        for (used, frames, rect) in &log {
+        for (used, frames, _) in &log {
             assert_eq!(used, frames, "a frame needed a second pass: {log:?}");
-            let rect = rect.expect("the row was drawn on every frame");
+        }
+        // The status slot is there from the click to the end of the run and takes no space after it: the rows are
+        // where they were before the click (no gap is left under the header), and they hold still while it runs.
+        let rects: Vec<egui::Rect> = log
+            .iter()
+            .map(|(_, _, r)| r.expect("the row was drawn on every frame"))
+            .collect();
+        let at_end = rects.last().expect("frames were drawn");
+        assert!(
+            (at_end.top() - before.top()).abs() < 0.5,
+            "a gap was left after the run: the rows are at {at_end:?}, they were at {before:?}"
+        );
+        for r in &rects[1..6] {
             assert!(
-                (rect.top() - before.top()).abs() < 0.5,
-                "the rows moved from {before:?} to {rect:?} (from the click to the end of the run): {log:?}"
+                (r.top() - rects[1].top()).abs() < 0.5,
+                "the rows moved while the run went: {log:?}"
             );
         }
     }
@@ -6139,6 +6224,72 @@ mod tests {
         h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
         settle(&mut h);
         assert_eq!(looks(&exec), 2, "the button looks again");
+    }
+
+    #[test]
+    fn a_collection_with_by_hand_entries_still_shows_its_chips_rows_and_action_bar() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_HAND_TITLE).is_some(),
+            "the by-hand section"
+        );
+        assert!(
+            h.query_all_by_label_contains("All ").next().is_some(),
+            "the filter chips are shown"
+        );
+        assert!(
+            h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some(),
+            "the rows of the groups are shown"
+        );
+        assert!(
+            h.query_all_by_label_contains("Download").next().is_some(),
+            "the action bar is shown"
+        );
+        // The chips and the rows come first; the by-hand section, which can be long, is under them.
+        let hand = h.get_by_label(ML_HAND_TITLE).rect();
+        let chips = h.get_by_label_contains("All ").rect();
+        let alpha = h.get_by_label("Alpha").rect();
+        assert!(
+            chips.top() < hand.top(),
+            "chips {chips:?} under by-hand {hand:?}"
+        );
+        assert!(
+            alpha.top() < hand.top(),
+            "rows {alpha:?} under by-hand {hand:?}"
+        );
+    }
+
+    #[test]
+    fn a_by_hand_row_keeps_its_status_and_buttons_on_one_centre_line_with_numbered_steps() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
+        open_tiny(&mut h);
+        settle(&mut h);
+        let status = h.get_by_label(ML_HAND_WAITING).rect();
+        let mark = h.get_by_label(ML_MARK_DONE).rect();
+        assert!(
+            (status.center().y - mark.center().y).abs() <= 1.0,
+            "status {status:?} and button {mark:?} are not on one centre line"
+        );
+        assert!(
+            h.query_by_label_contains("1. ").is_some(),
+            "the steps are a numbered list"
+        );
     }
 
     #[test]
@@ -7700,6 +7851,9 @@ mod tests {
             on_line(
                 r#"{"stream":"modlist-fill","seq":2,"event":"failed","file":"alpha.7z","why":"curl exit 28: operation timed out"}"#,
             );
+            on_line(
+                r#"{"stream":"modlist-fill","seq":3,"event":"unresolved","mod":"Beta","why":"Nexus has no such mod","page":"https://x"}"#,
+            );
             self.gate.wait();
             Ok(ok("{}"))
         }
@@ -7734,7 +7888,16 @@ mod tests {
                 .next()
                 .is_some()
         });
-        h.get_by_label(ML_SHOW_LOG).click();
+        assert!(
+            h.query_all_by_label_contains("Nexus has no such mod")
+                .next()
+                .is_some(),
+            "a mod the run could not choose a file for says why on its row"
+        );
+        h.get_all_by_label(ML_SHOW_LOG)
+            .next()
+            .expect("the first row's button")
+            .click();
         h.run_steps(3);
         assert!(
             h.query_all_by_label_contains("operation timed out")
@@ -7742,10 +7905,135 @@ mod tests {
                 .is_some(),
             "the raw words are in the log"
         );
-        h.get_by_label(ML_COPY_REASON).click();
+        h.get_all_by_label(ML_COPY_REASON)
+            .next()
+            .expect("the first row's button")
+            .click();
         until(&mut h, "the copy", |h| {
             h.query_by_label(ML_REASON_COPIED).is_some()
         });
+        gate.release();
+        settle(&mut h);
+    }
+
+    #[test]
+    fn a_plugin_whose_header_master_is_missing_waits_and_enable_skips_it() {
+        let mut state = fixture_state(&["alpha-fix", "beta-patch"], &[]);
+        state.enabled = vec![
+            ("Alpha Fix".to_owned(), false),
+            ("Beta Patch".to_owned(), false),
+        ];
+        let total = fixture_doc().mods.len();
+        let mut page = ModLists::with(state);
+        page.masters = vec![
+            model::ModPlugins {
+                name: "Alpha Fix".to_owned(),
+                plugins: vec![("Alpha.esp".to_owned(), vec!["FalloutNV.esm".to_owned()])],
+            },
+            model::ModPlugins {
+                name: "Beta Patch".to_owned(),
+                plugins: vec![(
+                    "Beta.esp".to_owned(),
+                    vec!["FalloutNV.esm".to_owned(), "TTW Reputations.esm".to_owned()],
+                )],
+            },
+        ];
+        page.rebuild();
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let h = harness_of(page_of("masters", page), &exec);
+        assert!(
+            h.query_by_label(
+                &ML_ENABLE_SOME
+                    .replace("{n}", "1")
+                    .replace("{total}", &total.to_string())
+            )
+            .is_some(),
+            "Enable counts only the plugin whose masters are there"
+        );
+        assert!(
+            h.query_all_by_label_contains("Waiting for TTW Reputations.esm")
+                .next()
+                .is_some(),
+            "the row says what it waits for"
+        );
+    }
+
+    /// A download that verifies both files of the list, one after the other, and then holds.
+    struct Verifying {
+        canned: Arc<Canned>,
+        gate: Arc<Gate>,
+    }
+
+    impl Exec for Verifying {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.canned.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            _: &CancelHandle,
+        ) -> Result<Output, String> {
+            let verb = args.get(1).map(String::as_str);
+            if args.iter().any(|a| a == "--dry-run") || verb != Some("fill") {
+                return self.run_streaming(args, on_line);
+            }
+            for line in [
+                r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#,
+                r#"{"stream":"modlist-fill","seq":2,"event":"verified","file":"alpha.7z"}"#,
+                r#"{"stream":"modlist-fill","seq":3,"event":"progress","phase":"finished","file":"alpha.7z","mod":"Alpha","index":1,"finished":1,"of":2}"#,
+                r#"{"stream":"modlist-fill","seq":4,"event":"tally","done":1,"skipped":0,"failed":0,"by_hand":0,"total":2}"#,
+                r#"{"stream":"modlist-fill","seq":5,"event":"verified","file":"beta.7z"}"#,
+                r#"{"stream":"modlist-fill","seq":6,"event":"progress","phase":"finished","file":"beta.7z","mod":"Beta","index":2,"finished":2,"of":2}"#,
+                r#"{"stream":"modlist-fill","seq":7,"event":"tally","done":2,"skipped":0,"failed":0,"by_hand":0,"total":2}"#,
+            ] {
+                on_line(line);
+            }
+            self.gate.wait();
+            Ok(ok("{}"))
+        }
+    }
+
+    #[test]
+    fn a_fill_that_verifies_two_files_moves_the_downloaded_count_by_two_while_it_runs() {
+        let gate = Arc::new(Gate::default());
+        let exec = Verifying {
+            canned: Arc::new(Canned::new(ok("{}"))),
+            gate: gate.clone(),
+        };
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_PREMIUM));
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_nexus(no_key_deps())
+            .scripted(&["mods-list"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label("Ready 0").is_some());
+        assert!(h.query_by_label("To download 2").is_some());
+        h.get_by_label("Download 2 mods").click();
+        until(&mut h, "both files counted", |h| {
+            h.query_by_label("Ready 2").is_some()
+        });
+        assert!(
+            h.query_by_label("To download 0").is_some(),
+            "the To download chip fell by two while the run went"
+        );
+        assert!(
+            h.query_all_by_label_contains("Downloaded beta.7z · 2 of 2")
+                .next()
+                .is_some(),
+            "the status names the file and the count while the run is still going"
+        );
         gate.release();
         settle(&mut h);
     }

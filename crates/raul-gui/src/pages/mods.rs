@@ -3875,6 +3875,49 @@ mod tests {
     }
 
     #[test]
+    fn a_group_of_the_installed_page_folds_on_a_click_and_stays_folded_through_change_events() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        use raul_ui_service::bus::{Change, Topic};
+        let fixture = fixtures().into_iter().find(|f| f.name == "listed").unwrap();
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)).scripted(&[]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label("Sample Bug Fixes").is_some());
+        h.get_by_label("Fixes").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Sample Bug Fixes").is_none(),
+            "the click did not fold"
+        );
+        for _ in 0..3 {
+            h.state_mut()
+                .jobs_mut()
+                .bus()
+                .publish(Change::new(Topic::Mods, None));
+            h.run_steps(4);
+            assert!(
+                h.query_by_label("Sample Bug Fixes").is_none(),
+                "a change event unfolded the group"
+            );
+        }
+        h.get_by_label("Fixes").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Sample Bug Fixes").is_some(),
+            "the click did not unfold"
+        );
+    }
+
+    #[test]
     fn the_installed_page_shows_the_untested_banner_until_not_now_hides_it() {
         use egui_kittest::Harness;
         use egui_kittest::kittest::Queryable;
