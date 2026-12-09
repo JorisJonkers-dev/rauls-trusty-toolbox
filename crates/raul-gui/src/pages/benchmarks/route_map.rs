@@ -113,15 +113,15 @@ pub fn draw_route(
     points: &[[f64; 2]],
 ) -> Vec<egui::Pos2> {
     let grid = egui::Stroke::new(1.0, t.line.color().gamma_multiply(0.35));
-    for g in 1..4 {
-        let x = map.left() + map.width() * g as f32 / 4.0;
+    for g in 1..4_u8 {
+        let x = map.left() + map.width() * f32::from(g) / 4.0;
         painter.line_segment(
             [egui::pos2(x, map.top()), egui::pos2(x, map.bottom())],
             grid,
         );
     }
-    for g in 1..3 {
-        let y = map.top() + map.height() * g as f32 / 3.0;
+    for g in 1..3_u8 {
+        let y = map.top() + map.height() * f32::from(g) / 3.0;
         painter.line_segment(
             [egui::pos2(map.left(), y), egui::pos2(map.right(), y)],
             grid,

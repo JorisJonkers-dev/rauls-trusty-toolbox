@@ -303,6 +303,47 @@ pub fn bytes_words(b: u64) -> String {
     }
 }
 
+/// The `progress` line of a fill: the file being fetched or finished, as one progress event.
+fn fill_progress(id: JobId, seq: u64, v: &serde_json::Value) -> JobEvent {
+    let text_of = |key: &str| {
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64);
+    let file = text_of("file").unwrap_or_default();
+    let fetching = text_of("phase").as_deref() == Some("fetching");
+    let verb = if fetching {
+        "Downloading"
+    } else {
+        "Downloaded"
+    };
+    let n = if fetching {
+        number("index")
+    } else {
+        number("finished")
+    }
+    .unwrap_or(0);
+    let size = number("size")
+        .filter(|b| *b > 0)
+        .map_or_else(String::new, |b| format!(" · {}", bytes_words(b)));
+    JobEvent::Progress {
+        id,
+        seq,
+        phase: format!("{verb} {file} · {n} of {}{size}", number("of").unwrap_or(0)),
+        done: number("finished").unwrap_or(0),
+        total: number("of").filter(|n| *n > 0),
+        message: Some(match (text_of("phase").as_deref(), text_of("mod")) {
+            (Some("fetching"), _) => format!("Fetching {file}"),
+            (_, Some(who)) if !who.is_empty() => {
+                format!("{}{who}", crate::job::LANDED_PREFIX)
+            }
+            _ => format!("Done with {file}"),
+        }),
+        minutes_left: None,
+    }
+}
+
 /// One line of `raul modlist fill --json` as a job event: a `progress` line moves the count of files, the others
 /// are log lines. The `done` line is no event of its own: the job ends with the command's exit code.
 pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
@@ -366,37 +407,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
             text_of("mod").unwrap_or_default(),
             text_of("why").unwrap_or_default()
         )),
-        "progress" => JobEvent::Progress {
-            id,
-            seq,
-            phase: {
-                let verb = if text_of("phase").as_deref() == Some("fetching") {
-                    "Downloading"
-                } else {
-                    "Downloaded"
-                };
-                let n = if verb == "Downloading" {
-                    number("index")
-                } else {
-                    number("finished")
-                }
-                .unwrap_or(0);
-                let size = number("size")
-                    .filter(|b| *b > 0)
-                    .map_or_else(String::new, |b| format!(" · {}", bytes_words(b)));
-                format!("{verb} {file} · {n} of {}{size}", number("of").unwrap_or(0))
-            },
-            done: number("finished").unwrap_or(0),
-            total: number("of").filter(|n| *n > 0),
-            message: Some(match (text_of("phase").as_deref(), text_of("mod")) {
-                (Some("fetching"), _) => format!("Fetching {file}"),
-                (_, Some(who)) if !who.is_empty() => {
-                    format!("{}{who}", crate::job::LANDED_PREFIX)
-                }
-                _ => format!("Done with {file}"),
-            }),
-            minutes_left: None,
-        },
+        "progress" => fill_progress(id, seq, &v),
         "verified" => log(format!("verified: {file}")),
         "retry" => log(format!(
             "retry {}: {file}: {}",
