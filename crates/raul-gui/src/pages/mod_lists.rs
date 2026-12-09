@@ -753,7 +753,16 @@ pub struct ModLists {
     order: Order,
     /// The download of missing files: running, or cancelled.
     download: Fetch,
+    /// The change events the open list follows (ADR-0032): Mods, Plugins and archives changed elsewhere.
+    live: crate::live::Live,
 }
+
+/// What the Collections tab counts: the Mods of the Profile and the archives in the store.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Mods,
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Archives,
+];
 
 impl ModLists {
     /// The page in `state`, as a fixture shows it; it reads nothing by itself.
@@ -880,6 +889,7 @@ impl ModLists {
     /// The tab is shown again after another page: the Profile may have changed there, so what was read of it is read
     /// again.
     fn revisit(&mut self, cx: &mut PageCx<'_>) {
+        self.live.catch_up(cx.jobs.bus());
         if self.state.open.is_some() {
             self.reload(cx);
         } else if let Some(instance) = cx.shell.instance.clone() {
@@ -908,6 +918,29 @@ impl ModLists {
             .any(|j| self.pending.has(j));
         if !reading || self.rows.is_empty() {
             self.rebuild();
+        }
+    }
+
+    /// Reads the open list's counts again when Mods or archives changed elsewhere (ADR-0032); the rows stay as they
+    /// are until every answer is in ([`ModLists::rebuild_after_reads`]). Not while a read or a run of its own is on
+    /// its way: those read again when they end.
+    fn follow_changes(&mut self, cx: &mut PageCx<'_>) {
+        if self.fixed {
+            return;
+        }
+        let ready = !self.holds_profile()
+            && [
+                Job::Plan,
+                Job::Preview,
+                Job::Mods,
+                Job::Enabled,
+                Job::Download,
+                Job::Watch,
+            ]
+            .into_iter()
+            .all(|j| !self.pending.has(j));
+        if self.live.poll(cx, LIVE, ready).is_some() {
+            self.revisit(cx);
         }
     }
 
@@ -1562,6 +1595,7 @@ impl ModLists {
             self.revisit(cx);
         }
         self.take_answers(cx);
+        self.follow_changes(cx);
         if cx.dialogs.take_answer(INSTALL_DIALOG) == Some(Answer::Confirmed) && self.asked {
             self.start_install(cx);
         }
