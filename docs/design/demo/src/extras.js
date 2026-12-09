@@ -36,7 +36,8 @@ function copyDetails(a) {
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-
+/* error cards: Copy details, and Open log (the failure log of the configuration folder) */
+const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a }) + btn('Open log', { k: 'ghost', icon: 'term', act: 'openLog', arg: '' });
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
