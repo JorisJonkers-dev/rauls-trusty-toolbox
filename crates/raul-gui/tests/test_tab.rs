@@ -23,9 +23,9 @@ use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY, CHART_EMPTY_NOW,
     CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, CHART_LEGEND_SETTINGS,
-    CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME, NO_BENCHMARK,
-    ROUTES_WALKED, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TILE_FIRST,
-    WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    CLOSE_SETTINGS, COULD_NOT_BENCH, DETAILS, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME,
+    NO_BENCHMARK, ROUTES_WALKED, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH,
+    TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -994,6 +994,13 @@ fn the_routes_a_run_walked_are_drawn_under_its_result_and_kept_with_it() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, Bench::Routes);
     run_benchmark(&mut h);
+    until(&mut h, "the result", |h| {
+        h.query_by_label_contains("Average: 70").is_some()
+    });
+    // The routes are a detail: nothing of them shows until the Details are opened.
+    assert!(h.query_by_label(ROUTES_WALKED).is_none());
+    assert!(h.query_by_label("Freeside: route of 3 points").is_none());
+    h.get_by_label(DETAILS).click();
     until(&mut h, "the maps", |h| {
         h.query_by_label(ROUTES_WALKED).is_some()
     });

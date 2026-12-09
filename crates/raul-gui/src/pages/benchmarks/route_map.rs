@@ -92,6 +92,84 @@ pub fn maps(ui: &mut egui::Ui, t: &Tokens, routes: &[BenchRoute]) {
     });
 }
 
+/// The colour a route's map is drawn on: the page's own background, which every theme keeps apart from the tile.
+pub fn plot_background(t: &Tokens) -> egui::Color32 {
+    t.bg.color()
+}
+
+/// The stroke of the route's line: the accent, 2.5 points wide, which stands out from [`plot_background`] by at least
+/// 3:1 in every theme.
+pub fn route_stroke(t: &Tokens) -> egui::Stroke {
+    egui::Stroke::new(2.5, t.accent.color())
+}
+
+/// Draws one route into `map`: faint grid lines, the line through every point in order, a ring numbered 1 at the start,
+/// a dot numbered n at the end and a small numbered point at each of the points between. Returns the points of the line
+/// as drawn.
+pub fn draw_route(
+    painter: &egui::Painter,
+    t: &Tokens,
+    map: egui::Rect,
+    points: &[[f64; 2]],
+) -> Vec<egui::Pos2> {
+    let grid = egui::Stroke::new(1.0, t.line.color().gamma_multiply(0.35));
+    for g in 1..4 {
+        let x = map.left() + map.width() * g as f32 / 4.0;
+        painter.line_segment(
+            [egui::pos2(x, map.top()), egui::pos2(x, map.bottom())],
+            grid,
+        );
+    }
+    for g in 1..3 {
+        let y = map.top() + map.height() * g as f32 / 3.0;
+        painter.line_segment(
+            [egui::pos2(map.left(), y), egui::pos2(map.right(), y)],
+            grid,
+        );
+    }
+    let line = project(points, map.shrink(MAP_PAD));
+    painter.add(egui::Shape::line(line.clone(), route_stroke(t)));
+    let font = egui::FontId::proportional(9.0);
+    let last = line.len().saturating_sub(1);
+    for (i, at) in line.iter().enumerate() {
+        let number = (i + 1).to_string();
+        if i == 0 {
+            painter.circle(
+                *at,
+                5.0,
+                t.raise2.color(),
+                egui::Stroke::new(2.0, t.accent.color()),
+            );
+            painter.text(
+                *at,
+                egui::Align2::CENTER_CENTER,
+                number,
+                font.clone(),
+                t.text.color(),
+            );
+        } else if i == last {
+            painter.circle_filled(*at, 5.0, t.accent.color());
+            painter.text(
+                *at,
+                egui::Align2::CENTER_CENTER,
+                number,
+                font.clone(),
+                t.on_accent.color(),
+            );
+        } else {
+            painter.circle_filled(*at, 2.6, t.accent.color());
+            painter.text(
+                *at - egui::vec2(0.0, 8.0),
+                egui::Align2::CENTER_CENTER,
+                number,
+                font.clone(),
+                t.muted.color(),
+            );
+        }
+    }
+    line
+}
+
 /// One place's tile: the map, or the reason it has none, and the place's name under it.
 fn tile(ui: &mut egui::Ui, t: &Tokens, width: f32, route: &BenchRoute) {
     let place = place_name(&route.place);
@@ -115,22 +193,15 @@ fn tile(ui: &mut egui::Ui, t: &Tokens, width: f32, route: &BenchRoute) {
         rect.min + egui::vec2(GAP, GAP),
         egui::vec2(width - 2.0 * GAP, map_height),
     );
-    painter.rect_filled(map, widgets::sizes::ROW_RADIUS / 2, t.bg.color());
+    painter.rect_filled(map, widgets::sizes::ROW_RADIUS / 2, plot_background(t));
+    painter.rect_stroke(
+        map,
+        widgets::sizes::ROW_RADIUS / 2,
+        egui::Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
+    );
     let label = if walked {
-        let line = project(&route.points, map.shrink(MAP_PAD));
-        painter.add(egui::Shape::line(
-            line.clone(),
-            egui::Stroke::new(2.5, t.accent.color()),
-        ));
-        if let (Some(start), Some(end)) = (line.first(), line.last()) {
-            painter.circle(
-                *start,
-                4.0,
-                t.raise2.color(),
-                egui::Stroke::new(2.0, t.accent.color()),
-            );
-            painter.circle_filled(*end, 4.0, t.accent.color());
-        }
+        draw_route(&painter, t, map, &route.points);
         ROUTE_LABEL
             .replace("{place}", &place)
             .replace("{units}", &thousands(length(&route.points)))
@@ -248,5 +319,46 @@ mod tests {
         assert_eq!(thousands(2859.4), "2,859");
         assert_eq!(thousands(999.0), "999");
         assert_eq!(thousands(1_234_567.0), "1,234,567");
+    }
+
+    #[test]
+    fn the_route_line_stands_out_from_its_map_in_every_theme() {
+        for t in [crate::theme::DARK, crate::theme::HIGH_CONTRAST] {
+            let ratio = t.accent.contrast(t.bg);
+            assert!(ratio >= 3.0, "the line is {ratio:.2}:1 on the plot");
+            let stroke = route_stroke(&t);
+            assert_eq!(stroke.color, t.accent.color());
+            assert_eq!(plot_background(&t), t.bg.color());
+            assert!(stroke.width >= 2.0 && stroke.width <= 3.0);
+        }
+    }
+
+    #[test]
+    fn a_route_is_one_connected_line_through_all_its_points_in_order() {
+        let ctx = egui::Context::default();
+        let t = crate::theme::DARK;
+        let points: Vec<[f64; 2]> = routes()[1].points.clone();
+        let map = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(168.0, 96.0));
+        let mut drawn = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            drawn = draw_route(ui.painter(), &t, map, &points);
+        });
+        out.textures_delta.clear();
+        assert_eq!(drawn.len(), points.len());
+        assert_eq!(drawn, project(&points, map.shrink(MAP_PAD)));
+        let lines: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Path(p)
+                    if p.stroke.color == egui::epaint::ColorMode::Solid(t.accent.color()) =>
+                {
+                    Some(p.points.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lines.len(), 1, "one line a route");
+        assert_eq!(lines[0], drawn, "the line connects every point in order");
     }
 }
