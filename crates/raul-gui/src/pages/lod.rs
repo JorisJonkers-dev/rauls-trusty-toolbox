@@ -1288,7 +1288,9 @@ impl Lod {
         if s.blocks().iter().any(|b| b.status == BlockStatus::Failed) {
             return FarState::Unfinished;
         }
-        if s.not_current() == 0 {
+        // A LOD built before this session has no block of this session's to show: the mod list's own check speaks for
+        // it, the same one the builder agrees with, instead of the blocks that were not generated here.
+        if s.not_current() == 0 || (s.outcome.is_none() && self.existing.is_some()) {
             return match self
                 .existing
                 .as_ref()
@@ -3519,6 +3521,19 @@ mod tests {
             details.top() - estimate.bottom() < 150.0,
             "the row takes one line"
         );
+    }
+
+    #[test]
+    fn a_lod_built_before_this_session_is_as_current_as_the_mod_list_says() {
+        // Nothing was built in this window, so every block is "not generated here": the check of the mod list decides.
+        for (state, far) in [
+            ("current", FarState::Done),
+            ("may", FarState::MayBeStale),
+            ("must", FarState::Stale),
+        ] {
+            let page = with_mod(planned(&["NorthRidge"]), 512, Some((state, "why")));
+            assert_eq!(page.far_state(), far, "{state}");
+        }
     }
 
     #[test]
