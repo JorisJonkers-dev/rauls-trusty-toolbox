@@ -22,7 +22,7 @@ use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
     CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK,
-    RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    ROUTES_WALKED, RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -136,7 +136,15 @@ enum Bench {
     Live(Arc<AtomicBool>, f64),
     /// Ends at once with one place measured at a frame cap and one that was not.
     Capped,
+    /// Ends at once with the routes of a canned routes file: one place walked, one without a path.
+    Routes,
 }
+
+/// The routes file as the engine writes it beside the summary: synthetic points.
+const ROUTES: &str = r#"{"schema":"nv-rs-scene-routes/1","routes":[
+{"place":"freeside","world":"FreesideWorld","baked":true,"plugin_hash":"h","length":1000.0,"points":[[0.0,0.0,0.0],[600.0,0.0,0.0],[600.0,800.0,0.0]]},
+{"place":"big-mt","no_path":"the game's pathing found no path"}
+]}"#;
 
 impl BenchRunner for Bench {
     fn bench_with_progress(
@@ -170,9 +178,21 @@ impl BenchRunner for Bench {
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = match self {
             Bench::Fps(list) => list.lock().unwrap().remove(0),
+            Bench::Routes => {
+                return Ok(BenchEnd::Done(BenchSummary {
+                    routes: raul_cli::scene::parse_routes(ROUTES).unwrap(),
+                    name: "route-1".into(),
+                    avg_fps: 70.0,
+                    low1_fps: 50.0,
+                    frame_ms: 14.3,
+                    p99_ms: 20.0,
+                    places: Vec::new(),
+                }));
+            }
             Bench::Refuse(why) => return Err((*why).to_owned()),
             Bench::Capped => {
                 return Ok(BenchEnd::Done(BenchSummary {
+                    routes: Vec::new(),
                     name: "quick-1".into(),
                     avg_fps: 90.0,
                     low1_fps: 50.0,
@@ -211,6 +231,7 @@ impl BenchRunner for Bench {
             }
         };
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: avg,
             low1_fps: avg * 0.6,
@@ -804,6 +825,26 @@ fn a_place_measured_at_a_frame_cap_is_named_under_the_result() {
         h.query_by_label_contains("measured at a frame cap: cutscene")
             .is_some()
     });
+}
+
+/// The route each place walked is a small map under the result, named for its place; a place without a path says so.
+#[test]
+fn the_routes_a_run_walked_are_drawn_under_its_result_and_kept_with_it() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, Bench::Routes);
+    run_benchmark(&mut h);
+    until(&mut h, "the maps", |h| {
+        h.query_by_label(ROUTES_WALKED).is_some()
+    });
+    let walked = h.get_by_label("Freeside: route of 3 points").rect();
+    let skipped = h.get_by_label("Big MT: no path, skipped").rect();
+    h.get_by_label("Freeside · 1,400 units");
+    assert!((walked.min.y - skipped.min.y).abs() < 1.0, "one row");
+    assert!(walked.max.x <= skipped.min.x + 0.5);
+    // The maps sit under the numbers and above the history (one run: the line that asks for a second).
+    let average = h.get_by_label_contains("Average: 70").rect();
+    let history = h.get_by_label(CHART_EMPTY).rect();
+    assert!(average.max.y <= walked.min.y && walked.max.y <= history.min.y);
 }
 
 #[test]

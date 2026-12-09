@@ -233,6 +233,30 @@ function modDetail(p, m) {
 /* Side by side: the places of this profile, and what A and B show (a profile and one of its versions; the current version against the one before it until chosen) */
 const picPlaces = p => { const all = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)); if (U.picWorld === 'cw' && !ttwActive(p)) U.picWorld = 'nv'; const q = (U.picQ || '').trim().toLowerCase(); const w = x => x[2] === 'Capital Wasteland' ? 'cw' : 'nv'; return all.filter(x => q ? (x[1].toLowerCase().includes(q) || x[2].toLowerCase().includes(q)) : w(x) === U.picWorld); };
 const picPick = which => { const p = P(), vcur = p.versions.find(v => v.id === p.cur) || p.versions[p.versions.length - 1], vprev = p.versions.filter(v => v.t < vcur.t).sort((a, b) => b.t - a.t)[0] || vcur; const s = U['pic' + which], pr = s && prof(s.pid), v = pr && pr.versions.find(x => x.id === s.vid); return pr && v ? { pr, v } : { pr: p, v: which === 'A' ? vcur : vprev }; };
+/* The routes the benchmark walks, as the engine plans them with the game's own pathing (x, y in game units; mocked) */
+const BENCH_ROUTES = [
+  ['Goodsprings', [[-67857, 2332], [-68120, 2560], [-68470, 2900], [-68833, 3145], [-69380, 3260], [-69910, 3390], [-70390, 3462]]],
+  ['Hoover Dam', [[74097, 29318], [73560, 29540], [73020, 29720], [72570, 29870], [72080, 29600], [71590, 29260], [71115, 28963]]],
+  ['Freeside', [[2845, 425], [2410, 450], [1980, 470], [1592, 485], [1020, 780], [420, 1150], [-461, 1553]]],
+  ['The Strip', [[1004, 8722], [820, 8010], [600, 7240], [422, 6530], [1290, 6330], [2370, 6120], [3453, 5938]]],
+  ['Big MT', null, 'No path, skipped']
+];
+/* One small map per place: the route from above, north up, start hollow and end filled */
+function routeMaps() {
+  const W = 168, H = 96, pad = 10;
+  const tile = ([name, pts, why]) => {
+    if (!pts) return `<div class="rmap"><div class="rmv empty" role="img" aria-label="${esc(name)}: ${esc(why)}">${esc(why)}</div><div class="sl">${esc(name)}</div></div>`;
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), sw = Math.max(...xs) - x0 || 1, sh = Math.max(...ys) - y0 || 1;
+    const k = Math.min((W - 2 * pad) / sw, (H - 2 * pad) / sh), ox = (W - sw * k) / 2, oy = (H - sh * k) / 2;
+    const xy = q => [(ox + (q[0] - x0) * k).toFixed(1), (H - oy - (q[1] - y0) * k).toFixed(1)];
+    const line = pts.map(q => xy(q).join(',')).join(' '), a = xy(pts[0]), b = xy(pts[pts.length - 1]);
+    const len = Math.round(pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]), 0));
+    return `<div class="rmap"><svg class="rmv" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}: route of ${pts.length} points"><polyline points="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${a[0]}" cy="${a[1]}" r="4" fill="var(--raise2)" stroke="var(--acc)" stroke-width="2"/><circle cx="${b[0]}" cy="${b[1]}" r="4" fill="var(--acc)"/></svg><div class="sl">${esc(name)} · ${len.toLocaleString('en')} units</div></div>`;
+  };
+  return `<div class="sech" style="min-height:32px;padding-top:12px"><span class="muted">Routes walked</span></div><div class="rmaps">${BENCH_ROUTES.map(tile).join('')}</div>`;
+}
+
 /* The benchmark, stability and picture cards, one page each */
 function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
@@ -241,8 +265,8 @@ function testParts(p) {
   const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="empty">No benchmark for ${esc(p.name)} yet.</div>`;
   const bw = S.g.benchWin || 'min', BW = { head: 'No window: nothing to watch, and the benchmark starts fastest.', min: 'The game starts minimized and silent. Open its window to watch; it ignores keys and clicks until the benchmark ends.', full: 'The game fills the screen with a frame rate counter, silent. It ignores keys and clicks; close its window to cancel.' };
   const benchWin = jb ? '' : `<div class="rows" style="margin:0 0 12px"><div class="r" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">Game window</div><div class="sub">${BW[bw]}</div></div><span class="end">${seg([['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']], bw, 'benchWin', 'Benchmark game window')}</span></div></div>`;
-  const benchRun = jb ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Running the benchmark route</b><span class="muted">${['Goodsprings', 'Novac', 'The Strip', 'Doc Mitchell’s house'][Math.min(3, Math.floor(jb.p * 4))]} · ${Math.round(55 + Math.sin(jb.p * 20) * 9)} fps · ${Math.min(3, Math.floor(jb.p * 4))} of 4 places measured</span></div>${pbar(jb.p)}</div>` : '';
-  const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '', dis: noMod, title: noMod ? noModWhy : undefined }))}${benchWin}${benchRun || tiles}
+  const benchRun = jb ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Running the benchmark route</b><span class="muted">${BENCH_ROUTES[Math.min(4, Math.floor(jb.p * 5))][0]} · ${Math.round(55 + Math.sin(jb.p * 20) * 9)} fps · ${Math.min(4, Math.floor(jb.p * 5))} of 5 places measured</span></div>${pbar(jb.p)}</div>` : '';
+  const bench = `<div class="sec">${sech(`${ic('bolt', 16)} Benchmark`, jb ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'bench:' + p.id }) : btn('Run benchmark', { k: 'primary', cls: 'sm', icon: 'play', act: 'benchGo', arg: '', dis: noMod, title: noMod ? noModWhy : undefined }))}${benchWin}${benchRun || tiles}${!jb && last ? routeMaps() : ''}
     <div style="margin-top:12px">${benchChart(p)}</div><div class="bar" style="margin:8px 0 0">${tag('Average fps', 'acc')}${tag('1 % low, dashed')}${p.events.length ? tag('Changes to the setup', 'info', 'mods') : ''}${p.bench.some(b => b.ex) ? tag('Includes example runs') : ''}</div>
     </div>`;
   /* stability */

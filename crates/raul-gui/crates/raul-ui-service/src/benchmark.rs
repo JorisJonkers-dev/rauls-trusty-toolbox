@@ -9,7 +9,7 @@
 //! The run is behind [`BenchRunner`], so a test runs the job with a script and no game.
 
 use crate::direct::DirectJob;
-use raul_cli::scene::{BenchEnd, BenchLive, BenchSummary};
+use raul_cli::scene::{BenchEnd, BenchLive, BenchRoute, BenchSummary};
 use raul_core::context::Context;
 use raul_core::update::BenchWindow;
 use serde::{Deserialize, Serialize};
@@ -17,8 +17,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The suite the benchmark runs: the engine's heavy places (Goodsprings's street, the top of Hoover Dam, Freeside and
-/// the Strip inside, Big MT when Old World Blues is in the load order), with a short walk and a turn at each (nv-rs
-/// `docs/fork/scenes/bench-route.toml`).
+/// the Strip inside, Big MT when Old World Blues is in the load order), each walking a route planned with the game's own
+/// pathing (nv-rs `docs/fork/scenes/bench-route.toml`).
 pub const SUITE: &str = "route";
 
 /// What the benchmark is asked: which setup.
@@ -52,6 +52,10 @@ pub struct BenchmarkResult {
     /// numbers above and listed so the card can say so.
     #[serde(default)]
     pub capped: Vec<String>,
+    /// The route each place walked, from above, as the engine planned it with the game's own pathing: the card draws a
+    /// small map of each. Empty for a run of an engine that walks no routes, and for runs kept before there were any.
+    #[serde(default)]
+    pub routes: Vec<BenchRoute>,
 }
 
 impl BenchmarkResult {
@@ -70,6 +74,7 @@ impl BenchmarkResult {
                 .filter(|p| p.capped.is_some())
                 .map(|p| p.place.clone())
                 .collect(),
+            routes: summary.routes.clone(),
         }
     }
 }
@@ -233,6 +238,26 @@ pub fn parse_result(stdout: &str) -> Option<BenchmarkResult> {
 
 /// The line the run says first and with every count: the card shows its own words for it.
 pub const RUNNING: &str = "Running the benchmark";
+
+/// A place of the suite in words: the route suite's own names as people know them (`hoover-dam`: Hoover Dam), any other
+/// with its dashes as spaces and a capital first letter.
+pub fn place_name(place: &str) -> String {
+    let known = [
+        ("goodsprings", "Goodsprings"),
+        ("hoover-dam", "Hoover Dam"),
+        ("freeside", "Freeside"),
+        ("strip", "The Strip"),
+        ("big-mt", "Big MT"),
+    ];
+    if let Some((_, name)) = known.iter().find(|(id, _)| *id == place) {
+        return (*name).to_owned();
+    }
+    let mut name = place.replace(['-', '_'], " ");
+    if let Some(first) = name.get(..1) {
+        name = first.to_uppercase() + &name[1..];
+    }
+    name
+}
 
 /// The place and frame rate in words, as the run tells them: `Docs house · 62 fps`.
 pub fn live_message(live: &BenchLive) -> String {
@@ -434,6 +459,7 @@ mod tests {
         fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
             match self {
                 Script::Done => Ok(BenchEnd::Done(BenchSummary {
+                    routes: Vec::new(),
                     name: "quick-1".into(),
                     avg_fps: 74.0,
                     low1_fps: 47.0,
@@ -566,6 +592,7 @@ mod tests {
 
     fn result(avg: f64) -> BenchmarkResult {
         BenchmarkResult {
+            routes: Vec::new(),
             at_secs: 1,
             avg_fps: avg,
             low1_fps: 1.0,
@@ -675,6 +702,7 @@ mod tests {
             });
             progress(1, 3);
             Ok(BenchEnd::Done(BenchSummary {
+                routes: Vec::new(),
                 name: "quick-1".into(),
                 avg_fps: 90.0,
                 low1_fps: 50.0,
@@ -768,5 +796,36 @@ mod tests {
         );
         assert!(runner.bench(&|| false).is_err());
         assert!(now_secs() > 1_700_000_000);
+    }
+
+    #[test]
+    fn a_result_keeps_the_routes_of_its_summary_and_names_the_places_as_people_do() {
+        let route = raul_cli::scene::BenchRoute {
+            place: "hoover-dam".into(),
+            points: vec![[0.0, 0.0], [5.0, 5.0]],
+            no_path: None,
+        };
+        let summary = BenchSummary {
+            routes: vec![route.clone()],
+            name: "route-1".into(),
+            avg_fps: 60.0,
+            low1_fps: 40.0,
+            frame_ms: 16.7,
+            p99_ms: 30.0,
+            places: Vec::new(),
+        };
+        let r = BenchmarkResult::of(&summary, 7);
+        assert_eq!(r.routes, [route]);
+        // A run kept before there were routes reads as one without them.
+        let old: BenchmarkResult = serde_json::from_str(
+            r#"{"at_secs":1,"avg_fps":1.0,"low1_fps":1.0,"frame_ms":1.0,"p99_ms":1.0,"samples":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(old.routes, Vec::new());
+        assert_eq!(place_name("hoover-dam"), "Hoover Dam");
+        assert_eq!(place_name("big-mt"), "Big MT");
+        assert_eq!(place_name("strip"), "The Strip");
+        assert_eq!(place_name("docs-house"), "Docs house");
+        assert_eq!(place_name(""), "");
     }
 }

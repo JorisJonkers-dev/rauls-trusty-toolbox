@@ -5,9 +5,11 @@
 //! Run starts `raul bench game` as a job in this process ([`raul_ui_service::benchmark`]). Every run is kept per profile
 //! with the mod setup it measured, and the chart draws them over time; hovering a point says which profile and mods the
 //! run used. The page follows its run whichever page is open ([`Page::background`]), so a run that ends elsewhere is
-//! recorded then.
+//! recorded then. Under the last result, a small map of each place shows the route the run walked there, planned with
+//! the game's own pathing (`route_map`).
 
 mod chart;
+mod route_map;
 
 use super::mods_test::{
     CANCEL_RUN, Click, REASON_UNKNOWN, card_header, count, refused_reason, run_panel,
@@ -62,6 +64,11 @@ crate::texts!(TEXTS {
     CHART_LEGEND_AVERAGE = "Average fps";
     CHART_LEGEND_LOW = "1 % low, dashed";
     CHART_LEGEND_CHANGES = "Changes to the setup";
+    ROUTES_WALKED = "Routes walked";
+    ROUTE_LABEL = "{place} · {units} units";
+    ROUTE_NAME = "{place}: route of {n} points";
+    ROUTE_NO_PATH = "No path, skipped";
+    ROUTE_NO_PATH_NAME = "{place}: no path, skipped";
 });
 
 /// The Benchmarks page: the run, its last result and the history of the profile.
@@ -458,6 +465,7 @@ const FIXTURE_INSTANCE: &str = "/users/player/raul-storage/instance";
 /// One run of the fixtures: synthetic numbers, a frame time and a 1 % low that follow the average.
 fn result(at_secs: u64, avg: f64) -> BenchmarkResult {
     BenchmarkResult {
+        routes: Vec::new(),
         at_secs,
         avg_fps: avg,
         low1_fps: avg * 0.64,

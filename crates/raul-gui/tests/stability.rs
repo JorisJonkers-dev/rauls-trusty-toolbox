@@ -543,6 +543,7 @@ impl BenchRunner for Bench {
     fn bench(&self, _stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = self.fps.lock().unwrap().remove(0);
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: avg,
             low1_fps: avg * 0.6,
