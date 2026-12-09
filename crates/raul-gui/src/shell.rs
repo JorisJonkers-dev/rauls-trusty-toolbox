@@ -1988,7 +1988,8 @@ fn job_look(view: View) -> (Icon, &'static str) {
         View::Page(PageId::Benchmarks) => (Icon::Bolt, "Show benchmark"),
         View::Page(PageId::SideBySide) => (Icon::Camera, "Show pictures"),
         View::Page(PageId::Lod) => (Icon::Lod, "Show LOD"),
-        _ => (Icon::Dl, "Show downloads"),
+        View::Page(PageId::Collections) => (Icon::Box, "Show collection"),
+        _ => (Icon::Dl, "Show install"),
     }
 }
 
@@ -2866,6 +2867,58 @@ mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
     use widgets::Tone;
+
+    /// Every kind of long job, with the page that runs it and what its snackbar's button says.
+    const JOB_KINDS: [(View, &str); 6] = [
+        (View::Page(PageId::Stability), "Show test"),
+        (View::Page(PageId::Benchmarks), "Show benchmark"),
+        (View::Page(PageId::SideBySide), "Show pictures"),
+        (View::Page(PageId::Lod), "Show LOD"),
+        (View::Page(PageId::Collections), "Show collection"),
+        (View::Flow(Flow::Ttw), "Show install"),
+    ];
+
+    #[test]
+    fn every_kind_of_job_has_its_own_icon_and_a_one_row_snackbar_with_show_and_no_cancel() {
+        let icons: HashSet<_> = JOB_KINDS.iter().map(|(v, _)| job_look(*v).0).collect();
+        assert_eq!(icons.len(), JOB_KINDS.len(), "each kind has its own icon");
+        for (view, show) in JOB_KINDS {
+            let job = Running {
+                label: "A long job",
+                view,
+                fraction: Some(0.25),
+                phase: String::new(),
+            };
+            let mut go = None;
+            let mut h = egui_kittest::Harness::builder()
+                .with_size([900.0, 300.0])
+                .build_ui(|ui| {
+                    crate::set_up(ui.ctx());
+                    let t = theme::display(ui.ctx()).tokens();
+                    ui.set_width(460.0);
+                    job_snackbar(ui, &t, 460.0, &job, &mut go);
+                });
+            h.run_steps(3);
+            assert_eq!(job_look(view).1, show);
+            let button = h.get_by_label(show).rect();
+            let words = h.get_by_label("A long job · 25 %").rect();
+            assert!(h.query_by_label("Cancel").is_none(), "{show}: no Cancel");
+            assert!(
+                button.height() < 40.0 && words.height() < 32.0,
+                "{show}: one row"
+            );
+            // The icon column: the words start after the 28 point indicator and its gap.
+            assert!(words.left() >= 38.0, "{show}: {words:?}");
+            assert!(
+                button.right() <= 460.0 && words.right() <= button.left(),
+                "{show}"
+            );
+            h.get_by_label(show).click();
+            h.run_steps(2);
+            drop(h);
+            assert_eq!(go, Some(view), "{show}: it goes to the job's page");
+        }
+    }
 
     #[test]
     fn a_fixture_keeps_its_untested_setup_and_its_active_profile() {
