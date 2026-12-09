@@ -16,13 +16,15 @@ use std::time::Duration;
 /// How often the report is read and a stop is looked for.
 const TICK: Duration = Duration::from_millis(200);
 
-/// One of the two sweeps.
+/// One of the sweeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SweepList {
     /// The Mojave places.
     Mojave,
     /// The Capital Wasteland places, which Tale of Two Wastelands adds.
     CapitalWasteland,
+    /// The Rapid test: ten places of the Mojave list most likely to crash a modded game.
+    Rapid,
 }
 
 impl SweepList {
@@ -32,6 +34,7 @@ impl SweepList {
         match self {
             SweepList::Mojave => "sweep-mojave",
             SweepList::CapitalWasteland => "sweep-capital",
+            SweepList::Rapid => "sweep-rapid",
         }
     }
 

@@ -205,6 +205,11 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .stile{background:var(--raise2);border-radius:12px;padding:10px 14px}
 .stile .sv{font-size:1.45rem;font-weight:750;margin:2px 0}
 .stile .sl{color:var(--muted);font-size:.86rem}
+.rmaps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.rmap{background:var(--raise2);border-radius:12px;padding:8px 10px}
+.rmap .rmv{display:block;width:100%;aspect-ratio:168/96;border-radius:8px;background:var(--bg)}
+.rmap .rmv.empty{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.86rem}
+.rmap .sl{color:var(--muted);font-size:.86rem;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chart{width:100%;height:auto;display:block}
 .chart text{fill:var(--muted);font-size:11px;font-family:var(--font)}
 .logbox{background:var(--sunk);border-radius:12px;padding:6px 4px;max-height:260px;overflow:auto}

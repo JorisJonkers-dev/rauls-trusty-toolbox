@@ -45,7 +45,8 @@ pub fn window_env(window: BenchWindow) -> Vec<(String, String)> {
 /// main menu and no movie, which run at a locked 60 fps and measure nothing), keeps the people and creatures with their AI
 /// running (a large part of the cost of a busy place: they are processed as well as drawn, while the hour, the weather
 /// and the interface stay frozen), walks the same short look at every place in every pass (a full turn, a few steps
-/// out and back), plays no sound, and the window is as [`window_env`] says. `live`, when given, is the file the engine
+/// out and back; a place with a route walks the route instead, and the engine writes the routes beside the summary),
+/// plays no sound, and the window is as [`window_env`] says. `live`, when given, is the file the engine
 /// keeps the current place and frame rate in. An engine that does not know a setting ignores it.
 pub fn bench_env(window: BenchWindow, live: Option<&Path>) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = [
@@ -116,6 +117,75 @@ pub struct BenchSummary {
     pub p99_ms: f64,
     /// The frame rate of each place, in the order the suite loads them.
     pub places: Vec<BenchPlace>,
+    /// The route each place walked, as the engine planned it with the game's own pathing (`routes.json` beside the
+    /// summary); empty for an engine that walks no routes.
+    #[serde(default)]
+    pub routes: Vec<BenchRoute>,
+}
+
+/// The most points a route keeps: enough for a small map, few enough to keep with every run.
+pub const ROUTE_POINTS: usize = 64;
+
+/// The route one place walked, seen from above: the points in game units (x east, y north), or why the place had none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BenchRoute {
+    /// The place's name.
+    pub place: String,
+    /// The points walked, east and north, at most [`ROUTE_POINTS`] of them, the first and the last always kept.
+    #[serde(default)]
+    pub points: Vec<[f64; 2]>,
+    /// Why the game's pathing found no route, when it did not: the place was skipped.
+    #[serde(default)]
+    pub no_path: Option<String>,
+}
+
+/// Reads the engine's routes file (`nv-rs-scene-routes/1`: one entry a place, with its points or `no_path`).
+///
+/// # Errors
+/// What is wrong with the text: not JSON, or not a routes file.
+pub fn parse_routes(text: &str) -> Result<Vec<BenchRoute>, String> {
+    let doc: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("not a routes file: {e}"))?;
+    if doc.get("schema").and_then(serde_json::Value::as_str) != Some("nv-rs-scene-routes/1") {
+        return Err("not a routes file: no schema nv-rs-scene-routes/1".to_owned());
+    }
+    let rows = doc
+        .get("routes")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("not a routes file: no routes")?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let place = row.get("place")?.as_str()?.to_owned();
+            if let Some(why) = row.get("no_path").and_then(serde_json::Value::as_str) {
+                return Some(BenchRoute {
+                    place,
+                    points: Vec::new(),
+                    no_path: Some(why.to_owned()),
+                });
+            }
+            let points: Vec<[f64; 2]> = row
+                .get("points")?
+                .as_array()?
+                .iter()
+                .filter_map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
+                .collect();
+            Some(BenchRoute {
+                place,
+                points: thin(&points, ROUTE_POINTS),
+                no_path: None,
+            })
+        })
+        .collect())
+}
+
+/// At most `most` of `points`, evenly spread, the first and the last kept.
+fn thin(points: &[[f64; 2]], most: usize) -> Vec<[f64; 2]> {
+    if points.len() <= most || most < 2 {
+        return points.to_vec();
+    }
+    let last = points.len() - 1;
+    (0..most).map(|i| points[i * last / (most - 1)]).collect()
 }
 
 /// Reads the engine's `summary.json`.
@@ -162,6 +232,7 @@ pub fn parse_summary(text: &str) -> Result<BenchSummary, String> {
         frame_ms: num("avg_ms")?,
         p99_ms: num("p99_ms")?,
         places,
+        routes: Vec::new(),
     })
 }
 
@@ -384,10 +455,16 @@ pub fn bench_built_in_live(
     summary_of(&result.summary).map(BenchEnd::Done)
 }
 
-/// The summary a run wrote.
+/// The summary a run wrote, with the routes the engine wrote beside it (`routes.json`). The routes only draw a map, so a
+/// run without them, or with a file that cannot be read, keeps its numbers and has no map.
 fn summary_of(file: &PathBuf) -> Result<BenchSummary, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    parse_summary(&text)
+    let mut summary = parse_summary(&text)?;
+    summary.routes = std::fs::read_to_string(file.with_file_name("routes.json"))
+        .ok()
+        .and_then(|t| parse_routes(&t).ok())
+        .unwrap_or_default();
+    Ok(summary)
 }
 
 #[cfg(test)]
@@ -437,6 +514,61 @@ mod tests {
         let bare = r#"{"metrics":{"frame_time_play":{"fps":1.0,"avg_ms":1.0,"p99_ms":2.0,"low1_fps":1.0}}}"#;
         let s = parse_summary(bare).unwrap();
         assert_eq!((s.name.as_str(), s.places.len()), ("", 0));
+    }
+
+    /// A routes file in the engine's shape: one place walked, one without a path; made-up points.
+    const ROUTES: &str = r#"{"schema":"nv-rs-scene-routes/1","routes":[
+{"place":"a","world":"W","baked":true,"plugin_hash":"h","length":20.0,"points":[[0.0,0.0,5.0],[10.0,0.0,5.0],[10.0,10.0,5.0]]},
+{"place":"b","no_path":"the game's pathing found no path"}
+]}"#;
+
+    #[test]
+    fn the_routes_beside_the_summary_are_read_with_their_points_from_above() {
+        let dir = nvmod_testkit::TempDir::new("bench-routes");
+        let file = dir.path().join("summary.json");
+        std::fs::write(&file, SUMMARY).unwrap();
+        // No routes file: the numbers alone.
+        assert_eq!(summary_of(&file).unwrap().routes, Vec::new());
+        std::fs::write(dir.path().join("routes.json"), ROUTES).unwrap();
+        let s = summary_of(&file).unwrap();
+        assert_eq!(
+            s.routes,
+            [
+                BenchRoute {
+                    place: "a".into(),
+                    points: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]],
+                    no_path: None,
+                },
+                BenchRoute {
+                    place: "b".into(),
+                    points: Vec::new(),
+                    no_path: Some("the game's pathing found no path".into()),
+                },
+            ]
+        );
+        // A routes file that cannot be read leaves the numbers as they are.
+        std::fs::write(dir.path().join("routes.json"), "nope").unwrap();
+        let s = summary_of(&file).unwrap();
+        assert_eq!(s.routes, Vec::new());
+        assert_eq!(s.avg_fps, 74.0);
+    }
+
+    #[test]
+    fn a_long_route_keeps_its_ends_and_at_most_the_points_a_map_needs() {
+        let points: Vec<String> = (0..1000).map(|i| format!("[{i}.0,0.0,0.0]")).collect();
+        let text = format!(
+            r#"{{"schema":"nv-rs-scene-routes/1","routes":[{{"place":"a","points":[{}]}}]}}"#,
+            points.join(",")
+        );
+        let r = &parse_routes(&text).unwrap()[0];
+        assert_eq!(r.points.len(), ROUTE_POINTS);
+        assert_eq!(r.points[0], [0.0, 0.0]);
+        assert_eq!(r.points[ROUTE_POINTS - 1], [999.0, 0.0]);
+        assert!(r.points.windows(2).all(|w| w[0][0] < w[1][0]));
+        assert!(parse_routes("{}").unwrap_err().contains("schema"));
+        assert!(parse_routes("[").unwrap_err().contains("not a routes file"));
+        let no_rows = r#"{"schema":"nv-rs-scene-routes/1"}"#;
+        assert!(parse_routes(no_rows).unwrap_err().contains("no routes"));
     }
 
     #[test]

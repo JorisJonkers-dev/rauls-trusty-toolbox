@@ -605,7 +605,7 @@ fn a_profile_is_not_staged_for_pictures_while_another_program_holds_the_instance
 #[test]
 fn a_sweep_names_the_lists_raul_carries_and_refuses_a_name_it_does_not() {
     let f = Fixture::new("scene-sweep-lists", false);
-    for list in ["sweep-mojave", "sweep-capital"] {
+    for list in ["sweep-mojave", "sweep-capital", "sweep-rapid"] {
         let out = f.scene(&["scene", "sweep", "--places", list], &[]);
         assert!(!f.calls().is_empty(), "{list}: the game was started");
         assert!(
@@ -624,6 +624,47 @@ fn a_sweep_names_the_lists_raul_carries_and_refuses_a_name_it_does_not() {
     let out = f.scene(&["scene", "sweep"], &[]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert!(text(&out).contains("--places"), "{}", text(&out));
+}
+
+/// The folder a sweep says its results are under ("raul stability: results under <dir>").
+fn results_dir(out: &Output) -> std::path::PathBuf {
+    let t = text(out);
+    let after = t.split("results under ").nth(1).expect("results under");
+    std::path::PathBuf::from(after.lines().next().unwrap().trim())
+}
+
+#[test]
+fn the_stability_test_takes_the_suite_rapid_or_extended() {
+    let f = Fixture::new("scene-stability-suite", false);
+    for (suite, list, places) in [
+        ("rapid", "sweep-rapid", 10),
+        ("extended", "sweep-mojave", 80),
+    ] {
+        let out = f.scene(&["stability", "--suite", suite], &[]);
+        assert!(!f.calls().is_empty(), "{suite}: the game was started");
+        assert!(
+            text(&out).contains("raul stability: results under"),
+            "{}",
+            text(&out)
+        );
+        let file = results_dir(&out).join(format!("{list}.toml"));
+        let parsed = std::fs::read_to_string(&file).unwrap_or_else(|e| {
+            panic!(
+                "{suite}: the sweep did not load {list}: {} ({e})",
+                file.display()
+            )
+        });
+        assert_eq!(parsed.matches("[[place]]").count(), places, "{suite}");
+    }
+    let out = f.scene(&["stability", "--suite", "quick"], &[]);
+    assert_eq!(out.status.code(), Some(5), "{}", text(&out));
+    assert!(text(&out).contains("rapid or extended"), "{}", text(&out));
+    let out = f.scene(
+        &["stability", "--suite", "rapid", "--places", "sweep-mojave"],
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(5), "{}", text(&out));
+    assert!(text(&out).contains("twice"), "{}", text(&out));
 }
 
 #[test]

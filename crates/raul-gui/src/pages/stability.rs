@@ -27,7 +27,7 @@ use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
 use raul_ui_model::eta::Eta;
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, place_count};
+use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, Suite, place_count};
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::stability::{PlaceEntry, StabilityRequest, StabilityResult, parse_result};
 use std::time::{Duration, Instant};
@@ -61,6 +61,10 @@ pub struct StabilityPage {
     /// Why the last start did not run, shown above the card until a run starts or the test ends.
     refused: Option<&'static str>,
 }
+
+/// What the log says of a passed Rapid test.
+const RAPID_NOT_TESTED: &str =
+    "it looks at ten places only, so the setup still needs an Extended test to count as tested";
 
 /// What the dialog of Export log is asked for, to take its answer.
 const EXPORT_TAG: &str = "stability.export-log";
@@ -101,12 +105,16 @@ impl StabilityPage {
         self.job.is_some()
     }
 
-    /// Ends the running test as passed: records the pass for `setup` at `now`. Returns whether one was running.
+    /// Ends the running test as passed: records the pass for `setup` at `now`, when the test was an Extended one (a Rapid
+    /// pass is shown as its own result and never makes a setup tested). Returns whether one was running.
     pub fn record_passed(&mut self, setup: &Setup, now: u64, minutes: u32, hitches: u32) -> bool {
+        let counts = self.state.run_suite().counts_as_tested();
         let Some(label) = self.state.finish_passed(now, minutes, hitches) else {
             return false;
         };
-        self.stability.record_pass(signature(setup), label, now);
+        if counts {
+            self.stability.record_pass(signature(setup), label, now);
+        }
         true
     }
 
@@ -158,12 +166,14 @@ impl StabilityPage {
             self.refuse(ui, why);
             return;
         }
-        if !self.state.start(place_count(request.ttw)) {
+        self.state.suite = request.suite;
+        if !self.state.start(request.suite.places(request.ttw)) {
             self.refuse(ui, BUSY_REASON);
             return;
         }
         self.state.begin_run(now_secs());
         let profile = request.profile.clone();
+        let (suite, places) = (request.suite, request.suite.places(request.ttw));
         match cx.jobs.start_stability(request) {
             Ok(id) => {
                 self.job = Some(id);
@@ -173,8 +183,13 @@ impl StabilityPage {
                 self.run_setup = Some(setup.clone());
                 self.run_profile = profile;
                 self.stopping = false;
-                self.state
-                    .push_log(LogLine::new(Level::Info, &clock(now_secs()), STARTED, ""));
+                // The start says which test it is, so the log of every run shows the suite it used.
+                self.state.push_log(LogLine::new(
+                    Level::Info,
+                    &clock(now_secs()),
+                    STARTED,
+                    &format!("{} test, {places} places", suite.label()),
+                ));
                 ui.ctx().request_repaint();
             }
             Err(e) => {
@@ -321,6 +336,7 @@ impl StabilityPage {
 
     /// The run passed: the card says so and the pass goes to the owner of the Known stable record.
     fn passed(&mut self, cx: &mut PageCx<'_>, setup: &Setup, r: &StabilityResult, at: u64) {
+        let suite = self.state.run_suite();
         let Some(label) = self.state.finish_passed(at, r.minutes, r.hitches) else {
             return;
         };
@@ -328,8 +344,20 @@ impl StabilityPage {
             Level::Info,
             &clock(at),
             FINISHED,
-            FINISHED_PASSED,
+            &if suite.counts_as_tested() {
+                FINISHED_PASSED.to_owned()
+            } else {
+                format!(
+                    "{FINISHED_PASSED} ({} test): {RAPID_NOT_TESTED}",
+                    suite.label()
+                )
+            },
         ));
+        if !suite.counts_as_tested() {
+            // A Rapid pass is its own result: the setup stays "Not tested yet" until an Extended test passes, so nothing
+            // goes to the Known stable record or to the point "Revert to last stable" goes back to.
+            return;
+        }
         cx.shell.stability_passes.push(StabilityPass {
             signature: signature(setup),
             label,
@@ -413,6 +441,15 @@ impl StabilityPage {
                 }
                 return;
             }
+            let labels: Vec<String> = Suite::ALL
+                .iter()
+                .map(|s| s.choice_label(setup.ttw))
+                .collect();
+            let picked = Suite::ALL.iter().position(|s| *s == self.state.suite);
+            if let Some(i) = widgets::segmented(ui, &labels, picked.unwrap_or(0)) {
+                self.state.suite = Suite::ALL[i];
+            }
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(self.state.note(setup.ttw)).color(t.muted.color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -510,10 +547,16 @@ impl Page for StabilityPage {
             plugins: Vec::new(),
             ttw: false,
         });
+        if self.autostart {
+            // The Home banner and the palette ask for the test that counts.
+            self.state.suite = Suite::Extended;
+        }
+        let suite = self.state.suite;
         let request = cx.shell.instance.as_deref().map(|i| StabilityRequest {
             instance: Some(i.into()),
             profile: Some(cx.shell.active_profile.clone()).filter(|p| !p.is_empty()),
             ttw: shown.ttw,
+            suite,
         });
         let busy = Self::busy(cx);
         let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);

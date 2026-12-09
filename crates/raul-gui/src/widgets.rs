@@ -1320,10 +1320,35 @@ fn timed(
     left_hint: Option<f64>,
 ) -> raul_ui_model::progress::JobProgress {
     let id = ui.scope_id().with(("job-clock", key));
+    timed(ui, id, Some(JOB_CLOCK_GAP), fraction, step, left_hint)
+}
+
+/// [`job_progress_timed`] for a run that has an identity of its own (`run`, unique for each run): its clock belongs to
+/// the run, not to where the widget sits in the page, so it counts from the run's first frame to its end however the
+/// widgets around it come and go, and however long another page was open meanwhile.
+pub fn job_progress_of_run(
+    ui: &mut egui::Ui,
+    run: u64,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> egui::Response {
+    let id = egui::Id::unique(("job-clock-run", run));
+    timed(ui, id, None, fraction, step, left_hint)
+}
+
+fn timed(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    gap: Option<f64>,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> egui::Response {
     let now = ui.input(|i| i.time);
     let mut clock = ui
         .data(|d| d.get_temp::<JobClock>(id))
-        .filter(|c| now - c.seen <= JOB_CLOCK_GAP)
+        .filter(|c| gap.is_none_or(|gap| now - c.seen <= gap))
         .unwrap_or(JobClock {
             start: now,
             seen: now,
@@ -2266,6 +2291,47 @@ pub fn centred_edit(edit: egui::TextEdit<'_>, height: f32) -> egui::TextEdit<'_>
 
 #[cfg(test)]
 mod tests {
+
+    /// Draws the clock of run 7 for one frame at `time`, with `above` widgets before it so the auto ids shift, and
+    /// returns the start of the clock.
+    fn clock_frame(ctx: &egui::Context, time: f64, above: usize) -> f64 {
+        let mut input = egui::RawInput::default();
+        input.time = Some(time);
+        let mut output = ctx.run_ui(input, |ui| {
+            for n in 0..above {
+                ui.label(format!("above {n}"));
+            }
+            ui.scope(|ui| {
+                let _ = super::job_progress_of_run(ui, 7, None, "", None);
+            });
+        });
+        output.textures_delta.clear();
+        let id = egui::Id::unique(("job-clock-run", 7_u64));
+        ctx.data(|d| d.get_temp::<super::JobClock>(id))
+            .unwrap()
+            .start
+    }
+
+    #[test]
+    fn the_clock_of_a_run_keeps_its_start_when_widgets_above_it_come_and_go_and_when_it_is_away_for_long()
+     {
+        let ctx = egui::Context::default();
+        let start = clock_frame(&ctx, 10.0, 0);
+        // A widget above it appears and disappears, which shifts the ids of what follows.
+        for (frame, above) in [1, 2, 0, 3, 0, 1].into_iter().enumerate() {
+            let now = 10.0 + 0.25 * (frame as f64 + 1.0);
+            assert!(
+                (clock_frame(&ctx, now, above) - start).abs() < 1e-9,
+                "frame {frame}"
+            );
+        }
+        // Another page is open for ten seconds of the clock's time (the card is not drawn), and the run is shown again.
+        assert!(
+            (clock_frame(&ctx, 22.0, 0) - start).abs() < 1e-9,
+            "after the page was away"
+        );
+        assert!((clock_frame(&ctx, 22.25, 2) - start).abs() < 1e-9);
+    }
 
     #[test]
     fn the_indeterminate_block_slides_in_from_the_left_and_out_past_the_right_without_a_jump() {
