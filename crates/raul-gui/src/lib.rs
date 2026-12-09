@@ -25,6 +25,7 @@ pub mod fonts;
 pub mod icons;
 pub mod jobs;
 pub mod layout;
+pub mod location;
 pub mod live;
 pub mod local_time;
 pub mod overlays;

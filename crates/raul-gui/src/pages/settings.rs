@@ -1276,76 +1276,93 @@ fn path_field_id(label: &str) -> egui::Id {
     egui::Id::NULL.with("settings-path-field").with(label)
 }
 
-/// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
-/// what leaving the field does are as before. Returns true when the field was left with a change to save.
+/// One path row, the shared location row ([`crate::location`]): the label and hint with the path under it as plain
+/// text, its state in the status track, and Find, Browse (and Retry) as icon buttons. Where no folder dialog can open,
+/// Browse turns the path into a field under the label; leaving the field with a change saves it, as before.
 fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -> PathAction {
     let mut act = PathAction::default();
     let mut browse = false;
-    Row {
-        title: row.label,
-        sub: Some(row.hint),
-        selected: false,
-    }
-    .show_named_sub(ui, |ui| {
-        let t = theme::display(ui.ctx()).tokens();
-        let (mark, word) = if row.find == Finding::Running {
-            (Mark::Working, MARK_LOOKING.to_owned())
-        } else {
-            match &f.save {
-                Save::Saving => (Mark::Working, MARK_SAVING.to_owned()),
-                Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED.to_owned()),
-                Save::Idle if f.saved.is_some() => match row.free {
-                    Free::Read(bytes) => free_mark(bytes),
-                    Free::Reading => (Mark::Working, MARK_SPACE_READING.to_owned()),
-                    Free::Failed => (Mark::Warning, MARK_SPACE_UNKNOWN.to_owned()),
-                    Free::Idle => (Mark::Ok, MARK_FOUND.to_owned()),
-                },
-                Save::Idle if row.required => (Mark::Warning, MARK_NOT_SET.to_owned()),
-                Save::Idle => (Mark::Unset, MARK_NOT_SET.to_owned()),
+    let editing_id = path_field_id(row.label).with("editing");
+    let editing = ui.ctx().data(|d| d.get_temp::<bool>(editing_id)).unwrap_or(false);
+    let t = theme::display(ui.ctx()).tokens();
+    let (mark, word) = if row.find == Finding::Running {
+        (Mark::Working, MARK_LOOKING.to_owned())
+    } else {
+        match &f.save {
+            Save::Saving => (Mark::Working, MARK_SAVING.to_owned()),
+            Save::Refused(_) | Save::Failed(_) => (Mark::Problem, MARK_NOT_SAVED.to_owned()),
+            Save::Idle if f.saved.is_some() => match row.free {
+                Free::Read(bytes) => free_mark(bytes),
+                Free::Reading => (Mark::Working, MARK_SPACE_READING.to_owned()),
+                Free::Failed => (Mark::Warning, MARK_SPACE_UNKNOWN.to_owned()),
+                Free::Idle => (Mark::Ok, MARK_FOUND.to_owned()),
+            },
+            Save::Idle if row.required => (Mark::Warning, MARK_NOT_SET.to_owned()),
+            Save::Idle => (Mark::Unset, MARK_NOT_SET.to_owned()),
+        }
+    };
+    let saving = f.save == Save::Saving;
+    let path = f.draft.clone();
+    let mut field = None;
+    crate::location::row(
+        ui,
+        &crate::location::Location {
+            label: row.label,
+            help: row.hint,
+            path: (!path.is_empty()).then_some(path.as_str()),
+            none: MARK_NOT_SET,
+            editing,
+        },
+        |ui, cell| match cell {
+            crate::location::Cell::Field => {
+                quiet_edit(ui);
+                field = Some(
+                    crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
+                        .path()
+                        .id(path_field_id(row.label))
+                        .enabled(!saving)
+                        .show(ui)
+                        .accessible_name(row.label),
+                );
             }
-        };
-        // The status has a fixed column (the demo's `min-width:110px`), so the buttons beside it do not move
-        // when the word changes.
-        status_cell(ui, &t, mark, &word);
-        if row.find != Finding::No {
-            let can = available(&detect_command()) && row.find == Finding::Can;
-            let go = ui.add_enabled_ui(can, |ui| {
-                widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Search), FIND)
-            });
-            act.find = go.inner.clicked();
-        }
-        browse = widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), BROWSE).clicked();
-        if row.retry && row.free == Free::Failed {
-            act.retry =
-                widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), RETRY).clicked();
-        }
-        quiet_edit(ui);
-        let saving = f.save == Save::Saving;
-        let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
-            .path()
-            .id(path_field_id(row.label))
-            .width((ui.available_width() - PATH_LABEL_ROOM).max(80.0))
-            .enabled(!saving)
-            .show(ui)
-            .accessible_name(row.label);
-        if browse && !saving {
-            if dialog {
-                act.browse = Browse::Open;
-            } else {
-                // No dialog can open here, so Browse is typed-path editing, as on the TTW page: it puts the cursor
-                // in the field, and the row says so.
-                response.request_focus();
-                act.browse = Browse::NoDialog;
+            crate::location::Cell::Status => {
+                super::home::mark(ui, &t, mark, &word);
             }
-        }
-        if !f.draft.is_empty() {
-            response.clone().on_hover_text(f.draft.clone());
-        }
+            crate::location::Cell::Actions => {
+                if row.retry && row.free == Free::Failed {
+                    act.retry = crate::location::action(ui, Icon::Refresh, RETRY).clicked();
+                }
+                if row.find != Finding::No {
+                    let can = available(&detect_command()) && row.find == Finding::Can;
+                    act.find = ui
+                        .add_enabled_ui(can, |ui| crate::location::action(ui, Icon::Search, FIND))
+                        .inner
+                        .clicked();
+                }
+                browse = crate::location::action(ui, Icon::Folder, BROWSE).clicked();
+            }
+        },
+    );
+    if let Some(response) = &field {
         // Enter also leaves a single-line field, so both save.
-        if response.lost_focus() && f.changed() && !saving {
-            act.leave = true;
+        if response.lost_focus() {
+            if f.changed() && !saving {
+                act.leave = true;
+            }
+            ui.ctx().data_mut(|d| d.remove::<bool>(editing_id));
         }
-    });
+    }
+    if browse && !saving {
+        if dialog {
+            act.browse = Browse::Open;
+        } else {
+            // No dialog can open here, so Browse is typed-path editing, as on the TTW page: the path becomes a field
+            // with the cursor in it, and the row says so.
+            ui.ctx().data_mut(|d| d.insert_temp(editing_id, true));
+            ui.ctx().memory_mut(|m| m.request_focus(path_field_id(row.label)));
+            act.browse = Browse::NoDialog;
+        }
+    }
     act
 }
 
