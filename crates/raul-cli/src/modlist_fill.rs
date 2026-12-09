@@ -1628,7 +1628,11 @@ source = { type = "nexus", game = "newvegas", mod = 55, file_name = "D-55-1-0.7z
         let shown = plan_install(&list, &[], &archives).missing.len();
         let plan = plan::plan(&list, &[], &NoResolver);
         let mut missing = split_missing(&list, &plan, None);
-        let there = drop_downloaded(&mut missing, &list, &archives);
+        let dir = fill_dir("fill-count");
+        for a in &archives {
+            std::fs::write(dir.path().join(a), b"abc").expect("a file");
+        }
+        let there = drop_downloaded(&mut missing, &list, dir.path(), dir.path());
         // one file never counts as to download and as there: the page's count is the fill's, less the files the
         // queue finds in place under their own name
         let in_place_by_name = missing
