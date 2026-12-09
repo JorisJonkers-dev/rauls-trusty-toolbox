@@ -597,7 +597,9 @@ impl PicturesTab {
             TAKE_PICTURES,
         );
         let clicked = button.clicked();
-        button.on_disabled_hover_text(hover);
+        button
+            .on_hover_text(TAKE_PICTURES_HOVER)
+            .on_disabled_hover_text(hover);
         if let (true, Some(instance)) = (clicked, instance) {
             self.take(ui, cx, &profile, &instance);
         }

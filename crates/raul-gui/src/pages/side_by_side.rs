@@ -29,11 +29,11 @@ crate::texts!(TEXTS {
     PIC_NEW = "New pictures of {name}";
     COULD_NOT_PICS = "The pictures could not be taken";
     STOPPING_PICS = "Stopping the pictures";
-    PICS_RUNNING = "Taking pictures";
+    PICS_RUNNING = "The game is taking pictures";
     PICS_BUSY_TOAST = "Pictures are already being taken.";
-    PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
+    PICS_RUNNING_NOTE = "The game starts and takes pictures of each location · {s} s";
     TAKE_PICTURES = "Take pictures";
-    TAKE_PICTURES_HOVER = "Another test is running.";
+    TAKE_PICTURES_HOVER = "The game starts and takes pictures of each location.";
     TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";
     TAKE_PICTURES_OF_THIS = "Take pictures of this version";
     NO_DATA_FOLDER = "Raul has no data folder here, so it has nowhere to keep pictures.";

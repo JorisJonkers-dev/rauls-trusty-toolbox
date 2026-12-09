@@ -1930,7 +1930,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     let mut h = f.pictures_app(Pics::Hold(latch.clone()));
     h.get_by_label("Take pictures").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Taking pictures").is_some());
+    assert!(h.query_by_label("The game is taking pictures").is_some());
     h.get_all_by_label(msg::PAGE_BENCHMARKS)
         .next()
         .unwrap()
@@ -1940,7 +1940,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     open_home_now(&mut h);
     open_side_by_side_now(&mut h);
     assert!(
-        h.query_by_label("Taking pictures").is_some(),
+        h.query_by_label("The game is taking pictures").is_some(),
         "still going when the page is back"
     );
     h.get_by_label(CANCEL_RUN).click();
