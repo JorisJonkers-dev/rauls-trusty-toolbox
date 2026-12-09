@@ -1607,7 +1607,9 @@ impl ModLists {
         let total = Counts::of(&self.rows).installable();
         let mut command = model::install_command(&id, &instance, Self::profile(cx).as_deref());
         if std::mem::take(&mut self.ask_each) {
-            command.words.extend(["--fomod".to_owned(), "ask".to_owned()]);
+            command
+                .words
+                .extend(["--fomod".to_owned(), "ask".to_owned()]);
         }
         match start(cx, &command) {
             Ok(job) => {
@@ -6560,10 +6562,16 @@ mod tests {
         use super::super::mods_install::{CHOOSE_MYSELF, FROM_COLLECTION, USE_RECOMMENDED};
         let (_root, h, _) = prompted();
         assert!(h.query_by_label(FROM_COLLECTION).is_some());
-        assert!(h.query_by_label("Set up for the collection's look.").is_some());
+        assert!(
+            h.query_by_label("Set up for the collection's look.")
+                .is_some()
+        );
         assert!(h.query_by_label("Style: Fancy").is_some());
         assert!(h.query_by_label("Matches the other textures.").is_some());
-        assert!(h.query_by_label("Locked: The collection's LOD expects it.").is_some());
+        assert!(
+            h.query_by_label("Locked: The collection's LOD expects it.")
+                .is_some()
+        );
         let rec = h.get_by_label(USE_RECOMMENDED);
         assert_eq!(
             rec.accesskit_node().toggled(),
@@ -6582,12 +6590,19 @@ mod tests {
         let (_root, mut h, _) = prompted();
         h.get_by_label(CONTINUE).click();
         until_shown(&mut h, "Install Alpha Fix");
-        assert!(h.query_by_label_contains("install options").is_none(), "no page of options was shown");
-        assert!(h.query_by_label_contains("Fancy").is_some(), "the review names the recommended option");
+        assert!(
+            h.query_by_label_contains("install options").is_none(),
+            "no page of options was shown"
+        );
+        assert!(
+            h.query_by_label_contains("Fancy").is_some(),
+            "the review names the recommended option"
+        );
     }
 
     #[test]
-    fn choose_myself_shows_the_pages_with_the_recommended_option_ticked_and_the_locked_ones_fixed() {
+    fn choose_myself_shows_the_pages_with_the_recommended_option_ticked_and_the_locked_ones_fixed()
+    {
         use super::super::mods_install::{CHOOSE_MYSELF, CONTINUE};
         let (_root, mut h, _) = prompted();
         h.get_by_label(CHOOSE_MYSELF).click();
@@ -6602,17 +6617,104 @@ mod tests {
         );
         assert!(fancy.accesskit_node().is_disabled(), "locked");
         let plain = h.get_by_label("Plain");
-        assert!(plain.accesskit_node().is_disabled(), "ruled out by the locked one");
+        assert!(
+            plain.accesskit_node().is_disabled(),
+            "ruled out by the locked one"
+        );
         assert_eq!(
             plain.accesskit_node().toggled(),
             Some(egui::accesskit::Toggled::False)
         );
         assert!(
-            h.query_all_by_label_contains("Locked by the collection: The collection's LOD expects it.")
-                .count()
+            h.query_all_by_label_contains(
+                "Locked by the collection: The collection's LOD expects it."
+            )
+            .count()
                 >= 2,
             "the reason shows on the locked option and on the one it rules out"
         );
+    }
+
+    #[test]
+    fn a_mod_that_fails_in_the_queue_is_marked_with_why_and_the_next_one_still_installs() {
+        use super::super::mods_install::{CONTINUE, INSTALL_ACTION};
+        let (_root, instance) = instance_with_fomod("alpha-fix-1.2.zip");
+        let downloads = std::path::Path::new(&instance).join("downloads");
+        std::fs::copy(downloads.join("alpha-fix-1.2.zip"), downloads.join("gamma-roads-1.zip")).unwrap();
+        std::fs::write(downloads.join("beta-patch-1.zip"), b"not an archive at all").unwrap();
+        let mut fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "questions")
+            .expect("the questions fixture");
+        fixture.shell.instance = Some(instance);
+        let ids = ["alpha-fix", "beta-patch", "gamma-roads"];
+        let mut state = fixture_state(&["ttw"], &ids);
+        for m in &mut state.docs[0].mods {
+            match m.id.as_str() {
+                "alpha-fix" => m.file = Some("alpha-fix-1.2.zip".to_owned()),
+                "beta-patch" => m.file = Some("beta-patch-1.zip".to_owned()),
+                "gamma-roads" => m.file = Some("gamma-roads-1.zip".to_owned()),
+                _ => {}
+            }
+        }
+        state.overlay = RunOverlay {
+            list: state.open.clone().unwrap(),
+            left: model::Overlay {
+                failed: Vec::new(),
+                asking: ids.iter().map(|&i| i.to_owned()).collect(),
+            },
+        };
+        let list = state.open.clone().unwrap();
+        let mut page = ModLists::with(state);
+        let rec = |id: &str| {
+            format!(
+                r#"{{"id":"{id}","fomod":{{"choices":[{{"step":"Look","group":"Style","options":[{{"name":"Fancy"}}]}}]}}}}"#
+            )
+        };
+        page.choices.take_show(
+            &list,
+            &format!(r#"{{"id":"{list}","mods":[{},{},{}]}}"#, rec(ids[0]), rec(ids[1]), rec(ids[2])),
+        );
+        fixture.page = Box::new(page);
+        let exec = Arc::new(Canned::new(ok(
+            r#"{"list":"synthetic","profile":"Default","present":0,"steps":[{"id":"x","name":"X","archive":"x.zip","result":"installed"}]}"#,
+        )));
+        let mut h = harness_of(fixture, &exec);
+        h.get_by_label_contains("Install 3").click();
+        let installs = |exec: &Canned| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.starts_with("modlist install") && c.contains("--only"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        for name in ["Alpha Fix", "Gamma Roads"] {
+            until_shown(&mut h, CONTINUE);
+            h.get_by_label(CONTINUE).click();
+            until_shown(&mut h, &format!("Install {name}"));
+            h.query_all_by_label(INSTALL_ACTION).last().unwrap().click();
+            for _ in 0..200 {
+                h.run_steps(2);
+                if installs(&exec).iter().any(|c| c.contains(&format!("--only {}", name.to_lowercase().replace(' ', "-")))) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            if name == "Alpha Fix" {
+                // Beta Patch: its archive cannot be read.
+                until_shown(&mut h, CONTINUE);
+                h.get_by_label(CONTINUE).click();
+            }
+        }
+        settle(&mut h);
+        let done = installs(&exec);
+        assert!(done.iter().any(|c| c.contains("--only alpha-fix")), "{done:?}");
+        assert!(done.iter().any(|c| c.contains("--only gamma-roads")), "{done:?}");
+        assert!(!done.iter().any(|c| c.contains("--only beta-patch")), "{done:?}");
+        assert!(h.query_by_label(ML_FAILED_ROW).is_some(), "Beta Patch's row says it failed");
+        assert!(h.query_by_label_contains("2 installed, 1 failed").is_some(), "the queue says how it went");
     }
 
     #[test]
@@ -6630,17 +6732,25 @@ mod tests {
             }
         }
         fixture.page = Box::new(ModLists::with(state));
-        let exec = Arc::new(Canned::new(ok(r#"{"list":"synthetic","profile":"Default","present":1,"steps":[
+        let exec = Arc::new(Canned::new(ok(
+            r#"{"list":"synthetic","profile":"Default","present":1,"steps":[
               {"id":"alpha-fix","name":"Alpha Fix","archive":"alpha-fix-1.2.zip","result":"needs-answers",
-               "why":"its installer asks questions and the collection stores no choices for it"}]}"#)));
+               "why":"its installer asks questions and the collection stores no choices for it"}]}"#,
+        )));
         let mut h = harness_of(fixture, &exec);
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(4);
         h.get_by_label(ML_CONFIRM_ACTION).click();
         settle(&mut h);
         until_shown(&mut h, "Alpha Fix · install options");
-        assert!(h.query_by_label(choices::CHOICES_ONE).is_some(), "the queue says how many wait");
-        assert!(h.query_by_label(ML_FAILED_ROW).is_none(), "waiting is no failure");
+        assert!(
+            h.query_by_label(choices::CHOICES_ONE).is_some(),
+            "the queue says how many wait"
+        );
+        assert!(
+            h.query_by_label(ML_FAILED_ROW).is_none(),
+            "waiting is no failure"
+        );
     }
 
     /// The canned commands, with a download that prints its start and then runs until it is told to stop, and ends

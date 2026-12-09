@@ -36,6 +36,21 @@ pub fn install_command(
     Command::write("install", 1, &words)
 }
 
+/// The text a person reads for why `archive` did not install, where nvmod's own words would mislead: a RAR archive,
+/// which nvmod cannot read yet, and install options that pick no files. Any other reason is kept as it is.
+#[must_use]
+pub fn plain_reason(archive: &str, why: &str) -> String {
+    let rar = archive.to_ascii_lowercase().ends_with(".rar")
+        || why.contains("rar and other formats are not supported");
+    if rar {
+        "This archive is a RAR file, which the Toolbox can't open yet.".to_owned()
+    } else if why.contains("holds no files to install") {
+        "The options chosen install no files. Choose at least one option that installs something.".to_owned()
+    } else {
+        why.to_owned()
+    }
+}
+
 /// The archive extensions the downloads list offers.
 pub const ARCHIVE_EXTENSIONS: [&str; 4] = ["zip", "7z", "rar", "fomod"];
 
@@ -498,6 +513,7 @@ impl State {
 
     /// The install did not happen; the mod list is as it was.
     pub fn failed(&mut self, why: String, failure: Failure) {
+        let why = plain_reason(self.archive_path(), &why);
         self.phase = Phase::Failed;
         self.questions = None;
         self.page = None;
@@ -937,5 +953,18 @@ mod tests {
         assert!(s.is_chosen("Main/Extras", "Glow"));
         s.confirm_page().unwrap();
         assert!(s.is_custom(), "an option the collection did not recommend");
+    }
+
+    #[test]
+    fn a_rar_archive_and_options_that_pick_no_files_are_said_plainly() {
+        assert_eq!(
+            plain_reason("/d/Stars.RAR", "Stars.RAR is not an archive nvmod can read"),
+            "This archive is a RAR file, which the Toolbox can't open yet."
+        );
+        assert!(plain_reason("/d/a.7z", "the archive holds no files to install").starts_with("The options chosen"));
+        assert_eq!(plain_reason("/d/a.7z", "the disk is full"), "the disk is full");
+        let mut state = State::default();
+        state.failed("the archive holds no files to install".to_owned(), Failure::Other);
+        assert!(state.problem.unwrap().starts_with("The options chosen install no files"));
     }
 }

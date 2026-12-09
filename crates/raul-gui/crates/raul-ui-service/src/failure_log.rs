@@ -122,8 +122,11 @@ pub fn install_summary(stdout: &str) -> Option<String> {
         }
     }
     let counted: Vec<String> = counts.iter().map(|(r, n)| format!("{r} {n}")).collect();
-    Some(format!("summary: {}
-{left}", counted.join(", ")))
+    Some(format!(
+        "summary: {}
+{left}",
+        counted.join(", ")
+    ))
 }
 
 /// The text of one entry: `when` is the time line, `args` the command line as it was run.
@@ -375,7 +378,10 @@ mod tests {
           {"name":"B","result":"needs-answers","why":"its installer asks questions"},
           {"name":"C","result":"failed","why":"the archive is damaged"}]}"#;
         let summary = install_summary(doc).unwrap();
-        assert!(summary.starts_with("summary: failed 1, installed 1, needs-answers 1\n"), "{summary}");
+        assert!(
+            summary.starts_with("summary: failed 1, installed 1, needs-answers 1\n"),
+            "{summary}"
+        );
         assert!(summary.contains("  B: needs-answers: its installer asks questions\n"));
         assert!(summary.contains("  C: failed: the archive is damaged\n"));
         assert!(!summary.contains("  A:"));

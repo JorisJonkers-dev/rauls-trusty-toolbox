@@ -14,8 +14,8 @@ use super::mods_install::Panel;
 use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::mod_groups::Groups;
-use raul_ui_model::pages::mods_install::Phase;
 use raul_ui_model::pages::collection_fomod::{Recommended, parse_choices, parse_custom};
+use raul_ui_model::pages::mods_install::Phase;
 use std::collections::BTreeMap;
 use std::path::Path;
 

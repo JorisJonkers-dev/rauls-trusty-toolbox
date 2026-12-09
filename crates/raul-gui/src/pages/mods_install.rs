@@ -15,9 +15,9 @@ use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
 use raul_ui_model::mod_groups::Groups;
+use raul_ui_model::pages::collection_fomod::{Recommended, Use};
 use raul_ui_model::pages::mods::in_profile;
 use raul_ui_model::pages::mods::undo_command;
-use raul_ui_model::pages::collection_fomod::{Recommended, Use};
 use raul_ui_model::pages::mods_install::{
     ARCHIVE_EXTENSIONS, Archive, Failure, Installed, Phase, Plan, State, install_command,
 };

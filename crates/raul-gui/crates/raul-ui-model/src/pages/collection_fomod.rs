@@ -97,9 +97,7 @@ impl PageRules {
 
     /// Why `option` of question `id` cannot be changed, and whether it is ruled out (else locked on).
     pub fn fixed(&self, id: &str, option: &str) -> Option<&Fixed> {
-        self.fixed
-            .iter()
-            .find(|f| f.id == id && f.option == option)
+        self.fixed.iter().find(|f| f.id == id && f.option == option)
     }
 }
 
@@ -128,20 +126,25 @@ pub fn recommended_of(fomod: &Value) -> Recommended {
                     let base = format!("{step}/{group}");
                     let n = seen.entry(base.clone()).or_insert(0);
                     *n += 1;
-                    let id = if *n == 1 { base } else { format!("{base} #{n}") };
-                    let options = c
-                        .get("options")
-                        .and_then(Value::as_array)
-                        .map_or_else(Vec::new, |o| {
-                            o.iter()
-                                .map(|o| RecOption {
-                                    name: text(o, "name").unwrap_or_default(),
-                                    why: text(o, "why"),
-                                    locked: o.get("locked").and_then(Value::as_bool) == Some(true),
-                                    reason: text(o, "reason"),
-                                })
-                                .collect()
-                        });
+                    let id = if *n == 1 {
+                        base
+                    } else {
+                        format!("{base} #{n}")
+                    };
+                    let options =
+                        c.get("options")
+                            .and_then(Value::as_array)
+                            .map_or_else(Vec::new, |o| {
+                                o.iter()
+                                    .map(|o| RecOption {
+                                        name: text(o, "name").unwrap_or_default(),
+                                        why: text(o, "why"),
+                                        locked: o.get("locked").and_then(Value::as_bool)
+                                            == Some(true),
+                                        reason: text(o, "reason"),
+                                    })
+                                    .collect()
+                            });
                     RecGroup { id, group, options }
                 })
                 .collect()
@@ -180,7 +183,12 @@ impl Recommended {
     pub fn answers(&self) -> BTreeMap<String, Vec<String>> {
         self.groups
             .iter()
-            .map(|g| (g.id.clone(), g.options.iter().map(|o| o.name.clone()).collect()))
+            .map(|g| {
+                (
+                    g.id.clone(),
+                    g.options.iter().map(|o| o.name.clone()).collect(),
+                )
+            })
             .collect()
     }
 
@@ -334,9 +342,17 @@ mod tests {
     #[test]
     fn a_page_ticks_the_recommended_options_and_fixes_the_locked_one_and_its_rivals() {
         let a = &parse_choices(SHOW)["alpha"];
-        let rules = a.page(&[q("Textures/Size", GroupRule::SelectExactlyOne, &["4K", "2k"])]);
+        let rules = a.page(&[q(
+            "Textures/Size",
+            GroupRule::SelectExactlyOne,
+            &["4K", "2k"],
+        )]);
         assert!(rules.complete());
-        assert_eq!(rules.ticked["Textures/Size"], ["2k"], "the installer's spelling");
+        assert_eq!(
+            rules.ticked["Textures/Size"],
+            ["2k"],
+            "the installer's spelling"
+        );
         let locked = rules.fixed("Textures/Size", "2k").unwrap();
         assert!(!locked.conflict);
         let rival = rules.fixed("Textures/Size", "4K").unwrap();

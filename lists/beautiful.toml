@@ -521,7 +521,7 @@ version = "1.8"
 source = { type = "nexus", game = "newvegas", mod = 85957, file_name = "Consistent Weapon Mod Descriptions-85957-1-8-1747177038.zip", uploaded = 1747177038 }
 
 [mods.fomod]
-message = "The descriptions keep their stat values, as the mod ships them."
+message = "As the Wasteland Survival Guide installs it (docs/fixes): stat values kept."
 
 [[mods.fomod.choices]]
 step = "Consistent Weapon Mod Descriptions"
@@ -832,6 +832,24 @@ group = "pip-boy"
 version = "2.2"
 source = { type = "nexus", game = "newvegas", mod = 85075, file_name = "Colorful Icons Support-85075-2-2-1766244886.zip", uploaded = 1766244886 }
 
+[mods.fomod]
+message = "The categories the Wasteland Survival Guide ticks (docs/ui)."
+
+[[mods.fomod.choices]]
+step = "Colorful Icons Support"
+group = "ySI - Categories"
+[[mods.fomod.choices.options]]
+name = "Aid"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ui) ticks this."
+[[mods.fomod.choices.options]]
+name = "Misc"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ui) ticks this."
+
+[[mods.fomod.choices]]
+step = "Colorful Icons Support"
+group = "Optional"
+options = []
+
 [[mods]]
 id = "ysi-contextual-prompts"
 name = "ySI - Contextual Prompts"
@@ -882,14 +900,12 @@ version = "5.10"
 source = { type = "nexus", game = "newvegas", mod = 83476, file_name = "Weapon Hotkey Icons-83476-5-10-1710933733.zip", uploaded = 1710933733 }
 
 [mods.fomod]
-message = "The patch for Just Assorted Mods, which this list has."
+message = "As the Wasteland Survival Guide installs it (docs/ui): no compatibility patch."
 
 [[mods.fomod.choices]]
 step = "Weapon Hotkey Icons"
 group = "Compatibility Patches"
-[[mods.fomod.choices.options]]
-name = "Just Assorted Mods Compatibility Patch"
-why = "Just Assorted Mods is in this list; Weapon Hweel is not."
+options = []
 
 [[mods]]
 id = "map-marker-icons"
@@ -1011,6 +1027,16 @@ name = "True Colorful Map Marker Icons"
 group = "pip-boy"
 version = "1.0"
 source = { type = "nexus", game = "newvegas", mod = 89451, file_name = "True Colorful Map Marker Icons-89451-1-0-1728856730.7z", uploaded = 1728856730 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ui)."
+
+[[mods.fomod.choices]]
+step = "Сolor Selection"
+group = "Icon Variations"
+[[mods.fomod.choices.options]]
+name = "Faded Icons"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ui) ticks this."
 
 [[mods]]
 id = "pip-boy-ui-tweaks"
@@ -1260,14 +1286,14 @@ plugins = ["SD_Transporters.esp"]
 source = { type = "nexus", game = "newvegas", mod = 77645, file_name = "SD_Transporters FOMOD-77645-2b1-5-1662748164.zip", uploaded = 1662748164 }
 
 [mods.fomod]
-message = "The TTW version, as the Wasteland Survival Guide installs it (wastelandsurvival.guide/docs/gameplay)."
+message = "The TTW version, as the Wasteland Survival Guide installs it (docs/gameplay)."
 
 [[mods.fomod.choices]]
 step = "Installation"
 group = "Choose Your Version"
 [[mods.fomod.choices.options]]
 name = "Tales of Two Wastelands"
-why = "The Wasteland Survival Guide picks the TTW version; The list targets Tale of Two Wastelands."
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/gameplay) ticks this."
 
 [[mods]]
 id = "sd-transporters-selling-patch"
@@ -1433,6 +1459,16 @@ version = "7.2"
 plugins = ["Functional Post Game Ending Lite TTW Patch.esm", "Functional Post Game Ending Lite.esm"]
 source = { type = "nexus", game = "newvegas", mod = 73668, file_name = "Functional Post Game Ending Lite-73668-7-2-1747380328.zip", uploaded = 1747380328 }
 
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/content)."
+
+[[mods.fomod.choices]]
+step = "Patch Selection"
+group = "Patches"
+[[mods.fomod.choices.options]]
+name = "Tale of Two Wastelands"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
 [[mods]]
 id = "the-living-desert-main-file-2-7-3"
 name = "The Living Desert - Main File 2.7.3"
@@ -1495,6 +1531,31 @@ version = "1.8"
 plugins = ["Mojave Scenery Overhaul - A World of Less Pain Patch.esm", "Mojave Scenery Overhaul - TLD Patch.esm", "Mojave Scenery Overhaul - TTW.esm", "Mojave Scenery Overhaul.esm"]
 source = { type = "nexus", game = "newvegas", mod = 89867, file_name = "Mojave Scenery Overhaul-89867-1-8-1759850528.7z", uploaded = 1759850528 }
 
+[mods.fomod]
+message = "The TTW version with the patches the Wasteland Survival Guide ticks (docs/content)."
+
+[[mods.fomod.choices]]
+step = "Game"
+group = "Game Selection"
+[[mods.fomod.choices.options]]
+name = "TTW"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
+[[mods.fomod.choices]]
+step = "TTW Patches"
+group = "Patch Selection"
+[[mods.fomod.choices.options]]
+name = "TLD Patch"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+[[mods.fomod.choices.options]]
+name = "AWOLP Patch"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
+[[mods.fomod.choices]]
+step = "TTW Patches"
+group = "Custom Asset Addon"
+options = []
+
 [[mods]]
 id = "lived-in-new-vegas"
 name = "Lived-In New Vegas"
@@ -1512,28 +1573,24 @@ plugins = ["Lived-In Strip.esm"]
 source = { type = "nexus", game = "newvegas", mod = 91279, file_name = "Lived-In Strip-91279-1-6-0-1770336657.7z", uploaded = 1770336657 }
 
 [mods.fomod]
-message = "The Strip version with the patch for Functional Post Game Ending, which this list has."
+message = "As the Wasteland Survival Guide installs it (docs/content): the Strip, no patches."
 
 [[mods.fomod.choices]]
 step = "Lived-In Strip"
 group = "Main File"
 [[mods.fomod.choices.options]]
 name = "Lived-In Strip"
-why = "Lived-In Casinos is not in this list."
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
 
 [[mods.fomod.choices]]
 step = "Patches"
 group = "Patches"
-[[mods.fomod.choices.options]]
-name = "Functional Post-Game Ending"
-why = "Functional Post Game Ending is in this list; the other patched mods are not."
+options = []
 
 [[mods.fomod.choices]]
 step = "Patches"
 group = "Patches"
-[[mods.fomod.choices.options]]
-name = "Functional Post-Game Ending"
-why = "Functional Post Game Ending is in this list."
+options = []
 
 [[mods]]
 id = "the-great-mojave-interior-overhaul"
@@ -1847,6 +1904,16 @@ group = "animations"
 version = "1.1"
 source = { type = "nexus", game = "newvegas", mod = 86354, file_name = "New Vegas Animation overhaul - Guns-86354-1-1-1736376123.zip", uploaded = 1736376123 }
 
+[mods.fomod]
+message = "The vanilla preset, as the Wasteland Survival Guide installs it (docs/ambience)."
+
+[[mods.fomod.choices]]
+step = "Animation Preset"
+group = "Animation Preset"
+[[mods.fomod.choices.options]]
+name = "Vanilla"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
 [[mods]]
 id = "new-vegas-animation-overhaul-melee"
 name = "New Vegas Animation Overhaul - Melee"
@@ -1889,6 +1956,26 @@ group = "animations"
 version = "2.4"
 source = { type = "nexus", game = "newvegas", mod = 81933, file_name = "Iron Sights Aligned - Mod Support-81933-2-4-1747176791.zip", uploaded = 1747176791 }
 
+[mods.fomod]
+message = "The patches the Wasteland Survival Guide ticks (docs/ambience)."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned - Mod Support Options"
+group = "kNVSE Animations"
+[[mods.fomod.choices.options]]
+name = "New Vegas Animation Overhaul - Guns"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Weapon Patches"
+group = "Standalone Weapons"
+options = []
+
+[[mods.fomod.choices]]
+step = "Weapon Patches"
+group = "anonx1987"
+options = []
+
 [[mods]]
 id = "knvse-fixpack"
 name = "kNVSE Fixpack"
@@ -1918,14 +2005,14 @@ version = "2.1.7"
 source = { type = "nexus", game = "newvegas", mod = 71781, file_name = "PSRO - Peripheral Scope Reticle Overhaul-71781-2-1-7-1687406457.7z", uploaded = 1687406457 }
 
 [mods.fomod]
-message = "The reticles at the opacity the author recommends."
+message = "As the Wasteland Survival Guide installs it (docs/ambience), at the opacity the author recommends."
 
 [[mods.fomod.choices]]
 step = "Status Check"
 group = "Continue?"
 [[mods.fomod.choices.options]]
 name = "Let me in."
-why = "The mod installs nothing without it."
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
 
 [[mods.fomod.choices]]
 step = "Pick Your Poison"
@@ -1940,6 +2027,23 @@ name = "PSRO - Mod Compatibility Compendium"
 group = "weapons-2"
 version = "2.1.7.1"
 source = { type = "nexus", game = "newvegas", mod = 71781, file_name = "PSRO - Mod Compatibility Compendium - FOMOD-71781-2-1-7-1-1687578324.7z", uploaded = 1687578324 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ambience): the Tactapack patch."
+
+[[mods.fomod.choices]]
+step = "Check"
+group = "Continue?"
+[[mods.fomod.choices.options]]
+name = "I got everything. Let me in."
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Select Your Patches"
+[[mods.fomod.choices.options]]
+name = "Tactapack"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
 
 [[mods]]
 id = "awrp-resource"

@@ -728,7 +728,7 @@ impl Overlay {
         Overlay {
             failed: run
                 .failed()
-                .map(|(s, why)| (s.id.clone(), why.to_owned()))
+                .map(|(s, why)| (s.id.clone(), super::mods_install::plain_reason(&s.archive, why)))
                 .collect(),
             asking: run
                 .steps
