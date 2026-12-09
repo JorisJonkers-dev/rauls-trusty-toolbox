@@ -80,7 +80,7 @@ const gsCtl = (p, f, off) => {
   if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis || (f.locked ? ' disabled' : '')}>${(f.id === 'res' ? gsSizes() : f.opts).map(o => `<option>${o}</option>`).join('')}</select>`;
   if (f.type === 'seg') { const s = seg(f.opts.map(o => [o, o]), v, 'gfxSeg', f.label); return (f.opts.reduce((a, o) => a.split(`data-arg="${o}"`).join(`data-arg="${f.id}:${o}"`).split(`data-k="gfxSeg:${o}"`).join(`data-k="gfxSeg:${f.id}:${o}"`), s)).replace(/<button/g, off ? '<button disabled' : '<button').replace(/<button(?![^>]*disabled)([^>]*data-arg="[^"]*:(?:[^"]*))"/g, (m, rest) => (f.lockOpts || []).some(o => rest.endsWith(`${f.id}:${o}`)) ? `<button disabled${rest}"` : m); }
   if (f.type === 'sw') return `<span class="swt">${v ? 'On' : 'Off'}</span>` + sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
-  return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
+  return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="rv">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
 };
 PAGES.game = () => {
   const p = P(), tab = U.gtab || 'ui', own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
@@ -112,13 +112,14 @@ function gsUi(p) {
 }
 /* Advanced → INI files: the files on the left (the mods' own under "From mods"), the lines of the open file on the right grouped by
    [Section]; a line an option controls is one muted row with a link to the option, the others are key = value rows with an edit */
+let GS_INI_NAV = '';
 function gsIni(p) {
   const mods = gsModFiles(p), modNames = mods.map(m => m[1]), files = [...GS_FILES, ...modNames], file = files.includes(U.iniFile) ? U.iniFile : files[0], mod = GS_MODINIS.find(m => m[1] === file);
   const q = (U.iniQ || '').trim().toLowerCase(), hit = l => !q || `${l.sec} ${l.key} ${l.val}`.toLowerCase().includes(q);
   const all = mod ? mod[2].map(([sec, key, val]) => ({ sec, key, val, own: 'mod', f: GS_FIELDS.find(x => x.keys.some(y => y[1] === sec && y[2] === key)) })) : gsFile(p, file);
   const lines = all.filter(hit);
   const fileBtn = n => `<button type="button" class="${n === file ? 'on' : ''}" data-act="iniFile" data-arg="${esc(n)}" data-k="inif:${esc(n)}" aria-current="${n === file}"><span class="mono">${esc(n)}</span></button>`;
-  const list = `<nav class="inil" aria-label="INI files"><div class="gh2 ini">Game files</div>${GS_FILES.map(fileBtn).join('')}<div class="gh2 ini">From mods</div>${modNames.length ? modNames.map(fileBtn).join('') : '<div class="muted inie">No enabled mod adds an INI file.</div>'}</nav>`;
+  const list = `<div class="inil" role="group" aria-label="INI files"><div class="gsub">INI files</div>${GS_FILES.map(fileBtn).join('')}<div class="gsub">From mods</div>${modNames.length ? modNames.map(fileBtn).join('') : '<div class="muted inie">No enabled mod adds an INI file.</div>'}</div>`;
   const link = l => `<button type="button" class="btn ghost icon" data-act="gsGo" data-arg="${l.f.id}" data-k="inigo:${l.f.id}:${esc(l.key)}" title="Set in Options \u2192 ${l.f.card}" aria-label="${esc(l.key)}: set in Options \u2192 ${l.f.card}">${ic('link', 16)}</button>`;
   const row = l => {
     if (l.own === 'ui') return `<div class="grow dim"><span class="gl mono">${esc(l.key)}</span><span class="gc"><span class="mono muted">${esc(l.val)}</span>${link(l)}</span></div>`;
@@ -129,7 +130,8 @@ function gsIni(p) {
   const secs = [...new Set(lines.map(l => l.sec))];
   const body = secs.length ? secs.map(sec => `<div class="gh2 ini mono">[${esc(sec)}]</div>${lines.filter(l => l.sec === sec).map(row).join('')}`).join('') : `<div class="muted inie">${q ? `No line in ${esc(file)} matches \u201c${esc(U.iniQ.trim())}\u201d.` : 'This file has no lines.'}</div>`;
   const top = `<div class="inih">${srch('Search lines', 'Search ' + file, U.iniQ || '', 'iniQ', 'iniq')}${mod ? '<span class="muted">Read only: the mod owns this file</span>' : ''}</div>`;
-  return `<div class="ini2">${list}<div class="inip">${top}${body}</div></div>`;
+  GS_INI_NAV = list;
+  return `<div class="inip">${top}${body}</div>`;
 }
 /* the pane of one category: its rows under small sub-headers where the category has more than one kind of option */
 const GS_GROUPS = { Audio: [['Output', ['output', 'spk', 'dyn']], ['Volume', ['vol', 'music', 'sfx', 'voice', 'radio', 'foot', 'bgmute']], ['Speech', ['subs', 'subsize']]], Controls: [['Mouse', ['sens', 'accel', 'vsame', 'invy']]] };

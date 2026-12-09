@@ -778,3 +778,15 @@ body{line-height:1.35}
 .mscroll .pg>.phdr:not(:has([data-act=mlBack])) :is(.ico,h1,.st){display:none}
 .mscroll .pg>.phdr:not(:has([data-act=mlBack])){justify-content:flex-end;height:44px;min-height:44px}
 .mscroll .pg>.phdr:not(:has([data-act=mlBack])):not(:has(.btn,.srch,.seg,input)){display:none}
+/* review 2: wizard centred and narrow, hairline rows; Game settings one sub-nav, centred pane */
+.wiz .inner{max-width:720px;display:flex;flex-direction:column}
+.wiz .inner .pg.wizpg{margin:auto 0;padding-bottom:40px}
+.wiz .inner .stp{margin-bottom:12px}
+.wrows{gap:0}
+.wrows .r,.wrows .loc{background:none;border-radius:0;border-bottom:1px solid var(--line)}
+.gset>div:last-child{margin:0 auto;width:100%}
+.rv{min-width:64px;text-align:right;font-variant-numeric:tabular-nums;font-weight:400;color:var(--text)}
+.gsub{padding:12px 10px 4px;font-size:.8rem;font-weight:600;color:var(--muted)}
+.gnav .inil{display:flex;flex-direction:column;gap:2px}
+.gnav .inil button{font-size:.86rem}
+.inip{min-width:0}

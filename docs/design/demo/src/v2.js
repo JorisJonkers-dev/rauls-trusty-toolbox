@@ -85,11 +85,11 @@ function benchSettingsV2(p) {
 function gameV2() {
   const p = P(), cat = U.gcat || 'Display', pre = gsPreset(p);
   const row = f => gsRowV2(p, f);
-  const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}</nav>`;
   const preset = `<div class="gpre" role="group" aria-label="Preset">${['Low', 'Medium', 'High', 'Ultra', 'Custom'].map(n => `<button type="button" class="${n === pre ? 'on' : ''}" data-act="gsPreset" data-arg="${n}" data-k="gpre:${n}" ${n === 'Custom' ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
   /* one scrolling pane: every category in turn, the sub-nav jumps to it and follows the scroll; Advanced (the INI files) is its own view */
   const sect = c => `<section class="gsec" data-cat="${c}" id="gs-${c}"><h3 class="gsh">${c}</h3>${(c === 'Graphics' ? preset : '') + gsPane(p, c, row) + (c === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '')}</section>`;
   const pane = cat === 'Advanced' ? gsIni(p) : GCATS.filter(g => g[0] !== 'Advanced').map(g => sect(g[0])).join('');
+  const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}${cat === 'Advanced' ? GS_INI_NAV : ''}</nav>`;
   return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }
