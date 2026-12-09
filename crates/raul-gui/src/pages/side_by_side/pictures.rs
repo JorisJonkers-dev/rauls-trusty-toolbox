@@ -306,6 +306,13 @@ fn is_newest(entry: &Listed, listed: &[Listed]) -> bool {
         .is_some_and(|newest| newest.key == entry.key)
 }
 
+/// The room from the cursor to the end of the page's viewport. It comes from the shell's viewport, which does not move
+/// with the scroll, so the holder never grows the content that it is measured against.
+fn page_room(ui: &egui::Ui) -> f32 {
+    crate::layout::page_room_from(ui.ctx(), ui.cursor().top())
+        .unwrap_or_else(|| ui.clip_rect().bottom() - ui.cursor().top())
+}
+
 /// The holder of a picture: the whole width and the whole room left, whatever is in it.
 fn holder(width: f32, room: f32) -> egui::Vec2 {
     egui::vec2(width, room.max(MIN_FRAME))
@@ -696,7 +703,7 @@ impl PicturesTab {
         // The first run makes one set, which the card shows alone: the one tile is as wide as that picture will be.
         let gap = crate::layout::CARD_GAP;
         let width = ui.available_width();
-        let room = (ui.clip_rect().bottom() - ui.cursor().top() - CAPTION_ROOM).max(MIN_FRAME);
+        let room = (page_room(ui) - CAPTION_ROOM).max(MIN_FRAME);
         // The holder takes the whole room left, as it does with a picture in it.
         let size = holder(width, room - ui.spacing().item_spacing.y);
         let letters: &[char] = &['B'];
@@ -778,7 +785,7 @@ impl PicturesTab {
             ui.available_width()
         };
         // The pictures take the rest of the window's height, so the page shows them whole without scrolling.
-        let room = (ui.clip_rect().bottom() - ui.cursor().top() - CAPTION_ROOM).max(MIN_FRAME);
+        let room = (page_room(ui) - CAPTION_ROOM).max(MIN_FRAME);
         let mut picks: Vec<(char, Option<String>)> = Vec::new();
         if both {
             picks.push(('A', self.state.a.clone()));

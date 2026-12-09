@@ -2265,9 +2265,10 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         h.set_size(size);
         h.run_steps(6);
         let empty = holder_rect(&h);
-        // It reaches the bottom of the window and the right edge of the page, less the page's own margin.
+        // It reaches the bottom of the window and the right edge of the page, less the room the page keeps at its end
+        // and the caption.
         assert!(
-            (empty.bottom() - size.y).abs() < 60.0,
+            (empty.bottom() - size.y).abs() < 160.0,
             "{empty:?} in {size:?}"
         );
         assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
@@ -2306,4 +2307,59 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         ((a.0.x - a.1.right()) - (b.0.x - b.1.right())).abs() < 1.0,
         "{holders:?}"
     );
+}
+
+#[test]
+fn the_holder_does_not_grow_frame_after_frame_and_the_page_does_not_scroll_when_the_window_is_tall_enough()
+ {
+    for with_picture in [false, true] {
+        let f = Fixture::new();
+        let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
+        let size = egui::vec2(1100.0, 800.0);
+        h.set_size(size);
+        h.run_steps(4);
+        if with_picture {
+            h.get_by_label("Take pictures").click();
+            settle(&mut h);
+            for _ in 0..300 {
+                h.run_steps(2);
+                if h.query_by_label("No pictures yet.").is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            h.run_steps(1);
+            seen.push(holder_rect(&h));
+        }
+        for r in &seen[2..] {
+            assert_eq!(
+                *r, seen[2],
+                "the holder is the same on every frame (picture: {with_picture})"
+            );
+        }
+        // The holder and what is under it end above the room kept at the page's end: nothing is left to scroll.
+        let last = seen[seen.len() - 1];
+        assert!(
+            last.bottom() + 1.0 < size.y,
+            "{last:?} in {size:?}, picture: {with_picture}"
+        );
+        // A page scrolled by the user does not change the holder either.
+        h.hover_at(egui::pos2(500.0, 400.0));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(10);
+        assert_eq!(
+            holder_rect(&h).size(),
+            seen[2].size(),
+            "scrolled, picture: {with_picture}"
+        );
+    }
 }
