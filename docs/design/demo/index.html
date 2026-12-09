@@ -270,8 +270,11 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .menu .sepm{height:1px;background:var(--line);margin:6px 8px}
 .menu .mh{font-size:.74rem;letter-spacing:.08em;font-weight:700;color:var(--muted);padding:8px 12px 4px;text-transform:uppercase}
 .toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:40px;width:max-content;min-width:min(440px,calc(100vw - 32px));max-width:min(720px,calc(100vw - 32px));z-index:55;display:flex;flex-direction:column;gap:8px}
-.toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
-.toast>span:first-child{flex:1;min-width:0}
+.toast{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
+.toast>span.bt{flex:1;min-width:0}
+.toast>span.bi{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--raise2);color:var(--muted);flex:none}
+.toast>span.bi.bad{color:var(--err)}
+.toast.job>span.bi{color:var(--accent)}
 .toast .btn{height:32px;flex:none}
 .toast .jt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .nav .jspin{margin-left:auto;display:inline-flex;color:var(--accent)}
@@ -907,6 +910,8 @@ function runningJobs() {
 }
 
 /* ===== toasts ===== */
+/* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
+const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
   setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);
@@ -1693,7 +1698,7 @@ function overlays() {
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
-  h += `<div class="toasts" aria-live="polite">${U.dlg ? '' : recSnack()}${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><div class="jt"><span>${esc(j.label)} · ${Math.round(j.p * 100)} %</span>${pbar(j.p)}</div>${btn('Cancel', { k: 'ghost', act: j.cancel, arg: j.cancel === 'jobCancel' ? j.key : '', key: 'jobcancel:' + j.key })}${btn('Go to', { k: 'sec', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
+  h += `<div class="toasts" aria-live="polite">${U.dlg ? '' : recSnack()}${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><span class="bi">${ic('refresh', 16)}</span><div class="jt"><span>${esc(j.label)} · ${Math.round(j.p * 100)} %</span>${pbar(j.p)}</div>${btn('Cancel', { k: 'ghost', act: j.cancel, arg: j.cancel === 'jobCancel' ? j.key : '', key: 'jobcancel:' + j.key })}${btn('Go to', { k: 'sec', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span class="bi${toastBad(t.text) ? ' bad' : ''}">${ic(toastBad(t.text) ? 'err' : 'info', 16)}</span><span class="bt">${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
   return h;
 }
 function menuHTML() {

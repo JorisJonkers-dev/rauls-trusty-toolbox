@@ -371,6 +371,8 @@ function runningJobs() {
 }
 
 /* ===== toasts ===== */
+/* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
+const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
   setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);

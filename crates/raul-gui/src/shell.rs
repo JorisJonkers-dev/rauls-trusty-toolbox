@@ -1954,8 +1954,10 @@ struct Running {
 
 /// The narrowest snackbar: the old fixed width, kept so a short toast does not shrink to nothing.
 const SNACKBAR_MIN_WIDTH: f32 = 440.0;
-/// The frame's side margins (16 left, 8 right): what a snackbar's content is narrower than the snackbar.
-const TOAST_PADDING: f32 = 24.0;
+/// The frame's side margins (12 left, 8 right): what a snackbar's content is narrower than the snackbar.
+const TOAST_PADDING: f32 = 20.0;
+/// The first column of every snackbar: its 28 point indicator disc and the gap before the words.
+const INDICATOR_COLUMN: f32 = 38.0;
 /// The widest snackbar before its words wrap.
 const SNACKBAR_MAX_WIDTH: f32 = 720.0;
 /// The space kept free at each side of the window.
@@ -1981,12 +1983,12 @@ fn one_line_width(ctx: &egui::Context, text: &str) -> f32 {
 /// The width a toast needs for its text on one row: the margins, the text, Undo when it has one and the close X.
 fn toast_natural_width(ctx: &egui::Context, text: &str, undo: bool) -> f32 {
     let undo = if undo { 80.0 } else { 0.0 };
-    24.0 + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
+    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
 }
 
 /// The width a job snackbar needs for its words on one row: the margins, the words, Cancel and Go to.
 fn job_natural_width(ctx: &egui::Context, job: &Running) -> f32 {
-    24.0 + one_line_width(ctx, &job_words(job)) + 16.0 + 200.0
+    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, &job_words(job)) + 16.0 + 200.0
 }
 
 /// What a job snackbar says: the job and, when it has one, its phase.
@@ -1999,12 +2001,12 @@ fn job_words(job: &Running) -> String {
 }
 
 /// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
-fn toast_frame(t: &Tokens) -> egui::Frame {
+pub(crate) fn toast_frame(t: &Tokens) -> egui::Frame {
     egui::Frame::new()
         .fill(t.sel.color())
         .corner_radius(14)
         .inner_margin(egui::Margin {
-            left: 16,
+            left: 12,
             right: 8,
             top: 8,
             bottom: 8,
@@ -2015,6 +2017,42 @@ fn toast_frame(t: &Tokens) -> egui::Frame {
             spread: 0,
             color: egui::Color32::from_black_alpha(120),
         })
+}
+
+/// Whether a toast reports a failure, so its indicator is the error mark.
+fn toast_failed(text: &str) -> bool {
+    let low = text.to_lowercase();
+    ["could not", "couldn't", "failed", "error"]
+        .iter()
+        .any(|w| low.contains(w))
+}
+
+/// The first column of a snackbar: a 28 point disc with a 16 point `icon`, the same place and size in every snackbar.
+pub(crate) fn snack_indicator(ui: &mut egui::Ui, t: &Tokens, icon: Icon, colour: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+    paint_indicator(ui, t, rect, icon, colour, 0.0);
+}
+
+fn paint_indicator(
+    ui: &egui::Ui,
+    t: &Tokens,
+    rect: egui::Rect,
+    icon: Icon,
+    colour: Color32,
+    turn: f32,
+) {
+    ui.painter()
+        .circle_filled(rect.center(), 14.0, t.raise2.color());
+    icons::paint_turned(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+        icon,
+        colour,
+        turn,
+    );
+    if turn != 0.0 {
+        ui.ctx().request_repaint();
+    }
 }
 
 /// A toast: its words, then Undo when it has one and the close X at the right. `toast` is its id, text and whether it
@@ -2033,6 +2071,12 @@ fn toast_row(
         egui::containers::Sides::new().height(32.0).wrap().show(
             ui,
             |ui| {
+                let (icon, colour) = if toast_failed(text) {
+                    (Icon::Err, t.err.color())
+                } else {
+                    (Icon::Info, t.muted.color())
+                };
+                snack_indicator(ui, t, icon, colour);
                 ui.add(egui::Label::new(text).wrap());
             },
             |ui| {
@@ -2061,6 +2105,10 @@ fn job_snackbar(
         egui::containers::Sides::new().height(32.0).wrap().show(
             ui,
             |ui| {
+                let turn = ui.input(|i| i.time) as f32 * 2.0;
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+                paint_indicator(ui, t, rect, Icon::Refresh, t.accent.color(), turn);
                 ui.vertical(|ui| {
                     ui.add(egui::Label::new(job_words(job)).wrap());
                     widgets::progress(ui, job.fraction);

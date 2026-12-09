@@ -787,3 +787,27 @@ fn a_running_stability_test_shows_a_snackbar_on_another_page_and_cancel_stops_it
     open_page(&mut h, msg::PAGE_STABILITY);
     assert!(h.query_all_by_label(RUN_STABILITY).last().is_some());
 }
+
+#[test]
+fn a_running_job_and_an_error_toast_have_the_same_edges_and_the_words_start_at_one_x() {
+    let f = Fixture::new();
+    let mut h = running_benchmark(&f);
+    open_page(&mut h, msg::PAGE_STABILITY);
+    h.state_mut().shell_mut().toast("Could not save the thing");
+    h.run_steps(3);
+    let job = h.get_by_label_contains("Benchmark").rect();
+    let error = h.get_by_label("Could not save the thing").rect();
+    assert!(
+        (job.left() - error.left()).abs() < 0.5,
+        "the words of the job and of the error start at one x: {job:?} {error:?}"
+    );
+    let go_to = h.get_by_label("Go to").rect();
+    let close = h.get_by_label("\u{d7}").rect();
+    assert!(
+        (go_to.right() - close.right()).abs() < 0.5,
+        "the controls end at one inset: {go_to:?} {close:?}"
+    );
+    assert!((close.width() - 32.0).abs() < 0.5, "{close:?}");
+    h.get_by_label("Cancel").click();
+    assert!(h.state_mut().wait_for_jobs(Duration::from_secs(10)));
+}
