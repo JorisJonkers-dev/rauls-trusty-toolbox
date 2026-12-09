@@ -805,3 +805,10 @@ body{line-height:1.35}
 .mscroll .sec.grp>.sech{border-bottom:0!important}
 .mscroll .sec.grp:has(>.rows)>.sech{border-bottom:1px solid var(--line)!important;border-radius:0}
 .sech .grip{opacity:0;transition:opacity .12s}.sech:hover .grip,.sech:focus-within .grip,.mrow:hover .grip{opacity:1}
+
+.addc{margin-top:8px}.addrow{border:1px dashed var(--line);border-radius:10px;margin:0!important}.addrow .t{flex:1;color:var(--text)}
+.acp{display:flex;flex-direction:column;gap:4px;padding:8px 0}
+.acl{display:flex;flex-direction:column}
+.acr{display:grid;grid-template-columns:24px minmax(0,1fr) 190px 110px;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);padding:4px 8px}
+.acr .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acr .cn{min-width:0}
+.acr .aca .btn{width:100%;justify-content:center}.acm{font-variant-numeric:tabular-nums;white-space:nowrap}

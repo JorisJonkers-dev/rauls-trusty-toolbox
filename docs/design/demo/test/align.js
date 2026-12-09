@@ -45,6 +45,14 @@ const STEPS = [
   await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("ov")'); await pg.waitForTimeout(300);
   const jc = await pg.evaluate(() => { const c = document.querySelector('.pcard .jp'); if (!c) return null; const mid = e => { const r = e.getBoundingClientRect(); return (r.left + r.right) / 2; }; const bar = c.querySelector('.pb'); const lab = document.createRange(); lab.selectNodeContents(c.querySelector('.jps')); const lr = lab.getBoundingClientRect(); return { l: Math.abs((lr.left + lr.right) / 2 - mid(bar)), p: Math.abs(mid(c.querySelector('.jpp')) - mid(bar)) }; });
   ok(jc && jc.l <= 2 && jc.p <= 2, `Overview card uses jbar with label and percent centred on the bar (${jc ? jc.l.toFixed(1) + ', ' + jc.p.toFixed(1) : 'missing'})`);
+  /* the Add a collection panel opens in place and never overflows sideways, at 1280 and 900 */
+  for (const w of [1280, 900]) {
+    await pg.setViewportSize({ width: w, height: 800 });
+    await pg.evaluate('UM.open = null; U.secs.addcoll = false; nav("colls"); A.mlCatalog()'); await pg.waitForTimeout(300);
+    const ov = await pg.evaluate(() => { const m = document.querySelector('.mscroll'), a = document.querySelector('.addrow'); return { open: a && a.getAttribute('aria-expanded'), over: m.scrollWidth - m.clientWidth, panel: !!document.querySelector('#acp'), terms: /Terms:|Proposed, not bundled/.test(m.innerText) }; });
+    ok(ov.open === 'true' && ov.panel && ov.over <= 1 && !ov.terms, `add-a-collection panel at ${w}: open, no horizontal overflow (${ov.over}), no internal notes`);
+  }
+  await pg.setViewportSize({ width: 1366, height: 768 });
   /* hover highlight fills the row from divider to divider */
   await pg.evaluate('nav("system"); A.ptab("system:u")'); await pg.waitForFunction(() => !J.check, null, { timeout: 15000 }); await pg.waitForTimeout(300);
   const rws = await pg.$$('.pg[data-key=system] .mrow');
