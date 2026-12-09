@@ -152,6 +152,11 @@ pub struct JobView {
     pub failures: Vec<(String, String)>,
     /// The files the job skipped (`skipped: <file>` lines), none cut short.
     pub skipped: Vec<String>,
+    /// The mods whose file could not be chosen, with why (`unresolved: <mod>: <why>` lines), none cut short.
+    pub unresolved: Vec<(String, String)>,
+    /// Where a download stands, as its last `tally` said; `None` before the first. Done, skipped, failed and by hand
+    /// add up with what is left to the total, so a progress bar can draw them as segments.
+    pub tally: Option<Tally>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -287,6 +292,8 @@ impl JobTable {
                     landed: Vec::new(),
                     failures: Vec::new(),
                     skipped: Vec::new(),
+                    unresolved: Vec::new(),
+                    tally: None,
                     exit: None,
                     last_seq: 0,
                 });
@@ -375,10 +382,45 @@ pub fn final_record(
     events
 }
 
+/// The start of the line that carries a download's tally: `tally: <done> <skipped> <failed> <by hand> <total>`.
+pub const TALLY_PREFIX: &str = "tally:";
+
+/// How far a download of files has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Tally {
+    /// Fetched and checked in this run.
+    pub done: u64,
+    /// There already, so not fetched.
+    pub skipped: u64,
+    /// Failed.
+    pub failed: u64,
+    /// Left for a hand download.
+    pub by_hand: u64,
+    /// All files of the run, those skipped included.
+    pub total: u64,
+}
+
 /// The start of a log line that names a finished item: see [`JobView::landed`].
 pub const LANDED_PREFIX: &str = "landed: ";
 
 fn push_log(job: &mut JobView, line: String) {
+    if let Some(rest) = line.strip_prefix(TALLY_PREFIX) {
+        let n: Vec<u64> = rest
+            .split_whitespace()
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        if let [done, skipped, failed, by_hand, total] = n[..] {
+            job.tally = Some(Tally {
+                done,
+                skipped,
+                failed,
+                by_hand,
+                total,
+            });
+        }
+        // A tally is a count, not a line to read: it does not fill the log.
+        return;
+    }
     if let Some((file, why)) = line
         .strip_prefix("failed: ")
         .and_then(|r| r.split_once(": "))
@@ -387,6 +429,12 @@ fn push_log(job: &mut JobView, line: String) {
     }
     if let Some(file) = line.strip_prefix("skipped: ") {
         job.skipped.push(file.to_owned());
+    }
+    if let Some((who, why)) = line
+        .strip_prefix("unresolved: ")
+        .and_then(|r| r.split_once(": "))
+    {
+        job.unresolved.push((who.to_owned(), why.to_owned()));
     }
     if let Some(name) = line.strip_prefix(LANDED_PREFIX) {
         job.landed.push(name.to_owned());

@@ -145,6 +145,18 @@ struct Report<'a> {
     mods: Vec<String>,
     seq: u64,
     finished: usize,
+    /// Files fetched and checked in this run.
+    downloaded: usize,
+    /// Files that were there already: left out before the queue, or found intact by it.
+    skipped: usize,
+    /// Of those, the ones left out before the queue began.
+    pre_skipped: usize,
+    /// Files that failed.
+    failed: usize,
+    /// Files left for a hand download.
+    by_hand: usize,
+    /// The files the queue checked after fetching (so `Done` after them is no skip).
+    fetched: std::collections::BTreeSet<usize>,
 }
 
 impl<'a> Report<'a> {
@@ -156,6 +168,12 @@ impl<'a> Report<'a> {
             mods: Vec::new(),
             seq: 0,
             finished: 0,
+            downloaded: 0,
+            skipped: 0,
+            pre_skipped: 0,
+            failed: 0,
+            by_hand: 0,
+            fetched: std::collections::BTreeSet::new(),
         }
     }
 
@@ -167,6 +185,30 @@ impl<'a> Report<'a> {
         doc["seq"] = self.seq.into();
         doc["event"] = event.into();
         let _ = writeln!(self.out, "{doc}");
+    }
+
+    /// The mod whose file was in the downloads folder already, left out of the queue.
+    fn in_place(&mut self, name: &str) {
+        self.skipped += 1;
+        self.pre_skipped += 1;
+        if self.json {
+            self.json_line("in_place", serde_json::json!({ "mod": name }));
+        }
+    }
+
+    /// Where the run stands: done (fetched and checked), skipped (there already), failed, by hand, and the total
+    /// (the queue's files and those left out). A window draws its progress bar from it.
+    fn tally(&mut self) {
+        if self.json {
+            let total = self.files.len() + self.pre_skipped;
+            self.json_line(
+                "tally",
+                serde_json::json!({
+                    "done": self.downloaded, "skipped": self.skipped, "failed": self.failed,
+                    "by_hand": self.by_hand, "total": total,
+                }),
+            );
+        }
     }
 
     /// A text line; nothing for `--json`, which prints only events.
@@ -263,24 +305,36 @@ impl<'a> Report<'a> {
         let name = self.files[index].name.clone();
         match event {
             Event::Started(_) => self.progress(index, "fetching"),
-            Event::Verified(_) => self.json_line("verified", serde_json::json!({ "file": name })),
+            Event::Verified(_) => {
+                self.downloaded += 1;
+                self.fetched.insert(index);
+                self.json_line("verified", serde_json::json!({ "file": name }));
+            }
             Event::Retry(_, attempt, why) => self.json_line(
                 "retry",
                 serde_json::json!({ "file": name, "attempt": attempt, "why": why }),
             ),
             Event::Done(_) => {
                 self.finished += 1;
+                if !self.fetched.contains(&index) {
+                    self.skipped += 1;
+                }
                 self.progress(index, "finished");
+                self.tally();
             }
             Event::ByHand(_, page) => {
                 self.finished += 1;
+                self.by_hand += 1;
                 self.json_line("by_hand", serde_json::json!({ "file": name, "page": page }));
                 self.progress(index, "finished");
+                self.tally();
             }
             Event::Failed(_, why) => {
                 self.finished += 1;
+                self.failed += 1;
                 self.json_line("failed", serde_json::json!({ "file": name, "why": why }));
                 self.progress(index, "finished");
+                self.tally();
             }
         }
     }
@@ -386,6 +440,49 @@ fn split_missing(list: &ModList, plan: &plan::Plan) -> Missing {
         }
     }
     missing
+}
+
+/// Leaves out the mods whose file is in the downloads folder already, under the name the list gives or, when Nexus
+/// named it for a newer version, under the one of its Nexus mod id (`<name>-<mod id>-<version>-<time>`): they are
+/// not asked about, fetched or checked again. Returns the names left out.
+fn drop_downloaded(missing: &mut Missing, list: &ModList, archives: &[String]) -> Vec<String> {
+    use raul_modlist::install::{archive_of_mod, named_archives};
+    let mut taken = named_archives(list);
+    let exact = |name: &str| archives.iter().any(|a| a.eq_ignore_ascii_case(name));
+    let mut left_out = Vec::new();
+    missing.wanted.retain(|(who, w)| {
+        // A file under the very name the list gives is left to the queue, which checks its size and says it is in
+        // place; one under another name of the same mod (a newer version) is taken as it is.
+        if exact(&w.name) {
+            return true;
+        }
+        let by_id = archive_of_mod(archives, w.mod_id, &taken).cloned();
+        let here = by_id.is_some();
+        if let Some(a) = by_id {
+            taken.insert(a.to_lowercase());
+        }
+        if here {
+            left_out.push(who.clone());
+        }
+        !here
+    });
+    missing.ask.retain(|(who, a)| {
+        let by_name = a.file_name.as_deref().is_some_and(&exact);
+        let by_id = if by_name {
+            None
+        } else {
+            archive_of_mod(archives, a.mod_id, &taken).cloned()
+        };
+        if let Some(found) = &by_id {
+            taken.insert(found.to_lowercase());
+        }
+        let here = by_name || by_id.is_some();
+        if here {
+            left_out.push(who.clone());
+        }
+        !here
+    });
+    left_out
 }
 
 /// Why a mod with no Nexus source is not fetched.
@@ -569,6 +666,7 @@ fn unfetched(
 }
 
 /// Runs `raul modlist fill`.
+#[allow(clippy::too_many_lines)] // the phases of one fill, in order
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let flags = match parse(args) {
         Ok(f) => f,
@@ -604,6 +702,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
 
     let missing = split_missing(&list, &plan);
+    let mut missing = missing;
+    let in_place = drop_downloaded(
+        &mut missing,
+        &list,
+        &crate::modlist_install::archives_in(&dir),
+    );
     let mut wanted = missing.wanted;
     let mut hands = missing.hand;
     let secret = stored_key(ctx);
@@ -618,6 +722,16 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let mut report = Report::new(out, flags.json, files.clone());
     report.mods = wanted.iter().map(|(n, _)| n.clone()).collect();
     report.start(&plan.name, &profile, to_fetch, by_hand);
+    for who in &in_place {
+        report.in_place(who);
+    }
+    report.tally();
+    if !in_place.is_empty() {
+        report.text(&format!(
+            "{} file(s) are in the downloads folder already and are not fetched again",
+            in_place.len()
+        ));
+    }
 
     let mut outcome: Option<Summary> = None;
     match secret {
@@ -1168,6 +1282,14 @@ mod tests {
         assert_eq!(names[0], "start");
         assert!(names.contains(&"progress"), "{names:?}");
         assert!(names.contains(&"verified"), "{names:?}");
+        assert!(names.contains(&"tally"), "{names:?}");
+        let tally = lines
+            .iter()
+            .rev()
+            .find(|l| l["event"] == "tally")
+            .expect("a tally");
+        assert!(tally["done"].as_u64().unwrap() >= 1, "{tally}");
+        assert_eq!(tally["total"], 2);
         assert!(names.contains(&"stopped"), "{names:?}");
         assert!(lines.iter().all(|l| l["stream"] == "modlist-fill"));
         let seqs: Vec<u64> = lines.iter().map(|l| l["seq"].as_u64().unwrap()).collect();

@@ -371,7 +371,7 @@ pub(crate) fn present_mods(
 }
 
 /// The files of the downloads folder that can be archives (not the `.meta` files), by name.
-fn archives_in(dir: &Path) -> Vec<String> {
+pub(crate) fn archives_in(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

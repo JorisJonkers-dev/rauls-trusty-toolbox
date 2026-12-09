@@ -107,9 +107,9 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         return crate::modlist_nexus::run(ctx, &args[1..], out, err);
     }
     let flags = match verb {
-        "list" | "show" | "plan" | "fetch" | "watch" | "pick-up" => parse(&args[1..]),
+        "list" | "show" | "plan" | "masters" | "fetch" | "watch" | "pick-up" => parse(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `pick-up`, `export`, `install`, `enable`, `fill` or `nexus`"
+            "modlist needs `list`, `show`, `plan`, `masters`, `fetch`, `watch`, `pick-up`, `export`, `install`, `enable`, `fill` or `nexus`"
                 .to_owned(),
         ),
     };
@@ -129,6 +129,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     };
     if verb == "list" {
         return list(ctx, flags.json, out, err);
+    }
+    if verb == "masters" {
+        return match masters_report(ctx, &flags) {
+            Ok(doc) => crate::write_or_fail(out, err, &format!("{doc}\n")),
+            Err(why) => refuse(err, why),
+        };
     }
     let Some(name) = flags.list.as_deref() else {
         return crate::usage(err, &format!("modlist {verb} needs a list\n{USAGE_LINE}"));
@@ -246,6 +252,54 @@ pub(crate) fn present_in_instance(ctx: &Context, flags: &Flags) -> Result<Vec<St
         .filter(|row| row.kind == "mod" && row.installed)
         .map(|row| row.name)
         .collect())
+}
+
+/// The plugins of each Mod the Profile has in its folder and the masters each declares in its header (TES4 `MAST`),
+/// so the Toolbox can tell which plugin waits for a master that is not in yet.
+fn masters_report(ctx: &Context, flags: &Flags) -> Result<serde_json::Value, String> {
+    let root = instance_root(ctx, flags)?;
+    let instance =
+        NvmodInstance::open_read_only(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let mut found = Vec::new();
+    for name in present_in_instance(ctx, flags)? {
+        let mut plugins = Vec::new();
+        plugin_files(&instance.mod_dir(&name), 3, &mut plugins);
+        plugins.sort();
+        let plugins: Vec<serde_json::Value> = plugins
+            .into_iter()
+            .map(|path| {
+                let file = path
+                    .file_name()
+                    .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+                // A header that cannot be read says nothing of masters: the plugin is listed with none.
+                let masters = nvmod_loadorder::masters_of(&path).unwrap_or_default();
+                serde_json::json!({ "file": file, "masters": masters })
+            })
+            .collect();
+        found.push(serde_json::json!({ "name": name, "plugins": plugins }));
+    }
+    Ok(serde_json::json!({ "mods": found }))
+}
+
+/// The plugin files (`.esp`, `.esm`, `.esl`) in `dir` and the folders under it, `depth` levels down.
+fn plugin_files(dir: &std::path::Path, depth: u8, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if depth > 0 {
+                plugin_files(&path, depth - 1, out);
+            }
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| ["esp", "esm", "esl"].contains(&e.to_ascii_lowercase().as_str()))
+        {
+            out.push(path);
+        }
+    }
 }
 
 fn source_words(source: &Source) -> &'static str {

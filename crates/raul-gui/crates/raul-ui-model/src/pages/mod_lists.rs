@@ -30,6 +30,14 @@ pub fn plan_command(list: &str, instance: &str, profile: Option<&str>) -> Comman
     Command::read("modlist-plan", 2, &words)
 }
 
+/// `raul modlist masters --instance <dir> [--profile <name>] --json`: the plugins of the Mods the Profile has and the
+/// masters their headers name.
+pub fn masters_command(instance: &str, profile: Option<&str>) -> Command {
+    let mut words = vec!["modlist", "masters", "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    Command::read("modlist-masters", 2, &words)
+}
+
 /// `raul modlist install <list> ... --dry-run`: what an install would put in; nothing is written.
 pub fn preview_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
     super::setup::list_preview_command(list, instance, profile)
@@ -735,24 +743,92 @@ pub enum Row {
 
 /// The first of the Mods that the row at `at` needs which is not in the Profile yet: a Mod whose master has not
 /// arrived is not switched on, and says what it waits for.
-pub fn waiting_for(rows: &[PlanRow], at: usize) -> Option<String> {
-    rows[at].item.needs.iter().find_map(|need| {
-        let master = rows
-            .iter()
-            .find(|r| r.item.name == *need || r.item.id == *need)?;
-        (master.row != Row::Present && master.row != Row::Off).then(|| master.item.name.clone())
+pub fn waiting_for(rows: &[PlanRow], masters: &[ModPlugins], at: usize) -> Option<String> {
+    header_master_missing(&rows[at], masters).or_else(|| {
+        rows[at].item.needs.iter().find_map(|need| {
+            let master = rows
+                .iter()
+                .find(|r| r.item.name == *need || r.item.id == *need)?;
+            (master.row != Row::Present && master.row != Row::Off).then(|| master.item.name.clone())
+        })
     })
+}
+
+/// One installed Mod's plugins, each with the masters its own header names (`raul modlist masters`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ModPlugins {
+    /// The Mod's name.
+    pub name: String,
+    /// Each plugin file and its masters, in header order.
+    pub plugins: Vec<(String, Vec<String>)>,
+}
+
+/// Reads what `raul modlist masters --json` printed.
+///
+/// # Errors
+/// When it is not that answer.
+pub fn parse_masters(stdout: &str) -> Result<Vec<ModPlugins>, String> {
+    let v = json(stdout)?;
+    let mods = v
+        .get("mods")
+        .and_then(Value::as_array)
+        .ok_or("the answer has no mods")?;
+    Ok(mods
+        .iter()
+        .filter_map(|m| {
+            let names = |v: &Value| -> Vec<String> {
+                v.as_array().map_or_else(Vec::new, |a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect()
+                })
+            };
+            Some(ModPlugins {
+                name: text(m, "name")?,
+                plugins: m
+                    .get("plugins")
+                    .and_then(Value::as_array)
+                    .map_or_else(Vec::new, |a| {
+                        a.iter()
+                            .filter_map(|p| Some((text(p, "file")?, names(p.get("masters")?))))
+                            .collect()
+                    }),
+            })
+        })
+        .collect())
+}
+
+/// The first master, by file name, that a plugin of the row's Mod names and that nothing provides: not the game, its
+/// add-ons, Tale of Two Wastelands, nor a plugin of an installed Mod. The row waits for it.
+fn header_master_missing(row: &PlanRow, masters: &[ModPlugins]) -> Option<String> {
+    let own = masters.iter().find(|m| m.name == row.item.name)?;
+    let provided = |file: &str| {
+        let same = |c: &str| c.eq_ignore_ascii_case(file);
+        super::load_order::BASE_GAME.iter().any(|c| same(c))
+            || super::load_order::TALE_OF_TWO_WASTELANDS
+                .iter()
+                .any(|c| same(c))
+            || masters
+                .iter()
+                .any(|m| m.plugins.iter().any(|(f, _)| same(f)))
+    };
+    own.plugins
+        .iter()
+        .flat_map(|(_, ms)| ms.iter())
+        .find(|m| !provided(m))
+        .cloned()
 }
 
 /// The Mods that can be switched on now: in the Profile, off, with every master in the Profile too. The Mods
 /// `profile_on` says nothing about (not in the Profile) are left.
 pub fn enable_targets(
     rows: &[PlanRow],
+    masters: &[ModPlugins],
     profile_on: &dyn Fn(&PlanRow) -> Option<bool>,
 ) -> Vec<String> {
     rows.iter()
         .enumerate()
-        .filter(|(i, r)| profile_on(r) == Some(false) && waiting_for(rows, *i).is_none())
+        .filter(|(i, r)| profile_on(r) == Some(false) && waiting_for(rows, masters, *i).is_none())
         .map(|(_, r)| r.item.name.clone())
         .collect()
 }
@@ -1090,13 +1166,16 @@ mod tests {
             row("E", Row::Ready, &[]),
         ];
         let on_when_present = |r: &PlanRow| (r.row == Row::Present).then_some(false);
-        assert_eq!(enable_targets(&rows, &on_when_present), ["A", "B", "C"]);
+        assert_eq!(
+            enable_targets(&rows, &[], &on_when_present),
+            ["A", "B", "C"]
+        );
         // D arrives and goes in: it is the next one to switch on.
         rows[3].row = Row::Present;
         let after = |r: &PlanRow| {
             (r.row == Row::Present).then_some(["A", "B", "C"].contains(&r.item.name.as_str()))
         };
-        assert_eq!(enable_targets(&rows, &after), ["D"]);
+        assert_eq!(enable_targets(&rows, &[], &after), ["D"]);
     }
 
     #[test]
@@ -1106,14 +1185,81 @@ mod tests {
             row("Reputations patch", Row::Present, &["TTW Reputations"]),
         ];
         let off = |r: &PlanRow| (r.row == Row::Present).then_some(false);
-        assert_eq!(waiting_for(&rows, 1).as_deref(), Some("TTW Reputations"));
-        assert!(enable_targets(&rows, &off).is_empty());
-        rows[0].row = Row::Present;
-        assert_eq!(waiting_for(&rows, 1), None);
         assert_eq!(
-            enable_targets(&rows, &off),
+            waiting_for(&rows, &[], 1).as_deref(),
+            Some("TTW Reputations")
+        );
+        assert!(enable_targets(&rows, &[], &off).is_empty());
+        rows[0].row = Row::Present;
+        assert_eq!(waiting_for(&rows, &[], 1), None);
+        assert_eq!(
+            enable_targets(&rows, &[], &off),
             ["TTW Reputations", "Reputations patch"]
         );
+    }
+
+    fn plugins(name: &str, files: &[(&str, &[&str])]) -> ModPlugins {
+        ModPlugins {
+            name: name.to_owned(),
+            plugins: files
+                .iter()
+                .map(|(f, ms)| {
+                    (
+                        (*f).to_owned(),
+                        ms.iter().map(|m| (*m).to_owned()).collect(),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_plugin_whose_header_names_a_master_nothing_provides_waits_for_that_file() {
+        let rows = vec![
+            row("Reputations patch", Row::Present, &[]),
+            row("Plain mod", Row::Present, &[]),
+        ];
+        let off = |r: &PlanRow| (r.row == Row::Present).then_some(false);
+        let mut masters = vec![
+            plugins(
+                "Reputations patch",
+                &[(
+                    "Patch.esp",
+                    &[
+                        "FalloutNV.esm",
+                        "TaleOfTwoWastelands.esm",
+                        "TTW Reputations.esm",
+                    ],
+                )],
+            ),
+            plugins(
+                "Plain mod",
+                &[("Plain.esp", &["falloutnv.esm", "Anchorage.esm"])],
+            ),
+        ];
+        // The base game, a DLC and Tale of Two Wastelands count as there (whatever the case); the rest is waited for.
+        assert_eq!(
+            waiting_for(&rows, &masters, 0).as_deref(),
+            Some("TTW Reputations.esm")
+        );
+        assert_eq!(waiting_for(&rows, &masters, 1), None);
+        assert_eq!(enable_targets(&rows, &masters, &off), ["Plain mod"]);
+        // The master's Mod goes in: its plugin file is among those installed, and the patch is let through.
+        masters.push(plugins(
+            "TTW Reputations",
+            &[("ttw reputations.ESM", &["FalloutNV.esm"])],
+        ));
+        assert_eq!(waiting_for(&rows, &masters, 0), None);
+    }
+
+    #[test]
+    fn the_masters_answer_is_read_into_each_mods_plugins() {
+        let text = r#"{"mods":[{"name":"A","plugins":[{"file":"A.esp","masters":["FalloutNV.esm","B.esm"]}]},{"name":"C","plugins":[]}]}"#;
+        let got = parse_masters(text).unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].plugins[0].1, ["FalloutNV.esm", "B.esm"]);
+        assert!(got[1].plugins.is_empty());
+        assert!(parse_masters("{}").is_err());
     }
 
     #[test]
