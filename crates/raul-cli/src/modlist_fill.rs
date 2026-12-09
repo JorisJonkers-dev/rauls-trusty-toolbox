@@ -132,7 +132,7 @@ fn ask_of(list: &ModList, id: &str) -> Option<Ask> {
                 mod_id,
                 name: entry.name.clone(),
                 file_id: None,
-                file_name: Some(file_name.clone()),
+                file_name: Some(nexus_title(file_name, mod_id)),
                 version: entry.version.clone(),
                 uploaded: None,
                 size: None,
@@ -140,6 +140,16 @@ fn ask_of(list: &ModList, id: &str) -> Option<Ask> {
             })
         }
         _ => None,
+    }
+}
+
+/// The name of a file on its Nexus page, from the name of the archive a download made of it
+/// (`<name> -<mod id>-<version>.7z` becomes `<name>`).
+fn nexus_title(archive: &str, mod_id: u64) -> String {
+    let stem = archive.rsplit_once('.').map_or(archive, |(s, _)| s);
+    match stem.find(&format!("-{mod_id}-")) {
+        Some(at) => stem[..at].trim().to_owned(),
+        None => archive.to_owned(),
     }
 }
 
@@ -1558,6 +1568,40 @@ mod tests {
                 ..Ask::default()
             },
         )
+    }
+
+    #[test]
+    fn three_entries_of_one_mod_each_get_their_own_file() {
+        let api = Lists {
+            links: RefCell::new(Vec::new()),
+            asked: std::cell::Cell::new(0),
+        };
+        let asks = vec![
+            ask_for("Pt1", 7, None, Some(&nexus_title("Alpha -7-1-0.7z", 7))),
+            ask_for("Pt2", 7, None, Some(&nexus_title("Beta -7-1-0.7z", 7))),
+            ask_for("Pt3", 7, None, Some(&nexus_title("Gamma -7-1-0.7z", 7))),
+        ];
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, false, Vec::new());
+        let mut hands = Vec::new();
+        let looked = look_up(&api, &asks, &mut hands, &mut report);
+        let ids: Vec<u64> = looked.found.iter().map(|(_, w)| w.file_id).collect();
+        assert_eq!(ids, [1, 2, 3], "{hands:?}");
+        // A name no file has is said on its row, not answered with the mod's newest file.
+        let lost = vec![ask_for("Pt4", 7, None, Some("Nothing"))];
+        let mut hands = Vec::new();
+        let looked = look_up(&api, &lost, &mut hands, &mut report);
+        assert!(looked.found.is_empty());
+        assert!(hands[0].why.contains("no file named"), "{}", hands[0].why);
+    }
+
+    #[test]
+    fn the_title_of_a_file_is_its_archive_name_without_the_id_version_and_extension() {
+        assert_eq!(
+            nexus_title("NMCs Pack Part 2 of 3 FOR NMM -43135-1-0.7z", 43135),
+            "NMCs Pack Part 2 of 3 FOR NMM"
+        );
+        assert_eq!(nexus_title("Plain.7z", 5), "Plain.7z");
     }
 
     #[test]
