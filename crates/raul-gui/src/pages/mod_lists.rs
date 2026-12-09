@@ -7,6 +7,7 @@
 //! a page opens the address the plan names, as `raul modlist fetch --open` does. Nothing is made up: an archive's name,
 //! size and page are the list's own, and a mod the list gives no size for shows none.
 
+use super::collection_choices::{self as choices, Waiting};
 use super::home::{Mark, icon};
 use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
 use super::{Page, PageCx};
@@ -775,6 +776,8 @@ pub struct ModLists {
     enabled_asked: std::collections::BTreeSet<String>,
     /// The file whose log is open.
     log_file: Option<String>,
+    /// The Mods whose installer asks questions, installed one after another through the install dialog.
+    choices: choices::Queue,
 }
 
 impl ModLists {
@@ -1278,6 +1281,10 @@ impl ModLists {
                     failed: run.failed().count(),
                     asking: run.asking(),
                 };
+                if run.asking() > 0 {
+                    self.rebuild();
+                    self.ask_choices(cx, None);
+                }
             }
             Err(why) => self.state.run = Run::Failed { list, why },
         }
@@ -1556,6 +1563,44 @@ impl ModLists {
         }
     }
 
+    /// Takes in what the installer choices dialog finished: a Mod it installed reads the profile again.
+    fn take_choices(&mut self, cx: &mut PageCx<'_>) {
+        if self.choices.background(cx) {
+            self.reload(cx);
+        }
+    }
+
+    /// Opens the install options of the Mods whose installer asks, one after another: the one `only` names, else every
+    /// such Mod of the open list. A Mod whose archive is not in the downloads folder is said and left out.
+    fn ask_choices(&mut self, cx: &mut PageCx<'_>, only: Option<&str>) {
+        let Some(instance) = cx.shell.instance.clone() else {
+            return;
+        };
+        let mut waiting = Vec::new();
+        for row in self
+            .rows
+            .iter()
+            .filter(|r| r.row == Row::Asks && only.is_none_or(|id| r.item.id == id))
+        {
+            match row
+                .item
+                .file
+                .as_deref()
+                .and_then(|f| choices::archive_in(&instance, f))
+            {
+                Some(archive) => waiting.push(Waiting {
+                    id: row.item.id.clone(),
+                    name: row.item.name.clone(),
+                    archive,
+                }),
+                None => cx
+                    .shell
+                    .toast(choices::NO_ARCHIVE.replace("{name}", &row.item.name)),
+            }
+        }
+        self.choices.start(&instance, Self::profile(cx), waiting);
+    }
+
     fn start_install(&mut self, cx: &mut PageCx<'_>) {
         let (Some(id), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
         else {
@@ -1625,6 +1670,8 @@ impl ModLists {
         self.take_answers(cx);
         self.take_landed(cx);
         self.auto_enable(cx);
+        self.take_choices(cx);
+        self.choices.ui(ui.ctx(), cx, &t);
         if cx.dialogs.take_answer(INSTALL_DIALOG) == Some(Answer::Confirmed) && self.asked {
             self.start_install(cx);
         }
@@ -1735,7 +1782,7 @@ impl ModLists {
         let counts = Counts::of(&self.rows);
         let running = matches!(self.state.run, Run::Running { .. });
         let need = self.needs_ttw();
-        let n = counts.installable();
+        let n = counts.installable() + counts.asking;
         let label = match n {
             0 => ML_INSTALL.to_owned(),
             1 => ML_INSTALL_ONE.to_owned(),
@@ -1799,7 +1846,11 @@ impl ModLists {
             &label,
         );
         if go.clicked() {
-            self.ask_install(cx, &counts);
+            if counts.installable() > 0 {
+                self.ask_install(cx, &counts);
+            } else {
+                self.ask_choices(cx, None);
+            }
         }
         let off = self.enable_now();
         let profile = Self::profile(cx).unwrap_or_default();
@@ -2626,6 +2677,7 @@ impl ModLists {
                 .replace("{off}", &off.to_string());
         }
         let mut show_missing = false;
+        let mut choose = false;
         let mut retry = false;
         let mut sort = false;
         let mut done = false;
@@ -2667,14 +2719,13 @@ impl ModLists {
                 &counts.to_download.to_string(),
                 (counts.to_download > 0).then_some(ML_SHOW),
             );
-            // No "Answer…" until the page has a dialog for the questions: the row only says they wait.
             if asking > 0 {
-                line(
+                choose = line(
                     ui,
                     ML_WAITING_ANSWERS,
                     Tone::Info,
                     &asking.to_string(),
-                    None,
+                    Some(choices::CHOOSE),
                 );
             }
             if failed > 0 {
@@ -2722,6 +2773,9 @@ impl ModLists {
         }
         if retry {
             self.start_install(cx);
+        }
+        if choose {
+            self.ask_choices(cx, None);
         }
         if sort {
             cx.shell.go_to = Some(View::Page(PageId::LoadOrder));
@@ -2875,7 +2929,8 @@ impl ModLists {
                 Event::Switch(on) => {
                     self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
                 }
-                Event::Answer | Event::Toggle => {}
+                Event::Answer => self.ask_choices(cx, Some(&row.item.id)),
+                Event::Toggle => {}
             }
         }
     }
@@ -3091,8 +3146,6 @@ pub(super) enum Event {
     /// Opens the page the row names.
     Open,
     /// Answers the install questions of the row.
-    #[allow(dead_code)]
-    // the setup Mods step matches it; nothing sends it until there is a questions dialog
     Answer,
     /// The row's switch: enable (true) or disable (false) this Mod in the Profile.
     Switch(bool),
@@ -3444,6 +3497,11 @@ fn plan_row(
             widgets::status_text(&mut trailing, Tone::Err, ML_FAILED);
         }
         Row::Asks => {
+            if widgets::small_button(&mut trailing, ButtonKind::Secondary, choices::INSTALL_ASKS)
+                .clicked()
+            {
+                event = Some(Event::Answer);
+            }
             widgets::tag_icon(&mut trailing, Tone::Info, Some(Icon::Info), ML_ASKS);
         }
         Row::Built if row.item.from == Where::Tool => {
@@ -3676,10 +3734,13 @@ impl Page for ModLists {
         // An install that ends while another page shows is taken in here, so its result is not lost. The lists are
         // read again only when the page opens, so another page's flow issues no list read of its own.
         self.take_answers(cx);
+        self.take_choices(cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
-        TEXTS
+        static ALL: std::sync::OnceLock<Vec<(&'static str, &'static str)>> =
+            std::sync::OnceLock::new();
+        ALL.get_or_init(|| TEXTS.iter().chain(choices::QUEUE_TEXTS).copied().collect())
     }
 
     fn errors(&self) -> &'static [ErrorText] {
@@ -6412,7 +6473,7 @@ mod tests {
     }
 
     #[test]
-    fn mods_that_ask_questions_say_so_and_offer_no_answer_button() {
+    fn mods_that_ask_questions_say_so_and_offer_install_on_the_row_and_choose_on_the_summary() {
         let fixture = fixtures()
             .into_iter()
             .find(|f| f.name == "questions")
@@ -6424,7 +6485,126 @@ mod tests {
             "the row keeps its state"
         );
         assert!(h.query_by_label(ML_WAITING_ANSWERS).is_some());
-        assert!(h.query_all_by_label(ML_ANSWER).next().is_none());
+        let install = h.get_by_label(choices::INSTALL_ASKS);
+        assert!(
+            !install.accesskit_node().is_disabled(),
+            "the row Install is enabled"
+        );
+        assert!(h.query_by_label(choices::CHOOSE).is_some());
+        assert!(
+            !h.get_by_label(ML_INSTALL_ONE)
+                .accesskit_node()
+                .is_disabled(),
+            "the bulk Install counts the mod that asks"
+        );
+    }
+
+    /// A synthetic Instance with the Profile `Default`, and in its downloads folder a FOMOD archive with one page.
+    fn instance_with_fomod(archive: &str) -> (nvmod_testkit::TempDir, String) {
+        use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, ZipBuilder, write_file};
+        let root = TempDir::new("collection-choices");
+        let context = raul_core::context::Context::new()
+            .with_config_folder(root.path().join("config"))
+            .without_run_log();
+        let base = root.path().join("base");
+        BaseBuilder::steam().write(&base);
+        write_file(
+            &base,
+            "Data/FalloutNV.esm",
+            &PluginBuilder::master().build(),
+        );
+        let instance = root.path().join("instance");
+        let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        for args in [
+            vec![
+                "init".to_owned(),
+                "--base".into(),
+                s(&base),
+                "--instance".into(),
+                s(&instance),
+            ],
+            vec![
+                "profile".to_owned(),
+                "create".into(),
+                "--instance".into(),
+                s(&instance),
+            ],
+        ] {
+            let out = raul_ui_service::InProcessExec::with_context(context.clone())
+                .run(&args)
+                .unwrap();
+            assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
+        }
+        std::fs::create_dir_all(instance.join("downloads")).unwrap();
+        ZipBuilder::new()
+            .file(
+                "fomod/ModuleConfig.xml",
+                br#"<config><moduleName>Chooser</moduleName><installSteps order="Explicit">
+ <installStep name="Look"><optionalFileGroups order="Explicit">
+  <group name="Style" type="SelectExactlyOne"><plugins order="Explicit">
+   <plugin name="Plain"><description>The plain one</description>
+    <files><file source="plain.txt" destination="style.txt"/></files>
+    <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+   <plugin name="Fancy"><description>The fancy one</description>
+    <files><file source="fancy.txt" destination="style.txt"/></files>
+    <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+  </plugins></group></optionalFileGroups></installStep></installSteps></config>"#,
+            )
+            .file("plain.txt", b"plain")
+            .file("fancy.txt", b"fancy")
+            .write(&instance.join("downloads").join(archive));
+        (root, s(&instance))
+    }
+
+    #[test]
+    fn install_on_a_mod_that_asks_opens_its_install_options_in_the_dialog() {
+        let (_root, instance) = instance_with_fomod("Alpha-Fix-1.2.ZIP");
+        let mut fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "questions")
+            .expect("the questions fixture");
+        fixture.shell.instance = Some(instance);
+        let page = ModLists::with({
+            let mut state = fixture_state(&["ttw"], &["alpha-fix"]);
+            for m in &mut state.docs[0].mods {
+                if m.id == "alpha-fix" {
+                    m.file = Some("alpha-fix-1.2.zip".to_owned());
+                }
+            }
+            state.overlay = RunOverlay {
+                list: "synthetic".to_owned(),
+                left: model::Overlay {
+                    failed: Vec::new(),
+                    asking: vec!["alpha-fix".to_owned()],
+                },
+            };
+            state
+        });
+        fixture.page = Box::new(page);
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness_of(fixture, &exec);
+        h.get_by_label(choices::INSTALL_ASKS).click();
+        let mut shown = false;
+        for _ in 0..400 {
+            h.run_steps(2);
+            if h.query_by_label_contains("install options").is_some() {
+                shown = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(shown, "the install options of the archive show");
+        assert!(
+            h.query_by_label_contains("Alpha Fix · install options")
+                .is_some(),
+            "named as the collection names it"
+        );
+        assert!(
+            h.query_by_label(choices::CHOICES_ONE).is_some(),
+            "the queue says how many wait"
+        );
+        assert!(h.query_by_label("Fancy").is_some());
+        assert!(h.query_by_label("Plain").is_some());
     }
 
     /// The canned commands, with a download that prints its start and then runs until it is told to stop, and ends

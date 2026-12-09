@@ -8,6 +8,7 @@
 
 pub mod benchmarks;
 pub mod bug_report;
+pub mod collection_choices;
 pub mod doctor;
 pub mod game_settings;
 pub mod home;
