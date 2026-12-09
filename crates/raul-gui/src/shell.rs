@@ -1472,13 +1472,20 @@ impl App {
                 all.push(Running {
                     label: job.label,
                     view: page.view(),
-                    fraction: seen.and_then(|j| {
-                        j.total.filter(|total| *total > 1).map(|total| {
-                            #[allow(clippy::cast_precision_loss)]
-                            let share = j.done.min(total) as f32 / total as f32;
-                            share
+                    // The stability test's page shows the share the shell keeps for it: the snackbar says the same.
+                    fraction: if page.view() == View::Page(PageId::Stability)
+                        && self.shell.stability_running.is_some()
+                    {
+                        self.shell.stability_running
+                    } else {
+                        seen.and_then(|j| {
+                            j.total.filter(|total| *total > 1).map(|total| {
+                                #[allow(clippy::cast_precision_loss)]
+                                let share = j.done.min(total) as f32 / total as f32;
+                                share
+                            })
                         })
-                    }),
+                    },
                     phase: seen.map_or_else(String::new, |j| j.phase.trim().to_owned()),
                 });
             }
