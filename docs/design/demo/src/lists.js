@@ -251,7 +251,7 @@ function mlRowHTML(L, m, st, p) {
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
   if (CALM()) {
     /* calm row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
-    const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Ready to install'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
+    const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Not installed'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
@@ -281,7 +281,7 @@ function mlPlanParts(p, L) {
     if (CALM()) {
       const miss = gm.filter(m => c.st.get(m.id) === 'missing' && m.src !== 'manual').length, bar = Math.round(100 * done / Math.max(1, gm.length));
       const rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length, fl = gm.filter(m => c.st.get(m.id) === 'failed').length, tl = Math.max(1, gm.length);
-      const sb = segbar([['ok', done, 'Installed'], ['ready', rd, 'Ready to install'], ['fail', fl, 'Failed']], tl);
+      const sb = segbar([['ok', done, 'Installed'], ['ready', rd, 'Not installed'], ['fail', fl, 'Failed']], tl);
       const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
       const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download all (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlGrpDl', arg: g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'sec', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'hand' ? (hn ? btn(`Open pages (${hn})`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlLook', arg: '' }) : '') : tb === 'in' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
       const cnt = tb === 'in' ? `${done} installed` : tb === 'dl' ? `${miss} to get` : tb === 'rd' ? `${rd} ready` : tb === 'hand' ? `${hn} manual` : `${done} / ${gm.length}`;
@@ -309,7 +309,7 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 /* Proposal (docs/design/actions.md): the collection is split into tabs; each tab owns its actions, the header has one primary. */
-const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Ready'], ['in', 'Installed'], ['hand', 'Manual'], ['ch', 'Installer choices'], ['log', 'Run log']];
+const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Not installed'], ['in', 'Installed'], ['hand', 'Manual'], ['ch', 'Installer choices'], ['log', 'Run log']];
 const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
 function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
@@ -326,7 +326,7 @@ function mlPlanTabs(p, L, x) {
   } else if (tab === 'dl') {
     body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb) + sch + x.secs + x.none;
   } else if (tab === 'rd') {
-    body = grpHead(`Ready to install · ${c.ready}`, btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'primary', cls: 'sm', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) + sch + x.secs + x.none;
+    body = grpHead(`Not installed · ${c.ready}`, btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'primary', cls: 'sm', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) + sch + x.secs + x.none;
   } else if (tab === 'in') {
     body = grpHead(`Installed · ${c.present}`, (inst.length && nOn < inst.length ? btn(`Enable all (${inst.length - nOn})`, { k: 'sec', cls: 'sm', icon: 'check', act: 'mlAllOn', arg: '' }) : '')) + sch + x.secs + x.none;
   } else if (tab === 'ch') {

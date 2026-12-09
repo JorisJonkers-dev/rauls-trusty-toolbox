@@ -253,9 +253,9 @@ A.copyPath = a => { try { navigator.clipboard.writeText(a); } catch (e) {} toast
 /* the collection progress card: headline numbers, one segmented bar with its label in it, a centred legend */
 function pcard(c, tot, handN) {
   const remain = Math.max(0, tot - c.present), pc = Math.round(100 * c.present / tot), rd = Math.max(0, c.ready - c.failed), dl = Math.max(0, c.missing - handN);
-  const parts = [['ok', c.present, 'Installed'], ['ready', rd, 'Ready to install'], ['fail', c.failed, 'Failed'], ['skip', handN, 'Manual']];
+  const parts = [['ok', c.present, 'Installed'], ['ready', rd, 'Not installed'], ['fail', c.failed, 'Failed'], ['skip', handN, 'Manual']];
   const bar = segbar(parts, tot, true).replace(/<\/div>$/, `<span class="sl">${c.present} / ${tot}</span></div>`);
-  return `<div class="hero pcard"><div class="ph"><span><b>${c.present}</b> of ${tot} installed · <b>${remain}</b> remaining</span><b>${pc} %</b></div>${bar}<div class="legend">${legend([['ok', c.present, 'Installed'], ['ready', rd, 'Ready to install'], ['dl', dl, 'To download'], ['hand', handN, 'Manual']])}</div></div>`;
+  return `<div class="hero pcard"><div class="ph"><span><b>${c.present}</b> of ${tot} installed · <b>${remain}</b> remaining</span><b>${pc} %</b></div>${bar}<div class="legend">${legend([['ok', c.present, 'Installed'], ['ready', rd, 'Not installed'], ['dl', dl, 'To download'], ['hand', handN, 'Manual']])}</div></div>`;
 }
 
 /* expandable headers: the whole row is the button; a plain chevron turns; the body opens softly */
