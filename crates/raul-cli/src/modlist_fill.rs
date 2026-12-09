@@ -1283,7 +1283,11 @@ mod tests {
         assert!(names.contains(&"progress"), "{names:?}");
         assert!(names.contains(&"verified"), "{names:?}");
         assert!(names.contains(&"tally"), "{names:?}");
-        let tally = lines.iter().rev().find(|l| l["event"] == "tally").expect("a tally");
+        let tally = lines
+            .iter()
+            .rev()
+            .find(|l| l["event"] == "tally")
+            .expect("a tally");
         assert!(tally["done"].as_u64().unwrap() >= 1, "{tally}");
         assert_eq!(tally["total"], 2);
         assert!(names.contains(&"stopped"), "{names:?}");

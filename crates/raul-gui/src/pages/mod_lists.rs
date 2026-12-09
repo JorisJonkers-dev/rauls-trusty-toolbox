@@ -7068,8 +7068,10 @@ mod tests {
             "the To download chip fell by two while the run went"
         );
         assert!(
-            h.query_by_label(ML_CANCEL).is_some(),
-            "the run is still going"
+            h.query_all_by_label_contains("Downloaded beta.7z · 2 of 2")
+                .next()
+                .is_some(),
+            "the status names the file and the count while the run is still going"
         );
         gate.release();
         settle(&mut h);
