@@ -37,7 +37,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => { const l = document.querySelector('.pcards').getBoundingClientRect(), win = document.getElementById('win').getBoundingClientRect(); return l.bottom <= win.bottom; }), 'the cards fit in the window');
   await crop('wizard-profile-with-lists');
   await click(act('wizProf', 'beaut')); ok(await ev(() => S.wiz.prof === 'beaut'), 'the Beautiful card can be chosen');
-  await click(act('wizNext')); ok(await has('step 6 of 8') && await has('requires Tale of Two Wastelands'), 'the Mods step says the collection requires TTW');
+  await click(act('wizNext')); ok(await has('Get the mods of') && await has('requires Tale of Two Wastelands'), 'the Mods step says the collection requires TTW');
   await click(act('wizModsLater')); await click(act('wizNext')); await click(act('wizFinish')); await w(300);
   await ev(() => { UM.open = 'beautiful'; A.nav('colls'); }); await w(300);
   ok(await has('Beautiful') && await has('requires Tale of Two Wastelands'), 'the plan of the collection is open and says it requires TTW');

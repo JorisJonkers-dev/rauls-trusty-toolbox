@@ -162,7 +162,7 @@ Object.assign(A, {
   gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
   gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; commit(); },
   gsDiscard: () => { U.gsDraft = null; U.capEdit = false; U.capErr = ''; render(); },
-  gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
+  gsGo: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.gcat = f ? f.card : 'Display'; nav('game'); if (f) setTimeout(() => gsJump(f.card), 0); },
   gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
   gsHand: a => {
     const p = P(), f = GS_FIELDS.find(x => x.id === a);

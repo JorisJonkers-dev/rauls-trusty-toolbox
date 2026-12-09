@@ -344,7 +344,7 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .wiz h1{font-size:1.9rem;margin:0 0 8px;letter-spacing:-.01em}
 .wiz .lead{color:var(--muted);font-size:1.05rem;margin:0 0 10px;max-width:520px}
 .wizbar{grid-column:1/3;display:flex;justify-content:flex-end}
-.pcards{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:1fr;gap:10px}
+.pcards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:10px}
 .pcard{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--raise2);border-radius:16px;padding:14px 16px;cursor:pointer}
 .pcard:hover{background:var(--hover)}
 .pcard[aria-checked="true"]{box-shadow:inset 0 0 0 2px var(--accent);background:var(--sel)}
@@ -870,6 +870,7 @@ body{line-height:1.35}
 .bax .axx{position:absolute;bottom:-18px;transform:translateX(-50%);font-size:.72rem;color:var(--muted)}
 .bax .axx:first-of-type{transform:none}
 .bax .axx{white-space:nowrap}.bax .axx:last-of-type{transform:translateX(-100%)}
+.dwrap.rows{gap:0}
 </style>
 </head>
 <body>
@@ -2325,8 +2326,8 @@ const WIZ = [
     const W = S.wiz, f = J['find:wfnv'], ok = W.game && W.game.ok;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !ok || !!f }), { why: !ok && !f ? 'Pick the game folder' : '' });
     const st = f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : W.game ? stt('fail', W.game.path ? 'No game here' : 'Not found') : stt('wait', 'Not checked');
-    const acts = ok && !f ? btn('Change', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) : btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f });
-    return wq('game', 'Where is Fallout: New Vegas?', ok ? '1.4.0.525 · all DLC found' : 'The folder that holds FalloutNV.exe, in your Steam or GOG library.') + `<div class="rows wrows">${locRow('Fallout: New Vegas', W.game && W.game.path ? W.game.path : '', st, acts, '', f ? 'Looking for copies on your drives…' : 'No folder yet')}</div>`;
+    const acts = (ok && !f ? btn('Change', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' }) : btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfnv' })) + btn(ok && !f ? '' : 'Find', { k: 'ghost', cls: ok && !f ? 'icon' : '', icon: 'search', act: 'findFolder', arg: 'wfnv', busy: !!f, title: 'Look for the game again', aria: 'Find again' });
+    return wq(W.game && !ok && !f ? 'err' : 'game', 'Where is Fallout: New Vegas?', ok ? '1.4.0.525 · all DLC found' : W.game && !f ? (W.game.path ? 'That folder has no FalloutNV.exe. Pick the folder that holds it.' : 'Fallout: New Vegas was not found. Pick the folder that holds FalloutNV.exe.') : 'The folder that holds FalloutNV.exe, in your Steam or GOG library.') + `<div class="rows wrows">${locRow('Fallout: New Vegas', W.game && W.game.path ? W.game.path : '', st, acts, '', f ? 'Looking for copies on your drives…' : 'No folder yet')}</div>`;
   },
   () => {
     const W = S.wiz, low = W.store && W.store.free < 20, free = W.store ? W.store.free : 0;
@@ -2346,7 +2347,7 @@ const WIZ = [
     const decided = W.ttw === 'added' || W.ttw === 'skipped', room = ttwRoom(W.store ? W.store.free : 0);
     wbar(btn(W.ttw === 'skipped' ? 'Next without TTW' : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: !decided || !!j }), { why: !decided && !j ? 'Install TTW or skip it' : '', busy: !!j, extra: !decided && !j ? btn('Skip for now', { k: 'ghost', act: 'wizTtw', arg: 'skip' }) + btn('Install TTW', { k: 'sec', icon: 'plus', act: 'wizTtw', arg: 'add', dis: !fo3 || !room || !ttwFileOk() }) : W.ttw === 'skipped' ? btn('Install TTW instead', { k: 'ghost', act: 'wizTtw', arg: 'undo' }) : '' });
     const ttwF = J['find:ttwfile'], fok = ttwFileOk();
-    return wq('ttw', `Add Tale of Two Wastelands? ${tag('Optional', '')}`, 'Fallout 3 inside New Vegas. You can add it later from Installed.') + `<div class="rows wrows">${locRow('Fallout 3', W.fo3 && W.fo3.path ? W.fo3.path : '', f ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : W.fo3 ? stt('fail', 'Not found') : stt('wait', 'Not checked'), fo3 && !f ? btn('Change', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) : btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'wfo3', busy: !!f }), '', f ? 'Looking…' : 'No folder yet')}${locRow('TTW installer', fok ? (UT.path || `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`) : '', ttwF ? stt('run', 'Looking…') : fok ? stt('ok', 'Found') : UT.watch ? stt('run', 'Watching Downloads') : stt('fail', 'Not found'), btn(fok && !ttwF ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'ttwfile' }) + (fok && !ttwF ? '' : btn('Find', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!ttwF })), '', UT.watch ? 'Waiting for the file' : 'No file yet')}</div>
+    return wq('ttw', `Add Tale of Two Wastelands? ${tag('Optional', '')}`, 'Fallout 3 inside New Vegas. You can add it later from Installed.') + `<div class="rows wrows">${locRow('Fallout 3', W.fo3 && W.fo3.path ? W.fo3.path : '', f ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : W.fo3 ? stt('fail', 'Not found') : stt('wait', 'Not checked'), (fo3 && !f ? btn('Change', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' }) : btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wfo3' })) + btn(fo3 && !f ? '' : 'Find', { k: 'ghost', cls: fo3 && !f ? 'icon' : '', icon: 'search', act: 'findFolder', arg: 'wfo3', busy: !!f, title: 'Look again', aria: 'Find again' }), '', f ? 'Looking…' : 'No folder yet')}${locRow('TTW installer', fok ? (UT.path || `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`) : '', ttwF ? stt('run', 'Looking…') : fok ? stt('ok', 'Found') : UT.watch ? stt('run', 'Watching Downloads') : stt('fail', 'Not found'), btn(fok && !ttwF ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'ttwfile' }) + (fok && !ttwF ? '' : btn('Find', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!ttwF })), '', UT.watch ? 'Waiting for the file' : 'No file yet')}</div>
       ${j ? `<div class="card sunk" style="margin-top:12px"><div style="margin-bottom:8px"><b>Installing Tale of Two Wastelands</b></div>${jbar(j, `Step ${Math.min(3, Math.floor(j.p * 4)) + 1} of 4 · ${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins'][Math.min(3, Math.floor(j.p * 4))]}`)}</div>` : ''}
       ${!room && !decided ? `<div class="wnote warn">${ic('warn', 16)}Not enough space for TTW. TTW requires ${TTW_GB} GB; the storage folder has ${W.store ? W.store.free : 0} GB free. Skip it, or install it later from Installed.</div>` : ''}
       ${W.ttw === 'added' ? `<div class="wnote ok">${ic('ok', 16)}TTW ${S.g.ttwVer} installed. It shows in Installed, pinned at the top.</div>` : ''}
@@ -2368,7 +2369,7 @@ const WIZ = [
     }
     const x = mlPlanParts(p, L), left = wizModsLeft();
     wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
-    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `${nxSettings()}${x.top.replace(/<div class="banner info"[^>]*>(?:(?!<\/div><\/div>).)*Add your Nexus key.*?<\/div><\/div>(?:<div class="ba">.*?<\/div>)?<\/div>/s, '')}${x.tiles}${x.bar}${x.secs}${x.none}`;
+    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `${nxSettings()}${x.top.split('<div class="banner').filter(b => !b.includes('Add your Nexus key')).join('<div class="banner')}${x.tiles}${x.bar}${x.secs}${x.none}`;
   },
   () => {
     const W = S.wiz, j = J.wfar;
@@ -3869,7 +3870,7 @@ Object.assign(A, {
   gfxTog: a => { const v = !gsVal(P(), GS_FIELDS.find(f => f.id === a)); gsW()[a] = v; gsDone(); },
   gsSave: () => { S.g.gs = U.gsDraft; U.gsDraft = null; commit(); },
   gsDiscard: () => { U.gsDraft = null; U.capEdit = false; U.capErr = ''; render(); },
-  gsGo: a => { U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.focus = 'gsrow:' + a; nav('game'); },
+  gsGo: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ui'; U.hl = null; (U.gopen || (U.gopen = {}))[a] = true; U.gcat = f ? f.card : 'Display'; nav('game'); if (f) setTimeout(() => gsJump(f.card), 0); },
   gsLine: a => { const f = GS_FIELDS.find(x => x.id === a); U.gtab = 'ini'; U.iniFile = f.keys[0][0]; U.hl = a; U.focus = 'gsraw:' + a + '|' + f.keys[0][2]; nav('game'); },
   gsHand: a => {
     const p = P(), f = GS_FIELDS.find(x => x.id === a);
@@ -4863,7 +4864,7 @@ PAGES.doctor = () => {
   const sum = j ? stt('run', `Checking ${Math.min(keys.length, Math.floor(j.p * keys.length) + 1)} of ${keys.length}`) : !ran ? '<span class="muted">Not run yet</span>' : f ? stt('fail', plural(f, 'problem')) + (w ? stt('warn', plural(w, 'warning')) : '') : w ? stt('warn', plural(w, 'warning')) : stt('ok', 'All good');
   const run = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run again' : 'Run all checks', { k: ran ? 'sec' : 'primary', icon: 'refresh', act: 'docRun', arg: '' });
   const row = x => `<div class="drow2 ${x.done ? x.v.st : 'wait'}"><span class="dn">${x.v.n}</span><span class="ds">${x.cur ? stt('run', 'Checking…') : !x.done ? stt('wait', 'Not checked') : stt(x.v.st, x.v.t)}</span><span class="da">${x.done && x.v.fix && x.v.st !== 'ok' ? btn(x.v.fix[0], { k: 'sec', cls: 'sm', act: x.v.fix[1], arg: x.v.fix[2] }) : ''}</span></div>`;
-  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap"><div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>${list.map(row).join('')}</div>`);
+  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap rows"><div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>${list.map(row).join('')}</div>`);
 };
 
 /* Side by side: the locations as a strip of chips (arrow keys step through them); no zoom */

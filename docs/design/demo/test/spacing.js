@@ -85,7 +85,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   /* stat tiles: content centred, equal heights */
   for (const page of ['stab', 'bench']) {
     await pg.evaluate(p => { nav(p); }, page); await pg.waitForTimeout(300);
-    const st = await pg.evaluate(() => { const ts = [...document.querySelectorAll('.stile, .hero .stats > div')]; const sc = ts.length ? ts[0].getBoundingClientRect().width / ts[0].offsetWidth : 1; return { n: ts.length, off: Math.max(0, ...ts.map(t => { const r = t.getBoundingClientRect(); const kids = [...t.children].map(k => { const range = document.createRange(); range.selectNodeContents(k); const b = range.getBoundingClientRect(); return (b.left + b.right) / 2; }); return Math.max(...kids.map(c => Math.abs(c - (r.left + r.right) / 2))); })), hs: [...new Set(ts.map(t => Math.round(t.getBoundingClientRect().height)))].length }; });
+    const st = await pg.evaluate(() => { const ts = [...document.querySelectorAll('.stile, .hero .stats > div, .bhero .bst > div')]; const sc = ts.length ? ts[0].getBoundingClientRect().width / ts[0].offsetWidth : 1; return { n: ts.length, off: Math.max(0, ...ts.map(t => { const r = t.getBoundingClientRect(); const kids = [...t.children].map(k => { const range = document.createRange(); range.selectNodeContents(k); const b = range.getBoundingClientRect(); return (b.left + b.right) / 2; }); return Math.max(...kids.map(c => Math.abs(c - (r.left + r.right) / 2))); })), hs: [...new Set(ts.map(t => Math.round(t.getBoundingClientRect().height)))].length }; });
     ok(st.n >= 2 && st.off <= 2 && st.hs === 1, `${page}: ${st.n} stat tiles centred (off ${st.off.toFixed(1)}px) and of equal height`);
   }
   /* centred column and one centre line */

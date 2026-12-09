@@ -24,7 +24,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await shot('wizard-1-welcome');
   await click(act('wizNext')); await shot('wizard-2-game-finding'); await waitText('Found'); await shot('wizard-2-game-found');
   // reload resumes on the same step
-  await pg.reload(); await pg.waitForTimeout(300); ok((await text()).includes('step 1 of 8'), 'wizard resumes after reload');
+  await pg.reload(); await pg.waitForTimeout(300); ok((await text()).includes('Where is Fallout'), 'wizard resumes after reload');
   // fail path: scenario game missing then browse fixes
   await pg.keyboard.press('Control+Shift+D'); await shot('scenario-panel'); await click(act('scen', 'game')); await pg.keyboard.press('Escape');
   await click(act('findFolder', 'wfnv')); await waitText('was not found'); await shot('wizard-2-game-notfound');
@@ -294,12 +294,12 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
   await click(act('wizProf', 'beaut')); await click(act('wizNext')); await w(300); await pic('wizard-7-mods-step');
-  ok((await text()).includes('step 6 of 8') && (await text()).includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step that says it requires TTW');
+  ok((await text()).includes('Get the mods of') && (await text()).includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step that says it requires TTW');
   // Vanilla+ gets the same step, with its own mods and the Nexus key row
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
   await click(act('wizProf', 'vplus')); await click(act('wizNext')); await w(300); await pic('wizard-7-mods-vanilla-plus');
-  ok((await text()).includes('step 6 of 8') && (await text()).includes('Nexus key') && (await text()).includes('Ready to install') && !(await text()).includes('requires Tale of Two Wastelands'), 'Vanilla+ adds a Mods step with the Nexus key, its counts, and no TTW need');
+  ok((await text()).includes('Get the mods of') && (await text()).includes('Nexus key') && (await text()).includes('Ready to install') && !(await text()).includes('requires Tale of Two Wastelands'), 'Vanilla+ adds a Mods step with the Nexus key, its counts, and no TTW need');
   await click(act('wizModsLater')); await w(300); ok((await text()).includes('First LOD') || (await text()).includes('LOD'), 'Skip for now moves on to LOD'); await pic('wizard-8-lod-after-mods-later');
   // enable the mods of a collection for the current profile
   await ready(); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(300); await pic('collection-enable-from-list');

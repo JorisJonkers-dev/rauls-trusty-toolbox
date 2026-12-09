@@ -54,17 +54,16 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
 
   // ---------- Game settings: global, Save changes, INI files
   await started('beaut'); await click(act('nav', 'game'));
-  t = await text(); ok(t.includes('Options') && t.includes('INI files') && t.includes('Display') && t.includes('Window mode') && t.includes('Borderless'), 'Game settings has Options, INI files, Display and the window modes');
-  await click(act('gfxSeg', 'win:Windowed')); await w(200);
+  t = await text(); ok(t.includes('Display') && t.includes('Graphics') && t.includes('Advanced') && t.includes('Window mode') && t.includes('V-sync'), 'Game settings is one pane: Display, Graphics, Advanced and Window mode');
+  await click(act('hselStep', 'gs:win|1')); await click(act('hselStep', 'gs:win|1')); await w(200);
   ok((await text()).includes('Unsaved settings') && (await text()).includes('Save changes') && (await text()).includes('Discard'), 'a change shows the Unsaved settings bar');
   await click(act('gsDiscard')); await w(200); ok(!(await text()).includes('Unsaved settings'), 'Discard removes the bar');
-  await click(act('gfxSeg', 'win:Windowed')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);
+  await click(act('hselStep', 'gs:win|1')); await click(act('hselStep', 'gs:win|1')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);
   ok(await ev(p => JSON.stringify(P().pending) === p, pend0), 'saving game settings adds no change to the version bar');
   await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
   ok(await ev(() => S.g.gs.win === 'Windowed'), 'Game settings are global: the same under another profile');
-  await click(act('gsTab', 'ini')); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('Game files') && t.includes('Mod files'), 'INI files split into game files and mod files');
-  await click(act('gsTab', 'ui')); await click(act('gsOpen', 'shadow')); await click(act('gsHand', 'shadow')); await w(200); ok((await text()).includes('Open in INI'), 'Edit in the INI file instead gives Open in INI');
-  await click(act('gsLine', 'shadow')); await w(250); ok(await ev(() => U.gtab === 'ini'), 'Open in INI jumps to the line'); await click(act('gsDiscard'));
+  await click(act('gcat', 'Advanced')); await w(200); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('INI files') && t.includes('From mods'), 'Advanced lists the INI files in the sub-nav, the mods\' own under From mods');
+  await click(act('gsGo', 'shadow')); await w(250); ok(await ev(() => U.gcat === 'Graphics') && (await text()).includes('Shadow distance'), 'an INI line that an option controls links to that option');
 
   // ---------- the setup Mods step and Skip for now
   await fresh();
@@ -72,7 +71,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   await next(); await until(() => document.querySelector('#app').innerText.includes('Found')); await next(); await next(); await click(act('wizEngine')); await until(() => document.querySelector('#app').innerText.includes('Installed'), null, 10000); await next(); await click(act('wizTtw', 'skip')); await next();
   ok(await ev(() => document.querySelectorAll('.pcard').length === 5), 'the profile step has five cards (three examples, Empty, an import)');
   await click(act('wizProf', 'beaut')); await next(); await w(300);
-  t = await text(); ok(t.includes('step 6 of 8') && /Mods/.test(t) && t.includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step (step 6 of 8)');
+  t = await text(); ok(t.includes('Get the mods of') && /Mods/.test(t) && t.includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step (step 6 of 8)');
   await click(act('wizModsLater')); await w(300); ok((await text()).includes('LOD'), 'Skip for now skips the install and goes on to LOD');
   await next(); await click(act('wizFinish')); await w(500);
   ok(await ev(() => !!S.g.modsLater), 'finishing with the mods left marks the setup as still to finish'); ok((await text()).includes('Mods'), 'Home lists the Mods check');
