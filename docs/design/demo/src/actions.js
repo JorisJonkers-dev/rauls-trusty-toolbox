@@ -520,3 +520,5 @@ S.profiles.forEach(ensureVersions);
 if (S.wiz.done && S.g.autoCheck && U.page === 'system') autoCheck();
 if (!S.wiz.done) wizEnter();
 render();
+/* the pinned page header shows its divider once content scrolls under it */
+document.addEventListener('scroll', e => { const m = e.target; if (!m || !m.classList || !m.classList.contains('mscroll')) return; const h = m.querySelector('.pg>.phdr'); if (h) h.classList.toggle('scrolled', m.scrollTop > 4); }, true);

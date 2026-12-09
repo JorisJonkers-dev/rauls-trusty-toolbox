@@ -100,3 +100,24 @@ paste field and a "Where do I get a key?" link.
 - **Stability log**: closed under "Details" on the run's result. The visible line is the warning chip (it jumps to the
   warning), one summary line and the warning itself. Opened: one toolbar row with search, a "Warnings only" toggle and
   a "⋯" (Export, Expand). No run picker: the log follows the run chosen in the history.
+
+## Page chrome and the three levels of action
+
+Floating bars are gone, so a page's critical actions must never scroll out of view.
+
+- The **page header** (icon, title, count, primary action, "⋯") is pinned at the top of every page. It has a solid surface,
+  a fixed height (72 px) and a divider with a soft shadow that appears once content scrolls under it. Search and tabs may
+  sit in the pinned area when the page has them.
+- Three levels, visibly different so it is clear what acts on what:
+  1. **Page actions**: a filled primary button in the pinned header.
+  2. **Group actions**: small and tonal, in the group header, which is sticky within the group, just under the page header.
+  3. **Row actions**: ghost or icon buttons, shown on hover or focus.
+- Demo test: `demo/test/header.js` checks that the header stays at the top, at its fixed height, after scrolling, and that
+  the divider shows.
+
+## Installed page
+
+- Built into the engine and Generated LOD fold into one quiet "Managed by the Toolbox" group, folded by default.
+- Group headers align to one left edge; a group is spacing and a divider, not a card.
+- The empty state is one line of text above the groups. It never repeats the header's Install action. The header count says
+  what it counts ("No mods of your own", or "4 of 5 enabled").
